@@ -77,7 +77,17 @@ export function ReviewGates({ reads }: { reads: number }) {
     gate: GateDefinition | null;
     expectedGateHash: string | null;
   } | null>(null);
-  const [removing, setRemoving] = useState("");
+  const [removing, setRemoving] = useState<Pick<
+    Gate,
+    "id" | "gateHash"
+  > | null>(null);
+  if (
+    removing &&
+    !reviews?.gates.some(
+      (g) => g.id === removing.id && g.gateHash === removing.gateHash,
+    )
+  )
+    setRemoving(null);
   useEffect(() => {
     const request = new AbortController();
     api("plan-versions/reviews", undefined, request.signal)
@@ -172,21 +182,26 @@ export function ReviewGates({ reads }: { reads: number }) {
             {g.title || g.id}: {g.accepted} of {g.targets} accepted
             <small> · round {g.round}</small>
           </h4>
-          {removing === g.id ? (
+          {removing?.id === g.id ? (
             <p role="group" aria-label={"Remove review gate " + g.id}>
               Remove gate {g.id}? Its rounds and scores stay in the design
               history.{" "}
               <button
                 disabled={busy}
                 onClick={() =>
-                  void change({ op: "remove", gate: g.id }, () =>
-                    setRemoving(""),
+                  void change(
+                    {
+                      op: "remove",
+                      gate: g.id,
+                      expectedGateHash: removing.gateHash,
+                    },
+                    () => setRemoving(null),
                   )
                 }
               >
                 Remove
               </button>{" "}
-              <button disabled={busy} onClick={() => setRemoving("")}>
+              <button disabled={busy} onClick={() => setRemoving(null)}>
                 Keep
               </button>
             </p>
@@ -203,7 +218,10 @@ export function ReviewGates({ reads }: { reads: number }) {
               >
                 Edit gate
               </button>{" "}
-              <button disabled={busy} onClick={() => setRemoving(g.id)}>
+              <button
+                disabled={busy}
+                onClick={() => setRemoving({ id: g.id, gateHash: g.gateHash })}
+              >
                 Remove gate
               </button>
             </p>

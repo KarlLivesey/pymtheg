@@ -12,6 +12,7 @@ import type { GateStatus } from "../architecture/review-gate.js";
 import { textPage } from "../shared/text-pages.js";
 
 const gate = z.string().min(1).max(60);
+const gateHash = z.string().length(64);
 const record = z.string().min(1).max(120);
 const name = z.string().min(1).max(120);
 
@@ -31,7 +32,7 @@ export const reviewInputSchema = z
       .object({
         op: z.literal("define"),
         gate,
-        expectedGateHash: z.string().length(64).nullable().optional(),
+        expectedGateHash: gateHash.nullable().optional(),
         title: z.string().max(240).optional(),
         targets: z.array(record).min(1).max(10000),
         criteria: z
@@ -53,7 +54,13 @@ export const reviewInputSchema = z
       })
       .strict(),
     z.object({ op: z.literal("freeze"), gate }).strict(),
-    z.object({ op: z.literal("remove"), gate }).strict(),
+    z
+      .object({
+        op: z.literal("remove"),
+        gate,
+        expectedGateHash: gateHash.optional(),
+      })
+      .strict(),
     z
       .object({
         op: z.literal("score"),
@@ -81,7 +88,7 @@ export const reviewInputSchema = z
       .strict(),
   ])
   .describe(
-    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?, expectedGateHash? (gateHash from status to edit, null to create only)} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
+    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?, expectedGateHash? (gateHash from status to edit, null to create only)} | {op: freeze, gate} | {op: remove, gate, expectedGateHash? (gateHash from status)} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
   );
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 
@@ -135,7 +142,12 @@ export async function reviewAnswer(
   const source = "Saved over MCP (plan_versions)";
   if (review.op === "remove")
     return {
-      ...(await removeReview({ ...options, source, id: review.gate })),
+      ...(await removeReview({
+        ...options,
+        source,
+        id: review.gate,
+        expectedGateHash: review.expectedGateHash,
+      })),
       next: "The gate is removed; its rounds and scores stay in the design history.",
     };
   const { gate: id, ...rest } = review;

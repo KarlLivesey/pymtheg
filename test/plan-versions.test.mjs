@@ -3732,7 +3732,19 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // A score made in round 1 is refused once round 2 is frozen, and a
     // blank reviewer is no reviewer.
     await review({ op: "freeze", id: "design" });
-    // An edit begun before the freeze cannot overwrite the new round.
+    // An edit or removal begun before the freeze cannot discard the new round.
+    await assert.rejects(
+      reviewAnswer(
+        options,
+        {
+          op: "remove",
+          gate: "design",
+          expectedGateHash: disputed.gates[0].gateHash,
+        },
+        { offset: 0, limit: 10 },
+      ),
+      { code: "conflict" },
+    );
     await assert.rejects(
       review({
         ...gateDefinition,
@@ -3807,7 +3819,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     // Removed over MCP: the other gate stays; a second removal is refused.
     const removed = await reviewAnswer(
       options,
-      { op: "remove", gate: "ids" },
+      { op: "remove", gate: "ids", expectedGateHash: scored.gateHash },
       { offset: 0, limit: 10 },
     );
     assert.equal(removed.removed, "ids");
