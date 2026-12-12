@@ -60,7 +60,7 @@ import { useAppliedFocusReturn, useBlockSaveShortcut } from "./useEditorFocus";
 import { useFormDrafts } from "./useFormDrafts";
 import { useAnalysisSelection } from "./useAnalysisSelection";
 import { useScenarioSettings } from "./useScenarioSettings";
-import { symbolNavigation } from "./symbol-navigation";
+import { useSymbolNavigation } from "./symbol-navigation";
 import { useInterfaceForm } from "./useInterfaceForm";
 import { ReferencesDialog } from "./ReferencesDialog";
 import { useRecovery } from "./useRecovery";
@@ -331,7 +331,7 @@ function App() {
   const checkedCurrent = !!report?.snapshot.files.some(
     (s) => s.file === absolute(file) && s.text === value,
   );
-  const { authoringSymbol, symbolAt, navigate } = symbolNavigation({
+  const { authoringSymbol, symbolAt, navigate } = useSymbolNavigation({
     symbols,
     path: absolute(file),
     value,

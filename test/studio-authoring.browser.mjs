@@ -10,11 +10,12 @@ import { join } from "node:path";
 // Wait for observed UI state; the outer helper owns the resource budget.
 const expect = baseExpect.configure({ timeout: 0 });
 const dir = await mkdtemp(join(tmpdir(), "pym-authoring-"));
-let browser, app;
+let browser, app, context;
 try {
+  const prefix = "flow main() -> Bool { return ";
   await writeFile(
     join(dir, "main.pym"),
-    'import "lib.pym";\nflow main() -> Bool { return score(true); }\n',
+    `import "lib.pym";\r\n${prefix}score(true); }\r\n`,
   );
   await writeFile(
     join(dir, "lib.pym"),
@@ -25,9 +26,10 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await browser.newPage({
+  context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
+  const page = await context.newPage();
   async function selectFile(name) {
     const submitted = page.waitForResponse(
       (r) => r.url().endsWith("/api/run") && r.request().method() === "POST",
@@ -51,7 +53,9 @@ try {
   await page.keyboard.press("ControlOrMeta+Home");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Home");
-  for (let n = 0; n < 30; n++) await page.keyboard.press("ArrowRight");
+  // Target the start of score, where counting CRLF as one source offset misses it.
+  for (let n = 0; n < prefix.length; n++)
+    await page.keyboard.press("ArrowRight");
   await page.keyboard.press("F12");
   await expect(page.locator(".current-file")).toContainText("lib.pym");
   await page.getByRole("button", { name: "References", exact: true }).click();
@@ -99,6 +103,7 @@ try {
     "GUI authoring: initial-file selection, F12/reference navigation, conflict-safe saving/reloading, formatting passed.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(dir, { recursive: true, force: true });
