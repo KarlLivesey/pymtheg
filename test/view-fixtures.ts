@@ -428,6 +428,24 @@ export const assertViewMatchesIndex = (
       `${name}: records of ${path} with some IDs`,
     );
   }
+  // Studio shows competing definitions, but only the requested sources'
+  // outgoing edges. Ask out of order, including a possibly renamed ID.
+  const wanted = new Set([
+    "plan:R2",
+    nativeConflictId,
+    "plan:R1",
+    "plan:Absent",
+  ]);
+  assert.deepEqual(
+    view.recordsById(wanted),
+    {
+      entities: index.entities.filter(
+        (e) => wanted.has(e.id) || (e.conflictOf && wanted.has(e.conflictOf)),
+      ),
+      edges: index.edges.filter((e) => wanted.has(e.from)),
+    },
+    `${name}: records and outgoing edges by ID`,
+  );
   const asked = [
     ...index.entities.map((e) => e.id),
     ...index.edges.map((e) => e.to),

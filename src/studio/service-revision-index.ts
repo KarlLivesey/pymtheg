@@ -6,8 +6,6 @@
  * only read it. */
 import type {
   ArchitectureEntity,
-  FrozenEdge,
-  FrozenEntity,
   FrozenIndex,
   OverviewSummary,
 } from "../architecture/schema.js";
@@ -153,14 +151,7 @@ export async function entitiesById(
     throw new StudioError(400, "Ask for at most 200 records at a time");
   const read = await revisionView(access, revision);
   if (!read) throw new StudioError(404, "No architecture is available");
-  const wanted = new Set(ids);
-  const entities: FrozenEntity[] = [],
-    edges: FrozenEdge[] = [];
-  for (const e of read.view.entities())
-    if (wanted.has(e.id) || (!!e.conflictOf && wanted.has(e.conflictOf)))
-      entities.push(e);
-  for (const e of read.view.edges()) if (wanted.has(e.from)) edges.push(e);
-  return { revision: read.view.id, entities, edges };
+  return { revision: read.view.id, ...read.view.recordsById(new Set(ids)) };
 }
 
 /** A typed link target resolved as the planning form resolves it: an exact
