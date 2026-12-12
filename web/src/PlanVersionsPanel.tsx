@@ -7,7 +7,6 @@ import {
   type VersionPage,
   type VersionItem,
 } from "./useVersionItems";
-import type { PlanNext } from "../../src/architecture/plan-next";
 import { NextToBuild } from "./NextToBuild";
 import { PlanVersionPicker } from "./PlanVersionPicker";
 import { ReviewGates } from "./ReviewGates";
@@ -108,7 +107,6 @@ export function PlanVersionsPanel({
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
   const [drift, setDrift] = useState<Drift | null>(null);
-  const [toBuild, setToBuild] = useState<PlanNext | null>(null);
   // Drift names records by title (by ID when the record has none).
   const named = (id: string) => drift?.titles?.[id] ?? id.replace(/^plan:/, "");
   const [error, setError] = useState("");
@@ -136,19 +134,17 @@ export function PlanVersionsPanel({
   const read = async () => {
     const version = shownFor.current;
     try {
-      const [s, d, n] = await Promise.all([
+      const [s, d] = await Promise.all([
         api(
           "plan-versions" +
             (version ? "?version=" + encodeURIComponent(version) : ""),
         ),
         api("plan-versions/drift"),
-        api("plan-versions/next"),
       ]);
       // Another version was chosen meanwhile: read that one.
       if (version !== shownFor.current) return false;
       setStatus(s as Status);
       setDrift(d as Drift);
-      setToBuild(n as PlanNext);
       setReads((r) => r + 1);
       setReadError("");
     } catch (e) {
@@ -628,10 +624,11 @@ export function PlanVersionsPanel({
           </button>
         </form>
       ) : null}
-      {!switching && toBuild?.version && open && toBuild.version === v?.id && (
+      {!switching && open && v && (
         <NextToBuild
-          key={toBuild.version}
-          first={toBuild}
+          key={v.id}
+          version={v.id}
+          reads={reads}
           refresh={() => readNow(versions.current, read)}
         />
       )}
