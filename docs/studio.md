@@ -238,7 +238,8 @@ long histories. Choose a **Version** to see its records and progress.
 **Show only records to build** lists planned and unverified records across
 all pages. Progress still covers the whole version.
 In the open version, **Next to build** lists the remaining records in
-build order. Use **Next** and **Previous** to browse the list.
+build order. Use **Next** and **Previous** to browse the list. Choose a
+record's title to open it in **Design records**.
 **Drift** compares the plan with the code. Use **Next drift page** and
 **Previous drift page** to browse up to 100 results of each kind per page.
 Choose **Compare records** to read both current notes and their acceptance
