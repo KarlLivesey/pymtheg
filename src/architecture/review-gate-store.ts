@@ -123,11 +123,11 @@ export async function reviewStatus(
           "invalid-input",
           `No review gate ${input.gate}. Define it first (review define).`,
         );
-      const owners = await reviewOwners(
-        store,
-        head.revision,
-        chosen.flatMap(({ gate }) => gate.targets),
-      );
+      // Gates can share targets. Read each owner once across all batches.
+      const targets = new Set<string>();
+      for (const { gate } of chosen)
+        for (const target of gate.targets) targets.add(target);
+      const owners = await reviewOwners(store, head.revision, [...targets]);
       return {
         revision: head.revision,
         gates: chosen.map(({ path, gate }) => {
