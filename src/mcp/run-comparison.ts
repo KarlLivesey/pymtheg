@@ -5,11 +5,26 @@ import {
   compareFindings,
   compareReportContext,
   compareSourceFiles,
+  costMaximum,
   matchCosts,
 } from "../reporting/compare.js";
 import { findingPresenter } from "../reporting/explain.js";
 import { agentSource, interfaceOutput } from "./identities.js";
 import type { AgentRun } from "./workspace.js";
+
+export const comparisonSections = [
+  "comparison",
+  "cost_comparison",
+  "unmatched_costs",
+  "file_comparison",
+] as const;
+type ComparisonSection = (typeof comparisonSections)[number];
+
+export function isComparisonSection(
+  section: string,
+): section is ComparisonSection {
+  return comparisonSections.some((name) => name === section);
+}
 
 function facts(root: string, { id, file, report, analysed }: AgentRun) {
   const { entry } = report.session;
@@ -72,7 +87,7 @@ export function compareRuns(
   root: string,
   current: AgentRun,
   previous: AgentRun,
-  section: "comparison" | "cost_comparison" | "file_comparison",
+  section: ComparisonSection,
   offset: number,
   limit: number,
 ) {
@@ -88,7 +103,9 @@ export function compareRuns(
     ? fileChanges(root, files, offset, limit)
     : section === "comparison"
       ? findingChanges(root, current, previous, offset, limit)
-      : workEstimates(root, current, previous, offset, limit);
+      : section === "unmatched_costs"
+        ? unmatchedCosts(root, current, previous, offset, limit)
+        : workEstimates(root, current, previous, offset, limit);
   return {
     current: now,
     previous: before,
@@ -151,6 +168,46 @@ function workEstimates(
     items,
     meaning:
       "Only estimates present in both runs are paired. A difference is the current upper bound minus the previous one. Missing estimates do not mean zero work.",
+  };
+}
+
+function unmatchedCosts(
+  root: string,
+  current: AgentRun,
+  previous: AgentRun,
+  offset: number,
+  limit: number,
+) {
+  const items: {
+    side: "current" | "previous";
+    runId: string;
+    propertyId: string;
+    completion: string;
+    maximum: string | null;
+  }[] = [];
+  let index = 0;
+  const { currentOnly, previousOnly } = matchCosts(
+    current.report,
+    previous.report,
+    undefined,
+    (result, side) => {
+      if (index++ < offset || items.length >= limit) return;
+      items.push({
+        side,
+        runId: side === "current" ? current.id : previous.id,
+        propertyId: agentSource(root, result.propertyId),
+        completion: result.completion,
+        maximum: costMaximum(result)?.toString() ?? null,
+      });
+    },
+  );
+  return {
+    total: currentOnly + previousOnly,
+    currentOnly,
+    previousOnly,
+    items,
+    meaning:
+      "These estimates appear in only one run. Missing estimates do not mean zero work. Use each runId and propertyId with section costs for the evidence.",
   };
 }
 

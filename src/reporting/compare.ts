@@ -66,7 +66,7 @@ export function compareCost(current: AnalysisResult, previous: AnalysisResult) {
 export function matchCosts(
   current: Report,
   previous: Report,
-  pair: (result: AnalysisResult, prior: AnalysisResult, index: number) => void,
+  pair?: (result: AnalysisResult, prior: AnalysisResult, index: number) => void,
   single?: (result: AnalysisResult, side: "current" | "previous") => void,
 ) {
   const unmatched = new Map<string, AnalysisResult>();
@@ -84,7 +84,8 @@ export function matchCosts(
       continue;
     }
     unmatched.delete(result.propertyId);
-    pair(result, prior, total++);
+    pair?.(result, prior, total);
+    total++;
   }
   if (single)
     for (const result of unmatched.values()) single(result, "previous");

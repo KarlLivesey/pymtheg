@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { agentLimits } from "./limits.js";
-import { compareRuns } from "./run-comparison.js";
+import {
+  compareRuns,
+  comparisonSections,
+  isComparisonSection,
+} from "./run-comparison.js";
 import { emissionSections } from "./emissions.js";
 import { interfaceOutput, agentSource, propertyOutput } from "./identities.js";
 import { contractDocument } from "../contracts/document.js";
@@ -223,7 +227,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace. Supply previousRunId with section comparison for findings added or no longer reported, cost_comparison for matching work estimates, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use propertyId for one property or its trace. Supply previousRunId with section comparison for findings added or no longer reported, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -236,9 +240,7 @@ export function registerResultTools(
               "trace",
               "consumer_findings",
               "consumer_properties",
-              "comparison",
-              "cost_comparison",
-              "file_comparison",
+              ...comparisonSections,
               "plan_impact",
             ])
             .default("summary"),
@@ -255,11 +257,7 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
-      if (
-        a.section === "comparison" ||
-        a.section === "cost_comparison" ||
-        a.section === "file_comparison"
-      ) {
+      if (isComparisonSection(a.section)) {
         if (!a.previousRunId || a.previousRunId === a.runId)
           throw Error("Supply a different previousRunId to compare runs.");
         if (a.propertyId !== undefined)
@@ -282,7 +280,7 @@ export function registerResultTools(
       }
       if (a.previousRunId !== undefined)
         throw Error(
-          "Use previousRunId only with comparison, cost_comparison or file_comparison.",
+          `Use previousRunId only with these sections: ${comparisonSections.join(", ")}.`,
         );
       const summary = agentWorkspace.summary(workspace, run);
       if (a.section === "summary") return output(summary);
