@@ -2676,6 +2676,11 @@ test("a planning record shows its requirement links to code and their state afte
           : {}),
       })),
     });
+    const lastDrift = await ok("plan-versions/drift?offset=100");
+    assert.deepEqual(
+      [lastDrift.offset, lastDrift.missingTotal, lastDrift.missing.length],
+      [100, 101, 1],
+    );
     // D0 has links in both files, but the graph shows the record once.
     const focus = await ok("code-graph/plan-level", {
       level: {
