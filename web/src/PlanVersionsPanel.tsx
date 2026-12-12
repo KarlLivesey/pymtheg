@@ -7,6 +7,8 @@ import {
   type VersionPage,
   type VersionItem,
 } from "./useVersionItems";
+import type { PlanNext } from "../../src/architecture/plan-next";
+import { NextToBuild } from "./NextToBuild";
 import { PlanVersionPicker } from "./PlanVersionPicker";
 import { ReviewGates } from "./ReviewGates";
 import { api, ApiError } from "./api";
@@ -51,21 +53,6 @@ interface Status {
   versionsTotal: number;
   version: Version | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
-}
-/** The open version's records still to build, in build order. */
-interface NextToBuild {
-  version: string | null;
-  total: number;
-  ready: number;
-  items: {
-    item: string;
-    title: string;
-    ready: boolean;
-    waitsFor: { item: string; title: string; because: string }[];
-    location?: { path?: string; symbol?: string };
-    cycle?: string[];
-  }[];
-  cycles: string[][];
 }
 interface Drift {
   compared: number;
@@ -121,7 +108,7 @@ export function PlanVersionsPanel({
   const [selected, setSelected] = useState("");
   const [status, setStatus] = useState<Status | null>(null);
   const [drift, setDrift] = useState<Drift | null>(null);
-  const [toBuild, setToBuild] = useState<NextToBuild | null>(null);
+  const [toBuild, setToBuild] = useState<PlanNext | null>(null);
   // Drift names records by title (by ID when the record has none).
   const named = (id: string) => drift?.titles?.[id] ?? id.replace(/^plan:/, "");
   const [error, setError] = useState("");
@@ -162,7 +149,7 @@ export function PlanVersionsPanel({
       if (version !== shownFor.current) return false;
       setStatus(s as Status);
       setDrift(d as Drift);
-      setToBuild(n as NextToBuild);
+      setToBuild(n as PlanNext);
       setReads((r) => r + 1);
       setReadError("");
     } catch (e) {
@@ -618,47 +605,13 @@ export function PlanVersionsPanel({
           </button>
         </form>
       ) : null}
-      {toBuild?.version && open && toBuild.version === v?.id ? (
-        <section aria-labelledby="plan-next-heading">
-          <h3 id="plan-next-heading">Next to build</h3>
-          {!toBuild.total ? (
-            <p>Nothing is left to build in this version.</p>
-          ) : (
-            <>
-              <p className="muted">
-                {toBuild.ready} of {toBuild.total} ready now; each later record
-                waits for the ones it names.
-              </p>
-              <ol aria-label="Next to build">
-                {toBuild.items.map((n) => (
-                  <li key={n.item}>
-                    {n.title || n.item} ({n.item}){" — "}
-                    {n.ready
-                      ? "ready"
-                      : `waits for ${n.waitsFor
-                          .map((w) => `${w.title || w.item} (${w.because})`)
-                          .join(", ")}`}
-                    {n.location?.symbol || n.location?.path
-                      ? ` · planned as ${[n.location.symbol, n.location.path && `in ${n.location.path}`].filter(Boolean).join(" ")}`
-                      : ""}
-                  </li>
-                ))}
-              </ol>
-              {toBuild.total > toBuild.items.length && (
-                <p className="muted">
-                  {toBuild.total - toBuild.items.length} more.
-                </p>
-              )}
-              {toBuild.cycles.map((c) => (
-                <p key={c.join()} role="note">
-                  These wait for each other and cannot be ordered:{" "}
-                  {c.join(", ")}. Build one first, or change a connection.
-                </p>
-              ))}
-            </>
-          )}
-        </section>
-      ) : null}
+      {!switching && toBuild?.version && open && toBuild.version === v?.id && (
+        <NextToBuild
+          key={toBuild.version}
+          first={toBuild}
+          refresh={() => readNow(versions.current, read)}
+        />
+      )}
       <ReviewGates reads={reads} />
       {drift ? (
         <section aria-labelledby="plan-drift-heading">
