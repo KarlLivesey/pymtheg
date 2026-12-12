@@ -2220,42 +2220,64 @@ select {
 .first-use {
   flex: 1;
 }
-.block-menu {
-  position: relative;
-  font-size: 14px;
-  letter-spacing: 0;
-  color: #0e786c;
-}
-.block-menu summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-.block-menu > div {
-  position: absolute;
-  z-index: 10;
-  left: 0;
-  top: 25px;
-  width: 290px;
-  max-height: 60vh;
+.block-picker {
+  width: min(680px, 100% - 24px);
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  color: var(--ink);
+  border: 0;
+  border-radius: 12px;
+  box-shadow: 0 20px 80px #0e202a4d;
   overflow: auto;
+  overscroll-behavior: contain;
+}
+.block-picker::backdrop {
+  background: #10232c77;
+}
+.block-picker header {
+  position: sticky;
+  top: 0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
   background: white;
-  border: 1px solid #cbdde2;
-  border-radius: 8px;
-  box-shadow: 0 8px 24px #18343d24;
-  padding: 6px;
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.block-picker h2 {
+  font-size: 20px;
+  margin: 0;
+}
+.block-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: 8px;
+  padding: 14px;
 }
 .block-option {
-  display: block;
-  width: 100%;
   text-align: left;
   background: white;
-  border: 0;
-  border-radius: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
   padding: 10px;
   line-height: 1.5;
+  scroll-margin-top: 70px;
 }
-.block-option:hover {
+@media (max-width: 600px) {
+  .block-options {
+    padding: 10px;
+  }
+  .block-option {
+    padding: 6px 10px;
+  }
+}
+.block-option:hover,
+.block-option:focus-visible {
+  border-color: var(--accent);
   background: #edf8f5;
+}
+.block-option strong {
+  color: #0e786c;
 }
 .block-option strong,
 .block-option span {
@@ -3276,6 +3298,7 @@ select {
 /* Source and visual modes share one editor buffer and history. */
 .source-mode-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -3768,9 +3791,6 @@ select {
   }
   .analysis-pane {
     min-height: 400px;
-  }
-  .source-mode-bar {
-    flex-wrap: wrap;
   }
   .source-mode-bar > span {
     font-size: 13px;
@@ -4273,7 +4293,10 @@ select {
     display: none;
   }
   .source-mode-switch button {
-    padding: 4px 10px;
+    padding: 4px 6px;
+  }
+  .source-mode-bar > .button {
+    padding: 5px 8px;
   }
 }
 

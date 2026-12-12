@@ -110,6 +110,7 @@ export function SourcePane({
   const editorActions = useRef<{ undo: () => void; redo: () => void } | null>(
     null,
   );
+  const blockPicker = useRef<HTMLDialogElement>(null);
   const [blockInsertion, setBlockInsertion] = useState<{
     serial: number;
     template: string;
@@ -151,6 +152,63 @@ export function SourcePane({
             Revert to saved…
           </button>
         </div>
+        {editorMode === "text" && (
+          <>
+            <button
+              type="button"
+              className="button secondary"
+              aria-haspopup="dialog"
+              disabled={frozen}
+              onClick={() => blockPicker.current?.showModal()}
+            >
+              Add a block
+            </button>
+            <dialog
+              key={documentId}
+              ref={blockPicker}
+              className="block-picker"
+              aria-labelledby="block-picker-title"
+              onClick={(event) => {
+                if (event.target === event.currentTarget)
+                  event.currentTarget.close();
+              }}
+            >
+              <div>
+                <header>
+                  <h2 id="block-picker-title">Insert a block</h2>
+                  <button
+                    type="button"
+                    className="text-link"
+                    onClick={() => blockPicker.current?.close()}
+                  >
+                    Cancel
+                  </button>
+                </header>
+                <div className="block-options">
+                  {blocks.map((block) => (
+                    <button
+                      key={block.name}
+                      type="button"
+                      className="block-option"
+                      disabled={frozen}
+                      onClick={() => {
+                        blockPicker.current?.close();
+                        setBlockInsertion((previous) => ({
+                          serial: (previous?.serial ?? 0) + 1,
+                          template: block.template,
+                          documentId,
+                        }));
+                      }}
+                    >
+                      <strong>{block.title}</strong>
+                      <span>{block.detail}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            </dialog>
+          </>
+        )}
       </div>
       {!frozen &&
         project?.files.find((source) => source.path === file)?.exists ===
@@ -191,32 +249,6 @@ export function SourcePane({
         <div className="pane-heading">
           <span>SPECIFICATION</span>
           <div className="navigation-actions">
-            <details className="block-menu">
-              <summary>Add a block</summary>
-              <div>
-                {blocks.map((block) => (
-                  <button
-                    key={block.name}
-                    className="block-option"
-                    disabled={frozen}
-                    onClick={(e) => {
-                      setBlockInsertion((previous) => ({
-                        serial: (previous?.serial ?? 0) + 1,
-                        template: block.template,
-                        documentId,
-                      }));
-                      e.currentTarget
-                        .closest("details")
-                        ?.removeAttribute("open");
-                    }}
-                  >
-                    <strong>{block.title}</strong>
-                    <span>{block.detail}</span>
-                  </button>
-                ))}
-              </div>
-            </details>
-
             <button className="text-link" disabled={frozen} onClick={onFormat}>
               Format
             </button>
