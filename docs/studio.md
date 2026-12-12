@@ -246,6 +246,7 @@ Evidence filters isolate incomplete claims without hiding independent completed
 ones. In Compare, use **Browse changed files** to search by path and open
 either run’s recorded source when available. A file in only one run can reflect
 different check coverage. Identical findings are counted individually.
+Search new and no longer reported findings by file, code or message.
 Work reductions are shown only for compatible bounds and cost
 assumptions. Compare lists estimates found in only one run separately.
 Search compared work by file, component or metric across both lists.

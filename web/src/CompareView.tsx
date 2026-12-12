@@ -151,29 +151,17 @@ export function CompareView({
               onInspect={onInspect}
             />
           )}
-          <h3>New findings</h3>
-          {comparison.added.length && current ? (
+          {current && previous && (
             <ComparisonFindings
               root={root}
-              run={current}
-              side="current"
-              findings={comparison.added}
+              current={current}
+              previous={previous}
+              added={comparison.added}
+              notReported={comparison.notReported}
+              query={settings.findingQuery}
+              setQuery={settings.setFindingQuery}
               onInspect={onInspect}
             />
-          ) : (
-            <p>No new findings in this report.</p>
-          )}
-          <h3>No longer reported</h3>
-          {comparison.notReported.length && previous ? (
-            <ComparisonFindings
-              root={root}
-              run={previous}
-              side="previous"
-              findings={comparison.notReported}
-              onInspect={onInspect}
-            />
-          ) : (
-            <p>No findings disappeared from this report.</p>
           )}
         </>
       )}
