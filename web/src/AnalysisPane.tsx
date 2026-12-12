@@ -53,6 +53,7 @@ export function AnalysisPane({
   onJump,
   onHistoryInspect,
   onCompareInspect,
+  backToComparison,
   onExportReport,
 }: {
   project: ProjectView | null;
@@ -79,6 +80,7 @@ export function AnalysisPane({
   // Show an earlier run's frozen snapshot, from History or at a compared span.
   onHistoryInspect: (run: StudioRun) => void;
   onCompareInspect: (run: StudioRun, span: Span) => void;
+  backToComparison: (() => void) | undefined;
   onExportReport: () => void;
 }) {
   const {
@@ -241,6 +243,11 @@ export function AnalysisPane({
         role="region"
         aria-label={`${analysisViews.find(([id]) => id === tab)?.[1] ?? tab} analysis`}
       >
+        {backToComparison && (
+          <button className="text-link" onClick={backToComparison}>
+            Back to comparison
+          </button>
+        )}
         {tab === "findings" && (
           <FindingsView
             report={report}
@@ -315,7 +322,13 @@ export function AnalysisPane({
   );
 }
 
-export function AnalysisTabs({ selection }: { selection: AnalysisSelection }) {
+export function AnalysisTabs({
+  selection,
+  backToComparison,
+}: {
+  selection: AnalysisSelection;
+  backToComparison: (() => void) | undefined;
+}) {
   const { tab, selectTab } = selection;
   return (
     <nav className="tabs" aria-label="Analysis views">
@@ -325,7 +338,11 @@ export function AnalysisTabs({ selection }: { selection: AnalysisSelection }) {
           aria-pressed={tab === id}
           className={tab === id ? "active" : ""}
           aria-controls="analysis-content"
-          onClick={() => selectTab(id)}
+          onClick={
+            id === "compare" && backToComparison
+              ? backToComparison
+              : () => selectTab(id)
+          }
         >
           {label}
         </button>

@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: MIT
+import type { Span } from "../../src/shared/identity";
+import type { StudioRun } from "../../src/studio/protocol";
+import type { AnalysisSelection } from "./useAnalysisSelection";
+
+type RunView = { runId: string; file: string; frozen: boolean };
+
+// Choosing a different range or History card also discards the return path.
+// Keep only IDs so inspecting a snapshot cannot retain evicted reports.
+export type SourceRange = {
+  start: number;
+  end: number;
+  comparison?: { inspected: string; baseline: string; origin: RunView };
+};
+
+export function runNavigation(
+  runs: StudioRun[],
+  view: RunView,
+  range: SourceRange | null,
+  selection: AnalysisSelection,
+  relative: (path: string) => string,
+  show: (view: RunView, range: SourceRange | null) => void,
+) {
+  function onHistoryInspect(run: StudioRun) {
+    show({ runId: run.id, file: run.request.file, frozen: true }, null);
+  }
+
+  function onCompareInspect(run: StudioRun, span: Span) {
+    show(
+      { runId: run.id, file: relative(span.file), frozen: true },
+      {
+        start: span.start,
+        end: span.end,
+        comparison: {
+          inspected: run.id,
+          baseline: selection.baseline,
+          origin: view,
+        },
+      },
+    );
+    selection.setTab("findings");
+  }
+
+  const comparison = range?.comparison;
+  const retained = (id: string) => runs.some((r) => r.id === id && r.report);
+  const backToComparison =
+    comparison &&
+    selection.tab !== "compare" &&
+    view.frozen &&
+    view.runId === comparison.inspected &&
+    selection.baseline === comparison.baseline &&
+    retained(comparison.origin.runId) &&
+    retained(comparison.baseline)
+      ? () => {
+          show(comparison.origin, null);
+          selection.compareWith(comparison.baseline);
+        }
+      : undefined;
+  return { onHistoryInspect, onCompareInspect, backToComparison };
+}

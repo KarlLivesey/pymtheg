@@ -250,6 +250,8 @@ Work reductions are shown only for compatible bounds and cost
 assumptions. Compare lists estimates found in only one run separately.
 Use **Previous declaration** or **Current declaration** on an estimate to
 open the source when that run recorded it and the declaration's location.
+After inspecting source, **Back to comparison** or the **Compare** tab
+restores the original pair while both runs remain in History.
 A missing estimate does not mean zero work. Missing findings in an incomplete or different-coverage run are not
 proofs of a fix. See `examples/workbench/system.pym` for a seven-file example.
 
