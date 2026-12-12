@@ -188,6 +188,7 @@ function PlannedNote({
         <PlannedEdit
           item={d.item}
           note={d.note}
+          acceptance={d.acceptance}
           items={edit.items}
           onSaved={edit.onSaved}
         />

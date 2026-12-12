@@ -92,6 +92,8 @@ two nodes by kind; dashed arrows are
 links to all of several targets. Unresolved and library-only links are counted
 on each node. Select a node to see its links in and out, its documentation
 comment where its language records one, and a declaration's stored source.
+In a planned record’s panel, choose **Edit note, criteria or connection**.
+Use **Done when** to describe how you will know the work is complete.
 Where the previews leave out linked records, **Browse linked records** lists
 active links across versions. Choose a record to open it in Architecture.
 To trace calls, choose **Start a call path here** on a declaration, then
