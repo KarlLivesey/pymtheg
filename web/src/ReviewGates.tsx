@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
+import { ScoreTarget } from "./ScoreTarget";
 import { ReconcileScores } from "./ReconcileScores";
 import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
 
@@ -16,6 +17,7 @@ interface Gate {
   id: string;
   title: string;
   round: number;
+  frozenAt: string;
   inputCurrent: boolean;
   missingInputs: string[];
   criteria: { id: string; title: string; max: number }[];
@@ -72,15 +74,6 @@ export function ReviewGates({ reads }: { reads: number }) {
     gate: GateDefinition | null;
   } | null>(null);
   const [removing, setRemoving] = useState("");
-  // The target being scored: its gate, and the form's values.
-  const [scoring, setScoring] = useState<{
-    gate: string;
-    target: string;
-    round: number;
-    reviewer: string;
-    points: Record<string, string>;
-    evidence: string;
-  } | null>(null);
   useEffect(() => {
     const request = new AbortController();
     api("plan-versions/reviews", undefined, request.signal)
@@ -108,27 +101,6 @@ export function ReviewGates({ reads }: { reads: number }) {
     } finally {
       setBusy(false);
     }
-  };
-  const score = (e: FormEvent, gate: Gate) => {
-    e.preventDefault();
-    if (!scoring) return;
-    void change(
-      {
-        op: "score",
-        gate: gate.id,
-        target: scoring.target,
-        reviewer: scoring.reviewer.trim(),
-        points: Object.fromEntries(
-          gate.criteria.map((c) => [c.id, Number(scoring.points[c.id] || 0)]),
-        ),
-        ...(scoring.evidence.trim()
-          ? { evidence: scoring.evidence.trim() }
-          : {}),
-        // The round shown when scoring began: a round frozen since refuses it.
-        round: scoring.round,
-      },
-      () => setScoring(null),
-    );
   };
   const definition = (g: Gate): GateDefinition => ({
     id: g.id,
@@ -252,87 +224,13 @@ export function ReviewGates({ reads }: { reads: number }) {
                     ? ` · ${t.reviewersNeeded} more reviewer${t.reviewersNeeded === 1 ? "" : "s"}`
                     : ""}
                 </small>{" "}
-                {scoring?.gate === g.id && scoring.target === t.target ? (
-                  <form
-                    aria-label={`Score ${t.target}`}
-                    onSubmit={(e) => score(e, g)}
-                  >
-                    <label>
-                      Reviewer{" "}
-                      <input
-                        required
-                        maxLength={120}
-                        autoFocus
-                        disabled={busy}
-                        value={scoring.reviewer}
-                        onChange={(e) =>
-                          setScoring({ ...scoring, reviewer: e.target.value })
-                        }
-                      />
-                    </label>
-                    {g.criteria.map((c) => (
-                      <label key={c.id}>
-                        {" "}
-                        {c.title} (0–{c.max}){" "}
-                        <input
-                          type="number"
-                          min={0}
-                          max={c.max}
-                          step={1}
-                          required
-                          disabled={busy}
-                          value={scoring.points[c.id] ?? ""}
-                          onChange={(e) =>
-                            setScoring({
-                              ...scoring,
-                              points: {
-                                ...scoring.points,
-                                [c.id]: e.target.value,
-                              },
-                            })
-                          }
-                        />
-                      </label>
-                    ))}{" "}
-                    <label>
-                      Evidence{" "}
-                      <input
-                        maxLength={10000}
-                        disabled={busy}
-                        value={scoring.evidence}
-                        onChange={(e) =>
-                          setScoring({ ...scoring, evidence: e.target.value })
-                        }
-                      />
-                    </label>{" "}
-                    <button type="submit" disabled={busy}>
-                      Save scores
-                    </button>{" "}
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => setScoring(null)}
-                    >
-                      Cancel
-                    </button>
-                  </form>
-                ) : t.state !== "missing" && g.inputCurrent ? (
-                  <button
-                    disabled={busy}
-                    onClick={() =>
-                      setScoring({
-                        gate: g.id,
-                        target: t.target,
-                        round: g.round,
-                        reviewer: scoring?.reviewer ?? "",
-                        points: {},
-                        evidence: "",
-                      })
-                    }
-                  >
-                    Score
-                  </button>
-                ) : null}
+                <ScoreTarget
+                  gate={g}
+                  target={t.target}
+                  available={t.state !== "missing" && g.inputCurrent}
+                  busy={busy}
+                  onSave={(score, done) => void change(score, done)}
+                />
                 {t.state === "disputed" && g.inputCurrent && (
                   <ReconcileScores
                     target={t.target}

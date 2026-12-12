@@ -153,6 +153,7 @@ export type ReviewChange =
       evidence?: string | undefined;
       /** The round the score was made in (the status read before it). */
       round: number;
+      expectedFrozenAt?: string | undefined;
     }
   | {
       op: "reconcile";
@@ -345,6 +346,7 @@ function prepare(
           owners.get(change.target),
           head.input(before!.inputs).hash,
           change.round,
+          change.expectedFrozenAt,
         );
         break;
       }

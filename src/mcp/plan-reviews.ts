@@ -53,6 +53,7 @@ export const reviewInputSchema = z
         /** The round the score was made in, from the status read before it:
          * a score of an earlier round is refused. */
         round: z.number().int().min(1),
+        expectedFrozenAt: z.string().max(120).optional(),
       })
       .strict(),
     z
@@ -68,7 +69,7 @@ export const reviewInputSchema = z
       .strict(),
   ])
   .describe(
-    "review: {op: status, gate?} | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it)} | {op: reconcile, gate, target, total, reason, by}",
+    "review: {op: status, gate?} | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?} | {op: freeze, gate} | {op: remove, gate} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by}",
   );
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 
