@@ -10,7 +10,7 @@ import type { ArchitectureImport } from "./ArchitectureViewImportData";
 
 const skipLabels: Record<SkipReason, string> = {
   "unsupported-type": "Hidden file or unsupported format",
-  excluded: "Excluded by a saved pattern",
+  excluded: "Excluded by a pattern",
   "too-large": "Over the document size limit",
   "outside-selection": "Outside the selected scope",
   "generated-private": "Generated or private folder",
@@ -91,6 +91,8 @@ export function ArchitectureViewImport({
     setFiles,
     folderMode,
     setFolderMode,
+    filters,
+    setFilters,
     folderSelection,
     importFiles,
     commitImport,
@@ -164,6 +166,35 @@ export function ArchitectureViewImport({
         Choose a folder
         {imports.requiresFolder && " (required for saved file patterns)"}
       </label>
+      {folderMode && !refreshSource && (
+        <details>
+          <summary>
+            Filter folder files
+            {(filters.include.trim() || filters.exclude.trim()) &&
+              " (filters applied)"}
+          </summary>
+          <p>
+            Enter one relative path or pattern per line, such as docs/** or
+            **/*.md. Leave Include blank for all supported documents. Exclude
+            wins. Saving the import keeps these filters for refresh.
+          </p>
+          {(["include", "exclude"] as const).map((field) => (
+            <label key={field}>
+              {field === "include" ? "Include patterns" : "Exclude patterns"}
+              <textarea
+                rows={2}
+                spellCheck={false}
+                disabled={busy}
+                value={filters[field]}
+                onChange={(event) => {
+                  setFilters({ ...filters, [field]: event.target.value });
+                  setError("");
+                }}
+              />
+            </label>
+          ))}
+        </details>
+      )}
       <label>
         {folderMode ? "Architecture folder" : "Architecture files"}
         <input

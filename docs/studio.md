@@ -352,6 +352,9 @@ retains incoming material in a separate imported document. Full versions can be
 downloaded when the inline preview is truncated. A later edit invalidates the
 choice and requires another review. Give new sources recognisable names in the
 import form; refresh selects the stored identity even if a folder moved.
+When adding a folder, open **Filter folder files** to include or exclude paths
+such as `docs/**` or `**/*.md`, one per line. Exclusions take priority.
+Saving the import keeps the filters for future refreshes.
 Studio selects **Choose a folder** automatically for sources with saved include,
 exclude or attachment patterns. On folder refresh, attachments stay in the
 source folder. The browser sends only their paths, sizes and SHA-256 hashes.

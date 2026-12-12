@@ -8,11 +8,36 @@ import {
 } from "../../src/architecture/import-policy";
 import {
   importPreviewSchema,
-  type importSourceSchema,
+  importSourceSchema,
 } from "../../src/architecture/schema";
 import { decodeUtf8 } from "../../src/shared/text";
 import { object } from "./ArchitectureViewData";
 import { importAttachments } from "./importAttachments";
+
+const emptyFilters = { include: "", exclude: "" };
+
+function newFolderPatterns(filters: typeof emptyFilters) {
+  const lines = (text: string) =>
+    text
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean);
+  const include = lines(filters.include);
+  const exclude = lines(filters.exclude);
+  const patterns = {
+    ...(include.length ? { include } : {}),
+    ...(exclude.length ? { exclude } : {}),
+  };
+  if (
+    !importSourceSchema
+      .pick({ include: true, exclude: true })
+      .safeParse(patterns).success
+  )
+    throw Error(
+      "Use at most 1,000 patterns per field and 4,096 characters per pattern.",
+    );
+  return patterns;
+}
 
 /**
  * The chosen import files or folder, its previews and the commits that save
@@ -54,6 +79,7 @@ export function useArchitectureImport({
   >(null);
   const [files, setFiles] = useState<File[]>([]);
   const [chooseFolder, setFolderMode] = useState(false);
+  const [filters, setFilters] = useState(emptyFilters);
   const retained = sources.find((source) => source.id === refreshSource);
   const requiresFolder = Boolean(
     retained?.include || retained?.exclude || retained?.attach,
@@ -61,8 +87,10 @@ export function useArchitectureImport({
   const folderMode = requiresFolder || chooseFolder;
   // The file input is replaced whenever its mode changes.
   if (useChanged([folderMode])) setFiles([]);
-  // Previews describe one choice of files and label.
-  if (useChanged([files, label, folderMode, refreshSource, sourceName])) {
+  // A preview only applies to the selection and labels it was made with.
+  if (
+    useChanged([files, label, folderMode, refreshSource, sourceName, filters])
+  ) {
     setImportPreview(null);
     setHistoryPreview(null);
   }
@@ -83,10 +111,12 @@ export function useArchitectureImport({
         file,
         path: file.webkitRelativePath.split("/").slice(1).join("/"),
       }));
+      const patterns = retained ? {} : newFolderPatterns(filters);
       const inventory = folderInventory(
           candidates.map(({ file, path }) => ({ path, bytes: file.size })),
           retained?.selection,
           {
+            ...patterns,
             ...(retained?.include ? { include: retained.include } : {}),
             ...(retained?.exclude ? { exclude: retained.exclude } : {}),
             ...(retained?.attach ? { attach: retained.attach } : {}),
@@ -100,6 +130,7 @@ export function useArchitectureImport({
       return {
         kind: "ready" as const,
         root,
+        patterns,
         inventory,
         selected: candidates.filter((item) => included.has(item.path)),
         attachments: candidates.filter((item) => attached.has(item.path)),
@@ -107,7 +138,7 @@ export function useArchitectureImport({
     } catch (error) {
       return { kind: "error" as const, message: String(error) };
     }
-  }, [files, folderMode, retained]);
+  }, [files, folderMode, retained, filters]);
   async function importFiles(
     resolutions: import("zod").infer<
       typeof import("../../src/architecture/schema").importResolutionSchema
@@ -205,7 +236,7 @@ export function useArchitectureImport({
         });
         return;
       }
-      // The registry keeps the patterns. Never write back a browser copy.
+      // On refresh the registry keeps its patterns. Only new folders send them.
       const source = retained
         ? {
             id: retained.id,
@@ -226,6 +257,9 @@ export function useArchitectureImport({
                     .join(", ")
                     .slice(0, 160)),
             kind: folderMode ? "folder" : "upload",
+            ...(folderSelection?.kind === "ready"
+              ? folderSelection.patterns
+              : {}),
           };
       setImportPreview(
         importPreviewSchema.parse(
@@ -255,6 +289,7 @@ export function useArchitectureImport({
       setImporting(false);
       setUploadId(crypto.randomUUID());
       setSourceName("");
+      setFilters(emptyFilters);
       setImportPreview(null);
       setNotice(
         "Architecture updated. Native planning work was retained; imported claims remain unverified.",
@@ -298,6 +333,8 @@ export function useArchitectureImport({
     setFiles,
     folderMode,
     setFolderMode,
+    filters,
+    setFilters,
     folderSelection,
     importFiles,
     commitImport,
