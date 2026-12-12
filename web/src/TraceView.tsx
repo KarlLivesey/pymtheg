@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Trace analysis view: steps through the witness of a behaviour result
 // and jumps to the source event of each step.
+import { useMemo } from "react";
 import { outcomeLabel } from "../../src/reporting/status";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
@@ -8,6 +9,26 @@ import { object, short } from "./app-helpers";
 import { displayValue } from "./display";
 
 const visibleSteps = 11;
+
+function indexTrace(witness: unknown) {
+  if (
+    !object(witness) ||
+    !Array.isArray(witness.states) ||
+    !witness.states.every(object)
+  )
+    return { states: [], byStep: [] };
+  const states = witness.states;
+  const events: unknown[] = Array.isArray(witness.events) ? witness.events : [];
+  // Only real transitions consume entries in the replay's source event list.
+  let next = 0;
+  const byStep = states.map((state, index) => {
+    if (index === 0 || state.event === -1) return undefined;
+    const event = events[next++];
+    return object(event) ? event : undefined;
+  });
+  // An incomplete imported list cannot be aligned reliably.
+  return { states, byStep: next === events.length ? byStep : [] };
+}
 
 export function TraceView({
   report,
@@ -24,27 +45,21 @@ export function TraceView({
   onTraceIndex: (index: number) => void;
   onJump: (span: Span) => void;
 }) {
-  const behaviour =
-    report?.results.filter((r) => r.analysisKind === "behaviour") ?? [];
-  const traceResult =
-    behaviour.find((r) => r.propertyId === selectedResult) ??
-    behaviour.find(
-      (r) =>
-        object(r.witnessOrDerivation) &&
-        Array.isArray(r.witnessOrDerivation.states),
-    );
-  const witness =
-    traceResult && object(traceResult.witnessOrDerivation)
-      ? traceResult.witnessOrDerivation
-      : null;
-  const states =
-      witness && Array.isArray(witness.states)
-        ? witness.states.filter(object)
-        : [],
-    traceEvents =
-      witness && Array.isArray(witness.events)
-        ? witness.events.filter(object)
-        : [];
+  const results = report?.results;
+  const behaviour = useMemo(
+    () => results?.filter((r) => r.analysisKind === "behaviour") ?? [],
+    [results],
+  );
+  const { traceResult, states, byStep } = useMemo(() => {
+    const traceResult =
+      behaviour.find((r) => r.propertyId === selectedResult) ??
+      behaviour.find(
+        (r) =>
+          object(r.witnessOrDerivation) &&
+          Array.isArray(r.witnessOrDerivation.states),
+      );
+    return { traceResult, ...indexTrace(traceResult?.witnessOrDerivation) };
+  }, [behaviour, selectedResult]);
   const lastStateValues = states.at(-1)?.values;
   const lastValues = object(lastStateValues) ? lastStateValues : null;
   const index = Math.min(traceIndex, Math.max(0, states.length - 1)),
@@ -59,10 +74,7 @@ export function TraceView({
   );
   function traceStep(next: number) {
     onTraceIndex(next);
-    const event =
-      traceEvents[
-        states.slice(1, next + 1).filter((s) => s.event !== -1).length - 1
-      ];
+    const event = byStep[next];
     if (
       event &&
       object(event.span) &&
@@ -194,17 +206,18 @@ export function TraceView({
           </div>
           <div className="trace-event">
             <span className="eyebrow">
-              {index === 0 ? "INITIAL STATE" : "SOURCE EVENT"}
+              {index === 0
+                ? "INITIAL STATE"
+                : state?.event === -1
+                  ? "STUTTER"
+                  : "SOURCE EVENT"}
             </span>
             <h3>
               {index === 0
                 ? "Before execution"
-                : displayValue(
-                    traceEvents[
-                      states.slice(1, index + 1).filter((s) => s.event !== -1)
-                        .length - 1
-                    ]?.operation ?? "Stutter",
-                  )}
+                : state?.event === -1
+                  ? "No enabled event (stutter)"
+                  : displayValue(byStep[index]?.operation ?? "Unmapped event")}
             </h3>
             <span className="badge">{traceResult?.witnessValidation}</span>
           </div>
