@@ -86,6 +86,27 @@ export function createGraphView(response: GraphResponse): GraphView {
     explore: null,
   };
   for (const name of graphSections) view.tables[name] = [];
+  // Only the auto-sync worker runs "sync". Its parent never reads pages.
+  // Retaining every failure and the full index report here can exceed the
+  // job limit after a successful sync. The Rust upgrade still needs its state.
+  if (response.command === "sync") {
+    const rust = response.toolchain?.rust;
+    view.summary = {
+      command: response.command,
+      status: response.status,
+      exitCode: response.exitCode,
+      sync: {
+        mode: response.sync.mode,
+        complete: response.sync.complete,
+        revision: response.sync.revision,
+      },
+      counts: response.counts,
+      failedFileCount: response.failedFiles.length,
+      staleFileCount: response.staleFiles.length,
+      ...(rust ? { toolchain: { rust: { state: rust.state } } } : {}),
+    };
+    return view;
+  }
   const symbol = (input: unknown): string | null => {
     const s = record(input);
     if (typeof s.id !== "string") return null;

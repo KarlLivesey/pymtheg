@@ -379,6 +379,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
     const project = join(root, "synced");
     write(project, ".pymtheg/rebuildable/.keep", "");
     write(project, "a.ts", "export const a = 1;\n");
+    write(project, "broken.ts", Buffer.from([0xff]));
     const notices = join(project, ".pymtheg/rebuildable/notices");
     const tree = liveInventory(project, registry, () =>
       projectSourceFilter(project),
@@ -395,7 +396,13 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       );
       between();
       await job.done;
-      return job.view?.summary?.sync?.complete;
+      // A sync can finish with failed files. Its private result keeps the
+      // failure count without retaining the report and per-file details.
+      assert.equal(job.state, "complete");
+      assert.equal(job.view.summary.status, "incomplete");
+      assert.equal(job.view.summary.failedFileCount, 1);
+      assert.equal(job.view.details.size, 0);
+      return job.view.summary.sync.complete;
     };
     try {
       assert.equal(await sync(() => {}), true);
