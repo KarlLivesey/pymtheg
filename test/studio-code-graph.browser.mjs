@@ -290,6 +290,11 @@ try {
         title: "Compute the total",
         kind: "function",
         parent: "PRICING",
+        location: {
+          path: "service/pricing/total.go",
+          symbol: "ComputeTotal",
+          signature: "func ComputeTotal(items []int) int",
+        },
       },
     ],
   });
@@ -351,6 +356,14 @@ try {
     design.getByRole("navigation", { name: "Graph level" }),
   ).toContainText("Pricing");
   await expect(designList).toContainText("Compute the total");
+  await designList.getByRole("button", { name: /^Compute the total / }).click();
+  const record = design.getByRole("article");
+  await expect(
+    record.getByText("service/pricing/total.go", { exact: true }),
+  ).toBeVisible();
+  await expect(record.getByText("ComputeTotal", { exact: true })).toBeVisible();
+  await expect(record).toContainText("func ComputeTotal(items []int) int");
+  await design.getByRole("button", { name: "← Back" }).click();
   await design.getByLabel("Search the design graph").fill("Check the refund");
   await design.getByRole("button", { name: /R3 Check the refund/ }).click();
   await design
@@ -358,6 +371,7 @@ try {
     .getByRole("button", { name: /Refunds/ })
     .click();
   await expect(design).toContainText("Refund the full amount once.");
+  await expect(record).toContainText("Only one refund is issued.");
   await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
     "Check the refund",
   );
