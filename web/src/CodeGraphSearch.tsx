@@ -2,11 +2,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type {
   SearchHit,
-  SearchScope,
+  GraphSearchScope,
 } from "../../src/studio/code-graph-detail";
 import { api } from "./api";
 
-const scopes: Record<SearchScope, string> = {
+const scopes: Record<GraphSearchScope, string> = {
   all: "All",
   names: "Names",
   files: "Files",
@@ -22,12 +22,12 @@ export function CodeGraphSearch({
 }) {
   const listId = useId();
   const selected = useRef<HTMLLIElement>(null);
-  const [scope, setScope] = useState<SearchScope>("all");
+  const [scope, setScope] = useState<GraphSearchScope>("all");
   const [query, setQuery] = useState("");
   const [focused, setFocused] = useState(false);
   const [active, setActive] = useState(-1);
   const [answer, setAnswer] = useState<{
-    scope: SearchScope;
+    scope: GraphSearchScope;
     text: string;
     hits: SearchHit[];
     error?: string;
@@ -96,7 +96,7 @@ export function CodeGraphSearch({
           aria-label="Search in"
           value={scope}
           onChange={(e) => {
-            setScope(e.target.value as SearchScope);
+            setScope(e.target.value as GraphSearchScope);
             setAnswer(undefined);
             setActive(-1);
           }}

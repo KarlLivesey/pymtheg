@@ -44,7 +44,9 @@ export interface SymbolSource {
   text: string;
   truncated: boolean;
 }
-export type SearchScope = "all" | "files" | "names" | "notes";
+export type GraphSearchScope = "all" | "files" | "names" | "notes";
+/** Linking code uses both declaration names and notes, without file paths. */
+export type SearchScope = GraphSearchScope | "declarations";
 export interface SearchHit {
   node: NodeRef;
   name: string;
@@ -275,7 +277,7 @@ export function searchNodes(
   const names = matchingNames(store, text);
   if (scope === "names") return [...names.values()];
   return [
-    ...matchingFiles(store, text, SEARCH_LIMIT / 4),
+    ...(scope === "all" ? matchingFiles(store, text, SEARCH_LIMIT / 4) : []),
     ...names.values(),
     ...matchingNotes(store, text, names),
   ];
