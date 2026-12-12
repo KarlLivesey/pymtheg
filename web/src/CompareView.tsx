@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { compareCost, compareReports } from "../../src/reporting/compare";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
+import { AnalysisList } from "./AnalysisList";
 export function CompareView({
   current,
   runs,
@@ -20,22 +21,32 @@ export function CompareView({
   const previous = runs.find((r) => r.id === baseline && r.id !== current?.id),
     a = current?.report,
     b = previous?.report;
-  const comparison = a && b ? compareReports(a, b) : null;
+  const comparison = useMemo(
+    () => (a && b ? compareReports(a, b) : null),
+    [a, b],
+  );
   const unfinished =
     !!a &&
     !!b &&
     (current?.status !== "completed" || previous?.status !== "completed");
-  const previousCosts = new Map(
-    (b?.results ?? [])
-      .filter((r) => r.analysisKind === "cost")
-      .map((r) => [r.propertyId, r]),
+  const work = useMemo(() => {
+    if (!a || !b) return [];
+    const previousCosts = new Map(
+      b.results
+        .filter((r) => r.analysisKind === "cost")
+        .map((r) => [r.propertyId, r]),
+    );
+    return a.results
+      .filter(
+        (r) => r.analysisKind === "cost" && previousCosts.has(r.propertyId),
+      )
+      .map((r) => ({ r, c: compareCost(r, previousCosts.get(r.propertyId)!) }));
+  }, [a, b]);
+  const changes = useMemo(
+    () => work.filter(({ c }) => !c.comparable || c.difference !== "0"),
+    [work],
   );
-  const work = (a?.results ?? [])
-    .filter((r) => r.analysisKind === "cost" && previousCosts.has(r.propertyId))
-    .map((r) => ({ r, c: compareCost(r, previousCosts.get(r.propertyId)!) }));
-  const shown = work.filter(
-    ({ c }) => showUnchanged || !c.comparable || c.difference !== "0",
-  );
+  const shown = showUnchanged ? work : changes;
   return (
     <>
       <div className="view-intro">
@@ -110,12 +121,7 @@ export function CompareView({
               checked={showUnchanged}
               onChange={(e) => setShowUnchanged(e.target.checked)}
             />{" "}
-            Show unchanged work estimates (
-            {
-              work.filter(({ c }) => c.comparable && c.difference === "0")
-                .length
-            }
-            )
+            Show unchanged work estimates ({work.length - changes.length})
           </label>
           {!shown.length && (
             <p>
@@ -124,67 +130,76 @@ export function CompareView({
                 : "No changed work bounds under matching assumptions."}
             </p>
           )}
-          {shown.slice(0, 100).map(({ r, c }) => {
-            return (
-              <article className="comparison-cost" key={r.propertyId}>
-                <h4>
-                  {r.propertyId.split("#").at(-1)?.split("/cost/")[0]} ·{" "}
-                  {c.metric}
-                </h4>
-                <div className="compare-values">
-                  <span>
-                    <small>Previous</small>
-                    <b>{c.previousExpression}</b>
-                    <span>{c.previousMaximum ?? "unknown"} maximum</span>
-                  </span>
-                  <span aria-hidden="true">→</span>
-                  <span>
-                    <small>Current</small>
-                    <b>{c.currentExpression}</b>
-                    <span>{c.currentMaximum ?? "unknown"} maximum</span>
-                  </span>
-                </div>
-                {c.comparable ? (
-                  <p>
-                    {c.difference === "0"
-                      ? "The numeric bound is unchanged."
-                      : `The upper bound changed by ${c.difference} ${c.metric}.`}{" "}
-                    Input bounds and cost assumptions match.
-                  </p>
-                ) : (
-                  <p className="comparison-warning">
-                    Not directly comparable: {c.reasons.join("; ")}. No
-                    reduction is claimed.
-                  </p>
-                )}
-              </article>
-            );
-          })}
+          <AnalysisList label="Work comparison pages" rows={shown}>
+            {({ r, c }) => {
+              return (
+                <article className="comparison-cost" key={r.propertyId}>
+                  <h4>
+                    {r.propertyId.split("#").at(-1)?.split("/cost/")[0]} ·{" "}
+                    {c.metric}
+                  </h4>
+                  <div className="compare-values">
+                    <span>
+                      <small>Previous</small>
+                      <b>{c.previousExpression}</b>
+                      <span>{c.previousMaximum ?? "unknown"} maximum</span>
+                    </span>
+                    <span aria-hidden="true">→</span>
+                    <span>
+                      <small>Current</small>
+                      <b>{c.currentExpression}</b>
+                      <span>{c.currentMaximum ?? "unknown"} maximum</span>
+                    </span>
+                  </div>
+                  {c.comparable ? (
+                    <p>
+                      {c.difference === "0"
+                        ? "The numeric bound is unchanged."
+                        : `The upper bound changed by ${c.difference} ${c.metric}.`}{" "}
+                      Input bounds and cost assumptions match.
+                    </p>
+                  ) : (
+                    <p className="comparison-warning">
+                      Not directly comparable: {c.reasons.join("; ")}. No
+                      reduction is claimed.
+                    </p>
+                  )}
+                </article>
+              );
+            }}
+          </AnalysisList>
           <h3>New findings</h3>
           {comparison.added.length ? (
-            comparison.added.slice(0, 100).map((d, i) => (
-              <button
-                key={i}
-                className="comparison-finding"
-                onClick={() => onInspect(current!, d.span)}
-              >
-                {d.code}: {d.message} <span>View current source ↗</span>
-              </button>
-            ))
+            <AnalysisList label="New finding pages" rows={comparison.added}>
+              {(d, i) => (
+                <button
+                  key={i}
+                  className="comparison-finding"
+                  onClick={() => onInspect(current!, d.span)}
+                >
+                  {d.code}: {d.message} <span>View current source ↗</span>
+                </button>
+              )}
+            </AnalysisList>
           ) : (
             <p>No new findings in this report.</p>
           )}
           <h3>No longer reported</h3>
           {comparison.notReported.length ? (
-            comparison.notReported.slice(0, 100).map((d, i) => (
-              <button
-                key={i}
-                className="comparison-finding"
-                onClick={() => onInspect(previous!, d.span)}
-              >
-                {d.code}: {d.message} <span>View previous source ↗</span>
-              </button>
-            ))
+            <AnalysisList
+              label="No longer reported pages"
+              rows={comparison.notReported}
+            >
+              {(d, i) => (
+                <button
+                  key={i}
+                  className="comparison-finding"
+                  onClick={() => onInspect(previous!, d.span)}
+                >
+                  {d.code}: {d.message} <span>View previous source ↗</span>
+                </button>
+              )}
+            </AnalysisList>
           ) : (
             <p>No findings disappeared from this report.</p>
           )}

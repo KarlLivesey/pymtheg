@@ -1956,6 +1956,7 @@ select {
   font: 16px monospace;
 }
 .comparison-finding {
+  scroll-margin-top: 4rem;
   width: 100%;
   display: block;
   text-align: left;
