@@ -214,7 +214,13 @@ export function planVersionRoutes(
           source: "Saved in Studio",
         };
         if (parsed.data.op === "remove")
-          return send(await removeReview({ ...write, id: parsed.data.gate }));
+          return send(
+            await removeReview({
+              ...write,
+              id: parsed.data.gate,
+              expectedGateHash: parsed.data.expectedGateHash,
+            }),
+          );
         const { gate: id, ...rest } = parsed.data;
         return send(await changeReview({ ...write, change: { ...rest, id } }));
       }

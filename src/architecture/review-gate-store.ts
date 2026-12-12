@@ -281,10 +281,27 @@ export async function changeReview(
   return { ...status.gates[0]!, checkpoint };
 }
 
+function checkGateHash(
+  id: string,
+  expected: string | null | undefined,
+  actual: string | undefined,
+) {
+  if (expected !== undefined && expected !== (actual ?? null))
+    throw new PlanVersionError(
+      "conflict",
+      expected === null
+        ? `Gate ${id} already exists. Choose another name or edit the existing gate.`
+        : `Gate ${id} changed or was removed. Check the current gates before trying again.`,
+    );
+}
+
 /** Removes a gate: a checkpoint without its document. Its rounds and scores
  * stay in the design's history. */
 export async function removeReview(
-  input: RecordWriteInput & { id: string },
+  input: RecordWriteInput & {
+    id: string;
+    expectedGateHash?: string | undefined;
+  },
 ): Promise<{ removed: string; checkpoint: string }> {
   const nameProblem = fileNameProblem(input.id, "The gate name");
   if (nameProblem) throw new PlanVersionError("invalid-input", nameProblem);
@@ -293,7 +310,9 @@ export async function removeReview(
   const checkpoint = await rebaseWhenStale(async () => {
     const head = await withStore(root, false, input.writer, (store) => {
       const found = store && headReview(store);
-      if (!found?.gates.some((g) => g.path === path))
+      const stored = found?.gates.find((g) => g.path === path);
+      checkGateHash(input.id, input.expectedGateHash, stored?.gateHash);
+      if (!found || !stored)
         throw new PlanVersionError(
           "invalid-input",
           `No review gate ${input.id}.`,
@@ -302,7 +321,7 @@ export async function removeReview(
         revision: found.revision,
         // The stored text as it is, so the save changes nothing but the
         // gate's removal.
-        text: readStoreDocument(store!, found.revision, path).text,
+        text: readStoreDocument(store, found.revision, path).text,
       };
     });
     try {
@@ -357,16 +376,7 @@ function prepare(
     let gate: ReviewGate;
     switch (change.op) {
       case "define": {
-        if (
-          change.expectedGateHash !== undefined &&
-          change.expectedGateHash !== (stored?.gateHash ?? null)
-        )
-          throw new PlanVersionError(
-            "conflict",
-            change.expectedGateHash === null
-              ? `Gate ${change.id} already exists. Choose another name or edit the existing gate.`
-              : `Gate ${change.id} changed or was removed. Check the current gates before editing again.`,
-          );
+        checkGateHash(change.id, change.expectedGateHash, stored?.gateHash);
         const owners = await reviewOwners(store, head.revision, change.targets);
         const unknown = change.targets.filter((t) => !owners.has(t));
         if (unknown.length)
