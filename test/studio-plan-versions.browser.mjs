@@ -847,6 +847,12 @@ try {
     await expect(
       matches.getByRole("button", { name: "Link start", exact: true }),
     ).toHaveCount(0);
+    // An exact selector can locate the renamed declaration from the new index.
+    await linked
+      .getByRole("checkbox", { name: "Use a graph selector" })
+      .check();
+    await search.fill("app.ts:1:18");
+    await expect(matches).toContainText("startFresh (function) in app.ts:1:1");
     // Closing Studio leaves nothing writing: the daemon it was the last
     // client of (no linger here) has released its lease and its socket.
     await app.close();
