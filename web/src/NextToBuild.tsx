@@ -60,6 +60,18 @@ export function NextToBuild({
     setStart(at);
     heading.current?.focus();
   }
+  function recordLink(item: string, title: string) {
+    if (!title) return item;
+    return (
+      <button
+        type="button"
+        className="text-link"
+        onClick={() => onOpenRecord(item)}
+      >
+        {title} ({item})
+      </button>
+    );
+  }
   return (
     <section aria-labelledby="plan-next-heading">
       <h3 id="plan-next-heading" tabIndex={-1} ref={heading}>
@@ -102,23 +114,21 @@ export function NextToBuild({
             <ol aria-label="Next to build" start={offset + 1}>
               {page.items.map((n) => (
                 <li key={n.item}>
-                  {n.title ? (
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={() => onOpenRecord(n.item)}
-                    >
-                      {n.title} ({n.item})
-                    </button>
-                  ) : (
-                    n.item
-                  )}
+                  {recordLink(n.item, n.title)}
                   {" — "}
-                  {n.ready
-                    ? "ready"
-                    : `waits for ${n.waitsFor
-                        .map((w) => `${w.title || w.item} (${w.because})`)
-                        .join(", ")}`}
+                  {n.ready ? (
+                    "ready"
+                  ) : (
+                    <>
+                      waits for{" "}
+                      {n.waitsFor.map((w, index) => (
+                        <span key={w.item}>
+                          {index > 0 && ", "}
+                          {recordLink(w.item, w.title)} ({w.because})
+                        </span>
+                      ))}
+                    </>
+                  )}
                   {n.location?.symbol || n.location?.path
                     ? ` · planned as ${[n.location.symbol, n.location.path && `in ${n.location.path}`].filter(Boolean).join(" ")}`
                     : ""}
