@@ -8,6 +8,7 @@ import { compareText } from "../shared/order.js";
 import { decodeUtf8 } from "../shared/text.js";
 import {
   attachedByPattern,
+  checkFolderSelection,
   documentSkipReason,
   excludedDirectory,
   exclusionLedger,
@@ -95,11 +96,7 @@ export async function readArchitectureFolder(
       });
     }
     bytes += before.size;
-    if (
-      bytes > architectureLimits.snapshotBytes ||
-      documents.length >= architectureLimits.maxDocuments - 1
-    )
-      throw Error("Architecture document import limit exceeded");
+    checkFolderSelection(documents.length + 1, bytes);
     const text = decodeUtf8(await readFile(path), name),
       after = await stat(path);
     if (before.size !== after.size || before.mtimeMs !== after.mtimeMs)

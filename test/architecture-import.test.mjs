@@ -306,15 +306,13 @@ test("a folder import takes text documents, records exclusions and enforces size
       ),
     /64 MiB/,
   );
-  assert.throws(
-    () =>
-      withImportInventory(
-        Array.from({ length: 4096 }, (_, i) => ({ path: i + ".md", text: "" })),
-        "source",
-        [],
-      ),
-    /4,095/,
-  );
+  const tooMany = Array.from({ length: 4096 }, (_, i) => ({
+    path: i + ".md",
+    text: "",
+    bytes: 0,
+  }));
+  assert.throws(() => folderInventory(tooMany), /4,095.*inventory/);
+  assert.throws(() => withImportInventory(tooMany, "source", []), /4,095/);
   // Hidden documents imported earlier are kept on refresh.
   const original = merge(
     [],

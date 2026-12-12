@@ -150,6 +150,23 @@ function sourceExclusions(paths: readonly string[]) {
     )
     .sort(compareText);
 }
+
+function checkDocumentCount(count: number) {
+  if (count >= architectureLimits.maxDocuments)
+    throw Error(
+      "Select at most 4,095 documents. One more document records the import inventory.",
+    );
+}
+
+/** Check selected text before reading it. Attachments stay in the source folder. */
+export function checkFolderSelection(count: number, bytes: number) {
+  if (bytes > architectureLimits.snapshotBytes)
+    throw Error(
+      "The selected documents exceed the 64 MiB import limit. Select fewer or smaller documents.",
+    );
+  checkDocumentCount(count);
+}
+
 export function folderInventory(
   entries: readonly { path: string; bytes: number }[],
   selection: "all-text" | "project-documents" = "all-text",
@@ -206,12 +223,7 @@ export function folderInventory(
     bytes += entry.bytes;
     included.push(entry.path);
   }
-  if (bytes > architectureLimits.snapshotBytes)
-    throw Error("Architecture document import exceeds 64 MiB");
-  if (included.length >= architectureLimits.maxDocuments)
-    throw Error(
-      "Select at most 4,095 documents; one additional document records the import inventory.",
-    );
+  checkFolderSelection(included.length, bytes);
   return {
     included,
     excluded: [...excluded.labels],
@@ -229,8 +241,7 @@ export function withImportInventory(
   excludedOmitted = 0,
   attachments: readonly ImportAttachment[] = [],
 ) {
-  if (documents.length >= architectureLimits.maxDocuments)
-    throw Error("Select at most 4,095 documents plus the import inventory.");
+  checkDocumentCount(documents.length);
   const used = new Set(documents.map((d) => d.path));
   const base = `.pymtheg-imports/${encodeURIComponent(sourceId)}`;
   if (base.length + 5 > 4096)
