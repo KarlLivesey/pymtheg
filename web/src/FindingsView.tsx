@@ -1,15 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The Findings analysis view: caller findings, the severity filter and
 // search, and each finding explained with a link to its source.
-import { useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import { findingPresenter } from "../../src/reporting/explain";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { basename } from "./app-helpers";
 import { FindingCard } from "./FindingCard";
-import { useChanged } from "./useChanged";
-
-const pageSize = 25;
+import { AnalysisList } from "./AnalysisList";
 
 function FindingList({
   label,
@@ -22,46 +20,16 @@ function FindingList({
   explain: ReturnType<typeof findingPresenter>;
   onJump: (span: Span) => void;
 }) {
-  const list = useRef<HTMLDivElement>(null);
-  const [start, setStart] = useState(0);
-  if (useChanged([findings]) && start) setStart(0);
-  const end = Math.min(start + pageSize, findings.length);
-  function move(to: number) {
-    if (to < 0 || to >= findings.length) return;
-    list.current?.scrollIntoView({ block: "start" });
-    setStart(to);
-  }
   return (
-    <div ref={list}>
-      {findings.length > pageSize && (
-        <nav className="finding-pager" aria-label={label}>
-          <button
-            className="text-link"
-            aria-disabled={start === 0}
-            onClick={() => move(start - pageSize)}
-          >
-            Previous
-          </button>
-          <span role="status">
-            {start + 1}–{end} of {findings.length}
-          </span>
-          <button
-            className="text-link"
-            aria-disabled={end === findings.length}
-            onClick={() => move(end)}
-          >
-            Next
-          </button>
-        </nav>
-      )}
-      {findings.slice(start, end).map((d, i) => (
+    <AnalysisList label={label} rows={findings}>
+      {(d, i) => (
         <FindingCard
-          key={`${d.code}-${d.span.start}-${start + i}`}
+          key={`${d.code}-${d.span.start}-${i}`}
           finding={explain(d)}
           onJump={onJump}
         />
-      ))}
-    </div>
+      )}
+    </AnalysisList>
   );
 }
 

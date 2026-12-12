@@ -5,6 +5,8 @@ import type { SymbolView } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { displayProjectPaths } from "../../src/shared/display-paths";
+import { AnalysisList } from "./AnalysisList";
+
 export function EvidenceView({
   report,
   symbols,
@@ -86,73 +88,72 @@ export function EvidenceView({
           <option value="finished">Finished checks</option>
         </select>
       </div>
-      <p className="muted">
-        {rows.length} matching checks
-        {rows.length > 200 ? " · showing the first 200" : ""}
-      </p>
-      {rows.slice(0, 200).map((r) => {
-        const hash = r.propertyId.lastIndexOf("#"),
-          end = r.propertyId.indexOf("/", hash),
-          owner = owners.get(
-            end < 0 ? r.propertyId : r.propertyId.slice(0, end),
-          ),
-          span = r.diagnostics[0]?.span ?? owner?.span;
-        return (
-          <article className="evidence-card" key={r.propertyId}>
-            <h3>{propertyLabel(r)}</h3>
-            <div className="badge-row">
-              <span
-                className={`badge ${r.completion !== "complete" ? "pending" : ""}`}
-              >
-                {outcomeLabel(r)}
-              </span>
-              <span className="badge">{r.method.replaceAll("_", " ")}</span>
-              {r.exhaustive === false && r.method === "simulation" && (
-                <span className="badge pending">sampled, not exhaustive</span>
+      <p className="muted">{rows.length} matching checks</p>
+      <AnalysisList label="Evidence pages" rows={rows}>
+        {(r) => {
+          const hash = r.propertyId.lastIndexOf("#"),
+            end = r.propertyId.indexOf("/", hash),
+            owner = owners.get(
+              end < 0 ? r.propertyId : r.propertyId.slice(0, end),
+            ),
+            span = r.diagnostics[0]?.span ?? owner?.span;
+          return (
+            <article className="evidence-card" key={r.propertyId}>
+              <h3>{propertyLabel(r)}</h3>
+              <div className="badge-row">
+                <span
+                  className={`badge ${r.completion !== "complete" ? "pending" : ""}`}
+                >
+                  {outcomeLabel(r)}
+                </span>
+                <span className="badge">{r.method.replaceAll("_", " ")}</span>
+                {r.exhaustive === false && r.method === "simulation" && (
+                  <span className="badge pending">sampled, not exhaustive</span>
+                )}
+              </div>
+              {span && (
+                <button className="text-link" onClick={() => onJump(span)}>
+                  Open related source ↗
+                </button>
               )}
-            </div>
-            {span && (
-              <button className="text-link" onClick={() => onJump(span)}>
-                Open related source ↗
-              </button>
-            )}
-            {r.outstandingObligations.length > 0 && (
-              <>
-                <h4>Still to resolve</h4>
-                <ul className="obligations">
-                  {r.outstandingObligations.slice(0, 20).map((o, i) => (
-                    <li key={i}>{displayProjectPaths(o, projectRoot)}</li>
+              {r.outstandingObligations.length > 0 && (
+                <>
+                  <h4>Still to resolve</h4>
+                  <ul className="obligations">
+                    {r.outstandingObligations.slice(0, 20).map((o, i) => (
+                      <li key={i}>{displayProjectPaths(o, projectRoot)}</li>
+                    ))}
+                  </ul>
+                  {r.outstandingObligations.length > 20 && (
+                    <p>More obligations are retained in the exported report.</p>
+                  )}
+                </>
+              )}
+              <details>
+                <summary>Scope, assumptions and provenance</summary>
+                <p>
+                  Snapshot <code>{r.scope.snapshotHash.slice(0, 12)}</code>
+                </p>
+                <pre>{JSON.stringify(r.scope.bounds ?? {}, null, 2)}</pre>
+                {r.scope.seed && <p>Seed: {r.scope.seed}</p>}
+                <ul>
+                  {r.assumptions.slice(0, 30).map((a, i) => (
+                    <li key={i}>{displayProjectPaths(a, projectRoot)}</li>
                   ))}
                 </ul>
-                {r.outstandingObligations.length > 20 && (
-                  <p>More obligations are retained in the exported report.</p>
+                {r.assumptions.length > 30 && (
+                  <p>More assumptions are retained in the exported report.</p>
                 )}
-              </>
-            )}
-            <details>
-              <summary>Scope, assumptions and provenance</summary>
-              <p>
-                Snapshot <code>{r.scope.snapshotHash.slice(0, 12)}</code>
-              </p>
-              <pre>{JSON.stringify(r.scope.bounds ?? {}, null, 2)}</pre>
-              {r.scope.seed && <p>Seed: {r.scope.seed}</p>}
-              <ul>
-                {r.assumptions.slice(0, 30).map((a, i) => (
-                  <li key={i}>{displayProjectPaths(a, projectRoot)}</li>
-                ))}
-              </ul>
-              {r.assumptions.length > 30 && (
-                <p>More assumptions are retained in the exported report.</p>
-              )}
-              <p>
-                {Object.entries(r.toolVersions)
-                  .map(([k, v]) => `${k} ${v}`)
-                  .join(" · ")}
-              </p>
-            </details>
-          </article>
-        );
-      })}
+                <p>
+                  {Object.entries(r.toolVersions)
+                    .map(([k, v]) => `${k} ${v}`)
+                    .join(" · ")}
+                </p>
+              </details>
+            </article>
+          );
+        }}
+      </AnalysisList>
       {!rows.length && (
         <div className="empty-state">
           <h3>No matching checks</h3>

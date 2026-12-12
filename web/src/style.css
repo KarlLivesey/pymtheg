@@ -44,7 +44,7 @@ button {
   cursor: pointer;
 }
 button:disabled,
-.finding-pager button[aria-disabled="true"],
+.analysis-pager button[aria-disabled="true"],
 .attachment-pager button[aria-disabled="true"] {
   cursor: default;
   opacity: 0.45;
@@ -678,7 +678,7 @@ select {
 .search::placeholder {
   color: #a4b1b8;
 }
-.finding-pager {
+.analysis-pager {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -690,7 +690,7 @@ select {
   padding: 10px 0;
   background: white;
 }
-.finding-card :focus {
+.analysis-pager ~ article :focus {
   scroll-margin-top: 4rem;
 }
 .finding-card {
