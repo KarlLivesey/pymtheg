@@ -388,6 +388,11 @@ try {
     "return n + 1;",
   );
   await expect(candidate.locator("small")).toHaveText("name has start");
+  await candidate.getByRole("button", { name: /Open in code graph/ }).click();
+  await expect(graph.getByRole("region", { name: "Source" })).toContainText(
+    "return n + 1;",
+  );
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
   await expect(linked).toContainText("No code is linked to this record yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();
   await expect(linked).toContainText(

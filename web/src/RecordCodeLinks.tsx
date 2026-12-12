@@ -185,6 +185,7 @@ export function RecordCodeLinks({
               . <span className="muted">{proposal.reason}</span>{" "}
               <CodeLinkActions
                 id={proposedId}
+                onOpenCode={onOpenCode}
                 label={`${proposal.name ?? "the proposal"} in ${proposal.path ?? "the planned location"}`}
                 open={preview === proposal}
                 onToggle={() =>
@@ -326,6 +327,7 @@ export function RecordCodeLinks({
                   </code>{" "}
                   <CodeLinkActions
                     id={c.ref}
+                    onOpenCode={onOpenCode}
                     label={`${c.identity} in ${c.path}`}
                     open={preview === c}
                     onToggle={() => setPreview(preview === c ? null : c)}
@@ -355,6 +357,7 @@ export function RecordCodeLinks({
       <ReindexCode onIndexed={reload} />
       {previous && (
         <LinkCodeSearch
+          onOpenCode={onOpenCode}
           readKey={key}
           record={record}
           indexed={codeIndex?.indexExists ?? true}

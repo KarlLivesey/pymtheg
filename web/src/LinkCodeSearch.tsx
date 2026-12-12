@@ -11,6 +11,7 @@ export function LinkCodeSearch({
   record,
   readKey,
   indexed = true,
+  onOpenCode,
   onLinked,
 }: {
   record: string;
@@ -18,6 +19,7 @@ export function LinkCodeSearch({
   readKey: string;
   /** Whether the code has been indexed; with no index nothing can match. */
   indexed?: boolean;
+  onOpenCode: (file: string, id: string) => void;
   onLinked: () => void;
 }) {
   // A new search or index replaces the hits, closing the old preview.
@@ -138,6 +140,7 @@ export function LinkCodeSearch({
               <code>{hit.at ?? hit.file}</code>{" "}
               <CodeLinkActions
                 id={hit.node.id}
+                onOpenCode={onOpenCode}
                 label={`${hit.name} in ${hit.at ?? hit.file}`}
                 open={preview === hit}
                 onToggle={() => setPreview(preview === hit ? null : hit)}
