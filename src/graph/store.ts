@@ -206,18 +206,23 @@ export function replaceContextsUnhooked(
   store: SqliteGraphStore,
   files: readonly ContextFile[],
 ): void {
-  const previous = new Map(
-    contexts(store).map((file) => [file.path, JSON.stringify(file)]),
-  );
-  const desired = new Map(
+  store.readCheckpoint?.();
+  // This writer stores JSON.stringify(file) verbatim. Compare one stored
+  // body at a time without decoding and cloning every context again.
+  const changed = new Map(
     files.map((file) => [file.path, JSON.stringify(file)]),
   );
-  if (desired.size !== files.length) throw Error("Duplicate context file");
-  const changed = [...desired].filter(
-    ([path, body]) => previous.get(path) !== body,
-  );
-  const removed = [...previous.keys()].filter((path) => !desired.has(path));
-  if (!changed.length && !removed.length) return;
+  if (changed.size !== files.length) throw Error("Duplicate context file");
+  const removed: string[] = [];
+  const rows = store.db.prepare("SELECT path,body FROM graph_contexts");
+  for (const row of rows.iterate()) {
+    const path = row.path as string;
+    const body = changed.get(path);
+    if (body === undefined) removed.push(path);
+    else if (body === row.body) changed.delete(path);
+  }
+  if (!changed.size && !removed.length) return;
+  removed.sort(compare);
   storeHooks.transaction(store, () => {
     const remove = store.db.prepare("DELETE FROM graph_contexts WHERE path=?");
     const insert = store.db.prepare(
