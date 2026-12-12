@@ -49,7 +49,6 @@ export function useArchitectureImport({
   setBusy,
   setError,
   setNotice,
-  setImporting,
   load,
   refreshDraft,
 }: {
@@ -58,10 +57,10 @@ export function useArchitectureImport({
   setBusy: (busy: boolean) => void;
   setError: (message: string) => void;
   setNotice: (message: string) => void;
-  setImporting: (importing: boolean) => void;
   load: () => Promise<unknown>;
   refreshDraft: () => void;
 }) {
+  const [importing, setImporting] = useState(false);
   const [refreshSource, setRefreshSource] = useState("");
   const [sourceName, setSourceName] = useState("");
   const [uploadId, setUploadId] = useState(() => crypto.randomUUID());
@@ -85,8 +84,8 @@ export function useArchitectureImport({
     retained?.include || retained?.exclude || retained?.attach,
   );
   const folderMode = requiresFolder || chooseFolder;
-  // The file input is replaced whenever its mode changes.
-  if (useChanged([folderMode])) setFiles([]);
+  // Closing the form or switching modes discards the native file input.
+  if (useChanged([importing, folderMode]) && files.length) setFiles([]);
   // A preview only applies to the selection and labels it was made with.
   if (
     useChanged([files, label, folderMode, refreshSource, sourceName, filters])
@@ -322,6 +321,8 @@ export function useArchitectureImport({
     }
   }
   return {
+    importing,
+    setImporting,
     refreshSource,
     setRefreshSource,
     requiresFolder,
