@@ -2685,6 +2685,11 @@ test("a planning record shows its requirement links to code and their state afte
       Object.values(focus.nodes).flatMap((n) => n.list.map((i) => i.item)),
       ["D0"],
     );
+    // The folder's arrows include records beyond the first 12 shown.
+    const folderPlan = await ok("code-graph/plan-level", {
+      level: { type: "folder", dir: "", nodes: ["drift.ts", "total.ts"] },
+    });
+    assert.equal(folderPlan.connections[0].kinds.supports, 101);
     // Linked records are ordered by ID, including the final short page.
     const lastLinks = await ok(
       "code-graph/planned-for?path=drift.ts&offset=100",
