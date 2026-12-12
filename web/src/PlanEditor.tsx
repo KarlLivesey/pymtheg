@@ -72,7 +72,7 @@ export function PlanEditor({
   targetRecord?:
     | { document: string; originalId: string; itemIndex?: number | undefined }
     | undefined;
-  onSaved: (id: string) => Promise<void>;
+  onSaved: (id: string, title: string) => Promise<void>;
   onCancel: () => void;
   /** The record while it differs from the one opened; null once it is
    * changed back. */
@@ -235,7 +235,9 @@ export function PlanEditor({
                   (editing ? "Update: " : "Add: ") + item.title.slice(0, 140),
                 answer: "saved",
               })
-                .then((raw) => onSaved((raw as { record: string }).record))
+                .then((raw) =>
+                  onSaved((raw as { record: string }).record, item.title),
+                )
                 .catch((e) => {
                   setError(String(e));
                   if (

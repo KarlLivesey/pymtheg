@@ -32,7 +32,11 @@ import {
 import { ArchitectureView } from "./ArchitectureView";
 import { CodeGraphView } from "./CodeGraphView";
 import type { GraphStart } from "./code-graph-history";
-import { DesignGraphView } from "./DesignGraphView";
+import {
+  afterDesignEdit,
+  DesignGraphView,
+  type DesignPosition,
+} from "./DesignGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { editorCompletions } from "./editor-completions";
 import { FileExplorer } from "./FileExplorer";
@@ -89,6 +93,19 @@ function App() {
   const [codeChanges, setCodeChanges] = useState(0);
   const codeGraphOpen = codeGraph !== null;
   const [designGraphOpen, setDesignGraphOpen] = useState(false);
+  const [designPosition, setDesignPosition] = useState<DesignPosition | null>(
+    null,
+  );
+  function openDesignGraph() {
+    workspaceViewChosen.current = true;
+    setOverviewOpen(false);
+    setCodeGraph(null);
+    setDesignGraphOpen(true);
+  }
+  function leaveDesignGraph(position: DesignPosition | null = null) {
+    setDesignPosition(position);
+    setDesignGraphOpen(false);
+  }
   const graphOpen = codeGraphOpen || designGraphOpen;
   // The record stays mounted behind the graph. A refresh may have
   // replaced its button, in which case focus stays on the view switch.
@@ -536,7 +553,7 @@ function App() {
         onOverview={() => {
           workspaceViewChosen.current = true;
           setCodeGraph(null);
-          setDesignGraphOpen(false);
+          leaveDesignGraph();
           setArchitectureOpen(false);
           setOverviewOpen(true);
         }}
@@ -544,27 +561,22 @@ function App() {
           workspaceViewChosen.current = true;
           setOverviewOpen(false);
           setCodeGraph(null);
-          setDesignGraphOpen(false);
+          leaveDesignGraph();
           setArchitectureOpen(false);
         }}
         onArchitecture={() => {
           workspaceViewChosen.current = true;
           setCodeGraph(null);
-          setDesignGraphOpen(false);
+          if (designGraphOpen) leaveDesignGraph();
           setArchitectureVisited(true);
           openArchitectureScreen();
         }}
         onCodeGraph={() => {
           workspaceViewChosen.current = true;
-          setDesignGraphOpen(false);
+          leaveDesignGraph();
           openCodeGraphScreen();
         }}
-        onDesignGraph={() => {
-          workspaceViewChosen.current = true;
-          setOverviewOpen(false);
-          setCodeGraph(null);
-          setDesignGraphOpen(true);
-        }}
+        onDesignGraph={openDesignGraph}
         onGuide={() => setHelp(true)}
       />
       <FileExplorer
@@ -610,9 +622,7 @@ function App() {
                 return;
               }
               if (target.to === "design-graph") {
-                setOverviewOpen(false);
-                setCodeGraph(null);
-                setDesignGraphOpen(true);
+                openDesignGraph();
                 return;
               }
               if (target.to === "record") requestRecord(target.id);
@@ -646,24 +656,25 @@ function App() {
         )}
         {designGraphOpen && (
           <DesignGraphView
+            start={designPosition}
             planningChanges={planningChange.count}
             symbols={symbols}
             dependencies={report?.dependencies ?? []}
             onOpenDeclaration={(span) => {
               workspaceViewChosen.current = true;
-              setDesignGraphOpen(false);
+              leaveDesignGraph();
               setArchitectureOpen(false);
               jump(span);
             }}
-            onOpenRecord={(entity) => {
+            onOpenRecord={(entity, position) => {
               workspaceViewChosen.current = true;
               requestRecord(entity);
-              setDesignGraphOpen(false);
+              leaveDesignGraph(position);
               setArchitectureVisited(true);
               setArchitectureOpen(true);
             }}
             onOpenCode={() => {
-              setDesignGraphOpen(false);
+              leaveDesignGraph();
               setCodeGraph("project");
             }}
           />
@@ -671,6 +682,12 @@ function App() {
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || graphOpen}>
             <ArchitectureView
+              onReturnToDesign={designPosition ? openDesignGraph : undefined}
+              onRecordEdited={(original, id, title) =>
+                setDesignPosition((position) =>
+                  afterDesignEdit(position, original, id, title),
+                )
+              }
               onOpenCode={(file, id, opener) => {
                 graphOpener.current = opener;
                 setCodeGraph({ file, id });
@@ -682,6 +699,7 @@ function App() {
               openView={openView}
               onOpenSource={(file) => {
                 void openFile(file);
+                setDesignPosition(null);
                 setArchitectureOpen(false);
               }}
             />

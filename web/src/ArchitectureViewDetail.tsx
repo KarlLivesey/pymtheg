@@ -32,6 +32,7 @@ import {
  * impact, or the selected document.
  */
 export function ArchitectureViewDetail({
+  onReturnToDesign,
   index,
   view,
   detail,
@@ -51,6 +52,7 @@ export function ArchitectureViewDetail({
   editDocument,
   onRecordRemoved,
 }: {
+  onReturnToDesign: (() => void) | undefined;
   index: ArchitectureIndex;
   view: string;
   detail: Detail | null;
@@ -103,6 +105,11 @@ export function ArchitectureViewDetail({
       className="architecture-detail"
       key={detail?.entity.id ?? openedDocument?.path}
     >
+      {onReturnToDesign && (detail || openedDocument) && (
+        <button className="text-link" onClick={onReturnToDesign}>
+          ← Back to design graph
+        </button>
+      )}
       {detail ? (
         <>
           <span className="eyebrow">

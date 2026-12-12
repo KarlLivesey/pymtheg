@@ -77,6 +77,8 @@ criteria when recorded.
 Choose **Open in Architecture** and **Edit planning record** to describe
 what a function or method does, why it exists, its inputs and outputs,
 what can go wrong and how to recover. The graph shows the details you save.
+Use **Back to design graph** in Architecture to reopen the function with
+its saved changes and keep your path through the module.
 Follow **Called by** or **Calls** across modules. **Back** retraces your steps.
 
 ## See the code as a graph
