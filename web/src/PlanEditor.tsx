@@ -48,7 +48,7 @@ function planValue(item: object) {
 }
 
 export function PlanEditor({
-  fromGraph = false,
+  graphFocus,
   revision,
   entitiesRevision,
   revisions,
@@ -62,7 +62,7 @@ export function PlanEditor({
   onBaseChanged,
   onOpenSource,
 }: {
-  fromGraph?: boolean;
+  graphFocus: "title" | "parent" | undefined;
   revision: string;
   entitiesRevision: string;
   revisions: { id: string; label: string; created: string }[];
@@ -177,8 +177,9 @@ export function PlanEditor({
     setError("");
     setItem((old) => ({ ...old, [field]: value }));
   };
-  // The title takes focus as the form opens, which shows the title alone:
-  // its header row, with Save and Cancel, is brought into view with it.
+  const fromGraph = !!graphFocus;
+  const focusParent = graphFocus === "parent";
+  // Bring Save and Cancel into view with the first focused field.
   const head = useRef<HTMLDivElement>(null);
   useEffect(() => {
     head.current?.scrollIntoView({ block: fromGraph ? "start" : "nearest" });
@@ -189,11 +190,20 @@ export function PlanEditor({
       Short title
       <input
         className="text-input"
-        autoFocus
+        autoFocus={!focusParent}
         value={item.title}
         onChange={(e) => change("title", e.target.value)}
       />
     </label>
+  );
+  const structure = (
+    <PlanStructureFields
+      graphFocus={graphFocus}
+      item={item}
+      byId={byId}
+      revision={revision}
+      onChange={setItem}
+    />
   );
   const behaviour = (
     <>
@@ -329,6 +339,7 @@ export function PlanEditor({
       {fromGraph && (
         <div className="graph-purpose">
           {titleField}
+          {focusParent && structure}
           {behaviour}
         </div>
       )}
@@ -431,13 +442,7 @@ export function PlanEditor({
           />
         </label>
       </div>
-      <PlanStructureFields
-        fromGraph={fromGraph}
-        item={item}
-        byId={byId}
-        revision={revision}
-        onChange={setItem}
-      />
+      {!focusParent && structure}
       {!fromGraph && behaviour}
       <label>
         How will we know it is done?

@@ -435,6 +435,8 @@ export function ArchitectureView({
     setView(openView.view);
   }
   const graphForm = planning && !!graphRequest;
+  const graphFocus =
+    graphRequest?.action === "edit" ? graphRequest.focus : undefined;
   const planBlocked = !draft.ready || !!draft.restored || planning || editing;
   return (
     <section className="architecture-workspace" aria-busy={overviewPending}>
@@ -574,7 +576,7 @@ export function ArchitectureView({
       )}
       {planning && (
         <PlanEditor
-          fromGraph={graphForm}
+          graphFocus={graphForm ? (graphFocus ?? "title") : undefined}
           onOpenSource={onOpenSource}
           revision={draftBase}
           entitiesRevision={index?.id ?? draftBase}

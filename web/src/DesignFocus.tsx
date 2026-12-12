@@ -252,18 +252,30 @@ export function DesignFocusView({
               Edit {kind}
             </button>
             {isFunctionKind(kind) && (
-              <button
-                className="button secondary"
-                aria-haspopup="dialog"
-                aria-disabled={!read.data}
-                onClick={() => {
-                  if (!read.data) return;
-                  setNotice("");
-                  setChange({ caller: record });
-                }}
-              >
-                Add call
-              </button>
+              <>
+                <button
+                  className="button secondary"
+                  aria-haspopup="dialog"
+                  aria-disabled={!read.data}
+                  onClick={() => {
+                    if (!read.data) return;
+                    setNotice("");
+                    setChange({ caller: record });
+                  }}
+                >
+                  Add call
+                </button>
+                <button
+                  className="button secondary"
+                  aria-disabled={!read.data}
+                  onClick={() => {
+                    if (read.data)
+                      open({ id, kind, action: "edit", focus: "parent" });
+                  }}
+                >
+                  {record.parent ? "Change parent" : "Set parent"}
+                </button>
+              </>
             )}
             {notice && <span role="status">{notice}</span>}
           </div>
