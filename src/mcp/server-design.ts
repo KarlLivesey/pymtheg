@@ -237,7 +237,7 @@ export function registerDesignTools(
   server.registerTool(
     "project_info",
     {
-      description: `Read this project's captured inventory, scenarios, tool availability and runs. A first call captures an inventoryId; pass that ID and nextOffset to continue without rescanning. Sections: summary, files, warnings, scenario_names, configuration (paged JSON text). files, totalFiles and matchingFiles count Pymtheg design files (${identity.extension}) only, never code: a Go or Rust project with no designs reports 0; code_graph status counts code files. workspace is null and initialised false when the project has no .pymtheg/project.json. No source is written.`,
+      description: `Read this project's captured inventory, scenarios, tool availability and runs. A first call captures an inventoryId; pass that ID and nextOffset to continue without rescanning. Sections: summary, files, runs (runIds newest first, filter by ID substring), warnings, scenario_names, configuration (paged JSON text). files, totalFiles and matchingFiles count Pymtheg design files (${identity.extension}) only, never code: a Go or Rust project with no designs reports 0; code_graph status counts code files. workspace is null and initialised false when the project has no .pymtheg/project.json. No source is written.`,
       inputSchema: z
         .object({
           inventoryId: z.string().uuid().optional(),

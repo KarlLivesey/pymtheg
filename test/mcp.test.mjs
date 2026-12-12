@@ -417,6 +417,13 @@ test("modern MCP discovery supports scaffolds and preserves incomplete independe
     const kept = await call(client, "project_info");
     assert.equal(kept.keptRuns, 15);
     assert.ok(!kept.runIds.includes(run.runId));
+    const older = await call(client, "project_info", {
+      inventoryId: kept.inventoryId,
+      section: "runs",
+      offset: 10,
+    });
+    assert.equal(older.runIds.at(-1), run.runId);
+    assert.equal(older.nextOffset, null);
     assert.deepEqual(
       await Promise.all(
         ["summary", "properties", "findings"].map((section) =>

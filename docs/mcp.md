@@ -515,8 +515,10 @@ await refuse("design_documents", {
 Other design/legacy replies share `viewSchema:"pymtheg.agent/v1"`, a 256 KiB
 response guard, 10 runs and 3 typed models in memory. An initialised project
 also keeps its newest 1,000 runs in `.pymtheg/shared/verification.sqlite`:
-`read_run` reads any of them by ID, across connections; `project_info` lists
-the newest and counts the rest. `read_run` pages at most 100
+`read_run` reads any of them by ID across connections. The `project_info`
+summary lists the latest ten IDs, oldest first. Use `section: "runs"` to page
+through all captured `runIds` newest first. Reuse `inventoryId` and `nextOffset`
+to hold the order as checks finish. Runs can still expire. `read_run` pages at most 100
 items; source reads at most 200 lines. Large scaffolds use retained emission pages
 (eight artifacts/32 MiB). Expired IDs ask for a new check/capture. Read schema/tool
 descriptions for action-specific inputs. Incomplete, unsupported, cancelled or
