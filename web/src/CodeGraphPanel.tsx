@@ -34,6 +34,7 @@ export function CodeGraphPanel({
   onOpen,
   onSelect,
   onFocus,
+  onShowInFile,
   pathStart,
   onPathStart,
   onPath,
@@ -47,6 +48,7 @@ export function CodeGraphPanel({
   onOpen: (() => void) | null;
   onSelect: (id: string) => void;
   onFocus: (node: FocusTarget, direction: "out" | "in") => void;
+  onShowInFile: ((path: string, id: string) => void) | null;
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
   onPath: (to: string) => void;
@@ -292,6 +294,15 @@ export function CodeGraphPanel({
               {direction === "out" ? "What this touches" : "What touches this"}
             </button>
           ))}
+          {onShowInFile && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => onShowInFile(detail.file, selected.id)}
+            >
+              Show in file
+            </button>
+          )}
           {pathStart && pathStart.id !== selected.id ? (
             <button
               className="button secondary"
