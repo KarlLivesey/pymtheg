@@ -27,6 +27,35 @@ function facts(root: string, { id, file, report, analysed }: AgentRun) {
   };
 }
 
+function reportSummary(current: AgentRun, previous: AgentRun) {
+  const { changedFiles, ...flags } = compareReportContext(
+    current.report,
+    previous.report,
+  );
+  return { ...flags, changedFiles: changedFiles.length };
+}
+
+// Both page types share the same captured checks and source hashes. Keep
+// only counts and flags, without retaining either run after eviction.
+const summaries = new WeakMap<
+  AgentRun,
+  WeakMap<AgentRun, ReturnType<typeof reportSummary>>
+>();
+
+function comparisonSummary(current: AgentRun, previous: AgentRun) {
+  let baselines = summaries.get(current);
+  if (!baselines) {
+    baselines = new WeakMap();
+    summaries.set(current, baselines);
+  }
+  let summary = baselines.get(previous);
+  if (!summary) {
+    summary = reportSummary(current, previous);
+    baselines.set(previous, summary);
+  }
+  return summary;
+}
+
 export function compareRuns(
   root: string,
   current: AgentRun,
@@ -35,10 +64,8 @@ export function compareRuns(
   offset: number,
   limit: number,
 ) {
-  const { changedFiles, ...flags } = compareReportContext(
-    current.report,
-    previous.report,
-  );
+  const flags = comparisonSummary(current, previous);
+  // Staleness reflects the disk at the time each page is requested.
   const now = facts(root, current);
   const before = facts(root, previous);
   const page = section === "comparison" ? findingChanges : workEstimates;
@@ -52,7 +79,6 @@ export function compareRuns(
       now.file !== before.file ||
       now.entry !== before.entry ||
       now.checkScope !== before.checkScope,
-    changedFiles: changedFiles.length,
     ...result,
     offset,
     nextOffset: offset + limit < result.total ? offset + limit : null,
