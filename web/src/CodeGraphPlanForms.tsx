@@ -31,7 +31,11 @@ function Connect({
   items,
   value,
   onChange,
+  disabled = false,
+  missing = false,
 }: {
+  disabled?: boolean;
+  missing?: boolean;
   items: PlanVersionItem[];
   value: { kind: string; to: string };
   onChange: (value: { kind: string; to: string }) => void;
@@ -39,6 +43,7 @@ function Connect({
   return (
     <div className="code-graph-connect">
       <select
+        disabled={disabled}
         aria-label="How it connects"
         value={value.kind}
         onChange={(e) => onChange({ ...value, kind: e.target.value })}
@@ -50,11 +55,17 @@ function Connect({
         ))}
       </select>
       <select
+        disabled={disabled}
         aria-label="Planned record it connects to"
         value={value.to}
         onChange={(e) => onChange({ ...value, to: e.target.value })}
       >
         <option value="">(nothing)</option>
+        {missing && (
+          <option disabled value={value.to}>
+            {value.to} (unavailable)
+          </option>
+        )}
         {items.map((i) => (
           <option key={i.item} value={i.item}>
             {i.title || i.item}
@@ -187,8 +198,10 @@ export function PlannedEdit({
     busy: false,
     error: "",
   });
+  const missing = !!connect.to && !items.some((i) => i.item === connect.to);
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (state.busy || missing) return;
     setState({ busy: true, error: "" });
     try {
       // The note only when it was changed here, with the note this form
@@ -198,6 +211,7 @@ export function PlannedEdit({
         ...(draft ? { note: draft.text, noteBase: draft.base } : {}),
         ...(connect.to ? { connect } : {}),
       });
+      setDraft(undefined);
       setConnect({ kind: "depends-on", to: "" });
       setState({ busy: false, error: "" });
       onSaved();
@@ -217,6 +231,7 @@ export function PlannedEdit({
         <label>
           Note: what it is for
           <textarea
+            disabled={state.busy}
             rows={4}
             value={draft?.text ?? note}
             onChange={(e) => {
@@ -226,7 +241,24 @@ export function PlannedEdit({
             }}
           />
         </label>
+        {draft && draft.base !== note && !state.busy && (
+          <p className="message notice-message">
+            The saved note changed while you were editing.{" "}
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                setDraft(undefined);
+                setState({ busy: false, error: "" });
+              }}
+            >
+              Use saved note
+            </button>
+          </p>
+        )}
         <Connect
+          missing={missing}
+          disabled={state.busy}
           items={items.filter((i) => i.item !== item)}
           value={connect}
           onChange={setConnect}
@@ -234,7 +266,7 @@ export function PlannedEdit({
         {state.error && <p className="message error-message">{state.error}</p>}
         <button
           className={`button ${action.primary ? "primary" : "secondary"}`}
-          disabled={state.busy}
+          disabled={state.busy || missing}
         >
           {state.busy ? "Saving…" : "Save"}
         </button>

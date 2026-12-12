@@ -262,6 +262,8 @@ try {
   await node("plan:R1").press("Space");
   const refundNote = panel.getByLabel("Note: what it is for");
   await expect(refundNote).toHaveValue("Refund once, in full.");
+  await panel.getByText("Write the note or connect it").click();
+  await refundNote.focus();
   // A component built through its parts (no code of its own) stays drawn,
   // and opening it lists them.
   const writer = {
@@ -284,6 +286,7 @@ try {
     ],
   });
   await expect(refundNote).toHaveValue("Refund the full amount once.");
+  await expect(refundNote).toBeFocused();
   await createCodeLink({
     root,
     writer,

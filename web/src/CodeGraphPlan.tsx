@@ -186,7 +186,6 @@ function PlannedNote({
       )}
       {edit && (
         <PlannedEdit
-          key={revision}
           item={d.item}
           note={d.note}
           items={edit.items}
