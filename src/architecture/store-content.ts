@@ -393,6 +393,19 @@ export function readDocument(
   revision: string,
   path: string,
 ): ArchitectureDocument {
+  const document = findDocument(db, version, revision, path);
+  if (!document) throw Error("Document is not in this architecture revision");
+  return document;
+}
+
+/** Only an absent document is optional. Unknown revisions and corrupt
+ * contents still fail the read. */
+export function findDocument(
+  db: Database,
+  version: number,
+  revision: string,
+  path: string,
+): ArchitectureDocument | undefined {
   const snapshot = snapshotId(db, version, revision);
   if (!snapshot) throw Error("Unknown architecture revision");
   const row = db
@@ -402,7 +415,7 @@ export function readDocument(
         : "SELECT path,hash FROM documents WHERE revision=? AND path=?",
     )
     .get(snapshot, path);
-  if (!row) throw Error("Document is not in this architecture revision");
+  if (!row) return undefined;
   if (version !== 1) row.text = blobText(db, version, String(row.hash));
   if (typeof row.text !== "string" || hash(row.text) !== row.hash)
     throw Error("Stored architecture document is corrupt");

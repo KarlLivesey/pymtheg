@@ -42,6 +42,7 @@ import {
 } from "./review-gate.js";
 import type { ArchitectureDocument } from "./schema.js";
 import {
+  findStoreDocument,
   readStoreDocument,
   readStoreRowsView,
   storeActiveRevisionId,
@@ -170,13 +171,13 @@ export async function reviewScore(
   return withReadStore(root, input, async (store) => {
     if (!store || storeActiveRevisionId(store) !== revision)
       return { changed: true };
-    if (
-      !path.startsWith(reviewGateFolder) ||
-      !path.endsWith(".json") ||
-      !storeDocumentHashes(store, revision).has(path)
-    )
+    const document =
+      path.startsWith(reviewGateFolder) && path.endsWith(".json")
+        ? findStoreDocument(store, revision, path)
+        : undefined;
+    if (document?.path !== path)
       throw new PlanVersionError("invalid-input", "No such review gate.");
-    const gate = parseGate(path, readStoreDocument(store, revision, path).text);
+    const gate = parseGate(path, document.text);
     if (!gate.targets.includes(target))
       throw new PlanVersionError("invalid-input", "No such review target.");
     const owners = await reviewOwners(store, revision, [target]);
