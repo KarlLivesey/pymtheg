@@ -139,6 +139,7 @@ export function useDocumentSearch({
  * one selected.
  */
 export function ArchitectureViewBrowser({
+  selected,
   index,
   view,
   query,
@@ -177,6 +178,7 @@ export function ArchitectureViewBrowser({
   setQuery: (query: string) => void;
   owner: string;
   setOwner: (owner: string) => void;
+  selected: string | undefined;
   kind: string;
   setKind: (kind: string) => void;
   stateFilter: string;
@@ -270,7 +272,7 @@ export function ArchitectureViewBrowser({
             aria-label="Search architecture"
             placeholder={
               view === "records"
-                ? "Find a requirement, decision or contract…"
+                ? "Search design records…"
                 : "Search document contents…"
             }
             value={query}
@@ -348,6 +350,7 @@ export function ArchitectureViewBrowser({
                 <li key={e.id}>
                   <button
                     className="architecture-row"
+                    aria-current={selected === e.id ? "true" : undefined}
                     onClick={() => void inspect(e.id)}
                   >
                     {/* A declared ID's heading keeps its title after the ID. */}
@@ -376,6 +379,7 @@ export function ArchitectureViewBrowser({
                 <li key={d.path}>
                   <button
                     className="architecture-row"
+                    aria-current={selected === d.path ? "true" : undefined}
                     onClick={() => void openDocument(d.path)}
                   >
                     <strong>
