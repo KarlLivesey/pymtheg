@@ -308,7 +308,7 @@ export async function planLevel(
       result.parts["plan:" + item.item] = item.parts;
   // Planned connections between the nodes showing their two items.
   const joined = new Map<string, PlanLevel["connections"][number]>();
-  await visitVersionConnections(asked, (source, target, kind) => {
+  const join = (source: string, target: string, kind: string) => {
     if (kind === "part-of") return;
     const from = holder.get(source),
       to = holder.get(target);
@@ -317,7 +317,8 @@ export async function planLevel(
     const edge = joined.get(key) ?? { from, to, kinds: {} };
     edge.kinds[kind] = (edge.kinds[kind] ?? 0) + 1;
     joined.set(key, edge);
-  });
+  };
+  if (holder.size > 1) await visitVersionConnections(asked, join, holder);
   result.connections = [...joined.values()];
   const drawn = new Set(result.planned.map((i) => i.item));
   const totals: Partial<typeof first.version> = { ...first.version };

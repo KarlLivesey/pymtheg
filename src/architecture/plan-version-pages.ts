@@ -30,20 +30,31 @@ const pageOf = (input: PlanPageInput) => ({
   limit: Math.max(1, pageArgument(input.limit, 100, 1000)),
 });
 
-/** Connections in plan order with both endpoints in the chosen version.
- * Visit each once in the same read transaction, with bare record IDs. */
+/** Connections in plan order with both endpoints in the chosen version
+ * and, if given, among the keys of `within`. Visit each once in the same
+ * read transaction, with bare record IDs. */
 export async function visitVersionConnections(
   input: CodeLinkOptions & { version?: string },
   visit: (from: string, to: string, kind: string) => void,
+  within?: ReadonlyMap<string, unknown>,
 ): Promise<void> {
   await withPlan(input, false, (store, current) => {
     const { version, plan } = versionShape(store, current, input.version);
     if (!version) return;
     const inVersion = (id: string) =>
       !!table.versionEntry(store.db, version.id, id);
-    for (const c of plan.records.planned()) {
+    // Bound the list sent to SQLite. For larger levels stream all rows
+    // in the same order and filter them against the existing map.
+    const connections =
+      within && within.size <= 1000
+        ? plan.records.plannedFrom(
+            Array.from(within.keys(), (id) => "plan:" + id),
+          )
+        : plan.records.planned();
+    for (const c of connections) {
       const from = bare(c.from),
         to = bare(c.to);
+      if (within && (!within.has(from) || !within.has(to))) continue;
       if (inVersion(from) && inVersion(to)) visit(from, to, c.kind);
     }
   });
