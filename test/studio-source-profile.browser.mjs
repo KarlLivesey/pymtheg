@@ -157,6 +157,9 @@ try {
   await page.getByLabel("Include patterns").fill("docs/**\n*.json");
   const exclude = page.getByLabel("Exclude patterns");
   await exclude.fill("docs/design.md");
+  await page.getByText("Review folder selection", { exact: true }).click();
+  const reasons = page.getByRole("list", { name: "Skipped files by reason" });
+  await expect(reasons).toContainText("Excluded by a pattern (1)");
   const request = page.waitForRequest((r) =>
     r.url().endsWith("/api/architecture/import-preview"),
   );
@@ -176,6 +179,7 @@ try {
   await expect(review).toBeVisible();
   await exclude.clear();
   await expect(review).toBeHidden();
+  await expect(reasons).not.toContainText("Excluded by a pattern");
   console.log(
     "Studio folder refresh respects the init selection, preserves CLI source location and creates no unnecessary checkpoint.",
   );

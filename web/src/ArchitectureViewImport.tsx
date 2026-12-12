@@ -26,6 +26,7 @@ function FolderSummary({
   // The saved inventory groups directories and limits its list of paths.
   // The browser's discovery report counts every skipped file.
   const { included, attachments, skipped, bytes } = inventory;
+  const reasons = Object.entries(skipped.counts);
   const examples = skipped.paths.slice(0, 50);
   return (
     <>
@@ -47,11 +48,20 @@ function FolderSummary({
           {bytes.toLocaleString()} {bytes === 1 ? "byte" : "bytes"} of document
           content.
         </p>
+        {reasons.length > 0 && (
+          <ul aria-label="Skipped files by reason">
+            {reasons.map(([reason, count]) => (
+              <li key={reason}>
+                {skipLabels[reason as SkipReason]} ({count.toLocaleString()})
+              </li>
+            ))}
+          </ul>
+        )}
         {skipped.total > examples.length && (
           <p>Showing the first {examples.length} skipped files.</p>
         )}
         {examples.length > 0 && (
-          <ul>
+          <ul aria-label="Skipped file paths">
             {examples.map(({ path, reason }) => (
               <li key={path}>
                 {path} — {skipLabels[reason]}
