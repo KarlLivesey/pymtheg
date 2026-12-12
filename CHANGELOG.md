@@ -1,5 +1,33 @@
 # Changes
 
+## 0.7.0
+
+You can now build a design in Studio’s graph, follow a planned function to its implementation and inspect the evidence behind a review decision. Large plans, code indexes and document collections take less work to browse and refresh.
+
+### Design and review
+
+- Create modules and functions, edit their inputs and recovery behaviour, move functions between modules and add or remove calls directly in the design graph (#1596, #1601, #1603, #1605, #1606, #1608, #1609, #1616).
+- Preview indexed source before linking a planning record to code. Copy a declaration’s exact selector, follow a call path and return to the declaration in its file (#1472, #1477, #1483, #1486, #1487).
+- Open prerequisites from the build order and compare planning records without losing your place or an unfinished draft (#1571, #1575, #1576).
+- Find review targets by title or ID, set individual thresholds and inspect scores and reconciliation reasons in Studio or over MCP (#1564, #1565, #1567, #1583, #1586).
+
+### Documents and navigation
+
+- Save include and exclude patterns for a folder, see how many files were skipped and why, and cancel attachment checks during preview (#1623, #1625, #1636, #1637).
+- Find attachments by path or source, page backwards through text and keep your place when a page request fails (#1629, #1633, #1634).
+- Browse findings, evidence and references beyond the first 200 results. Search references by file or line, including files with the same name in different folders (#1638, #1639, #1640).
+
+### Performance and fixes
+
+- The code index builds declaration indexes in batches on the first run. Later syncs reuse more unchanged analysis after TypeScript and Rust edits (#1432, #1441, #1446, #1470).
+- Studio and MCP verify only the selected attachment when reading a page. Studio waits until you expand the attachment list to check every file (#1630, #1631).
+- Review gate changes check for newer edits before saving, removing a gate or freezing a round (#1577–#1579).
+- Folder refreshes respect saved patterns and keep attachments separate from uploaded documents. Reopening the import form clears stale file selections (#1619, #1620, #1626).
+
+### Stored data
+
+- Native planning records can grow beyond the 64 MiB allowance for imported documents. The import limit still applies to the documents themselves (#1598).
+
 ## 0.6.13
 
 Studio's first screen on a large design appears sooner and its start-up uses less memory, Rust edits that change only signatures re-index about 4 s faster, and several rare cases where a read could see a mix of two saves are fixed.
