@@ -61,6 +61,7 @@ import { useAnalysisSelection } from "./useAnalysisSelection";
 import { useScenarioSettings } from "./useScenarioSettings";
 import { symbolNavigation } from "./symbol-navigation";
 import { useInterfaceForm } from "./useInterfaceForm";
+import { ReferencesDialog } from "./ReferencesDialog";
 import { useRecovery } from "./useRecovery";
 import { useScaffold } from "./useScaffold";
 import { useSourceFiles } from "./useSourceFiles";
@@ -71,7 +72,6 @@ import {
   AgentConnectionDialog,
   GuideDialog,
   RecoveryReviewDialog,
-  ReferencesDialog,
 } from "./WorkspaceDialogs";
 import { WorkspaceNotices } from "./WorkspaceNotices";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
@@ -919,6 +919,7 @@ function App() {
       )}
       {referenceSymbol && (
         <ReferencesDialog
+          root={root}
           symbol={referenceSymbol}
           report={report}
           onJump={jump}

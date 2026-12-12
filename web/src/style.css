@@ -1574,6 +1574,11 @@ select {
 .reference-row {
   display: flex;
   width: 100%;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+  text-align: left;
+  scroll-margin-top: 4rem;
   justify-content: space-between;
   padding: 12px;
   border: 0;
