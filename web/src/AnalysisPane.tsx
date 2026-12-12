@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The analysis pane beside the source: run state and summary, the recipe
 // coach, input trials and the selected analysis view; and the view tabs.
+import { useMemo } from "react";
 import { reportStatus, uncheckedMachines } from "../../src/reporting/status";
 import type { Span } from "../../src/shared/identity";
 import type {
@@ -98,20 +99,28 @@ export function AnalysisPane({
     setIncludeSource,
   } = selection;
   const report = current?.report ?? null;
-  const costs = report?.results.filter((r) => r.analysisKind === "cost") ?? [];
-  const { findings, issues, pending } = reportCounts(report);
-  // A check runs no machine events, so a clean check says nothing about behaviour.
-  const unchecked = report
-    ? uncheckedMachines(
+  const { findings, issues, pending, estimates } = useMemo(
+    () => reportCounts(report),
+    [report],
+  );
+  const unchecked = useMemo(() => {
+    if (!report) return [];
+    const machines = symbols.filter((s) => s.kind === "machine");
+    if (!machines.length) return [];
+    const ids = new Set(
+      uncheckedMachines(
         report,
-        symbols.filter((s) => s.kind === "machine").map((s) => s.id),
-      )
-    : [];
-  const status = report
-    ? unchecked.length && reportStatus(report) === "Requested checks finished"
+        machines.map((s) => s.id),
+      ),
+    );
+    return machines.filter((s) => ids.has(s.id)).map((s) => s.name);
+  }, [report, symbols]);
+  const result = useMemo(() => report && reportStatus(report), [report]);
+  // A check runs no machine events, so a clean check says nothing about behaviour.
+  const status =
+    unchecked.length && result === "Requested checks finished"
       ? "Behaviour not checked"
-      : reportStatus(report)
-    : null;
+      : result;
   return (
     <section className="analysis-pane">
       <div className="analysis-heading">
@@ -163,20 +172,14 @@ export function AnalysisPane({
                 setTab("costs");
               }}
             >
-              <strong className={costs.length ? "" : "zero"}>
-                {costs.length}
-              </strong>
+              <strong className={estimates ? "" : "zero"}>{estimates}</strong>
               <span>Work estimates</span>
             </button>
           </div>
           {unchecked.length > 0 && (
             <div className="snapshot-banner">
               Check covers types, effects and outcomes only. Use Verify on{" "}
-              {symbols
-                .filter((s) => unchecked.includes(s.id))
-                .map((s) => s.name)
-                .join(", ")}{" "}
-              to test its invariants.
+              {unchecked.join(", ")} to test its invariants.
             </div>
           )}
           {(historical || report.session.staleFiles.length > 0) && (
