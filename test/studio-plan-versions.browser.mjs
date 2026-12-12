@@ -445,6 +445,7 @@ try {
   await picker.selectOption("v1");
   await expect(picker).toHaveValue("v1");
   await expect(panel.getByText("Reading version v1")).toBeVisible();
+  await expect(finish).toHaveCount(0);
   const v2Read = page.waitForResponse(/\/api\/plan-versions\?version=v2$/);
   await picker.selectOption("v2");
   releaseV1();

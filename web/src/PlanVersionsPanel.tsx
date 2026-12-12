@@ -112,8 +112,7 @@ export function PlanVersionsPanel({
   // Drift names records by title (by ID when the record has none).
   const named = (id: string) => drift?.titles?.[id] ?? id.replace(/^plan:/, "");
   const [error, setError] = useState("");
-  // Why the last read failed, until a read succeeds (a design folder fixed
-  // outside Studio, say); a save's own error stays in `error`.
+  // A failed read can be retried separately from a failed save.
   const [readError, setReadError] = useState("");
   const [busy, setBusy] = useState(false);
   const [nextId, setNextId] = useState("");
@@ -153,10 +152,15 @@ export function PlanVersionsPanel({
       setReads((r) => r + 1);
       setReadError("");
     } catch (e) {
+      if (version !== shownFor.current) return false;
       setReadError(e instanceof Error ? e.message : String(e));
     }
     return true;
   };
+  function chooseVersion(id: string) {
+    setReadError("");
+    setSelected(id);
+  }
   const readSelected = useEffectEvent(() => {
     shownFor.current = selected;
     readNow(versions.current, read);
@@ -221,6 +225,7 @@ export function PlanVersionsPanel({
   const choice = selected || v?.id || "";
   const switching = !!selected && v?.id !== selected;
   const versionSelect = useRef<HTMLSelectElement>(null);
+  const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
   const bare = (id: string) => id.replace(/^plan:/, "");
   const records = useVersionItems(switching ? null : v);
@@ -229,7 +234,23 @@ export function PlanVersionsPanel({
   return (
     <section className="plan-versions" aria-labelledby="plan-versions-heading">
       <h2 id="plan-versions-heading">Plan versions</h2>
-      {error || readError ? <p role="alert">{error || readError}</p> : null}
+      {error && <p role="alert">{error}</p>}
+      {readError && (
+        <p role="alert">
+          {readError}{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              setReadError("");
+              versionSelect.current?.focus();
+              readNow(versions.current, read);
+            }}
+          >
+            Retry plan versions
+          </button>
+        </p>
+      )}
       {!status && !error && !readError ? (
         <p role="status">Reading plan versions…</p>
       ) : null}
@@ -246,13 +267,15 @@ export function PlanVersionsPanel({
             plan={status}
             selected={choice}
             select={versionSelect}
-            onChoose={setSelected}
+            onChoose={chooseVersion}
           />
         </div>
       ) : status ? (
         <p className="muted">No plan version yet.</p>
       ) : null}
-      {switching ? <p role="status">Reading version {selected}…</p> : null}
+      {switching && !readError && (
+        <p role="status">Reading version {selected}…</p>
+      )}
       {v && !switching ? (
         <>
           <h3>
@@ -562,7 +585,7 @@ export function PlanVersionsPanel({
           ) : null}
         </>
       ) : null}
-      {status && (open || !status.versions.some((x) => x.status === "open")) ? (
+      {!switching && (open || canStart) ? (
         <form
           aria-label={open ? "Finish version" : "Start version"}
           onSubmit={(e) => {
@@ -576,7 +599,7 @@ export function PlanVersionsPanel({
                 ? { action: "finish", next, expectedEntries: v?.entriesDigest }
                 : { action: "start", ...next },
               () => {
-                setSelected("");
+                chooseVersion("");
                 setNextId("");
                 setNextTitle("");
               },
