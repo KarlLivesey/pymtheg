@@ -31,6 +31,7 @@ export interface DesignNode {
   type: "group" | "record" | "more";
   /** Records in the group (1 for a record). */
   records: number;
+  conflict?: boolean;
   /** Active code links of its records. */
   codeLinks: number;
 }
@@ -331,6 +332,7 @@ function groupLevel(
       label: String(r.title),
       detail: `${String(r.kind)} ${String(r.id)}`,
       type: "record",
+      ...(Number(r.repeated) === 1 ? { conflict: true } : {}),
       records: 1,
       codeLinks: 0,
     };
