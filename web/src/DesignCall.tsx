@@ -24,7 +24,12 @@ export function DesignCall({
   const dialog = useRef<HTMLDialogElement>(null);
   const [target, setTarget] = useState<
     Pick<PickedRecord, "id" | "name"> | undefined
-  >(remove && { id: remove.id, name: remove.title });
+  >(
+    remove && {
+      id: remove.id,
+      name: remove.unresolved ? remove.id : remove.title,
+    },
+  );
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const title = remove ? "Remove call" : "Add call";
@@ -67,7 +72,10 @@ export function DesignCall({
       </p>
       {target ? (
         <p>
-          <strong>{target.name}</strong> ({target.id.slice(5)}){" "}
+          <strong>{target.name}</strong>{" "}
+          {remove?.unresolved
+            ? "(missing or ambiguous)"
+            : `(${target.id.slice(5)})`}{" "}
           {!remove && (
             <button
               className="text-link"
@@ -93,7 +101,7 @@ export function DesignCall({
         />
       )}
       {remove && (
-        <p>Remove this call from the plan? Both records will remain.</p>
+        <p>Remove this call from the plan? No records will be deleted.</p>
       )}
       {error && <p role="alert">{error}</p>}
       <div className="design-actions">
