@@ -12,7 +12,7 @@ import { useGraphLevel } from "./useGraphLevel";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
 import { CallPathResult, CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
-import { GraphVersions } from "./GraphVersions";
+import { PlanVersionPicker } from "./PlanVersionPicker";
 import { GraphReadError } from "./GraphReadError";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
@@ -308,7 +308,8 @@ export function CodeGraphView({
               </span>
             )}
             {plan.versions.length > 1 && viewedVersion && (
-              <GraphVersions
+              <PlanVersionPicker
+                label="As of"
                 plan={plan}
                 selected={viewedVersion}
                 select={versionSelect}

@@ -1,23 +1,33 @@
 // SPDX-License-Identifier: MIT
-import { useState, type RefObject } from "react";
+import { useId, useState, type RefObject } from "react";
 import { GraphReadError } from "./GraphReadError";
-import type { PlanStatus } from "./code-graph-plan";
+import type { PlanVersionStatus } from "../../src/architecture/plan-version-status";
 import { usePanelRead } from "./usePanelRead";
 
-type VersionPage = Pick<PlanStatus, "versions" | "versionsTotal">;
+type VersionPage = Pick<PlanVersionStatus, "versions" | "versionsTotal">;
+type Choice = Pick<VersionPage["versions"][number], "id" | "title" | "status">;
 
-/** Browsing a page of choices leaves the graph at its selected version. */
-export function GraphVersions({
+/** Paging through the choices leaves the selected version in place. */
+export function PlanVersionPicker({
   plan,
   selected,
   select,
+  label,
+  showId = false,
   onChoose,
 }: {
-  plan: PlanStatus;
+  plan: VersionPage & { version: Choice | null };
   selected: string;
   select: RefObject<HTMLSelectElement | null>;
+  label: string;
+  showId?: boolean;
   onChoose: (id: string) => void;
 }) {
+  function describe(v: Choice) {
+    const name = showId && v.title ? `${v.id} — ${v.title}` : v.title || v.id;
+    return `${name} (${v.status})`;
+  }
+  const id = useId();
   const [offset, setOffset] = useState(0);
   const size = plan.versions.length;
   const read = usePanelRead<VersionPage>(
@@ -34,25 +44,24 @@ export function GraphVersions({
   }
   return (
     <>
-      <label>
-        As of{" "}
-        <select
-          ref={select}
-          value={selected}
-          onChange={(e) => onChoose(e.target.value)}
-        >
-          {!choices.some((v) => v.id === selected) && (
-            <option value={selected}>
-              {current?.id === selected ? current.title || selected : selected}
-            </option>
-          )}
-          {choices.map((v) => (
-            <option key={v.id} value={v.id}>
-              {v.title || v.id} ({v.status})
-            </option>
-          ))}
-        </select>
-      </label>
+      <label htmlFor={id}>{label}</label>
+      <select
+        id={id}
+        ref={select}
+        value={selected}
+        onChange={(e) => onChoose(e.target.value)}
+      >
+        {!choices.some((v) => v.id === selected) && (
+          <option value={selected}>
+            {current?.id === selected ? describe(current) : selected}
+          </option>
+        )}
+        {choices.map((v) => (
+          <option key={v.id} value={v.id}>
+            {describe(v)}
+          </option>
+        ))}
+      </select>
       {total > size && (
         <>
           <button disabled={!offset} onClick={() => browse(offset - size)}>

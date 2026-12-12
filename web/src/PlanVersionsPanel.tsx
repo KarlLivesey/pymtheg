@@ -7,6 +7,7 @@ import {
   type VersionPage,
   type VersionItem,
 } from "./useVersionItems";
+import { PlanVersionPicker } from "./PlanVersionPicker";
 import { ReviewGates } from "./ReviewGates";
 import { api, ApiError } from "./api";
 import {
@@ -47,6 +48,7 @@ interface Version extends VersionPage {
 interface Status {
   revision: string;
   versions: { id: string; title: string; status: string; items: number }[];
+  versionsTotal: number;
   version: Version | null;
   graph: { staleFiles: string[]; complete: boolean } | null;
 }
@@ -231,14 +233,7 @@ export function PlanVersionsPanel({
   // details are shown under its name.
   const choice = selected || v?.id || "";
   const switching = !!selected && v?.id !== selected;
-  // The versions listed are the newest page: the chosen one is always a
-  // choice, added from its own details when it is older than that page.
-  const choices = status?.versions.some((ver) => ver.id === choice)
-    ? (status?.versions ?? [])
-    : [
-        ...(status?.versions ?? []),
-        v?.id === choice ? v : { id: choice, title: "", status: "" },
-      ];
+  const versionSelect = useRef<HTMLSelectElement>(null);
   const open = v?.status === "open";
   const bare = (id: string) => id.replace(/^plan:/, "");
   const records = useVersionItems(switching ? null : v);
@@ -257,23 +252,15 @@ export function PlanVersionsPanel({
         onIndexed={() => readNow(versions.current, read)}
       />
       {status?.versions.length ? (
-        // One choice of version, however many there are; the view opens on
-        // the version the server picks (the open one).
         <div className="version-picker">
-          <label htmlFor="plan-version-choice">Version</label>
-          <select
-            id="plan-version-choice"
-            value={choice}
-            onChange={(e) => setSelected(e.target.value)}
-          >
-            {choices.map((ver) => (
-              <option key={ver.id} value={ver.id}>
-                {ver.id}
-                {ver.title ? ` — ${ver.title}` : ""}
-                {ver.status ? ` (${ver.status})` : ""}
-              </option>
-            ))}
-          </select>
+          <PlanVersionPicker
+            label="Version"
+            showId
+            plan={status}
+            selected={choice}
+            select={versionSelect}
+            onChoose={setSelected}
+          />
         </div>
       ) : status ? (
         <p className="muted">No plan version yet.</p>
