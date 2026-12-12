@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api } from "./api";
 import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
 
@@ -57,7 +57,9 @@ const stateText: Record<State, string> = {
 export function ReviewGates({ reads }: { reads: number }) {
   const [gates, setGates] = useState<Gate[] | null>(null);
   const [error, setError] = useState("");
-  const [saved, setSaved] = useState(0);
+  const [readError, setReadError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [busy, setBusy] = useState(false);
   // The gate being added (null) or edited, and the gate asked to be removed.
   const [defining, setDefining] = useState<{
@@ -76,20 +78,23 @@ export function ReviewGates({ reads }: { reads: number }) {
   useEffect(() => {
     const request = new AbortController();
     api("plan-versions/reviews", undefined, request.signal)
-      .then((value) => setGates((value as { gates: Gate[] }).gates))
+      .then((value) => {
+        if (request.signal.aborted) return;
+        setGates((value as { gates: Gate[] }).gates);
+        setReadError("");
+      })
       .catch((e: unknown) => {
-        if (!(e instanceof Error && e.name === "AbortError"))
-          setError(String(e));
+        if (!request.signal.aborted) setReadError(String(e));
       });
     return () => request.abort();
-  }, [reads, saved]);
+  }, [reads, refresh]);
   const change = async (data: unknown, done?: () => void) => {
     setBusy(true);
     setError("");
     try {
       await api("plan-versions/reviews", data);
       done?.();
-      setSaved((n) => n + 1);
+      setRefresh((n) => n + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -127,12 +132,31 @@ export function ReviewGates({ reads }: { reads: number }) {
     reviewers: g.reviewers,
     inputs: g.inputs,
   });
-  if (!gates) return error ? <p role="alert">{error}</p> : null;
   return (
     <section aria-labelledby="review-gates-heading">
-      <h3 id="review-gates-heading">Review gates</h3>
+      <h3 id="review-gates-heading" ref={heading} tabIndex={-1}>
+        Review gates
+      </h3>
+      {readError && (
+        <p role="alert">
+          {readError}{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              heading.current?.focus();
+              setReadError("");
+              setRefresh((n) => n + 1);
+            }}
+          >
+            Retry review gates
+          </button>
+        </p>
+      )}
       {error && <p role="alert">{error}</p>}
-      {defining ? (
+      {!gates ? (
+        !readError && <p role="status">Reading review gates…</p>
+      ) : defining ? (
         <ReviewGateForm
           gate={defining.gate}
           busy={busy}
@@ -152,7 +176,7 @@ export function ReviewGates({ reads }: { reads: number }) {
           New review gate
         </button>
       )}
-      {gates.map((g) => (
+      {gates?.map((g) => (
         <section key={g.id} aria-label={"Review gate " + g.id}>
           <h4>
             {g.title || g.id}: {g.accepted} of {g.targets} accepted
