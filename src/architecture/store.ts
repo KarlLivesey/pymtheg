@@ -84,6 +84,7 @@ import {
   copyIndex,
   keepIndex,
   checkDocumentUtf8,
+  findDocument,
   readDocument,
   snapshotIdentityWarning,
   saveCheckpoint,
@@ -1142,6 +1143,13 @@ export function readStoreDocument(
   path: string,
 ): ArchitectureDocument {
   return readDocument(store.db, version(store), revision, path);
+}
+export function findStoreDocument(
+  store: ArchitectureStore,
+  revision: string,
+  path: string,
+): ArchitectureDocument | undefined {
+  return findDocument(store.db, version(store), revision, path);
 }
 /** A document text the store retains, by its hash; null when it holds no
  * such text (or keeps texts in its documents only, version 1). */
