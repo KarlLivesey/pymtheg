@@ -56,6 +56,8 @@ export interface SearchHit {
   file: string;
   /** Start of a selector match in the stored source. */
   at?: string;
+  /** Set on the last returned selector hit when more declarations match. */
+  moreMatches?: true;
 }
 
 const SOURCE_LINES = 400,
@@ -278,15 +280,16 @@ export function searchNodes(
   if (!text.trim()) return [];
   if (scope === "selector") {
     const view = queryView(store, SEARCH_LIMIT);
-    return selectSymbols(store, view, text, SEARCH_LIMIT)
-      .slice(0, SEARCH_LIMIT)
-      .map((s) => ({
-        node: { type: "symbol", id: s.id },
-        name: s.identity || s.name,
-        kind: s.kind,
-        file: s.file,
-        at: `${s.file}:${s.line}:${s.column}`,
-      }));
+    const matches = selectSymbols(store, view, text, SEARCH_LIMIT);
+    const hits: SearchHit[] = matches.slice(0, SEARCH_LIMIT).map((s) => ({
+      node: { type: "symbol", id: s.id },
+      name: s.identity || s.name,
+      kind: s.kind,
+      file: s.file,
+      at: `${s.file}:${s.line}:${s.column}`,
+    }));
+    if (matches.length > hits.length) hits.at(-1)!.moreMatches = true;
+    return hits;
   }
   if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
   if (scope === "notes") return matchingNotes(store, text);

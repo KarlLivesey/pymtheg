@@ -5,6 +5,7 @@ import type {
   GraphSearchScope,
 } from "../../src/studio/code-graph-detail";
 import { api } from "./api";
+import { SelectorLimit } from "./SelectorLimit";
 
 const scopes: Record<GraphSearchScope, string> = {
   all: "All",
@@ -188,6 +189,7 @@ export function CodeGraphSearch({
           className="code-graph-results"
           onMouseDown={(e) => e.preventDefault()}
         >
+          <SelectorLimit hits={hits} />
           <ul
             id={listId}
             role="listbox"

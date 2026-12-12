@@ -4343,6 +4343,9 @@ select {
   border-radius: 8px;
   box-shadow: 0 6px 18px rgb(23 63 73 / 0.15);
 }
+.code-graph-results > [role="status"] {
+  margin: var(--space-2) var(--space-3);
+}
 .code-graph-hits {
   max-height: min(360px, 45vh);
   overflow: auto;

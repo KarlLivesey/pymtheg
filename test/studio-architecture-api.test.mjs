@@ -2636,14 +2636,20 @@ test("a planning record shows its requirement links to code and their state afte
     // Drift is read one page at a time (100 of a kind, a hang backstop):
     // the gaps it lists say how many there are in all. D0 supports 101
     // records, each with its own code, and no code connects them.
+    // Keep them on one line so a line selector also exceeds its limit.
     await writeFile(
       join(root, "drift.ts"),
       Array.from(
         { length: 102 },
-        (_, i) => `export function d${i}() { return ${i}; }\n`,
-      ).join(""),
+        (_, i) => `export function d${i}() { return ${i}; }`,
+      ).join(" "),
     );
     await reindex();
+    const matches = await ok(
+      "code-graph/search?scope=selector&text=drift.ts:1",
+    );
+    assert.equal(matches.length, 40);
+    assert.equal(matches.at(-1).moreMatches, true);
     await changePlanVersion({
       root,
       action: "plan",
