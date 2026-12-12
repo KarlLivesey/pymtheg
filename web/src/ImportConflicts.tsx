@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useAnalysisPage } from "./AnalysisList";
 import type { z } from "zod";
 import type {
   importConflictSchema,
@@ -7,7 +8,24 @@ import type {
 } from "../../src/architecture/schema";
 type Conflict = z.infer<typeof importConflictSchema>;
 type Resolution = z.infer<typeof importResolutionSchema>;
-function Version({ text, side }: { text: string | null; side: string }) {
+function Version({
+  text,
+  side,
+}: {
+  text: string | null;
+  side: "current" | "incoming";
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <details onToggle={(event) => setOpen(event.currentTarget.open)}>
+      <summary>
+        {side === "current" ? "Your current version" : "Incoming version"}
+      </summary>
+      {open && <VersionText text={text} side={side} />}
+    </details>
+  );
+}
+function VersionText({ text, side }: { text: string | null; side: string }) {
   return (
     <>
       <pre>
@@ -51,28 +69,56 @@ export function ImportConflicts({
   const [choices, setChoices] = useState<Record<string, Resolution["choice"]>>(
     {},
   );
+  const list = useRef<HTMLElement>(null);
+  const { page, pager, showRow } = useAnalysisPage({
+    label: "Conflicting documents",
+    rows: conflicts,
+    pageSize: 10,
+    onMove: () => list.current?.scrollIntoView({ block: "start" }),
+  });
+  const remaining = conflicts.filter((c) => !choices[c.path]);
+  const first = useRef<HTMLSelectElement>(null);
+  const [jump, setJump] = useState(0);
+  useLayoutEffect(() => {
+    if (jump) first.current?.focus();
+  }, [jump]);
   return (
-    <section aria-label="Resolve import conflicts">
+    <section ref={list} aria-label="Resolve import conflicts">
       <h3>Review {conflicts.length} conflicting documents</h3>
       <p>
         Nothing has been saved. Choose what to keep for each document, then
         review the updated import.
       </p>
-      {conflicts.map((conflict) => (
+      {conflicts.length > 1 && (
+        <p>
+          <span role="status">
+            {remaining.length} of {conflicts.length} still to decide
+          </span>{" "}
+          {remaining.length > 0 && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                showRow(conflicts.indexOf(remaining[0]!));
+                setJump((n) => n + 1);
+              }}
+            >
+              Go to first undecided document
+            </button>
+          )}
+        </p>
+      )}
+      {pager}
+      {page.map((conflict) => (
         <article key={conflict.path}>
           <h4>{conflict.path}</h4>
           <p>{conflict.reason}</p>
-          <details>
-            <summary>Your current version</summary>
-            <Version text={conflict.local} side="current" />
-          </details>
-          <details>
-            <summary>Incoming version</summary>
-            <Version text={conflict.incoming} side="incoming" />
-          </details>
+          <Version text={conflict.local} side="current" />
+          <Version text={conflict.incoming} side="incoming" />
           <label>
             Keep which version of {conflict.path}?
             <select
+              ref={conflict === remaining[0] ? first : null}
               value={choices[conflict.path] ?? ""}
               onChange={(e) =>
                 setChoices({
@@ -108,7 +154,7 @@ export function ImportConflicts({
       ))}
       <button
         className="button primary"
-        disabled={busy || conflicts.some((c) => !choices[c.path])}
+        disabled={busy || remaining.length > 0}
         onClick={() =>
           onReview(
             conflicts.map((c) => ({
