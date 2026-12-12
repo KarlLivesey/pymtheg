@@ -3,6 +3,7 @@
 // the folders and files directly inside a folder (code-graph-folders.ts), or
 // the declarations of one file (here). Links between the shown nodes are
 // counted, never listed; a file's level reads only that file's own links.
+import { lineOf, lineStarts } from "../shared/lines.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 
@@ -109,24 +110,6 @@ function openCounts(
     else counts.set(key, item);
   }
   return [...counts.values()];
-}
-
-/** Line starts of a text (LF lines, as editors count them). */
-export function lineStarts(text: string): number[] {
-  const starts = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1))
-    starts.push(i + 1);
-  return starts;
-}
-export function lineOf(starts: number[], offset: number): number {
-  let low = 0,
-    high = starts.length - 1;
-  while (low < high) {
-    const mid = (low + high + 1) >> 1;
-    if (starts[mid]! <= offset) low = mid;
-    else high = mid - 1;
-  }
-  return low + 1;
 }
 
 interface Declaration {
