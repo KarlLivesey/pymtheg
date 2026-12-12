@@ -735,6 +735,21 @@ try {
   await expect(record).toContainText("Sum all amounts after tax.");
   await expect(record).toContainText("Ask for revised amounts.");
   await expect(incoming.getByText("Zone part 21")).toBeVisible();
+  // Another writer removes the only link on the last page.
+  await nextLinks.press("Enter");
+  await expect(incoming.getByText("Zone part 41")).toBeVisible();
+  await nextLinks.press("Enter");
+  await expect(incoming.getByText("Zone part 61")).toBeVisible();
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [
+      { item: "ZP61", disconnect: [{ kind: "depends-on", to: "TOTAL" }] },
+    ],
+  });
+  await expect(incoming.getByRole("status")).toHaveText("41–60");
+  await expect(nextLinks).toBeFocused();
   // Create a part from a module without searching for its parent again.
   await record.getByRole("button", { name: "Pricing" }).click();
   await addFunction.press("Enter");
