@@ -4325,8 +4325,13 @@ select {
   position: relative;
   width: min(420px, 45%);
 }
-.code-graph-search .search {
-  width: 100%;
+.code-graph-query {
+  display: flex;
+  gap: var(--space-2);
+}
+.code-graph-query select {
+  width: auto;
+  flex-shrink: 0;
 }
 .code-graph-results {
   position: absolute;

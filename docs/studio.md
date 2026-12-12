@@ -71,8 +71,9 @@ state bounds still use Text.
 
 **Code graph** shows the last `pymtheg graph index` of the project one level at
 a time: the folders and files in a folder, then the declarations of a file.
-Search by declaration, file or note. Use ↑ and ↓ to choose a result, Enter to
-open it and Esc to clear the search.
+Search everything or choose Names, Files or Notes to narrow the search.
+File graph opens the diagram. File source opens the stored code.
+Use ↑ and ↓ to choose a result, Enter to open it and Esc to clear the search.
 Double-click a node (or press Enter) to open it; the path above the graph goes
 back out. Back and Forward retrace your last 50 graph views, including the
 selected node, until you leave the code graph. Arrows count the links between
