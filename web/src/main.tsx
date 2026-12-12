@@ -30,6 +30,7 @@ import {
 } from "./app-helpers";
 import { ArchitectureView } from "./ArchitectureView";
 import { CodeGraphView } from "./CodeGraphView";
+import type { GraphStart } from "./code-graph-history";
 import { DesignGraphView } from "./DesignGraphView";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { editorCompletions } from "./editor-completions";
@@ -81,9 +82,10 @@ function App() {
   const [architectureVisited, setArchitectureVisited] = useState(
     openingView === "architecture",
   );
-  const [codeGraphOpen, setCodeGraphOpen] = useState(
-    openingView === "code-graph",
+  const [codeGraph, setCodeGraph] = useState<GraphStart | null>(
+    openingView === "code-graph" ? "project" : null,
   );
+  const codeGraphOpen = codeGraph !== null;
   const [designGraphOpen, setDesignGraphOpen] = useState(false);
   const graphOpen = codeGraphOpen || designGraphOpen;
   // Opening the architecture workspace or the code graph leaves the Overview.
@@ -93,7 +95,7 @@ function App() {
   };
   const openCodeGraphScreen = () => {
     setOverviewOpen(false);
-    setCodeGraphOpen(true);
+    setCodeGraph("project");
   };
   // The screen this tab shows, kept for a reload, in the address and the
   // tab's storage alike: a reload opens the screen that was showing.
@@ -516,7 +518,7 @@ function App() {
         onConnect={() => setConnectHelp(true)}
         onOverview={() => {
           workspaceViewChosen.current = true;
-          setCodeGraphOpen(false);
+          setCodeGraph(null);
           setDesignGraphOpen(false);
           setArchitectureOpen(false);
           setOverviewOpen(true);
@@ -524,13 +526,13 @@ function App() {
         onDesignEditor={() => {
           workspaceViewChosen.current = true;
           setOverviewOpen(false);
-          setCodeGraphOpen(false);
+          setCodeGraph(null);
           setDesignGraphOpen(false);
           setArchitectureOpen(false);
         }}
         onArchitecture={() => {
           workspaceViewChosen.current = true;
-          setCodeGraphOpen(false);
+          setCodeGraph(null);
           setDesignGraphOpen(false);
           setArchitectureVisited(true);
           openArchitectureScreen();
@@ -543,7 +545,7 @@ function App() {
         onDesignGraph={() => {
           workspaceViewChosen.current = true;
           setOverviewOpen(false);
-          setCodeGraphOpen(false);
+          setCodeGraph(null);
           setDesignGraphOpen(true);
         }}
         onGuide={() => setHelp(true)}
@@ -592,7 +594,7 @@ function App() {
               }
               if (target.to === "design-graph") {
                 setOverviewOpen(false);
-                setCodeGraphOpen(false);
+                setCodeGraph(null);
                 setDesignGraphOpen(true);
                 return;
               }
@@ -615,6 +617,7 @@ function App() {
         )}
         {codeGraphOpen && (
           <CodeGraphView
+            start={codeGraph}
             planningChanges={planningChange.count}
             onOpenRecord={(item) => {
               workspaceViewChosen.current = true;
@@ -622,7 +625,7 @@ function App() {
                 id: "plan:" + item,
                 count: (ask?.count ?? 0) + 1,
               }));
-              setCodeGraphOpen(false);
+              setCodeGraph(null);
               setArchitectureVisited(true);
               openArchitectureScreen();
             }}
@@ -651,13 +654,14 @@ function App() {
             }}
             onOpenCode={() => {
               setDesignGraphOpen(false);
-              setCodeGraphOpen(true);
+              setCodeGraph("project");
             }}
           />
         )}
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || graphOpen}>
             <ArchitectureView
+              onOpenCode={(file, id) => setCodeGraph({ file, id })}
               refresh={architectureRefresh}
               planningChange={planningChange}
               openRecord={openRecord}

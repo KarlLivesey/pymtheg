@@ -9,7 +9,7 @@ import type {
   FolderLinks,
   FolderNodes,
 } from "../../src/studio/code-graph-folders";
-import { useGraphHistory } from "./code-graph-history";
+import { useGraphHistory, type GraphStart } from "./code-graph-history";
 import { CodeGraphSearch } from "./CodeGraphSearch";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { draw, panelFor, type Level, type LevelData } from "./code-graph-draw";
@@ -26,9 +26,11 @@ interface Status {
 }
 
 export function CodeGraphView({
+  start,
   planningChanges = 0,
   onOpenRecord,
 }: {
+  start?: GraphStart;
   /** Counts planning store changes by any process, so the plan is read again. */
   planningChanges?: number;
   /** Opens a planning record (`R1`) in the architecture view. */
@@ -36,7 +38,7 @@ export function CodeGraphView({
 } = {}) {
   const [status, setStatus] = useState<Status | null>(null);
   const { level, setLevel, selected, setSelected, back, forward } =
-    useGraphHistory();
+    useGraphHistory(start);
   const levelKey = JSON.stringify(level);
   // Each answer and selection belongs to the level it was made on.
   const [loaded, setLoaded] = useState<{

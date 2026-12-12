@@ -318,6 +318,18 @@ try {
     .click();
   const linked = page.getByRole("region", { name: "Linked code" });
   await expect(linked).toContainText("total (function)");
+  await linked
+    .getByRole("button", { name: "Open in code graph (total in app.ts)" })
+    .click();
+  const graph = page.getByRole("region", { name: "Code graph", exact: true });
+  await expect(graph.locator(".code-graph-node.selected")).toContainText(
+    "total",
+  );
+  await expect(graph.getByRole("region", { name: "Source" })).toContainText(
+    "return start(1);",
+  );
+  await page.getByRole("button", { name: "Architecture", exact: true }).click();
+  await expect(linked).toBeVisible();
   await createCodeLink({ ...options, record: "R2", selector: "start" });
   await expect(linked).toContainText("start (function)");
   await createRequirement({ ...options, id: "R4", title: "Report" });

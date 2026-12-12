@@ -10,12 +10,18 @@ interface Visit {
 }
 const MAX_VISITS = 50;
 
-export function useGraphHistory() {
+export type GraphStart = "project" | { file: string; id: string };
+
+export function useGraphHistory(start: GraphStart = "project") {
   const [{ visits, index }, setHistory] = useState<{
     visits: Visit[];
     index: number;
   }>({
-    visits: [{ level: { type: "folder", dir: "" }, selected: null }],
+    visits: [
+      start === "project"
+        ? { level: { type: "folder", dir: "" }, selected: null }
+        : { level: { type: "file", path: start.file }, selected: start.id },
+    ],
     index: 0,
   });
   const current = visits[index]!;

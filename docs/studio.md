@@ -244,6 +244,8 @@ A planning record's **Linked code** lists its requirement links (made with
 last code index. Choose **Preview** to read the indexed source for a linked
 declaration, a suggestion or a **Link code** search result. For changed or
 moved code, the preview shows the current declaration without accepting it.
+Choose **Open in code graph** on a linked declaration to explore its file
+and calls. Return to **Architecture** to continue with the same record.
 You can search by name or by a phrase in a note.
 `pymtheg link check` re-indexes.
 

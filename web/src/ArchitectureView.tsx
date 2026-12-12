@@ -49,12 +49,14 @@ export function ArchitectureView({
   refresh = 0,
   planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
+  onOpenCode,
   openRecord,
   openView,
 }: {
   refresh?: number;
   /** Each planning store change seen by Studio, with its head revision. */
   planningChange?: { count: number; revision: string | null; at: number };
+  onOpenCode: (file: string, id: string) => void;
   onOpenSource?: ((file: string) => void) | undefined;
   /** A record another screen asked to open (`plan:R1`), counted per ask. */
   openRecord?: { id: string; count: number } | undefined;
@@ -63,7 +65,7 @@ export function ArchitectureView({
   openView?:
     | { view: string; kind?: string; state?: string; count: number }
     | undefined;
-} = {}) {
+}) {
   const draft = useArchitectureDraft();
   const [naming, setNaming] = useState(false),
     [versionName, setVersionName] = useState("");
@@ -748,6 +750,7 @@ export function ArchitectureView({
                 inspect={inspect}
                 openDocument={openDocument}
                 onOpenSource={onOpenSource}
+                onOpenCode={onOpenCode}
                 planningChanges={planningChange.count}
                 planBlocked={planBlocked}
                 editBlocked={planBlocked || naming}
