@@ -56,10 +56,13 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
   );
   const [selection, select] = useState<{
     attachment: Attachment;
-    position?: PagePosition;
+    turn?: {
+      target: PagePosition;
+      from: PagePosition;
+      page: z.infer<typeof pageSchema>;
+    };
   }>();
-  // Keep the current page while paging within one file. Picking the same
-  // attachment again starts a fresh read because its contents can change.
+  // Picking an attachment always starts a fresh read, even for the same file.
   const file = selection
     ? "architecture/attachment?" +
       new URLSearchParams({
@@ -68,26 +71,36 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         path: selection.attachment.path,
       }).toString()
     : "";
-  const position: PagePosition = selection?.position ?? { offset: 0 };
+  const turn = selection?.turn;
   const read = usePanelRead<unknown>(
-    selection ? file + "&offset=" + position.offset : "",
+    selection ? file + "&offset=" + (turn?.target.offset ?? 0) : "",
     selection ?? revision,
     revision,
-    file,
   );
   const busy = !!selection && read.data === undefined && !read.error;
-  const data = busy && selection.position ? read.last : read.data;
-  const result = data === undefined ? undefined : pageSchema.safeParse(data);
-  const page = result?.data;
+  const result =
+    read.data === undefined ? undefined : pageSchema.safeParse(read.data);
+  // Until the turn succeeds, navigate from the page still on screen.
+  // A reply reporting a changed or missing file replaces that page too.
+  const page = result?.data ?? turn?.page;
+  const position: PagePosition = turn
+    ? result?.success
+      ? turn.target
+      : turn.from
+    : { offset: 0 };
   const next =
     page?.nextByteOffset == null
       ? undefined
       : { offset: page.nextByteOffset, previous: position };
   function move(target?: PagePosition) {
-    if (selection && target && !busy)
-      select({ ...selection, position: target });
+    if (selection && page && target && !busy)
+      select({
+        attachment: selection.attachment,
+        turn: { target, from: position, page },
+      });
   }
-  const pageError = read.error || (!busy && result?.error?.message);
+  const pageError =
+    read.error || (result?.error && "Unexpected attachment page.");
   if (summary.error || (summary.data !== undefined && count === undefined))
     return (
       <p role="alert">
@@ -177,6 +190,7 @@ export function AttachmentsPanel({ revision }: { revision: string }) {
         )}
         {pageError && (
           <p role="alert">
+            {turn && "Could not turn the page. Your place is unchanged. "}
             {pageError}{" "}
             <button className="text-link" onClick={read.retry}>
               Retry attachment
