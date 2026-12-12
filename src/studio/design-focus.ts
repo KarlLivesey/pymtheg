@@ -67,8 +67,11 @@ export async function designFocus(
       id,
       title: item.title,
       kind: item.kind,
+      path: item.location?.path,
+      symbol: item.location?.symbol,
       signature: item.location?.signature,
       detail: item.detail,
+      acceptance: item.acceptance,
       parent: item.parent ? resolve(item.parent, "part of") : null,
       incoming: page(
         `SELECT source AS neighbour, kind AS relation, kind <> 'calls' AS priority

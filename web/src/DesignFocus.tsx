@@ -143,18 +143,44 @@ export function DesignFocusView({
           <span>
             {record.kind} · {record.id.slice(5)}
           </span>
+          <button className="text-link" onClick={() => open(record.id)}>
+            Open in Architecture
+          </button>
         </div>
         <h2 ref={heading} tabIndex={-1}>
           {record.title}
         </h2>
         {record.signature && <code>{record.signature}</code>}
+        {(record.path || record.symbol) && (
+          <dl className="design-location">
+            {record.path && (
+              <>
+                <dt>Planned path</dt>
+                <dd>
+                  <code>{record.path}</code>
+                </dd>
+              </>
+            )}
+            {record.symbol && (
+              <>
+                <dt>Symbol</dt>
+                <dd>
+                  <code>{record.symbol}</code>
+                </dd>
+              </>
+            )}
+          </dl>
+        )}
         <h3>What and why</h3>
         <div className="design-note">
           {record.detail || "No description recorded yet."}
         </div>
-        <button className="button secondary" onClick={() => open(record.id)}>
-          Open in Architecture
-        </button>
+        {record.acceptance && (
+          <>
+            <h3>Done when</h3>
+            <div className="design-note">{record.acceptance}</div>
+          </>
+        )}
       </article>
       {(["incoming", "outgoing"] as const).map((side) => (
         <Connections
