@@ -499,6 +499,9 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     const r1 = await get("plan-item?item=R1");
     assert.equal(r1.note, "Totals include tax.");
+    assert.deepEqual(await get("plan-item?item=R3&version=v1"), {
+      absentFromVersion: "v1",
+    });
     // Planning from the graph writes ordinary records into the open version.
     const planned = await post("plan-here", {
       title: "Tax table",

@@ -6,12 +6,8 @@ import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
-import {
-  PlanDrift,
-  PlannedNotes,
-  PlanProgress,
-  type NoteVersion,
-} from "./CodeGraphPlan";
+import { PlanDrift, PlanProgress } from "./CodeGraphPlan";
+import { PlannedNotes, type NoteVersion } from "./PlannedNotes";
 import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
 import { GraphReadError } from "./GraphReadError";
 import { CopyId } from "./CopyId";
