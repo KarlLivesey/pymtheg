@@ -8,9 +8,14 @@ import { useEffect, useMemo, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { SymbolView } from "../../src/studio/protocol";
-import { api } from "./api";
+import { api, rememberView } from "./api";
+import {
+  followRecord,
+  type DesignPosition,
+  type Stop,
+} from "./design-position";
 import { canAddFunction } from "./useGraphFunction";
-import { DesignFocusView, type Stop } from "./DesignFocus";
+import { DesignFocusView, useDesignFocus } from "./DesignFocus";
 import { RecordPicker } from "./RecordPicker";
 import "./design-graph.css";
 import {
@@ -25,37 +30,7 @@ type Answer =
   | { planned: false }
   | { planned: true; current: false }
   | { planned: true; current: true; level: DesignLevel };
-interface Level {
-  group: string;
-  label: string;
-  offset: number;
-}
-/** Keep navigation only. Reopening after an edit reads the saved design. */
-export interface DesignPosition {
-  level: Level;
-  network: boolean;
-  trail: Stop[];
-  selectedId: string | null;
-}
-export function followRecord(history: Stop[], id: string) {
-  return [...history.slice(-49), { id, incoming: 0, outgoing: 0 }];
-}
-export function afterDesignEdit(
-  position: DesignPosition | null,
-  original: string,
-  id: string,
-  title: string,
-): DesignPosition | null {
-  if (!position) return null;
-  const { level, selectedId, trail } = position;
-  return {
-    ...position,
-    level:
-      level.group === original ? { ...level, group: id, label: title } : level,
-    selectedId: selectedId === original ? id : selectedId,
-    trail: trail.map((stop) => (stop.id === original ? { ...stop, id } : stop)),
-  };
-}
+type Level = DesignPosition["level"];
 const top: Level = { group: "", label: "All groups", offset: 0 };
 /** The group of the design files' declarations, made here from the run. */
 const DESIGN = "design:files";
@@ -151,6 +126,7 @@ export function DesignGraphView({
   const follow = (id: string) =>
     setTrail((history) => followRecord(history, id));
   const [level, setLevel] = useState<Level>(start?.level ?? top);
+  const focusRead = useDesignFocus(focus, level.group, planningChanges);
   const [answer, setAnswer] = useState<{ key: string; value: Answer } | null>(
     null,
   );
@@ -161,6 +137,15 @@ export function DesignGraphView({
     start?.selectedId ? { at: page, id: start.selectedId } : null,
   );
   const selectedId = selected?.at === page ? selected.id : null;
+  useEffect(() => {
+    const designPosition: DesignPosition = {
+      level,
+      network,
+      trail,
+      selectedId,
+    };
+    rememberView("design-graph", true, { designPosition });
+  }, [level, network, trail, selectedId]);
   const inspect = (id: string, action?: "add-function") =>
     onOpenRecord(id, { level, network, trail, selectedId }, action);
   const key = `${level.group}\u0000${level.offset}\u0000${planningChanges}`;
@@ -287,6 +272,8 @@ export function DesignGraphView({
     if (node?.type === "record" && !node.conflict) follow(node.id);
   };
   const shownId = choice ?? data?.nodes[0]?.id ?? null;
+  const groupTitle = focus ? focusRead.last?.rootTitle : data?.rootTitle;
+  const label = groupTitle ?? level.label;
 
   return (
     <section className="code-graph-view design-graph" aria-label="Design graph">
@@ -302,7 +289,7 @@ export function DesignGraphView({
                 ← Back
               </button>
               <button className="text-link" onClick={() => setTrail([])}>
-                Return to {level.label}
+                Return to {label}
               </button>
             </nav>
           ) : (
@@ -313,7 +300,7 @@ export function DesignGraphView({
                     {top.label}
                   </button>
                   {" / "}
-                  <strong aria-current="location">{level.label}</strong>
+                  <strong aria-current="location">{label}</strong>
                 </>
               ) : (
                 <strong aria-current="location">{top.label}</strong>
@@ -352,7 +339,7 @@ export function DesignGraphView({
         <DesignFocusView
           key={focus.id}
           stop={focus}
-          refresh={planningChanges}
+          read={focusRead}
           follow={follow}
           move={(next) => setTrail((t) => [...t.slice(0, -1), next])}
           open={inspect}

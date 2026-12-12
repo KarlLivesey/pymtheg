@@ -388,7 +388,17 @@ try {
   await expect(
     design.getByRole("heading", { name: "Check the refund" }),
   ).toBeVisible();
-  await design.getByRole("button", { name: "Return to Pricing" }).click();
+  // A group rename also reaches a record outside that group.
+  await changePlanVersion({
+    root,
+    writer,
+    action: "plan",
+    items: [{ item: "PRICING", title: "Pricing rules" }],
+  });
+  await design.getByRole("button", { name: "Return to Pricing rules" }).click();
+  await expect(
+    design.getByRole("navigation", { name: "Graph level" }),
+  ).toContainText("Pricing rules");
   await page.screenshot({
     path: browserEvidence("product-audit/design-graph-group.png"),
     fullPage: true,
@@ -688,6 +698,12 @@ try {
   await nextLinks.press("Enter");
   await expect(incoming.getByText("Zone part 21")).toBeInViewport();
   await expect(nextLinks).toBeFocused();
+  // Reload the same function on the same page of its callers.
+  await page.reload();
+  await expect(
+    record.getByRole("heading", { name: "Compute the total" }),
+  ).toBeVisible();
+  await expect(incoming.getByText("Zone part 21")).toBeVisible();
   // Create a part from a module without searching for its parent again.
   await record.getByRole("button", { name: "Pricing" }).click();
   await addFunction.press("Enter");

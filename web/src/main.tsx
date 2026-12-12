@@ -33,12 +33,13 @@ import { ArchitectureView } from "./ArchitectureView";
 import type { RecordRequest } from "./useGraphFunction";
 import { CodeGraphView } from "./CodeGraphView";
 import type { GraphStart } from "./code-graph-history";
+import { DesignGraphView } from "./DesignGraphView";
 import {
   afterDesignEdit,
-  DesignGraphView,
+  restoredDesignPosition,
   followRecord,
   type DesignPosition,
-} from "./DesignGraphView";
+} from "./design-position";
 import { DiskConflictDialog } from "./DiskConflictDialog";
 import { editorCompletions } from "./editor-completions";
 import { FileExplorer } from "./FileExplorer";
@@ -94,9 +95,11 @@ function App() {
   );
   const [codeChanges, setCodeChanges] = useState(0);
   const codeGraphOpen = codeGraph !== null;
-  const [designGraphOpen, setDesignGraphOpen] = useState(false);
+  const [designGraphOpen, setDesignGraphOpen] = useState(
+    openingView === "design-graph",
+  );
   const [designPosition, setDesignPosition] = useState<DesignPosition | null>(
-    null,
+    () => (openingView === "design-graph" ? restoredDesignPosition() : null),
   );
   function openDesignGraph() {
     workspaceViewChosen.current = true;
@@ -131,6 +134,8 @@ function App() {
   // The screen this tab shows, kept for a reload, in the address and the
   // tab's storage alike: a reload opens the screen that was showing.
   useEffect(() => {
+    // The design graph writes its own screen and position together.
+    if (designGraphOpen) return;
     rememberView(
       codeGraphOpen
         ? "code-graph"
@@ -141,7 +146,7 @@ function App() {
             : "editor",
       true,
     );
-  }, [overviewOpen, architectureOpen, codeGraphOpen]);
+  }, [overviewOpen, architectureOpen, codeGraphOpen, designGraphOpen]);
   // An Architecture tab the Overview asked for.
   const [openView, setOpenView] = useState<{
     view: string;
