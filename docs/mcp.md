@@ -50,6 +50,10 @@ expect(recipe.recipes.some((r) => r.id === "decision"));
 Use **read_source** for bounded lines of a design file (`.pym` only; read code
 with your own file tools), **check_design** after edits, and
 **read_run** for findings, costs, properties, traces or planning impact.
+By default `read_source` reads from disk. Supply `runId` and the recorded
+project-relative path to read the exact lines checked in that snapshot,
+even after later edits. `fromBuffer` identifies unsaved input. A file outside
+the snapshot is refused. Use `read_run` for current staleness.
 To compare two reports, set `section: "comparison"` and give the earlier
 `previousRunId`. Page through added findings followed by those no longer
 reported. Each points to its own run and source snapshot. Check
@@ -107,6 +111,15 @@ const changes = await call("read_run", {
   previousRunId: bad.runId,
 });
 expect(changes.changedFiles === 1 && changes.previous.stale);
+const earlier = await call("read_source", {
+  file: "counter.pym",
+  runId: bad.runId,
+  startLine: 2,
+  limit: 1,
+});
+expect(
+  earlier.snapshotId === bad.snapshotId && earlier.lines[0] === source.lines[0],
+);
 expect(changes.requestChanged && changes.current.checkScope === "related");
 expect(
   changes.items.some(

@@ -31,6 +31,12 @@ function within(project: string, real: string, given: string): string {
   return real;
 }
 
+/** Match a captured path without following links in today's checkout.
+ * Only use this for snapshot lookups, never to open a file on disk. */
+export function snapshotPath(root: string, given: string): string {
+  return within(root, resolve(root, given), given);
+}
+
 /**
  * The real path of `given` (relative to the project) once every link is
  * followed, when that lies inside the project root. Anything else is

@@ -42,8 +42,7 @@ import {
   type OutputRegistry,
 } from "../contracts/registry.js";
 import { realpath, stat } from "node:fs/promises";
-import { extname, isAbsolute, relative } from "node:path";
-import { identity } from "../shared/identity.js";
+import { isAbsolute, relative } from "node:path";
 import { randomUUID } from "node:crypto";
 import { StudioService } from "../studio/service.js";
 import { projectRoot } from "../architecture/code-links-store.js";
@@ -360,27 +359,6 @@ export async function project(
   };
 }
 
-export async function source(
-  workspace: AgentWorkspace,
-  file: string,
-  startLine = 1,
-  limit = 100,
-  signal: AbortSignal = new AbortController().signal,
-) {
-  if (extname(file) !== identity.extension)
-    throw Error(
-      `read_source reads Pymtheg design files (${identity.extension}) only, and ${file} is not one. Read code and other files with your own file tools; ask code_graph about Go, Rust and TypeScript/JavaScript code.`,
-    );
-  const source = await studio.sourceFile(workspace.access, file, signal);
-  const lines = source.text.split("\n");
-  return {
-    file: source.path,
-    startLine,
-    lines: lines.slice(startLine - 1, startLine - 1 + limit),
-    totalLines: lines.length,
-  };
-}
-
 export async function run(
   workspace: AgentWorkspace,
   request: AgentRequest,
@@ -631,11 +609,8 @@ export async function typedModel(
   return ir;
 }
 
-export async function get(
-  workspace: AgentWorkspace,
-  id: string,
-  signal: AbortSignal,
-): Promise<AgentRun> {
+/** Retrieve captured inputs without refreshing the report's disk status. */
+export function keptRun(workspace: AgentWorkspace, id: string): AgentRun {
   let run = workspace.runs.get(id);
   if (!run) {
     run = loadRun(workspace.history, id);
@@ -645,6 +620,15 @@ export async function get(
     throw Error(
       "Unknown run ID: no run with this ID is kept in this project (an uninitialised project keeps runs only for the connection). Run check_design on the design file again and use the runId it returns.",
     );
+  return run;
+}
+
+export async function get(
+  workspace: AgentWorkspace,
+  id: string,
+  signal: AbortSignal,
+): Promise<AgentRun> {
+  const run = keptRun(workspace, id);
   run.report.session.staleFiles = await staleSourcesAsync(
     run.report.snapshot.files.filter(
       (source) => !run.overlays.includes(source.file),
