@@ -23,6 +23,9 @@ export interface PlanOverlay {
   connections: { from: string; to: string; kinds: Record<string, number> }[];
 }
 
+const focusKey = (node: { file: string; name: string }) =>
+  node.file + "\u0000" + node.name;
+
 /** What to ask the server for this level: its kind and the nodes on screen. */
 export function planRequest(
   level: Level,
@@ -40,9 +43,30 @@ export function planRequest(
   if ("focus" in data)
     return {
       type: "declarations",
-      nodes: data.nodes.map((n) => n.file + "\u0000" + n.name),
+      nodes: data.nodes.map(focusKey),
     };
   return null;
+}
+
+/** Index only as far as the plan needs. Keep the first node for each key,
+ * including when a later connection asks for a key already passed. */
+function nodeLookup<T extends { id: string }>(
+  nodes: readonly T[],
+  keyOf: (node: T) => string,
+) {
+  const ids = new Map<string, string>();
+  let next = 0;
+  return (key: string) => {
+    const known = ids.get(key);
+    if (known !== undefined) return known;
+    while (next < nodes.length) {
+      const node = nodes[next++]!;
+      const name = keyOf(node);
+      if (!ids.has(name)) ids.set(name, node.id);
+      if (name === key) return node.id;
+    }
+    return undefined;
+  };
 }
 
 /** The server's answer keyed by this level's node ids. */
@@ -50,19 +74,15 @@ export function planOverlay(
   plan: PlanStatus,
   data: LevelData | null,
 ): PlanOverlay {
+  const file = data && "symbols" in data;
+  const lookup = file
+    ? nodeLookup(data.symbols, (s) => s.identity)
+    : data && "focus" in data
+      ? nodeLookup(data.nodes, focusKey)
+      : null;
   const id = (key: string) => {
-    if (key.startsWith("plan:") || !data) return key;
-    if ("symbols" in data)
-      return key === "@file"
-        ? key
-        : (data.symbols.find((s) => s.identity === key)?.id ?? "@file");
-    if ("focus" in data) {
-      const [file, name] = key.split("\u0000");
-      return (
-        data.nodes.find((n) => n.file === file && n.name === name)?.id ?? key
-      );
-    }
-    return key;
+    if (!lookup || key.startsWith("plan:") || key === "@file") return key;
+    return lookup(key) ?? (file ? "@file" : key);
   };
   const byNode = new Map<string, NodePlan>();
   for (const [key, entry] of Object.entries(plan.nodes)) {
