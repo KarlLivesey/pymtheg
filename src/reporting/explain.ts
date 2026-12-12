@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Finding, Span } from "../shared/identity.js";
+import { lineOf, lineStarts } from "../shared/lines.js";
 import type { Report } from "./report.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { guidance } from "./explain-guidance.js";
@@ -24,29 +25,20 @@ function* findingResults(report: Report) {
 }
 
 export function findingPresenter(report: Report) {
-  const sources = new Map(
-    report.snapshot.files.map((s) => {
-      const starts = [0];
-      for (let i = 0; i < s.text.length; i++)
-        if (s.text[i] === "\n") starts.push(i + 1);
-      return [s.file, { ...s, starts }] as const;
-    }),
-  );
+  // A page can refer to just a few files in a large snapshot.
+  const sources = new Map<string, { text: string; starts?: number[] }>();
+  for (const { file, text } of report.snapshot.files)
+    sources.set(file, { text });
   function location(span: Span): SourceLocation {
     const source = sources.get(span.file);
     if (!source) return { ...span, line: null, column: null, excerpt: null };
-    let lo = 0,
-      hi = source.starts.length;
-    while (lo + 1 < hi) {
-      const mid = (lo + hi) >> 1;
-      if (source.starts[mid]! <= span.start) lo = mid;
-      else hi = mid;
-    }
-    const start = source.starts[lo]!,
-      end = source.starts[lo + 1] ?? source.text.length;
+    const starts = (source.starts ??= lineStarts(source.text));
+    const line = lineOf(starts, span.start);
+    const start = starts[line - 1]!,
+      end = starts[line] ?? source.text.length;
     return {
       ...span,
-      line: lo + 1,
+      line,
       column: span.start - start + 1,
       excerpt: source.text.slice(start, Math.min(end, start + 800)).trimEnd(),
     };

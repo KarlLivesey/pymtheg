@@ -7,13 +7,8 @@ import { pathQuery } from "../graph/command-queries-path.js";
 import { queryView } from "../graph/command-queries-view.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
-import {
-  lineOf,
-  lineStarts,
-  STRUCTURE,
-  type CodeGraphEdge,
-  type EdgeClass,
-} from "./code-graph.js";
+import { lineOf, lineStarts } from "../shared/lines.js";
+import { STRUCTURE, type CodeGraphEdge, type EdgeClass } from "./code-graph.js";
 
 export interface FocusNode {
   id: string;
