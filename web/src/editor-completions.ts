@@ -16,28 +16,26 @@ export function editorCompletions(
   path: string,
   site: CompletionSite | undefined,
 ) {
+  const caller = completionCaller(symbols, path, site);
   return [
     ...symbols
       .filter((s) => !s.visibleFrom || s.visibleFrom.includes(path))
       .map((s) =>
         s.callable
-          ? snippetCompletion(
-              callableSnippet(s, completionCaller(symbols, path, site)),
-              {
-                label: s.name,
-                type:
-                  s.kind === "flow" || s.kind === "op" ? "method" : "function",
-                detail: s.signature,
-                info:
-                  "Inputs: " +
-                  (s.callable.parameters
-                    .map((p) => p.name + " — " + describeShape(p.shape))
-                    .join("; ") || "none") +
-                  ". Returns " +
-                  describeShape(s.callable.result) +
-                  ".",
-              },
-            )
+          ? snippetCompletion(callableSnippet(s, caller), {
+              label: s.name,
+              type:
+                s.kind === "flow" || s.kind === "op" ? "method" : "function",
+              detail: s.signature,
+              info:
+                "Inputs: " +
+                (s.callable.parameters
+                  .map((p) => p.name + " — " + describeShape(p.shape))
+                  .join("; ") || "none") +
+                ". Returns " +
+                describeShape(s.callable.result) +
+                ".",
+            })
           : {
               label: s.name,
               type: s.kind === "type" ? "type" : "variable",
