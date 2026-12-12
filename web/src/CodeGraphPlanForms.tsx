@@ -51,6 +51,7 @@ export function PlanHereForm({
   });
   async function submit(e: React.FormEvent) {
     e.preventDefault();
+    if (state.busy) return;
     setState({ busy: true, error: "" });
     try {
       const result = (await api("code-graph/plan-here", {
@@ -80,6 +81,7 @@ export function PlanHereForm({
         <label>
           What it is
           <select
+            disabled={state.busy}
             value={form.kind}
             onChange={(e) => setForm({ ...form, kind: e.target.value })}
           >
@@ -94,6 +96,7 @@ export function PlanHereForm({
           Name
           <input
             required
+            disabled={state.busy}
             value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })}
           />
@@ -102,6 +105,7 @@ export function PlanHereForm({
           Note: what it is for
           <textarea
             rows={3}
+            disabled={state.busy}
             value={form.note}
             onChange={(e) => setForm({ ...form, note: e.target.value })}
           />
@@ -110,6 +114,7 @@ export function PlanHereForm({
           Done when
           <textarea
             rows={2}
+            disabled={state.busy}
             value={form.acceptance}
             onChange={(e) => setForm({ ...form, acceptance: e.target.value })}
           />
