@@ -113,6 +113,11 @@ try {
   const total = graph.locator(".code-graph-node.type-symbol", {
     hasText: "ComputeTotal",
   });
+  // Enter remembers the file for Back. Open it again from the panel.
+  await expect(total).toBeVisible();
+  await back.click();
+  await expect(node("total.go")).toHaveAttribute("aria-pressed", "true");
+  await graph.getByRole("button", { name: "Open inside" }).click();
   await total.focus();
   await page.keyboard.press(" ");
   const panel = page.locator(".code-graph-panel");

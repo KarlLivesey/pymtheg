@@ -33,14 +33,20 @@ export function useGraphHistory() {
   function setLevel(level: Level, selected: string | null = null) {
     if (level.type === "focus") selected = level.id;
     if (level.type === "path") selected = level.from;
-    // Jumping to another declaration in this file can reuse the loaded file.
-    if (JSON.stringify(level) === JSON.stringify(current.level)) {
-      if (selected === current.selected) return;
-      level = current.level;
-    }
-    const next = visits.slice(Math.max(0, index + 2 - MAX_VISITS), index + 1);
-    next.push({ level, selected });
-    setHistory({ visits: next, index: next.length - 1 });
+    // Enter selects a node and opens it in one event. Keep that selection
+    // on the visit Back will return to.
+    setHistory((old) => {
+      const previous = old.visits[old.index]!;
+      const same = JSON.stringify(level) === JSON.stringify(previous.level);
+      if (same && selected === previous.selected) return old;
+      const next = old.visits.slice(
+        Math.max(0, old.index + 2 - MAX_VISITS),
+        old.index + 1,
+      );
+      // A jump within the same file can reuse the loaded level.
+      next.push({ level: same ? previous.level : level, selected });
+      return { visits: next, index: next.length - 1 };
+    });
   }
 
   return {
