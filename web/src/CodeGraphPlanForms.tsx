@@ -94,6 +94,7 @@ export function PlanHereForm({
     title: "",
     kind: "module",
     note: "",
+    acceptance: "",
   });
   const [connect, setConnect] = useState({ kind: "depends-on", to: "" });
   const [state, setState] = useState<{ busy: boolean; error: string }>({
@@ -111,7 +112,7 @@ export function PlanHereForm({
         ...(parent ? { parent: parent.item } : {}),
         ...(connect.to ? { connect } : {}),
       })) as { item: string };
-      setForm({ title: "", kind: form.kind, note: "" });
+      setForm({ title: "", kind: form.kind, note: "", acceptance: "" });
       setConnect({ kind: "depends-on", to: "" });
       setState({ busy: false, error: "" });
       onPlanned(result.item);
@@ -155,6 +156,14 @@ export function PlanHereForm({
             rows={3}
             value={form.note}
             onChange={(e) => setForm({ ...form, note: e.target.value })}
+          />
+        </label>
+        <label>
+          Done when
+          <textarea
+            rows={2}
+            value={form.acceptance}
+            onChange={(e) => setForm({ ...form, acceptance: e.target.value })}
           />
         </label>
         {items.length > 0 && (

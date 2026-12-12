@@ -224,11 +224,13 @@ try {
   const form = page.locator(".code-graph-plan-form form").first();
   await form.getByLabel("Name").fill("Refunds");
   await form.getByLabel("Note: what it is for").fill("Refund once, in full.");
+  await form.getByLabel("Done when").fill("The balance is restored.");
   await form.getByRole("button", { name: "Add to the plan" }).click();
   await expect(
     graph.locator(".code-graph-node.type-planned", { hasText: "Refunds" }),
   ).toBeVisible();
   await expect(panel).toContainText("Refund once, in full.");
+  await expect(panel).toContainText("Done when: The balance is restored.");
   await page.screenshot({
     path: browserEvidence("product-audit/code-graph-planned.png"),
     fullPage: true,
