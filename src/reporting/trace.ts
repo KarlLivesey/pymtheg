@@ -14,6 +14,25 @@ export function traceSteps(result: AnalysisResult): TraceStep[] {
   return tracePage(result, 0, Infinity).steps;
 }
 
+/** A recorded loop points to an earlier state in the full trace, including step zero. */
+export function traceEnding(
+  witness: unknown,
+  total: number,
+): { loopsTo?: number; stops?: true } {
+  if (!object(witness) || total === 0) return {};
+  const { loopsTo, stops } = witness;
+  if (stops === true && loopsTo === undefined) return { stops };
+  if (
+    stops === undefined &&
+    typeof loopsTo === "number" &&
+    Number.isSafeInteger(loopsTo) &&
+    loopsTo >= 0 &&
+    loopsTo < total - 1
+  )
+    return { loopsTo };
+  return {};
+}
+
 /** Validate the whole witness, but compute changes only for the requested steps. */
 export function tracePage(
   result: AnalysisResult,
