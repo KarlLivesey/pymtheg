@@ -799,6 +799,17 @@ try {
   await call.getByRole("button", { name: /TAX Tax/ }).click();
   await call.getByRole("button", { name: "Save call" }).click();
   await expect(outgoing).toContainText("Calls");
+  // Moving the function keeps its call and returns to the same card.
+  await record
+    .getByRole("button", { name: "Change parent", disabled: false })
+    .press("Enter");
+  const parentSearch = editor.getByRole("textbox", { name: "Part of" });
+  await expect(parentSearch).toBeFocused();
+  await expect(parentSearch).toBeInViewport({ ratio: 1 });
+  await parentSearch.fill("Z01");
+  await editor.getByRole("button", { name: /Z01 Zone 01/ }).click();
+  await saveFunction.click();
+  await expect(record.getByRole("button", { name: "Zone 01" })).toBeVisible();
   await outgoing.getByRole("button", { name: /^Tax / }).click();
   await expect(incoming).toContainText("Called by");
   await expect(incoming).toContainText("Round the total");

@@ -84,6 +84,9 @@ Choose **Edit function** or **Edit method** on its card to describe
 what a function or method does, why it exists, its inputs and outputs,
 what can go wrong and how to recover. Saving returns to the same card and
 page of links.
+Choose **Change parent** (or **Set parent**) to move a function or method.
+Search **Part of** by name or ID, choose the new parent and save.
+**Remove parent** makes it a top-level record.
 Use **Back to design graph** in Architecture to reopen the function with
 its saved changes and keep your path through the module.
 Choose **Add call** on the caller, select a function or method by name or ID,

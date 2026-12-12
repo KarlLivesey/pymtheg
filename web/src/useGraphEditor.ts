@@ -13,6 +13,7 @@ export type RecordAction =
       id: string;
       action: "edit";
       kind: "module" | "component" | "function" | "method";
+      focus?: "parent";
     }
   | { action: "add-module" };
 
