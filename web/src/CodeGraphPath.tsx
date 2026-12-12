@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { FocusTarget } from "./CodeGraphPanel";
+import type { FocusView } from "../../src/studio/code-graph-focus";
 
 /** The start stays available while browsing for a destination. */
 export function CallPathStart({
@@ -13,12 +14,48 @@ export function CallPathStart({
 }) {
   return (
     <div className="code-graph-start" role="group" aria-label="Call path start">
-      <span>Call path starts at</span>
+      <span>Next call path starts at</span>
       <button type="button" className="text-link" onClick={onShow}>
         {start.name} · {start.file}
       </button>
       <button type="button" className="button secondary" onClick={onClear}>
         Clear start
+      </button>
+    </div>
+  );
+}
+
+/** Use the displayed endpoints even if the next path's start has changed. */
+export function CallPathResult({
+  data,
+  to,
+  onTrace,
+}: {
+  data: FocusView;
+  to: string;
+  onTrace: (from: FocusTarget, to: string) => void;
+}) {
+  const start = data.nodes.find((node) => node.id === data.focus);
+  const end = data.nodes.find((node) => node.id === to);
+  if (!start || !end)
+    return (
+      <p className="message notice-message">
+        A declaration in this call path is no longer in the code index.
+      </p>
+    );
+  return (
+    <div className="code-graph-start">
+      <span>
+        {data.found
+          ? `Call path from ${start.name} to ${end.name}`
+          : `No call path within ${data.depth} calls from ${start.name} to ${end.name} (definite calls only).`}
+      </span>
+      <button
+        className="button secondary"
+        type="button"
+        onClick={() => onTrace(end, start.id)}
+      >
+        Trace reverse path
       </button>
     </div>
   );

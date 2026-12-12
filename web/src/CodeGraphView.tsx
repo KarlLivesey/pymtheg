@@ -10,7 +10,7 @@ import { draw, panelFor, type Level } from "./code-graph-draw";
 import { apiJson } from "./api";
 import { useGraphLevel } from "./useGraphLevel";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
-import { CallPathStart } from "./CodeGraphPath";
+import { CallPathResult, CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
@@ -132,6 +132,14 @@ export function CodeGraphView({
       ...node,
       direction,
       depth: level.type === "focus" ? level.depth : 1,
+    });
+  const tracePath = (from: FocusTarget, to: string) =>
+    setLevel({
+      type: "path",
+      from: from.id,
+      to,
+      name: from.name,
+      file: from.file,
     });
   const open = (id: string) => {
     if (!data) return;
@@ -330,12 +338,8 @@ export function CodeGraphView({
           </select>
         </label>
       )}
-      {data && "found" in data && !data.found && (
-        <p className="message notice-message">
-          No call path within 6 calls from{" "}
-          {level.type === "path" ? level.name : ""} to that declaration
-          (definite calls only).
-        </p>
+      {level.type === "path" && data && "focus" in data && (
+        <CallPathResult data={data} to={level.to} onTrace={tracePath} />
       )}
       {(linksPending || refreshingLinks) && !levelError && (
         <p className="muted" role="status">
@@ -403,16 +407,7 @@ export function CodeGraphView({
             }}
             pathStart={pathStart}
             onPathStart={setPathStart}
-            onPath={(to) =>
-              pathStart &&
-              setLevel({
-                type: "path",
-                from: pathStart.id,
-                to,
-                name: pathStart.name,
-                file: pathStart.file,
-              })
-            }
+            onPath={(to) => pathStart && tracePath(pathStart, to)}
             onOpen={
               selected &&
               ((panelNode?.type === "file" &&

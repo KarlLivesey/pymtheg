@@ -178,6 +178,17 @@ try {
   await panel.getByRole("button", { name: "Start a call path here" }).click();
   await expect(start).toContainText("ComputeTotal");
   await caller.press("Space");
+  await panel
+    .getByRole("button", { name: "Call path from ComputeTotal to here" })
+    .click();
+  await expect(graph.getByText(/No call path within/)).toBeVisible();
+  await graph.getByRole("button", { name: "Trace reverse path" }).click();
+  await expect(
+    graph.getByText("Call path from main to ComputeTotal"),
+  ).toBeVisible();
+  await back.click();
+  await expect(graph.getByText(/No call path within/)).toBeVisible();
+  await back.click();
   await panel.getByRole("button", { name: "Start here instead" }).click();
   await expect(start).toContainText("service/main.go");
   const showInFile = panel.getByRole("button", { name: "Show in file" });
