@@ -548,7 +548,11 @@ try {
   await panel.getByRole("button", { name: "New review gate" }).click();
   const adding = panel.getByRole("form", { name: "Add review gate" });
   await adding.getByLabel("Gate name").fill("design");
-  await adding.getByLabel("Planning records reviewed").fill("R1, R2");
+  const reviewed = adding.getByLabel("Planning records reviewed");
+  await reviewed.fill("R1");
+  await adding.getByLabel("Find a review target").fill("Total");
+  await adding.getByRole("button", { name: /R2 Total/ }).click();
+  await expect(reviewed).toHaveValue("R1, R2");
   await adding.getByLabel("Criterion ID").fill("C1");
   await adding.getByLabel("Criterion title").fill("Complete");
   await adding.getByLabel("Most points").fill("5");

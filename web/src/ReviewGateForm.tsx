@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
+import { RecordPicker } from "./RecordPicker";
 
 /** A gate's definition as `define` takes it (plan_versions review). */
 export interface GateDefinition {
@@ -19,6 +20,43 @@ const list = (text: string) =>
     .split(/[\n,]/)
     .map((s) => s.trim())
     .filter(Boolean);
+
+/** Search independently of the form so typing a query needn't rebuild the
+ * threshold choices for a large gate. */
+function TargetSearch({ add }: { add: (id: string) => void }) {
+  const [query, setQuery] = useState("");
+  const [message, setMessage] = useState("");
+  return (
+    <div
+      onKeyDown={(e) => {
+        // Enter on a result picks it. Enter in the search must not save.
+        if (e.key === "Enter" && e.target instanceof HTMLInputElement)
+          e.preventDefault();
+      }}
+    >
+      <RecordPicker
+        label="Find a review target"
+        scope="planning"
+        value={query}
+        onChange={(text) => {
+          setQuery(text);
+          setMessage("");
+        }}
+        onPick={(record) => {
+          const id = record.id.replace(/^plan:/, "");
+          if (id.trim() !== id || /[,\r\n]/.test(id)) {
+            setMessage("This ID cannot be added to a comma-separated list.");
+            return;
+          }
+          add(id);
+          setQuery("");
+          setMessage("");
+        }}
+      />
+      {message && <p role="alert">{message}</p>}
+    </div>
+  );
+}
 
 /**
  * Adds a review gate, or edits one (`gate`): its name, the planning records
@@ -124,15 +162,22 @@ export function ReviewGateForm({
           onChange={(e) => setTitle(e.target.value)}
         />
       </label>
-      <label>
-        Planning records reviewed (IDs, comma-separated){" "}
-        <input
-          required
-          disabled={busy}
-          value={targets}
-          onChange={(e) => setTargets(e.target.value)}
+      <fieldset disabled={busy}>
+        <legend>Review targets</legend>
+        <label>
+          Planning records reviewed (IDs, comma-separated){" "}
+          <input
+            required
+            value={targets}
+            onChange={(e) => setTargets(e.target.value)}
+          />
+        </label>
+        <TargetSearch
+          add={(key) => {
+            if (!choices.has(key)) setTargets([...targetIds, key].join(", "));
+          }}
         />
-      </label>
+      </fieldset>
       <fieldset disabled={busy}>
         <legend>Criteria</legend>
         {criteria.map((c, i) => (
