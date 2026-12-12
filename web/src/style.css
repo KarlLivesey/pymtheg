@@ -96,21 +96,24 @@ a {
 }
 .brand-mark {
   position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 38px;
+  aspect-ratio: 1;
+  padding-top: 9px;
+  border-radius: 5px;
   background: #40cbb5;
   color: #102f2e;
-  width: 34px;
-  height: 36px;
-  font-size: 22px;
-  border-radius: 10px 10px 10px 3px;
+  font-size: 26px;
+  line-height: 1;
+  letter-spacing: normal;
 }
 .brand-mark span {
-  font-size: 14px;
   position: absolute;
-  bottom: 3px;
-  right: 4px;
+  top: 2px;
+  left: 4px;
+  font-size: 11px;
 }
 .project-breadcrumb {
   display: flex;
