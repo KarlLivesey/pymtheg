@@ -72,8 +72,17 @@ function request(url: URL): CodeGraphRequest | null {
         from: parameter(url, "from"),
         to: parameter(url, "to"),
       };
-    case "/api/code-graph/search":
-      return { op: "search", text: parameter(url, "text") };
+    case "/api/code-graph/search": {
+      const scope = parameter(url, "scope") || "all";
+      if (
+        scope !== "all" &&
+        scope !== "files" &&
+        scope !== "names" &&
+        scope !== "notes"
+      )
+        throw new StudioError(400, "Unknown code graph search scope");
+      return { op: "search", text: parameter(url, "text"), scope };
+    }
     case "/api/code-graph/detail": {
       const id = url.searchParams.get("id");
       return {

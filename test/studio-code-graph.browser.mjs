@@ -70,6 +70,21 @@ try {
   await expect(page.getByText("Nothing matches")).toBeVisible();
   await search.press("Escape");
   await expect(search).toHaveValue("");
+  // A file graph and its stored source are distinct choices. Changing
+  // scope keeps the query and replaces the results, even for the same text.
+  const scope = graph.getByRole("combobox", { name: "Search in", exact: true });
+  await search.fill("total.go");
+  await expect(results).toContainText("File graph");
+  await expect(results).toContainText("File source");
+  await scope.selectOption("files");
+  await expect(results.getByRole("option")).toHaveCount(1);
+  await expect(results).toContainText("File graph");
+  await scope.selectOption("names");
+  await expect(results).toContainText("File source");
+  await scope.selectOption("notes");
+  await search.fill("sums item prices");
+  await expect(results).toContainText("ComputeTotal");
+  await scope.selectOption("all");
   // A field folded into its type on the canvas still has its own source.
   await search.fill("items");
   await results.getByRole("option", { name: /Cart\.items field/ }).click();
