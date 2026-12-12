@@ -156,6 +156,12 @@ Use `section: "unmatched_costs"` to list current-only estimates first, then
 previous-only estimates. Pass an item's `runId` and `propertyId` to
 `section: "costs"` for its evidence.
 
+Use `read_run` with `section: "assumptions"` or `"obligations"` to page through
+individual entries in report order, even when a whole property is too large.
+Each item has a `propertyId`, a zero-based `index` within that property's list
+and the recorded `text`. Supply `propertyId` to restrict the list. Follow
+`nextOffset` until it is null. An empty list does not establish a property.
+
 ```js
 // verified-mcp
 const estimate = (calls, extra = "") =>
@@ -186,6 +192,15 @@ expect(
   unmatched.total === 1 &&
     unmatched.items[0].runId === twice.runId &&
     unmatched.items[0].propertyId === "work.pym#write/cost/calls",
+);
+const assumptions = await call("read_run", {
+  runId: twice.runId,
+  section: "assumptions",
+  propertyId: unmatched.items[0].propertyId,
+});
+expect(
+  assumptions.total === 1 &&
+    assumptions.items[0].text.endsWith("calls exact 2"),
 );
 ```
 
