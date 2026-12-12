@@ -7,7 +7,6 @@
 // records; nothing here is a second model.
 import { z } from "zod";
 import { nextRecordId } from "../architecture/planning.js";
-import { nativePlanPath } from "../architecture/import-merge.js";
 import {
   changePlanVersion,
   planToChange,
@@ -185,11 +184,20 @@ export async function editPlanned(
     noSync: true,
   });
   const record = snapshot.plan.items.find((i) => i.id === input.item);
-  if (!record)
+  // The document and the edit base must come from the same revision.
+  const pages = snapshot.layout?.filter((page) =>
+    page.ids?.includes(input.item),
+  );
+  if (!record || !pages?.length)
     throw new PlanVersionError(
       "item-not-found",
       `No planning record ${input.item}.`,
       [input.item],
+    );
+  if (pages.length > 1)
+    throw new StudioError(
+      409,
+      "Choose a particular conflicting definition before editing this ID.",
     );
   // A field written from a form that showed an older value would undo a
   // change made elsewhere meanwhile: refuse, and save nothing.
@@ -231,7 +239,7 @@ export async function editPlanned(
     },
     `Edit planned ${record.kind} ${record.id} from the code graph`,
     signal,
-    { document: nativePlanPath, originalId: record.id },
+    { document: pages[0]!.path, originalId: record.id },
   );
   return { item: record.id };
 }
