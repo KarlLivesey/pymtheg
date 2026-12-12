@@ -93,7 +93,6 @@ export function ArchitectureView({
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [busy, setBusy] = useState(false),
-    [importing, setImporting] = useState(false),
     [label, setLabel] = useState("Architecture snapshot"),
     [editing, setEditing] = useState(false),
     [createOnly, setCreateOnly] = useState(true),
@@ -137,10 +136,10 @@ export function ArchitectureView({
     setBusy,
     setError,
     setNotice,
-    setImporting,
     load,
     refreshDraft: draft.refresh,
   });
+  const { importing, setImporting } = imports;
   const [visibleCount, setVisibleCount] = useState(100);
   if (useChanged([query, owner, kind, stateFilter, view, index?.id]))
     setVisibleCount(100);

@@ -44,11 +44,13 @@ try {
     .getByRole("button", { name: "Import documents", exact: true })
     .click();
   await page.getByLabel("Import action").selectOption("spec");
-  await page.getByLabel("Architecture files", { exact: true }).setInputFiles({
+  const files = page.getByLabel("Architecture files", { exact: true });
+  const upstream = {
     name: "design.md",
     mimeType: "text/markdown",
     buffer: Buffer.from("Upstream decision"),
-  });
+  };
+  await files.setInputFiles(upstream);
   await page
     .getByRole("button", { name: "Preview import", exact: true })
     .click();
@@ -92,6 +94,7 @@ try {
     .getByRole("button", { name: "Import documents", exact: true })
     .click();
   await page.getByLabel("Import action").selectOption("spec");
+  await files.setInputFiles(upstream);
   await page
     .getByRole("button", { name: "Preview import", exact: true })
     .click();
@@ -104,9 +107,8 @@ try {
   await page
     .getByRole("button", { name: "Import documents", exact: true })
     .click();
-  await page.getByLabel("Architecture files", { exact: true }).setInputFiles({
-    name: "design.md",
-    mimeType: "text/markdown",
+  await files.setInputFiles({
+    ...upstream,
     buffer: Buffer.from("Upstream revision 3"),
   });
   await page

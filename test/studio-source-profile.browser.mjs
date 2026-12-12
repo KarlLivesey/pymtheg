@@ -147,6 +147,19 @@ try {
       .filter((path) => !path.startsWith(".pymtheg-imports/")),
     ["package.json"],
   );
+  // A reopened picker starts empty and must not offer the previous preview.
+  const toggle = page.getByRole("button", {
+    name: "Import documents",
+    exact: true,
+  });
+  const review = page.getByRole("region", { name: "Import preview" });
+  await expect(review).toBeVisible();
+  await toggle.click();
+  await toggle.click();
+  await expect(
+    page.getByRole("button", { name: "Preview import", exact: true }),
+  ).toBeDisabled();
+  await expect(review).toBeHidden();
   // Reuse the folder for a new source. Only selected documents leave the browser.
   await page.getByLabel("Import action").selectOption("");
   await page.getByLabel("Choose a folder").check();
@@ -175,7 +188,6 @@ try {
       .map((d) => d.path),
     ["package.json"],
   );
-  const review = page.getByRole("region", { name: "Import preview" });
   await expect(review).toBeVisible();
   await exclude.clear();
   await expect(review).toBeHidden();
