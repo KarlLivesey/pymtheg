@@ -4,18 +4,23 @@ import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { DeclarationSource } from "./DeclarationSource";
 import { api } from "./api";
 
+type OpenCode = (file: string, id: string) => void;
+
 /** Preview the indexed declaration without applying the link. */
 export function CodeLinkActions({
   id,
   label,
   open,
   onToggle,
+  onOpenCode,
   children,
 }: {
   id: string;
   label: string;
   open: boolean;
   onToggle: () => void;
+  /** Existing links already offer this action beside the preview button. */
+  onOpenCode?: OpenCode;
   children?: ReactNode;
 }) {
   return (
@@ -30,13 +35,19 @@ export function CodeLinkActions({
         {open ? "Hide source" : "Preview"}
       </button>{" "}
       {children}
-      {open && <SourcePreview key={id} id={id} />}
+      {open && <SourcePreview key={id} id={id} onOpenCode={onOpenCode} />}
     </>
   );
 }
 
 /** Mounted only for the open result, keyed by symbol id. */
-function SourcePreview({ id }: { id: string }) {
+function SourcePreview({
+  id,
+  onOpenCode,
+}: {
+  id: string;
+  onOpenCode: OpenCode | undefined;
+}) {
   const [source, setSource] = useState<SymbolSource>();
   const [error, setError] = useState("");
   useEffect(() => {
@@ -60,5 +71,19 @@ function SourcePreview({ id }: { id: string }) {
   }, [id]);
   if (error) return <p role="alert">{error}</p>;
   if (!source) return <p role="status">Loading source…</p>;
-  return <DeclarationSource source={source} />;
+  return (
+    <div>
+      {onOpenCode && (
+        <button
+          type="button"
+          className="text-link"
+          aria-label={`Open in code graph (${source.file}:${source.line})`}
+          onClick={() => onOpenCode(source.file, source.id)}
+        >
+          Open in code graph
+        </button>
+      )}
+      <DeclarationSource source={source} />
+    </div>
+  );
 }
