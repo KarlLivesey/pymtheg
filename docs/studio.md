@@ -36,7 +36,9 @@ Studio build work.
    seeded sampler; Verify uses the built-in exhaustive search on the same
    source-derived model. Explore a counterexample in Trace. For long traces,
    enter a step number and press Enter to jump there. Step 0 is the initial
-   state. A sampled no-counterexample result does not become an exhaustive one.
+   state. For a failed `eventually` rule, jump between **Loop start** and
+   **Loop end** or use **Run stops** to inspect the final state when no event
+   is enabled. A sampled no-counterexample result does not become an exhaustive one.
 
 The interface preserves unsaved edits across file switches. A run freezes all
 buffers, so later edits make its evidence historical. Use “Back to editing” to

@@ -3,6 +3,7 @@
 // and jumps to the source event of each step.
 import { useMemo } from "react";
 import { outcomeLabel } from "../../src/reporting/status";
+import { traceEnding } from "../../src/reporting/trace";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { object, short } from "./app-helpers";
@@ -63,6 +64,11 @@ export function TraceView({
       );
     return { traceResult, ...indexTrace(traceResult?.witnessOrDerivation) };
   }, [behaviour, selectedResult]);
+  const { loopsTo, stops } = traceEnding(
+    traceResult?.witnessOrDerivation,
+    states.length,
+  );
+  const last = states.length - 1;
   const lastStateValues = states.at(-1)?.values;
   const lastValues = object(lastStateValues) ? lastStateValues : null;
   const index = Math.min(traceIndex, Math.max(0, states.length - 1)),
@@ -134,12 +140,26 @@ export function TraceView({
               Witness: {traceResult.witnessValidation.replaceAll("_", " ")}.
             </small>
           </div>
-          <button
-            className="button secondary"
-            onClick={() => traceStep(states.length - 1)}
-          >
-            Show where it fails
-          </button>
+          <div className="trace-targets">
+            {loopsTo !== undefined && (
+              <button
+                className="button secondary"
+                onClick={() => traceStep(loopsTo)}
+              >
+                Loop start (step {loopsTo})
+              </button>
+            )}
+            <button
+              className="button secondary"
+              onClick={() => traceStep(last)}
+            >
+              {loopsTo !== undefined
+                ? `Loop end (step ${last})`
+                : stops
+                  ? `Run stops (step ${last})`
+                  : "Show where it fails"}
+            </button>
+          </div>
         </section>
       )}
       {states.length > 0 ? (
