@@ -89,6 +89,7 @@ export function ReviewGates({ reads }: { reads: number }) {
     return () => request.abort();
   }, [reads, refresh]);
   const change = async (data: unknown, done?: () => void) => {
+    if (busy) return;
     setBusy(true);
     setError("");
     try {
@@ -196,7 +197,9 @@ export function ReviewGates({ reads }: { reads: number }) {
               >
                 Remove
               </button>{" "}
-              <button onClick={() => setRemoving("")}>Keep</button>
+              <button disabled={busy} onClick={() => setRemoving("")}>
+                Keep
+              </button>
             </p>
           ) : (
             <p>
@@ -253,6 +256,7 @@ export function ReviewGates({ reads }: { reads: number }) {
                         required
                         maxLength={120}
                         autoFocus
+                        disabled={busy}
                         value={scoring.reviewer}
                         onChange={(e) =>
                           setScoring({ ...scoring, reviewer: e.target.value })
@@ -269,6 +273,7 @@ export function ReviewGates({ reads }: { reads: number }) {
                           max={c.max}
                           step={1}
                           required
+                          disabled={busy}
                           value={scoring.points[c.id] ?? ""}
                           onChange={(e) =>
                             setScoring({
@@ -286,6 +291,7 @@ export function ReviewGates({ reads }: { reads: number }) {
                       Evidence{" "}
                       <input
                         maxLength={10000}
+                        disabled={busy}
                         value={scoring.evidence}
                         onChange={(e) =>
                           setScoring({ ...scoring, evidence: e.target.value })
@@ -295,7 +301,11 @@ export function ReviewGates({ reads }: { reads: number }) {
                     <button type="submit" disabled={busy}>
                       Save scores
                     </button>{" "}
-                    <button type="button" onClick={() => setScoring(null)}>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => setScoring(null)}
+                    >
                       Cancel
                     </button>
                   </form>
