@@ -29,6 +29,29 @@ interface Level {
   label: string;
   offset: number;
 }
+/** Keep navigation only. Reopening after an edit reads the saved design. */
+export interface DesignPosition {
+  level: Level;
+  network: boolean;
+  trail: Stop[];
+  selectedId: string | null;
+}
+export function afterDesignEdit(
+  position: DesignPosition | null,
+  original: string,
+  id: string,
+  title: string,
+): DesignPosition | null {
+  if (!position) return null;
+  const { level, selectedId, trail } = position;
+  return {
+    ...position,
+    level:
+      level.group === original ? { ...level, group: id, label: title } : level,
+    selectedId: selectedId === original ? id : selectedId,
+    trail: trail.map((stop) => (stop.id === original ? { ...stop, id } : stop)),
+  };
+}
 const top: Level = { group: "", label: "All groups", offset: 0 };
 /** The group of the design files' declarations, made here from the run. */
 const DESIGN = "design:files";
@@ -92,6 +115,7 @@ function designFilesLevel(
 }
 
 export function DesignGraphView({
+  start,
   planningChanges,
   symbols,
   dependencies,
@@ -99,6 +123,7 @@ export function DesignGraphView({
   onOpenCode,
   onOpenDeclaration,
 }: {
+  start: DesignPosition | null;
   /** Counts planning store changes: a change reads the level again. */
   planningChanges: number;
   /** The design files' declarations and dependencies, from the latest run. */
@@ -108,35 +133,41 @@ export function DesignGraphView({
   onOpenDeclaration: (span: Span) => void;
   /** Opens a record (its entity ID, `plan:R1`, or `plan:R1@…` for one of
    * several definitions) in Architecture. */
-  onOpenRecord: (entity: string) => void;
+  onOpenRecord: (entity: string, position: DesignPosition) => void;
   /** Opens the code graph (for a record's code links). */
   onOpenCode: () => void;
 }) {
-  const [network, setNetwork] = useState(false);
-  const [trail, setTrail] = useState<Stop[]>([]);
+  const [network, setNetwork] = useState(start?.network ?? false);
+  const [trail, setTrail] = useState<Stop[]>(start?.trail ?? []);
   const focus = trail.at(-1);
   const follow = (id: string) =>
     setTrail((history) => [
       ...history.slice(-49),
       { id, incoming: 0, outgoing: 0 },
     ]);
-  const [level, setLevel] = useState<Level>(top);
+  const [level, setLevel] = useState<Level>(start?.level ?? top);
   const [answer, setAnswer] = useState<{ key: string; value: Answer } | null>(
     null,
   );
   const [error, setError] = useState("");
   // The node a user chose, with the level and page it was chosen on.
-  const [selected, setSelected] = useState<{
-    at: string;
-    id: string;
-  } | null>(null);
+  const page = `${level.group}\u0000${level.offset}`;
+  const [selected, setSelected] = useState<{ at: string; id: string } | null>(
+    start?.selectedId ? { at: page, id: start.selectedId } : null,
+  );
+  const selectedId = selected?.at === page ? selected.id : null;
+  const inspect = (id: string) =>
+    onOpenRecord(id, { level, network, trail, selectedId });
   const key = `${level.group}\u0000${level.offset}\u0000${planningChanges}`;
   const declared = useMemo(
     () => symbols.filter((s) => s.kind !== "type"),
     [symbols],
   );
+  // Grouping walks the whole plan. Wait until the map is visible and
+  // reuse its current page when returning from an unchanged record.
+  const needsPage = !focus && level.group !== DESIGN && answer?.key !== key;
   useEffect(() => {
-    if (level.group === DESIGN) return;
+    if (!needsPage) return;
     const cancel = new AbortController();
     const query = new URLSearchParams({
       group: level.group,
@@ -152,7 +183,7 @@ export function DesignGraphView({
           setError(e instanceof Error ? e.message : String(e));
       });
     return () => cancel.abort();
-  }, [key, level]);
+  }, [key, level, needsPage]);
   const shown = answer?.key === key ? answer.value : null;
   const data = useMemo((): DesignLevel | null => {
     if (level.group === DESIGN)
@@ -229,7 +260,7 @@ export function DesignGraphView({
     if (node.type === "group")
       setLevel({ group: node.id, label: node.label, offset: 0 });
     else if (node.type === "record") {
-      if (node.conflict) onOpenRecord(node.id);
+      if (node.conflict) inspect(node.id);
       else follow(node.id);
     } else if (node.type === "declaration") {
       const symbol = declared.find((s) => s.id === id);
@@ -244,9 +275,7 @@ export function DesignGraphView({
   };
   // The node the panel shows: the one chosen on this level and page, else
   // the page's first, so the panel always offers its node's next step.
-  const page = `${level.group}\u0000${level.offset}`;
-  const choice =
-    selected?.at === page && byId.has(selected.id) ? selected.id : null;
+  const choice = selectedId && byId.has(selectedId) ? selectedId : null;
   const choose = (id: string | null) => {
     setSelected(id === null ? null : { at: page, id });
     const node = id ? byId.get(id) : undefined;
@@ -313,7 +342,7 @@ export function DesignGraphView({
           refresh={planningChanges}
           follow={follow}
           move={(next) => setTrail((t) => [...t.slice(0, -1), next])}
-          open={onOpenRecord}
+          open={inspect}
         />
       )}
       <div className="design-map" hidden={!!focus}>

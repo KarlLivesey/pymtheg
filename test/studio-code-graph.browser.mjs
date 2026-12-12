@@ -378,6 +378,10 @@ try {
   await expect(design.getByRole("region", { name: "Outgoing" })).toContainText(
     "Check the refund",
   );
+  await record.getByRole("button", { name: "Open in Architecture" }).click();
+  await expect(page.locator(".architecture-detail h2")).toHaveText("Refunds");
+  await page.getByRole("button", { name: "Back to design graph" }).click();
+  await expect(record.getByRole("heading", { name: "Refunds" })).toBeFocused();
   await design.getByRole("button", { name: "← Back" }).click();
   await expect(
     design.getByRole("heading", { name: "Check the refund" }),

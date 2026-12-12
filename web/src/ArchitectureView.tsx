@@ -50,6 +50,8 @@ export function ArchitectureView({
   refresh = 0,
   planningChange = { count: 0, revision: null, at: 0 },
   onOpenSource,
+  onReturnToDesign,
+  onRecordEdited,
   onOpenCode,
   openRecord,
   onOpenPlanRecord,
@@ -59,6 +61,8 @@ export function ArchitectureView({
   /** Each planning store change seen by Studio, with its head revision. */
   planningChange?: { count: number; revision: string | null; at: number };
   onOpenCode: OpenCode;
+  onReturnToDesign?: (() => void) | undefined;
+  onRecordEdited: (original: string, id: string, title: string) => void;
   onOpenSource?: ((file: string) => void) | undefined;
   onOpenPlanRecord: (item: string) => void;
   /** A record to open at the current revision (`plan:R1`), counted per ask. */
@@ -555,9 +559,14 @@ export function ArchitectureView({
               },
             )
           }
-          onSaved={(id) =>
-            finishSavedEdit("Planning record saved in a new revision.", id)
-          }
+          onSaved={(id, title) => {
+            if (planTarget)
+              onRecordEdited("plan:" + planTarget.originalId, id, title);
+            return finishSavedEdit(
+              "Planning record saved in a new revision.",
+              id,
+            );
+          }}
         />
       )}
       {naming && index && (
@@ -758,6 +767,7 @@ export function ArchitectureView({
               openDocument={openDocument}
             >
               <ArchitectureViewDetail
+                onReturnToDesign={onReturnToDesign}
                 index={index}
                 view={view}
                 detail={detail}
