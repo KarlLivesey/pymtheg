@@ -17,6 +17,7 @@ import {
   planPagePath,
   sourceRegistryPath,
 } from "./import-merge.js";
+import { factsRule } from "./plan-rows.js";
 import { canonicalPlanItem, planSchema, type PlanItem } from "./schema.js";
 import {
   readStoreDocument,
@@ -72,6 +73,34 @@ function nativeAndPaths(store: ArchitectureStore, revision: string) {
       : undefined,
   );
   return { paths, native };
+}
+
+/** Whether the rows hold every native page of `revision` as it is: a
+ * page's facts (`factsRule`) at its content's hash, which the rows keep for
+ * a page they read as a plan. A page they could not read so (a plan
+ * spelt otherwise, or not a valid plan) is read with the whole plan. */
+export function pagesProjected(
+  store: ArchitectureStore,
+  revision: string,
+  documents: readonly string[],
+): boolean {
+  // A store an earlier version wrote, opened only to read, keeps none.
+  if (
+    !store.db
+      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_documents'")
+      .get()
+  )
+    return false;
+  const hashes = storeDocumentHashes(store, revision);
+  const facts = new Map(
+    store.db
+      .prepare(
+        `SELECT document, hash FROM plan_documents WHERE rule = ? AND ${nativeSql(documents, "document")}`,
+      )
+      .all(factsRule)
+      .map((r) => [String(r.document), String(r.hash)] as const),
+  );
+  return documents.every((path) => facts.get(path) === hashes.get(path));
 }
 
 /** The native plan at `revision`: its documents in plan order, the fields

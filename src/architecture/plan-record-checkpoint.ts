@@ -14,20 +14,21 @@ import {
   withNativeDocuments,
 } from "./import-merge.js";
 import { readWhileCurrent } from "./native-rows.js";
-import { nativeSql, pageText, planPagesFor } from "./plan-pages.js";
+import {
+  nativeSql,
+  pagesProjected,
+  pageText,
+  planPagesFor,
+} from "./plan-pages.js";
 import { bare } from "./plan-records-read.js";
-import { exactBody, factsRule, planRowsFresh } from "./plan-rows.js";
+import { exactBody, planRowsFresh } from "./plan-rows.js";
 import { readPlanDocument, type PlanSnapshot } from "./plan-snapshot.js";
 import { PlanVersionError } from "./plan-versions.js";
 import { renameInGates } from "./review-gate.js";
 import type { ArchitectureDocument, PlanItem } from "./schema.js";
 import type { CheckpointOptions } from "./store-content.js";
 import { documentHash } from "./stored-document.js";
-import {
-  storeActiveRevisionId,
-  storeDocumentHashes,
-  type ArchitectureStore,
-} from "./store.js";
+import { storeActiveRevisionId, type ArchitectureStore } from "./store.js";
 
 /** What a write of the plan's records uses from its caller. */
 export type RecordWriteInput = CodeLinkOptions & {
@@ -69,34 +70,6 @@ function touchedPages(
     for (const r of naming.all(JSON.stringify("plan:" + id)))
       pages.add(String(r.document));
   return { pages, named: held };
-}
-
-/** Whether the rows hold every native page of `revision` as it is: a
- * page's facts (`factsRule`) at its content's hash, which the rows keep for
- * a page they read as a plan. A page they could not read so (a plan
- * spelt otherwise, or not a valid plan) is read with the whole plan. */
-function pagesProjected(
-  store: ArchitectureStore,
-  revision: string,
-  documents: readonly string[],
-): boolean {
-  // A store an earlier version wrote, opened only to read, keeps none.
-  if (
-    !store.db
-      .prepare("SELECT 1 FROM sqlite_master WHERE name = 'plan_documents'")
-      .get()
-  )
-    return false;
-  const hashes = storeDocumentHashes(store, revision);
-  const facts = new Map(
-    store.db
-      .prepare(
-        `SELECT document, hash FROM plan_documents WHERE rule = ? AND ${nativeSql(documents, "document")}`,
-      )
-      .all(factsRule)
-      .map((r) => [String(r.document), String(r.hash)] as const),
-  );
-  return documents.every((path) => facts.get(path) === hashes.get(path));
 }
 
 /** A plan read in part (`readPlanDocument` with pages), with where its
