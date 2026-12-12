@@ -6,12 +6,12 @@
 // version's progress as totals. Look up code and planned locations by path. At the
 // project root, scan unplaced items once in plan order.
 import {
-  planItemsWithCodeAt,
   planItemsWithCodeAtPaths,
   plannedAtPath,
   plannedAtPaths,
   plannedPartsInVersion,
   planVersionStatus,
+  visitItemsWithCodeAtPaths,
   visitUnplaced,
   visitVersionConnections,
   type PlannedRow,
@@ -246,51 +246,37 @@ export async function planLevel(
       await visitUnplaced(asked, (item) => {
         if (plannedCode(item)) drawHere(item);
       });
-  } else if (level.type === "file") {
-    for (let offset = 0; ; offset += PAGE) {
-      const page = await planItemsWithCodeAt({
-        ...asked,
-        path: level.path,
-        offset,
-        limit: PAGE,
-      });
-      for (const item of page.items) {
+  } else if (level.type === "file" || level.type === "declarations") {
+    const visible = level.type === "declarations" ? new Set(level.nodes) : null;
+    const paths =
+      level.type === "file"
+        ? [level.path]
+        : level.nodes.map((key) => key.split("\u0000")[0]!);
+    await visitItemsWithCodeAtPaths({ ...asked, paths }, (item) => {
+      // One record can be read through several files. Its first visible
+      // link holds it for both the badge and the planned connections.
+      if (holder.has(item.item)) return;
+      let node: string | undefined;
+      if (level.type === "file") {
         const link = item.links.find((l) => l.path === level.path);
-        const node = link?.identity ?? "@file";
-        const entry = (result.nodes[node] ??= { items: 0, built: 0, list: [] });
-        // A disabled (optional) entry is listed, never counted.
-        if (item.state !== "disabled") entry.items++;
-        if (item.state === "built") entry.built++;
-        tag(node, item);
-      }
-      if (offset + PAGE >= page.total) break;
-    }
-    await drawPlaced(level.path);
-  } else if (level.type === "declarations") {
-    const files = [
-      ...new Set(level.nodes.map((key) => key.split("\u0000")[0]!)),
-    ];
-    const code = await planItemsWithCodeAtPaths({
-      ...asked,
-      paths: files,
-      limit: PAGE,
-    });
-    for (const answer of Object.values(code.byPath))
-      for (const item of answer.items)
+        node = link?.identity ?? "@file";
+      } else {
         for (const link of item.links) {
-          const node = link.path + "\u0000" + link.identity;
-          if (!level.nodes.includes(node)) continue;
-          const entry = (result.nodes[node] ??= {
-            items: 0,
-            built: 0,
-            list: [],
-          });
-          // A disabled (optional) entry is listed, never counted.
-          if (item.state !== "disabled") entry.items++;
-          if (item.state === "built") entry.built++;
-          tag(node, item);
-          break;
+          const key = link.path + "\u0000" + link.identity;
+          if (visible?.has(key)) {
+            node = key;
+            break;
+          }
         }
+      }
+      if (node === undefined) return;
+      const entry = (result.nodes[node] ??= { items: 0, built: 0, list: [] });
+      // A disabled (optional) entry is listed, never counted.
+      if (item.state !== "disabled") entry.items++;
+      if (item.state === "built") entry.built++;
+      tag(node, item);
+    });
+    if (level.type === "file") await drawPlaced(level.path);
   } else
     for (let offset = 0; ; offset += PAGE) {
       const page = await plannedPartsInVersion({

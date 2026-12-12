@@ -2663,7 +2663,7 @@ test("a planning record shows its requirement links to code and their state afte
         item: `D${i}`,
         title: `d${i}`,
         kind: "module",
-        code: [`d${i}`],
+        code: i === 0 ? ["d0", "total"] : [`d${i}`],
         ...(i === 0
           ? {
               connections: Array.from({ length: 101 }, (_, j) => ({
@@ -2674,6 +2674,17 @@ test("a planning record shows its requirement links to code and their state afte
           : {}),
       })),
     });
+    // D0 has links in both files, but the graph shows the record once.
+    const focus = await ok("code-graph/plan-level", {
+      level: {
+        type: "declarations",
+        nodes: ["drift.ts\u0000d0", "total.ts\u0000total"],
+      },
+    });
+    assert.deepEqual(
+      Object.values(focus.nodes).flatMap((n) => n.list.map((i) => i.item)),
+      ["D0"],
+    );
     const revision = (await ok("architecture")).index.id;
     // Needs attention is read a page at a time, each origin's with every
     // kind's count and shared advice; MCP's work pages are the same list.
