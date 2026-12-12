@@ -123,6 +123,8 @@ export function CodeGraphPanel({
   // Items from the overlay can also occur on a later linked page.
   // Only the complete union has an exact count.
   const moreLinks = linkedNow.items.length < linkedNow.total;
+  const first = linked.previous;
+  const browse = first && (first.total > 3 || plannedHere.length > 3);
   if (!selected) {
     const degree = new Map<string, number>();
     // Code links only: planned connections are not links in the code.
@@ -337,11 +339,12 @@ export function CodeGraphPanel({
           </section>
         )}
       </div>
-      {linked.data && planning.onOpenRecord && plannedHere.length > 3 && (
+      {browse && planning.onOpenRecord && (
         <LinkedRecords
           key={linkedPath}
           path={linkedPath}
-          first={linked.data}
+          first={first}
+          refreshing={!linked.data}
           onOpen={planning.onOpenRecord}
         />
       )}
