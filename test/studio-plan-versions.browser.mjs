@@ -369,6 +369,12 @@ try {
   const candidate = suggested.getByRole("listitem");
   await expect(candidate).toContainText("start (function) in app.ts:1");
   // Why it is suggested on a line of its own, apart from where it is.
+  await candidate
+    .getByRole("button", { name: "Preview source for start in app.ts" })
+    .click();
+  await expect(candidate.getByRole("region", { name: "Source" })).toContainText(
+    "return n + 1;",
+  );
   await expect(candidate.locator("small")).toHaveText("name has start");
   await expect(linked).toContainText("No code is linked to this record yet.");
   await suggested.getByRole("button", { name: "Link start" }).click();

@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useState, type ReactNode } from "react";
+import type { SymbolSource } from "../../src/studio/code-graph-detail";
+import { DeclarationSource } from "./DeclarationSource";
+import { api } from "./api";
+
+/** Preview the indexed declaration without applying the link. */
+export function CodeLinkActions({
+  id,
+  label,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string;
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        className="text-link"
+        aria-expanded={open}
+        aria-label={`${open ? "Hide" : "Preview"} source for ${label}`}
+        onClick={onToggle}
+      >
+        {open ? "Hide source" : "Preview"}
+      </button>{" "}
+      {children}
+      {open && <SourcePreview key={id} id={id} />}
+    </>
+  );
+}
+
+/** Mounted only for the open result, keyed by symbol id. */
+function SourcePreview({ id }: { id: string }) {
+  const [source, setSource] = useState<SymbolSource>();
+  const [error, setError] = useState("");
+  useEffect(() => {
+    const request = new AbortController();
+    api(
+      "code-graph/source?id=" + encodeURIComponent(id),
+      undefined,
+      request.signal,
+    )
+      .then((value) => {
+        if (request.signal.aborted) return;
+        const excerpt = value as SymbolSource | null;
+        if (excerpt?.id === id && excerpt.text) setSource(excerpt);
+        else setError("No source is available in the current index.");
+      })
+      .catch((e: unknown) => {
+        if (!request.signal.aborted)
+          setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => request.abort();
+  }, [id]);
+  if (error) return <p role="alert">{error}</p>;
+  if (!source) return <p role="status">Loading source…</p>;
+  return <DeclarationSource source={source} />;
+}
