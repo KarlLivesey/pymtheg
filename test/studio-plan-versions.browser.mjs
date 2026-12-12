@@ -223,6 +223,14 @@ try {
   await expect(pair.getByRole("article")).toHaveText([/Total/, /Start/]);
   await compare.click();
   await expect(pair).toHaveCount(0);
+  await compare.click();
+  await pair.getByRole("button", { name: "Open record R2" }).click();
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Total", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
   const mark = async (row, action, reason) => {
     await items

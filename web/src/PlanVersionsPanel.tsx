@@ -83,10 +83,12 @@ const progressText = (c: Counts) =>
  * versions again unless a read started after it was received. */
 export function PlanVersionsPanel({
   onChanged,
+  onOpenRecord,
   changes = 0,
   changedAt = 0,
 }: {
   onChanged: () => void;
+  onOpenRecord: (item: string) => void;
   changes?: number;
   changedAt?: number;
 }) {
@@ -640,7 +642,7 @@ export function PlanVersionsPanel({
         />
       )}
       <ReviewGates reads={reads} />
-      {status && <VersionDrift reads={reads} />}
+      {status && <VersionDrift reads={reads} onOpenRecord={onOpenRecord} />}
     </section>
   );
 }

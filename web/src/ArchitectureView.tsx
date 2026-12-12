@@ -52,6 +52,7 @@ export function ArchitectureView({
   onOpenSource,
   onOpenCode,
   openRecord,
+  onOpenPlanRecord,
   openView,
 }: {
   refresh?: number;
@@ -59,7 +60,8 @@ export function ArchitectureView({
   planningChange?: { count: number; revision: string | null; at: number };
   onOpenCode: OpenCode;
   onOpenSource?: ((file: string) => void) | undefined;
-  /** A record another screen asked to open (`plan:R1`), counted per ask. */
+  onOpenPlanRecord: (item: string) => void;
+  /** A record to open at the current revision (`plan:R1`), counted per ask. */
   openRecord?: { id: string; count: number } | undefined;
   /** A tab another screen asked to show (the Overview), with the record
    * kind or state to filter by, counted per ask. */
@@ -687,6 +689,7 @@ export function ArchitectureView({
           )}
           {view === "versions" ? (
             <PlanVersionsPanel
+              onOpenRecord={onOpenPlanRecord}
               changes={planningChange.count}
               changedAt={planningChange.at}
               onChanged={() => {

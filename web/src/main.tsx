@@ -132,11 +132,14 @@ function App() {
   }>();
   const [setupOpen, setSetupOpen] = useState(false);
   const [architectureRefresh, setArchitectureRefresh] = useState(0);
-  // A planning record another screen asked to open in the architecture view.
+  // Each request to open a record in Architecture, even the same one again.
   const [openRecord, setOpenRecord] = useState<{
     id: string;
     count: number;
   }>();
+  function requestRecord(id: string) {
+    setOpenRecord((ask) => ({ id, count: (ask?.count ?? 0) + 1 }));
+  }
   // Each planning store change, with the head revision it reported and
   // when it was received (a read started later sees it).
   const [planningChange, setPlanningChange] = useState({
@@ -612,11 +615,7 @@ function App() {
                 setDesignGraphOpen(true);
                 return;
               }
-              if (target.to === "record")
-                setOpenRecord((ask) => ({
-                  id: target.id,
-                  count: (ask?.count ?? 0) + 1,
-                }));
+              if (target.to === "record") requestRecord(target.id);
               else
                 setOpenView((ask) => ({
                   view: target.view,
@@ -638,10 +637,7 @@ function App() {
               // Opening a specific record is a new destination.
               graphOpener.current = null;
               workspaceViewChosen.current = true;
-              setOpenRecord((ask) => ({
-                id: "plan:" + item,
-                count: (ask?.count ?? 0) + 1,
-              }));
+              requestRecord("plan:" + item);
               setCodeGraph(null);
               setArchitectureVisited(true);
               openArchitectureScreen();
@@ -661,10 +657,7 @@ function App() {
             }}
             onOpenRecord={(entity) => {
               workspaceViewChosen.current = true;
-              setOpenRecord((ask) => ({
-                id: entity,
-                count: (ask?.count ?? 0) + 1,
-              }));
+              requestRecord(entity);
               setDesignGraphOpen(false);
               setArchitectureVisited(true);
               setArchitectureOpen(true);
@@ -685,6 +678,7 @@ function App() {
               refresh={architectureRefresh}
               planningChange={planningChange}
               openRecord={openRecord}
+              onOpenPlanRecord={(item) => requestRecord("plan:" + item)}
               openView={openView}
               onOpenSource={(file) => {
                 void openFile(file);
