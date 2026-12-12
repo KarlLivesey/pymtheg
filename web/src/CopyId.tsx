@@ -13,6 +13,7 @@ export function CopyId({
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const manual = useRef<HTMLInputElement>(null);
+  const latest = useRef(0);
   const [result, setResult] = useState<{ mode: "copied" | "manual" }>();
   // Each failed attempt can select the ID, unless the user has moved on
   // while the browser was asking for clipboard access.
@@ -21,11 +22,13 @@ export function CopyId({
       manual.current?.focus();
   }, [result]);
   async function copy() {
+    // A second attempt can finish while the first still awaits permission.
+    const attempt = ++latest.current;
     try {
       await navigator.clipboard.writeText(id);
-      setResult({ mode: "copied" });
+      if (attempt === latest.current) setResult({ mode: "copied" });
     } catch {
-      setResult({ mode: "manual" });
+      if (attempt === latest.current) setResult({ mode: "manual" });
     }
   }
   return (
