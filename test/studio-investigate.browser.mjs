@@ -187,6 +187,15 @@ try {
     path: browserEvidence("recovery/investigation.png"),
     fullPage: true,
   });
+  await page
+    .getByRole("button", {
+      name: "Current declaration: quote.pym#quote/cost/remote_calls",
+    })
+    .click();
+  await expect(
+    page.getByLabel("Run source snapshot").locator(".source-finding").first(),
+  ).toBeVisible();
+  await expect(page.locator(".cm-content")).toContainText("<= 400");
   console.log(
     "Investigation: multi-file search, independent evidence, transitive impact and scope-aware work comparisons passed.",
   );

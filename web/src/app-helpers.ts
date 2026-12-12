@@ -8,6 +8,10 @@ export const object = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
 export const short = (id: string) => id.split("#").at(-1) ?? id;
 export const basename = (path: string) => path.split("/").at(-1) ?? path;
+export function propertyOwnerId(propertyId: string) {
+  const end = propertyId.indexOf("/", propertyId.lastIndexOf("#"));
+  return end < 0 ? propertyId : propertyId.slice(0, end);
+}
 // Use the full history order even in pickers that omit the current run.
 export function runPosition(runs: readonly StudioRun[], run: StudioRun) {
   const back = runs.findIndex((item) => item.id === run.id);

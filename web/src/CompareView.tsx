@@ -12,6 +12,7 @@ import type { Span } from "../../src/shared/identity";
 import { AnalysisList } from "./AnalysisList";
 import { ComparisonFiles } from "./ComparisonFiles";
 import { comparisonLabel, relativePath } from "./app-helpers";
+import { useWorkSource } from "./useWorkSource";
 export function CompareView({
   root,
   current,
@@ -66,6 +67,19 @@ export function CompareView({
     [work],
   );
   const shown = showUnchanged ? work : changes;
+  const hasWork = work.length > 0 || singles.length > 0;
+  const currentSource = useWorkSource(
+    root,
+    hasWork ? current : null,
+    "Current",
+    onInspect,
+  );
+  const previousSource = useWorkSource(
+    root,
+    hasWork ? previous : null,
+    "Previous",
+    onInspect,
+  );
   return (
     <>
       <div className="view-intro">
@@ -190,12 +204,14 @@ export function CompareView({
                       <small>Previous</small>
                       <b>{c.previousExpression}</b>
                       <span>{c.previousMaximum ?? "unknown"} maximum</span>
+                      {previousSource(r.propertyId)}
                     </span>
                     <span aria-hidden="true">→</span>
                     <span>
                       <small>Current</small>
                       <b>{c.currentExpression}</b>
                       <span>{c.currentMaximum ?? "unknown"} maximum</span>
+                      {currentSource(r.propertyId)}
                     </span>
                   </div>
                   {c.comparable ? (
@@ -241,6 +257,9 @@ export function CompareView({
                       Reported maximum:{" "}
                       {costMaximum(result)?.toString() ?? "unknown"}
                     </span>
+                    {side === "current"
+                      ? currentSource(result.propertyId)
+                      : previousSource(result.propertyId)}
                   </article>
                 )}
               </AnalysisList>
