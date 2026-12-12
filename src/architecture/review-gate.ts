@@ -439,18 +439,32 @@ export function targetStatus(
   present = true,
 ): TargetStatus {
   const round = current(gate);
+  return scoredStatus(
+    gate,
+    target,
+    owner,
+    present,
+    round.scores.filter((s) => s.target === target),
+    round.reconciliations.find((r) => r.target === target),
+  );
+}
+
+function scoredStatus(
+  gate: ReviewGate,
+  target: string,
+  owner: string | undefined,
+  present: boolean,
+  scores: GateRound["scores"],
+  settled: GateRound["reconciliations"][number] | undefined,
+): TargetStatus {
   const threshold = gate.targetThresholds?.[target] ?? gate.threshold;
   const independent = (reviewer: string) =>
     !owner || reviewerKey(owner) !== reviewerKey(reviewer);
   // One total per reviewer identity (the latest score, first spelling).
   const byReviewer = new Map<string, { reviewer: string; total: number }>();
   // A blank reviewer (saved before names were checked) is no reviewer.
-  for (const s of round.scores)
-    if (
-      s.target === target &&
-      reviewerKey(s.reviewer) &&
-      independent(s.reviewer)
-    ) {
+  for (const s of scores)
+    if (reviewerKey(s.reviewer) && independent(s.reviewer)) {
       const key = reviewerKey(s.reviewer);
       byReviewer.set(key, {
         reviewer: byReviewer.get(key)?.reviewer ?? s.reviewer,
@@ -459,7 +473,6 @@ export function targetStatus(
     }
   const totals = [...byReviewer.values()];
   const reviewersNeeded = Math.max(0, gate.reviewers - totals.length);
-  const settled = round.reconciliations.find((r) => r.target === target);
   const base = { target, threshold, totals, reviewersNeeded };
   if (!present) return { ...base, state: "missing" };
   if (reviewersNeeded) return { ...base, state: "pending" };
@@ -507,6 +520,18 @@ export interface GateStatus {
   next: string;
 }
 
+/** Keep each target's rows in round order for the same reviewer and
+ * reconciliation precedence as a single-target read. */
+function byTarget<T extends { target: string }>(rows: T[]) {
+  const groups = new Map<string, T[]>();
+  for (const row of rows) {
+    const group = groups.get(row.target);
+    if (group) group.push(row);
+    else groups.set(row.target, [row]);
+  }
+  return groups;
+}
+
 /** The gate as it stands: each target's state in the current round, and
  * how many are accepted (none while the input changed since the freeze). */
 export function gateStatus(
@@ -517,11 +542,21 @@ export function gateStatus(
   owners: (target: string) => string | undefined,
   present: (target: string) => boolean = () => true,
 ): GateStatus {
-  const inputCurrent = current(gate).input === input && !missingInputs.length;
+  const round = current(gate);
+  const inputCurrent = round.input === input && !missingInputs.length;
+  const scores = byTarget(round.scores);
+  const decisions = byTarget(round.reconciliations);
   // Scores of a round whose input changed since its freeze decide nothing:
   // a scored target is stale until a new round is frozen and scored.
   const items = gate.targets.map((t) => {
-    const status = targetStatus(gate, t, owners(t), present(t));
+    const status = scoredStatus(
+      gate,
+      t,
+      owners(t),
+      present(t),
+      scores.get(t) ?? [],
+      decisions.get(t)?.[0],
+    );
     return !inputCurrent &&
       status.state !== "missing" &&
       (status.totals.length || status.reconciled !== undefined)
@@ -544,7 +579,7 @@ export function gateStatus(
     title: gate.title,
     path,
     round: gate.rounds.length,
-    frozenAt: current(gate).frozenAt,
+    frozenAt: round.frozenAt,
     inputCurrent,
     missingInputs,
     criteria: gate.criteria,
