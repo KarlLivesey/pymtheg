@@ -59,6 +59,9 @@ try {
   await expect(graph.locator(".code-graph-source")).toContainText(
     "func ComputeTotal",
   );
+  await expect(graph.locator(".code-graph-node.selected")).toContainText(
+    "ComputeTotal",
+  );
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   await back.click();
@@ -73,6 +76,9 @@ try {
   await expect(graph.locator(".code-graph-source")).toContainText(
     "items []int",
   );
+  await expect(
+    graph.locator(".code-graph-node.dim, .code-graph-edge.dim"),
+  ).toHaveCount(0);
   await back.click();
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
