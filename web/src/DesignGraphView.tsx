@@ -337,7 +337,7 @@ export function DesignGraphView({
       </header>
       {focus && (
         <DesignFocusView
-          key={JSON.stringify(focus)}
+          key={focus.id}
           stop={focus}
           refresh={planningChanges}
           follow={follow}

@@ -72,10 +72,30 @@
 }
 .design-direction {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 10px;
   justify-content: space-between;
   font-weight: 600;
   border-bottom: 1px solid #bdcfd5;
   padding: 6px 0;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-subtle);
+}
+.design-pager {
+  display: flex;
+  gap: 14px;
+}
+.design-pager button {
+  min-height: 32px;
+  min-width: 44px;
+}
+.design-pager button[aria-disabled="true"] {
+  color: var(--ink-muted);
+  cursor: default;
+  font-weight: 400;
 }
 .design-focus h2 {
   margin: 8px 0 16px;
@@ -118,6 +138,7 @@
   background: #eaf6f4;
 }
 .design-link {
+  scroll-margin-top: 80px;
   display: grid;
   gap: 4px;
   text-align: left;
@@ -390,6 +411,13 @@
   }
   .design-graph .design-search {
     flex: 1 1 230px;
+  }
+}
+@media (max-width: 700px), (max-width: 920px) and (max-height: 650px) {
+  /* These layouts scroll the page. Let the link headers stick to it. */
+  .architecture-mode .main-workspace:has(.design-focus),
+  .design-focus {
+    overflow: visible;
   }
 }
 @media (max-width: 700px) {

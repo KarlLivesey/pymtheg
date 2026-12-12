@@ -39,16 +39,31 @@ export function connectionLabel(relation: string, incoming: boolean) {
 function Connections({
   side,
   page,
+  offset,
+  busy,
   follow,
   move,
 }: {
   side: "incoming" | "outgoing";
   page: DesignFocus["incoming"];
+  offset: number;
+  busy: boolean;
   follow: Follow;
   move: (offset: number) => void;
 }) {
   const incoming = side === "incoming";
   const title = incoming ? "Incoming" : "Outgoing";
+  const section = useRef<HTMLElement>(null);
+  const paged = page.previous !== null || page.next !== null;
+  function turn(to: number | null) {
+    if (busy || to === null) return;
+    // The pager stays pinned while reading a long list. Reveal the
+    // beginning only when it has scrolled away.
+    section.current
+      ?.querySelector(".design-link")
+      ?.scrollIntoView({ block: "nearest" });
+    move(to);
+  }
   const groups = new Map<string, Neighbour[]>();
   for (const node of page.items) {
     const label = connectionLabel(node.relation, incoming);
@@ -57,33 +72,54 @@ function Connections({
     groups.set(label, list);
   }
   return (
-    <section className={"design-links " + side} aria-label={title}>
+    <section
+      ref={section}
+      className={"design-links " + side}
+      aria-label={title}
+    >
       <div className="design-direction">
-        {title} <span aria-hidden="true">→</span>
+        <span>
+          {title} <span aria-hidden="true">→</span>
+        </span>
+        {paged && (
+          <>
+            <span role="status">
+              {busy
+                ? "Loading…"
+                : page.items.length
+                  ? `${offset + 1}–${offset + page.items.length}`
+                  : "No links"}
+            </span>
+            <div className="design-pager">
+              <button
+                className="text-link"
+                aria-disabled={busy || page.previous === null}
+                onClick={() => turn(page.previous)}
+              >
+                Previous
+              </button>
+              <button
+                className="text-link"
+                aria-disabled={busy || page.next === null}
+                onClick={() => turn(page.next)}
+              >
+                Next
+              </button>
+            </div>
+          </>
+        )}
       </div>
       {!page.items.length && (
         <p className="muted">No {side} plan links on this page.</p>
       )}
       {[...groups].map(([name, items]) => (
-        <div key={name}>
+        <div key={name} inert={busy}>
           <h3>{name}</h3>
           {items.map((node, i) => (
             <LinkCard key={i} node={node} follow={follow} />
           ))}
         </div>
       ))}
-      <div className="navigation-actions">
-        {page.previous !== null && (
-          <button className="text-link" onClick={() => move(page.previous!)}>
-            Previous
-          </button>
-        )}
-        {page.next !== null && (
-          <button className="text-link" onClick={() => move(page.next!)}>
-            Next
-          </button>
-        )}
-      </div>
     </section>
   );
 }
@@ -109,6 +145,8 @@ export function DesignFocusView({
   const read = usePanelRead<DesignFocus>(
     "architecture/design-focus?" + query.toString(),
     refresh,
+    "",
+    stop.id,
   );
   const record = read.last;
   const heading = useRef<HTMLHeadingElement>(null);
@@ -191,6 +229,8 @@ export function DesignFocusView({
           key={side}
           side={side}
           page={record[side]}
+          offset={stop[side]}
+          busy={!read.previous}
           follow={follow}
           move={(offset) => move({ ...stop, [side]: offset })}
         />
