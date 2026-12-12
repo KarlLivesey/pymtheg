@@ -1,60 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "./api";
-import { ReviewScores } from "./ReviewScores";
-import { ScoreTarget } from "./ScoreTarget";
-import { ReconcileScores } from "./ReconcileScores";
+import { ReviewTargets, type Gate } from "./ReviewTargets";
 import { ReviewGateForm, type GateDefinition } from "./ReviewGateForm";
-
-type State =
-  | "missing"
-  | "pending"
-  | "accepted"
-  | "rejected"
-  | "disputed"
-  | "reconciled"
-  | "stale";
-interface Gate {
-  id: string;
-  path: string;
-  gateHash: string;
-  title: string;
-  round: number;
-  frozenAt: string;
-  inputCurrent: boolean;
-  missingInputs: string[];
-  criteria: { id: string; title: string; max: number }[];
-  threshold: number;
-  targetThresholds?: Record<string, number>;
-  reviewers: number;
-  inputs: string[];
-  targets: number;
-  accepted: number;
-  items: {
-    target: string;
-    state: State;
-    threshold: number;
-    totals: { reviewer: string; total: number }[];
-    reconciled?: number;
-    reviewersNeeded: number;
-  }[];
-  next: string;
-}
 
 interface Reviews {
   revision: string;
   gates: Gate[];
 }
-
-const stateText: Record<State, string> = {
-  missing: "no longer a planning record",
-  pending: "waiting for reviewers",
-  accepted: "accepted",
-  rejected: "not accepted",
-  disputed: "reviewers disagree",
-  reconciled: "accepted after reconciliation",
-  stale: "scored on a design that has changed since; freeze a new round",
-};
 
 /**
  * The design review gates (plan_versions review): per gate, how many of its
@@ -251,70 +204,14 @@ export function ReviewGates({
               </button>
             </p>
           )}
-          <ul aria-label={"Targets of " + g.id}>
-            {g.items.map((t) => (
-              <li key={t.target}>
-                {t.state === "missing" ? (
-                  <strong>{t.target}</strong>
-                ) : (
-                  <button
-                    type="button"
-                    className="text-link"
-                    aria-label={"Open record " + t.target}
-                    onClick={() => onOpenRecord(t.target)}
-                  >
-                    {t.target}
-                  </button>
-                )}{" "}
-                {stateText[t.state]}
-                <small>
-                  {" "}
-                  · needs {t.threshold}
-                  {t.reviewersNeeded
-                    ? ` · ${t.reviewersNeeded} more reviewer${t.reviewersNeeded === 1 ? "" : "s"}`
-                    : ""}
-                </small>{" "}
-                {t.totals.length > 0 && (
-                  <ReviewScores
-                    key={reviews.revision}
-                    revision={reviews.revision}
-                    path={g.path}
-                    target={t.target}
-                    totals={t.totals}
-                    reconciled={t.reconciled}
-                    criteria={g.criteria}
-                    refresh={() => setRefresh((n) => n + 1)}
-                  />
-                )}
-                <ScoreTarget
-                  gate={g}
-                  target={t.target}
-                  available={t.state !== "missing" && g.inputCurrent}
-                  busy={busy}
-                  onSave={(score, done) => void change(score, done)}
-                />
-                {t.state === "disputed" && g.inputCurrent && (
-                  <ReconcileScores
-                    target={t.target}
-                    revision={reviews.revision}
-                    max={g.criteria.reduce((sum, c) => sum + c.max, 0)}
-                    busy={busy}
-                    onSave={(decision, done) =>
-                      void change(
-                        {
-                          op: "reconcile",
-                          gate: g.id,
-                          target: t.target,
-                          ...decision,
-                        },
-                        done,
-                      )
-                    }
-                  />
-                )}
-              </li>
-            ))}
-          </ul>
+          <ReviewTargets
+            gate={g}
+            revision={reviews.revision}
+            busy={busy}
+            onOpenRecord={onOpenRecord}
+            refresh={() => setRefresh((n) => n + 1)}
+            change={change}
+          />
         </section>
       ))}
     </section>
