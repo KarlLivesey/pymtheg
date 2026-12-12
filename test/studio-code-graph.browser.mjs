@@ -42,15 +42,26 @@ try {
     await node(id).focus();
     await page.keyboard.press("Enter");
   };
-  // Search: matches are listed; no match says so.
-  const search = page.getByRole("textbox", { name: "Search the code graph" });
+  // Search with the keyboard, keeping focus in the field while choosing.
+  const search = page.getByRole("combobox", { name: "Search the code graph" });
+  const results = graph.getByRole("listbox", { name: "Search results" });
   await search.fill("ComputeTotal");
-  await expect(
-    page.getByRole("list", { name: "Search results" }),
-  ).toContainText("ComputeTotal");
+  await expect(results).toContainText("ComputeTotal");
+  await search.press("ArrowDown");
+  await expect(results.getByRole("option", { selected: true })).toContainText(
+    "ComputeTotal",
+  );
+  await search.press("Enter");
+  await expect(graph.locator(".code-graph-source")).toContainText(
+    "func ComputeTotal",
+  );
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await graph.getByRole("button", { name: "Project", exact: true }).click();
   await search.fill("NoSuchDeclarationAnywhere");
   await expect(page.getByText("Nothing matches")).toBeVisible();
-  await search.fill("");
+  await search.press("Escape");
+  await expect(search).toHaveValue("");
   // Levels: the project, a folder, a file; the path above goes back out.
   await open("service");
   await expect(node("main.go")).toBeVisible();
