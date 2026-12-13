@@ -565,6 +565,8 @@ the target and a zero-based index in its totals (or `decision` for the agreed
 total). For longer evidence or reasons, pass `nextOffset` as the next `offset`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
+Over MCP, follow `nextPage` for `status` and `next`. Later item pages need the
+list's `snapshot`. A changed list requires a restart from the first page.
 
 Records from another plan (a roadmap, delivery packages, a review table) are
 planned in one step from a JSON list you generate from it, one entry per record,

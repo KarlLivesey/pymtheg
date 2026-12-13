@@ -882,6 +882,12 @@ changed record fields and code link counts by state. `receipt.revision` identifi
 the save and `statusRevision` the subsequent progress read. Send `receipt.next`
 unchanged until null to finish reading a batch on the same connection. The last
 three paged receipts are kept. Use `status` for the whole version.
+
+For `status` and `next`, send the returned `nextPage` as the next request until
+it is null. A nonzero item offset requires the first page’s `snapshot`. On
+`version-changed`, discard earlier pages and restart the list. Scope or code
+changes can move records between pages even when the revision and count agree.
+
 `finish` is refused while `toBuild` is not empty; it starts the next
 version with the carried items. `finish`, and `status`, `item` and `drift` on a plan with code links or
 planned locations, first sync changed files into the graph, waiting up to five seconds; `graphUpdate`

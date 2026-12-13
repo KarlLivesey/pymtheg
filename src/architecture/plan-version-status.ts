@@ -2,6 +2,7 @@
 /** Project one plan reading and its code links into version progress and
  * paged status rows. planVersionStatus opens a snapshot for standalone reads. */
 import { createHash } from "node:crypto";
+import { hash } from "../shared/identity.js";
 import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { withPlan } from "./plan-snapshot.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
@@ -76,6 +77,8 @@ export interface PlanVersionItem {
 }
 export interface PlanVersionStatus {
   schema: typeof planVersionsSchema;
+  /** Identifies the ordered item list, independent of offset and page size. */
+  snapshot?: string;
   /** Compact outcomes for all requested IDs, even outside the detail page. */
   selected?: {
     item: string;
@@ -142,6 +145,8 @@ export interface StatusPage {
   toBuildOnly?: boolean;
   /** Identify the filtered set for readers that append later pages. */
   includeFilterDigest?: boolean;
+  /** Guard a status continuation with the version, records and progress. */
+  includeSnapshot?: boolean;
   /** Versions page, newest first (default 0 and 20). */
   versionsOffset?: number;
   versionsLimit?: number;
@@ -318,6 +323,7 @@ export function statusFrom(
       `No plan version ${page.version}.`,
     );
   const selected: PlanVersionStatus["selected"] = [];
+  let snapshotKey: string | undefined;
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
     // Entries are read a chunk at a time, with their records, satisfiers,
@@ -347,9 +353,9 @@ export function statusFrom(
     // The entries' digest made in the same pass.
     const digest = entriesDigester();
     // Code changes can swap two records across the filter without changing
-    // the entries or the total. One flag per entry identifies the match set.
-    const filter =
-      page.toBuildOnly && page.includeFilterDigest
+    // the entries or the total. Hash progress in the same order as entries.
+    const states =
+      page.includeSnapshot || (page.toBuildOnly && page.includeFilterDigest)
         ? createHash("sha256")
         : null;
     for (const chunk of chunks(table.versionEntries(db, chosen.id), 256)) {
@@ -372,7 +378,7 @@ export function statusFrom(
           if (listedItems.length < listedToBuild) listedItems.push(entry.item);
           toBuild?.({ item: entry.item, group: entry.group, state });
         }
-        filter?.update(left ? "1" : "0");
+        states?.update(state + "\n");
         if (page.itemIds) {
           if (!page.itemIds.has(entry.item)) continue;
           const code: Partial<Record<ItemLink["state"], number>> = {};
@@ -447,10 +453,28 @@ export function statusFrom(
             table.versionEntry(db, chosen.id, id),
           )
         : { items: [], total: 0 };
+    const entriesDigest = digest.value();
+    const progressDigest = states?.digest("hex");
+    // A finished version uses the records it closed with. Work on a later
+    // version must not invalidate an unchanged historical list.
+    if (page.includeSnapshot)
+      snapshotKey = hash(
+        JSON.stringify([
+          "status",
+          chosen.id,
+          chosen.status,
+          shape.revision,
+          !!page.toBuildOnly,
+          entriesDigest,
+          progressDigest,
+        ]),
+      );
     version = {
       ...chosen,
-      entriesDigest: digest.value(),
-      ...(filter ? { filterDigest: filter.digest("hex").slice(0, 16) } : {}),
+      entriesDigest,
+      ...(page.toBuildOnly && page.includeFilterDigest && progressDigest
+        ? { filterDigest: progressDigest.slice(0, 16) }
+        : {}),
       progress,
       groups: [...groups]
         .slice(0, listedGroups)
@@ -469,6 +493,7 @@ export function statusFrom(
   }
   return {
     schema: planVersionsSchema,
+    ...(snapshotKey ? { snapshot: snapshotKey } : {}),
     ...(page.itemIds ? { selected } : {}),
     revision: snapshot.revision,
     versions: table.versionsPage(

@@ -72,6 +72,31 @@ export class PlanVersionError extends Error {
   }
 }
 
+/** A page from another list can silently skip work, even with the same
+ * revision and total. Never append it to the pages already read. */
+export function checkPlanPage(
+  offset: number,
+  expected: string | undefined,
+  actual: string | undefined,
+) {
+  if (offset && !expected)
+    throw new PlanVersionError(
+      "invalid-input",
+      "A later work page needs the snapshot from the first page. Restart at offset 0.",
+    );
+  if (expected !== undefined && expected !== actual)
+    throw Object.assign(
+      new PlanVersionError(
+        "version-changed",
+        "The work list changed. Discard earlier pages and restart at offset 0.",
+      ),
+      {
+        action:
+          "Repeat the original request without offset or snapshot, then use each returned nextPage.",
+      },
+    );
+}
+
 /** A plan save refused only because another writer saved first (marked
  * retryable by `retryableWhenStale`): it may be prepared again. */
 export const staleConflict = (error: unknown) =>
