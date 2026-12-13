@@ -20,6 +20,8 @@ Studio build work.
    effects are never executed against production services.
 3. Select a finding to see the relevant source. When a finding identifies
    a single recorded counterexample, **Open trace** shows its steps.
+   Returning to the Findings tab in the same run keeps your page.
+   Select the Findings count to clear the filters and start at the first page.
    Open **What to do next & evidence** to page through related declarations.
    Definition/F12 and
    References/Shift-F12 use resolved symbols from the current checked snapshot.
