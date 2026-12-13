@@ -155,6 +155,7 @@ test("contradictory return guarantees are located design errors; consistent ones
     "op mk() -> Int ensures result > 5 && result < 3;",
     "op mk() -> Nat ensures result < 0;",
     "op mk() -> Bool ensures result ensures !result;",
+    "op mk(result: Nat, n: Nat) -> Nat bound result <= 2 requires n <= result ensures result > 2 ensures result <= n;",
     // A record field, and a generic record's field read with its arguments.
     "type Out = { n: Int }; op mk() -> Out ensures result.n > 0 ensures result.n < 0;",
     "type Out<T> = { n: T }; op mk() -> Out<Int> ensures result.n > 0 ensures result.n < 0;",
@@ -168,6 +169,7 @@ test("contradictory return guarantees are located design errors; consistent ones
   for (const source of [
     "op mk() -> Int ensures result >= 5 && result <= 5;",
     "op mk() -> Int ensures result > 5 || result < 3;",
+    "op mk(result: Nat) -> Nat bound result <= 2 ensures result > 2;",
     "type Out = { n: Int }; op mk() -> Out ensures result.n > 0 ensures result.n < 5;",
   ])
     assert.equal(codes(check(source)).includes("V002"), false, source);
