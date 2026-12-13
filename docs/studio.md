@@ -211,8 +211,10 @@ per operation on its path, for example `{"read": [{"tag": "Ok", "value": "4"}]}`
 several values answer that the step has several possible outcomes.
 Booleans/Unit/closed tags can be enumerated automatically. For an operation
 returning a Nat or a Result with a Nat success value, a declared result bound
-of at most 1000 lets Studio enumerate that value. Lists, String and
-unbounded integers need explicit values. Big integers can be decimal strings.
+of at most 1000 lets Studio enumerate that value. With the same limit on
+a resource list, the checker explores every length from zero to the bound
+with fresh resources. Other lists, String and unbounded integers need explicit
+values. Big integers can be decimal strings.
 An explicit data scope is an assumption, not proof for values outside that scope.
 
 Externally effectful operations require an explicit `atomic` assumption or a
