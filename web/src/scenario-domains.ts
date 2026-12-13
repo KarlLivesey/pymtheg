@@ -17,6 +17,7 @@ export function domainSource(
   path: string,
   shape: ValueShape,
   bound?: string,
+  fieldBounds?: Record<string, string>,
 ): Source {
   if (object(domains) && Object.hasOwn(domains, path)) {
     const values = domains[path];
@@ -35,15 +36,28 @@ export function domainSource(
       return combined(
         shape.variants.map((v) =>
           v.payload
-            ? domainSource(domains, path + "." + v.tag, v.payload)
+            ? domainSource(
+                domains,
+                path + "." + v.tag,
+                v.payload,
+                undefined,
+                fieldBounds,
+              )
             : "automatic",
         ),
       );
     case "record":
       return combined(
-        shape.fields.map((f) =>
-          domainSource(domains, path + "." + f.name, f.shape),
-        ),
+        shape.fields.map((f) => {
+          const field = path + "." + f.name;
+          return domainSource(
+            domains,
+            field,
+            f.shape,
+            fieldBounds?.[field],
+            fieldBounds,
+          );
+        }),
       );
     default:
       return "missing";
@@ -75,7 +89,15 @@ export function scopeProblems(
     const values = object(domains) ? domains[name] : undefined;
     if (Array.isArray(values) && values.length === 0)
       problems.push(`Choose at least one example for ${name}.`);
-    else if (domainSource(domains, name, shape, bound) === "missing")
+    else if (
+      domainSource(
+        domains,
+        name,
+        shape,
+        bound,
+        group === "inputs" ? entry.callable?.fieldBounds : undefined,
+      ) === "missing"
+    )
       problems.push(
         `Choose examples for ${name}; ${shape.label} needs an explicit finite set.`,
       );

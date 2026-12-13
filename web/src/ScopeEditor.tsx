@@ -357,7 +357,13 @@ export function ScopeEditor({
     return (
       <Domain
         key={group + name}
-        source={domainSource(scope[group], name, shape, bound)}
+        source={domainSource(
+          scope[group],
+          name,
+          shape,
+          bound,
+          group === "inputs" ? entry?.callable?.fieldBounds : undefined,
+        )}
         name={name}
         shape={shape}
         {...(bound !== undefined ? { bound } : {})}
