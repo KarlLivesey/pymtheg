@@ -548,7 +548,7 @@ export function setEntryState(
   reason = "",
   /** `entryDigest` of the entry as the caller showed it. */
   expectedEntry?: string,
-): PlanVersion {
+) {
   return write(store, (w) => {
     const db = w.db;
     const open = requireOpen(db);
@@ -574,7 +574,15 @@ export function setEntryState(
     if (reason) entry.reason = reason;
     else delete entry.reason;
     putEntry(w, open.id, entry);
-    return open;
+    // Capture the saved membership before another writer can change it.
+    // The later status page may omit it or show derived progress instead.
+    return {
+      version: open,
+      savedEntry: {
+        revision: activeRevisionId(db) ?? "",
+        outcome: { item, state, entry: entryDigest(entry) },
+      },
+    };
   });
 }
 
