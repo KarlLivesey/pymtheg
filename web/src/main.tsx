@@ -193,7 +193,6 @@ function App() {
     [recoveryNotice, setRecoveryNotice] = useState(""),
     [recoveryReview, setRecoveryReview] = useState<RecoveryView | null>(null),
     [copyPath, setCopyPath] = useState(""),
-    [connected, setConnected] = useState(false),
     [auto, setAuto] = useState(false),
     [help, setHelp] = useState(false),
     [connectHelp, setConnectHelp] = useState(false),
@@ -427,12 +426,14 @@ function App() {
     authoringSymbol,
     setError,
   });
-  useWorkspaceSession({
+  const {
+    connected,
+    message: connectionMessage,
+    retry: retryConnection,
+  } = useWorkspaceSession({
     source,
     workspaceViewChosen,
     setRuns,
-    setConnected,
-    setError,
     setRecoveryNotice,
     setSelectedRun,
     setFrozen,
@@ -629,6 +630,14 @@ function App() {
         onOpen={(path) => void openFile(path)}
       />
       <main className="main-workspace" inert={modalOpen}>
+        {connectionMessage && (
+          <div className="message notice-message" role="status">
+            <span>{connectionMessage}</span>
+            {retryConnection && (
+              <button onClick={retryConnection}>Retry now</button>
+            )}
+          </div>
+        )}
         {!!project?.inventoryWarnings?.length && (
           <details className="message notice-message">
             <summary>

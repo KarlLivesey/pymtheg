@@ -8,6 +8,11 @@ cloud service or production adapters are required. `./pymtheg doctor` checks
 that the built-in checking engines, storage, the code graph languages and the
 Studio build work.
 
+If the workspace connection drops, Studio keeps your edits and retries
+automatically. Choose **Retry now** to reconnect sooner. If you restarted
+the server, open its new address in another tab and keep the old tab open
+until you have saved or copied your edits.
+
 ## First modelling session
 
 1. In an empty project, choose **Open architecture workspace** to start with a

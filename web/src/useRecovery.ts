@@ -103,9 +103,15 @@ export function useRecovery(
     return () => window.removeEventListener("beforeunload", warn);
   }, [effectiveStatus, hasDraft]);
   return {
-    observeExternal: (event: { revision: number; owner: string | null }) => {
+    observeExternal: (event: { revision: number; owner?: string | null }) => {
       if (
         event.owner === owner.current ||
+        // A reconnect snapshot has no owner. The next revision may be
+        // our own pending write. Its acknowledgement settles ownership
+        // (a competing write gives a conflict).
+        (event.owner === undefined &&
+          busy.current &&
+          event.revision === (revision.current ?? 0) + 1) ||
         event.revision <= (revision.current ?? -1)
       )
         return;
