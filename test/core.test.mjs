@@ -386,9 +386,16 @@ test("pure recursion explicitly rejected and literal false precondition is vacuo
 });
 test("conjunctive integer/Bool feasibility exposes contradiction and witnesses", () => {
   const bad = check(
-    "flow f(x: Int) -> Unit requires x > 3 requires x <= 3 { return unit; }",
+    "flow f(x: Int) -> Unit requires x > 3 requires x <= 3 { return unit; } " +
+      "flow negative(xs: Set<Nat>) -> Unit requires xs.size < 0 { } " +
+      "flow finite(xs: Map<Bool, Nat>) -> Unit requires xs.size > 2 { }",
   );
-  assert.ok(codes(bad).includes("V001"));
+  assert.equal(codes(bad).filter((code) => code === "V001").length, 2);
+  assert.equal(
+    bad.report.results.find((r) => r.propertyId.endsWith("#finite/feasibility"))
+      .outcome,
+    "inconclusive",
+  );
   const good = check(
     "flow f(x: Int, b: Bool) -> Unit requires x > 3 requires b { return unit; }",
   );
