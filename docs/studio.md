@@ -380,13 +380,14 @@ In **Plan versions**, use **Older versions** and **Newer versions** to browse
 long histories. Choose a **Version** to see its records and progress.
 **Show only records to build** lists planned and unverified records across
 all pages. Progress still covers the whole version.
-In the open version, **Next to build** lists the remaining records in
-build order. Use **Next** and **Previous** to browse the list. Choose a
-record's title to open it in **Design records**. You can also open a record
-named after **waits for**, even if it appears on another page.
+In the open version, **Next to build** shows the remaining work directly
+below version progress. Use **Next** and **Previous** to browse the list.
+Choose a record's title to open it in **Design records**. You can also
+open a record named after **waits for**, even if it appears on another page.
 Return to **Plan versions** to resume at the same build-order page with
 your filter and unfinished forms. A new open version starts with empty
-version forms.
+version forms. **Jump to planned records** takes you to the table and
+its filter in any version.
 In **Review gates**, enter target IDs or search by ID or title and choose a
 record to add it to the list. Put double quotes around IDs or document
 paths containing commas, such as `"notes,extra.md"`.

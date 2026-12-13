@@ -222,6 +222,7 @@ export function PlanVersionsPanel({
   const choice = selected || v?.id || "";
   const switching = !!selected && v?.id !== selected;
   const versionSelect = useRef<HTMLSelectElement>(null);
+  const recordFilter = useRef<HTMLInputElement>(null);
   const canStart = status && !status.versions.some((x) => x.status === "open");
   const open = v?.status === "open";
   const bare = (id: string) => id.replace(/^plan:/, "");
@@ -250,17 +251,18 @@ export function PlanVersionsPanel({
             select={versionSelect}
             onChoose={chooseVersion}
           />
-          <label>
-            <input
-              type="checkbox"
-              checked={toBuildOnly}
-              onChange={(e) => {
-                setReadError("");
-                setToBuildOnly(e.target.checked);
+          {v && !switching && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                recordFilter.current?.focus();
+                recordFilter.current?.scrollIntoView({ block: "center" });
               }}
-            />{" "}
-            Show only records to build
-          </label>
+            >
+              Jump to planned records
+            </button>
+          )}
         </div>
       ) : status ? (
         <p className="muted">No plan version yet.</p>
@@ -270,12 +272,23 @@ export function PlanVersionsPanel({
       )}
       {v && !switching ? (
         <>
-          <h3>
-            Version {v.id}
-            {v.title ? `: ${v.title}` : ""} ({v.status})
-          </h3>
+          <div className="version-progress">
+            <h3>
+              Version {v.id}
+              {v.title ? `: ${v.title}` : ""} ({v.status})
+            </h3>
+            <p aria-label="Version progress">{progressText(v.progress)}</p>
+          </div>
+          {open && (
+            <NextToBuild
+              key={v.id}
+              version={v.id}
+              reads={reads}
+              refresh={() => readNow(versions.current, read)}
+              onOpenRecord={onOpenRecord}
+            />
+          )}
           {v.note ? <p>{v.note}</p> : null}
-          <p aria-label="Version progress">{progressText(v.progress)}</p>
           {v.groups.some((g) => g.group) ? (
             <table className="data-table" aria-label="Progress by group">
               <thead>
@@ -314,6 +327,19 @@ export function PlanVersionsPanel({
               </ul>
             </section>
           ) : null}
+          <h3>Planned records</h3>
+          <label>
+            <input
+              ref={recordFilter}
+              type="checkbox"
+              checked={toBuildOnly}
+              onChange={(e) => {
+                setReadError("");
+                setToBuildOnly(e.target.checked);
+              }}
+            />{" "}
+            Show only records to build
+          </label>
           {filtering && !readError && <p role="status">Reading records…</p>}
           {!filtering && toBuildOnly && !v.itemsTotal && (
             <p role="status">No records left to build in this version.</p>
@@ -630,15 +656,6 @@ export function PlanVersionsPanel({
           </button>
         </form>
       ) : null}
-      {!switching && open && v && (
-        <NextToBuild
-          key={v.id}
-          version={v.id}
-          reads={reads}
-          refresh={() => readNow(versions.current, read)}
-          onOpenRecord={onOpenRecord}
-        />
-      )}
       <ReviewGates reads={reads} onOpenRecord={onOpenRecord} />
       {status && <VersionDrift reads={reads} onOpenRecord={onOpenRecord} />}
     </Activity>
