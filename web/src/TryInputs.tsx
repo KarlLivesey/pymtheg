@@ -241,11 +241,13 @@ export function RunExample({
                 result.violation.condition
                   ? "Open failed call"
                   : "Open failure location",
+                "excerpt",
               )}
               {result.violation.condition &&
                 sourceLink(
                   result.violation.condition,
                   "Open required condition",
+                  "excerpt",
                 )}
             </div>
           )}

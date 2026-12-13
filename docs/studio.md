@@ -220,8 +220,9 @@ To use an applied scenario's results instead, select **Use scenario outcomes**.
 Choose one outcome per operation on the path for a deterministic trial.
 The result names any supplied outcomes the trial did not use before it
 returned or found a violation.
-For a violation, open the highlighted source from the result. A failed
-call also links to the condition its arguments had to meet.
+For a violation, read the source excerpt in the result or open the highlighted
+source. A failed call shows both the call and the required condition, even
+when they are in different files.
 After a manual trial, **Create scenario from trial** opens an editable copy
 of the inputs and selected outcomes. Close it to keep your applied settings,
 or apply it or save it under a name.

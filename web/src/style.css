@@ -2776,6 +2776,12 @@ select {
   margin-bottom: 10px;
   overflow-wrap: anywhere;
 }
+.trial-locations code {
+  white-space: pre-wrap;
+  max-height: 8em;
+  overflow: auto;
+  max-width: 100%;
+}
 
 .notice-message {
   color: #276145;

@@ -146,12 +146,15 @@ export function AnalysisPane({
     project?.root,
     tryOpen || tab === "evidence" ? report : null,
   );
-  function sourceLink(span: Span, action: string) {
-    const location = locate(span);
+  function sourceLink(span: Span, action: string, preview?: "excerpt") {
+    const location = locate(span, preview);
     return location.available ? (
-      <button className="text-link" onClick={() => onJump(span)}>
-        {location.label} · {action} ↗
-      </button>
+      <>
+        <button className="text-link" onClick={() => onJump(span)}>
+          {location.label} · {action} ↗
+        </button>
+        {location.excerpt && <code>{location.excerpt}</code>}
+      </>
     ) : (
       <p>{location.label} · source unavailable</p>
     );
