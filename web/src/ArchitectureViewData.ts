@@ -22,6 +22,7 @@ export const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 export const status = (s: string) =>
   s.replaceAll("_", " ").replaceAll("-", " ");
+const incomingLink = edgeSchema.pick({ from: true, kind: true });
 export interface Detail {
   /** The revision this record was read from, even while the overview refreshes. */
   revision: string;
@@ -31,6 +32,7 @@ export interface Detail {
   impact: import("zod").infer<typeof impactSchema>;
   /** Relationships out of the record. */
   edges: import("zod").infer<typeof edgeSchema>[];
+  incoming: import("zod").infer<typeof incomingLink>[];
   /** Records whose parent is this one. */
   parts: string[];
   /** A question's answers: the satisfiers that make it answered. */
@@ -80,6 +82,7 @@ export async function readRecord(
     dependents: raw.dependents,
     impact: impactSchema.parse(raw.impact),
     edges: edgeSchema.array().parse(raw.edges ?? []),
+    incoming: incomingLink.array().parse(raw.incoming ?? []),
     parts: Array.isArray(raw.parts)
       ? raw.parts.filter((p): p is string => typeof p === "string")
       : [],

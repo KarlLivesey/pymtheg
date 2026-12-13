@@ -12,7 +12,7 @@ import { CatalogueCompare } from "./CatalogueCompare";
 import { CopyId } from "./CopyId";
 import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
-import { QuestionAnswer } from "./QuestionAnswer";
+import { PlanningEvidence } from "./PlanningEvidence";
 import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RemovePlanRecord } from "./RemovePlanRecord";
 import { RecordTitle } from "./RecordTitle";
@@ -99,6 +99,7 @@ export function ArchitectureViewDetail({
     need([
       ...detail.edges.map((e) => e.to),
       ...detail.parts,
+      ...detail.incoming.slice(0, impactCount).map((link) => link.from),
       ...(typeof parent === "string" ? [parent] : []),
       ...(["direct", "transitive", "planning"] as const).flatMap((kind) =>
         detail.impact[kind].slice(0, impactCount),
@@ -227,24 +228,13 @@ export function ArchitectureViewDetail({
                 {(typeof data.acceptance === "string" && data.acceptance) ||
                   "No acceptance criteria recorded yet."}
               </p>
-              <h3>Evidence and review</h3>
-              <p>
-                {(typeof data.evidence === "string" && data.evidence) ||
-                  "No supporting evidence recorded."}
-              </p>
-              {typeof data.evidenceRevision === "string" &&
-                data.evidenceRevision && (
-                  <p>
-                    Concerns revision <code>{data.evidenceRevision}</code>
-                  </p>
-                )}
-              {detail.entity.kind === "question" && (
-                <QuestionAnswer
-                  answers={detail.answeredBy ?? []}
-                  byId={byId}
-                  inspect={inspect}
-                />
-              )}
+              <PlanningEvidence
+                detail={detail}
+                byId={byId}
+                inspect={inspect}
+                limit={impactCount}
+                showMore={() => setImpactCount((n) => n + 100)}
+              />
               <PlanStructureSummary
                 item={data}
                 parts={detail.parts}

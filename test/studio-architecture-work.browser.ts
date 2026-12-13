@@ -293,10 +293,33 @@ try {
   await expect(impact).toContainText("without marking it built");
   await form.getByRole("button", { name: "Remove link 2" }).click();
   await expect(impact).toHaveCount(0);
+  await relationship.selectOption("supports");
+  await form.getByLabel("Planning record or document").fill("R10");
+  await form.getByRole("button", { name: "Add link", exact: true }).click();
+  await expect(form.getByLabel("Planning record or document")).toHaveValue("");
+  await expect(impact).toHaveCount(0);
+  await form.getByLabel("Status", { exact: true }).selectOption("accepted");
   await form
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
   await expect(form).toHaveCount(0);
+  // Follow the direct link back to the decision behind the requirement.
+  await page
+    .getByRole("button", { name: "Design records", exact: true })
+    .click();
+  await page
+    .locator(".architecture-row")
+    .filter({ hasText: "Keep orders" })
+    .click();
+  const source = page
+    .getByRole("region", { name: "Direct planning links" })
+    .getByRole("button", { name: /Track requirement/ });
+  await expect(source).toContainText("supports this requirement");
+  await expect(source).toContainText("accepted");
+  await source.press("Enter");
+  await expect(page.locator(".architecture-detail h2").first()).toHaveText(
+    "Track requirement",
+  );
   // Two revisions of another catalogue keep their stable IDs (symbol):
   // the opened revision compares with the other, a page at a time.
   const report = (path: string, returns: string, extra: object[] = []) => ({

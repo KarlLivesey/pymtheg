@@ -169,18 +169,21 @@ test("imported records, documents, versions, search and plans round-trip through
     for (const item of [
       { ...newPlanItem("Q"), kind: "question", title: "Which store?" },
       {
-        ...newPlanItem("D"),
-        kind: "decision",
-        title: "SQLite",
-        status: "accepted",
-        links: [{ kind: "satisfies", target: "plan:Q" }],
-      },
-      {
         ...newPlanItem("F"),
         kind: "function",
         title: "open()",
         status: "accepted",
         links: [{ kind: "satisfies", target: "plan:Q" }],
+      },
+      {
+        ...newPlanItem("D"),
+        kind: "decision",
+        title: "SQLite",
+        status: "accepted",
+        links: [
+          { kind: "satisfies", target: "plan:Q" },
+          { kind: "supports", target: "plan:durability" },
+        ],
       },
     ])
       at = (
@@ -190,10 +193,20 @@ test("imported records, documents, versions, search and plans round-trip through
           item: { ...item, owner: "service" },
         })
       ).id;
-    assert.deepEqual(
-      (await ok(`architecture/record?revision=${at}&id=plan%3AQ`)).answeredBy,
-      ["plan:D"],
-    );
+    const question = await ok(`architecture/record?revision=${at}&id=plan%3AQ`);
+    assert.deepEqual(question.answeredBy, ["plan:D"]);
+    assert.deepEqual(question.incoming, [
+      { from: "plan:D", kind: "satisfies" },
+      { from: "plan:F", kind: "satisfies" },
+    ]);
+    const support = async (revision) =>
+      (
+        await ok(
+          `architecture/record?revision=${revision}&id=plan%3Adurability`,
+        )
+      ).incoming;
+    assert.deepEqual(await support(at), [{ from: "plan:D", kind: "supports" }]);
+    assert.deepEqual(await support(planned.id), []);
     // Saving a record keeps the order records are listed in: a document
     // added after the plan stays listed after it.
     const added = await ok("architecture/document", {

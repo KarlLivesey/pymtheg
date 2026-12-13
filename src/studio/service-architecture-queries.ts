@@ -39,6 +39,7 @@ import {
 import {
   planSchema,
   type ArchitectureDocument,
+  type FrozenEdge,
   type FrozenIndex,
 } from "../architecture/schema.js";
 import {
@@ -580,6 +581,23 @@ export async function architectureWorkIssues(
     })(),
   };
 }
+
+/** Put the links that answer a question on the first page. The reader
+ * looks up titles for the visible links only, in the same revision. */
+function planningEvidence(edges: readonly FrozenEdge[], answeredBy?: string[]) {
+  const answers = new Set(answeredBy);
+  type Link = Pick<FrozenEdge, "from" | "kind">;
+  const first: Link[] = [],
+    rest: Link[] = [];
+  for (const { from, kind, unresolved } of edges) {
+    if (unresolved || !from.startsWith("plan:")) continue;
+    if (kind !== "supports" && kind !== "satisfies") continue;
+    const list = kind === "satisfies" && answers.has(from) ? first : rest;
+    list.push({ from, kind });
+  }
+  return first.length ? first.concat(rest) : rest;
+}
+
 export async function architectureRecord(
   architecture: ArchitectureAccess,
   revision: string,
@@ -597,13 +615,13 @@ export async function architectureRecord(
   const entity = index.entity(id);
   if (!entity) throw new StudioError(404, "Architecture record not found");
   const document = readStoreDocument(store, revision, entity.document);
+  const incoming = index.edgesInto(id);
   // A question's answers, by the rule its status reads: in the current
   // revision, the satisfiers built by the plan's progress (their code
   // included); in an older one, where code is not read, the satisfiers
   // their status settles (an accepted decision).
   const byStatus = () =>
-    index
-      .edgesInto(id)
+    incoming
       .filter(
         (e) =>
           e.kind === "satisfies" &&
@@ -632,10 +650,11 @@ export async function architectureRecord(
     /** Relationships out of the record, and the records that are its parts:
      * the overview Studio reads carries no relationships. */
     edges: index.edgesFrom(id),
-    parts: index
-      .edgesInto(id)
-      .filter((e) => e.kind === "part-of")
-      .map((e) => e.from),
+    ...(entity.planning &&
+    (entity.kind === "requirement" || entity.kind === "question")
+      ? { incoming: planningEvidence(incoming, answeredBy) }
+      : {}),
+    parts: incoming.filter((e) => e.kind === "part-of").map((e) => e.from),
   };
 }
 export async function architectureDocument(
