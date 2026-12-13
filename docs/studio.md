@@ -39,6 +39,8 @@ Studio build work.
    On the current check, **Run this example** tries the recorded inputs
    against the same flow without changing the entry selected in the toolbar.
    For editable inputs, choose **Edit a copy** to try different values.
+   When the replayed flow is selected in the toolbar, run the original
+   or your copy and choose **Create scenario from trial** to reuse its inputs.
    **Discard copy** returns to the recorded example. Moving to another
    example or closing the panel also discards your changes.
    Choose **Open trace** on a counterexample

@@ -9,8 +9,12 @@ import { object, relativePath } from "./app-helpers";
 import { canEnterValue } from "./ValueInput";
 import { RunExample, TryInputs } from "./TryInputs";
 
-type Trial = {
+export type ReplayRun = {
   runId: string;
+  selectedEntryId: string | undefined;
+  onDraftScenario: (scope: string) => void;
+};
+type Trial = ReplayRun & {
   owners: ReadonlyMap<string, SymbolView | null>;
 };
 
@@ -121,6 +125,12 @@ function ReplayTrial({
 }) {
   const [editing, setEditing] = useState(false);
   const flow = trial.owners.get(entry);
+  // The scenario dialog belongs to the toolbar entry. Evidence can also
+  // replay a different flow, including one with the same name in another file.
+  const onDraftScenario =
+    flow?.kind === "flow" && flow.id === trial.selectedEntryId
+      ? trial.onDraftScenario
+      : undefined;
   const parameters = flow?.callable?.parameters;
   const editable =
     flow?.kind === "flow" &&
@@ -146,6 +156,7 @@ function ReplayTrial({
           runId={trial.runId}
           current
           recorded={inputs}
+          onDraftScenario={onDraftScenario}
           sourceLink={sourceLink}
         />
       ) : (
@@ -154,6 +165,7 @@ function ReplayTrial({
           entry={entry}
           inputs={inputs}
           label="Run this example"
+          onDraftScenario={onDraftScenario}
           sourceLink={sourceLink}
         />
       )}

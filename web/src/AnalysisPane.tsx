@@ -343,7 +343,15 @@ export function AnalysisPane({
         {tab === "evidence" && (
           <EvidenceView
             settings={evidenceSettings}
-            trialRunId={trialRunId}
+            trial={
+              trialRunId
+                ? {
+                    runId: trialRunId,
+                    selectedEntryId: selectedEntry?.id,
+                    onDraftScenario,
+                  }
+                : undefined
+            }
             projectRoot={project?.root ?? ""}
             onTrace={selection.openTrace}
             report={report}
