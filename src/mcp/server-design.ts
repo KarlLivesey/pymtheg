@@ -173,7 +173,7 @@ export function registerDesignTools(
     "try_inputs",
     {
       description:
-        "Evaluate one deterministic structured-flow example. Supply entry and inputs with file (and optional buffers) or runId. Abstract operations that return String, Int, Nat or List need one value each in scope.results. To repeat a recorded failure directly, supply only runId and example {propertyId, index} from read_run. The index starts at zero within the property. For a large reply, pass the returned trialId to read_trial_result. Preserves arbitrary precision values and refuses to guess nondeterministic outcomes. One trial cannot prove a property for all inputs.",
+        "Evaluate one deterministic structured-flow example. Supply entry and inputs with file (and optional buffers) or runId. Abstract operations that return String, Int, Nat or List need one value each in scope.results. To repeat a recorded failure directly, supply only runId and example {propertyId, index} from read_run. The index starts at zero within the property. Use example.replaceInputs to try a copy with selected inputs changed. For a large reply, pass the returned trialId to read_trial_result. Preserves arbitrary precision values and refuses to guess nondeterministic outcomes. One trial cannot prove a property for all inputs.",
       annotations,
       inputSchema: z
         .object({
@@ -191,6 +191,12 @@ export function registerDesignTools(
             .object({
               propertyId: z.string().min(1),
               index: z.number().int().nonnegative(),
+              replaceInputs: z
+                .record(z.string(), z.unknown())
+                .optional()
+                .describe(
+                  "Replace whole inputs by name in a copy. Omitted inputs keep their recorded values.",
+                ),
             })
             .strict()
             .optional(),
@@ -241,6 +247,17 @@ export function registerDesignTools(
             ),
           )
         : undefined;
+      const replacements = a.example?.replaceInputs;
+      if (
+        recorded &&
+        replacements &&
+        Object.keys(replacements).some(
+          (name) => !Object.hasOwn(recorded.inputs, name),
+        )
+      )
+        throw Error(
+          "replaceInputs can only replace input names present in the recorded example.",
+        );
       const ir = await agentWorkspace.typedModel(
         workspace,
         run,
@@ -253,7 +270,9 @@ export function registerDesignTools(
       const trial = await tryFlowInWorker(
         ir,
         recorded?.entry ?? agentEntry(workspace.root, ir, a.entry!, "trial"),
-        recorded?.inputs ?? a.inputs!,
+        recorded && replacements
+          ? { ...recorded.inputs, ...replacements }
+          : (recorded?.inputs ?? a.inputs!),
         ctx.mcpReq.signal,
         a.scope,
       );
