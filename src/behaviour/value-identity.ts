@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { Value } from "./values.js";
+
 /**
  * The one structural identity of behaviour values and of the states that
  * hold them. Two values share a key exactly when they are equal: object
@@ -42,4 +44,31 @@ function canonical(v: unknown): unknown {
     default:
       throw Error(`No value identity for ${typeof v}`);
   }
+}
+
+/** Key order: integers numerically, other scalars by their JSON text. */
+export function keyOrder(a: Value, b: Value): number {
+  if (a === b) return 0;
+  if (typeof a === "bigint" && typeof b === "bigint") return a < b ? -1 : 1;
+  const left = valueKey(a),
+    right = valueKey(b);
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
+/** The key's position, or where to insert it to keep the collection sorted. */
+export function keyPosition<T>(
+  entries: readonly T[],
+  key: Value,
+  keyOf: (entry: T) => Value,
+) {
+  let low = 0,
+    high = entries.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    const order = keyOrder(keyOf(entries[mid]!), key);
+    if (order === 0) return { index: mid, found: true };
+    if (order < 0) low = mid + 1;
+    else high = mid;
+  }
+  return { index: low, found: false };
 }

@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: MIT
 /** Built-in Set values: distinct elements in key order, so equal sets are one state. */
-import { json } from "../shared/identity.js";
 import { setBuiltin } from "../semantic/core-sets.js";
-import { keyOrder } from "./map-values.js";
+import { keyOrder, keyPosition } from "./value-identity.js";
 import type { Value } from "./values.js";
 
 export type SetValue = { set: Value[] };
 export const isSet = (v: Value): v is SetValue =>
   !!v && typeof v === "object" && !Array.isArray(v) && "set" in v;
 
-/** A set of the given elements, each kept once. */
+/** Only scalar values can be set elements. */
 export function setOf(elements: Value[]): SetValue {
-  const byKey = new Map<string, Value>();
-  for (const x of elements) byKey.set(json(x), x);
-  return { set: [...byKey.values()].sort(keyOrder) };
+  return { set: [...new Set(elements)].sort(keyOrder) };
 }
 
 /** Evaluate a built-in set call, or undefined when `target` is not one. */
@@ -25,13 +22,15 @@ export function setCall(
   if (target === setBuiltin.empty) return { set: [] };
   if (!Object.values(setBuiltin).includes(target as never)) return undefined;
   if (!receiver || !isSet(receiver)) throw Error("Set operation needs a set");
-  const key = json(args[0] ?? null);
+  const element = args[0]!,
+    elements = receiver.set;
+  const { index, found } = keyPosition(elements, element, (x) => x);
   switch (target) {
     case setBuiltin.has:
-      return receiver.set.some((x) => json(x) === key);
+      return found;
     case setBuiltin.insert:
-      return setOf([...receiver.set, args[0]!]);
+      return found ? receiver : { set: elements.toSpliced(index, 0, element) };
     default:
-      return { set: receiver.set.filter((x) => json(x) !== key) };
+      return found ? { set: elements.toSpliced(index, 1) } : receiver;
   }
 }
