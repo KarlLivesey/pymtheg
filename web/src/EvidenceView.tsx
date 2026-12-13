@@ -8,7 +8,7 @@ import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
 import { propertyOwnerId } from "./app-helpers";
 import { TraceLink, traceTargets } from "./TraceLink";
-import type { useEvidenceSettings } from "./useAnalysisSelection";
+import type { useResultListSettings } from "./useAnalysisSelection";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
 function firstMatch(items: string[], needle: string) {
@@ -25,7 +25,7 @@ export function EvidenceView({
   onTrace,
   projectRoot,
 }: {
-  settings: ReturnType<typeof useEvidenceSettings>;
+  settings: ReturnType<typeof useResultListSettings>;
   report: Report | null;
   symbols: SymbolView[];
   onJump: (span: Span) => void;

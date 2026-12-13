@@ -8,8 +8,8 @@ import { useChanged } from "./useChanged";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
-// Keep the Evidence page across tab changes, including visits to Trace.
-export function useEvidenceSettings(runId: string | undefined) {
+// Work and Evidence each keep their own search and page for the current run.
+export function useResultListSettings(runId: string | undefined) {
   const defaults = { runId, query: "", filter: "all", start: 0 };
   const [settings, setSettings] = useState(defaults);
   if (settings.runId !== runId) setSettings(defaults);
@@ -19,7 +19,7 @@ export function useEvidenceSettings(runId: string | undefined) {
     setFilter: (filter: string) =>
       setSettings({ ...settings, filter, start: 0 }),
     setStart: (start: number) => setSettings({ ...settings, start }),
-    showPending: () => setSettings({ ...defaults, filter: "unresolved" }),
+    reset: (filter = "all") => setSettings({ ...defaults, filter }),
   };
 }
 
