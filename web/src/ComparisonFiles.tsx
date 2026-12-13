@@ -4,6 +4,7 @@ import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
 import { absolutePath, relativePath } from "./app-helpers";
+import type { useComparisonSettings } from "./useAnalysisSelection";
 
 // A file can be in the snapshot even when its source text was omitted.
 function sources(run: StudioRun) {
@@ -13,20 +14,19 @@ function sources(run: StudioRun) {
 export function ComparisonFiles({
   root,
   files,
-  query,
-  setQuery,
+  settings,
   current,
   previous,
   onInspect,
 }: {
   root: string | undefined;
   files: string[];
-  query: string;
-  setQuery: (query: string) => void;
+  settings: ReturnType<typeof useComparisonSettings>;
   current: StudioRun;
   previous: StudioRun;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
+  const { fileQuery: query, setFileQuery: setQuery } = settings;
   const before = useMemo(() => sources(previous), [previous]);
   const after = useMemo(() => sources(current), [current]);
   const matches = useMemo(() => {
@@ -50,7 +50,11 @@ export function ComparisonFiles({
         />
       )}
       {!matches.length && <p role="status">No matching files.</p>}
-      <AnalysisList label="Changed file pages" rows={matches}>
+      <AnalysisList
+        label="Changed file pages"
+        rows={matches}
+        {...settings.paging("files")}
+      >
         {(file) => {
           const path = relativePath(root, file);
           function source(

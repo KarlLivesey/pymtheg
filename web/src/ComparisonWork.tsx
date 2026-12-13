@@ -115,7 +115,11 @@ export function ComparisonWork({
           </p>
         )
       )}
-      <AnalysisList label="Work comparison pages" rows={shown}>
+      <AnalysisList
+        label="Work comparison pages"
+        rows={shown}
+        {...settings.paging("paired")}
+      >
         {({ r, prior, c }) => {
           return (
             <article
@@ -167,7 +171,11 @@ export function ComparisonWork({
             A missing estimate can reflect different check coverage. It does not
             mean zero work.
           </p>
-          <AnalysisList label="Unpaired work pages" rows={singles}>
+          <AnalysisList
+            label="Unpaired work pages"
+            rows={singles}
+            {...settings.paging("unpaired")}
+          >
             {({ result, side }) => (
               <article
                 className="comparison-file"

@@ -274,7 +274,7 @@ Expand either run’s derivation to inspect its contributors, assumptions and in
 Use **Previous declaration** or **Current declaration** on an estimate to
 open the source when that run recorded it and the declaration's location.
 After inspecting source, **Back to comparison** or the **Compare** tab
-restores the original pair while both runs remain in History.
+restores the original pair, searches and list pages while both runs remain in History.
 A missing estimate does not mean zero work. Missing findings in an incomplete or different-coverage run are not
 proofs of a fix. See `examples/workbench/system.pym` for a seven-file example.
 

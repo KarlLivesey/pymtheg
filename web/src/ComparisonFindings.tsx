@@ -5,6 +5,7 @@ import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
 import { relativePath } from "./app-helpers";
 import { useSnapshotLocation } from "./useSnapshotLocation";
+import type { useComparisonSettings } from "./useAnalysisSelection";
 
 export function ComparisonFindings({
   root,
@@ -12,8 +13,7 @@ export function ComparisonFindings({
   previous,
   added,
   notReported,
-  query,
-  setQuery,
+  settings,
   onInspect,
 }: {
   root: string | undefined;
@@ -21,10 +21,10 @@ export function ComparisonFindings({
   previous: StudioRun;
   added: Finding[];
   notReported: Finding[];
-  query: string;
-  setQuery: (query: string) => void;
+  settings: ReturnType<typeof useComparisonSettings>;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
+  const { findingQuery: query, setFindingQuery: setQuery } = settings;
   const needle = query.trim().toLowerCase();
   const matches = useMemo(() => {
     if (!needle) return { added, notReported };
@@ -64,6 +64,7 @@ export function ComparisonFindings({
               root={root}
               run={current}
               side="current"
+              settings={settings}
               findings={matches.added}
               onInspect={onInspect}
             />
@@ -80,6 +81,7 @@ export function ComparisonFindings({
               root={root}
               run={previous}
               side="previous"
+              settings={settings}
               findings={matches.notReported}
               onInspect={onInspect}
             />
@@ -96,12 +98,14 @@ function FindingRows({
   root,
   run,
   side,
+  settings,
   findings,
   onInspect,
 }: {
   root: string | undefined;
   run: StudioRun;
   side: "current" | "previous";
+  settings: ReturnType<typeof useComparisonSettings>;
   findings: Finding[];
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
@@ -109,7 +113,7 @@ function FindingRows({
   const label =
     side === "current" ? "New finding pages" : "No longer reported pages";
   return (
-    <AnalysisList label={label} rows={findings}>
+    <AnalysisList label={label} rows={findings} {...settings.paging(side)}>
       {({ code, message, span }, i) => {
         const location = locate(span);
         if (!location.available)
