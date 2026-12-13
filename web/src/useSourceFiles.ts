@@ -191,6 +191,9 @@ export function useSourceFiles({
   function jump(span: Span) {
     sourceOpenRequest.current++;
     const path = relative(span.file);
+    // Even a same-named entry in another file can have different inputs.
+    if (path !== fileRef.current)
+      setSettings((old) => ({ ...old, scope: "{}" }));
     setFile(path);
     fileRef.current = path;
     const original = report?.snapshot.files.find(
