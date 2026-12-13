@@ -4,6 +4,7 @@ import {
   useCompactRecords,
 } from "./RecordFilterControls";
 import "./record-browser.css";
+import { ReadStatus } from "./ReadStatus";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
@@ -205,7 +206,7 @@ export function ArchitectureViewBrowser({
   kindCounts: Record<string, number>;
   workspaceFileLimit: number;
   setWorkspaceFileLimit: React.Dispatch<React.SetStateAction<number>>;
-  inspect: (id: string) => Promise<void>;
+  inspect: (id: string, label: string) => Promise<void>;
   openDocument: (path: string) => Promise<void>;
   /** The detail of the selected record or document. */
   children: (rowStatus: string | undefined) => React.ReactNode;
@@ -384,7 +385,7 @@ export function ArchitectureViewBrowser({
                     aria-current={selected === e.id ? "true" : undefined}
                     onClick={(event) => {
                       remember(event.currentTarget);
-                      void inspect(e.id);
+                      void inspect(e.id, e.name || e.key);
                     }}
                   >
                     <span className="record-description">
@@ -446,17 +447,18 @@ export function ArchitectureViewBrowser({
               ))}
         </ul>
         {view === "records" && error && (
-          <div className="message error-message" role="alert">
-            <span>
-              {records
+          <ReadStatus
+            label={
+              records
                 ? "Couldn’t load more design records."
-                : "Couldn’t load design records."}{" "}
-              {error}
-            </span>
-            <button className="text-link" onClick={retry}>
-              Retry loading records
-            </button>
-          </div>
+                : "Couldn’t load design records."
+            }
+            failure={{
+              reason: error,
+              retry,
+              retryLabel: "Retry loading records",
+            }}
+          />
         )}
         {moreAvailable && (
           <button

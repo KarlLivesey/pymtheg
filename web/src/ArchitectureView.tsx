@@ -40,6 +40,7 @@ import {
   ArchitectureViewBrowser,
   useDocumentSearch,
 } from "./ArchitectureViewBrowser";
+import { ReadStatus } from "./ReadStatus";
 import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
 
 /**
@@ -125,6 +126,8 @@ export function ArchitectureView({
     inspect,
     openDocument,
     compareWith,
+    opening,
+    finishSelection,
     cancelSelection,
   } = useArchitectureOverview({ refresh, setError });
   const query = queries[view] ?? "";
@@ -432,6 +435,10 @@ export function ArchitectureView({
     setDocument(null);
     setView(openView.view);
   }
+  const openError = opening?.error;
+  const openTarget = opening?.target;
+  const openName =
+    openTarget?.kind === "record" ? openTarget.label : openTarget?.path;
   const graphForm = planning && !!graphRequest;
   const graphFocus =
     graphRequest?.action === "edit" ? graphRequest.focus : undefined;
@@ -496,6 +503,26 @@ export function ArchitectureView({
           view refreshes when you close the editor; saving checks your edit
           against the newest records.
         </p>
+      )}
+      {opening && openTarget && !editOpen && (
+        <ReadStatus
+          placement={opening.above ? "top" : "bottom"}
+          label={
+            openError === undefined
+              ? `Opening ${openTarget.kind} “${openName}”…`
+              : `Couldn’t open “${openName}”`
+          }
+          failure={
+            openError !== undefined
+              ? {
+                  reason: openError,
+                  retry: () => finishSelection(true),
+                  retryLabel: "Retry opening",
+                }
+              : undefined
+          }
+          onClose={() => finishSelection(false)}
+        />
       )}
       {error && (
         <p className="message error-message" role="alert">
@@ -693,6 +720,7 @@ export function ArchitectureView({
                 onClick={() => {
                   if (window.matchMedia("(max-width: 1100px)").matches)
                     closeSelection();
+                  else if (view !== id) cancelSelection();
                   setView(id!);
                 }}
               >
@@ -805,7 +833,7 @@ export function ArchitectureView({
               planningChanges={planningChange.count}
               workspaceFileLimit={workspaceFileLimit}
               setWorkspaceFileLimit={setWorkspaceFileLimit}
-              inspect={inspect}
+              inspect={(id, label) => inspect(id, index, label)}
               openDocument={openDocument}
             >
               {(rowStatus) => (
