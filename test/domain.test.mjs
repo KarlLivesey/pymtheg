@@ -54,12 +54,14 @@ test("MCP preserves a source-mapped range counterexample and its trace after a c
     const finding = findings.items.find((f) => f.code === "B011");
     assert.equal(finding.location.line, 4);
     assert.match(finding.nextStep, /guard/);
+    assert.equal(finding.trace.propertyId, domain.propertyId);
     const trace = await call("read_run", {
       runId: run.runId,
       section: "trace",
-      propertyId: domain.propertyId,
+      propertyId: finding.trace.propertyId,
     });
     assert.equal(trace.total, 4);
+    assert.equal(finding.trace.total, trace.total);
     assert.deepEqual(
       trace.steps.slice(1).map((s) => s.operation),
       ["inc", "inc", "inc"],

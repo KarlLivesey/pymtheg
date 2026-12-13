@@ -21,7 +21,11 @@ import {
 } from "../shared/outputs.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { traceResult, traceStepDetail } from "./run-trace.js";
+import {
+  findingTraceLinks,
+  traceResult,
+  traceStepDetail,
+} from "./run-trace.js";
 import { findingPresenter } from "../reporting/explain.js";
 import type { AgentWorkspace } from "./workspace.js";
 import { page, output, annotations, responseBytes } from "./server-shared.js";
@@ -261,7 +265,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. Use propertyId for one property or its trace. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions and obligations page individual entries even when a full property is too large. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions and obligations page individual entries even when a full property is too large. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -414,6 +418,12 @@ export function registerResultTools(
           a.section === "findings"
             ? run.report.diagnostics
             : (run.report.consumers?.diagnostics ?? []);
+        const traceFor =
+          a.section === "findings" &&
+          summary.results.counterexamples > 0 &&
+          (a.findingIndex ?? a.offset) < diagnostics.length
+            ? findingTraceLinks(workspace.root, run.report.results)
+            : undefined;
         if (a.findingIndex !== undefined) {
           const diagnostic = diagnostics[a.findingIndex];
           if (!diagnostic)
@@ -429,7 +439,7 @@ export function registerResultTools(
             summary,
             findingIndex: a.findingIndex,
             ...interfaceOutput(workspace.root, {
-              finding,
+              finding: { ...finding, trace: traceFor?.(diagnostic) },
               items: relatedLocations,
             }),
             total,
@@ -445,14 +455,12 @@ export function registerResultTools(
         // Index the snapshot and its evidence once per nonempty page.
         const present = a.offset < total ? findingPresenter(run.report) : null;
         items = present
-          ? diagnostics
-              .slice(a.offset, end)
-              .map((d) =>
-                interfaceOutput(
-                  workspace.root,
-                  present(d) as unknown as Record<string, unknown>,
-                ),
-              )
+          ? diagnostics.slice(a.offset, end).map((d) =>
+              interfaceOutput(workspace.root, {
+                ...present(d),
+                trace: traceFor?.(d),
+              }),
+            )
           : [];
       } else {
         const results =
