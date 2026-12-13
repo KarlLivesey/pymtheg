@@ -181,6 +181,7 @@ export function overlayView(
   let entityIndex: Map<FrozenEntity, number> | undefined;
   let edgeIndex: Map<FrozenEdge, number> | undefined;
   const residentEntities = (list: readonly FrozenEntity[]) => {
+    if (!list.length) return [];
     entityIndex ??= new Map(resident.index.entities.map((e, i) => [e, i]));
     return list.map((value) => ({
       value,
@@ -188,6 +189,7 @@ export function overlayView(
     }));
   };
   const residentEdges = (list: readonly FrozenEdge[]) => {
+    if (!list.length) return [];
     edgeIndex ??= new Map(resident.index.edges.map((e, i) => [e, i]));
     return list.map((value) => ({
       value,
@@ -334,7 +336,28 @@ export function overlayView(
       );
     },
     entities: () => placed(entityOf),
-    entitiesWithIds: (ids) => placed(entityOf, (id) => ids.has(id)),
+    entitiesWithIds(ids) {
+      if (!ids.size) return [];
+      // Evidence usually asks for just a few targets. Read their declared
+      // IDs together, then check the IDs they kept after conflict resolution.
+      // Stream large selections and IDs SQLite could read differently.
+      const declared = ids.size <= 256 ? declaredIds(ids) : undefined;
+      if (
+        !declared ||
+        declared.some((id) => !jsonReadable(id) || id.includes("\0"))
+      )
+        return placed(entityOf, (id) => ids.has(id));
+      const own = base.entitiesWithIds(ids);
+      if (!declared.length || !native.paths.length) return own;
+      const records = [...native.withIds(declared).values()]
+        .flat()
+        .filter((r) => ids.has(idOf(r)));
+      if (!records.length) return own;
+      return inOrder([
+        ...residentEntities([...own]),
+        ...nativeEntities(records),
+      ]);
+    },
     listing: () => placed((r) => nativeListing(r, renamed)),
     contentListing: () => placed(contentOf),
     contentWithIdMany: (ids) => withIdManyOf(ids, contentOf),
