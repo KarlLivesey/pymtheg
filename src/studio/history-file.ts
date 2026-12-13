@@ -14,6 +14,7 @@ import {
   sourceRegistry,
   sourceRegistryPath,
 } from "../architecture/import-merge.js";
+import { inventoryOf, inventoryPath } from "../architecture/folder-source.js";
 import { importLocation } from "../architecture/import-locations.js";
 import { exportRuns } from "../mcp/run-history.js";
 import { externalSourceLabel } from "../storage/paths.js";
@@ -181,10 +182,17 @@ async function privatePlaces(service: studio.StudioService): Promise<string[]> {
     text === undefined ? [] : [{ path: sourceRegistryPath, text }],
   ).sources) {
     if (!source.private) continue;
+    // Display labels are editable. Use the same location as attachments.
+    const path = inventoryPath(source.id);
+    const location =
+      head && source.documents.some((d) => d.path === path)
+        ? inventoryOf(await studio.architectureDocument(service, head, path))
+            .source
+        : source.label;
     const place =
-      source.label === externalSourceLabel
+      location === externalSourceLabel
         ? await importLocation(service.root, source.id)
-        : join(service.root, source.label);
+        : join(service.root, location);
     if (place) places.push(place);
   }
   return places;

@@ -9,6 +9,7 @@ export function sharedSourceLabel(root: string, source: string): string {
   const path = relative(root, source);
   if (
     (win32.isAbsolute(source) && !isAbsolute(source)) ||
+    isAbsolute(path) ||
     path === ".." ||
     path.startsWith(".." + sep)
   )

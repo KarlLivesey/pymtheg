@@ -3931,6 +3931,8 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         notes,
         "--into",
         ".",
+        "--source-name",
+        "Design notes",
         "--private",
         "--format",
         "json",

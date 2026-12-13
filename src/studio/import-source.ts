@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 // One import of a folder of design documents, or of a design exported from
-import { recordImportLocation } from "../architecture/import-locations.js";
 // Studio, into a project's architecture history: `pymtheg
 // import-architecture` and MCP `design_documents` both run it. A preview
 // reads the store (or none) and writes nothing.
@@ -28,7 +27,8 @@ import {
 } from "../architecture/store.js";
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { projectDocumentation } from "../project/documents.js";
-import { hash } from "../shared/identity.js";
+import { recordImportLocation } from "../architecture/import-locations.js";
+import { newFolderId, retainedFolder } from "../architecture/folder-source.js";
 import type { StudioService } from "./service.js";
 import * as studio from "./service.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
@@ -202,45 +202,20 @@ export async function importArchitectureFolder(
   const sourceRoot = await realpath(folder),
     project = await realpath(projectRoot),
     shared = (path: string) => sharedSourceLabel(project, path),
-    sharedRoot = shared(sourceRoot),
-    // Inventories from imports before this rule record the machine path.
-    sameFolder = (recorded: unknown) =>
-      recorded === sourceRoot ||
-      (sharedRoot !== externalSourceLabel && recorded === sharedRoot);
+    sharedRoot = shared(sourceRoot);
   const head = store ? await readStoreRowsView(store) : null,
     current =
       store && head
         ? head.documents.map((d) => readStoreDocument(store, head.id, d.path))
         : [];
-  const selectedId = options.sourceId,
-    registry = sourceRegistry(current),
-    existing =
-      registry.sources.find(
-        (s) => s.id === (selectedId ?? "folder:" + hash(sourceRoot)),
-      ) ??
-      (!selectedId
-        ? registry.sources.find((s) => {
-            if (s.kind !== "folder") return false;
-            const inventory = current.find(
-              (d) =>
-                d.path === `.pymtheg-imports/${encodeURIComponent(s.id)}.json`,
-            );
-            if (!inventory) return false;
-            try {
-              const value: unknown = JSON.parse(inventory.text);
-              return (
-                !!value &&
-                typeof value === "object" &&
-                "schema" in value &&
-                value.schema === "pymtheg.import/v1" &&
-                "source" in value &&
-                sameFolder(value.source)
-              );
-            } catch {
-              return false;
-            }
-          })
-        : undefined);
+  const registry = sourceRegistry(current),
+    existing = await retainedFolder(
+      project,
+      sourceRoot,
+      registry.sources,
+      current,
+      options,
+    );
   const include = options.include ?? existing?.include,
     exclude = options.exclude ?? existing?.exclude,
     attach = options.attach ?? existing?.attach;
@@ -261,10 +236,6 @@ export async function importArchitectureFolder(
           ...(exclude?.length ? { exclude } : {}),
           ...(attach?.length ? { attach } : {}),
         });
-  if (selectedId && options.newSource)
-    throw Error(
-      "Choose --source-id to refresh or --new-source to add; not both.",
-    );
   if (!existing && !options.newSource) {
     const paths = new Set(loaded.documents.map((d) => d.path));
     const candidates = registry.sources.filter(
@@ -279,16 +250,10 @@ export async function importArchitectureFolder(
           ", or use --new-source to deliberately add a separate source.",
       );
   }
-  if (selectedId && !existing)
-    throw Error(
-      "No retained source has ID " +
-        selectedId +
-        ". Run an import preview to see source IDs.",
-    );
   const problem = nonCanonicalDocumentPath(loaded.documents.map((d) => d.path));
   if (problem) throw Error(problem);
   const source = {
-    id: existing?.id ?? "folder:" + hash(loaded.root),
+    id: existing?.id ?? newFolderId(),
     label: shared(options.sourceName ?? existing?.label ?? loaded.root),
     kind: "folder" as const,
     ...(existing?.selection ? { selection: existing.selection } : {}),
@@ -370,6 +335,7 @@ export async function importArchitectureFolder(
     await recordImportLocation(project, source.id, sourceRoot);
   return {
     summary: {
+      source,
       committed: index.id !== head?.id,
       unchanged: index.id === head?.id,
       revision: index.id,

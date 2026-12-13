@@ -233,6 +233,17 @@ the shared text; `doctor`, every plan, link and document write's reply
 `--include` and `--exclude` (MCP: `include`, `exclude`) select a folder's files
 with relative patterns (`*`, `**`, `?`); the source keeps them for refreshes.
 
+Folder imports have random IDs. A checkout recognises project-relative
+sources automatically. For a moved or external folder, use `--source-id ID`
+once to reconnect it on this machine, or `--new-source` for a separate source.
+External locations stay in the Git-ignored local store.
+
+Older IDs still work. Run `pymtheg import-architecture --migrate-source-ids
+--into PROJECT --preview`, then omit `--preview` to replace path-derived IDs
+in one checkpoint. Update scripts using the returned ID pairs. Run it again
+after an interruption. Earlier checkpoints, full history exports and Git
+history can still contain old IDs. Share the migrated design for a clean copy.
+
 **Architecture catalogues** are JSON objects that Pymtheg indexes. These are
 the fields it reads; any other field stays in the document, unread.
 

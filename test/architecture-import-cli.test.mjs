@@ -3,6 +3,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  cp,
   mkdtemp,
   mkdir,
   readFile,
@@ -18,11 +19,20 @@ import {
   openArchitectureStore,
   readStoreDocument,
   readStoreIndex,
+  saveStoreCheckpoint,
   writeStoreCodeLink,
 } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
 import { importArchitectureFolder } from "../dist/studio/import-source.js";
+
+import { hash } from "../dist/shared/identity.js";
+import {
+  mergeArchitectureImport,
+  sourceRegistry,
+} from "../dist/architecture/import-merge.js";
+import { withImportInventory } from "../dist/architecture/import-policy.js";
+import { migrateSourceIds } from "../dist/architecture/migrate-source-ids.js";
 
 const signal = new AbortController().signal;
 const planPath = "architecture/plan.json";
@@ -112,9 +122,12 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       refreshed.json().changes.sources.find((s) => s.id === sourceId).label,
       "Service design",
     );
-    // The design text is committed to Git, so a folder outside the project
-    // is recorded with no path: once moved, it is named by its ID each time.
-    assert.match(cli(moved, "--into", into).stderr, /may have moved/);
+    // The explicit move rebinds the external folder on this machine.
+    assert.equal(cli(moved, "--into", into).json().source.id, sourceId);
+    assert.match(
+      sourceId,
+      /^folder:[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    );
     assert.equal(
       cli(moved, "--into", into, "--source-id", sourceId).json().revision,
       refreshed.json().revision,
@@ -136,6 +149,25 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
     } finally {
       closeArchitectureStore(store);
     }
+    // Same directory name, separate locations. A clone
+    // has the shared design only, with no location map or local store.
+    const local = join(into, "moved");
+    await mkdir(local);
+    await writeFile(join(local, "local.md"), "# Local");
+    const added = cli(local, "--into", into).json().source.id;
+    assert.notEqual(added, sourceId);
+    const clone = join(root, "clone");
+    await cp(join(into, ".pymtheg/design"), join(clone, ".pymtheg/design"), {
+      recursive: true,
+    });
+    await cp(local, join(clone, "moved"), { recursive: true });
+    for (const flags of [["--preview"], []]) {
+      const found = cli(join(clone, "moved"), "--into", clone, ...flags);
+      assert.equal(found.status, 0, found.stderr);
+      assert.equal(found.json().source.id, added);
+    }
+    assert.match(cli(moved, "--into", clone).stderr, /--source-id/);
+    const beforeStop = cli(moved, "--into", into).json().revision;
     // A refresh committed to the store without writing the shared design
     // files (stopped between the two) is reported with both revisions, and
     // the next import publishes the store's revision to the files.
@@ -154,7 +186,7 @@ test("CLI imports keep separate sources apart and follow a moved source by its I
       sourceId,
       "--preview",
     ).json().designFiles;
-    assert.equal(behind?.filesRevision, refreshed.json().revision);
+    assert.equal(behind?.filesRevision, beforeStop);
     assert.notEqual(behind.storeRevision, behind.filesRevision);
     // A bundle's preview reports the same pair.
     const bundle = join(root, "behind.json");
@@ -299,7 +331,27 @@ test("CLI refresh keeps native plans and needs consent to break their links", ()
       );
     const r9 = { ...newPlanItem("R9"), title: "Linked import", owner: "team" };
     await requirements([r9]);
-    assert.equal(cli(source, "--into", workspace, "--name", "First").status, 0);
+    const oldId = "folder:" + hash(source);
+    const initial = await openArchitectureStore(workspace);
+    try {
+      const incoming = await Promise.all(
+        ["old.md", "api.md", "requirements.json"].map(async (path) => ({
+          path,
+          text: await readFile(join(source, path), "utf8"),
+        })),
+      );
+      const { documents } = mergeArchitectureImport(
+        [],
+        withImportInventory(incoming, source, [], oldId),
+        { id: oldId, kind: "folder", label: source },
+        "refresh",
+      );
+      await saveStoreCheckpoint(initial, "First", "Import", documents);
+    } finally {
+      closeArchitectureStore(initial);
+    }
+    const first = cli(source, "--into", workspace, "--source-id", oldId);
+    assert.equal(first.status, 0, first.stderr);
     const app = studio(workspace),
       index = await head(app);
     await studioService.savePlanItem(
@@ -323,7 +375,45 @@ test("CLI refresh keeps native plans and needs consent to break their links", ()
     await studioService.close(app);
     const linked = await openArchitectureStore(workspace);
     await writeStoreCodeLink(linked, "r9-link", { record: "plan:R9" });
+    // Stop between committing the migration and publishing its files.
+    const before = readStoreIndex(linked);
+    const { revision, migrated } = await migrateSourceIds(
+      workspace,
+      linked,
+      false,
+      signal,
+    );
+    assert.equal(migrated[0].from, oldId);
+    const migratedIndex = readStoreIndex(linked);
+    assert.equal(migratedIndex.id, revision);
+    assert.deepEqual(migratedIndex.entities, before.entities);
+    assert.deepEqual(migratedIndex.edges, before.edges);
+    const registry = (id) =>
+      readStoreDocument(linked, id, ".pymtheg-sources.json");
+    assert.equal(sourceRegistry([registry(before.id)]).sources[0].id, oldId);
+    const saved = registry(migratedIndex.id).text;
+    assert.ok(!saved.includes(hash(source)));
+    const baseline = (id) =>
+      sourceRegistry([registry(id)]).sources[0].documents.filter(
+        (d) => !d.path.startsWith(".pymtheg-imports/"),
+      );
+    assert.deepEqual(baseline(migratedIndex.id), baseline(before.id));
     closeArchitectureStore(linked);
+    const resumed = cli("--migrate-source-ids", "--into", workspace);
+    assert.equal(resumed.status, 0, resumed.stderr);
+    assert.deepEqual(resumed.json().migrated, []);
+    assert.equal(resumed.json().revision, revision);
+    assert.equal(
+      await readFile(
+        join(workspace, ".pymtheg/design/documents/.pymtheg-sources.json"),
+        "utf8",
+      ),
+      saved,
+    );
+    assert.equal(
+      cli(source, "--into", workspace).json().source.id,
+      migrated[0].to,
+    );
     await requirements([]);
     await rm(join(source, "old.md"));
     await writeFile(join(source, "api.md"), "v2");
