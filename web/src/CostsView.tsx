@@ -4,11 +4,13 @@
 import { useMemo } from "react";
 import { compareCost } from "../../src/reporting/compare";
 import type { AnalysisResult } from "../../src/reporting/report";
+import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
 import { comparisonLabel, object, short } from "./app-helpers";
 import { displayValue } from "./display";
 import type { useResultListSettings } from "./useAnalysisSelection";
+import { useWorkSource } from "./useWorkSource";
 import { derivation, WorkDerivation } from "./WorkDerivation";
 
 function component(result: AnalysisResult) {
@@ -17,6 +19,7 @@ function component(result: AnalysisResult) {
 
 export function CostsView({
   settings,
+  onJump,
   root,
   current,
   runs,
@@ -24,6 +27,7 @@ export function CostsView({
   onBaseline,
 }: {
   settings: ReturnType<typeof useResultListSettings>;
+  onJump: (span: Span) => void;
   root: string | undefined;
   current: StudioRun | null;
   runs: StudioRun[];
@@ -35,6 +39,12 @@ export function CostsView({
   const costs = useMemo(
     () => report?.results.filter((r) => r.analysisKind === "cost") ?? [],
     [report],
+  );
+  const source = useWorkSource(
+    root,
+    costs.length ? current : null,
+    "Open",
+    (_, span) => onJump(span),
   );
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
@@ -134,6 +144,7 @@ export function CostsView({
                   </small>
                 </p>
               )}
+              {source(r.propertyId)}
               <WorkDerivation result={r} root={root} />
             </article>
           );

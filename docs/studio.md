@@ -38,7 +38,8 @@ Studio build work.
    same run keeps your search, status filter and page. **Pending checks**
    clears the search and shows unresolved checks. Work also keeps its search
    and page in the same run. Select **Work estimates** to see all estimates
-   from the first page. Costs count declared
+   from the first page. **Open declaration** highlights the component behind
+   an estimate when the run recorded its source and location. Costs count declared
    metrics, not elapsed time.
 5. Choose a flow or machine and open Scenario. Select a saved scenario or specify
    finite inputs/results, seed, steps and sample count. Simulate uses the built-in

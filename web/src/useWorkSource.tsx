@@ -9,7 +9,7 @@ import { absolutePath, propertyOwnerId, relativePath } from "./app-helpers";
 export function useWorkSource(
   root: string | undefined,
   run: StudioRun | null | undefined,
-  label: "Previous" | "Current",
+  label: "Previous" | "Current" | "Open",
   onInspect: (run: StudioRun, span: Span) => void,
 ) {
   const symbols = run?.symbols;
