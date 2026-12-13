@@ -204,8 +204,10 @@ in report order, optionally filtered by `propertyId`. Each item gives the
 `propertyId`, zero-based `index` within the property and the recorded
 `example`. To rerun the recorded case directly, pass only the same `runId`
 and `example: { propertyId, index }` to `try_inputs`. This works even when
-the recorded inputs are too large for one reply. To try different values,
-pass `runId`, `entry` and your edited `inputs` instead.
+the recorded inputs are too large for one reply. To try a copy, supply
+`example.replaceInputs` with the input names you want to change. Each value
+replaces a whole input, including a whole list or record. Other inputs keep
+their values and the recorded example stays unchanged.
 
 If one example exceeds 256 KiB, use **read_replay_example** with its
 `propertyId` and an `index` from zero to `replayExampleCount - 1`. Join the
@@ -230,6 +232,11 @@ const repeated = await call("try_inputs", {
   example: { propertyId: replay.propertyId, index: 0 },
 });
 expect(repeated.result.completion === "violated");
+const revised = await call("try_inputs", {
+  runId: failed.runId,
+  example: { propertyId: replay.propertyId, index: 0, replaceInputs: { xs: ["7"] } },
+});
+expect(revised.result.output === "7");
 let exampleText = "",
   exampleOffset = 0;
 do {
