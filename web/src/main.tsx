@@ -60,7 +60,7 @@ import { useDialogFocus } from "./useDialogFocus";
 import { useAppliedFocusReturn, useBlockSaveShortcut } from "./useEditorFocus";
 import { useFormDrafts } from "./useFormDrafts";
 import { useAnalysisSelection } from "./useAnalysisSelection";
-import { useScenarioSettings } from "./useScenarioSettings";
+import { settingsOf, useScenarioSettings } from "./useScenarioSettings";
 import { useSymbolNavigation } from "./symbol-navigation";
 import { useInterfaceForm } from "./useInterfaceForm";
 import { ReferencesDialog } from "./ReferencesDialog";
@@ -790,6 +790,27 @@ function App() {
                 tryOpen={tryOpen}
                 onTryToggle={() => setTryOpen((v) => !v)}
                 onScenario={scenarioState.openScenario}
+                scenarios={project?.config.scenarios}
+                scopeName={
+                  scenarioState.choice?.configHash === project?.configHash
+                    ? scenarioState.choice?.name
+                    : undefined
+                }
+                scopeApplied={!!scenarioState.choice || settings.scope !== "{}"}
+                onScope={(name) => {
+                  const chosen =
+                    name !== undefined && project?.config.scenarios[name];
+                  setEntry(entry, file);
+                  scenarioState.applyScenario(
+                    chosen
+                      ? settingsOf(chosen)
+                      : scenarioState.customSettings(
+                          project?.configHash ?? null,
+                        ),
+                    name,
+                    project?.configHash ?? null,
+                  );
+                }}
                 onSave={() => void save()}
                 onRun={(kind) => void runCheck(kind)}
                 connected={connected}
@@ -993,11 +1014,15 @@ function App() {
             void runCheck("check", file);
             return true;
           }}
-          onApply={(settings) => {
+          onApply={(settings, name) => {
             // The current entry may only be selected because it is first.
             // Keep its scope with it if the declarations are reordered.
             setEntry(entry, file);
-            setSettings(settings);
+            scenarioState.applyScenario(
+              settings,
+              name,
+              project?.configHash ?? null,
+            );
             closeScenario();
           }}
           onConfigSaved={(config, configHash) =>

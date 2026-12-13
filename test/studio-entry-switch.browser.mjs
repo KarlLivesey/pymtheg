@@ -1,38 +1,80 @@
 // SPDX-License-Identifier: MIT
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-entry-switch-"));
-let app, browser;
+let app, browser, context;
 try {
   await writeFile(
     join(root, "a.pym"),
-    "flow alpha() -> Bool { return true; }\nflow beta() -> Bool { return false; }",
+    "flow alpha(n: Nat) -> Bool { return n > 0; }\nflow beta() -> Bool { return false; }",
   );
   await writeFile(
     join(root, "b.pym"),
     "machine Worker { state done: Bool = false; event finish when !done { done = true; } invariant valid = true; }",
+  );
+  const small = {
+    file: "a.pym",
+    entry: "alpha",
+    scope: { inputs: { n: ["1"] } },
+  };
+  const full = { ...small, scope: { inputs: { n: ["0", "1"] } }, seed: "7" };
+  await mkdir(join(root, ".pymtheg"));
+  await writeFile(
+    join(root, ".pymtheg/settings.json"),
+    JSON.stringify({
+      version: 1,
+      scenarios: {
+        Small: small,
+        Full: full,
+        Elsewhere: { ...small, file: "b.pym" },
+      },
+    }),
   );
   app = await startStudio({ path: join(root, "a.pym") });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
   });
-  const context = await browser.newContext({
-      viewport: { width: 1440, height: 1000 },
-    }),
-    page = await context.newPage();
+  context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+  });
+  const page = await context.newPage();
   page.setDefaultTimeout(0);
   page.on("pageerror", (error) => console.error("UI error:", String(error)));
   await page.goto(app.url + "&view=editor");
   await page.getByLabel("Check as I edit").uncheck();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
+  const scope = page.getByLabel("Run scope", { exact: true });
+  const verify = page.getByRole("button", { name: "Verify", exact: true });
+  await expect(scope.locator("option")).toHaveText([
+    "Choose scope · 2 saved",
+    "Small · 1 input combination",
+    "Full · 2 input combinations",
+    "Custom scope",
+  ]);
+  await expect(verify).toBeDisabled();
+  await scope.selectOption({ label: "Full · 2 input combinations" });
+  const verifying = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/api/run") &&
+      r.request().postDataJSON()?.kind === "verify",
+  );
+  await verify.press("Enter");
+  const { id } = await (await verifying).json();
+  const verified = () => app.service.runs.find((r) => r.id === id);
+  await expect.poll(() => verified()?.status).toBe("completed");
+  assert.deepEqual(verified().request.scope, full.scope);
+  assert.equal(verified().request.seed, full.seed);
+  assert.deepEqual(verified().report.diagnostics, []);
   await page.getByLabel("Behaviour entry point").selectOption("beta");
+  await expect(scope).toHaveCount(0);
+  await expect(verify).toBeEnabled();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("beta");
   const response = page.waitForResponse(
     (r) =>
@@ -88,10 +130,12 @@ try {
     .getByRole("button", { name: /a.pym/ })
     .click();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
+  await expect(verify).toBeDisabled();
   console.log(
     "Flow and machine switching selects the current entry; an explicit second-flow selection survives rechecking.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });

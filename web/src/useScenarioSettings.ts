@@ -50,7 +50,37 @@ export function useScenarioSettings() {
       scope: "{}",
     }),
     [scenarioName, setScenarioName] = useState("");
+  // Keep the name only while these exact settings are applied. A file
+  // or entry change replaces the settings and clears the selection.
+  const [applied, setApplied] = useState<{
+    settings: ScenarioSettings;
+    name: string | undefined;
+    configHash: string | null;
+    custom: ScenarioSettings;
+  }>();
+  const choice = applied?.settings === settings ? applied : undefined;
+  // After a save, an older applied copy is itself a custom scope.
+  function customSettings(configHash: string | null) {
+    return choice?.configHash === configHash ? choice.custom : settings;
+  }
+  function applyScenario(
+    next: ScenarioSettings,
+    name: string | undefined,
+    configHash: string | null,
+    custom = customSettings(configHash),
+  ) {
+    setSettings(next);
+    setApplied({
+      settings: next,
+      name,
+      configHash,
+      custom: name === undefined ? next : custom,
+    });
+  }
   return {
+    choice,
+    customSettings,
+    applyScenario,
     settingsOpen: dialog !== null,
     initialSettings: dialog ?? settings,
     openScenario: () => setDialog(settings),
