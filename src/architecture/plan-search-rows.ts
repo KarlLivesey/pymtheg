@@ -17,7 +17,7 @@
 import type { DatabaseSync as Database } from "node:sqlite";
 import type { SearchListing } from "./plan-entity.js";
 import type { Frozen } from "./schema.js";
-import { exactBody } from "./plan-rows.js";
+import { exactBody, readFresh } from "./plan-rows.js";
 
 /** What the browser asks of the records. */
 export interface RecordsAsk {
@@ -134,6 +134,25 @@ export function crossesStatus(query: string, status: string): boolean {
   return false;
 }
 
+// Without code overrides, a document's owner counts and shown statuses
+// depend only on its text. Keep only SQL-readable documents, bounded by
+// the number of names held across searches and projects.
+type Choices = Omit<ReturnType<RowsBlock["tally"]>, "matched">;
+const choicesByHash = new Map<string, Choices>();
+const nameLimit = 65536;
+let namesHeld = 0;
+function keepChoices(hash: string, { owners, statuses }: Choices) {
+  const size = owners.length + statuses.length;
+  if (!size || size > nameLimit) return;
+  choicesByHash.set(hash, { owners, statuses });
+  namesHeld += size;
+  for (const [oldest, entry] of choicesByHash) {
+    if (namesHeld <= nameLimit) break;
+    choicesByHash.delete(oldest);
+    namesHeld -= entry.owners.length + entry.statuses.length;
+  }
+}
+
 const ascii = (text: string) => /^[\x20-\x7e]*$/.test(text);
 
 /**
@@ -219,6 +238,12 @@ export function searchRows(
   const groups = db.prepare(
     `SELECT ${owner} AS owner, ${shown} AS status, COUNT(*) AS n, MIN(r.position) AS first, SUM(${where}) AS matched, SUM(r.search_pre IS NULL OR r.exact IS NOT NULL OR instr(r.body, '\\u') > 0) AS unread ${from} GROUP BY 1, 2`,
   );
+  const documentHash = codesJoined
+    ? undefined
+    : db.prepare(
+        "SELECT hash FROM documents WHERE revision = (SELECT value FROM meta WHERE key = 'plan_rows') AND path = ?",
+      );
+  const matches = db.prepare(`SELECT COUNT(*) AS n ${from} AND ${where}`);
   const page = db.prepare(
     `SELECT r.document, r.position, ${exactBody("r")} AS body ${from} AND ${where} ORDER BY r.position LIMIT ? OFFSET ?`,
   );
@@ -266,12 +291,30 @@ export function searchRows(
       matched,
     };
   };
+  // The hash and the rows must come from one read, even if a save lands
+  // during a search. Match counts and cross-status phrases are per query.
+  const tallyFor = (path: string) => {
+    if (!documentHash) return tallied(path);
+    return readFresh(db, (fresh) => {
+      const hash = fresh && documentHash.get(path)?.hash;
+      if (typeof hash !== "string") return tallied(path);
+      const choices = choicesByHash.get(hash);
+      if (!choices) {
+        const tally = tallied(path);
+        if (tally) keepChoices(hash, tally);
+        return tally;
+      }
+      if (ask.query.includes(" ") && choices.statuses.some(crosses))
+        return undefined;
+      return { ...choices, matched: Number(matches.get(path, ...args)!.n) };
+    });
+  };
   return (path) => {
     // Decided by the document's tally, which the browser asks first.
     let answer: RowsBlock | undefined;
     const decided = () => {
       if (answer) return answer;
-      const tally = tallied(path);
+      const tally = tallyFor(path);
       return (answer = tally
         ? {
             document: path,
