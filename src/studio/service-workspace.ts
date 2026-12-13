@@ -25,6 +25,7 @@ import {
   type ScaffoldBodyMode,
 } from "../shared/outputs.js";
 import { tryFlowInWorker } from "../behaviour/trial-runner.js";
+import type { TrialScope } from "../behaviour/trial-schema.js";
 import type { ProjectIR } from "../semantic/core.js";
 import type {
   ProjectView,
@@ -398,6 +399,7 @@ export async function tryInputs(
   entry: string,
   inputs: Record<string, unknown>,
   signal: AbortSignal,
+  scope?: TrialScope,
 ) {
   const ir = studioRunner.model(service.runner, id);
   if (!ir)
@@ -415,7 +417,7 @@ export async function tryInputs(
     cancel = () => abort.abort();
   signal.addEventListener("abort", cancel, { once: true });
   if (signal.aborted) cancel();
-  const done = tryFlowInWorker(ir, entry, inputs, abort.signal),
+  const done = tryFlowInWorker(ir, entry, inputs, abort.signal, scope),
     job = { abort, done };
   service.trials.add(job);
   try {
