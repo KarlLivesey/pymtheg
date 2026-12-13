@@ -6,6 +6,7 @@ import { isCallableShape } from "../../src/studio/shapes";
 import { projectConfig } from "../../src/shared/config";
 import validateReport from "./generated/report.js";
 import type { Report } from "../../src/reporting/report";
+import type { Span } from "../../src/shared/identity";
 import type {
   ProjectView,
   StudioRun,
@@ -20,7 +21,7 @@ export function report(value: unknown): Report {
     throw Error("This report does not match the Pymtheg evidence schema.");
   return value;
 }
-const span = (v: unknown) =>
+export const isSpan = (v: unknown): v is Span =>
   record(v) &&
   typeof v.file === "string" &&
   Number.isSafeInteger(v.start) &&
@@ -33,13 +34,11 @@ const symbol = (v: unknown) =>
   typeof v.name === "string" &&
   typeof v.kind === "string" &&
   typeof v.signature === "string" &&
-  span(v.span) &&
+  isSpan(v.span) &&
   (v.headerEnd === undefined ||
     (Number.isSafeInteger(v.headerEnd) &&
-      Number(v.headerEnd) >=
-        Number((v.span as Record<string, unknown>).start) &&
-      Number(v.headerEnd) <=
-        Number((v.span as Record<string, unknown>).end))) &&
+      Number(v.headerEnd) >= v.span.start &&
+      Number(v.headerEnd) <= v.span.end)) &&
   (v.visibleFrom === undefined ||
     (Array.isArray(v.visibleFrom) &&
       v.visibleFrom.every((file) => typeof file === "string"))) &&

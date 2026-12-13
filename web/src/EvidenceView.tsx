@@ -64,6 +64,16 @@ export function EvidenceView({
     );
   }, [ordered, needle, filter]);
   const locate = useSnapshotLocation(projectRoot, report);
+  function sourceLink(span: Span, action: string) {
+    const location = locate(span);
+    return location.available ? (
+      <button className="text-link" onClick={() => onJump(span)}>
+        {location.label} · {action} ↗
+      </button>
+    ) : (
+      <p>{location.label} · source unavailable</p>
+    );
+  }
   const owners = useMemo(() => {
     const spans = new Map<string, Span | null>();
     for (const { id, span } of symbols)
@@ -124,7 +134,6 @@ export function EvidenceView({
         {(r) => {
           const span =
             r.diagnostics[0]?.span ?? owners.get(propertyOwnerId(r.propertyId));
-          const location = span && locate(span);
           const assumption = firstMatch(r.assumptions, needle);
           return (
             <article className="evidence-card" key={r.propertyId}>
@@ -143,16 +152,12 @@ export function EvidenceView({
                   <TraceLink result={r} onTrace={onTrace} />
                 )}
               </div>
-              {span &&
-                location &&
-                (location.available ? (
-                  <button className="text-link" onClick={() => onJump(span)}>
-                    {location.label} · Open related source ↗
-                  </button>
-                ) : (
-                  <p>{location.label} · source unavailable</p>
-                ))}
-              <ReplayInputs result={r} root={projectRoot} />
+              {span && sourceLink(span, "Open related source")}
+              <ReplayInputs
+                result={r}
+                root={projectRoot}
+                sourceLink={sourceLink}
+              />
               {r.outstandingObligations.length > 0 && (
                 <>
                   <h4>Still to resolve</h4>

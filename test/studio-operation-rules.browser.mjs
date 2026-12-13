@@ -171,6 +171,9 @@ try {
   await replay.locator("summary").press("Enter");
   await expect(replay).toContainText("main.pym#main");
   await expect(replay.locator("pre")).toHaveText("{}");
+  await expect(
+    replay.getByRole("button", { name: /Open failed condition/ }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks.getByLabel("amount", { exact: true }).fill("1");

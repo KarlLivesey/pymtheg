@@ -34,7 +34,8 @@ Studio build work.
    completion, method and remaining obligations. Searching Evidence opens
    matching assumptions and shows the first matching page of assumptions
    or obligations in each check. Expand **Replayed inputs** to see the entry
-   and exact input values recorded for each failing example.
+   and exact input values recorded for each failing example. For a call or
+   return, **Open failed condition** highlights the rule that example violated.
    Choose **Open trace** on a counterexample
    to inspect that property's recorded steps. Returning to Evidence in the
    same run keeps your search, status filter and page. **Pending checks**
