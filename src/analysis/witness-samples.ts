@@ -1,5 +1,49 @@
 // SPDX-License-Identifier: MIT
-/** A singleton map's value can be constrained independently of its key. */
+import type { Expr } from "../language/ast.js";
+import { signedIntegerLiteral } from "../shared/integer-literal.js";
+import type { Fact } from "./facts.js";
+
+/** Keep the first two distinct literal keys from resolved lookups. Integer
+ * input strings preserve the exact value, including for negative keys. */
+export function noteLookupKey(
+  lookups: Map<string, Set<string | boolean>>,
+  name: string,
+  expr: Expr,
+) {
+  const keys = lookups.get(name) ?? new Set<string | boolean>();
+  if (keys.size === 2) return;
+  const key =
+    signedIntegerLiteral(expr)?.toString() ??
+    (expr.kind === "literal" ? expr.value : null);
+  if (typeof key !== "string" && typeof key !== "boolean") return;
+  keys.add(key);
+  lookups.set(name, keys);
+}
+
+/** The ordinary search may already succeed. Only generate these pairs if
+ * it misses and the known size permits two entries. */
+export function* mapPairs(
+  keys: ReadonlySet<string | boolean>,
+  values: unknown[],
+  size: Fact | undefined,
+) {
+  if (
+    size?.kind === "integer" &&
+    ((size.min !== null && size.min > 2n) ||
+      (size.max !== null && size.max < 2n) ||
+      size.excluded?.includes(2n))
+  )
+    return;
+  const [first, second] = keys;
+  for (const a of values)
+    for (const b of values)
+      yield [
+        [first, a],
+        [second, b],
+      ];
+}
+
+/** A map's value can be constrained independently of its key. */
 export interface MapValueHints {
   owner: string;
   guards: Set<bigint>;

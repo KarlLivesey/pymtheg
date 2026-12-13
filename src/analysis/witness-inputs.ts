@@ -16,6 +16,7 @@ import type { ProjectIR } from "../semantic/core.js";
 import {
   mapBinding,
   mapValueNumbers,
+  noteLookupKey,
   numericOrder,
   valueSlot,
   type MapValueHints,
@@ -80,6 +81,7 @@ export function witnessInputs(
   const targets = new Set<string>();
   const essential = new Map(names.map((n) => [n, new Set<bigint>()]));
   const mapValues = new Map<string, MapValueHints>();
+  const lookupKeys = new Map<string, Set<string | boolean>>();
   let visits = 0,
     equationVisits = 0;
   const empty = (): Fact => ({
@@ -99,8 +101,11 @@ export function witnessInputs(
     if (e.kind === "call") {
       const target = ir.info.get(nodeKey(e.span))?.target,
         decl = target ? ir.symbols.get(target) : undefined;
-      if (target === mapBuiltin.get)
+      if (target === mapBuiltin.get) {
         lookup = (e.receiver ? children[0] : children.at(-1))?.mapInput;
+        if (lookup && e.args[0])
+          noteLookupKey(lookupKeys, lookup, e.args[0].expr);
+      }
       if (decl?.kind === "rule" && decl.expr) {
         const args = new Map(
           decl.params.map((p, i) => [p.name, children[i] ?? empty()]),
@@ -490,6 +495,7 @@ export function witnessInputs(
   return {
     roles,
     targets,
+    lookupKeys,
     relations: canonicalRelations,
     numbers: (name: string, part?: "key" | "value") => {
       if (part === "value") {
