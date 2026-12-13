@@ -95,6 +95,8 @@ try {
   await expect(findings).toContainText("Not read:");
   await expect(findings.locator(".overview-skeleton")).toHaveCount(0);
   await page.unroute("**/api/overview/checks");
+  await overview.getByRole("button", { name: "Retry overview checks" }).click();
+  await expect(findings).toContainText("need attention");
   const audit = await new AxeBuilder({ page })
     .include('[aria-label="Overview"]')
     .withTags(["wcag2a", "wcag2aa", "wcag21aa"])

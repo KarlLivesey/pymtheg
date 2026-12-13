@@ -24,6 +24,7 @@ type Ask = { offset: number; key?: string } | null;
  * far; `answered` is the ask the latest answer or failure was for. */
 interface OriginWork {
   answered: Ask;
+  progress?: { ask: Ask; message: string };
   key: string;
   error: string;
   read: boolean;
@@ -72,6 +73,13 @@ function readPage(
       (ask.key ? `&key=${encodeURIComponent(ask.key)}` : ""),
     undefined,
     controller.signal,
+    (message) => {
+      if (!controller.signal.aborted)
+        setWork((w) => ({
+          ...w,
+          [origin]: { ...w[origin], progress: { ask, message } },
+        }));
+    },
   )
     .then((raw) => {
       if (controller.signal.aborted) return;
@@ -151,6 +159,12 @@ export function useArchitectureWork(indexId: string | undefined, view: string) {
   return {
     work,
     stateOf,
+    progress: (origin: Origin) => {
+      const current = work[origin].progress;
+      return current && current.ask === asks[origin]
+        ? current.message
+        : undefined;
+    },
     /** Reads `origin`'s first page, unless it is read or asked for. */
     open: (origin: Origin) =>
       setAsks((a) => (a[origin] ? a : { ...a, [origin]: { offset: 0 } })),
@@ -169,7 +183,7 @@ export function useArchitectureWork(indexId: string | undefined, view: string) {
 
 /** Planning gaps in the stored design, split into authored and imported. */
 export function ArchitectureViewWork({
-  work: { work, stateOf, open, more, setWorkRetry },
+  work: { work, stateOf, progress, open, more, setWorkRetry },
   byId,
   need,
   setView,
@@ -291,13 +305,21 @@ export function ArchitectureViewWork({
       <h2 title="Gaps in the stored design and its evidence. Imported claims have not been proved.">
         What needs attention?
       </h2>
+      {(["authored", "imported"] as const).map((origin) =>
+        stateOf(origin) === "loading" ? (
+          <p role="status" key={origin}>
+            {progress(origin) ??
+              (origin === "authored"
+                ? "Checking recorded planning gaps…"
+                : "Checking imported records…")}
+          </p>
+        ) : null,
+      )}
       {/* Until the first page is read; a later page loads beside what is
           shown, both lists staying as they are. */}
       {!authored.read && stateOf("authored") === "failed" ? (
         failed(authored)
-      ) : !authored.read ? (
-        <p role="status">Checking recorded planning gaps…</p>
-      ) : authored.total === 0 &&
+      ) : !authored.read ? null : authored.total === 0 &&
         stateOf("imported") === "loaded" &&
         imported.total === 0 ? (
         <p>
@@ -334,11 +356,7 @@ export function ArchitectureViewWork({
               reflect unsupported catalogue notation; review the original
               documents. They are not proof of defects in your plans.
             </p>
-            {imported.read ? (
-              content("imported", imported)
-            ) : stateOf("imported") !== "failed" ? (
-              <p role="status">Checking imported records…</p>
-            ) : null}
+            {imported.read && content("imported", imported)}
             {stateOf("imported") === "failed" && failed(imported)}
           </details>
         </>

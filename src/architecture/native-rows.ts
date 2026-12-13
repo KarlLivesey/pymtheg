@@ -44,7 +44,7 @@ const states = new WeakMap<Database, StatementSync>();
 /** Where `db` stands: SQLite's `data_version` (moved by another
  * connection's commit) and this connection's `total_changes()` (moved by
  * its own writes). Equal values mean nothing was written between. */
-function stateOf(db: Database): string {
+export function stateOf(db: Database): string {
   let statement = states.get(db);
   if (!statement)
     states.set(

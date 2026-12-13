@@ -5,7 +5,13 @@ import {
 } from "../shared/source-contracts.js";
 import { StudioError } from "./service.js";
 import { draftKeySchema } from "../architecture/draft.js";
-import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
+import {
+  object,
+  body,
+  abortOnClose,
+  sendCheck,
+  type StudioRoute,
+} from "./server-http.js";
 import * as studio from "./service.js";
 import { withVerificationRuns } from "./history-file.js";
 import {
@@ -189,22 +195,18 @@ export async function architectureReadRoutes({
         Number(url.searchParams.get("limit") ?? 20),
       ),
     );
-  const overviewPart = (
-    {
-      "/api/overview": "overview",
-      "/api/overview/progress": "progress",
-      "/api/overview/checks": "checks",
-    } as const
-  )[url.pathname as "/api/overview"];
-  if (req.method === "GET" && overviewPart) {
+  if (req.method === "GET" && url.pathname === "/api/overview/checks") {
     const cancel = abortOnClose(res);
-    const read = {
-      overview: studioOverview,
-      progress: studioOverviewProgress,
-      checks: studioOverviewChecks,
-    }[overviewPart];
-    return send(await read(service, cancel.signal));
+    return sendCheck({ req, res, send }, (report) =>
+      studioOverviewChecks(service, cancel.signal, report),
+    );
   }
+  if (req.method === "GET" && url.pathname === "/api/overview")
+    return send(await studioOverview(service, abortOnClose(res).signal));
+  if (req.method === "GET" && url.pathname === "/api/overview/progress")
+    return send(
+      await studioOverviewProgress(service, abortOnClose(res).signal),
+    );
   if (req.method === "GET" && url.pathname === "/api/architecture/work") {
     // One page of the issues (of one origin, when asked), with every
     // kind's count: the list is never sent whole.
@@ -218,8 +220,8 @@ export async function architectureReadRoutes({
         throw new StudioError(400, `${name} must be 0..${max}`);
       return n;
     };
-    return send(
-      await studio.architectureWorkPage(
+    return sendCheck({ req, res, send }, (report) =>
+      studio.architectureWorkPage(
         service,
         url.searchParams.get("revision") ?? "",
         {
@@ -229,6 +231,8 @@ export async function architectureReadRoutes({
           limit: Math.max(1, count("limit", 100, 1000)),
         },
         cancel.signal,
+        false,
+        report,
       ),
     );
   }

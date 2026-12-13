@@ -216,11 +216,13 @@ export async function api(
   path: string,
   data?: unknown,
   signal?: AbortSignal,
+  progress?: (message: string) => void,
 ): Promise<unknown> {
   return apiJson(
     path,
     data === undefined ? undefined : { body: JSON.stringify(data) },
     signal,
+    progress,
   );
 }
 
@@ -229,16 +231,36 @@ export async function apiJson(
   path: string,
   post: { body: string } | undefined,
   signal?: AbortSignal,
+  progress?: (message: string) => void,
 ): Promise<unknown> {
   const response = await fetch("/api/" + path, {
     method: post ? "POST" : "GET",
     headers: {
       Authorization: "Bearer " + session,
+      ...(progress ? { Accept: "application/x-ndjson" } : {}),
       ...(post ? { "Content-Type": "application/json" } : {}),
     },
     ...(post ? { body: post.body } : {}),
     ...(signal ? { signal } : {}),
   });
+  if (
+    progress &&
+    response.body &&
+    response.headers.get("content-type")?.startsWith("application/x-ndjson")
+  ) {
+    for await (const part of lines(response.body)) {
+      if (!record(part)) break;
+      if (typeof part.progress === "string") progress(part.progress);
+      else if ("result" in part) return part.result;
+      else if (
+        typeof part.error === "string" &&
+        typeof part.status === "number"
+      )
+        throw new ApiError(part.status, part.error);
+      else break;
+    }
+    throw Error("The planning check ended before it returned a result.");
+  }
   const value: unknown = await response.json();
   if (!response.ok)
     throw new ApiError(
@@ -264,7 +286,45 @@ export async function events(
   });
   if (!response.ok || !response.body)
     throw Error("Could not connect to the workspace event stream.");
-  const reader = response.body.getReader(),
+  for await (const value of lines(response.body)) {
+    if (record(value) && value.kind === "run")
+      onEvent({ kind: "run", run: run(value.run) });
+    else if (
+      record(value) &&
+      value.kind === "recovery" &&
+      Number.isSafeInteger(value.revision) &&
+      (value.owner === null || typeof value.owner === "string")
+    )
+      onEvent(value as unknown as StudioEvent);
+    else if (
+      record(value) &&
+      value.kind === "saved" &&
+      record(value.file) &&
+      typeof value.file.path === "string" &&
+      typeof value.file.text === "string" &&
+      typeof value.file.hash === "string"
+    )
+      onEvent(value as unknown as StudioEvent);
+    else if (
+      record(value) &&
+      value.kind === "planning" &&
+      (value.revision === null || typeof value.revision === "string")
+    )
+      onEvent({ kind: "planning", revision: value.revision });
+    else if (
+      record(value) &&
+      value.kind === "code" &&
+      typeof value.revision === "number"
+    )
+      onEvent({ kind: "code", revision: value.revision });
+  }
+  if (!signal.aborted) throw Error("The workspace event stream ended.");
+}
+
+async function* lines(
+  body: ReadableStream<Uint8Array>,
+): AsyncGenerator<unknown> {
+  const reader = body.getReader(),
     decoder = new TextDecoder();
   let pending = "";
   try {
@@ -277,37 +337,7 @@ export async function events(
         const line = pending.slice(0, newline);
         pending = pending.slice(newline + 1);
         if (!line) continue;
-        const value: unknown = JSON.parse(line);
-        if (record(value) && value.kind === "run")
-          onEvent({ kind: "run", run: run(value.run) });
-        else if (
-          record(value) &&
-          value.kind === "recovery" &&
-          Number.isSafeInteger(value.revision) &&
-          (value.owner === null || typeof value.owner === "string")
-        )
-          onEvent(value as unknown as StudioEvent);
-        else if (
-          record(value) &&
-          value.kind === "saved" &&
-          record(value.file) &&
-          typeof value.file.path === "string" &&
-          typeof value.file.text === "string" &&
-          typeof value.file.hash === "string"
-        )
-          onEvent(value as unknown as StudioEvent);
-        else if (
-          record(value) &&
-          value.kind === "planning" &&
-          (value.revision === null || typeof value.revision === "string")
-        )
-          onEvent({ kind: "planning", revision: value.revision });
-        else if (
-          record(value) &&
-          value.kind === "code" &&
-          typeof value.revision === "number"
-        )
-          onEvent({ kind: "code", revision: value.revision });
+        yield JSON.parse(line) as unknown;
       }
     }
   } finally {
