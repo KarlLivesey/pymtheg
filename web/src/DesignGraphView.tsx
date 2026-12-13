@@ -434,6 +434,7 @@ export function DesignGraphView({
             data={data}
             shownId={shownId}
             choose={choose}
+            follow={follow}
             open={open}
             onOpenCode={onOpenCode}
             move={(offset) => setLevel({ ...level, offset })}

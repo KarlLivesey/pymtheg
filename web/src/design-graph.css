@@ -452,6 +452,13 @@
   color: var(--ink-muted);
   font-size: 14px;
 }
+.design-internal h3 {
+  margin: 10px 0 4px;
+}
+.design-internal p {
+  margin: 0 0 4px;
+  font-size: var(--font-caption);
+}
 .design-neighbour {
   background: transparent;
   display: flex;

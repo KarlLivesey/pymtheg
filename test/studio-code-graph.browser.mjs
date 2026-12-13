@@ -673,7 +673,12 @@ try {
     items: Array.from({ length: 61 }, (_, i) => {
       const n = String(i + 1).padStart(2, "0");
       return [
-        { item: `Z${n}`, title: `Zone ${n}`, kind: "component" },
+        {
+          item: `Z${n}`,
+          title: `Zone ${n}`,
+          kind: "component",
+          connections: [{ kind: "depends-on", to: `ZP${n}` }],
+        },
         {
           item: `ZP${n}`,
           title: `Zone part ${n}`,
@@ -702,6 +707,19 @@ try {
   await expect(
     zones.getByRole("button", { name: /^Zone 61 / }),
   ).toBeInViewport();
+  // Internal links on the second page lead straight to their target.
+  await zones.getByRole("button", { name: /^Zone 61 / }).click();
+  await design
+    .getByRole("region", { name: "Within this group" })
+    .getByRole("button", { name: /Depends on × 1.*Explore ZP61/ })
+    .press("Enter");
+  await expect(
+    record.getByRole("heading", { name: "Zone part 61" }),
+  ).toBeFocused();
+  await design.getByRole("button", { name: "← Back" }).click();
+  await expect(
+    zones.getByRole("button", { name: /^Zone 61 /, pressed: true }),
+  ).toBeVisible();
   const network = design.getByRole("button", { name: "Network", exact: true });
   await network.click();
   await expect(network).toBeInViewport({ ratio: 1 });
