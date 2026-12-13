@@ -85,6 +85,10 @@ export function useAnalysisSelection() {
     }
     setTab(id);
   }
+  function resetFindingFilters() {
+    setQuery("");
+    setFilter("all");
+  }
   function openTrace(propertyId: string) {
     setSelectedResult(propertyId);
     setTraceIndex(0);
@@ -102,6 +106,7 @@ export function useAnalysisSelection() {
     tab,
     setTab,
     selectTab,
+    resetFindingFilters,
     openTrace,
     compareWith,
     query,

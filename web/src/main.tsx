@@ -206,7 +206,7 @@ function App() {
     [cursor, setCursor] = useState(0),
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
   const selection = useAnalysisSelection();
-  const { tab, setTab, setFilter } = selection;
+  const { tab, setTab, resetFindingFilters } = selection;
   const scenarioState = useScenarioSettings();
   const { settings, setSettings, settingsOpen, setSettingsOpen } =
     scenarioState;
@@ -481,6 +481,9 @@ function App() {
       setSelectedRun(r.id);
       setFrozen(true);
       setFile(r.request.file);
+      setRange(null);
+      setError("");
+      resetFindingFilters();
       setTab("findings");
     } catch (e) {
       setError(String(e));
@@ -497,8 +500,8 @@ function App() {
     setSettings((old) => ({ ...old, scope: "{}" }));
     setRange(null);
     setFrozen(false);
+    resetFindingFilters();
     setTab("findings");
-    setFilter("all");
     setRecipeDraft({ ...draft, path });
     setNewFile(false);
     setNewDesign(null);
