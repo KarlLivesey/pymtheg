@@ -40,19 +40,23 @@ export function callReceiver(
     ? { kind: "name", name: e.name.slice(0, dot), span: e.span }
     : undefined;
 }
-/** The expression with each field path on a name read as that path's fact. */
-export function fieldPathsAsNames(e: Expr): Expr {
-  const key = e.kind === "field" ? pathKey(e) : undefined;
-  if (key !== undefined) return { kind: "name", name: key, span: e.span };
+/** Read field paths as facts, optionally resolving names in the expression's scope. */
+export function fieldPathsAsNames(
+  e: Expr,
+  resolve?: (path: string) => string,
+): Expr {
+  const key = e.kind === "field" || resolve ? pathKey(e) : undefined;
+  if (key !== undefined)
+    return { kind: "name", name: resolve ? resolve(key) : key, span: e.span };
   switch (e.kind) {
     case "binary":
       return {
         ...e,
-        left: fieldPathsAsNames(e.left),
-        right: fieldPathsAsNames(e.right),
+        left: fieldPathsAsNames(e.left, resolve),
+        right: fieldPathsAsNames(e.right, resolve),
       };
     case "unary":
-      return { ...e, expr: fieldPathsAsNames(e.expr) };
+      return { ...e, expr: fieldPathsAsNames(e.expr, resolve) };
     default:
       return e;
   }

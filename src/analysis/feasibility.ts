@@ -234,10 +234,14 @@ function valueVariables(
   return scalarFields(ir, path, t);
 }
 /** Scalar parameters and the result, with the scalar fields of record ones. */
-function contractVariables(ir: ProjectIR, d: Callable): Variable[] {
+function contractVariables(
+  ir: ProjectIR,
+  d: Callable,
+  returnName: string,
+): Variable[] {
   const values = [
     ...d.params,
-    { name: "result", type: d.result, span: d.span, mode: "value" as const },
+    { name: returnName, type: d.result, span: d.span, mode: "value" as const },
   ];
   return [
     ...scalars(values),
@@ -252,35 +256,41 @@ function contractVariables(ir: ProjectIR, d: Callable): Variable[] {
 /** An ensures of the form `match result { Tag(x) => ..., _ => ... }`. */
 const resultMatch = (e: Expr): e is Extract<Expr, { kind: "match" }> =>
   e.kind === "match" && e.expr.kind === "name" && e.expr.name === "result";
+/** In ensures, the return value shadows any parameter named result.
+ * Keep the parameter's bounds and requires under its original name. */
+function contractFeasibility(ir: ProjectIR, d: Callable, arm?: ExprArm) {
+  const shadows = d.params.some((p) => p.name === "result");
+  const returnName = shadows ? "\0return" : "result";
+  const variables = contractVariables(ir, d, returnName);
+  const guarantees: Expr[] = d.meta.ensures.filter((e) => !resultMatch(e));
+  if (arm) {
+    guarantees.push(arm.value);
+    const resultType = ir.types.get(nodeKey(d.result.span));
+    if (arm.binding && resultType) {
+      const payload = variants(ir, resultType).get(arm.tag);
+      if (payload)
+        variables.push(...valueVariables(ir, arm.binding, payload, d.result));
+    }
+  }
+  const resolve = (path: string) =>
+    path === "result" || path.startsWith("result.")
+      ? returnName + path.slice("result".length)
+      : path;
+  return scalarFeasibility(variables, d.meta.bounds, [
+    ...d.meta.requires,
+    ...(shadows
+      ? guarantees.map((e) => fieldPathsAsNames(e, resolve))
+      : guarantees),
+  ]);
+}
 /** Whether one arm of a `match result` postcondition can hold, together with
  * the operation's other contract conditions. The arm's binding offers its
  * payload's scalars (a list payload its count). */
 export function armFeasibility(ir: ProjectIR, d: Callable, arm: ExprArm) {
-  const resultType = ir.types.get(nodeKey(d.result.span));
-  const payload =
-    arm.binding && resultType
-      ? (variants(ir, resultType).get(arm.tag) ?? undefined)
-      : undefined;
-  return scalarFeasibility(
-    [
-      ...contractVariables(ir, d),
-      ...(arm.binding && payload
-        ? valueVariables(ir, arm.binding, payload, d.result)
-        : []),
-    ],
-    d.meta.bounds,
-    [
-      ...d.meta.requires,
-      ...d.meta.ensures.filter((e) => !resultMatch(e)),
-      arm.value,
-    ],
-  );
+  return contractFeasibility(ir, d, arm);
 }
 export function guaranteeFeasibility(ir: ProjectIR, d: Callable) {
-  const plain = scalarFeasibility(contractVariables(ir, d), d.meta.bounds, [
-    ...d.meta.requires,
-    ...d.meta.ensures.filter((e) => !resultMatch(e)),
-  ]);
+  const plain = contractFeasibility(ir, d);
   if (plain.impossible) return plain;
   // Each `match result` postcondition holds when one of its arms can: the
   // contract is impossible when every arm of one of them is.
