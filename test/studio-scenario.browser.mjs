@@ -149,6 +149,13 @@ try {
   if (config.scenarios["guided valid"].scope.inputs.reader[0].remaining !== "2")
     throw Error("Named scenario was not persisted");
   await page.getByRole("button", { name: "Advanced scope JSON" }).click();
+  await page
+    .getByLabel("Finite scope JSON")
+    .fill(JSON.stringify({ ...request.scope, input: {} }));
+  await page.getByRole("button", { name: "Apply scenario" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "Unknown flow scope setting input",
+  );
   const { reader: examples, ...inputs } = request.scope.inputs;
   await page.getByLabel("Finite scope JSON").fill(
     JSON.stringify({
