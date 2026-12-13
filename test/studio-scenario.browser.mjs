@@ -70,6 +70,9 @@ try {
     .getByRole("button", { name: "Save scenario to project", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("guided valid");
+  await expect(page.getByRole("dialog").locator("details pre")).toHaveText(
+    "pymtheg simulate 'main.pym' --scenario 'guided valid'",
+  );
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();
