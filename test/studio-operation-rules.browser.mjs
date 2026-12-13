@@ -15,16 +15,17 @@ const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-operation-rules-ui-"));
 const source =
   "flow main() -> Unit { call reserve(0) as reserved; return unit; }\n";
-let app, browser;
+let app, browser, context;
 async function open() {
   app = await startStudio({ path: root });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await (
-    await browser.newContext({ viewport: { width: 1440, height: 1100 } })
-  ).newPage();
+  context = await browser.newContext({
+    viewport: { width: 1440, height: 1100 },
+  });
+  const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
   await expect(page.locator(".statusbar")).toContainText("completed");
@@ -77,6 +78,8 @@ try {
     (r) => r.context?.declarationDraft?.declaration?.ensures?.[0],
     "result >= amount",
   );
+  await context.close();
+  context = null;
   await browser.close();
   browser = null;
   await app.close();
@@ -161,6 +164,14 @@ try {
     .getByRole("button", { name: "Add to editor and check", exact: true })
     .click();
   await expect(page.getByText("C004", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  const replay = page
+    .locator(".evidence-card details")
+    .filter({ hasText: "Replayed inputs" });
+  await replay.locator("summary").press("Enter");
+  await expect(replay).toContainText("main.pym#main");
+  await expect(replay.locator("pre")).toHaveText("{}");
+  await page.getByRole("button", { name: "Findings", exact: true }).click();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks.getByLabel("amount", { exact: true }).fill("1");
   await blocks.getByLabel("amount", { exact: true }).press("Enter");
@@ -173,6 +184,7 @@ try {
     "Operation rules survive restart, expose assumed guarantees, produce a real precondition finding and clear it after a Blocks edit; source stays unsaved.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
