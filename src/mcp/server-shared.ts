@@ -15,6 +15,16 @@ export const page = {
   offset: z.number().int().min(0).default(0),
   limit: z.number().int().min(1).max(100).default(20),
 };
+export const textRange = {
+  offset: z.number().int().nonnegative().default(0),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(agentLimits.textPageCharacters)
+    .default(agentLimits.textPageCharacters),
+};
+
 export function guidedEdit<T>(
   schema: z.ZodType<T>,
   value: unknown,

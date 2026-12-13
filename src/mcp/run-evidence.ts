@@ -58,7 +58,7 @@ function budgetChecks(result: AnalysisResult): readonly unknown[] {
     : [];
 }
 
-function replayExamples(result: AnalysisResult) {
+export function replayExamples(result: AnalysisResult) {
   return result.outcome === "counterexample" &&
     result.witnessValidation === "source_replayed"
     ? sourceExamples(result.witnessOrDerivation)
