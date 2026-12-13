@@ -785,7 +785,10 @@ export function registerPlanVersionTools(
           }
           if (ids) {
             const receipt = saveReceipt(receipts, result, ids, a.limit);
-            body = { receipt, ...body };
+            const warning = receipt.dependencyCycle
+              ? "Saved with a dependency cycle. Check receipt.dependencyCycle.edge and use next for cycles and ready work. "
+              : "";
+            body = { receipt, ...body, next: warning + String(body.next) };
             // A long version note, link list or status page must not turn
             // a committed write into an error asking the caller to retry.
             if (
@@ -803,11 +806,10 @@ export function registerPlanVersionTools(
                 ...(result.privateConflicts
                   ? { privateConflictsTotal: result.privateConflicts.length }
                   : {}),
-                next: "The full status did not fit. Follow receipt.next for more results or use item to inspect a record.",
+                next:
+                  warning +
+                  "The full status did not fit. Follow receipt.next for more results or use item to inspect a record.",
               };
-            if (receipt.dependencyCycle)
-              body.next =
-                "Saved with a dependency cycle. Check receipt.dependencyCycle.edge and use next for all cycles and ready work. Change a connection with plan if needed.";
           }
           // A finish says what it left open between the plan and the code.
           if (change.action === "finish") {
