@@ -23,7 +23,7 @@ try {
   );
   await writeFile(
     join(root, "main.pym"),
-    'import "other.pym";\nflow eligible(age: Nat, allowed: Set<Nat>, limits: Map<String, Nat>) -> Bool { match limits.get("minimum") { Some(n) => { return age >= n && allowed.has(age); } None => { return false; } } }',
+    'import "other.pym";\nflow eligible(age: Nat, allowed: Set<Nat>, limits: Map<String, Nat>) -> Bool bound limits <= 1 { match limits.get("minimum") { Some(n) => { return age >= n && allowed.has(age); } None => { return false; } } }',
   );
   app = await startStudio({ path: join(root, "main.pym") });
   browser = await browserType().launch({
@@ -75,7 +75,11 @@ try {
   });
   await panel.getByRole("button", { name: "Add set element" }).press("Enter");
   await panel.getByLabel("Try input allowed / element 1").fill("18");
-  await panel.getByRole("button", { name: "Add map entry" }).press("Enter");
+  const addEntry = panel.getByRole("button", { name: "Add map entry" });
+  await addEntry.press("Enter");
+  await expect(addEntry).toBeFocused();
+  await expect(addEntry).toBeDisabled();
+  await expect(addEntry).toHaveAccessibleDescription(/1 entry · at most 1/);
   await panel.getByLabel("Try input limits / entry 1 / key").fill("minimum");
   await panel.getByLabel("Try input limits / entry 1 / value").fill("18");
   await input.fill("17");
@@ -108,6 +112,9 @@ try {
   await expect(page.getByLabel("limits example 1 / entry 1 / key")).toHaveValue(
     "minimum",
   );
+  await expect(
+    page.getByRole("dialog").getByRole("button", { name: "Add map entry" }),
+  ).toBeDisabled();
   await page.getByRole("button", { name: "Apply scenario" }).click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   const replay = page

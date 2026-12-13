@@ -110,6 +110,13 @@ export function TryInputs({
           key={p.name}
           caption={<strong>{p.name}</strong>}
           shape={p.shape}
+          bound={p.bound}
+          fields={
+            entry.callable?.fieldBounds && {
+              path: p.name,
+              bounds: entry.callable.fieldBounds,
+            }
+          }
           value={values[p.name]}
           label={"Try input " + p.name}
           onChange={(value) => {

@@ -10,6 +10,7 @@ function Domain({
   name,
   shape,
   bound,
+  fieldBounds,
   source,
   values,
   onChange,
@@ -18,6 +19,7 @@ function Domain({
   name: string;
   shape: ValueShape;
   bound?: string;
+  fieldBounds?: Record<string, string> | undefined;
   source: ReturnType<typeof domainSource>;
   values: unknown[] | undefined;
   onChange: (values: unknown[] | undefined) => void;
@@ -81,6 +83,8 @@ function Domain({
                 </div>
                 <ValueInput
                   shape={shape}
+                  bound={bound}
+                  fields={fieldBounds && { path: name, bounds: fieldBounds }}
                   value={value}
                   label={`${name} example ${index + 1}`}
                   onChange={(v) =>
@@ -150,16 +154,13 @@ export function ScopeEditor({
     bound?: string,
   ) => {
     const values = record(scope[group]) ? scope[group][name] : undefined;
+    const fieldBounds =
+      group === "inputs" ? entry?.callable?.fieldBounds : undefined;
     return (
       <Domain
         key={group + name}
-        source={domainSource(
-          scope[group],
-          name,
-          shape,
-          bound,
-          group === "inputs" ? entry?.callable?.fieldBounds : undefined,
-        )}
+        source={domainSource(scope[group], name, shape, bound, fieldBounds)}
+        fieldBounds={fieldBounds}
         name={name}
         shape={shape}
         {...(bound !== undefined ? { bound } : {})}
