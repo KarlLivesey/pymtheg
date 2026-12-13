@@ -32,6 +32,28 @@ function presentStep(root: string, run: AgentRun) {
   });
 }
 
+function encodeStep(
+  root: string,
+  run: AgentRun,
+  property: AnalysisResult,
+  step: number,
+) {
+  const recorded = tracePage(property, step, 1).steps[0];
+  if (!recorded) throw Error("Step is outside the recorded trace.");
+  const text = json(presentStep(root, run)(recorded));
+  return {
+    root,
+    property,
+    step,
+    text,
+    totalBytes: Buffer.byteLength(text),
+    contentHash: hash(text),
+  };
+}
+
+// The recorded step is immutable. Staleness is read afresh on every request.
+const partialSteps = new WeakMap<AgentRun, ReturnType<typeof encodeStep>>();
+
 /** Page the JSON of one recorded step, even if it exceeds the response limit. */
 export function traceStepDetail(
   root: string,
@@ -45,9 +67,20 @@ export function traceStepDetail(
   const property = matches[0];
   if (matches.length !== 1 || !property || !traceSummary(property))
     throw Error("Choose a unique property with a trace from property_index.");
-  const recorded = tracePage(property, step, 1).steps[0];
-  if (!recorded) throw Error("Step is outside the recorded trace.");
-  const text = json(presentStep(root, run)(recorded));
+  const cached = partialSteps.get(run);
+  const encoded =
+    cached?.root === root &&
+    cached.property === property &&
+    cached.step === step
+      ? cached
+      : encodeStep(root, run, property, step);
+  const page = textPage(encoded.text, offset, limit);
+  if (
+    page.nextOffset !== null &&
+    encoded.totalBytes <= agentLimits.traceStepCacheBytes
+  )
+    partialSteps.set(run, encoded);
+  else partialSteps.delete(run);
   return {
     runId: run.id,
     snapshotId: run.report.snapshot.id,
@@ -55,10 +88,10 @@ export function traceStepDetail(
     propertyId: agentSource(root, property.propertyId),
     witnessValidation: property.witnessValidation,
     step,
-    ...textPage(text, offset, limit),
-    totalCharacters: text.length,
-    totalBytes: Buffer.byteLength(text),
-    contentHash: hash(text),
+    ...page,
+    totalCharacters: encoded.text.length,
+    totalBytes: encoded.totalBytes,
+    contentHash: encoded.contentHash,
   };
 }
 

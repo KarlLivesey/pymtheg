@@ -3,6 +3,8 @@ import { textPageCharacters } from "../shared/text-pages.js";
 /** Session transport/retention bounds; they are not semantic source-domain bounds. */
 export const agentLimits = {
   responseBytes: 262144,
+  /** Retain at most one unfinished trace step per live run. */
+  traceStepCacheBytes: 1024 * 1024,
   linkJobs: 3,
   linkInlineWaitMs: 5000,
   linkResultBytes: 8 * 1024 * 1024,
