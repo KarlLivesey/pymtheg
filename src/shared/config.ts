@@ -280,7 +280,7 @@ export function scenario(value: unknown): Scenario {
   };
   if (
     typeof result.seed !== "string" ||
-    !/^\d+$/.test(result.seed) ||
+    !/^0*\d{1,19}$/.test(result.seed) ||
     BigInt(result.seed) > 9223372036854775807n
   )
     throw Error("Seed must be a nonnegative signed 64-bit integer string");

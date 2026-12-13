@@ -86,6 +86,7 @@ try {
     .getByLabel("choice example 1 / Keep", { exact: true })
     .fill("reserved");
   const commands = page.getByRole("dialog").locator("details pre");
+  await page.getByLabel("Seed", { exact: true }).fill("9223372036854775807");
   await expect(commands.first()).toContainText("--entry 'main.pym#main'");
   await expect(commands.last()).toHaveText(
     "pymtheg verify 'main.pym' --entry 'main.pym#main' --scope scenario.json",
@@ -108,6 +109,8 @@ try {
   );
   await page.getByRole("button", { name: /Simulate/ }).click();
   const request = (await sent).postDataJSON();
+  if (request.seed !== "9223372036854775807")
+    throw Error("The scenario lost the simulation seed");
   if (
     request.scope.inputs.label[0] !== "Library A" ||
     request.scope.inputs.choice[0].value !== "reserved"

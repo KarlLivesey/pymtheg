@@ -29,24 +29,26 @@ export function request(value: unknown): RunRequest {
     !["check", "simulate", "verify"].includes(String(value.kind)) ||
     typeof value.entry !== "string" ||
     typeof value.seed !== "string" ||
-    !/^\d{1,18}$/.test(value.seed) ||
-    !Number.isSafeInteger(value.maxSteps) ||
-    Number(value.maxSteps) < 1 ||
-    Number(value.maxSteps) > 10000 ||
-    !Number.isSafeInteger(value.maxSamples) ||
-    Number(value.maxSamples) < 1 ||
-    Number(value.maxSamples) > 100000
+    typeof value.maxSteps !== "number" ||
+    typeof value.maxSamples !== "number"
   )
     throw new StudioError(400, "Invalid run request");
-  const settings = scenario({
-    file: value.file,
-    entry: value.entry || "local",
-    seed: value.seed,
-    maxSteps: value.maxSteps,
-    maxSamples: value.maxSamples,
-    ...(value.timeoutMs !== undefined ? { timeoutMs: value.timeoutMs } : {}),
-    ...(value.scope !== undefined ? { scope: value.scope } : {}),
-  });
+  // Run requests require explicit sampling settings. Use the same ranges
+  // as saved scenarios and the command preview.
+  let settings;
+  try {
+    settings = scenario({
+      file: value.file,
+      entry: value.entry || "local",
+      seed: value.seed,
+      maxSteps: value.maxSteps,
+      maxSamples: value.maxSamples,
+      ...(value.timeoutMs !== undefined ? { timeoutMs: value.timeoutMs } : {}),
+      ...(value.scope !== undefined ? { scope: value.scope } : {}),
+    });
+  } catch (error) {
+    throw new StudioError(400, errorMessage(error));
+  }
   return {
     ...value,
     scope: settings.scope,
