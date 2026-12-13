@@ -164,6 +164,7 @@ export function useSourceFiles({
           }
         }
       } catch (error) {
+        if (request !== sourceOpenRequest.current) return;
         if (
           error instanceof ApiError &&
           error.status === 404 &&
@@ -178,8 +179,7 @@ export function useSourceFiles({
         }
       }
     }
-    setFile(path);
-    fileRef.current = path;
+    selectFile(path);
     setEntry("");
     setSettings((old) => ({ ...old, scope: "{}" }));
     setRange(null);
@@ -188,14 +188,18 @@ export function useSourceFiles({
     if (check) void runCheck("check", path);
     return true;
   }
-  // Source navigation keeps the run limits. Even a same-named entry in
-  // another file can have different inputs. Saved scenarios load their own.
-  function navigateToFile(path: string) {
+  // A selection supersedes pending reads, even when a saved scenario
+  // selects the same file with a different entry or scope.
+  function selectFile(path: string) {
     sourceOpenRequest.current++;
-    if (path !== fileRef.current)
-      setSettings((old) => ({ ...old, scope: "{}" }));
     setFile(path);
     fileRef.current = path;
+  }
+  function navigateToFile(path: string) {
+    // Even a same-named entry in another file can have different inputs.
+    if (path !== fileRef.current)
+      setSettings((old) => ({ ...old, scope: "{}" }));
+    selectFile(path);
   }
   function jump(span: Span) {
     const path = relative(span.file);
@@ -296,6 +300,7 @@ export function useSourceFiles({
       setNotice("Reloaded " + basename(target));
       void runCheck("check", target);
     } catch (e) {
+      if (request !== sourceOpenRequest.current) return;
       setError(String(e));
     }
   }
@@ -373,8 +378,7 @@ export function useSourceFiles({
     );
     setBuffers((old) => ({ ...old, [path]: source }));
     buffersRef.current = { ...buffersRef.current, [path]: source };
-    setFile(path);
-    fileRef.current = path;
+    selectFile(path);
     return source;
   }
   // Replace the buffer with the disk version of a conflicting file.
@@ -414,6 +418,7 @@ export function useSourceFiles({
     edit,
     rememberDeletedFile,
     openFile,
+    selectFile,
     navigateToFile,
     jump,
     acknowledgeSave,
