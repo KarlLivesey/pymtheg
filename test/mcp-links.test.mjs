@@ -348,11 +348,32 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       items: [
         { item: "R1" },
         { item: "W1", title: "Whole" },
-        { item: "W2", title: "Clause", parent: "W1" },
+        {
+          item: "W2",
+          title: "Clause",
+          parent: "W1",
+          connections: [{ kind: "depends-on", to: "W1" }],
+        },
       ],
     });
     assert.equal(planned.graph.asIndexed, undefined, JSON.stringify(planned));
+    // The whole waits for its part. The new dependency back to the
+    // whole blocks both, even though the part is on the second page.
+    assert.deepEqual(planned.receipt.dependencyCycle, {
+      edge: { from: "W2", to: "W1", because: "depends-on" },
+      path: ["W2", "W1", "W2"],
+      omitted: 0,
+    });
+    const disconnected = await call("plan_versions", {
+      action: "plan",
+      items: [{ item: "W2", disconnect: [{ kind: "depends-on", to: "W1" }] }],
+    });
+    assert.equal(disconnected.receipt.dependencyCycle, undefined);
     const more = await call("plan_versions", planned.receipt.next);
+    assert.deepEqual(
+      more.receipt.dependencyCycle,
+      planned.receipt.dependencyCycle,
+    );
     assert.equal(more.receipt.revision, planned.revision);
     assert.equal(more.receipt.next, null);
     assert.deepEqual(
@@ -364,7 +385,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       [
         ["R1", false, []],
         ["W1", true, ["title"]],
-        ["W2", true, ["title", "parent"]],
+        ["W2", true, ["title", "parent", "connections"]],
       ],
     );
     // Same revision and count, different work: a bare offset would skip

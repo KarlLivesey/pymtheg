@@ -15,6 +15,9 @@ function batch(result: PlanVersionResult, ids: string[]) {
     revision: result.checkpoint ?? result.revision,
     statusRevision: result.revision,
     version: result.version!.id,
+    ...(result.dependencyCycle
+      ? { dependencyCycle: result.dependencyCycle }
+      : {}),
     items: ids.map((item) => ({
       ...(changes.get(item) ?? { item, created: false, changed: [] }),
       ...(states.get(item) ?? { state: null }),
@@ -28,7 +31,7 @@ function page(batch: Batch, offset: number, limit: number) {
   const { items, ...header } = batch;
   // Both text and structuredContent travel over MCP. Reserve room for
   // escaping and the envelope. IDs and groups are at most 120 characters.
-  let bytes = 0;
+  let bytes = Buffer.byteLength(JSON.stringify(header));
   let end = offset;
   for (const item of items.slice(offset, offset + limit)) {
     bytes += Buffer.byteLength(JSON.stringify(item));

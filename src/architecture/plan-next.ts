@@ -24,18 +24,15 @@ import * as table from "./plan-versions-table.js";
 import { readPlanAt, withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import type { PlanLocation } from "./schema.js";
+import { bare } from "./plan-records-read.js";
+import {
+  buildScope,
+  waitGraph,
+  waitComponents,
+  type ExcludedState,
+} from "./plan-waits.js";
+export { buildScope };
 
-/** Planned connection kinds by which a record waits for its target. */
-const waitsForTarget = new Set([
-  "depends-on",
-  "calls",
-  "uses-type",
-  "imports",
-  "extends",
-  "implements",
-  "tests",
-]);
-const bare = (id: string) => id.replace(/^plan:/, "");
 /** Entry states that settle an entry without its satisfiers or parts
  * (plan-progress.ts `basis`). */
 const settledEntry: ReadonlySet<string> = new Set([
@@ -198,26 +195,6 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   );
 }
 
-type ExcludedState = "disabled" | "carried" | "dropped";
-
-/** Keep explicit exclusions separate from completed work in both the
- * standalone build order and Overview's single pass over the version. */
-export function buildScope() {
-  const order: { item: string; group: string; state: EntryProgressState }[] =
-    [];
-  const excluded = new Map<string, ExcludedState>();
-  function collect(
-    { item, group }: PlanVersionEntry,
-    state: EntryProgressState,
-  ) {
-    if (state === "planned" || state === "unverified")
-      order.push({ item, group, state });
-    else if (state === "disabled" || state === "carried" || state === "dropped")
-      excluded.set(item, state);
-  }
-  return { order, excluded, collect };
-}
-
 /** The build order of `order`, the open version's records still to build
  * in version order (as one judging pass over its entries found them): who
  * waits for whom from each record's own connections, read a chunk at a
@@ -225,7 +202,7 @@ export function buildScope() {
 export function buildOrder(
   plan: PlanReading,
   version: string | null,
-  { order, excluded }: ReturnType<typeof buildScope>,
+  scope: ReturnType<typeof buildScope>,
   offset: number,
   limit: number,
   includeOrderDigest = false,
@@ -243,33 +220,9 @@ export function buildOrder(
     cyclesTotal: 0,
   };
   if (version === null) return empty;
-  const position = new Map(order.map((o, index) => [o.item, index]));
-  // Only an explicit dependency survives taking its target out of scope.
-  const waits = new Map<string, Map<string, string>>(
-    order.map((o) => [o.item, new Map()]),
-  );
-  const wait = (who: string, onWhat: string, because: string) => {
-    const needs = waits.get(who);
-    if (!needs || who === onWhat || needs.has(onWhat)) return;
-    if (
-      position.has(onWhat) ||
-      (because === "depends-on" && excluded.has(onWhat))
-    )
-      needs.set(onWhat, because);
-  };
-  // Each record's own connections (its links, then its parent) from the
-  // definition `record` reads, a chunk of records read together, taken
-  // in version order: nothing is read whole or held beyond a chunk.
-  for (const chunk of chunks(order)) {
-    const connections = plan.records.connectionsNear(chunk.map((o) => o.item));
-    for (const { item } of chunk)
-      for (const { to, kind } of connections.get(item)!) {
-        const target = bare(to);
-        if (kind === "part-of") wait(target, item, "part");
-        else if (waitsForTarget.has(kind)) wait(item, target, kind);
-        else if (kind === "satisfies") wait(target, item, "satisfied by");
-      }
-  }
+  const { order, excluded } = scope;
+  const graph = waitGraph(plan, scope);
+  const { position, waits } = graph;
   // Kahn's order, the version's order breaking ties (by position).
   const waiting = order.map((o) => waits.get(o.item)!.size);
   const dependents = order.map((): number[] => []);
@@ -291,60 +244,7 @@ export function buildOrder(
     .map((o) => o.item)
     .filter((_, index) => waiting[index]! > 0);
   const inLeft = new Set(left);
-  const componentOf = new Map<string, number>();
-  const components: string[][] = [];
-  {
-    const index = new Map<string, number>();
-    const low = new Map<string, number>();
-    const stack: string[] = [];
-    const onStack = new Set<string>();
-    let counter = 0;
-    for (const root of left) {
-      if (index.has(root)) continue;
-      const frames: { item: string; next: string[]; at: number }[] = [];
-      const enter = (item: string) => {
-        index.set(item, counter);
-        low.set(item, counter++);
-        stack.push(item);
-        onStack.add(item);
-        frames.push({
-          item,
-          next: [...waits.get(item)!.keys()].filter((w) => inLeft.has(w)),
-          at: 0,
-        });
-      };
-      enter(root);
-      while (frames.length) {
-        const frame = frames.at(-1)!;
-        if (frame.at < frame.next.length) {
-          const w = frame.next[frame.at++]!;
-          if (!index.has(w)) enter(w);
-          else if (onStack.has(w))
-            low.set(frame.item, Math.min(low.get(frame.item)!, index.get(w)!));
-          continue;
-        }
-        frames.pop();
-        const parent = frames.at(-1);
-        if (parent)
-          low.set(
-            parent.item,
-            Math.min(low.get(parent.item)!, low.get(frame.item)!),
-          );
-        if (low.get(frame.item) === index.get(frame.item)) {
-          const part: string[] = [];
-          let w: string;
-          do {
-            w = stack.pop()!;
-            onStack.delete(w);
-            part.push(w);
-            componentOf.set(w, components.length);
-          } while (w !== frame.item);
-          part.sort((x, y) => position.get(x)! - position.get(y)!);
-          components.push(part);
-        }
-      }
-    }
-  }
+  const { componentOf, components } = waitComponents(graph, left, inLeft);
   // The parts in an order where each comes after the parts it waits for,
   // the first record's plan position breaking ties.
   const partWaits = components.map(() => new Set<number>());

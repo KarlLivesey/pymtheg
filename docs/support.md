@@ -544,7 +544,11 @@ this version with `disable`, shown but not counted and never blocking finish;
 `select` counts it again). In Studio's **Next to build** and MCP `next`, an explicit
 `depends-on` still waits for a disabled, carried or dropped prerequisite
 (`waitsFor[].outOfScope`). Select or replan the prerequisite, or remove the
-dependency if it no longer applies. An item is built when a linked symbol is
+dependency if it no longer applies. MCP `start` and `plan` still save a draft
+with a cycle. When a new connection or parent makes a record wait in a cycle,
+`receipt.dependencyCycle` shows one path starting with that wait (up to eight
+IDs). Use `next` to see cycles and independent work that is ready.
+An item is built when a linked symbol is
 present and new or changed since the item entered the version, or when what
 satisfies it or all its parts are built (a requirement that needs several tests
 or fixtures together has one part per clause, each with its own links; status
