@@ -30,6 +30,7 @@ export function ScenarioDialog({
   scenarioState,
   checking,
   onChooseScenario,
+  onApply,
   onConfigSaved,
   onClose,
 }: {
@@ -47,6 +48,7 @@ export function ScenarioDialog({
     entry: string,
     signal: AbortSignal,
   ) => Promise<boolean>;
+  onApply: (settings: ScenarioSettings) => void;
   onConfigSaved: (
     config: ProjectView["config"],
     configHash: string | null,
@@ -235,8 +237,7 @@ export function ScenarioDialog({
               );
               if (problems.length) throw Error(problems.join(" "));
               currentScenario();
-              setSettings(settings);
-              onClose();
+              onApply(settings);
             } catch (error) {
               setSettingsError(String(error));
             }
