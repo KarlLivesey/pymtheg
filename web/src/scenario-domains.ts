@@ -29,6 +29,10 @@ export function domainSource(
     case "resource":
       return "automatic";
     case "nat":
+    case "list":
+      // The engine can construct one list of fresh resources per length.
+      if (shape.kind === "list" && shape.item.kind !== "resource")
+        return "missing";
       return bound !== undefined && BigInt(bound) <= 1000n
         ? "automatic"
         : "missing";
