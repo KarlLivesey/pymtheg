@@ -3,6 +3,7 @@
 // decoded from the user's scope or enumerated from declared types.
 import { memberType, typeKey, type Type } from "../semantic/core.js";
 import { isMap, mapOf } from "./map-values.js";
+import { mapInputEntries } from "./map-input.js";
 import { isSet, setOf } from "./set-values.js";
 import { valueKey } from "./value-identity.js";
 import { fieldValue, type Value, type Environment } from "./values.js";
@@ -46,23 +47,17 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
       break;
     // A map is a list of [key, value] pairs, or an object for String keys.
     case "map": {
-      const pairs = Array.isArray(raw)
-        ? raw
-        : raw && typeof raw === "object" && typeKey(type.key) === "String"
-          ? Object.entries(raw)
-          : null;
-      if (!pairs?.every((p) => Array.isArray(p) && p.length === 2)) break;
+      const pairs = mapInputEntries(raw, typeKey(type.key) === "String");
+      if (!pairs) break;
       // Keys are compared after decoding, so 1 and "1" for a Nat are one key.
-      const entries = (pairs as [unknown, unknown][]).map(
-        ([k, v]): [Value, Value] => [
-          decode(plan, k, type.key),
-          decode(plan, v, type.value),
-        ],
-      );
+      const entries = pairs.map(([k, v]): [Value, Value] => [
+        decode(plan, k, type.key),
+        decode(plan, v, type.value),
+      ]);
       const seen = new Map<string, unknown>();
       for (const [i, [key]] of entries.entries()) {
         const id = valueKey(key),
-          raw = (pairs[i] as unknown[])[0];
+          raw = pairs[i]![0];
         if (seen.has(id))
           throw new FlowUnsupported(
             `Map input keys ${JSON.stringify(seen.get(id))} and ${JSON.stringify(raw)} are the same key; give each key once`,

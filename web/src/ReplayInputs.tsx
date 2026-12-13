@@ -6,7 +6,7 @@ import type { SymbolView } from "../../src/studio/protocol";
 import { useAnalysisPage } from "./AnalysisList";
 import { isSpan } from "./api";
 import { object, relativePath } from "./app-helpers";
-import { canEnterValue } from "./ScopeEditor";
+import { canEnterValue } from "./ValueInput";
 import { RunExample, TryInputs } from "./TryInputs";
 
 type Trial = {

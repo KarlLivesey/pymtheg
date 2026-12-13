@@ -23,7 +23,7 @@ try {
   );
   await writeFile(
     join(root, "main.pym"),
-    'import "other.pym";\nflow eligible(age: Nat, allowed: Set<Nat>) -> Bool { return age >= 18 && allowed.has(age); }',
+    'import "other.pym";\nflow eligible(age: Nat, allowed: Set<Nat>, limits: Map<String, Nat>) -> Bool { match limits.get("minimum") { Some(n) => { return age >= n && allowed.has(age); } None => { return false; } } }',
   );
   app = await startStudio({ path: join(root, "main.pym") });
   browser = await browserType().launch({
@@ -75,6 +75,9 @@ try {
   });
   await panel.getByRole("button", { name: "Add set element" }).press("Enter");
   await panel.getByLabel("Try input allowed / element 1").fill("18");
+  await panel.getByRole("button", { name: "Add map entry" }).press("Enter");
+  await panel.getByLabel("Try input limits / entry 1 / key").fill("minimum");
+  await panel.getByLabel("Try input limits / entry 1 / value").fill("18");
   await input.fill("17");
   await run.click();
   await responseReady.promise;
@@ -101,6 +104,9 @@ try {
   );
   await expect(page.getByLabel("allowed example 1 / element 1")).toHaveValue(
     "18",
+  );
+  await expect(page.getByLabel("limits example 1 / entry 1 / key")).toHaveValue(
+    "minimum",
   );
   await page.getByRole("button", { name: "Apply scenario" }).click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();

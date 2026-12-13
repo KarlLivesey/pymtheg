@@ -16,6 +16,8 @@ export function describeShape(shape: ValueShape): string {
       return `a list of ${describeShape(shape.item)}`;
     case "set":
       return `a set of distinct values (${describeShape(shape.item)})`;
+    case "map":
+      return `a map from ${describeShape(shape.key)} to ${describeShape(shape.value)}`;
     case "record":
       return `${shape.label}, with ${shape.fields.map((f) => f.name).join(", ")}`;
     case "tagged":
