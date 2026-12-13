@@ -28,6 +28,8 @@ import {
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { readPlanAt, withPlan } from "./plan-snapshot.js";
+import { buildScope } from "./plan-waits.js";
+import { addedWaits, dependencyCycle } from "./plan-cycle.js";
 import { decisionText } from "./decision-text.js";
 import { progressContext, settledStatuses } from "./plan-progress.js";
 import { bare } from "./plan-records-read.js";
@@ -36,7 +38,6 @@ import { prepareRecordCode } from "./code-links.js";
 import { contentHash, planEntity, reviewHash } from "./plan-entity.js";
 import { renameCodeLinksIn, writeCodeLinksIn } from "./store-records.js";
 import {
-  planVersionStatus,
   statusFrom,
   type PlanVersionStatus,
   type StatusPage,
@@ -241,6 +242,7 @@ function recordChanges(
 export type PlanVersionResult = PlanVersionStatus & {
   checkpoint: string | null;
   recordChanges?: ReturnType<typeof recordChanges>;
+  dependencyCycle?: ReturnType<typeof dependencyCycle>;
 };
 
 /** Whether a change left the plan's records as they were: the same
@@ -491,25 +493,42 @@ export async function applyPlanVersionChange(
         if (staleConflict(error) && attempt < staleAttempts) continue;
         throw error;
       }
-      // The save has just loaded and written the folder under the lock.
-      return {
-        ...(await planVersionStatus({
-          ...input,
-          version: changed!.id,
-          designLoaded: true,
-        })),
-        checkpoint,
-        ...(input.itemIds
-          ? {
-              recordChanges: recordChanges(
-                input.itemIds,
-                previous,
-                next,
-                items,
-              ),
-            }
-          : {}),
-      };
+      // Judge new waits with the same progress and revision as the receipt.
+      const edges = input.itemIds ? addedWaits(items, previous) : [];
+      return withPlan(
+        { ...input, orEmpty: true, designLoaded: true },
+        false,
+        (store, plan, code) => {
+          const scope =
+            edges.length && plan.revision === checkpoint
+              ? buildScope()
+              : undefined;
+          const status = statusFrom(
+            store,
+            plan,
+            code,
+            { ...input, version: changed!.id },
+            scope?.collect,
+          );
+          return {
+            ...status,
+            checkpoint,
+            ...(input.itemIds
+              ? {
+                  recordChanges: recordChanges(
+                    input.itemIds,
+                    previous,
+                    next,
+                    items,
+                  ),
+                }
+              : {}),
+            ...(scope && status.version?.status === "open"
+              ? { dependencyCycle: dependencyCycle(plan, scope, edges) }
+              : {}),
+          };
+        },
+      );
     }
     break;
   }
