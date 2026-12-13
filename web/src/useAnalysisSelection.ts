@@ -37,6 +37,7 @@ export function useComparisonSettings(
     fileQuery: "",
     workQuery: "",
     findingQuery: "",
+    starts: { files: 0, paired: 0, unpaired: 0, current: 0, previous: 0 },
   };
   const [settings, setSettings] = useState(defaults);
   if (
@@ -44,18 +45,36 @@ export function useComparisonSettings(
     (current !== settings.current || baseline !== settings.baseline)
   )
     setSettings(defaults);
+  const { starts } = settings;
   return {
     ...settings,
+    paging: (list: keyof typeof starts) => ({
+      initialRow: starts[list],
+      onMove: (start: number) =>
+        setSettings({ ...settings, starts: { ...starts, [list]: start } }),
+    }),
     setShowUnchanged: (showUnchanged: boolean) =>
-      setSettings({ ...settings, showUnchanged }),
+      setSettings({
+        ...settings,
+        showUnchanged,
+        starts: { ...starts, paired: 0 },
+      }),
     setShowFiles: (showFiles: boolean) =>
       setSettings({ ...settings, showFiles }),
     setFileQuery: (fileQuery: string) =>
-      setSettings({ ...settings, fileQuery }),
+      setSettings({ ...settings, fileQuery, starts: { ...starts, files: 0 } }),
     setWorkQuery: (workQuery: string) =>
-      setSettings({ ...settings, workQuery }),
+      setSettings({
+        ...settings,
+        workQuery,
+        starts: { ...starts, paired: 0, unpaired: 0 },
+      }),
     setFindingQuery: (findingQuery: string) =>
-      setSettings({ ...settings, findingQuery }),
+      setSettings({
+        ...settings,
+        findingQuery,
+        starts: { ...starts, current: 0, previous: 0 },
+      }),
   };
 }
 

@@ -133,8 +133,7 @@ export function CompareView({
                   key={current.id + ":" + previous.id}
                   root={root}
                   files={comparison.changedFiles}
-                  query={settings.fileQuery}
-                  setQuery={settings.setFileQuery}
+                  settings={settings}
                   current={current}
                   previous={previous}
                   onInspect={onInspect}
@@ -158,8 +157,7 @@ export function CompareView({
               previous={previous}
               added={comparison.added}
               notReported={comparison.notReported}
-              query={settings.findingQuery}
-              setQuery={settings.setFindingQuery}
+              settings={settings}
               onInspect={onInspect}
             />
           )}
