@@ -295,6 +295,11 @@ export function Editor(props: {
             padding: "18px 0",
             lineHeight: "1.65",
           },
+          // Frozen snapshots need no caret stops in trailing whitespace.
+          // Let those spaces hang instead of wrapping them into blank rows.
+          ".cm-content.cm-lineWrapping[contenteditable=false]": {
+            whiteSpace: "pre-wrap",
+          },
           ".cm-scroller": { overflow: "auto" },
           ".cm-gutters": {
             backgroundColor: "#f4f7f8",
