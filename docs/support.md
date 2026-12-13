@@ -67,6 +67,8 @@ program.
   is rejected before it can produce a counterexample. Without supplied examples,
   flows enumerate every value of a ranged `Int` or `Nat` input or operation
   outcome when at most 1,001 values remain after any declared bound.
+- Scope files and project settings accept only exact integer JSON numbers
+  within ±9007199254740991. Use quoted decimal strings for larger flow values.
 - Costs count the described operations, not host time. `overhead` is added
   once per call. An abstract `cost` is the total; a concrete body cannot also
   declare one. `budget` constrains the inferred total only. Missing summaries

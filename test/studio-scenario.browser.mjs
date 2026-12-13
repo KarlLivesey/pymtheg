@@ -151,6 +151,15 @@ try {
   await page.getByRole("button", { name: "Advanced scope JSON" }).click();
   await page
     .getByLabel("Finite scope JSON")
+    .fill('{"inputs":{"books":[[9007199254740993]]}}');
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "double quotes",
+  );
+  await expect(
+    page.getByRole("button", { name: "Apply scenario" }),
+  ).toBeDisabled();
+  await page
+    .getByLabel("Finite scope JSON")
     .fill(JSON.stringify({ ...request.scope, input: {} }));
   await page.getByRole("button", { name: "Apply scenario" }).click();
   await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
