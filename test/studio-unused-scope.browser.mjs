@@ -54,8 +54,17 @@ try {
   const toggle = page.getByRole("button", { name: "Try inputs", exact: true });
   await toggle.click();
   const trial = page.getByRole("region", { name: "Try inputs", exact: true });
+  await trial.getByText("Choose operation outcomes").click();
+  await trial.getByLabel("Set outcome for mk").check();
+  await trial.getByLabel("Outcome for mk", { exact: true }).fill("12");
+  await trial.getByLabel("Set outcome for need").check();
+  await trial.getByLabel("Outcome for need", { exact: true }).fill("3");
+  const run = trial.getByRole("button", { name: "Run these inputs" });
+  await run.click();
+  await expect(trial.locator(".trial-result pre")).toHaveText('"3"');
   await trial.getByLabel("Use scenario outcomes").check();
-  await trial.getByRole("button", { name: "Run these inputs" }).click();
+  await expect(trial.locator(".trial-result")).toHaveCount(0);
+  await run.click();
   await expect(trial.locator(".trial-result")).toContainText(
     "Condition violated",
   );

@@ -214,8 +214,9 @@ domains. Nonempty machine scopes must list all domains exactly; they cannot
 silently narrow them. For flows, `inputs` names entry parameters and `results`
 names abstract operations. In Advanced scope JSON, you can supply record
 fields such as `reader.remaining` and tagged payloads such as `read.Ok`.
-After applying a scenario with external outcomes, open **Try inputs** and
-select **Use scenario outcomes** to try your own inputs with those results.
+In **Try inputs**, open **Choose operation outcomes** to set a result for
+each call to an operation in this trial. You can do this without a scenario.
+To use an applied scenario's results instead, select **Use scenario outcomes**.
 Choose one outcome per operation on the path for a deterministic trial.
 Choose either whole examples or nested examples for each value. If you turn on
 **Choose specific inputs**, clear it again to keep your nested input examples.

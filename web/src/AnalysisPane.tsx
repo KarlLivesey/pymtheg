@@ -48,6 +48,7 @@ export function AnalysisPane({
   symbols,
   selectedEntry,
   scenarioScope,
+  scenarioOperations,
   tryOpen,
   onTryOpen,
   recipeDraft,
@@ -75,6 +76,7 @@ export function AnalysisPane({
   symbols: SymbolView[];
   selectedEntry: SymbolView | undefined;
   scenarioScope: string;
+  scenarioOperations: SymbolView[];
   tryOpen: boolean;
   onTryOpen: () => void;
   recipeDraft: RecipeDraft | null;
@@ -248,6 +250,7 @@ export function AnalysisPane({
           runId={current.id}
           current={checkedCurrent}
           scenarioScope={scenarioScope}
+          operations={scenarioOperations}
         />
       )}
 

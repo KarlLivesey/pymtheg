@@ -11,6 +11,7 @@ import { api } from "./api";
 import { object } from "./app-helpers";
 import { useChanged } from "./useChanged";
 import { ValueInput, initialValue, canEnterValue } from "./ScopeEditor";
+import { TrialOutcomes, outcomeChoices } from "./TrialOutcomes";
 
 function scenarioOutcomes(raw: string | undefined): TrialScope | undefined {
   if (!raw) return;
@@ -40,12 +41,14 @@ export function TryInputs({
   current,
   recorded,
   scenarioScope,
+  operations,
 }: {
   entry: SymbolView;
   runId: string;
   current: boolean;
   recorded?: Record<string, unknown>;
   scenarioScope?: string;
+  operations?: SymbolView[];
 }) {
   const [values, setValues] = useState(() => recorded ?? initialValues(entry));
   const [revision, setRevision] = useState(0);
@@ -54,8 +57,24 @@ export function TryInputs({
     [scenarioScope],
   );
   const [withOutcomes, setWithOutcomes] = useState(false);
+  const [chosen, setChosen] = useState<Record<string, unknown>>({});
   if (useChanged([entry.id])) setValues(recorded ?? initialValues(entry));
   if (useChanged([entry.id, scenarioScope])) setWithOutcomes(false);
+  if (useChanged([entry.id, runId])) setChosen({});
+  const choices = outcomeChoices(operations ?? []);
+  const selected = choices.filter(({ name }) => Object.hasOwn(chosen, name));
+  const scope = withOutcomes
+    ? outcomes
+    : selected.length
+      ? {
+          results: Object.fromEntries(
+            selected.map(({ name }) => [name, [chosen[name]]]),
+          ),
+        }
+      : undefined;
+  const outcomesAvailable =
+    withOutcomes ||
+    selected.every(({ name, shape }) => canEnterValue(shape, chosen[name]));
   const inputsAvailable = (entry.callable?.parameters ?? []).every((p) =>
     canEnterValue(p.shape, values[p.name]),
   );
@@ -102,14 +121,24 @@ export function TryInputs({
           Use scenario outcomes
         </label>
       )}
+      {!withOutcomes && choices.length > 0 && (
+        <TrialOutcomes
+          choices={choices}
+          chosen={chosen}
+          onChange={(next) => {
+            setChosen(next);
+            setRevision((v) => v + 1);
+          }}
+        />
+      )}
       {!current && <p>Check the latest edit before running an example.</p>}
       <RunExample
         key={JSON.stringify([entry.id, runId, current, revision, withOutcomes])}
         runId={runId}
         entry={entry.id}
         inputs={values}
-        scope={withOutcomes ? outcomes : undefined}
-        disabled={!current || !inputsAvailable}
+        scope={scope}
+        disabled={!current || !inputsAvailable || !outcomesAvailable}
         label="Run these inputs"
       />
     </section>

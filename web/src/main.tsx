@@ -891,6 +891,7 @@ function App() {
                   symbols={symbols}
                   selectedEntry={selectedEntry}
                   scenarioScope={settings.scope}
+                  scenarioOperations={scenarioOperations}
                   tryOpen={tryOpen}
                   onTryOpen={() => setTryOpen(true)}
                   recipeDraft={recipeDraft}
