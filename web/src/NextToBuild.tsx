@@ -85,26 +85,6 @@ export function NextToBuild({
             {first.ready} of {first.total} ready now; each later record waits
             for the ones it names.
           </p>
-          {first.nextOffset !== null && (
-            <div className="code-graph-actions">
-              <button disabled={!offset} onClick={() => browse(offset - size)}>
-                Previous
-              </button>
-              <button
-                disabled={next == null}
-                onClick={() => next != null && browse(next)}
-              >
-                Next
-              </button>
-              <span role="status">
-                {loading
-                  ? "Loading…"
-                  : page && !changed
-                    ? `${offset + 1}–${offset + page.items.length} of ${page.total}`
-                    : ""}
-              </span>
-            </div>
-          )}
           <GraphReadError
             error={changed ? "The plan changed." : read.error}
             label={changed ? "Refresh plan" : "Retry build order"}
@@ -135,6 +115,26 @@ export function NextToBuild({
                 </li>
               ))}
             </ol>
+          )}
+          {first.nextOffset !== null && (
+            <div className="code-graph-actions">
+              <button disabled={!offset} onClick={() => browse(offset - size)}>
+                Previous
+              </button>
+              <button
+                disabled={next == null}
+                onClick={() => next != null && browse(next)}
+              >
+                Next
+              </button>
+              <span role="status">
+                {loading
+                  ? "Loading…"
+                  : page && !changed
+                    ? `${offset + 1}–${offset + page.items.length} of ${page.total}`
+                    : ""}
+              </span>
+            </div>
           )}
           {first.cycles.map((c) => (
             <p key={c.join()} role="note">

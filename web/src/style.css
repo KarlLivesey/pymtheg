@@ -2874,6 +2874,16 @@ select {
   font-weight: 600;
   color: var(--ink-muted);
 }
+.version-progress {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--space-1) var(--space-3);
+}
+.version-progress h3,
+.version-progress p {
+  margin: 0;
+}
 /* Needs attention: the imported gaps' heading reads as its disclosure. */
 .attention-imported > summary h3 {
   display: inline;

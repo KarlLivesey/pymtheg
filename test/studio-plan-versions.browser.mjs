@@ -10,16 +10,19 @@ import { until } from "./until.ts";
 import { expect as baseExpect } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
+import { setupProject } from "../dist/project/setup.js";
+import { withWriteStore } from "../dist/architecture/code-links-store.js";
+import { importArchitectureFolder } from "../dist/studio/import-source.js";
 import { startStudio } from "../dist/studio/server.js";
 import { storagePath } from "../dist/storage/local.js";
 import { daemonSocketPath } from "../dist/mcp/graph-daemon-client.js";
 import {
   createCodeLink,
+  createCodeLinks,
   createRequirement,
 } from "../dist/architecture/code-links.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
@@ -27,15 +30,12 @@ import { reviewAnswer } from "../dist/mcp/plan-reviews.js";
 
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-plan-versions-ui-"));
-let app, browser;
+let app, browser, context;
 try {
-  execFileSync(process.execPath, [
-    join(import.meta.dirname, "..", "dist", "cli", "main.js"),
-    "init",
-    root,
-    "--name",
-    "Plan versions UI",
-  ]);
+  const { signal } = new AbortController();
+  await setupProject(root, "Plan versions UI", false, signal, {
+    trust: "source-only",
+  });
   await writeFile(
     join(root, "app.ts"),
     "export function start(n: number) { return n + 1; }\nexport function total() { return start(1); }\n",
@@ -43,26 +43,30 @@ try {
   const options = { root };
   await createRequirement({ ...options, id: "R1", title: "Start" });
   await createRequirement({ ...options, id: "R2", title: "Total" });
-  await createCodeLink({ ...options, record: "R1", selector: "start" });
-  await createCodeLink({ ...options, record: "R2", selector: "total" });
-  await changePlanVersion({ ...options, action: "start", id: "v1" });
+  await createCodeLinks({
+    ...options,
+    links: [
+      { record: "R1", selector: "start" },
+      { record: "R2", selector: "total" },
+    ],
+  });
   await changePlanVersion({
     ...options,
-    action: "plan",
+    action: "start",
+    id: "v1",
     items: [{ item: "R1", group: "core" }, { item: "R2" }],
   });
-  // R2 is planned again after its link, so it is to build until its code changes.
+  // R2 is planned after its link, so it is to build until its code changes.
   // Auto-sync keeps the code index current (its daemon leaves with Studio).
   process.env.PYMTHEG_AUTO_SYNC = "1";
   process.env.PYMTHEG_GRAPH_DAEMON_LINGER_MS = "0";
-  app = await startStudio({ path: root, autoSync: true });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await (
-    await browser.newContext({ viewport: { width: 1920, height: 1080 } })
-  ).newPage();
+  const laptop = { width: 1024, height: 650 };
+  context = await browser.newContext({ viewport: laptop });
+  const page = await context.newPage();
   // Studio opens on the Overview: the open version's progress and the
   // design's links to code, each tile opening the view that holds it. A
   // part that cannot be read says so in its card, with nothing older shown.
@@ -73,10 +77,43 @@ try {
       body: JSON.stringify({ error: "refused for this check" }),
     }),
   );
-  await page.goto(app.url);
+  // Studio serves its page while its start-up design load runs: with the
+  // design lock held elsewhere, the page and its Overview show, the design's
+  // parts waiting, and the design arrives once the lock is let go.
+  await mkdir(join(root, ".pymtheg/design/documents"), { recursive: true });
+  await writeFile(
+    join(root, ".pymtheg/design/documents/held.md"),
+    "# Held at start\n",
+  );
+  const { DatabaseSync } = await import("node:sqlite");
+  const { designLockWaited } = await import(
+    "../dist/architecture/design-lock.js"
+  );
+  const lock = new DatabaseSync(
+    join(dirname(storagePath(root, "planning")), "design.lock"),
+  );
+  lock.exec("BEGIN IMMEDIATE");
   const overview = page.getByRole("region", { name: "Overview" });
+  const designCard = overview.getByRole("article", {
+    name: "Design",
+    exact: true,
+  });
+  try {
+    app = await startStudio({ path: root, autoSync: true });
+    await designLockWaited(root, (waiting) => waiting.polling > 0);
+    await page.goto(app.url);
+    await expect(
+      overview.getByRole("heading", { level: 1, name: "Overview" }),
+    ).toBeVisible();
+    await expect(
+      designCard.locator(".overview-skeleton").first(),
+    ).toBeVisible();
+  } finally {
+    lock.exec("ROLLBACK");
+    lock.close();
+  }
   await expect(
-    overview.getByRole("heading", { level: 1, name: "Overview" }),
+    designCard.getByRole("button", { name: /\d+ records/ }),
   ).toBeVisible();
   const versionTile = overview.getByRole("article", { name: "Plan version" });
   await expect(versionTile.locator(".overview-headline")).toHaveText(
@@ -130,10 +167,6 @@ try {
     part.errors.version = refused;
   });
   await page.reload();
-  const designCard = overview.getByRole("article", {
-    name: "Design",
-    exact: true,
-  });
   await expect(designCard).toContainText(`Not read: ${refused}`);
   await expect(versionTile).toContainText(`Not read: ${refused}`);
   await expect(
@@ -177,9 +210,16 @@ try {
   await expect(panel).toContainText(
     "2 of 2 ready now; each later record waits for the ones it names.",
   );
+  // Current work precedes the scope controls, even on a short screen.
+  const ready = panel.getByRole("button", { name: "Start (R1)", exact: true });
+  await expect(ready).toBeInViewport({ ratio: 1 });
+  const jump = panel.getByRole("button", { name: "Jump to planned records" });
+  await jump.press("Tab");
+  await expect(ready).toBeFocused();
+  await page.setViewportSize({ width: 1920, height: 1080 });
   const nextName = panel.getByLabel("Next version name");
   await nextName.fill("v2");
-  await panel.getByRole("button", { name: "Start (R1)", exact: true }).click();
+  await ready.press("Enter");
   await expect(
     page.getByRole("heading", { level: 2, name: "Start", exact: true }),
   ).toBeVisible();
@@ -223,6 +263,8 @@ try {
     first && first.y + first.height <= 1080,
     `The first planned item ends at ${first ? first.y + first.height : "?"} px`,
   );
+  // The link checks below use the record list and detail side by side.
+  await page.setViewportSize({ width: 1280, height: 800 });
   // Drift: total calls start, and the plan has no R2–R1 connection.
   await expect(panel.getByRole("region", { name: "Drift" })).toContainText(
     "1 not in the plan",
@@ -259,6 +301,8 @@ try {
     "0 of 2 built, 1 carried, 1 to build",
   );
   const remaining = panel.getByLabel("Show only records to build");
+  await jump.press("Enter");
+  await expect(remaining).toBeFocused();
   await remaining.check();
   await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
   await remaining.uncheck();
@@ -513,23 +557,23 @@ try {
   await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
     "Carried to next (needs the totals API)",
   );
+  await jump.press("Enter");
+  await expect(remaining).toBeFocused();
   await page.unroute(v1Read);
   // Review gates: a reviewer scores a target on the gate's criteria, and a
   // change to the design under review is frozen as a new round.
-  const cli = join(import.meta.dirname, "..", "dist", "cli", "main.js");
-  await mkdir(join(root, "design"), { recursive: true });
-  await writeFile(join(root, "design/notes,extra.md"), "Review notes.");
+  const folder = join(root, "design");
+  await mkdir(folder, { recursive: true });
+  await writeFile(join(folder, "notes,extra.md"), "Review notes.");
+  // Refresh the fixture through the same locked import as the CLI without
+  // starting a new process for each edit.
   const document = async (text) => {
-    await writeFile(join(root, "design/requirements.md"), text);
-    execFileSync(process.execPath, [
-      cli,
-      "import-architecture",
-      join(root, "design"),
-      "--into",
-      root,
-      "--format",
-      "json",
-    ]);
+    await writeFile(join(folder, "requirements.md"), text);
+    const result = await withWriteStore(root, { signal }, (store) =>
+      importArchitectureFolder(root, store, folder, {}, signal),
+    );
+    assert.equal(result.exitCode, 0);
+    return result.summary.revision;
   };
   await document("# Design\n\nStart counting.\n");
   // Closing and opening the panel reads it again.
@@ -686,12 +730,13 @@ try {
   // A design document's headings are planned as records from its page, as
   // the CLI's plan add --from-document does: the report shows, and the
   // record is in the design folder.
-  await document(
+  const imported = await document(
     "# Design\n\nStart counting.\n\n## R20 Export totals\n\nWrites them out.\n",
   );
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
+  await expect(page.getByLabel("Stored revision")).toHaveValue(imported);
   await page
     .locator(".architecture-rows .architecture-row")
     .filter({ hasText: "requirements.md" })
@@ -988,47 +1033,9 @@ try {
     assert.equal(existsSync(storagePath(root, "graphSync")), false);
     assert.equal(existsSync(daemonSocketPath(root)), false);
   }
-  // Studio serves its page while its start-up design load runs: with the
-  // design lock held elsewhere, the page and its Overview show, the design's
-  // parts waiting, and the design arrives once the lock is let go.
-  if (app) await app.close();
-  app = undefined;
-  await mkdir(join(root, ".pymtheg/design/documents"), { recursive: true });
-  await writeFile(
-    join(root, ".pymtheg/design/documents/held.md"),
-    "# Held at start\n",
-  );
-  const { DatabaseSync } = await import("node:sqlite");
-  const { designLockWaited } = await import(
-    "../dist/architecture/design-lock.js"
-  );
-  const lock = new DatabaseSync(
-    join(dirname(storagePath(root, "planning")), "design.lock"),
-  );
-  lock.exec("BEGIN IMMEDIATE");
-  const startedOverview = page.getByRole("region", { name: "Overview" });
-  const startedDesign = startedOverview.getByRole("article", {
-    name: "Design",
-  });
-  try {
-    app = await startStudio({ path: root });
-    await designLockWaited(root, (waiting) => waiting.polling > 0);
-    await page.goto(app.url);
-    await expect(
-      startedOverview.getByRole("heading", { level: 1, name: "Overview" }),
-    ).toBeVisible();
-    await expect(
-      startedDesign.locator(".overview-skeleton").first(),
-    ).toBeVisible();
-  } finally {
-    lock.exec("ROLLBACK");
-    lock.close();
-  }
-  await expect(
-    startedDesign.getByRole("button", { name: /\d+ records/ }),
-  ).toBeVisible();
   console.log("plan versions panel: ok");
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
