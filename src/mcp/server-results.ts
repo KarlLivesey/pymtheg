@@ -283,6 +283,14 @@ export function registerResultTools(
             .default("summary"),
           propertyId: z.string().optional(),
           previousRunId: z.string().min(1).optional(),
+          findingIndex: z
+            .number()
+            .int()
+            .nonnegative()
+            .optional()
+            .describe(
+              "For findings or consumer_findings, select one zero-based finding and page its related locations with offset and limit.",
+            ),
           ...page,
         })
         .strict(),
@@ -294,6 +302,14 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
+      if (
+        a.findingIndex !== undefined &&
+        ((a.section !== "findings" && a.section !== "consumer_findings") ||
+          a.propertyId !== undefined)
+      )
+        throw Error(
+          "Use findingIndex only with findings or consumer_findings, without propertyId.",
+        );
       if (isComparisonSection(a.section)) {
         if (!a.previousRunId || a.previousRunId === a.runId)
           throw Error("Supply a different previousRunId to compare runs.");
@@ -388,12 +404,40 @@ export function registerResultTools(
       const end = a.offset + a.limit;
       let total: number;
       let items: unknown[];
+      let overflowHint: string | undefined;
       if (a.section === "findings" || a.section === "consumer_findings") {
         const diagnostics =
           a.section === "findings"
             ? run.report.diagnostics
             : (run.report.consumers?.diagnostics ?? []);
+        if (a.findingIndex !== undefined) {
+          const diagnostic = diagnostics[a.findingIndex];
+          if (!diagnostic)
+            throw Error(`Finding index is outside ${a.section}.`);
+          total = diagnostic.related.length;
+          const { related, relatedLocations, ...finding } = findingPresenter(
+            run.report,
+          )({
+            ...diagnostic,
+            related: diagnostic.related.slice(a.offset, end),
+          });
+          return output({
+            summary,
+            findingIndex: a.findingIndex,
+            ...interfaceOutput(workspace.root, {
+              finding,
+              items: relatedLocations,
+            }),
+            total,
+            offset: a.offset,
+            nextOffset:
+              a.offset + related.length < total
+                ? a.offset + related.length
+                : null,
+          });
+        }
         total = diagnostics.length;
+        overflowHint = `request a smaller page. For one large finding, use section ${a.section} with findingIndex=${a.offset} and offset=0 to page its related locations.`;
         // Index the snapshot and its evidence once per nonempty page.
         const present = a.offset < total ? findingPresenter(run.report) : null;
         items = present
@@ -416,13 +460,17 @@ export function registerResultTools(
           .slice(a.offset, end)
           .map((r) => propertyOutput(workspace.root, r));
       }
-      return output({
-        summary,
-        total,
-        offset: a.offset,
-        items,
-        nextOffset: end < total ? end : null,
-      });
+      return output(
+        {
+          summary,
+          total,
+          offset: a.offset,
+          items,
+          nextOffset: end < total ? end : null,
+        },
+        false,
+        overflowHint,
+      );
     },
   );
 }
