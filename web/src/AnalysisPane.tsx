@@ -307,6 +307,15 @@ export function AnalysisPane({
         {tab === "evidence" && (
           <EvidenceView
             settings={evidenceSettings}
+            trialRunId={
+              current?.status === "completed" &&
+              checkedCurrent &&
+              !historical &&
+              !frozen &&
+              !report?.session.staleFiles.length
+                ? current.id
+                : undefined
+            }
             projectRoot={project?.root ?? ""}
             onTrace={selection.openTrace}
             report={report}

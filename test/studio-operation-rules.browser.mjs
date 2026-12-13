@@ -174,6 +174,10 @@ try {
   await expect(
     replay.getByRole("button", { name: /Open failed condition/ }),
   ).toBeVisible();
+  await replay.getByRole("button", { name: "Run this example" }).press("Enter");
+  await expect(replay.locator(".trial-result")).toContainText(
+    "Condition violated",
+  );
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   const blocks = page.getByLabel("Visual block editor", { exact: true });
   await blocks.getByLabel("amount", { exact: true }).fill("1");
