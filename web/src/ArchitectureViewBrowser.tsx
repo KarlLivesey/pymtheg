@@ -5,14 +5,11 @@ import "./record-browser.css";
 import { RecordOwners } from "./RecordOwners";
 import { ReadStatus } from "./ReadStatus";
 import { AttachmentsPanel } from "./AttachmentsPanel";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
-import {
-  searchSchema,
-  searchPageSchema,
-  type ArchitectureIndex,
-} from "../../src/architecture/schema";
+import type { ArchitectureIndex } from "../../src/architecture/schema";
+import { useDocumentSearch } from "./useDocumentSearch";
 import { useRecordNavigation } from "./useRecordNavigation";
 import { useRecordsPage } from "./useRecordsPage";
 import { status } from "./ArchitectureViewData";
@@ -56,90 +53,6 @@ export function useCodeStatus(revision: string) {
   );
 }
 
-/** Pages through document matches for the query in the documents view. */
-export function useDocumentSearch({
-  index,
-  view,
-  query,
-  setError,
-}: {
-  index: ArchitectureIndex | null;
-  view: string;
-  query: string;
-  setError: (message: string) => void;
-}) {
-  const indexId = index?.id;
-  const [documentMatches, setDocumentMatches] = useState<
-    import("zod").infer<typeof searchSchema>
-  >([]);
-  const [documentTotal, setDocumentTotal] = useState<number | null>(null);
-  const [documentNext, setDocumentNext] = useState<number | null>(null);
-  const [searchPending, setSearchPending] = useState(false);
-  const searchRequest = useRef<AbortController | null>(null);
-  async function searchDocuments(offset: number) {
-    if (!index) return;
-    setSearchPending(true);
-    await runSearch(offset);
-  }
-  // Fetches one page of document matches; the caller marks the search pending.
-  function runSearch(offset: number) {
-    if (!index) return Promise.resolve();
-    searchRequest.current?.abort();
-    const controller = new AbortController();
-    searchRequest.current = controller;
-    return api(
-      "architecture/search-page?revision=" +
-        index.id +
-        "&q=" +
-        encodeURIComponent(query) +
-        "&offset=" +
-        offset,
-      undefined,
-      controller.signal,
-    )
-      .then((raw) => {
-        const result = searchPageSchema.parse(raw);
-        if (controller.signal.aborted) return;
-        setDocumentMatches((previous) =>
-          offset === 0 ? result.matches : [...previous, ...result.matches],
-        );
-        setDocumentTotal(result.total);
-        setDocumentNext(result.nextOffset);
-      })
-      .catch((error) => {
-        if (!controller.signal.aborted) setError(String(error));
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setSearchPending(false);
-      });
-  }
-
-  // A new document search starts from its first page.
-  const searching = !!indexId && view === "documents" && !!query.trim();
-  if (useChanged([indexId, view, query])) {
-    setDocumentMatches([]);
-    setDocumentTotal(null);
-    setDocumentNext(null);
-    setSearchPending(searching);
-  }
-  const searchFirstPage = useEffectEvent(() => {
-    void runSearch(0);
-  });
-  useEffect(() => {
-    searchRequest.current?.abort();
-    if (!searching) return;
-    searchFirstPage();
-    return () => searchRequest.current?.abort();
-  }, [indexId, view, query, searching]);
-  return {
-    documentMatches,
-    documentTotal,
-    documentNext,
-    searchPending,
-    searchDocuments,
-  };
-}
-
 /**
  * Filters and lists design records or documents, beside the detail of the
  * one selected.
@@ -161,13 +74,6 @@ export function ArchitectureViewBrowser({
   clearFilters,
   visibleCount,
   setVisibleCount,
-  search: {
-    documentMatches,
-    documentTotal,
-    documentNext,
-    searchPending,
-    searchDocuments,
-  },
   planningDocuments,
   localDocuments,
   planningChanges,
@@ -194,7 +100,6 @@ export function ArchitectureViewBrowser({
   clearFilters: () => void;
   visibleCount: number;
   setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
-  search: ReturnType<typeof useDocumentSearch>;
   planningDocuments: readonly string[] | undefined;
   /** Documents of private sources: kept on this machine, never committed. */
   localDocuments: ReadonlySet<string>;
@@ -220,19 +125,22 @@ export function ArchitectureViewBrowser({
     query,
   };
   // Rows, owners and statuses page from Studio; the overview has no records.
-  const {
-    page: records,
-    owners,
-    error,
-    pending,
-    retry,
-  } = useRecordsPage(
+  const recordResults = useRecordsPage(
     index.id,
     view === "records",
     filters,
     visibleCount,
     planningChanges,
   );
+  const documentResults = useDocumentSearch(
+    index.id,
+    view === "documents" ? query : "",
+    visibleCount,
+  );
+  const { page: records, owners } = recordResults;
+  const { page: documentPage } = documentResults;
+  const { error, pending, retry } =
+    view === "records" ? recordResults : documentResults;
   const [ownerQuery, setOwnerQuery] = useState("");
   if (useChanged([index.id, view])) setOwnerQuery("");
   const ownerPicker = (
@@ -248,7 +156,7 @@ export function ArchitectureViewBrowser({
       }}
     />
   );
-  const entities = records?.items ?? [];
+  const entities = records?.items.slice(0, visibleCount) ?? [];
   // Only the Documents view needs the directory. Keep paths in index order
   // and look up sizes once per match instead of scanning for each result.
   const { workspaceFiles, documents, sizes } = useMemo(() => {
@@ -273,16 +181,16 @@ export function ArchitectureViewBrowser({
       ? documents.filter((path) => path.includes(query))
       : documents;
   const visibleDocuments = searching
-    ? documentMatches.slice(0, visibleCount)
+    ? (documentPage?.matches.slice(0, visibleCount) ?? [])
     : paths.slice(0, visibleCount).map((path) => ({ path, snippet: "" }));
-  const documentCount = searching ? documentTotal : paths.length;
+  const documentCount = searching ? documentPage?.total : paths.length;
   const moreAvailable =
-    view === "records"
-      ? records && !error && records.nextOffset !== null
+    !error &&
+    (view === "records"
+      ? records && records.nextOffset !== null
       : searching
-        ? documentNext !== null
-        : paths.length > visibleCount;
-  const loading = searchPending || pending;
+        ? documentPage && documentPage.nextOffset !== null
+        : paths.length > visibleCount);
   const layout =
     view === "documents"
       ? "documents-mode"
@@ -347,11 +255,13 @@ export function ArchitectureViewBrowser({
               (records ? " · Loading more…" : "Searching design records…")}
           </p>
         ) : (
-          <p className="muted">
-            {documentCount === null
-              ? "Searching for matches"
-              : `${documentCount} ${documentCount === 1 ? "match" : "matches"}`}{" "}
-            · showing up to {visibleCount}
+          <p className="muted" role="status">
+            {documentCount !== undefined &&
+              (searching && documentCount === 0
+                ? "No matching documents."
+                : `Showing ${visibleDocuments.length} of ${documentCount} ${documentCount === 1 ? "document" : "documents"}`)}
+            {pending &&
+              (documentPage ? " · Loading more…" : "Searching documents…")}
           </p>
         )}
         {view === "documents" && !searching && paths.length === 0 && (
@@ -376,7 +286,7 @@ export function ArchitectureViewBrowser({
           aria-label={view === "records" ? "Design records" : "Documents"}
         >
           {view === "records"
-            ? entities.slice(0, visibleCount).map((e) => (
+            ? entities.map((e) => (
                 <li key={e.id}>
                   <button
                     className="architecture-row"
@@ -441,31 +351,34 @@ export function ArchitectureViewBrowser({
                 </li>
               ))}
         </ul>
-        {view === "records" && error && (
+        {error && (
           <ReadStatus
             label={
-              records
-                ? "Couldn’t load more design records."
-                : "Couldn’t load design records."
+              view === "records"
+                ? records
+                  ? "Couldn’t load more design records."
+                  : "Couldn’t load design records."
+                : documentPage
+                  ? "Couldn’t load more document matches."
+                  : "Couldn’t search documents."
             }
             failure={{
               reason: error,
               retry,
-              retryLabel: "Retry loading records",
+              retryLabel:
+                view === "records"
+                  ? "Retry loading records"
+                  : "Retry document search",
             }}
           />
         )}
         {moreAvailable && (
           <button
             className="button secondary"
-            disabled={loading}
-            onClick={() => {
-              if (view === "documents" && searching && documentNext !== null)
-                void searchDocuments(documentNext);
-              setVisibleCount((n) => n + 100);
-            }}
+            disabled={pending}
+            onClick={() => setVisibleCount((n) => n + 100)}
           >
-            {loading
+            {pending
               ? "Loading matches…"
               : view === "documents"
                 ? "Show more documents"
@@ -520,7 +433,7 @@ export function ArchitectureViewBrowser({
           The list already has the shown status for each loaded record. */}
       {children(
         selected && view === "records"
-          ? entities.find((row) => row.id === selected)?.status
+          ? records?.items.find((row) => row.id === selected)?.status
           : undefined,
       )}
     </div>

@@ -36,10 +36,7 @@ import {
   useArchitectureWork,
 } from "./ArchitectureViewWork";
 import { ArchitectureViewChanges } from "./ArchitectureViewChanges";
-import {
-  ArchitectureViewBrowser,
-  useDocumentSearch,
-} from "./ArchitectureViewBrowser";
+import { ArchitectureViewBrowser } from "./ArchitectureViewBrowser";
 import { ReadStatus } from "./ReadStatus";
 import { ArchitectureViewDetail } from "./ArchitectureViewDetail";
 
@@ -197,7 +194,6 @@ export function ArchitectureView({
     setQuery("");
   }
   const [workspaceFileLimit, setWorkspaceFileLimit] = useState(100);
-  const search = useDocumentSearch({ index, view, query, setError });
   // Records are paged and looked up by ID: the overview carries counts.
   const lookup = useEntityLookup(index?.id);
   const byId = lookup.byId;
@@ -826,7 +822,6 @@ export function ArchitectureView({
               clearFilters={clearFilters}
               visibleCount={visibleCount}
               setVisibleCount={setVisibleCount}
-              search={search}
               planningDocuments={summary?.planningDocuments}
               localDocuments={localDocuments}
               planningChanges={planningChange.count}

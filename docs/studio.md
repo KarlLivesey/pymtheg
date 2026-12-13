@@ -411,7 +411,8 @@ index; unsupported or conflicting catalogues remain complete documents with
 visible index warnings. Search in Documents searches the content as well as names.
 In Design records and Documents, press ↓ or Enter in search to focus the first
 result. Use ↑ and ↓ to move between results, Enter to open one and Esc to return
-to search with your query intact.
+to search with your query intact. If a page fails to load, choose **Retry**
+to keep your search and the results already loaded.
 
 Edits save a new revision. Drafts are kept separately and offered for explicit
 recovery after restart; they never silently become accepted architecture.
