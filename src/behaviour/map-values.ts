@@ -28,24 +28,33 @@ export const isMap = (v: Value): v is MapValue =>
   !!v && typeof v === "object" && !Array.isArray(v) && "map" in v;
 
 /** Key order: integers numerically, other scalars by their JSON text. */
-export const keyOrder = (a: Value, b: Value): number =>
-  typeof a === "bigint" && typeof b === "bigint"
-    ? a < b
-      ? -1
-      : a > b
-        ? 1
-        : 0
-    : valueKey(a) < valueKey(b)
-      ? -1
-      : valueKey(a) > valueKey(b)
-        ? 1
-        : 0;
+export function keyOrder(a: Value, b: Value): number {
+  if (a === b) return 0;
+  if (typeof a === "bigint" && typeof b === "bigint") return a < b ? -1 : 1;
+  const left = valueKey(a),
+    right = valueKey(b);
+  return left < right ? -1 : left > right ? 1 : 0;
+}
 
 /** A map from entries; a later entry for the same key replaces an earlier one. */
 export function mapOf(entries: [Value, Value][]): MapValue {
   const byKey = new Map<string, [Value, Value]>();
   for (const [k, v] of entries) byKey.set(valueKey(k), [k, v]);
   return { map: [...byKey.values()].sort((a, b) => keyOrder(a[0], b[0])) };
+}
+
+/** The key's position, or where to insert it to keep the map sorted. */
+function keyPosition(entries: MapValue["map"], key: Value) {
+  let low = 0,
+    high = entries.length;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    const order = keyOrder(entries[mid]![0], key);
+    if (order === 0) return { index: mid, found: true };
+    if (order < 0) low = mid + 1;
+    else high = mid;
+  }
+  return { index: low, found: false };
 }
 
 /** Evaluate a built-in map call, or undefined when `target` is not one. */
@@ -57,18 +66,17 @@ export function mapCall(
   if (target === mapBuiltin.empty) return { map: [] };
   if (!Object.values(mapBuiltin).includes(target as never)) return undefined;
   if (!receiver || !isMap(receiver)) throw Error("Map operation needs a map");
-  const key = valueKey(args[0] ?? null),
-    rest = receiver.map.filter(([k]) => valueKey(k) !== key);
+  const key = args[0]!,
+    entries = receiver.map;
+  const { index, found } = keyPosition(entries, key);
   switch (target) {
-    case mapBuiltin.get: {
-      const found = receiver.map.find(([k]) => valueKey(k) === key);
+    case mapBuiltin.get:
       return found
-        ? { tag: "Some", value: found[1] }
+        ? { tag: "Some", value: entries[index]![1] }
         : { tag: "None", value: null };
-    }
     case mapBuiltin.insert:
-      return mapOf([...rest, [args[0]!, args[1]!]]);
+      return { map: entries.toSpliced(index, found ? 1 : 0, [key, args[1]!]) };
     default:
-      return { map: rest };
+      return { map: entries.toSpliced(index, found ? 1 : 0) };
   }
 }
