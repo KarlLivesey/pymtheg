@@ -71,6 +71,10 @@ try {
   await expect(
     page.locator(".formula").filter({ hasText: "3 * N" }),
   ).toBeVisible();
+  await page.locator(".cost-card summary").press("Enter");
+  await expect(page.locator(".cost-card")).toContainText(
+    "Budget ≤ 600 · Covered",
+  );
   await page
     .getByRole("button", { name: /Open declaration: .*checkout\.pym#quote\// })
     .press("Enter");
