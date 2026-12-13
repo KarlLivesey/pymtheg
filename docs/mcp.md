@@ -311,6 +311,9 @@ Use **try_inputs** to evaluate one deterministic structured-flow example. No run
 ID is needed: supply `file`, optionally `buffers`; this checks a new snapshot
 first. Alternatively supply only `runId` to reuse its immutable model. Parse/type
 errors return `completion:"incomplete"`, a runId and a request to read findings.
+For an ambiguous flow name, retry with the same `runId` and an `entry` from
+`result.entryChoices`. It lists up to ten project-relative IDs. If
+`entryChoiceCount` is larger, use `design_interface` with action `symbols`.
 Replayable contract violations still return `violated`, including when already
 reported by checking. No nondeterministic result is guessed; arbitrary-precision integers remain exact.
 
