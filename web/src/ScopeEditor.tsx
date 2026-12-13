@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
 import { object as record } from "./app-helpers";
@@ -67,17 +67,35 @@ export function canEnterValue(shape: ValueShape, value: unknown): boolean {
       return true;
   }
 }
-export function ValueInput({
-  shape,
-  value,
-  label,
-  onChange,
-}: {
+type ValueInputProps = {
   shape: ValueShape;
   value: unknown;
   label: string;
   onChange: (v: unknown) => void;
-}) {
+};
+
+/** A label around several controls would rename or activate the first one. */
+export function ValueField({
+  caption,
+  ...input
+}: ValueInputProps & { caption: ReactNode }) {
+  const { kind } = input.shape;
+  const content = (
+    <>
+      {caption}
+      <ValueInput {...input} />
+    </>
+  );
+  if (kind === "bool" || kind === "int" || kind === "nat" || kind === "string")
+    return <label>{content}</label>;
+  return (
+    <div className="value-group" role="group" aria-label={input.label}>
+      {content}
+    </div>
+  );
+}
+
+export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
   if (shape.kind === "unsupported")
     return (
       <p role="alert">
@@ -127,19 +145,22 @@ export function ValueInput({
     return (
       <div className="record-value">
         {shape.fields.map((field) => (
-          <label key={field.name}>
-            {field.name} <small>{field.shape.label}</small>
-            <ValueInput
-              shape={field.shape}
-              value={
-                record(value) ? value[field.name] : initialValue(field.shape)
-              }
-              label={`${label} / ${field.name}`}
-              onChange={(v) =>
-                onChange({ ...(record(value) ? value : {}), [field.name]: v })
-              }
-            />
-          </label>
+          <ValueField
+            key={field.name}
+            caption={
+              <>
+                {field.name} <small>{field.shape.label}</small>
+              </>
+            }
+            shape={field.shape}
+            value={
+              record(value) ? value[field.name] : initialValue(field.shape)
+            }
+            label={`${label} / ${field.name}`}
+            onChange={(v) =>
+              onChange({ ...(record(value) ? value : {}), [field.name]: v })
+            }
+          />
         ))}
       </div>
     );

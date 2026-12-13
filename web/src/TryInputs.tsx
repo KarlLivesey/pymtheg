@@ -12,7 +12,7 @@ import { api } from "./api";
 import { object } from "./app-helpers";
 import { useChanged } from "./useChanged";
 import type { SourceLink } from "./useSnapshotLocation";
-import { ValueInput, initialValue, canEnterValue } from "./ScopeEditor";
+import { ValueField, initialValue, canEnterValue } from "./ScopeEditor";
 import { TrialOutcomes, outcomeChoices } from "./TrialOutcomes";
 
 function scenarioOutcomes(raw: string | undefined): TrialScope | undefined {
@@ -104,18 +104,17 @@ export function TryInputs({
         </>
       )}
       {entry.callable?.parameters.map((p) => (
-        <label key={p.name}>
-          <strong>{p.name}</strong>
-          <ValueInput
-            shape={p.shape}
-            value={values[p.name]}
-            label={"Try input " + p.name}
-            onChange={(value) => {
-              setValues((old) => ({ ...old, [p.name]: value }));
-              setRevision((v) => v + 1);
-            }}
-          />
-        </label>
+        <ValueField
+          key={p.name}
+          caption={<strong>{p.name}</strong>}
+          shape={p.shape}
+          value={values[p.name]}
+          label={"Try input " + p.name}
+          onChange={(value) => {
+            setValues((old) => ({ ...old, [p.name]: value }));
+            setRevision((v) => v + 1);
+          }}
+        />
       ))}
       {outcomes && (
         <label>

@@ -28,6 +28,16 @@ try {
   const page = await context.newPage();
   await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
+  const trial = page.getByRole("button", { name: "Try inputs", exact: true });
+  await trial.click();
+  await page
+    .getByRole("group", { name: "Try input books", exact: true })
+    .getByRole("button", { name: "Add list item", exact: true })
+    .press("Enter");
+  await expect(
+    page.getByLabel("Try input books / item 1", { exact: true }),
+  ).toBeVisible();
+  await trial.click();
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   const reader = page
     .locator("fieldset")
