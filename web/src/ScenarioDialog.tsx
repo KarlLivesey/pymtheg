@@ -6,7 +6,8 @@ import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView, SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
 import { object, scenarioLimits } from "./app-helpers";
-import { ScopeEditor, scopeProblems } from "./ScopeEditor";
+import { ScopeEditor } from "./ScopeEditor";
+import { scopeProblems } from "./scenario-domains";
 import type { ScenarioState } from "./useScenarioSettings";
 
 export function ScenarioDialog({

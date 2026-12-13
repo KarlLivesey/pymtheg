@@ -2,8 +2,8 @@
 import { useState } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
-const record = (v: unknown): v is Record<string, unknown> =>
-  !!v && typeof v === "object" && !Array.isArray(v);
+import { object as record } from "./app-helpers";
+import { domainSource } from "./scenario-domains";
 export function initialValue(shape: ValueShape): unknown {
   switch (shape.kind) {
     case "bool":
@@ -65,22 +65,6 @@ export function canEnterValue(shape: ValueShape, value: unknown): boolean {
     }
     default:
       return true;
-  }
-}
-function automatic(shape: ValueShape, bound?: string): boolean {
-  switch (shape.kind) {
-    case "bool":
-    case "unit":
-    case "resource":
-      return true;
-    case "nat":
-      return bound !== undefined && BigInt(bound) <= 1000n;
-    case "tagged":
-      return shape.variants.every((v) => !v.payload || automatic(v.payload));
-    case "record":
-      return shape.fields.every((f) => automatic(f.shape));
-    default:
-      return false;
   }
 }
 export function ValueInput({
@@ -239,6 +223,7 @@ function Domain({
   name,
   shape,
   bound,
+  source,
   values,
   onChange,
   kind,
@@ -246,12 +231,12 @@ function Domain({
   name: string;
   shape: ValueShape;
   bound?: string;
+  source: ReturnType<typeof domainSource>;
   values: unknown[] | undefined;
   onChange: (values: unknown[] | undefined) => void;
   kind: string;
 }) {
-  const required = !automatic(shape, bound),
-    active = values !== undefined;
+  const active = values !== undefined;
   return (
     <fieldset className="domain-card">
       <legend>
@@ -264,9 +249,11 @@ function Domain({
       <p>
         {active
           ? "Explore these values."
-          : required
-            ? "Choose values to explore; this type needs an explicit finite set."
-            : "Use every value allowed by the declared finite type."}
+          : source === "supplied"
+            ? "Nested examples are set in Advanced scope JSON."
+            : source === "missing"
+              ? "Choose values to explore; this type needs an explicit finite set."
+              : "Use every value allowed by the declared finite type."}
       </p>
       <label className="domain-toggle">
         <input
@@ -325,44 +312,6 @@ function Domain({
     </fieldset>
   );
 }
-export function scopeProblems(
-  entry: SymbolView | undefined,
-  operations: SymbolView[],
-  raw: string,
-): string[] {
-  let scope: Record<string, unknown>;
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (!record(value)) return ["Scope must be an object."];
-    scope = value;
-  } catch {
-    return ["Scope is not valid JSON."];
-  }
-  if (!entry?.callable) return [];
-  const problems: string[] = [];
-  const check = (
-    group: "inputs" | "results",
-    name: string,
-    shape: ValueShape,
-    bound?: string,
-  ) => {
-    const values = record(scope[group]) ? scope[group][name] : undefined;
-    if (Array.isArray(values) && values.length === 0)
-      problems.push(`Choose at least one example for ${name}.`);
-    else if (values === undefined && !automatic(shape, bound))
-      problems.push(
-        `Choose examples for ${name}; ${shape.label} needs an explicit finite set.`,
-      );
-  };
-  entry.callable.parameters.forEach((p) =>
-    check("inputs", p.name, p.shape, p.bound),
-  );
-  operations.forEach((op) => {
-    if (op.callable && !op.callable.protocol)
-      check("results", op.name, op.callable.result);
-  });
-  return problems;
-}
 export function ScopeEditor({
   entry,
   operations,
@@ -408,6 +357,7 @@ export function ScopeEditor({
     return (
       <Domain
         key={group + name}
+        source={domainSource(scope[group], name, shape, bound)}
         name={name}
         shape={shape}
         {...(bound !== undefined ? { bound } : {})}
