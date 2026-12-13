@@ -54,7 +54,7 @@ import {
   nativeRecordsOfDocuments,
   type NativeRecords,
 } from "./native-records.js";
-import { nativeRecordsOfRows, whileCurrent } from "./native-rows.js";
+import { nativeRecordsOfRows, stateOf, whileCurrent } from "./native-rows.js";
 import { ArchitectureConflict, nativeDocumentsOf } from "./import-merge.js";
 export { nativeDocumentsOf };
 import { hash } from "../shared/identity.js";
@@ -866,6 +866,12 @@ export function residentSide(
   nativeRows?: true,
 ): RecordSide {
   try {
+    // Only stored revisions on this connection can share verified headings.
+    // After a write, check the text again even if the hash column is unchanged.
+    store.residentCache.headingState =
+      id !== undefined && !store.db.isTransaction
+        ? stateOf(store.db)
+        : undefined;
     const resident = indexResident(documents, native, store.residentCache);
     return {
       view: overlayView(resident, native, {
