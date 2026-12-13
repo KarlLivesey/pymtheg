@@ -187,7 +187,10 @@ opened after an index; every view reads a bounded page of it or of the graph.
 ```
 
 `pymtheg simulate design.pym --scenario small` reproduces a saved scenario.
-Explicit command flags override scenario defaults. GUI Scenario shows a command
+Explicit command flags override scenario defaults. In Studio, choosing a saved
+scenario loads its file, entry and settings. **Apply scenario** uses your edits
+for subsequent runs. **Close** or Escape discards unapplied edits. Saving a
+named copy writes it to the project. Studio shows a command
 and downloads the scope file; save source buffers before reproducing it. Empty
 scope uses source-declared machine domains or complete supported default flow
 domains. Nonempty machine scopes must list all domains exactly; they cannot

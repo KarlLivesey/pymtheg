@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Scenario settings for simulation and verification, and the scenario
-// dialog's open state, error, and save-as name and confirmation.
+// Applied scenario settings for simulation, verification and recovery.
 import { useState } from "react";
 import type { ScenarioSettings } from "./app-helpers";
 
@@ -15,19 +14,13 @@ export function useScenarioSettings() {
       timeoutMs: null,
       scope: "{}",
     }),
-    [settingsError, setSettingsError] = useState(""),
-    [scenarioName, setScenarioName] = useState(""),
-    [scenarioSaved, setScenarioSaved] = useState("");
+    [scenarioName, setScenarioName] = useState("");
   return {
     settingsOpen,
     setSettingsOpen,
     settings,
     setSettings,
-    settingsError,
-    setSettingsError,
     scenarioName,
     setScenarioName,
-    scenarioSaved,
-    setScenarioSaved,
   };
 }
