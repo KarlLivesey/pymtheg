@@ -966,6 +966,7 @@ function App() {
       )}
       {settingsOpen && (
         <ScenarioDialog
+          runs={runs}
           file={file}
           entry={entry}
           selectedEntry={selectedEntry}

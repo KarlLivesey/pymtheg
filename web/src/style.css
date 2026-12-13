@@ -1598,6 +1598,11 @@ select {
   grid-template-columns: 1fr 1fr;
   gap: 0 20px;
 }
+.scenario-modal select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+}
 .scope-editor {
   font: 13px/1.6 monospace;
   min-height: 130px;
