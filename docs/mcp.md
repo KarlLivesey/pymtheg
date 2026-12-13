@@ -254,6 +254,10 @@ qualify, false otherwise, and null without behaviour results. A complete, clean
 simulate means sampling finished without finding a counterexample; it is not a
 proof. Its summary explicitly says the run is not exhaustive.
 
+On a `read_run` trace page, an event with recorded source gives its one-based
+`span.line` and `span.column` (UTF-16). Pass `span.file` and `span.line` as
+`file` and `startLine` to `read_source` with the same `runId`.
+
 For a failed `eventually` rule, each `read_run` page with `section: "trace"`
 includes the recorded ending. `stops: true` means no event is enabled at the
 end. `loopsTo` gives the zero-based step the final state returns to. Pass that
