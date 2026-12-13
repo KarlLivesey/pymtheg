@@ -30,13 +30,12 @@ import {
 import { expression, machineState } from "./core-expressions.js";
 import { statements } from "./core-statements.js";
 import {
+  fieldPathType,
   machineValue,
-  memberType,
   primitive,
   resourceResult,
   typeKey,
   variants,
-  type Type,
 } from "./core-types.js";
 export function checkCallable(ctx: CheckContext, d: Callable): void {
   if (
@@ -162,19 +161,9 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
   };
   // The type a bound's path names (`n`, or a field path `c.max`), or
   // undefined when it names no parameter or field.
-  const boundType = (path: string): Type | undefined => {
+  const boundType = (path: string) => {
     const [root, ...fields] = path.split(".");
-    let t = env.get(root!)?.type;
-    for (const name of fields) {
-      const holder = t?.kind === "nominal" ? ctx.ir.symbols.get(t.id) : null;
-      const field =
-        holder?.kind === "type"
-          ? holder.fields?.find((f) => f.name === name)
-          : undefined;
-      if (!t || !field) return undefined;
-      t = memberType(ctx.ir, t, field.type);
-    }
-    return t;
+    return fieldPathType(ctx.ir, env.get(root!)?.type, fields);
   };
   Object.keys(d.meta.bounds).forEach((n, i) => {
     const span =

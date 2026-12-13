@@ -224,6 +224,24 @@ export function memberType(ir: ProjectIR, value: Type, ref: TypeRef): Type {
     ? substitute(declared, d.id, d.typeParams, value.args)
     : declared;
 }
+/** Resolve a record field path, substituting each holder's type arguments. */
+export function fieldPathType(
+  ir: ProjectIR,
+  type: Type | undefined,
+  fields: readonly string[],
+): Type | undefined {
+  for (const name of fields) {
+    if (type?.kind !== "nominal") return undefined;
+    const holder = ir.symbols.get(type.id);
+    const field =
+      holder?.kind === "type"
+        ? holder.fields?.find((f) => f.name === name)
+        : undefined;
+    if (!field) return undefined;
+    type = memberType(ir, type, field.type);
+  }
+  return type;
+}
 /** The element resource of an owned collection, `List<R>`, or null. */
 export function resourceCollection(
   ir: ProjectIR,

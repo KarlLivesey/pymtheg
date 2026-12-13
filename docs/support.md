@@ -58,7 +58,10 @@ program.
   or the size of a set or map, including on record fields.
   `bound N <= 200` limits a Nat size parameter. If a parameter is named
   `result`, `bound result` limits that input. Otherwise it limits the
-  operation's return value or its `Ok` payload.
+  operation's return value or its `Ok` payload. On a `Result` input or
+  record field, the bound applies only to the `Ok` payload. If a generic
+  caller forwards an `Ok` whose type is needed to decide the bound but
+  unavailable, execution reports it as unsupported.
 - Costs count the described operations, not host time. `overhead` is added
   once per call. An abstract `cost` is the total; a concrete body cannot also
   declare one. `budget` constrains the inferred total only. Missing summaries

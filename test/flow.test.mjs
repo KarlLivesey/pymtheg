@@ -556,6 +556,21 @@ test("finite inputs cannot silently exceed declared cardinality or invent fields
       (s) => s.error?.message === "Call exceeds cart.ids bound 1",
     ),
   );
+  const outcomes = model(
+    "type E = Failed(Nat); flow accept(x: Result<Nat, E>) -> Unit bound x <= 2 { } flow main(x: Result<Nat, E>) -> Unit { call accept(x); }",
+    {
+      inputs: {
+        x: [
+          { tag: "Ok", value: 3 },
+          { tag: "Failed", value: 3 },
+        ],
+      },
+    },
+  );
+  assert.ok(outcomes.states.some((s) => s.status === "returned"));
+  assert.ok(
+    outcomes.states.some((s) => s.error?.message === "Call exceeds x bound 2"),
+  );
 });
 test("a flow without business properties cannot masquerade as five safety passes", async () => {
   const { lower } = await import("../dist/behaviour/model.js");
