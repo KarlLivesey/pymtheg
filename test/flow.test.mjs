@@ -506,6 +506,12 @@ test("abstract postconditions restrict outcomes, while rule contracts are actual
   assert.ok(invalid.states.some((s) => s.error?.code === "precondition"));
 });
 test("finite inputs cannot silently exceed declared cardinality or invent fields", () => {
+  const named = model(
+    "op fetch(result: Nat) -> Nat bound result <= 2; flow main(n: Nat) -> Unit bound n <= 3 { call fetch(n) as value; assert value <= 2; }",
+    { results: { fetch: [3] } },
+  );
+  assert.ok(named.states.some((s) => s.error?.code === "precondition"));
+  assert.ok(named.states.some((s) => s.error?.code === "assertion"));
   assert.throws(
     () =>
       model("flow main(n: Nat) -> Unit bound n <= 2 { assert n < 3; }", {

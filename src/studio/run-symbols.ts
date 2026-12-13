@@ -6,7 +6,7 @@ import {
   type Type,
   type ProjectIR,
 } from "../semantic/core.js";
-import { nodeKey, type Machine } from "../language/ast.js";
+import { declaredResultBound, nodeKey, type Machine } from "../language/ast.js";
 import { checkedMachine } from "../behaviour/machine-data.js";
 import { stateDomain } from "../behaviour/model.js";
 import type { SymbolView } from "./protocol.js";
@@ -91,6 +91,7 @@ export async function describeRunSymbols(
       signal.throwIfAborted();
     }
     const d = ir.declarations[i]!;
+    const resultBound = d.kind === "op" ? declaredResultBound(d) : undefined;
     output.push({
       visibleFrom: visibleFrom.get(d.id) ?? [],
       id: d.id,
@@ -119,10 +120,8 @@ export async function describeRunSymbols(
                   : {}),
               })),
               result: shape(ir.types.get(nodeKey(d.result.span))),
-              ...(d.kind === "op" &&
-              d.meta.bounds.result !== undefined &&
-              !d.params.some((p) => p.name === "result")
-                ? { resultBound: String(d.meta.bounds.result) }
+              ...(resultBound !== undefined
+                ? { resultBound: String(resultBound) }
                 : {}),
               abstract: d.kind === "op",
               protocol: !!d.meta.protocol,

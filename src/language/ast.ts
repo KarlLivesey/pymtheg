@@ -267,6 +267,13 @@ export interface Callable extends BaseDecl {
    * member's own name (the callable's name is `Owner.member`). */
   member?: { of: string; name: string };
 }
+/** A parameter named result owns its bound, like any other parameter. */
+export function declaredResultBound(d: Callable): bigint | undefined {
+  const bound = d.meta.bounds.result;
+  if (bound === undefined || d.params.some((p) => p.name === "result"))
+    return undefined;
+  return bound;
+}
 /** `interface Sink { op build(...) -> T ...; }`: required operations and
  * their contracts, which every implementation must conform to. */
 export interface Interface extends BaseDecl {
