@@ -45,7 +45,11 @@ export function useRecordsPage(
   /** Bumped when the planning store changes, so code statuses are read again. */
   changes: number,
 ) {
-  const [page, setPage] = useState<RecordsPage | null>(null);
+  const [page, setPage] = useState<Omit<RecordsPage, "owners"> | null>(null);
+  // Owner totals cover the entire revision. Keep the picker and its focus
+  // stable while a different filter or a later page is in flight.
+  const [owners, setOwners] = useState<RecordsPage["owners"]>([]);
+  if (useChanged([revision, active, changes])) setOwners([]);
   const [error, setError] = useState("");
   const { owner, kind, state, conflicts, query } = filters;
   if (
@@ -80,10 +84,16 @@ export function useRecordsPage(
         if (!next) throw Error("Choose an available saved revision.");
         if (next.revision !== revision || next.offset !== offset)
           throw Error("The records do not match this page.");
+        const { owners: totals, ...rows } = next;
+        setOwners((known) =>
+          known.length
+            ? known
+            : totals.toSorted(([a], [b]) => a.localeCompare(b)),
+        );
         setPage((previous) =>
           previous
-            ? { ...next, items: [...previous.items, ...next.items] }
-            : next,
+            ? { ...rows, items: [...previous.items, ...rows.items] }
+            : rows,
         );
       })
       .catch((reason: unknown) => {
@@ -94,5 +104,5 @@ export function useRecordsPage(
       });
     return () => request.abort();
   }, [path, revision, offset, changes]);
-  return { page, error, pending: !!path, retry: () => setError("") };
+  return { page, owners, error, pending: !!path, retry: () => setError("") };
 }

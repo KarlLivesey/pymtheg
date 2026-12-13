@@ -4,6 +4,7 @@ import {
   useCompactRecords,
 } from "./RecordFilterControls";
 import "./record-browser.css";
+import { RecordOwners } from "./RecordOwners";
 import { ReadStatus } from "./ReadStatus";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -16,7 +17,7 @@ import {
 } from "../../src/architecture/schema";
 import { useRecordNavigation } from "./useRecordNavigation";
 import { useRecordsPage } from "./useRecordsPage";
-import { status, type Detail } from "./ArchitectureViewData";
+import { status } from "./ArchitectureViewData";
 import { proseSummary, TextGist } from "./TextGist";
 
 /** A record's status as shown: a code item's comes from its code links
@@ -159,7 +160,6 @@ export function ArchitectureViewBrowser({
   setStateFilter,
   conflictsOnly,
   clearFilters,
-  setDetail,
   visibleCount,
   setVisibleCount,
   search: {
@@ -193,7 +193,6 @@ export function ArchitectureViewBrowser({
   setStateFilter: (state: string) => void;
   conflictsOnly: boolean;
   clearFilters: () => void;
-  setDetail: (detail: Detail | null) => void;
   visibleCount: number;
   setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
   search: ReturnType<typeof useDocumentSearch>;
@@ -226,6 +225,7 @@ export function ArchitectureViewBrowser({
   // Rows, owners and statuses page from Studio; the overview has no records.
   const {
     page: records,
+    owners,
     error,
     pending,
     retry,
@@ -236,9 +236,20 @@ export function ArchitectureViewBrowser({
     visibleCount,
     planningChanges,
   );
-  const owners = useMemo(
-    () => [...(records?.owners ?? [])].sort(([a], [b]) => a.localeCompare(b)),
-    [records?.owners],
+  const [ownerQuery, setOwnerQuery] = useState("");
+  if (useChanged([index.id, view])) setOwnerQuery("");
+  const ownerPicker = (
+    <RecordOwners
+      owners={owners}
+      compact={compact}
+      owner={owner}
+      query={ownerQuery}
+      setQuery={setOwnerQuery}
+      choose={(name) => {
+        setOwner(name);
+        if (name) onBack();
+      }}
+    />
   );
   const entities = records?.items ?? [];
   // Only the Documents view needs the directory. Keep paths in index order
@@ -283,27 +294,7 @@ export function ArchitectureViewBrowser({
         : "record-reader";
   return (
     <div className={`architecture-browser ${layout}`}>
-      {view === "records" && !compact && (
-        <nav className="architecture-owners" aria-label="Architecture owners">
-          <h2>Owners</h2>
-          <button aria-pressed={!owner} onClick={() => setOwner("")}>
-            All owners
-          </button>
-          {owners.map(([name, count]) => (
-            <button
-              key={name}
-              aria-pressed={owner === name}
-              onClick={() => {
-                setOwner(name);
-                setDetail(null);
-              }}
-            >
-              {name}
-              <span>{count}</span>
-            </button>
-          ))}
-        </nav>
-      )}
+      {view === "records" && !compact && ownerPicker}
       <div className="architecture-list">
         <div className="filter-bar">
           <input
@@ -321,18 +312,23 @@ export function ArchitectureViewBrowser({
           {view === "records" && (
             <RecordFilterControls
               filters={filters}
-              owners={compact ? owners : null}
+              ownerPicker={compact ? ownerPicker : null}
               statuses={records?.statuses ?? []}
               kindCounts={kindCounts}
-              setOwner={setOwner}
               setKind={setKind}
               setStateFilter={setStateFilter}
             />
           )}
-          {(owner || kind || stateFilter || query || conflictsOnly) && (
+          {(owner ||
+            ownerQuery ||
+            kind ||
+            stateFilter ||
+            query ||
+            conflictsOnly) && (
             <button
               className="text-link"
               onClick={() => {
+                setOwnerQuery("");
                 clearFilters();
                 search.current?.focus();
               }}

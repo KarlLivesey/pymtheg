@@ -824,7 +824,6 @@ export function ArchitectureView({
               setStateFilter={setStateFilter}
               conflictsOnly={conflictsOnly}
               clearFilters={clearFilters}
-              setDetail={setDetail}
               visibleCount={visibleCount}
               setVisibleCount={setVisibleCount}
               search={search}
