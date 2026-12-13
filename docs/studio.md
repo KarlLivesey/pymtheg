@@ -36,8 +36,9 @@ Studio build work.
    or obligations in each check. Choose **Open trace** on a counterexample
    to inspect that property's recorded steps. Returning to Evidence in the
    same run keeps your search, status filter and page. **Pending checks**
-   clears the search and shows unresolved checks. Work also keeps its search
-   and page in the same run. Select **Work estimates** to see all estimates
+   clears the search and shows unresolved checks. Search Work by file,
+   component or metric. Work keeps its search and page in the same run.
+   Select **Work estimates** to see all estimates
    from the first page. **Open declaration** highlights the component behind
    an estimate when the run recorded its source and location. Costs count declared
    metrics, not elapsed time.
