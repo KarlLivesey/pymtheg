@@ -58,6 +58,12 @@ export function PlannedRecords({
   const { page, offset } = records;
   const table = useRef<HTMLTableElement>(null);
   const returning = useRef<string | null>(null);
+  function browse(start: number) {
+    // The page button can become disabled. Focus the table now, so a later
+    // response never pulls focus back from somewhere else.
+    table.current?.focus();
+    records.browse(start);
+  }
   function focusRecord(item: string) {
     const link = table.current?.querySelector<HTMLButtonElement>(
       `button[data-record="${CSS.escape(item)}"]`,
@@ -163,17 +169,12 @@ export function PlannedRecords({
     <>
       {first.nextOffset !== null && (
         <div className="code-graph-actions">
-          <button
-            disabled={!offset}
-            onClick={() => records.browse(records.previous)}
-          >
+          <button disabled={!offset} onClick={() => browse(records.previous)}>
             Previous records
           </button>
           <button
             disabled={page?.nextOffset == null}
-            onClick={() =>
-              page?.nextOffset != null && records.browse(page.nextOffset)
-            }
+            onClick={() => page?.nextOffset != null && browse(page.nextOffset)}
           >
             Next records
           </button>
