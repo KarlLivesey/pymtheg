@@ -3,6 +3,7 @@
 // saving a scenario to the project and reproducing it from the command line.
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
+import { exactInteger } from "../../src/shared/integer-json";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type {
   ProjectView,
@@ -16,6 +17,14 @@ import { readScope, scopeDraft, scopeProblems } from "./scenario-domains";
 import { decodeUtf8 } from "../../src/shared/text";
 import { ScenarioRunPicker } from "./ScenarioRunPicker";
 import { settingsOf, type ScenarioState } from "./useScenarioSettings";
+
+// Keep invalid input in the draft. scenario() reports the offending limit.
+function limit(text: string) {
+  const literal = text.trim();
+  return /^[\d.eE+-]+$/.test(literal) && exactInteger(literal)
+    ? Number(literal)
+    : NaN;
+}
 
 function draftOf(settings: ScenarioSettings) {
   return {
@@ -86,9 +95,9 @@ export function ScenarioDialog({
   }>();
   const settings: ScenarioSettings = {
     ...draft,
-    maxSteps: Number(draft.maxSteps),
-    maxSamples: Number(draft.maxSamples),
-    timeoutMs: draft.timeoutMs.trim() ? Number(draft.timeoutMs) : null,
+    maxSteps: limit(draft.maxSteps),
+    maxSamples: limit(draft.maxSamples),
+    timeoutMs: draft.timeoutMs.trim() ? limit(draft.timeoutMs) : null,
   };
   const scope = useMemo(() => scopeDraft(draft.scope), [draft.scope]);
   const invalid = typeof scope === "string";
@@ -334,9 +343,10 @@ export function ScenarioDialog({
                     className="text-input"
                     inputMode="numeric"
                     value={draft[key]}
-                    onChange={(e) =>
-                      setDraft({ ...draft, [key]: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setSettingsError("");
+                      setDraft({ ...draft, [key]: e.target.value });
+                    }}
                   />
                 </label>
               ))}

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Scope and settings numbers must be exact integers. JSON.parse alone can
 // round a fraction to an integer, including underflow to zero.
-function exactInteger(literal: string): boolean {
+// Callers supply a decimal literal without surrounding whitespace.
+export function exactInteger(literal: string): boolean {
   if (!Number.isSafeInteger(Number(literal))) return false;
   if (!/[.eE]/.test(literal)) return true;
   const [mantissa, exponent = "0"] = literal.split(/[eE]/);
