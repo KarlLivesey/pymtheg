@@ -157,16 +157,25 @@ try {
     "Unknown flow scope setting input",
   );
   const { reader: examples, ...inputs } = request.scope.inputs;
-  await page.getByLabel("Finite scope JSON").fill(
-    JSON.stringify({
-      ...request.scope,
-      inputs: {
-        ...inputs,
-        "reader.remaining": [examples[0].remaining],
-        "reader.suspended": [examples[0].suspended],
-      },
-    }),
-  );
+  const chooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import scope JSON" }).press("Enter");
+  await (
+    await chooser
+  ).setFiles({
+    name: "scenario.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({
+        ...request.scope,
+        inputs: {
+          ...inputs,
+          "reader.remaining": [examples[0].remaining],
+          "reader.suspended": [examples[0].suspended],
+        },
+      }),
+    ),
+  });
+  await expect(page.getByRole("dialog")).toContainText("Loaded scenario.json");
   const specific = reader.getByLabel("Choose specific inputs");
   await specific.check();
   await page.getByRole("button", { name: "Apply scenario" }).click();
