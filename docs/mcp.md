@@ -80,6 +80,9 @@ read_run. Full findings stay immutable there. In the `findings` or
 `consumer_findings` section, set `findingIndex` to the zero-based position
 of one finding. The reply gives the explanation in `finding`. Use
 `offset`, `limit` and `nextOffset` to page its related locations in `items`.
+In the `findings` section, a finding that identifies one recorded counterexample
+includes `trace.propertyId` and `trace.total`. Pass that property ID to the
+`trace` section with the same run ID to read its steps.
 `results.unresolvedClaims` names the first five unresolved claims and why.
 Check scope defaults to entry/imports
 and related callers; `entry`/`project` are explicit
@@ -346,7 +349,8 @@ const claims = await call("read_run", {
   section: "property_index",
 });
 const violation = claims.items.find((item) => item.trace);
-let stepText = "", stepOffset = 0;
+let stepText = "",
+  stepOffset = 0;
 do {
   const part = await call("read_trace_step", {
     runId: failing.runId,

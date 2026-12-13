@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { AnalysisResult } from "../../src/reporting/report";
 import { propertyLabel } from "../../src/reporting/status";
-import type { Finding, Span } from "../../src/shared/identity";
+import { behaviourForFinding } from "../../src/reporting/finding-traces";
+import type { Finding } from "../../src/shared/identity";
 import { hasTraceStates } from "./app-helpers";
 
 // Trace selects by property ID. Check the whole run, including results
@@ -22,36 +23,13 @@ export function traceTargets(results: AnalysisResult[] | undefined) {
   return targets;
 }
 
-function location({ file, start, end }: Span) {
-  return [file, start, end];
-}
-
-// Report and result diagnostics are separate objects after import.
-function findingKey(d: Finding) {
-  return JSON.stringify([
-    d.code,
-    d.severity,
-    d.message,
-    location(d.span),
-    d.path,
-    d.related.map(location),
-  ]);
-}
-
 export function findingTraces(results: AnalysisResult[] | undefined) {
   const targets = traceTargets(results);
-  const matches = new Map<string, AnalysisResult | null>();
-  for (const r of results ?? []) {
-    if (r.analysisKind !== "behaviour") continue;
-    const target = targets.get(r.propertyId) ?? null;
-    for (const diagnostic of r.diagnostics) {
-      const key = findingKey(diagnostic);
-      // A repeated diagnostic in one result still identifies that result.
-      if (matches.get(key) === r) continue;
-      matches.set(key, matches.has(key) ? null : target);
-    }
-  }
-  return (d: Finding) => (matches.size ? matches.get(findingKey(d)) : null);
+  const match = behaviourForFinding(results);
+  return (d: Finding) => {
+    const result = match(d);
+    return result && targets.get(result.propertyId) === result ? result : null;
+  };
 }
 
 export function TraceLink({
