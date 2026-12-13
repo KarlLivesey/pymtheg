@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import assert from "node:assert/strict";
+import { waitForRecovery } from "./recovery-ack.ts";
 import { startStudio } from "../dist/studio/server.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-entry-switch-"));
@@ -131,6 +132,26 @@ try {
     .click();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
   await expect(verify).toBeDisabled();
+  // Reopening restores the last selected result, even after its input changes.
+  const bar = page.locator(".statusbar");
+  await expect(bar).toContainText("completed");
+  const selected = await bar.getAttribute("data-run-id");
+  assert.ok(selected);
+  await waitForRecovery(app, (r) => r.context?.selectedRun, selected);
+  await writeFile(join(root, "a.pym"), "flow broken( {");
+  await page.reload();
+  await expect(bar).toHaveAttribute("data-run-id", selected);
+  await expect(page.locator(".run-state")).toHaveText("Source changed");
+  await expect(page.locator(".snapshot-banner")).toContainText("a.pym");
+  await page.getByRole("button", { name: "Overview", exact: true }).click();
+  const card = page.getByRole("article", { name: "Findings and checks" });
+  await expect(card).toContainText("Source changed");
+  await expect(card).toContainText("a.pym · 1 file in snapshot");
+  await card
+    .getByRole("button", { name: "Check current source" })
+    .press("Enter");
+  await expect(page.locator(".run-state")).toHaveText("Needs attention");
+  await expect(page.getByText("P002", { exact: true }).first()).toBeVisible();
   console.log(
     "Flow and machine switching selects the current entry; an explicit second-flow selection survives rechecking.",
   );

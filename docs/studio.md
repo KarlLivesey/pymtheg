@@ -17,6 +17,12 @@ automatically. Choose **Retry now** to reconnect sooner. If you restarted
 the server, open its new address in another tab and keep the old tab open
 until you have saved or copied your edits.
 
+Overview and the design editor show the selected run’s file and snapshot
+size. **Previous run** marks earlier evidence. **Source changed** lists
+known changes to files in that snapshot. Choose **Check current source**
+to check the open design again. Files outside the snapshot may have
+problems of their own.
+
 ## First modelling session
 
 1. In an empty project, choose **Open architecture workspace** to start with a

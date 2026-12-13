@@ -50,6 +50,7 @@ import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
 import type { RecipeDraft } from "./RecipeForm";
 import { exportReport, readReportUpload } from "./report-files";
+import { runContext } from "./run-context";
 import { runNavigation, type SourceRange } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
 import { SourcePane } from "./SourcePane";
@@ -323,6 +324,10 @@ function App() {
     !!current &&
     (current.request.clientId !== clientId ||
       current.request.revision !== revision);
+  const evidence = useMemo(
+    () => runContext(current, root, buffers, clientId, historical),
+    [current, root, buffers, clientId, historical],
+  );
   const active = runs.find((r) => r.status === "running");
   const selectedEntry = entries.find((s) => s.name === entry);
   const outgoingCalls = useMemo(() => callGraph(report), [report]);
@@ -654,6 +659,15 @@ function App() {
             designFiles={project?.files.length ?? 0}
             symbols={symbols}
             report={report}
+            evidence={evidence}
+            onCheck={
+              file && connected && !active
+                ? () => {
+                    setOverviewOpen(false);
+                    void runCheck();
+                  }
+                : undefined
+            }
             changes={planningChange.count}
             onSetup={
               project && !project.workspace
@@ -924,7 +938,7 @@ function App() {
                   runs={runs}
                   current={current}
                   active={active}
-                  historical={historical}
+                  evidence={evidence}
                   symbols={symbols}
                   selectedEntry={selectedEntry}
                   scenarioScope={settings.scope}
@@ -950,6 +964,7 @@ function App() {
             <StatusBar
               current={current}
               active={active}
+              previous={!!evidence?.warning}
               revision={revision}
               recovery={recovery}
               hasUnsavedWork={hasUnsavedWork}

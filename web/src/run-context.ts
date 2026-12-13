@@ -1,0 +1,70 @@
+// SPDX-License-Identifier: MIT
+// Describe the selected evidence, which can be an older run even when a
+// newer one exists. Never treat a file outside the snapshot as checked.
+import type { StudioRun } from "../../src/studio/protocol";
+import { relativePath, runKind } from "./app-helpers";
+
+export function runContext(
+  run: StudioRun | null,
+  root: string | undefined,
+  buffers: Record<string, string>,
+  clientId: string,
+  historical: boolean,
+) {
+  if (!run?.report) return null;
+  const { session, snapshot } = run.report;
+  const imported = run.request.clientId === "imported";
+  const previous = historical || session.staleFiles.length > 0;
+  const count = snapshot.files.length;
+  const target = session.entry
+    ? relativePath(root, session.entry)
+    : imported
+      ? ""
+      : run.request.file;
+  const scope = [
+    runKind(run),
+    target,
+    count + (count === 1 ? " file" : " files") + " in snapshot",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  if (!previous) return { scope, warning: null, detail: "" };
+  if (imported)
+    return {
+      scope,
+      warning: "Previous run",
+      detail:
+        "Imported report. Its recorded evidence has not been rerun in this session.",
+    };
+
+  // A restored draft is the source a recheck would use. Ignore files
+  // that have not been loaded, and keep the run's own disk warnings.
+  const changed = new Set(
+    session.staleFiles.map((path) => relativePath(root, path)),
+  );
+  for (const checked of snapshot.files) {
+    const path = relativePath(root, checked.file);
+    if (Object.hasOwn(buffers, path) && buffers[path] !== checked.text)
+      changed.add(path);
+  }
+  const edit = run.request.clientId === clientId && historical;
+  const detail = edit
+    ? "This result is from an earlier version of your edits."
+    : "";
+  if (changed.size) {
+    const files = [...changed].slice(0, 3).join(", ");
+    const rest = changed.size > 3 ? " and " + (changed.size - 3) + " more" : "";
+    return {
+      scope,
+      warning: "Source changed",
+      detail: [detail, files + rest].filter(Boolean).join(" "),
+    };
+  }
+  return {
+    scope,
+    warning: "Previous run",
+    detail: detail || "This result was recorded in another session.",
+  };
+}
+
+export type RunContext = ReturnType<typeof runContext>;
