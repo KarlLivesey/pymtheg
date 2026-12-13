@@ -269,7 +269,7 @@ test("one MCP session: source targets before an architecture store; discovery an
       await writeFile(
         join(root, "main.pym"),
         `op r(q: Int) -> Unit requires q > 0;
-flow first() -> Unit { call r(0); return unit; }
+flow first(x: Int) -> Unit { call r(0); call r(x); return unit; }
 flow second(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }
 flow read(xs: List<Nat>) -> Nat { return xs[0]; }`,
       );
@@ -286,6 +286,14 @@ flow read(xs: List<Nat>) -> Nat { return xs[0]; }`,
       assert.equal(replayed.length, 3);
       assert.equal(run.results.counterexamples, 3);
       assert.equal(run.results.structuralFindings, 0);
+      const candidate = properties.items.find(
+        (p) => p.witnessOrDerivation?.kind === "candidate-call-arguments",
+      );
+      assert.equal(candidate.witnessValidation, "unvalidated");
+      assert.equal(
+        candidate.witnessOrDerivation.candidates[0].precondition.file,
+        "main.pym",
+      );
       for (const property of replayed) {
         const example = property.witnessOrDerivation.examples[0];
         assert.match(example.entry, /^main\.pym#/);

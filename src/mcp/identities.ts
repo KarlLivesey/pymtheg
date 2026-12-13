@@ -34,6 +34,17 @@ export function replayOutput(root: string, example: unknown) {
   };
 }
 
+/** Translate one location without descending into arguments or event values. */
+function withLocation(
+  root: string,
+  item: unknown,
+  key: "span" | "precondition",
+) {
+  if (!item || typeof item !== "object" || !(key in item)) return item;
+  const location = (item as Record<string, unknown>)[key];
+  return { ...item, [key]: interfaceOutput(root, { span: location }).span };
+}
+
 /** Translate provenance only. Modelled values and authored text stay exact. */
 export function propertyOutput(root: string, result: AnalysisResult) {
   const witness = result.witnessOrDerivation;
@@ -56,17 +67,22 @@ export function propertyOutput(root: string, result: AnalysisResult) {
         ...data,
         examples: examples.map((example) => replayOutput(root, example)),
       };
+    if (
+      data.kind === "candidate-call-arguments" &&
+      Array.isArray(data.candidates)
+    )
+      translated = {
+        ...data,
+        candidates: data.candidates.map((candidate: unknown) =>
+          withLocation(root, candidate, "precondition"),
+        ),
+      };
     if (Array.isArray(data.events))
       translated = {
         ...data,
-        events: data.events.map((event: unknown) => {
-          if (!event || typeof event !== "object" || !("span" in event))
-            return event;
-          return {
-            ...event,
-            span: interfaceOutput(root, { span: event.span }).span,
-          };
-        }),
+        events: data.events.map((event: unknown) =>
+          withLocation(root, event, "span"),
+        ),
       };
   }
   return {
