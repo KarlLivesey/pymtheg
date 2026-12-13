@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { z } from "zod";
+/** A trial supplies its own inputs. Only operation outcomes come from scope. */
+export const trialScopeSchema = z
+  .object({
+    results: z.record(z.string(), z.array(z.unknown())).optional(),
+  })
+  .strict();
+export type TrialScope = z.infer<typeof trialScopeSchema>;
+
 const spanSchema = z
   .object({
     file: z.string(),

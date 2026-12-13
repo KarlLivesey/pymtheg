@@ -7,6 +7,7 @@ import { replayExample, uniqueProperty } from "./run-evidence.js";
 import { interfaceInput, interfaceOutput, agentEntry } from "./identities.js";
 import { describeInterfaceTypes } from "../studio/signature.js";
 import { tryFlowInWorker } from "../behaviour/trial-runner.js";
+import { trialScopeSchema } from "../behaviour/trial-schema.js";
 import { validateInterfaceType } from "../studio/interface-builder.js";
 import { generateRecipe } from "../studio/generate.js";
 import { recipes, defaultRecipeOptions } from "../studio/recipes.js";
@@ -181,11 +182,7 @@ export function registerDesignTools(
             })
             .strict()
             .optional(),
-          scope: z
-            .object({
-              results: z.record(z.string(), z.array(z.unknown())).optional(),
-            })
-            .strict()
+          scope: trialScopeSchema
             .optional()
             .describe(
               'Values for abstract operation results, as in a verify scope: {"results": {"op": [value]}} or {"results": {"op.Ok": [payload]}}. One value each keeps the example deterministic.',

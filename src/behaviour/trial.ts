@@ -9,16 +9,8 @@ import {
 } from "./flow.js";
 import { json } from "../shared/identity.js";
 import { inputForm } from "./map-values.js";
-import { type TrialResult } from "./trial-schema.js";
+import type { TrialResult, TrialScope } from "./trial-schema.js";
 export * from "./trial-schema.js";
-/**
- * Finite values for what the example cannot choose itself: abstract
- * operation results, keyed like a verify scope (`op.Variant` or `op`). One
- * value each keeps the example deterministic.
- */
-export interface TrialScope {
-  results?: Record<string, unknown[]> | undefined;
-}
 export function tryFlow(
   ir: ProjectIR,
   entry: string,

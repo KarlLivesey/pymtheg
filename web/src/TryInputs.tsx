@@ -1,12 +1,33 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
 import {
   trialSchema,
+  trialScopeSchema,
   type TrialResult,
+  type TrialScope,
 } from "../../src/behaviour/trial-schema";
 import { api } from "./api";
+import { object } from "./app-helpers";
+import { useChanged } from "./useChanged";
 import { ValueInput, initialValue, canEnterValue } from "./ScopeEditor";
+
+function scenarioOutcomes(raw: string | undefined): TrialScope | undefined {
+  if (!raw) return;
+  try {
+    const scope: unknown = JSON.parse(raw);
+    if (
+      !object(scope) ||
+      !object(scope.results) ||
+      !Object.keys(scope.results).length
+    )
+      return;
+    return trialScopeSchema.safeParse({ results: scope.results }).data;
+  } catch {
+    return;
+  }
+}
+
 function initialValues(entry: SymbolView): Record<string, unknown> {
   return Object.fromEntries(
     entry.callable?.parameters.map((p) => [p.name, initialValue(p.shape)]) ??
@@ -18,19 +39,23 @@ export function TryInputs({
   runId,
   current,
   recorded,
+  scenarioScope,
 }: {
   entry: SymbolView;
   runId: string;
   current: boolean;
   recorded?: Record<string, unknown>;
+  scenarioScope?: string;
 }) {
   const [values, setValues] = useState(() => recorded ?? initialValues(entry));
   const [revision, setRevision] = useState(0);
-  const [shownEntry, setShownEntry] = useState(entry.id);
-  if (shownEntry !== entry.id) {
-    setShownEntry(entry.id);
-    setValues(recorded ?? initialValues(entry));
-  }
+  const outcomes = useMemo(
+    () => scenarioOutcomes(scenarioScope),
+    [scenarioScope],
+  );
+  const [withOutcomes, setWithOutcomes] = useState(false);
+  if (useChanged([entry.id])) setValues(recorded ?? initialValues(entry));
+  if (useChanged([entry.id, scenarioScope])) setWithOutcomes(false);
   const inputsAvailable = (entry.callable?.parameters ?? []).every((p) =>
     canEnterValue(p.shape, values[p.name]),
   );
@@ -67,12 +92,23 @@ export function TryInputs({
           />
         </label>
       ))}
+      {outcomes && (
+        <label>
+          <input
+            type="checkbox"
+            checked={withOutcomes}
+            onChange={(event) => setWithOutcomes(event.target.checked)}
+          />
+          Use scenario outcomes
+        </label>
+      )}
       {!current && <p>Check the latest edit before running an example.</p>}
       <RunExample
-        key={JSON.stringify([entry.id, runId, current, revision])}
+        key={JSON.stringify([entry.id, runId, current, revision, withOutcomes])}
         runId={runId}
         entry={entry.id}
         inputs={values}
+        scope={withOutcomes ? outcomes : undefined}
         disabled={!current || !inputsAvailable}
         label="Run these inputs"
       />
@@ -85,12 +121,14 @@ export function RunExample({
   runId,
   entry,
   inputs,
+  scope,
   disabled,
   label,
 }: {
   runId: string;
   entry: string;
   inputs: Record<string, unknown>;
+  scope?: TrialScope | undefined;
   disabled?: boolean;
   label: string;
 }) {
@@ -113,7 +151,7 @@ export function RunExample({
           setAssumptionLimit(20);
           void api(
             "try-inputs",
-            { id: runId, entry, inputs },
+            { id: runId, entry, inputs, scope },
             controller.signal,
           )
             .then((raw) => {

@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Ajv } from "ajv";
 import { StudioError } from "./service.js";
+import { trialScopeSchema } from "../behaviour/trial-schema.js";
 import { formatSource } from "../language/format.js";
 import {
   object,
@@ -29,6 +30,7 @@ export async function designRoutes({
       !object(data.inputs)
     )
       throw new StudioError(400, "Choose a checked flow and its inputs");
+    const scope = trialScopeSchema.optional().parse(data.scope);
     const cancel = abortOnClose(res);
     return send(
       await studio.tryInputs(
@@ -37,6 +39,7 @@ export async function designRoutes({
         data.entry,
         data.inputs,
         cancel.signal,
+        scope,
       ),
     );
   }

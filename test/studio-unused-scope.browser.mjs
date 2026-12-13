@@ -51,6 +51,15 @@ try {
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();
+  const toggle = page.getByRole("button", { name: "Try inputs", exact: true });
+  await toggle.click();
+  const trial = page.getByRole("region", { name: "Try inputs", exact: true });
+  await trial.getByLabel("Use scenario outcomes").check();
+  await trial.getByRole("button", { name: "Run these inputs" }).click();
+  await expect(trial.locator(".trial-result")).toContainText(
+    "Condition violated",
+  );
+  await toggle.click();
   await page.getByRole("button", { name: /Simulate/ }).click();
   await expect(page.getByText("B014", { exact: true })).toBeVisible();
   await expect(page.getByText("B010", { exact: true })).toBeVisible();
