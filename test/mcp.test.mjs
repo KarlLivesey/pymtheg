@@ -315,10 +315,18 @@ flow read(xs: List<Nat>) -> Nat { return xs[0]; }`,
       );
       const example = property.witnessOrDerivation.examples[0];
       assert.equal(example.entry, "main.pym#checkout");
+      const page = await call(client, "read_run", {
+        runId: pending.runId,
+        section: "replay_examples",
+        propertyId: property.propertyId,
+      });
+      assert.deepEqual(page.items, [
+        { propertyId: property.propertyId, index: 0, example },
+      ]);
       const replay = await call(client, "try_inputs", {
         runId: pending.runId,
-        entry: example.entry,
-        inputs: example.inputs,
+        entry: page.items[0].example.entry,
+        inputs: page.items[0].example.inputs,
       });
       assert.equal(replay.result.completion, "violated");
       const fixed = await call(client, "check_design", {

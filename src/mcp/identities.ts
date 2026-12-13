@@ -7,6 +7,33 @@ import * as studio from "../studio/service.js";
 export function agentSource(root: string, value: string): string {
   return value === root ? "." : relativeSource(root, value);
 }
+
+export function sourceExamples(witness: unknown): readonly unknown[] {
+  return witness &&
+    typeof witness === "object" &&
+    "kind" in witness &&
+    typeof witness.kind === "string" &&
+    /^source-.*-counterexamples$/.test(witness.kind) &&
+    "examples" in witness &&
+    Array.isArray(witness.examples)
+    ? witness.examples
+    : [];
+}
+
+export function replayOutput(root: string, example: unknown) {
+  if (!example || typeof example !== "object") return example;
+  const value = example as Record<string, unknown>;
+  return {
+    ...value,
+    entry:
+      typeof value.entry === "string"
+        ? agentSource(root, value.entry)
+        : value.entry,
+    call: interfaceOutput(root, { span: value.call }).span,
+    condition: interfaceOutput(root, { span: value.condition }).span,
+  };
+}
+
 /** Translate provenance only. Modelled values and authored text stay exact. */
 export function propertyOutput(root: string, result: AnalysisResult) {
   const witness = result.witnessOrDerivation;
@@ -23,26 +50,11 @@ export function propertyOutput(root: string, result: AnalysisResult) {
           typeof id === "string" ? agentSource(root, id) : id,
         ),
       };
-    if (
-      typeof data.kind === "string" &&
-      /^source-.*-counterexamples$/.test(data.kind) &&
-      Array.isArray(data.examples)
-    )
+    const examples = sourceExamples(data);
+    if (examples.length)
       translated = {
         ...data,
-        examples: data.examples.map((example: unknown) => {
-          if (!example || typeof example !== "object") return example;
-          const value = example as Record<string, unknown>;
-          return {
-            ...value,
-            entry:
-              typeof value.entry === "string"
-                ? agentSource(root, value.entry)
-                : value.entry,
-            call: interfaceOutput(root, { span: value.call }).span,
-            condition: interfaceOutput(root, { span: value.condition }).span,
-          };
-        }),
+        examples: examples.map((example) => replayOutput(root, example)),
       };
     if (Array.isArray(data.events))
       translated = {

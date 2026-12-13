@@ -270,7 +270,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions, obligations and budget_checks page individual entries even when a full property is too large. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, read replay_examples and pass example.entry and example.inputs to try_inputs with this runId. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -356,6 +356,10 @@ export function registerResultTools(
             a.offset,
             a.limit,
           ),
+          false,
+          a.section === "replay_examples"
+            ? `the example at offset ${a.offset} is too large for one reply. Use offset ${a.offset + 1} to skip it.`
+            : undefined,
         );
       const summary = agentWorkspace.summary(workspace, run);
       if (a.section === "summary") return output(summary);
@@ -465,6 +469,9 @@ export function registerResultTools(
         if (a.section === "costs")
           overflowHint =
             "request a smaller page or a specific property. For individual checks, use section budget_checks.";
+        if (a.section === "properties")
+          overflowHint =
+            "use property_index to find a property, then read individual entries with assumptions, obligations, budget_checks or replay_examples.";
         const results =
           a.section === "costs"
             ? properties.filter((r) => r.analysisKind === "cost")

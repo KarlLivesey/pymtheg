@@ -198,6 +198,13 @@ the recorded `check` (expression, status, reason and any inputs) alongside
 the property's `outcome` and `witnessValidation`. An exceeded upper bound
 with an unvalidated source path remains inconclusive.
 
+When a property has source-replayed examples, its index row includes
+`replayExampleCount`. Use `section: "replay_examples"` to page through them
+in report order, optionally filtered by `propertyId`. Each item gives the
+`propertyId`, zero-based `index` within the property and the recorded
+`example`. Pass `example.entry` and `example.inputs` to `try_inputs` with the
+same `runId` to repeat the failure. Each example must fit in one reply.
+
 ```js
 // verified-mcp
 const estimate = (calls, extra = "") =>

@@ -3,7 +3,7 @@ import { costMaximum } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
 import { traceSummary } from "../reporting/trace.js";
 import { json } from "../shared/identity.js";
-import { agentSource } from "./identities.js";
+import { agentSource, replayOutput, sourceExamples } from "./identities.js";
 import { agentLimits } from "./limits.js";
 import type { AgentRun } from "./workspace.js";
 
@@ -12,6 +12,7 @@ export const evidenceSections = [
   "assumptions",
   "obligations",
   "budget_checks",
+  "replay_examples",
 ] as const;
 type EvidenceSection = (typeof evidenceSections)[number];
 
@@ -57,6 +58,13 @@ function budgetChecks(result: AnalysisResult): readonly unknown[] {
     : [];
 }
 
+function replayExamples(result: AnalysisResult) {
+  return result.outcome === "counterexample" &&
+    result.witnessValidation === "source_replayed"
+    ? sourceExamples(result.witnessOrDerivation)
+    : [];
+}
+
 function propertySummary(root: string, r: AnalysisResult) {
   const work = r.witnessOrDerivation;
   return {
@@ -68,6 +76,7 @@ function propertySummary(root: string, r: AnalysisResult) {
     exhaustive: r.exhaustive,
     witnessValidation: r.witnessValidation,
     trace: traceSummary(r),
+    replayExampleCount: replayExamples(r).length || undefined,
     assumptionCount: r.assumptions.length,
     obligationCount: r.outstandingObligations.length,
     ...(r.analysisKind === "cost"
@@ -91,6 +100,8 @@ function entriesFor(
   section: Exclude<EvidenceSection, "property_index">,
 ) {
   switch (section) {
+    case "replay_examples":
+      return replayExamples(result);
     case "budget_checks":
       return budgetChecks(result);
     case "assumptions":
@@ -119,16 +130,20 @@ function* entriesFrom(
       continue;
     }
     const propertyId = agentSource(root, result.propertyId);
-    for (let index = skip; index < entries.length; index++)
-      yield section === "budget_checks"
-        ? {
-            propertyId,
-            index,
-            outcome: result.outcome,
-            witnessValidation: result.witnessValidation,
-            check: entries[index],
-          }
-        : { propertyId, index, text: entries[index] };
+    for (let index = skip; index < entries.length; index++) {
+      const entry = entries[index];
+      if (section === "replay_examples")
+        yield { propertyId, index, example: replayOutput(root, entry) };
+      else if (section === "budget_checks")
+        yield {
+          propertyId,
+          index,
+          outcome: result.outcome,
+          witnessValidation: result.witnessValidation,
+          check: entry,
+        };
+      else yield { propertyId, index, text: entry };
+    }
     skip = 0;
   }
 }
