@@ -133,17 +133,35 @@ export function contractWitnessSearch(
             name: collection?.name ?? name,
             part,
           }).slice(0, 3);
-        if (type.kind === "set")
-          return [
-            [],
-            ...samples(type.element, "key").map((element) => [element]),
-          ];
-        const keys = samples(type.key, "key");
-        const items = samples(type.value, "value");
-        return [
-          [],
-          ...keys.flatMap((key) => items.map((item) => [[key, item]])),
-        ];
+        const keyType = type.kind === "set" ? type.element : type.key;
+        const keys = samples(keyType, "key");
+        const size = source.get(`${name}.size`);
+        const min = size?.kind === "integer" ? (size.min ?? 0n) : 0n;
+        // With no string literals the only sample is the empty string.
+        if (
+          keyType.kind === "primitive" &&
+          keyType.name === "String" &&
+          keys.length < min &&
+          min <= 3n
+        )
+          for (const key of ["a", "aa"])
+            if (keys.length < min && !keys.includes(key)) keys.push(key);
+        // Try the required minimum first, including for a record field
+        // which uses just one sample. Rotate so every sampled key gets a turn.
+        const width = min > 1n && min <= keys.length ? Number(min) : 1;
+        const cycle = width === 1 ? keys : keys.concat(keys);
+        const groups =
+          width === keys.length
+            ? [keys]
+            : keys.map((_, i) => cycle.slice(i, i + width));
+        const items = type.kind === "map" ? samples(type.value, "value") : [];
+        const examples =
+          type.kind === "set"
+            ? groups
+            : groups.flatMap((group) =>
+                items.map((item) => group.map((key) => [key, item])),
+              );
+        return min > 0n ? [...examples, []] : [[], ...examples];
       }
       if (type.kind === "list") {
         const items = values(type.element, "", depth + 1).slice(0, 3);

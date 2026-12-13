@@ -98,8 +98,8 @@ program.
 - Call and return checks use declared bounds on lists, maps and sets,
   including record fields and local copies. Contradictory size constraints
   are reported, but a size alone cannot show enough distinct keys or elements exist.
-- Contract replay can try empty maps and sets and examples with one entry
-  or element, including keys and elements mentioned in the source.
+- Contract replay samples empty maps and sets and single entries or elements.
+  It can also try a required minimum of up to three using the sampled keys or elements.
 - `C006` shows candidate call arguments for a mixed safe/unsafe range, and
   `C007` an unestablished caller rule. Neither is a confirmed counterexample.
   `C009` marks a false condition on a path that may not be reachable.
