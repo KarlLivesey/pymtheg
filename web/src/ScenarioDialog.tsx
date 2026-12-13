@@ -152,7 +152,9 @@ export function ScenarioDialog({
     try {
       currentScenario();
     } catch (error) {
-      return <p className="settings-error">{String(error)}</p>;
+      return settingsError === String(error) ? null : (
+        <p className="settings-error">{String(error)}</p>
+      );
     }
     return (
       <>
