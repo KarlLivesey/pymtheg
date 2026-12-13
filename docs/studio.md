@@ -40,8 +40,10 @@ Studio build work.
    component or metric. Work keeps its search and page in the same run.
    Select **Work estimates** to see all estimates
    from the first page. **Open declaration** highlights the component behind
-   an estimate when the run recorded its source and location. Costs count declared
-   metrics, not elapsed time.
+   an estimate when the run recorded its source and location. Expand
+   **Derivation & assumptions** in Work or Compare to see recorded budget checks,
+   reasons and any example inputs. A symbolic budget can hold even without a
+   numeric maximum. Costs count declared metrics, not elapsed time.
 5. Choose a flow or machine and open Scenario. Select a saved scenario or specify
    finite inputs/results, seed, steps and sample count. Simulate uses the built-in
    seeded sampler; Verify uses the built-in exhaustive search on the same

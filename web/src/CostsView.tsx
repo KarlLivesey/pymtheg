@@ -135,7 +135,7 @@ export function CostsView({
               <p>
                 {w.maximum !== null
                   ? `At most ${displayValue(w.maximum)} under the declared bounds.`
-                  : "A bound cannot yet be evaluated."}
+                  : "No numeric maximum is available."}
               </p>
               {comparison && (
                 <p className="comparison">
