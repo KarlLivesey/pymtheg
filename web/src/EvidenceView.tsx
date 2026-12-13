@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
@@ -7,6 +7,7 @@ import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
 import { hasTraceStates, propertyOwnerId } from "./app-helpers";
+import type { useEvidenceSettings } from "./useAnalysisSelection";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
 function firstMatch(items: string[], needle: string) {
@@ -16,20 +17,21 @@ function firstMatch(items: string[], needle: string) {
 }
 
 export function EvidenceView({
+  settings,
   report,
   symbols,
   onJump,
   onTrace,
   projectRoot,
 }: {
+  settings: ReturnType<typeof useEvidenceSettings>;
   report: Report | null;
   symbols: SymbolView[];
   onJump: (span: Span) => void;
   onTrace: (propertyId: string) => void;
   projectRoot: string;
 }) {
-  const [query, setQuery] = useState(""),
-    [filter, setFilter] = useState("all");
+  const { query, setQuery, filter, setFilter, start, setStart } = settings;
   const needle = query.toLowerCase();
   const results = report?.results;
   const traceable = useMemo(() => {
@@ -125,7 +127,12 @@ export function EvidenceView({
         </select>
       </div>
       <p className="muted">{rows.length} matching checks</p>
-      <AnalysisList label="Evidence pages" rows={rows}>
+      <AnalysisList
+        label="Evidence pages"
+        rows={rows}
+        initialRow={start}
+        onMove={setStart}
+      >
         {(r) => {
           const span =
             r.diagnostics[0]?.span ?? owners.get(propertyOwnerId(r.propertyId));

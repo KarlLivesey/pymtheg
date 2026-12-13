@@ -54,12 +54,17 @@ try {
   await page.getByRole("button", { name: /Simulate/ }).click();
   await expect(page.getByText("B014", { exact: true })).toBeVisible();
   await expect(page.getByText("B010", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  const evidence = page.getByRole("button", { name: "Evidence", exact: true });
+  await evidence.click();
   await expect(
     page
       .locator(".evidence-card")
       .filter({ hasText: "Scenario scope entries" }),
   ).toContainText("Unused results scope key need");
+  const search = page.getByLabel("Search evidence");
+  const status = page.getByLabel("Evidence status");
+  await search.fill("main");
+  await status.selectOption("problems");
   await page
     .getByRole("button", { name: /Open trace for .*Call requirements/ })
     .press("Enter");
@@ -75,6 +80,9 @@ try {
     path: browserEvidence("product-audit/unused-scope-trace.png"),
     fullPage: true,
   });
+  await evidence.press("Enter");
+  await expect(search).toHaveValue("main");
+  await expect(status).toHaveValue("problems");
   assert.equal(await readFile(join(root, "main.pym"), "utf8"), source);
   console.log(
     "An unused result scope stays visible separately while its real precondition counterexample and final trace remain available.",
