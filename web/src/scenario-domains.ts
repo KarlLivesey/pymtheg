@@ -4,11 +4,25 @@ import type { SymbolView } from "../../src/studio/protocol";
 import { integerDomain } from "../../src/behaviour/integer-domain";
 import { parseFlowScope } from "../../src/behaviour/flow-scope";
 import { machineScope } from "../../src/shared/config";
+import { parseIntegerJson } from "../../src/shared/integer-json";
 import { object } from "./app-helpers";
 
-export function readScope(text: string, entry: SymbolView | undefined) {
-  const scope: unknown = JSON.parse(text);
-  if (!object(scope)) throw Error("Scope must be an object");
+export function scopeDraft(text: string): Record<string, unknown> | string {
+  try {
+    const scope = parseIntegerJson(text);
+    return object(scope) ? scope : "Scope must be an object.";
+  } catch (error) {
+    return error instanceof Error && !(error instanceof SyntaxError)
+      ? error.message
+      : "Scope is not valid JSON.";
+  }
+}
+
+export function readScope(
+  scope: ReturnType<typeof scopeDraft>,
+  entry: SymbolView | undefined,
+) {
+  if (typeof scope === "string") throw Error(scope);
   if (entry?.kind === "machine" && entry.machineDomains)
     machineScope(scope, entry.machineDomains);
   if (entry?.kind === "flow") {
@@ -115,16 +129,8 @@ function overlappingExamples(domains: unknown) {
 export function scopeProblems(
   entry: SymbolView | undefined,
   operations: SymbolView[],
-  raw: string,
+  scope: Record<string, unknown>,
 ): string[] {
-  let scope: Record<string, unknown>;
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (!object(value)) return ["Scope must be an object."];
-    scope = value;
-  } catch {
-    return ["Scope is not valid JSON."];
-  }
   if (!entry?.callable) return [];
   const problems: string[] = [];
   for (const group of ["inputs", "results"]) {

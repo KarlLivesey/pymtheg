@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView, SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
 import { object, scenarioLimits, type ScenarioSettings } from "./app-helpers";
 import { ScopeEditor } from "./ScopeEditor";
-import { readScope, scopeProblems } from "./scenario-domains";
+import { readScope, scopeDraft, scopeProblems } from "./scenario-domains";
 import { decodeUtf8 } from "../../src/shared/text";
 import type { ScenarioState } from "./useScenarioSettings";
 
@@ -79,12 +79,14 @@ export function ScenarioDialog({
     maxSamples: Number(draft.maxSamples),
     timeoutMs: draft.timeoutMs.trim() ? Number(draft.timeoutMs) : null,
   };
+  const scope = useMemo(() => scopeDraft(draft.scope), [draft.scope]);
+  const invalid = typeof scope === "string";
   function currentScenario() {
     return scenario({
       file,
       entry: entry || "local",
       ...scenarioLimits(settings),
-      scope: readScope(settings.scope, selectedEntry),
+      scope: readScope(scope, selectedEntry),
     });
   }
   function startLoading(next: NonNullable<typeof loading>) {
@@ -105,7 +107,7 @@ export function ScenarioDialog({
       const bytes = await source.arrayBuffer();
       if (signal.aborted) return;
       const scope = decodeUtf8(bytes, source.name);
-      readScope(scope, selectedEntry);
+      readScope(scopeDraft(scope), selectedEntry);
       setDraft({ ...draft, scope });
       setImported(source.name);
     } catch (error) {
@@ -141,12 +143,9 @@ export function ScenarioDialog({
     setSavedDraft({ draft: next, name, configHash });
   }
   async function saveScenario() {
+    if (invalid) return;
     try {
-      const problems = scopeProblems(
-        selectedEntry,
-        scenarioOperations,
-        settings.scope,
-      );
+      const problems = scopeProblems(selectedEntry, scenarioOperations, scope);
       if (problems.length) throw Error(problems.join(" "));
       const saved = await api("scenario", {
         name: scenarioName,
@@ -199,7 +198,7 @@ export function ScenarioDialog({
     return `${run} --entry ${shellQuote(path + "#" + entry)}${sampling}${timeout} --scope scenario.json`;
   }
   function replayCommands() {
-    if (unavailable) return null;
+    if (unavailable || invalid) return null;
     if (!entry) return <p>Select a flow or machine to see the commands.</p>;
     try {
       currentScenario();
@@ -251,12 +250,12 @@ export function ScenarioDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (loading || unavailable) return;
+            if (loading || unavailable || invalid) return;
             try {
               const problems = scopeProblems(
                 selectedEntry,
                 scenarioOperations,
-                settings.scope,
+                scope,
               );
               if (problems.length) throw Error(problems.join(" "));
               currentScenario();
@@ -347,6 +346,7 @@ export function ScenarioDialog({
               </>
             )}
             <ScopeEditor
+              parsed={scope}
               entry={selectedEntry}
               operations={scenarioOperations}
               value={settings.scope}
@@ -370,7 +370,7 @@ export function ScenarioDialog({
               <button
                 type="button"
                 className="button secondary"
-                disabled={unavailable || !scenarioName.trim()}
+                disabled={unavailable || invalid || !scenarioName.trim()}
                 onClick={() => void saveScenario()}
               >
                 Save scenario to project
@@ -388,6 +388,7 @@ export function ScenarioDialog({
                 type="button"
                 className="button secondary"
                 onClick={exportScope}
+                disabled={invalid}
               >
                 Download scenario.json
               </button>
@@ -408,7 +409,7 @@ export function ScenarioDialog({
             </button>
             <button
               className="button primary"
-              disabled={!!loading || unavailable}
+              disabled={!!loading || unavailable || invalid}
             >
               Apply scenario
             </button>

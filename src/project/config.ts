@@ -4,6 +4,7 @@ import { readFile, realpath, stat } from "node:fs/promises";
 import { relative, sep } from "node:path";
 import { projectConfig, type ProjectConfig } from "../shared/config.js";
 import { hash } from "../shared/identity.js";
+import { parseIntegerJson } from "../shared/integer-json.js";
 export async function loadConfig(
   root: string,
 ): Promise<{ config: ProjectConfig; hash: string | null }> {
@@ -16,7 +17,7 @@ export async function loadConfig(
       throw Error("Project configuration exceeds 2 MiB");
     const text = await readFile(file, "utf8");
     return {
-      config: projectConfig(JSON.parse(text) as unknown),
+      config: projectConfig(parseIntegerJson(text)),
       hash: hash(text),
     };
   } catch (e) {

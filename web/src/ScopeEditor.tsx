@@ -149,26 +149,21 @@ function Domain({
   );
 }
 export function ScopeEditor({
+  parsed,
   entry,
   operations,
   value,
   onChange,
 }: {
+  parsed: Record<string, unknown> | string;
   entry: SymbolView | undefined;
   operations: SymbolView[];
   value: string;
   onChange: (text: string) => void;
 }) {
   const [advanced, setAdvanced] = useState(false);
-  let scope: Record<string, unknown> = {};
-  let invalid = false;
-  try {
-    const decoded: unknown = JSON.parse(value);
-    if (!record(decoded)) invalid = true;
-    else scope = decoded;
-  } catch {
-    invalid = true;
-  }
+  const invalid = typeof parsed === "string";
+  const scope = invalid ? {} : parsed;
   const update = (
     group: "inputs" | "results",
     name: string,
@@ -306,12 +301,7 @@ export function ScopeEditor({
           </p>
         </>
       )}
-      {invalid && (
-        <p role="alert">
-          The scope is not valid JSON. Correct it in the advanced editor before
-          running.
-        </p>
-      )}
+      {invalid && <p role="alert">{parsed}</p>}
       <button
         type="button"
         className="text-link"

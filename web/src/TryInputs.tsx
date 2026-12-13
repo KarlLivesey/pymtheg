@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
+import { parseIntegerJson } from "../../src/shared/integer-json";
 import {
   trialDomains,
   trialSchema,
@@ -18,7 +19,7 @@ import { TrialOutcomes, outcomeChoices } from "./TrialOutcomes";
 function scenarioOutcomes(raw: string | undefined): TrialScope | undefined {
   if (!raw) return;
   try {
-    const scope: unknown = JSON.parse(raw);
+    const scope = parseIntegerJson(raw);
     if (
       !object(scope) ||
       !object(scope.results) ||

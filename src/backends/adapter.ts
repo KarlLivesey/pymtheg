@@ -2,6 +2,7 @@
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
 import { hash, finding, json } from "../shared/identity.js";
+import { parseIntegerJson } from "../shared/integer-json.js";
 import { packageVersion } from "../shared/package-version.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
@@ -50,7 +51,7 @@ export interface BackendOptions {
 async function readJson(file: string): Promise<unknown> {
   if ((await stat(file)).size > 16 * 1024 * 1024)
     throw Error("Scope file exceeds 16 MiB limit");
-  return JSON.parse(await readFile(file, "utf8")) as unknown;
+  return parseIntegerJson(await readFile(file, "utf8"));
 }
 /**
  * The entry a report session records: the selected flow or machine's

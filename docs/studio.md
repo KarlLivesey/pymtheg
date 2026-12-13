@@ -252,7 +252,8 @@ returning a Nat or a Result with a Nat success value, a declared result bound
 of at most 1000 lets Studio enumerate that value. With the same limit on
 a resource list, the checker explores every length from zero to the bound
 with fresh resources. Other lists, String and unbounded integers need explicit
-values. Big integers can be decimal strings.
+values. In scope JSON, put integers outside ±9007199254740991 in double
+quotes, for example `"9007199254740993"`.
 An explicit data scope is an assumption, not proof for values outside that scope.
 
 Externally effectful operations require an explicit `atomic` assumption or a

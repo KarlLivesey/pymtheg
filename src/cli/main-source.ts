@@ -21,6 +21,7 @@ import { atomicWrite, refuseSourceDestination } from "../reporting/publish.js";
 import { exitStatus, result } from "../reporting/report.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { finding, identity, json } from "../shared/identity.js";
+import { parseIntegerJson } from "../shared/integer-json.js";
 import { analyseInWorker } from "./coordinator.js";
 import { commandNames, graphActionNames } from "./help.js";
 import { writeReport, type CliRun } from "./main-run.js";
@@ -226,9 +227,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     const project = ir;
     if (command === "emit") {
       const scope = backendOptions.scopeFile
-        ? (JSON.parse(
-            await readFile(backendOptions.scopeFile, "utf8"),
-          ) as unknown)
+        ? parseIntegerJson(await readFile(backendOptions.scopeFile, "utf8"))
         : (selectedScope ?? {});
       // Scope errors and cancellation during the read take precedence.
       // Only a live request may report an unresolved entry here.

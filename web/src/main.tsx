@@ -13,6 +13,7 @@ import React, {
 } from "react";
 import { createRoot } from "react-dom/client";
 import { scenario } from "../../src/shared/config";
+import { parseIntegerJson } from "../../src/shared/integer-json";
 import { sourceFileName } from "../../src/shared/identity-values";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import type { RecoveryView } from "../../src/studio/recovery";
@@ -373,7 +374,7 @@ function App() {
             ...(local
               ? { seed: "42", maxSteps: 12, maxSamples: 1000 }
               : scenarioLimits(settings)),
-            scope: local ? {} : (JSON.parse(settings.scope) as unknown),
+            scope: local ? {} : parseIntegerJson(settings.scope),
           }),
           entry: local ? entry : (selectedEntry?.id ?? entry),
         }),

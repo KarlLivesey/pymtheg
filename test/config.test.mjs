@@ -46,6 +46,11 @@ test("project scenarios are discovered from imported file directories", async ()
     assert.equal(found.root, dir);
     assert.deepEqual(found.config.scenarios.small.scope.inputs.n, [0, 1, 2]);
     assert.match(found.hash, /^[0-9a-f]{64}$/);
+    await writeFile(
+      join(dir, ".pymtheg/settings.json"),
+      '{"version":1,"scenarios":{"small":{"file":"source/main.pym","entry":"main","scope":{"inputs":{"n":[1.0000000000000001]}}}}}',
+    );
+    await assert.rejects(findConfig(dir), /whole numbers/);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
