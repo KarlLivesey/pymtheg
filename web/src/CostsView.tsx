@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The Work analysis view: cost results of the selected run, optionally
 // compared with the same properties in an earlier run.
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { compareCost } from "../../src/reporting/compare";
 import type { AnalysisResult } from "../../src/reporting/report";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
 import { comparisonLabel, object, short } from "./app-helpers";
 import { displayValue } from "./display";
+import type { useResultListSettings } from "./useAnalysisSelection";
 import { derivation, WorkDerivation } from "./WorkDerivation";
 
 function component(result: AnalysisResult) {
@@ -15,12 +16,14 @@ function component(result: AnalysisResult) {
 }
 
 export function CostsView({
+  settings,
   root,
   current,
   runs,
   baseline,
   onBaseline,
 }: {
+  settings: ReturnType<typeof useResultListSettings>;
   root: string | undefined;
   current: StudioRun | null;
   runs: StudioRun[];
@@ -28,7 +31,7 @@ export function CostsView({
   onBaseline: (runId: string) => void;
 }) {
   const report = current?.report ?? null;
-  const [query, setQuery] = useState("");
+  const { query, setQuery, start, setStart } = settings;
   const costs = useMemo(
     () => report?.results.filter((r) => r.analysisKind === "cost") ?? [],
     [report],
@@ -91,7 +94,12 @@ export function CostsView({
       {costs.length > 0 && !matches.length && (
         <p role="status">No matching work estimates.</p>
       )}
-      <AnalysisList label="Work pages" rows={matches}>
+      <AnalysisList
+        label="Work pages"
+        rows={matches}
+        initialRow={start}
+        onMove={setStart}
+      >
         {(r) => {
           const w = derivation(r),
             old = oldCosts.get(r.propertyId),

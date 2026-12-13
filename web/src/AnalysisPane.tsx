@@ -29,7 +29,7 @@ import { TraceView } from "./TraceView";
 import { TryInputs } from "./TryInputs";
 import {
   useComparisonSettings,
-  useEvidenceSettings,
+  useResultListSettings,
   type AnalysisSelection,
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
@@ -105,7 +105,8 @@ export function AnalysisPane({
     includeSource,
     setIncludeSource,
   } = selection;
-  const evidenceSettings = useEvidenceSettings(current?.id);
+  const evidenceSettings = useResultListSettings(current?.id);
+  const workSettings = useResultListSettings(current?.id);
   const [findingStart, setFindingStart] = useState(0);
   if (useChanged([current?.id, filter, query])) setFindingStart(0);
   const [summaryVisit, setSummaryVisit] = useState(0);
@@ -114,9 +115,9 @@ export function AnalysisPane({
       selection.resetFindingFilters();
       setFindingStart(0);
     }
-    if (view === "evidence") evidenceSettings.showPending();
+    if (view === "evidence") evidenceSettings.reset("unresolved");
+    if (view === "costs") workSettings.reset();
     // Start the counted list on page one, even when it is already open.
-    // Remounting Work also clears its local search but keeps the baseline.
     setSummaryVisit((visit) => visit + 1);
     selection.selectTab(view);
   }
@@ -279,6 +280,7 @@ export function AnalysisPane({
         {tab === "costs" && (
           <CostsView
             key={summaryVisit}
+            settings={workSettings}
             root={project?.root}
             current={current}
             runs={runs}

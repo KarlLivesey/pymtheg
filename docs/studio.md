@@ -36,7 +36,9 @@ Studio build work.
    or obligations in each check. Choose **Open trace** on a counterexample
    to inspect that property's recorded steps. Returning to Evidence in the
    same run keeps your search, status filter and page. **Pending checks**
-   clears the search and shows unresolved checks. Costs count declared
+   clears the search and shows unresolved checks. Work also keeps its search
+   and page in the same run. Select **Work estimates** to see all estimates
+   from the first page. Costs count declared
    metrics, not elapsed time.
 5. Choose a flow or machine and open Scenario. Select a saved scenario or specify
    finite inputs/results, seed, steps and sample count. Simulate uses the built-in
