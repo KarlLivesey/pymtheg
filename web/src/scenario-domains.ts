@@ -11,6 +11,33 @@ function combined(parts: Source[]): Source {
   return parts.includes("supplied") ? "supplied" : "automatic";
 }
 
+/** Only records and tagged payloads have independently selectable domains. */
+export function nestedDomains(
+  path: string,
+  shape: ValueShape,
+  bound?: string,
+  fieldBounds?: Record<string, string>,
+) {
+  if (shape.kind === "record")
+    return shape.fields.map((field) => {
+      const name = path + "." + field.name;
+      return { name, shape: field.shape, bound: fieldBounds?.[name] };
+    });
+  if (shape.kind === "tagged")
+    return shape.variants.flatMap((variant) =>
+      variant.payload
+        ? [
+            {
+              name: path + "." + variant.tag,
+              shape: variant.payload,
+              bound: variant.inheritsBound ? bound : undefined,
+            },
+          ]
+        : [],
+    );
+  return [];
+}
+
 // Check availability only. The engine checks values and reports unused paths.
 // A whole example set takes precedence over individual fields or payloads.
 export function domainSource(
@@ -46,31 +73,11 @@ export function domainSource(
       if (bound !== undefined && BigInt(bound) <= 1000n) return "automatic";
       break;
     case "tagged":
-      return combined(
-        shape.variants.map((v) =>
-          v.payload
-            ? domainSource(
-                domains,
-                path + "." + v.tag,
-                v.payload,
-                v.inheritsBound ? bound : undefined,
-                fieldBounds,
-              )
-            : "automatic",
-        ),
-      );
     case "record":
       return combined(
-        shape.fields.map((f) => {
-          const field = path + "." + f.name;
-          return domainSource(
-            domains,
-            field,
-            f.shape,
-            fieldBounds?.[field],
-            fieldBounds,
-          );
-        }),
+        nestedDomains(path, shape, bound, fieldBounds).map((part) =>
+          domainSource(domains, part.name, part.shape, part.bound, fieldBounds),
+        ),
       );
   }
   return { problem: `Choose examples for ${path} (${shape.label}).` };

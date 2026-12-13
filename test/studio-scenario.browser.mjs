@@ -163,6 +163,17 @@ try {
     "reader.remaining",
   );
   await specific.uncheck();
+  await page
+    .getByRole("button", { name: "Choose examples by field for reader" })
+    .press("Enter");
+  const remaining = page.getByLabel("reader.remaining example 1", {
+    exact: true,
+  });
+  await expect(remaining).toHaveValue("2");
+  await remaining.fill("3");
+  await expect(page.getByLabel("Finite scope JSON")).toHaveValue(
+    /"reader\.remaining":\s*\[\s*"3"/,
+  );
   await page.getByRole("button", { name: "Apply scenario" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Code", exact: true }).click();

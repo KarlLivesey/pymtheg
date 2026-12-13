@@ -217,8 +217,10 @@ the downloadable scope file. Save source buffers before replaying. Empty
 scope uses source-declared machine domains or complete supported default flow
 domains. Nonempty machine scopes must list all domains exactly; they cannot
 silently narrow them. For flows, `inputs` names entry parameters and `results`
-names abstract operations. In Advanced scope JSON, you can supply record
-fields such as `reader.remaining` and tagged payloads such as `read.Ok`.
+names abstract operations. In Scenario, choose examples by field or payload
+to set values such as `reader.remaining` or `read.Ok` independently. The engine
+combines field values and explores all outcomes. Use whole records to keep
+fields together or whole outcomes to select which tags to explore.
 In **Try inputs**, open **Choose operation outcomes** to set a result for
 each call to an operation in this trial. You can do this without a scenario.
 To use an applied scenario's results instead, select **Use scenario outcomes**.
