@@ -797,11 +797,18 @@ export function registerPlanVersionTools(
             };
           }
           const receipt = saveReceipt(receipts, result, ids, a.limit);
-          if (receipt) {
-            const warning = receipt.dependencyCycle
+          // Include finish's outstanding work before measuring the reply.
+          const left =
+            change.action === "finish" ? await leftOpenAtFinish(options) : null;
+          if (receipt || left) {
+            const notice = left ? leftOpenText(left) : null;
+            const warning = receipt?.dependencyCycle
               ? "Saved with a dependency cycle. Check receipt.dependencyCycle.edge and use next for cycles and ready work. "
-              : "";
-            body = { receipt, ...body, next: warning + String(body.next) };
+              : notice
+                ? notice + " "
+                : "";
+            const outcome = left ? { leftOpen: left } : { receipt };
+            body = { ...outcome, ...body, next: warning + String(body.next) };
             // A long version note, link list or status page must not turn
             // a committed write into an error asking the caller to retry.
             if (
@@ -809,10 +816,10 @@ export function registerPlanVersionTools(
               agentLimits.linkResponseBytes
             )
               body = {
-                receipt,
-                revision: receipt.revision,
+                ...outcome,
+                revision: receipt?.revision ?? result.revision,
                 version: {
-                  id: receipt.version,
+                  id: result.version!.id,
                   progress: result.version!.progress,
                 },
                 ...(body.driftAfter ? { driftAfter: body.driftAfter } : {}),
@@ -821,22 +828,10 @@ export function registerPlanVersionTools(
                   : {}),
                 next:
                   warning +
-                  "The full status did not fit. Follow receipt.next for more results or use item to inspect a record.",
+                  (left
+                    ? "Finished and opened the next version. The full status did not fit. Use status to browse its items."
+                    : "The full status did not fit. Follow receipt.next for more results or use item to inspect a record."),
               };
-          }
-          // A finish says what it left open between the plan and the code.
-          if (change.action === "finish") {
-            const left = await leftOpenAtFinish(options);
-            const notice = leftOpenText(left);
-            body = {
-              ...body,
-              leftOpen: left,
-              ...(notice
-                ? {
-                    next: `${notice} ${typeof body.next === "string" ? body.next : ""}`.trim(),
-                  }
-                : {}),
-            };
           }
         }
         const result = output(body);

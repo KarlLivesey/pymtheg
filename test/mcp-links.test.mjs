@@ -801,6 +801,17 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     assert.equal(conflict.structuredContent.error.code, "record-conflict");
     // An ID that is already used needs a different request, not a retry.
     assert.equal(conflict.structuredContent.error.retryable, false);
+    // Finishing still confirms the new version when its full page cannot fit.
+    const finished = await call("plan_versions", {
+      action: "finish",
+      version: "v0",
+      next: { id: "v1", note: "計画".repeat(4500) },
+      rest: "carry",
+      limit: 100,
+    });
+    assert.equal(finished.version.id, "v1");
+    assert.ok(finished.version.progress.planned > 0);
+    assert.ok(finished.leftOpen.drift);
   }));
 
 test("MCP impact names candidate callers it did not follow, and does not promote them; check_design's first response has bounded actionable findings with a read_run continuation; graph and requirement-link selectors and file queries preview the requested failed file first", async () =>
