@@ -36,6 +36,7 @@ import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
 import type { RetainedTrial } from "./trial-results.js";
+import { coverage, scenarioSummary, savedScenario } from "./run-coverage.js";
 import { runCounts } from "./run-counts.js";
 import { agentEntry, agentSource } from "./identities.js";
 import {
@@ -81,6 +82,7 @@ export interface AgentRun {
   report: Report;
   ir: ProjectIR | null;
   overlays: string[];
+  scenario?: ReturnType<typeof savedScenario>;
   inputBuffers?: Record<string, string>;
   /** What the run analysed, so an evicted typed model can be derived again. */
   analysed?: { kind: string; checkScope?: AgentRequest["checkScope"] };
@@ -526,6 +528,14 @@ async function execute(
     report,
     ir,
     overlays: Object.keys(buffers),
+    ...("scenario" in input
+      ? {
+          scenario: savedScenario(
+            input.scenario,
+            config.scenarios[input.scenario]!,
+          ),
+        }
+      : {}),
     ...(ir ? { inputBuffers: buffers } : {}),
     analysed: {
       kind,
@@ -691,6 +701,10 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
     file: relative(workspace.root, run.file),
     kind: run.kind,
     exitStatus: counts.status,
+    ...(run.scenario ? { scenario: scenarioSummary(run.scenario) } : {}),
+    ...(counts.search
+      ? { coverage: coverage(workspace.root, counts.search) }
+      : {}),
     session: {
       ...r.session,
       ...(r.session.entry

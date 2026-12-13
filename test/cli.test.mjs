@@ -281,13 +281,13 @@ test("CLI and MCP report the same located design errors and pending obligations;
     assert.match(twice.stdout + twice.stderr, /'library\.pym#main'/);
     assert.match(twice.stdout + twice.stderr, /'main\.pym#main'/);
     mkdirSync(join(root, ".pymtheg"), { recursive: true });
-    writeFileSync(
-      join(root, ".pymtheg", "settings.json"),
-      JSON.stringify({
-        version: 1,
-        scenarios: { local: { file: "main.pym", entry: "main" } },
-      }),
-    );
+    const local = { file: "main.pym", entry: "main" };
+    const saveScenarios = (scenarios) =>
+      writeFileSync(
+        join(root, ".pymtheg", "settings.json"),
+        JSON.stringify({ version: 1, scenarios }),
+      );
+    saveScenarios({ local });
     const replay = ["verify", file, "--scenario", "local", "--format", "json"];
     const saved = await run(replay);
     assert.equal(saved.status, 0, saved.stdout + saved.stderr);
@@ -312,6 +312,16 @@ test("CLI and MCP report the same located design errors and pending obligations;
     });
     assert.equal(named.session.entry, "main.pym#main");
     assert.equal(named.exitStatus, saved.status);
+    assert.equal(named.scenario.name, "local");
+    const read = () => call("read_run", { runId: named.runId });
+    saveScenarios({ local, other: local });
+    assert.equal((await read()).scenario.status, "unchanged");
+    saveScenarios({ local: { ...local, scope: { maxStates: 1 } } });
+    const old = await read();
+    assert.equal(old.scenario.status, "changed");
+    assert.deepEqual(old.session.staleFiles, []);
+    assert.deepEqual(old.coverage, named.coverage);
+    saveScenarios({ local });
     const imported = await run([...replay, "--entry", "library.pym#main"], {
       cwd: root,
     });

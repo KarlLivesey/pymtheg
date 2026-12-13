@@ -227,14 +227,16 @@ test("one MCP session: source targets before an architecture store; discovery an
     {
       // Another declaration's open result does not decide verify's status.
       const source =
-        'flow main() -> Unit { assert true; } rule later(n: Nat) -> Bool = unknown "decide later";';
+        'flow main(n: Nat) -> Unit requires n > 0 { assert n > 0; } rule later(n: Nat) -> Bool = unknown "decide later";';
       const verified = await call(client, "explore_behaviour", {
         file: "main.pym",
         buffers: { "main.pym": source },
         entry: "main",
+        scope: { inputs: { n: ["0", "1", "2"] } },
         method: "verify",
       });
       assert.equal(verified.exitStatus, 0);
+      assert.equal(verified.coverage.feasibleInputTuples, 2);
       const retained = await call(client, "read_run", {
         runId: verified.runId,
         section: "properties",
@@ -243,6 +245,17 @@ test("one MCP session: source targets before an architecture store; discovery an
         (p) => p.analysisKind === "behaviour",
       );
       assert.ok(behaviour.length > 0);
+      const { coverage } = verified;
+      assert.equal(coverage.method, "finite_model_check");
+      assert.equal(
+        coverage.configurationHash,
+        behaviour[0].scope.configurationHash,
+      );
+      assert.equal(
+        coverage.distinctStates,
+        behaviour[0].measurements.distinctStates,
+      );
+      assert.deepEqual(coverage.assumptions, behaviour[0].assumptions);
       assert.ok(
         behaviour.every(
           (p) =>
@@ -262,6 +275,7 @@ test("one MCP session: source targets before an architecture store; discovery an
         method: "simulate",
       });
       assert.equal(unsupported.exitStatus, 2);
+      assert.equal(unsupported.coverage.distinctStates, null);
       assert.ok(unsupported.results.unresolved > 0);
     }
     // Replayed failures count as counterexamples and use project-relative locations.
