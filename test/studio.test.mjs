@@ -112,6 +112,15 @@ test("the local API needs the token, refuses other origins and keeps saves insid
       );
 
       const original = await studio.project(app.service);
+      const rounded = await api(
+        app,
+        "/api/run",
+        check({
+          scope: { inputs: { x: [JSON.rawJSON("1.0000000000000001")] } },
+        }),
+      );
+      assert.equal(rounded.status, 400);
+      assert.match((await rounded.json()).error, /whole numbers/);
       const saved = await studio.saveScenario(
         app.service,
         "small",

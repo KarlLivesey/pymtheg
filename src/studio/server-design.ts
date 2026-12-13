@@ -22,7 +22,7 @@ export async function designRoutes({
   send,
 }: StudioRoute): Promise<boolean> {
   if (req.method === "POST" && url.pathname === "/api/try-inputs") {
-    const data = await body(req);
+    const data = await body(req, { integersOnly: true });
     if (
       !object(data) ||
       typeof data.id !== "string" ||
@@ -47,8 +47,10 @@ export async function designRoutes({
     return send(
       await studio.sourceFile(service, url.searchParams.get("file") ?? ""),
     );
-  if (req.method === "POST" && url.pathname === "/api/run")
-    return send(await studio.start(service, request(await body(req))), 202);
+  if (req.method === "POST" && url.pathname === "/api/run") {
+    const data = await body(req, { integersOnly: true });
+    return send(await studio.start(service, request(data)), 202);
+  }
   if (req.method === "POST" && url.pathname === "/api/cancel") {
     const data = await body(req);
     if (!object(data) || typeof data.id !== "string")
@@ -70,7 +72,7 @@ export async function designRoutes({
     );
   }
   if (req.method === "POST" && url.pathname === "/api/scenario") {
-    const data = await body(req);
+    const data = await body(req, { integersOnly: true });
     if (
       !object(data) ||
       typeof data.name !== "string" ||
