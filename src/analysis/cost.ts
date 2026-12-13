@@ -14,7 +14,7 @@ import { implementationsOf } from "../semantic/core-interfaces.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
-import { armFeasibility, guaranteeFeasibility } from "./feasibility.js";
+import { armFeasibility, guaranteeCheck } from "./feasibility.js";
 import { sendsTo, sentChannels } from "./cost-channels.js";
 export type Cost =
   | { kind: "constant"; value: bigint }
@@ -308,6 +308,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
       ),
     ),
     blocked = blockedSymbols(ir, false),
+    guaranteesPossible = guaranteeCheck(ir),
     memo = new Map<string, Summary>(),
     active = new Set<string>(),
     results: AnalysisResult[] = [];
@@ -525,7 +526,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
         sizes.set(path, substitute(bound, values));
       };
       // An impossible contract sizes nothing: no result satisfies it.
-      const possible = !guaranteeFeasibility(ir, callee).impossible;
+      const possible = guaranteesPossible(callee);
       for (const e of possible ? callee.meta.ensures : []) {
         sizeClauses(e, counter("result"));
         // `match result { Ok(items) => items.count <= E, _ => true }`: the

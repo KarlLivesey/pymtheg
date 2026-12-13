@@ -303,6 +303,18 @@ export function guaranteeFeasibility(ir: ProjectIR, d: Callable) {
   }
   return { ...plain, supported };
 }
+/** One analysis pass over this IR. Only the declaration is shared:
+ * substituting a call's actual arguments can still reveal a contradiction. */
+export function guaranteeCheck(ir: ProjectIR) {
+  const possible = new Map<Callable, boolean>();
+  return (callee: Callable): boolean => {
+    const known = possible.get(callee);
+    if (known !== undefined) return known;
+    const allowed = !guaranteeFeasibility(ir, callee).impossible;
+    possible.set(callee, allowed);
+    return allowed;
+  };
+}
 export function feasibility(
   ir: ProjectIR,
   d: Callable,
