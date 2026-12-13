@@ -98,28 +98,32 @@ export function compareReports(current: Report, previous: Report) {
     ...compareFindings(current, previous),
   };
 }
-export function compareFindings(current: Report, previous: Report) {
+/** Match repeated findings in report order, keeping each unmatched source index. */
+export function* unmatchedFindingIndices(left: Report, right: Report) {
   const key = (d: Report["diagnostics"][number]) =>
     JSON.stringify([d.span.file, d.code, d.message]);
-  const difference = (
-    left: Report["diagnostics"],
-    right: Report["diagnostics"],
-  ) => {
-    const counts = new Map<string, number>();
-    for (const d of right) counts.set(key(d), (counts.get(key(d)) ?? 0) + 1);
-    return left.filter((d) => {
-      const k = key(d),
-        n = counts.get(k) ?? 0;
-      if (n) {
-        counts.set(k, n - 1);
-        return false;
-      }
-      return true;
-    });
-  };
+  const counts = new Map<string, number>();
+  for (const d of right.diagnostics) {
+    const k = key(d);
+    counts.set(k, (counts.get(k) ?? 0) + 1);
+  }
+  for (const [index, d] of left.diagnostics.entries()) {
+    const k = key(d),
+      n = counts.get(k) ?? 0;
+    if (n) counts.set(k, n - 1);
+    else yield index;
+  }
+}
+
+export function compareFindings(current: Report, previous: Report) {
+  const difference = (left: Report, right: Report) =>
+    Array.from(
+      unmatchedFindingIndices(left, right),
+      (i) => left.diagnostics[i]!,
+    );
   return {
-    added: difference(current.diagnostics, previous.diagnostics),
-    notReported: difference(previous.diagnostics, current.diagnostics),
+    added: difference(current, previous),
+    notReported: difference(previous, current),
   };
 }
 export function compareSourceFiles(current: Report, previous: Report) {
