@@ -2530,23 +2530,24 @@ select {
   font-size: 14px;
   margin: 0 0 12px;
 }
-.architecture-owners button {
+.architecture-owners > button {
   display: flex;
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  padding: 10px;
+  padding: 7px 8px;
+  font-size: var(--font-caption);
   border: 0;
   border-radius: 5px;
   background: transparent;
   text-align: left;
   color: var(--ink-muted);
 }
-.architecture-owners button[aria-pressed="true"] {
+.architecture-owners > button[aria-pressed="true"] {
   background: var(--selection);
   color: var(--accent);
 }
-.architecture-owners button span {
+.architecture-owners > button span {
   font-size: 14px;
 }
 /* The records or documents, a list for assistive technology. */
@@ -2954,7 +2955,7 @@ select {
   margin-block: 4px 8px;
   font-size: 14px;
 }
-.architecture-owners button {
+.architecture-owners > button {
   overflow-wrap: anywhere;
   gap: 6px;
 }
@@ -2994,7 +2995,7 @@ select {
   .record-filter-options select {
     min-width: 0;
   }
-  .record-filter-options select:first-child {
+  .record-filter-options .owner-picker {
     grid-column: 1/-1;
   }
   .record-filter-summary {

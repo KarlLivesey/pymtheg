@@ -18,19 +18,17 @@ export function useCompactRecords() {
 
 export function RecordFilterControls({
   filters: { owner, kind, state, conflicts },
-  owners,
+  ownerPicker,
   statuses,
   kindCounts,
-  setOwner,
   setKind,
   setStateFilter,
 }: {
   filters: RecordFilters;
   /** On larger screens the sidebar already offers every owner. */
-  owners: [string, number][] | null;
+  ownerPicker: React.ReactNode;
   statuses: string[];
   kindCounts: Record<string, number>;
-  setOwner: (name: string) => void;
   setKind: (kind: string) => void;
   setStateFilter: (state: string) => void;
 }) {
@@ -86,7 +84,7 @@ export function RecordFilterControls({
       </select>
     </>
   );
-  if (!owners) return choices;
+  if (!ownerPicker) return choices;
   return (
     <>
       <button
@@ -98,21 +96,7 @@ export function RecordFilterControls({
       </button>
       {open ? (
         <div className="record-filter-options">
-          <select
-            aria-label="Record owner"
-            value={owner}
-            onChange={(e) => setOwner(e.target.value)}
-          >
-            <option value="">All owners</option>
-            {owner && !owners.some(([name]) => name === owner) && (
-              <option value={owner}>{owner}</option>
-            )}
-            {owners.map(([name, count]) => (
-              <option key={name} value={name}>
-                {name} ({count})
-              </option>
-            ))}
-          </select>
+          {ownerPicker}
           {choices}
         </div>
       ) : (

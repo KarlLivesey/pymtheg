@@ -88,3 +88,46 @@
     grid-row: 2;
   }
 }
+
+.owner-picker {
+  display: grid;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.owner-picker select {
+  width: 100%;
+}
+.owner-range {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  margin-block: var(--space-1);
+  font-size: var(--font-caption);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+.owner-range button {
+  padding: 0;
+  min-width: 28px;
+  height: 30px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--accent);
+  font-size: 20px;
+  line-height: 1;
+}
+.architecture-owners > button:hover {
+  background: var(--selection);
+}
+.architecture-owners > button:not(:hover, :focus) .owner-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.architecture-owners > button > span:last-child {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}

@@ -15,10 +15,23 @@ try {
   await studio.importArchitecture(
     app.service,
     "Search collection",
-    Array.from({ length: 125 }, (_, i) => ({
-      path: `doc${String(i).padStart(3, "0")}.md`,
-      text: `# Design ${i}\nSearchneedle ${i}\n`,
-    })),
+    [
+      {
+        path: "catalogue.json",
+        text: JSON.stringify({
+          types: {},
+          functions: Array.from({ length: 15 }, (_, i) => ({
+            id: `f${i}`,
+            name: `Payment ${i}`,
+            owner: `Team ${i}`,
+          })),
+        }),
+      },
+      ...Array.from({ length: 125 }, (_, i) => ({
+        path: `doc${String(i).padStart(3, "0")}.md`,
+        text: `# Design ${i}\nSearchneedle ${i}\n`,
+      })),
+    ],
     new AbortController().signal,
   );
   browser = await browserType().launch({
@@ -134,7 +147,25 @@ try {
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
+  // Narrow the owner choices independently of the record text.
+  const findOwner = page.getByRole("searchbox", { name: "Find an owner" });
+  await search.fill("Payment");
+  await expect(rows).toHaveCount(15);
+  await filters.press("Enter");
+  await page.getByRole("button", { name: "Next owners" }).click();
+  await expect(page.getByLabel("Record owner")).toContainText("Team 9");
+  await findOwner.fill("TEAM 14");
+  await expect(rows).toHaveCount(15);
+  await page.getByLabel("Record owner").selectOption("Team 14");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText(/f14.*Team 14/);
   await page.setViewportSize({ width: 1440, height: 1000 });
+  await findOwner.fill("team 7");
+  await findOwner.press("Enter");
+  await expect(rows.first()).toContainText(/f7.*Team 7/);
+  await expect(search).toHaveValue("Payment");
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(findOwner).toHaveValue("");
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
