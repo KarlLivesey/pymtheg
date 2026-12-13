@@ -1,5 +1,13 @@
 # Changes
 
+## 0.7.4
+
+Studio checks saved revisions faster in **Overview** and **Needs attention**. It looks up the records that evidence links name, reuses verified document headings and keeps completed checks available after unrelated edits or cancellation (#1848, #1849, #1853).
+
+- Retry a failed document search without losing earlier results. Studio shows how many documents have loaded (#1850).
+- **Design records** and **Documents** keep separate searches. Clearing a document search preserves record filters, and shortcuts open the requested list without an old search hiding results (#1851).
+- Choose **Copy record ID** on a planning record to reuse its full ID with `pymtheg plan item` (#1852).
+
 ## 0.7.3
 
 Fixed a Studio issue that could overwrite a newer edit while a document or planning record was refreshing. Studio now labels the earlier copy and waits for the current copy before allowing edits. If the refresh fails, retry it or reopen the item (#1846).
