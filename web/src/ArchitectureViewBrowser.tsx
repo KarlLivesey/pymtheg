@@ -195,7 +195,7 @@ export function ArchitectureViewBrowser({
   visibleCount: number;
   setVisibleCount: React.Dispatch<React.SetStateAction<number>>;
   search: ReturnType<typeof useDocumentSearch>;
-  planningDocuments: Set<string>;
+  planningDocuments: readonly string[] | undefined;
   /** Documents of private sources: kept on this machine, never committed. */
   localDocuments: ReadonlySet<string>;
   /** Bumped when the planning store changes. */
@@ -239,28 +239,39 @@ export function ArchitectureViewBrowser({
     [records?.owners],
   );
   const entities = records?.items ?? [];
-  const workspaceFiles = index.documents.filter(
-    (d) => d.path.startsWith(".pymtheg") || planningDocuments.has(d.path),
-  );
-  const workspacePaths = new Set(workspaceFiles.map((d) => d.path));
-  const docs = index.documents.filter(
-    (d) =>
-      !workspacePaths.has(d.path) &&
-      d.path.toLowerCase().includes(query.toLowerCase()),
-  );
-  const visibleDocuments = query.trim()
-    ? documentMatches.map((m) => ({
-        ...m,
-        bytes: index.documents.find((d) => d.path === m.path)?.bytes ?? 0,
-      }))
-    : docs.map((d) => ({ ...d, snippet: "" }));
-  const documentCount = query.trim() ? documentTotal : visibleDocuments.length;
+  // Only the Documents view needs the directory. Keep paths in index order
+  // and look up sizes once per match instead of scanning for each result.
+  const { workspaceFiles, documents, sizes } = useMemo(() => {
+    const workspaceFiles: string[] = [];
+    const documents: string[] = [];
+    const sizes = new Map<string, number>();
+    if (view === "documents") {
+      const planning = new Set(planningDocuments);
+      for (const { path, bytes } of index.documents) {
+        sizes.set(path, bytes);
+        if (path.startsWith(".pymtheg") || planning.has(path))
+          workspaceFiles.push(path);
+        else documents.push(path);
+      }
+    }
+    return { workspaceFiles, documents, sizes };
+  }, [view, index.documents, planningDocuments]);
+  const searching = !!query.trim();
+  // A whitespace-only query still filters file names locally.
+  const paths =
+    query && !searching
+      ? documents.filter((path) => path.includes(query))
+      : documents;
+  const visibleDocuments = searching
+    ? documentMatches.slice(0, visibleCount)
+    : paths.slice(0, visibleCount).map((path) => ({ path, snippet: "" }));
+  const documentCount = searching ? documentTotal : paths.length;
   const moreAvailable =
     view === "records"
       ? records && !error && records.nextOffset !== null
-      : query.trim()
+      : searching
         ? documentNext !== null
-        : visibleDocuments.length > visibleCount;
+        : paths.length > visibleCount;
   const loading = searchPending || pending;
   return (
     <div
@@ -350,14 +361,12 @@ export function ArchitectureViewBrowser({
             · showing up to {visibleCount}
           </p>
         )}
-        {view === "documents" &&
-          !query.trim() &&
-          visibleDocuments.length === 0 && (
-            <p>
-              No design documents yet. Add a document or start a planning
-              record. Workspace data is available below.
-            </p>
-          )}
+        {view === "documents" && !searching && paths.length === 0 && (
+          <p>
+            No design documents yet. Add a document or start a planning record.
+            Workspace data is available below.
+          </p>
+        )}
         <ul
           className="architecture-rows"
           role="list"
@@ -396,7 +405,7 @@ export function ArchitectureViewBrowser({
                   </button>
                 </li>
               ))
-            : visibleDocuments.slice(0, visibleCount).map((d) => (
+            : visibleDocuments.map((d) => (
                 <li key={d.path}>
                   <button
                     className="architecture-row"
@@ -419,7 +428,8 @@ export function ArchitectureViewBrowser({
                     </strong>
                     {d.snippet && <span>{d.snippet}</span>}
                     <small>
-                      {d.bytes.toLocaleString()} bytes · retained in full
+                      {(sizes.get(d.path) ?? 0).toLocaleString()} bytes ·
+                      retained in full
                     </small>
                   </button>
                 </li>
@@ -443,7 +453,7 @@ export function ArchitectureViewBrowser({
             className="button secondary"
             disabled={loading}
             onClick={() => {
-              if (view === "documents" && query.trim() && documentNext !== null)
+              if (view === "documents" && searching && documentNext !== null)
                 void searchDocuments(documentNext);
               setVisibleCount((n) => n + 100);
             }}
@@ -466,16 +476,16 @@ export function ArchitectureViewBrowser({
                 Planning records and import metadata are kept here. These files
                 are also included in workspace exports.
               </p>
-              {workspaceFiles.slice(0, workspaceFileLimit).map((d) => (
+              {workspaceFiles.slice(0, workspaceFileLimit).map((path) => (
                 <button
-                  key={d.path}
+                  key={path}
                   className="button secondary workspace-file-row"
                   onClick={(event) => {
                     remember(event.currentTarget);
-                    void openDocument(d.path);
+                    void openDocument(path);
                   }}
                 >
-                  {d.path}
+                  {path}
                 </button>
               ))}
               {workspaceFileLimit < workspaceFiles.length && (

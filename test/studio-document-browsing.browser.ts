@@ -15,7 +15,7 @@ let app, browser;
 try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal;
-  let saved = await studio.importArchitecture(
+  const imported = await studio.importArchitecture(
     app.service,
     "Design",
     [
@@ -42,9 +42,9 @@ try {
     ],
     signal,
   );
-  saved = await studio.savePlanItem(
+  const saved = await studio.savePlanItem(
     app.service,
-    saved.id,
+    imported.id,
     { ...newPlanItem("R1"), title: "Retain decisions" },
     "Plan",
     signal,
@@ -124,7 +124,7 @@ try {
   await expect(summary.locator(".document-table table")).toHaveCount(1);
   const [wide, shown] = await page
     .locator(".architecture-detail")
-    .evaluate((e) => [e.scrollWidth, e.clientWidth]);
+    .evaluate((e) => [e.scrollWidth, e.clientWidth] as const);
   assert.ok(wide <= shown, `the detail panel is ${wide} px wide in ${shown}`);
   // The phone reader replaces the results and returns to the opening row.
   const back = page.getByRole("button", { name: "← Back to records" });
