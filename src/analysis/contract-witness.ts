@@ -88,13 +88,23 @@ export function contractWitnessSearch(ir: ProjectIR) {
             .map(String);
         }
       }
-      if (type.kind === "list")
-        return [
-          [],
-          ...values(type.element, "", depth + 1)
-            .slice(0, 3)
-            .map((v) => [v]),
-        ];
+      if (type.kind === "list") {
+        const items = values(type.element, "", depth + 1).slice(0, 3);
+        const samples = [[], ...items.map((v) => [v])];
+        const count = source.get(`${name}.count`);
+        if (count?.kind === "integer" && items.length) {
+          // Try small boundary lengths without allocating arbitrary source sizes.
+          for (const n of new Set([count.min, count.max])) {
+            if (n === null || n < 2n || n > 64n || count.excluded?.includes(n))
+              continue;
+            const sample = Array.from({ length: Number(n) }, () => items[0]);
+            // Start at a required minimum even when several lists need one.
+            if (n === count.min) samples.unshift(sample);
+            else samples.push(sample);
+          }
+        }
+        return samples;
+      }
       if (type.kind === "nominal") {
         const d = ir.symbols.get(type.id);
         if (d?.kind !== "type") return [];
