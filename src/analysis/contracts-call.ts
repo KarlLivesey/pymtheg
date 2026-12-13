@@ -21,6 +21,7 @@ import {
   type Fact,
   type Facts,
 } from "./facts.js";
+import { forgetPaths } from "./facts-core.js";
 import { result, location, type AnalysisResult } from "../reporting/report.js";
 import { guaranteeFeasibility } from "./feasibility.js";
 import { finding, type Span } from "../shared/identity.js";
@@ -183,7 +184,12 @@ export function checkCall(
     !guaranteeFeasibility(ir, callee).impossible;
   let returned = answer;
   if (canAssume && callee.meta.ensures.length) {
-    values.set("result", answer);
+    // The return value shadows a parameter named result, including its fields
+    // and any relations tied to the argument's binding.
+    if (values.has("result")) {
+      forgetPaths(values, "result");
+      values.set("result", { ...answer, bindingId: nodeKey(span) });
+    } else values.set("result", answer);
     let consistent = true;
     for (const condition of callee.meta.ensures)
       consistent = refineResult(ir, condition, values) && consistent;

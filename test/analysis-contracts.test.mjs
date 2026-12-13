@@ -170,6 +170,7 @@ test("contradictory return guarantees are located design errors; consistent ones
     "op mk() -> Int ensures result >= 5 && result <= 5;",
     "op mk() -> Int ensures result > 5 || result < 3;",
     "op mk(result: Nat) -> Nat bound result <= 2 ensures result > 2;",
+    "op mk(result: List<Nat>) -> List<Nat> requires result.count <= 2 ensures result.count > 2; flow f(a: List<Nat>) -> Unit requires a.count <= 2 { call mk(a) as out; }",
     "type Out = { n: Int }; op mk() -> Out ensures result.n > 0 ensures result.n < 5;",
   ])
     assert.equal(codes(check(source)).includes("V002"), false, source);

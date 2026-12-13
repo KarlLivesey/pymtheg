@@ -99,6 +99,10 @@ export function argumentFacts(
   }
   return facts;
 }
+/** Drop the facts of a value's paths (`xs.count`) when it is rebound. */
+export function forgetPaths(env: Facts, name: string): void {
+  for (const key of env.keys()) if (key.startsWith(`${name}.`)) env.delete(key);
+}
 /** A local immutable Boolean alias may refine only the exact bindings it captured. */
 export function rememberPredicate(
   value: Fact,
