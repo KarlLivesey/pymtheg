@@ -14,7 +14,7 @@ import { implementationsOf } from "../semantic/core-interfaces.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding, type Finding } from "../shared/identity.js";
 import { compareBudget, budgetLimits } from "./budget.js";
-import { armFeasibility, guaranteeCheck } from "./feasibility.js";
+import { guaranteeCheck } from "./feasibility.js";
 import { sendsTo, sentChannels } from "./cost-channels.js";
 export type Cost =
   | { kind: "constant"; value: bigint }
@@ -537,7 +537,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
             if (
               arm.tag === "Ok" &&
               arm.binding &&
-              !armFeasibility(ir, callee, arm).impossible
+              guaranteesPossible(callee, arm)
             )
               sizeClauses(arm.value, counter(arm.binding));
       }

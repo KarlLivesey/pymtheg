@@ -283,36 +283,40 @@ function contractFeasibility(ir: ProjectIR, d: Callable, arm?: ExprArm) {
       : guarantees),
   ]);
 }
-/** Whether one arm of a `match result` postcondition can hold, together with
- * the operation's other contract conditions. The arm's binding offers its
- * payload's scalars (a list payload its count). */
-export function armFeasibility(ir: ProjectIR, d: Callable, arm: ExprArm) {
-  return contractFeasibility(ir, d, arm);
-}
-export function guaranteeFeasibility(ir: ProjectIR, d: Callable) {
+function guaranteeFeasibility(
+  ir: ProjectIR,
+  d: Callable,
+  possibleArms?: Set<ExprArm>,
+) {
   const plain = contractFeasibility(ir, d);
   if (plain.impossible) return plain;
   // Each `match result` postcondition holds when one of its arms can: the
   // contract is impossible when every arm of one of them is.
   let supported = plain.supported;
   for (const m of d.meta.ensures.filter(resultMatch)) {
-    const arms = m.arms.map((arm) => armFeasibility(ir, d, arm));
+    const arms = m.arms.map((arm) => {
+      const check = contractFeasibility(ir, d, arm);
+      if (!check.impossible) possibleArms?.add(arm);
+      return check;
+    });
     if (arms.every((a) => a.impossible))
       return { supported: true, impossible: true, witness: {} };
     if (!arms.some((a) => a.supported && !a.impossible)) supported = false;
   }
   return { ...plain, supported };
 }
-/** One analysis pass over this IR. Only the declaration is shared:
- * substituting a call's actual arguments can still reveal a contradiction. */
+/** One analysis pass over this IR. Keep the declaration's decision and its
+ * possible result arms together. Substitution still happens at each call. */
 export function guaranteeCheck(ir: ProjectIR) {
   const possible = new Map<Callable, boolean>();
-  return (callee: Callable): boolean => {
-    const known = possible.get(callee);
-    if (known !== undefined) return known;
-    const allowed = !guaranteeFeasibility(ir, callee).impossible;
-    possible.set(callee, allowed);
-    return allowed;
+  const possibleArms = new Set<ExprArm>();
+  return (callee: Callable, arm?: ExprArm): boolean => {
+    let allowed = possible.get(callee);
+    if (allowed === undefined) {
+      allowed = !guaranteeFeasibility(ir, callee, possibleArms).impossible;
+      possible.set(callee, allowed);
+    }
+    return allowed && (!arm || possibleArms.has(arm));
   };
 }
 export function feasibility(
