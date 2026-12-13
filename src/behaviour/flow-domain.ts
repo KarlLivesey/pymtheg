@@ -187,13 +187,25 @@ export const someImplementation = (name: string): Value => ({
   fields: Object.create(null) as Record<string, Value>,
 });
 export function product(parts: Value[][]): Value[][] {
-  let rows: Value[][] = [[]];
+  let count = 1;
   for (const values of parts) {
-    if (rows.length * values.length > 10000)
+    count *= values.length;
+    if (count > 10000)
       throw new FlowUnsupported(
         "Finite input product exceeds 10000 combinations",
       );
-    rows = rows.flatMap((row) => values.map((value) => [...row, value]));
+  }
+  // Build each row once. The last input varies fastest, as in nested loops.
+  const rows: Value[][] = [];
+  for (let i = 0; i < count; i++) {
+    const row = new Array<Value>(parts.length);
+    let index = i;
+    for (let j = parts.length - 1; j >= 0; j--) {
+      const values = parts[j]!;
+      row[j] = values[index % values.length]!;
+      index = Math.floor(index / values.length);
+    }
+    rows.push(row);
   }
   return rows;
 }
