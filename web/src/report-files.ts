@@ -15,19 +15,22 @@ const sessionStatus = {
 export function exportReport(run: StudioRun | null, includeSource: boolean) {
   if (!run?.report) return;
   const report = run.report;
-  const copy = structuredClone(report);
-  if (!includeSource)
-    copy.snapshot.files = copy.snapshot.files.map((f) => ({
-      ...f,
-      text: "",
-    }));
+  const exported = includeSource
+    ? report
+    : {
+        ...report,
+        snapshot: {
+          ...report.snapshot,
+          files: report.snapshot.files.map((file) => ({ ...file, text: "" })),
+        },
+      };
   const blob = new Blob(
       [
         JSON.stringify(
           {
             format: "pymtheg.export/v1",
             containsSource: includeSource,
-            report: copy,
+            report: exported,
           },
           null,
           2,
