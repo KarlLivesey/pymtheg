@@ -105,7 +105,7 @@ const files = [
   "test/studio-crlf-review.browser.mjs",
   "test/studio-search-pages.browser.ts",
   "test/studio-document-reader.browser.mjs",
-  "test/studio-document-browsing.browser.mjs",
+  "test/studio-document-browsing.browser.ts",
   "test/studio-source-planning.browser.mjs",
   "test/studio-source-subset.browser.mjs",
   "test/studio-stale-source-review.browser.mjs",

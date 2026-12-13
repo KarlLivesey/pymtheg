@@ -176,7 +176,6 @@ export function ArchitectureView({
     displayedBranchId,
     setError,
   );
-  const planningDocuments = new Set(summary?.planningDocuments ?? []);
   const designDocumentCount = summary?.designDocumentCount ?? 0;
   function closeSelection() {
     cancelSelection();
@@ -801,7 +800,7 @@ export function ArchitectureView({
               visibleCount={visibleCount}
               setVisibleCount={setVisibleCount}
               search={search}
-              planningDocuments={planningDocuments}
+              planningDocuments={summary?.planningDocuments}
               localDocuments={localDocuments}
               planningChanges={planningChange.count}
               workspaceFileLimit={workspaceFileLimit}
