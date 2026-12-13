@@ -76,6 +76,7 @@ test("imports that would collide, cycle or bring in an incomplete type are refus
     ],
     ['import "../main.pym"; type Order = { id: Nat };', /cycle/],
     ["type Order = { id: Missing };", /incomplete/],
+    ["type Order<T> = { id: T };", /needs type arguments/],
   ])
     assert.throws(() => create({ [library]: text }), pattern, text);
 });
@@ -124,7 +125,8 @@ test("the type query worker is cancelled through its coordinator and cannot publ
 
 test("Studio pages unimported types and refuses a preview after the type's source changed", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-type-api-"));
-  const main = "flow keep() -> Unit { return unit; }";
+  const main =
+    "type OrderBox<T> = { value: T }; flow keep(stock: Map<String, Nat>) -> Unit { return unit; }";
   let app;
   try {
     await mkdir(join(root, "types"));
@@ -164,6 +166,7 @@ test("Studio pages unimported types and refuses a preview after the type's sourc
     const request = (data) =>
       post("/api/declaration", { runId: run.id, file: "main.pym", ...data });
     const context = await (await request({ action: "context" })).json();
+    assert.deepEqual(context.types, []);
     const first = await (
       await request({ action: "types", query: { query: "Order", limit: 1 } })
     ).json();

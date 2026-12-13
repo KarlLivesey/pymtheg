@@ -4,7 +4,9 @@ import { callable } from "../semantic/core.js";
 import { nodeKey } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import { hash } from "../shared/identity.js";
+import { StudioError } from "./errors.js";
 import { signatureParts } from "./signature-source.js";
+import { isInterfaceTypeChoice } from "./interface-search.js";
 import { typeAuthoring, rewriteTypeText } from "./type-authoring.js";
 import { sourceEditPreview } from "./source-edit.js";
 import {
@@ -61,12 +63,7 @@ export function describeInterfaceTypes(
   return [...(ir.visibleSymbols.get(file)?.values() ?? [])].flatMap((ids) => {
     if (ids.length !== 1) return [];
     const d = ir.symbols.get(ids[0]!)!;
-    // Aliases are transparent: Studio shows and offers their target types.
-    if (
-      (d.kind !== "type" && d.kind !== "resource") ||
-      (d.kind === "type" && d.alias)
-    )
-      return [];
+    if (!isInterfaceTypeChoice(d)) return [];
     return [
       {
         name: d.name,
@@ -89,19 +86,26 @@ export function describeTypeDefinition(
   const d = ir.symbols.get(symbolId);
   if (!d || d.kind !== "type")
     throw Error("Choose a record or outcome type from the checked design.");
+  const source = ir.snapshot.sources.find((s) => s.file === d.span.file);
+  if (!source)
+    throw new StudioError(
+      400,
+      "Choose a type declared in a project source file.",
+    );
   const metadata = {
     schema: "pymtheg.type-definition/v1" as const,
     snapshotId: ir.snapshot.id,
     symbolId: d.id,
     name: d.name,
     file: d.span.file,
-    sourceHash: ir.snapshot.sources.find((s) => s.file === d.span.file)!.hash,
-    declarationHash: hash(
-      ir.snapshot.sources
-        .find((s) => s.file === d.span.file)!
-        .text.slice(d.span.start, d.span.end),
-    ),
+    sourceHash: source.hash,
+    declarationHash: hash(source.text.slice(d.span.start, d.span.end)),
   };
+  if (d.typeParams?.length)
+    return {
+      ...metadata,
+      unsupported: `${d.name} is generic. Edit it in the source.`,
+    };
   if (d.alias)
     return {
       ...metadata,

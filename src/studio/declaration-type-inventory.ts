@@ -5,7 +5,7 @@ import { parse } from "../language/parser.js";
 import { hash } from "../shared/identity.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { readSourceBytesSync } from "../shared/source-read.js";
-import { searchInterfaces } from "./interface-search.js";
+import { isInterfaceTypeChoice, searchInterfaces } from "./interface-search.js";
 import {
   declarationTypeQuerySchema,
   type DeclarationTypeInventory,
@@ -66,9 +66,7 @@ export function declarationTypeInventory(
           file +
             ": syntax errors may hide types; correct the file before using its definitions.",
         );
-      const declarations = parsed.declarations.filter(
-        (d) => (d.kind === "type" && !d.alias) || d.kind === "resource",
-      );
+      const declarations = parsed.declarations.filter(isInterfaceTypeChoice);
       const counts = new Map<string, number>();
       for (const d of parsed.declarations)
         counts.set(d.name, (counts.get(d.name) ?? 0) + 1);
@@ -92,7 +90,7 @@ export function declarationTypeInventory(
           kind:
             d.kind === "resource"
               ? "resource"
-              : d.kind === "type" && d.fields === null
+              : d.fields === null
                 ? "choice"
                 : "record",
           status:
