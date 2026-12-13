@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { useState } from "react";
+import { ImportedCopy } from "./ScoreTarget";
 
 interface Decision {
   by: string;
   total: number;
   reason: string;
   expectedRevision: string;
+  useImportedCopy?: boolean;
 }
 
 export function ReconcileScores({
@@ -13,12 +15,14 @@ export function ReconcileScores({
   revision,
   max,
   busy,
+  sourceChanged,
   onSave,
 }: {
   target: string;
   revision: string;
   max: number;
   busy: boolean;
+  sourceChanged: boolean;
   onSave: (decision: Decision, done: () => void) => void;
 }) {
   const [openedAt, setOpenedAt] = useState<string | null>(null);
@@ -47,6 +51,7 @@ export function ReconcileScores({
         };
         onSave(
           {
+            ...(fields.has("useImportedCopy") ? { useImportedCopy: true } : {}),
             by: value("by"),
             total: Number(value("total")),
             reason: value("reason"),
@@ -93,6 +98,7 @@ export function ReconcileScores({
           disabled={busy}
         />
       </label>{" "}
+      {sourceChanged && <ImportedCopy busy={busy} />}
       <button type="submit" disabled={busy || changed}>
         Save reconciliation
       </button>{" "}

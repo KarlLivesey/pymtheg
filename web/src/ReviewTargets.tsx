@@ -4,6 +4,7 @@ import { ReviewScores } from "./ReviewScores";
 import { ScoreTarget } from "./ScoreTarget";
 import { ReconcileScores } from "./ReconcileScores";
 
+type OriginalState = "changed" | "unavailable" | "unchanged";
 type State =
   | "missing"
   | "pending"
@@ -20,6 +21,7 @@ export interface Gate {
   round: number;
   frozenAt: string;
   inputCurrent: boolean;
+  inputSources?: (OriginalState | null)[];
   targetsFrozen: boolean;
   changedTargets: number;
   missingInputs: string[];
@@ -34,6 +36,7 @@ export interface Gate {
     target: string;
     state: State;
     targetChanged?: true;
+    sourceState?: OriginalState;
     threshold: number;
     totals: { reviewer: string; total: number }[];
     reconciled?: number;
@@ -63,6 +66,7 @@ interface TargetProps {
 
 export function ReviewTargets(props: TargetProps) {
   const { items, id } = props.gate;
+  const changedInput = props.gate.inputSources?.includes("changed");
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState("");
   // Editing a gate down to one target removes its filter controls.
@@ -113,7 +117,11 @@ export function ReviewTargets(props: TargetProps) {
       <ul aria-label={"Targets of " + id} hidden={!count}>
         {items.map((t, i) => (
           <li key={t.target} hidden={!visible[i]}>
-            <Target {...props} item={t} />
+            <Target
+              {...props}
+              item={t}
+              sourceChanged={!!changedInput || t.sourceState === "changed"}
+            />
           </li>
         ))}
       </ul>
@@ -125,12 +133,13 @@ export function ReviewTargets(props: TargetProps) {
 const Target = memo(function Target({
   gate: g,
   item: t,
+  sourceChanged,
   revision,
   busy,
   onOpenRecord,
   refresh,
   change,
-}: TargetProps & { item: Gate["items"][number] }) {
+}: TargetProps & { item: Gate["items"][number]; sourceChanged: boolean }) {
   return (
     <>
       {t.state === "missing" ? (
@@ -167,7 +176,14 @@ const Target = memo(function Target({
           refresh={refresh}
         />
       )}
+      {t.sourceState === "changed" && (
+        <strong>The original plan changed since import. </strong>
+      )}
+      {t.sourceState === "unavailable" && (
+        <small>Original plan unavailable. Reviewing the imported copy. </small>
+      )}
       <ScoreTarget
+        sourceChanged={sourceChanged}
         gate={g}
         target={t.target}
         available={t.state !== "missing" && !t.targetChanged && g.inputCurrent}
@@ -176,6 +192,7 @@ const Target = memo(function Target({
       />
       {t.state === "disputed" && g.inputCurrent && (
         <ReconcileScores
+          sourceChanged={sourceChanged}
           target={t.target}
           revision={revision}
           max={g.criteria.reduce((sum, c) => sum + c.max, 0)}

@@ -231,6 +231,23 @@ try {
   await gate.getByRole("button", { name: "Score" }).click();
   await scoring.getByLabel("Reviewer").fill("carol");
   await scoring.getByLabel("Complete (0–5)").fill("1");
+  // The original changes while scoring. The existing score still covers
+  // the stored copy. The draft is kept until the reviewer chooses it too.
+  await writeFile(join(folder, "notes,extra.md"), "New instructions.");
+  await scoring.getByRole("button", { name: "Save scores" }).click();
+  await expect(gate.getByRole("status")).toContainText("notes,extra.md");
+  await expect(scoring.getByLabel("Reviewer")).toHaveValue("carol");
+  assert.equal((await inFolder()).rounds[0].scores.length, 1);
+  const local = await reviewAnswer(
+    options,
+    { op: "status", gate: "design" },
+    { offset: 0, limit: 10 },
+  );
+  assert.deepEqual(local.gates[0].inputSources, ["unchanged", "changed"]);
+  assert.equal(local.gates[0].accepted, 1);
+  await scoring
+    .getByLabel("I reviewed the imported copy", { exact: false })
+    .check();
   await scoring.getByRole("button", { name: "Save scores" }).click();
   await expect(gate.getByRole("listitem")).toContainText("reviewers disagree");
   await gate.getByRole("button", { name: "bob 5" }).click();
@@ -242,7 +259,11 @@ try {
   await agreed.getByLabel("Reconciled by").fill("dana");
   await agreed.getByLabel("Agreed total").fill("4");
   await agreed.getByLabel("Reason").fill("Checked the design together");
+  await agreed
+    .getByLabel("I reviewed the imported copy", { exact: false })
+    .check();
   await agreed.getByRole("button", { name: "Save reconciliation" }).click();
+  await writeFile(join(folder, "notes,extra.md"), "Review notes.");
   await expect(gate.getByRole("listitem")).toContainText(
     "R1 accepted after reconciliation",
   );

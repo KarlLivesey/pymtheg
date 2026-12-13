@@ -132,27 +132,27 @@ const within = (base: string, path: string) => {
 };
 
 /**
- * Where an attachment's content is. An in-project source is its project
+ * Where an imported document or attachment lives. An in-project source is its project
  * path; one outside the project is where this machine imported it from (a
  * local record, never the shared label). The file is resolved to its real
  * path and must lie within its source's real root (and an in-project source
  * within the project), so no link leads elsewhere.
  */
-async function attachmentFile(
+export async function importFile(
   root: string,
-  attachment: Attachment,
+  entry: Pick<Attachment, "source" | "sourceId" | "path">,
 ): Promise<
   { file: string } | { state: "missing" | "outside-project"; message?: string }
 > {
   const external =
-    attachment.source === externalSourceLabel || isAbsolute(attachment.source);
+    entry.source === externalSourceLabel || isAbsolute(entry.source);
   let base: string;
   if (external) {
-    const recorded = await importLocation(root, attachment.sourceId);
+    const recorded = await importLocation(root, entry.sourceId);
     if (recorded === undefined)
       return { state: "outside-project", message: notRecorded };
     base = recorded;
-  } else base = join(root, attachment.source);
+  } else base = join(root, entry.source);
   const realBase = await realpath(base).catch(() => null);
   if (!realBase) return { state: "missing" };
   if (!external && !within(await realpath(root), realBase))
@@ -161,7 +161,7 @@ async function attachmentFile(
   const single = (await stat(realBase)).isFile();
   const real = single
     ? realBase
-    : await realpath(join(realBase, attachment.path)).catch(() => null);
+    : await realpath(join(realBase, entry.path)).catch(() => null);
   if (!real) return { state: "missing" };
   if (!within(realBase, real)) return { state: "outside-project" };
   return { file: real };
@@ -192,7 +192,7 @@ export async function attachmentState(
   /** Why it cannot be read here, when that needs saying. */
   message?: string;
 }> {
-  const located = await attachmentFile(root, attachment);
+  const located = await importFile(root, attachment);
   if (!("file" in located))
     return {
       state: located.state,

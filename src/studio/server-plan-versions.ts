@@ -171,7 +171,7 @@ export function planVersionRoutes(
         );
       // Design review gates: each one's targets and how many are accepted.
       if (req.method === "GET" && url.pathname === "/api/plan-versions/reviews")
-        return send(await reviewStatus(options));
+        return send(await reviewStatus({ ...options, checkSources: true }));
       if (
         req.method === "GET" &&
         url.pathname === "/api/plan-versions/review-score"

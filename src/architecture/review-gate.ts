@@ -19,6 +19,7 @@
  * from finishing a plan version.
  */
 import { z } from "zod";
+import type { OriginalState } from "./review-sources.js";
 import { PlanVersionError } from "./plan-versions.js";
 
 export const reviewGateSchema = "pymtheg.review-gate/v1" as const;
@@ -501,6 +502,7 @@ export interface TargetStatus {
   target: string;
   state: TargetState;
   targetChanged?: true;
+  sourceState?: OriginalState;
   threshold: number;
   /** Each counted reviewer's total, in the current round. */
   totals: { reviewer: string; total: number }[];
@@ -595,6 +597,8 @@ export interface GateStatus {
   /** Whether the documents still hold the frozen content. While they do not,
    * nothing is accepted: freeze a new round to review the change. */
   inputCurrent: boolean;
+  /** In input order, null for documents without an import. */
+  inputSources?: (OriginalState | null)[];
   targetsFrozen: boolean;
   changedTargets: number;
   /** Input documents missing from the design now. */

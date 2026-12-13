@@ -141,6 +141,26 @@ export function ReviewGates({
             {g.title || g.id}: {g.accepted} of {g.targets} accepted
             <small> · round {g.round}</small>
           </h4>
+          {g.inputSources?.includes("changed") && (
+            <p className="message notice-message" role="status">
+              Original changed since import. Refresh the import or review the
+              stored copy of{" "}
+              {g.inputs
+                .filter((_, i) => g.inputSources?.[i] === "changed")
+                .join(", ")}
+              .
+            </p>
+          )}
+          {g.inputSources?.includes("unavailable") && (
+            <p className="message notice-message">
+              Original unavailable on this machine. Reviewing the imported copy
+              of{" "}
+              {g.inputs
+                .filter((_, i) => g.inputSources?.[i] === "unavailable")
+                .join(", ")}
+              .
+            </p>
+          )}
           <details>
             <summary>
               {g.targetsFrozen
@@ -155,6 +175,8 @@ export function ReviewGates({
               {g.inputs.map((path, i) => (
                 <li key={i}>
                   <code>{path}</code>
+                  {g.inputSources?.[i] === "unchanged" &&
+                    " · original matches last import"}
                 </li>
               ))}
             </ul>

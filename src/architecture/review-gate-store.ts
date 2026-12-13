@@ -50,6 +50,7 @@ import {
   storeDocumentHashes,
   type ArchitectureStore,
 } from "./store.js";
+import { reviewSources } from "./review-sources.js";
 import { reviewTargets } from "./review-targets.js";
 
 /** What the head holds for review: its revision, every gate, the content
@@ -61,14 +62,14 @@ function headReview(store: ArchitectureStore) {
     ? storeDocumentHashes(store, revision)
     : new Map<string, string>();
   const read = (path: string) => readStoreDocument(store, revision, path).text;
-  const local = localPaths(
-    sourceRegistry(
-      hashes.has(sourceRegistryPath)
-        ? [{ path: sourceRegistryPath, text: read(sourceRegistryPath) }]
-        : [],
-    ),
-    hashes.keys(),
+  const registry = sourceRegistry(
+    hashes.has(sourceRegistryPath)
+      ? [{ path: sourceRegistryPath, text: read(sourceRegistryPath) }]
+      : [],
   );
+  const local = localPaths(registry, hashes.keys());
+  const originals = (root: string, paths: Set<string>, signal?: AbortSignal) =>
+    reviewSources(root, registry.sources, read, paths, signal);
   const gates = [...hashes.keys()]
     .filter((p) => p.startsWith(reviewGateFolder) && p.endsWith(".json"))
     .sort()
@@ -85,21 +86,24 @@ function headReview(store: ArchitectureStore) {
     ),
     missing: paths.filter((p) => !hashes.has(p)),
   });
-  return { revision, gates, input, local };
+  return { revision, gates, input, local, originals };
 }
 
 type StoredGateStatus = GateStatus & { gateHash: string };
 
 /** Every gate's status, or one gate's (`gate`). */
 export async function reviewStatus(
-  input: RecordWriteInput & { gate?: string | undefined },
+  input: RecordWriteInput & {
+    gate?: string | undefined;
+    checkSources?: boolean;
+  },
 ): Promise<{ revision: string; gates: StoredGateStatus[] }> {
   const root = await projectRoot(input.root);
   return withStore(
     root,
     false,
     input.writer,
-    (store) => {
+    async (store) => {
       if (!store) return { revision: "", gates: [] };
       const head = headReview(store);
       const chosen = input.gate
@@ -115,6 +119,12 @@ export async function reviewStatus(
       for (const { gate } of chosen)
         for (const target of gate.targets) targets.add(target);
       const records = reviewTargets(store, head.revision, [...targets]);
+      const paths = new Set(chosen.flatMap(({ gate }) => gate.inputs));
+      for (const record of records.values()) paths.add(record.document);
+      const originals =
+        input.checkSources && paths.size
+          ? await head.originals(root, paths, input.signal)
+          : undefined;
       return {
         revision: head.revision,
         gates: chosen.map(({ path, gate, gateHash }) => {
@@ -127,6 +137,16 @@ export async function reviewStatus(
             records,
             head.local,
           );
+          if (originals?.size) {
+            status.inputSources = gate.inputs.map(
+              (path) => originals.get(path) ?? null,
+            );
+            for (const item of status.items) {
+              const record = records.get(item.target);
+              const state = record && originals.get(record.document);
+              if (state) item.sourceState = state;
+            }
+          }
           return { ...status, gateHash };
         }),
       };
@@ -208,6 +228,7 @@ export type ReviewChange =
       /** The round the score was made in (the status read before it). */
       round: number;
       expectedFrozenAt?: string | undefined;
+      useImportedCopy?: boolean | undefined;
     }
   | {
       op: "reconcile";
@@ -217,6 +238,7 @@ export type ReviewChange =
       reason: string;
       by: string;
       expectedRevision?: string | undefined;
+      useImportedCopy?: boolean | undefined;
     };
 
 /** Applies one gate change and saves the gate as a checkpoint; answers with
@@ -340,7 +362,7 @@ function prepare(
   path: string,
 ) {
   const change = input.change;
-  return withStore(root, false, input.writer, (store) => {
+  return withStore(root, false, input.writer, async (store) => {
     if (!store)
       throw new PlanVersionError(
         "no-plan",
@@ -445,7 +467,21 @@ function prepare(
           );
         const { owner, hash } = record;
         requireFrozenTarget(before!, change.target, hash);
-        const input = head.input(before!.inputs);
+        const frozen = head.input(before!.inputs);
+        if (!change.useImportedCopy) {
+          const originals = await head.originals(
+            root,
+            new Set([...before!.inputs, record.document]),
+            input.signal,
+          );
+          for (const [document, state] of originals)
+            if (state === "changed")
+              throw new PlanVersionError(
+                "conflict",
+                `The original of ${document} changed since import. Refresh the import or confirm that you reviewed the imported copy (useImportedCopy).`,
+                [change.target],
+              );
+        }
         if (change.op === "reconcile") {
           gate = reconcile(
             before!,
@@ -456,7 +492,7 @@ function prepare(
               by: change.by,
             },
             owner,
-            input,
+            frozen,
           );
           break;
         }
@@ -470,7 +506,7 @@ function prepare(
             revision: head.revision,
           },
           owner,
-          input,
+          frozen,
           change.round,
           change.expectedFrozenAt,
         );
