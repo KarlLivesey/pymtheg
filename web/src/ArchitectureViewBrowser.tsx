@@ -114,8 +114,6 @@ export function ArchitectureViewBrowser({
   /** The detail of the selected record or document. */
   children: (rowStatus: string | undefined) => React.ReactNode;
 }) {
-  const { back, search, results, navigate, remember, returnToList } =
-    useRecordNavigation(selected, onBack);
   const compact = useCompactArchitecture();
   const filters = {
     owner,
@@ -137,7 +135,13 @@ export function ArchitectureViewBrowser({
     view === "documents" ? query : "",
     visibleCount,
   );
-  const { page: records, owners } = recordResults;
+  const { page: records, owners, setSubmitted } = recordResults;
+  const { back, search, results, navigate, remember, returnToList } =
+    useRecordNavigation(
+      selected,
+      onBack,
+      view === "records" && query ? recordResults : undefined,
+    );
   const { page: documentPage } = documentResults;
   const { error, pending, retry } =
     view === "records" ? recordResults : documentResults;
@@ -208,6 +212,7 @@ export function ArchitectureViewBrowser({
             enterKeyHint="search"
             aria-keyshortcuts="ArrowDown Enter"
             onKeyDown={navigate}
+            onBlur={() => setSubmitted(false)}
             aria-label="Search architecture"
             placeholder={
               view === "records"
@@ -299,7 +304,10 @@ export function ArchitectureViewBrowser({
                   >
                     <span className="record-description">
                       <strong>
-                        <RecordTitle record={e} />
+                        <RecordTitle
+                          record={e}
+                          identifier={e.conflictOf ?? e.id}
+                        />
                       </strong>
                       {/* A Markdown section's gist is its prose; any other
                         summary is literal, as the detail shows it. */}

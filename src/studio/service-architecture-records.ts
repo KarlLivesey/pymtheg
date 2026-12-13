@@ -44,6 +44,8 @@ export interface RecordRow {
    * prose for its summary, any other record literal text. */
   document: string;
   conflictOf?: string;
+  /** The query uniquely identifies this planning record. */
+  exact?: true;
 }
 
 export interface RecordsPage {
@@ -85,7 +87,14 @@ export function recordsPage(
   const owners = new Map<string, number>();
   const statuses = new Set<string>();
   const shown: { e: ListedRecord; status: string }[] = [];
-  let total = 0;
+  // Move the exact match before paging. Its original position still
+  // contributes to the owner and status tallies, but not to matches.
+  let total = ask.first ? 1 : 0;
+  if (ask.first && offset === 0 && limit > 0)
+    shown.push({
+      e: ask.first,
+      status: shownStatus(ask.first, ask.codeStatuses),
+    });
   for (const e of entities) {
     if ("tally" in e) {
       const tally = e.tally();
@@ -121,6 +130,7 @@ export function recordsPage(
     const named = e.name === undefined ? described.get(e.id) : e;
     return {
       id: e.id,
+      ...(e === ask.first ? { exact: true } : {}),
       key: named?.key ?? "",
       name: named?.name ?? "",
       kind: e.kind,
@@ -167,6 +177,21 @@ export async function architectureRecordsPage(
     query: (filters.query ?? "").toLowerCase(),
     codeStatuses,
   };
+  if (filters.query) {
+    // IDs are case-sensitive. Ordinary text matching remains case-insensitive.
+    const id = filters.query.replace(/^plan:/, "");
+    const exact = records.get("plan:" + id);
+    if (
+      exact &&
+      !exact.conflictOf &&
+      exact.kind !== "owner" &&
+      recordMatches(exact, shownStatus(exact, codeStatuses), {
+        ...ask,
+        query: "",
+      })
+    )
+      ask.first = exact;
+  }
   return recordsPage(
     view.id,
     recordsInIndexOrder(view, records, ask),

@@ -51,6 +51,9 @@ export function useRecordsPage(
   const [owners, setOwners] = useState<RecordsPage["owners"]>([]);
   if (useChanged([revision, active, changes])) setOwners([]);
   const [error, setError] = useState("");
+  // Enter can arrive before the first page. Never carry it over to a
+  // different search, revision or retry.
+  const [submitted, setSubmitted] = useState(false);
   const { owner, kind, state, conflicts, query } = filters;
   if (
     useChanged([
@@ -64,6 +67,7 @@ export function useRecordsPage(
       query,
     ])
   ) {
+    setSubmitted(false);
     setPage(null);
     setError("");
   }
@@ -100,9 +104,18 @@ export function useRecordsPage(
         if (request.signal.aborted) return;
         const message =
           reason instanceof Error ? reason.message : String(reason);
+        setSubmitted(false);
         setError(message || "The request failed.");
       });
     return () => request.abort();
   }, [path, revision, offset, changes]);
-  return { page, owners, error, pending: !!path, retry: () => setError("") };
+  return {
+    page,
+    owners,
+    error,
+    pending: !!path,
+    retry: () => setError(""),
+    submitted,
+    setSubmitted,
+  };
 }
