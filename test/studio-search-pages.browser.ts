@@ -65,6 +65,21 @@ try {
   await expect(search).toHaveValue("Design");
   await expect(alert).toHaveCount(0);
 
+  // Reading a result on the second page should keep our place in the list.
+  const lastRecord = rows.last().getByRole("button");
+  await lastRecord.focus();
+  await lastRecord.press("Enter");
+  const back = page.getByRole("button", {
+    name: "← Back to records",
+    exact: true,
+  });
+  await expect(back).toBeFocused();
+  await back.press("Enter");
+  await expect(lastRecord).toBeFocused();
+  await expect(lastRecord).toBeInViewport();
+  await expect(rows).toHaveCount(125);
+  await expect(search).toHaveValue("Design");
+
   // On a phone the owner picker travels with the filters, above the rows.
   await page.setViewportSize({ width: 390, height: 844 });
   const filters = page.getByRole("button", { name: /^Filters/ });

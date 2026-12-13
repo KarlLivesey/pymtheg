@@ -2714,8 +2714,8 @@ select {
     justify-self: start;
     scroll-margin-top: 8px;
   }
-  .architecture-back ~ .architecture-list,
-  .architecture-back ~ .architecture-owners,
+  .architecture-browser:has(.architecture-back) > .architecture-list,
+  .architecture-browser:has(.architecture-back) > .architecture-owners,
   .architecture-browser:not(:has(.architecture-back)) .architecture-detail {
     display: none;
   }
@@ -3042,14 +3042,15 @@ select {
     flex: 1 1 210px;
   }
 }
-.architecture-row > span {
+.architecture-row > span:not(.record-description),
+.architecture-row .row-gist {
   display: -webkit-box;
   -webkit-line-clamp: 3;
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
 /* A record row's summary: one line; the detail shows it whole. */
-.architecture-row > .row-gist {
+.architecture-row .row-gist {
   -webkit-line-clamp: 1;
 }
 

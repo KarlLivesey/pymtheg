@@ -1,0 +1,90 @@
+/* SPDX-License-Identifier: MIT */
+/* Record summaries stay with the title in both list layouts. */
+.architecture-row .record-description strong {
+  color: var(--ink);
+  font-size: var(--font-body);
+}
+.architecture-row .record-fields span {
+  display: inline;
+  color: inherit;
+}
+.record-reader .architecture-detail > .badge {
+  margin-inline-end: 12px;
+}
+.record-columns {
+  display: none;
+}
+
+@media (min-width: 1101px) {
+  .architecture-browser.record-index {
+    grid-template-columns: 170px minmax(0, 1fr);
+  }
+  .record-index .record-columns,
+  .record-index .architecture-row {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) repeat(3, minmax(0, 1fr));
+    gap: 14px;
+    align-items: center;
+    padding: 12px 16px;
+    font-size: var(--font-caption);
+  }
+  .record-index .record-columns {
+    background: var(--surface-subtle);
+    border: 1px solid var(--border);
+    border-radius: 8px 8px 0 0;
+    color: #385967;
+    font-weight: 600;
+  }
+  .architecture-browser.record-index
+    .architecture-list
+    .architecture-rows:not(:empty) {
+    padding: 0;
+    border: 1px solid var(--border);
+    border-top: 0;
+    border-radius: 0 0 8px 8px;
+    margin-bottom: 8px;
+  }
+  .record-index .architecture-row {
+    border: none;
+    border-bottom: 1px solid #e1e9ed;
+    border-radius: 0;
+    margin: 0;
+    outline-offset: -3px;
+  }
+  .record-index .architecture-row:hover,
+  .record-index .architecture-row:focus-visible {
+    background: #eaf7f5;
+  }
+  .record-index .record-fields {
+    display: contents;
+  }
+  .record-index .record-fields .field-divider {
+    display: none;
+  }
+  .record-index .record-fields .record-status {
+    justify-self: start;
+    padding: 2px 9px;
+    border-radius: 5px;
+    color: #375566;
+    background: #edf2f4;
+  }
+
+  /* Put Back immediately before the reader in keyboard and visual order. */
+  .architecture-browser.record-reader {
+    grid-template-rows: auto minmax(0, 1fr);
+    row-gap: 8px;
+  }
+  .record-reader .architecture-owners,
+  .record-reader .architecture-list {
+    grid-row: 1/-1;
+  }
+  .record-reader .architecture-back {
+    display: block;
+    justify-self: start;
+    grid-column: 3;
+  }
+  .record-reader .architecture-detail {
+    grid-column: 3;
+    grid-row: 2;
+  }
+}
