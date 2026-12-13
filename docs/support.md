@@ -605,7 +605,9 @@ with its stable ID as `item`; running the same file again changes nothing:
 ```
 
 `pymtheg plan start v1`, then `pymtheg plan add --file records.json` (MCP:
-`plan_versions` `plan` with the same `items`). Fields: `item`, `group`, `title`,
+`plan_versions` `plan` with the same `items`). Include each record only once.
+Repeating an ID, even as `R1` and `plan:R1`, refuses the whole batch.
+Fields: `item`, `group`, `title`,
 `kind`, `note`, `status`, `acceptance`, `owner`, `parent`, `location`,
 `functionDesign`, `connections`. For a function or method, `functionDesign`
 holds optional text fields `why`, `inputs`, `outputs`, `failures` and `recovery`.

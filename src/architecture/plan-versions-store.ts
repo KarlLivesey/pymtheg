@@ -137,6 +137,22 @@ export async function changePlanVersion(input: ChangePlanVersionInput): Promise<
     fromDocument?: DocumentRecords;
   }
 > {
+  // Check the explicit batch before merging it with document headings.
+  // Otherwise a later entry for the same ID can silently replace an edit.
+  if (input.action === "start" || input.action === "plan") {
+    const positions = new Map<string, number>();
+    for (const [index, row] of (input.items ?? []).entries()) {
+      const id = bare(row.item);
+      const first = positions.get(id);
+      if (first !== undefined)
+        throw new PlanVersionError(
+          "invalid-input",
+          `items[${first}] and items[${index}] both name ${id}. Combine the changes in one item. Nothing was saved.`,
+          [id],
+        );
+      positions.set(id, index);
+    }
+  }
   // A document's headings, planned as records with the items given (an
   // item given for the same record adds to what its heading says).
   let fromDocument: DocumentRecords | undefined;

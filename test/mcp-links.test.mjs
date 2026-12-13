@@ -176,9 +176,25 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    // A repeated ID must not overwrite the first edit or save its neighbours.
+    const duplicate = await raw("plan_versions", {
+      action: "plan",
+      items: [
+        { item: "N0", note: "Other edit" },
+        { item: "R0", note: "First edit" },
+        { item: "plan:R0", note: "Second edit" },
+      ],
+    });
+    assert.deepEqual(duplicate.structuredContent.items, ["R0"]);
+    assert.match(
+      duplicate.structuredContent.error.message,
+      /items\[1\].*items\[2\]/,
+    );
     // With no code links or planned locations, status reads no code, so it
     // neither syncs the graph nor waits for one.
-    assert.equal((await call("plan_versions", {})).graphUpdate, undefined);
+    const unchanged = await call("plan_versions", {});
+    assert.equal(unchanged.graphUpdate, undefined);
+    assert.equal(unchanged.revision, version.revision);
     // Drift with nothing compared claims no agreement.
     assert.match(
       (await call("plan_versions", { action: "drift" })).next,
