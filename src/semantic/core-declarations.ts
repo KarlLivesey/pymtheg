@@ -12,6 +12,7 @@ import type {
 import {
   nodeKey,
   blocks,
+  declaredResultBound,
   exprChildren,
   machineExpressions,
   wildcard,
@@ -178,7 +179,7 @@ export function checkCallable(ctx: CheckContext, d: Callable): void {
   Object.keys(d.meta.bounds).forEach((n, i) => {
     const span =
       d.meta.clauses?.filter((c) => c.kind === "bound")[i]?.span ?? d.span;
-    if (n === "result" && !env.has(n)) {
+    if (n === "result" && declaredResultBound(d) !== undefined) {
       const problem = resultBound();
       if (problem) add(ctx, "N002", problem, span);
     } else if (n.includes(".") && !boundType(n))

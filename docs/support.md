@@ -55,7 +55,9 @@ program.
   included. Tag must be a declared outcome. Link a provider protocol when
   request, effect and response must interleave.
 - A loop count may be zero. `bound xs <= 200` limits a list's length;
-  `bound N <= 200` limits a Nat size parameter.
+  `bound N <= 200` limits a Nat size parameter. If a parameter is named
+  `result`, `bound result` limits that input. Otherwise it limits the
+  operation's return value or its `Ok` payload.
 - Costs count the described operations, not host time. `overhead` is added
   once per call. An abstract `cost` is the total; a concrete body cannot also
   declare one. `budget` constrains the inferred total only. Missing summaries

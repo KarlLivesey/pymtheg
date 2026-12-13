@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One ordinary execution step of the top flow frame.
 import type { Expr } from "../language/ast.js";
-import { nodeKey, wildcard } from "../language/ast.js";
+import { declaredResultBound, nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult, variants } from "../semantic/core.js";
 import {
   expressionValue,
@@ -657,8 +657,9 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       if (container?.kind === "interface")
         env.self = (frame.env[stmt.name.slice(0, stmt.name.indexOf("."))] ??
           someImplementation(container.name)) as (typeof env)[string];
+      const resultBound = declaredResultBound(d);
       for (const [name, bound] of Object.entries(d.meta.bounds))
-        if (name !== "result") {
+        if (name !== "result" || resultBound === undefined) {
           // A parameter, or a field path on one (`c.max`).
           const [root, ...fields] = name.split(".");
           const v = fieldValue(env[root!], fields),
@@ -771,16 +772,13 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
         plan.assumptions.add(
           `Postconditions of ${d.id} are assumed; the external implementation is not verified`,
         );
-      const outputs = domain(
-        plan,
-        resultType,
-        d.name,
-        d.meta.bounds.result,
-      ).filter((output) =>
-        d.meta.ensures.every(
-          (post) =>
-            expressionValue(plan.ir, post, { ...env, result: output }) === true,
-        ),
+      const outputs = domain(plan, resultType, d.name, resultBound).filter(
+        (output) =>
+          d.meta.ensures.every(
+            (post) =>
+              expressionValue(plan.ir, post, { ...env, result: output }) ===
+              true,
+          ),
       );
       if (!outputs.length)
         throw new FlowUnsupported(

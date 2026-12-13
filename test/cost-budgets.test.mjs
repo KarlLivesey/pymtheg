@@ -145,6 +145,13 @@ test("an upper-bound budget excess is unresolved until its source path is valida
 });
 
 test("a stated result size bounds loops over it, and unnamed metrics of a costed op are zero", () => {
+  const inputOnly = main(
+    check(
+      "op fetch(result: Nat) -> Nat bound result <= 2 cost calls exact 0; op touch() -> Unit cost calls exact 1; flow main() -> Unit budget calls <= 2 { call fetch(1) as n; for i in n { call touch(); } }",
+    ),
+  );
+  assert.equal(inputOnly.outcome, "inconclusive");
+  assert.equal(inputOnly.witnessOrDerivation.maximum, null);
   const items =
     "type Item = { k: Nat }; type Batch = { items: List<Item> }; op handle(i: Item) -> Unit cost calls exact 1; op note(i: Item) -> Unit cost ticks exact 2; ";
   for (const source of [

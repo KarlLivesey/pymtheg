@@ -4,6 +4,7 @@ import {
   assignedNames,
   blocks,
   costClauses,
+  declaredResultBound,
   nodeKey,
   exprChildren,
 } from "../language/ast.js";
@@ -540,7 +541,7 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
               sizeClauses(arm.value, counter(arm.binding));
       }
       // `bound result <= N`: the result's size, or its Ok payload's.
-      const stated = callee.meta.bounds.result;
+      const stated = declaredResultBound(callee);
       if (stated !== undefined && !sizes.has("")) {
         assumptions.add(
           `Result size of ${callee.id} assumes its declared bound`,
