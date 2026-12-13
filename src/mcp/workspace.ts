@@ -29,7 +29,9 @@ import {
   trustNextStep,
   trustQuestion,
 } from "../project/trust.js";
-import type { ProjectTrust } from "../shared/config.js";
+import type { ProjectConfig, ProjectTrust } from "../shared/config.js";
+import { loadConfig } from "../project/config.js";
+import { entryDeclaration } from "../behaviour/model.js";
 import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
@@ -372,9 +374,15 @@ export async function project(
   };
 }
 
+type SavedRequest = {
+  scenario: string;
+  kind: "simulate" | "verify";
+  buffers: Record<string, string>;
+};
+
 export async function run(
   workspace: AgentWorkspace,
-  request: AgentRequest,
+  request: AgentRequest | SavedRequest,
   signal: AbortSignal,
   onProgress?: (phase: string) => void,
 ): Promise<AgentRun> {
@@ -416,10 +424,24 @@ async function exclusive<T>(
 
 async function execute(
   workspace: AgentWorkspace,
-  request: AgentRequest,
+  input: AgentRequest | SavedRequest,
   signal: AbortSignal,
   onProgress?: (phase: string) => void,
 ): Promise<AgentRun> {
+  // Read a saved scenario and its source policy from the same configuration.
+  const { config } = await loadConfig(workspace.root);
+  let request: AgentRequest;
+  if ("scenario" in input) {
+    if (!Object.hasOwn(config.scenarios, input.scenario))
+      throw Error(
+        "Unknown project scenario. List scenario_names with project_info.",
+      );
+    request = {
+      ...config.scenarios[input.scenario]!,
+      kind: input.kind,
+      buffers: input.buffers,
+    };
+  } else request = input;
   const buffers: Record<string, string> = Object.create(null) as Record<
     string,
     string
@@ -439,18 +461,26 @@ async function execute(
     file,
     signal,
     spares: workspace.spares,
-    workerData: await analysisSettings(
+    workerData: analysisSettings(
       workspace,
+      config,
       kind,
       request.checkScope,
       buffers,
     ),
     onProgress: (event) => onProgress?.(event.kind),
   });
+  // Like the CLI, prefer the saved file's own declaration over a namesake
+  // in an import. An explicit bare name still needs to be unambiguous.
+  const local =
+    ir && "scenario" in input
+      ? entryDeclaration(ir, file + "#" + request.entry)
+      : undefined;
   const entry =
-    ir && request.entry
+    local?.id ??
+    (ir && request.entry
       ? agentEntry(workspace.root, ir, request.entry, "behaviour")
-      : request.entry;
+      : request.entry);
   if (ir && !signal.aborted && kind !== "check") {
     const results = await runBackend(
       ir,
@@ -556,8 +586,9 @@ function verifiedSources(ir: ProjectIR, report: Report, root: string) {
 }
 
 /** The analysis worker settings of one run kind and check scope. */
-async function analysisSettings(
+function analysisSettings(
   workspace: AgentWorkspace,
+  config: ProjectConfig,
   kind: string,
   checkScope: AgentRequest["checkScope"],
   buffers: Record<string, string>,
@@ -569,11 +600,7 @@ async function analysisSettings(
     projectWide: kind === "check" && checkScope === "project",
     related:
       kind === "check" && checkScope !== "entry" && checkScope !== "project",
-    sourcePolicy: (
-      await import("../project/config.js").then((m) =>
-        m.loadConfig(workspace.root),
-      )
-    ).config.sources,
+    sourcePolicy: config.sources,
   };
 }
 
@@ -612,8 +639,9 @@ export async function typedModel(
       file: run.file,
       signal: runSignal,
       spares: workspace.spares,
-      workerData: await analysisSettings(
+      workerData: analysisSettings(
         workspace,
+        (await loadConfig(workspace.root)).config,
         analysed.kind,
         analysed.checkScope,
         inputBuffers,

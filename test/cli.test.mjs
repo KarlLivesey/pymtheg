@@ -295,6 +295,12 @@ test("CLI and MCP report the same located design errors and pending obligations;
       JSON.parse(saved.stdout).session.entry,
       realpathSync(file) + "#main",
     );
+    const named = await call("explore_behaviour", {
+      scenario: "local",
+      method: "verify",
+    });
+    assert.equal(named.session.entry, "main.pym#main");
+    assert.equal(named.exitStatus, saved.status);
     const imported = await run([...replay, "--entry", "library.pym#main"], {
       cwd: root,
     });

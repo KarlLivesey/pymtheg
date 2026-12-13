@@ -361,8 +361,14 @@ for (let offset = 0; offset !== null;) {
 expect(JSON.parse(trialText).result.output === largeText);
 ```
 
-For **explore_behaviour**, pass a flow or machine name or a project-relative
-ID such as `counter.pym#Counter`. You can reuse the returned `session.entry`.
+To run a saved project scenario, call **explore_behaviour** with
+`{ scenario: "small", method: "verify" }` or use `"simulate"`. List names with
+`project_info` and `section: "scenario_names"`. The current project settings
+supply the file, entry, scope, seed and limits. You can pass unsaved `buffers`.
+
+To choose your own settings, pass `file` and `entry`. Use a flow or machine
+name or a project-relative ID such as `counter.pym#Counter`. You can reuse
+the returned `session.entry`.
 With the built-in engines, `verify` searches the finite
 state space (default budget 1,000,000 distinct states); `simulate` samples seeded
 runs. No external backend needs installing or configuring. A clean static check
