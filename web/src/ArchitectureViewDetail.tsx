@@ -9,6 +9,7 @@ import {
   type PlanItem,
 } from "../../src/architecture/schema";
 import { CatalogueCompare } from "./CatalogueCompare";
+import { CopyId } from "./CopyId";
 import { DocumentReader } from "./DocumentReader";
 import { PlanFromDocument } from "./PlanFromDocument";
 import { QuestionAnswer } from "./QuestionAnswer";
@@ -177,8 +178,23 @@ export function ArchitectureViewDetail({
           )}
           {detail.entity.id.startsWith("plan:") ? (
             <>
-              <p>
-                <strong>Owner:</strong> {detail.entity.owner}
+              <p className="plan-identity">
+                {typeof data.id === "string" && (
+                  <>
+                    <code className="record-key" title={data.id}>
+                      {data.id}
+                    </code>
+                    <CopyId
+                      key={data.id}
+                      id={data.id}
+                      label="Copy record ID"
+                      accessibleName={`Copy record ID ${data.id}`}
+                    />
+                  </>
+                )}
+                <span>
+                  <strong>Owner:</strong> {detail.entity.owner}
+                </span>
               </p>
               {/* The record's main action, first; removal stays last. */}
               <button
