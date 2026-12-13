@@ -617,7 +617,9 @@ export function registerPlanVersionTools(
             ...(a.owner ? { owner: a.owner } : {}),
             includeOrderDigest: true,
           });
-          body = { graphUpdate: update, ...nextView(order, a) };
+          return nextView(order, a, (page) =>
+            output({ graphUpdate: update, ...page }),
+          );
         } else if (a.action === "drift") {
           const drift = await planDrift({ ...options, ...page });
           body = {

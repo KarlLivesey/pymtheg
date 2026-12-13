@@ -4,6 +4,8 @@ import {
   checkPlanPage,
   PlanVersionError,
 } from "../architecture/plan-versions.js";
+import type { CallToolResult } from "@modelcontextprotocol/server";
+import { agentLimits } from "./limits.js";
 import type { PlanNext, WorkKind } from "../architecture/plan-next.js";
 
 const instructions: Record<WorkKind, string> = {
@@ -43,6 +45,7 @@ export function nextView(
     limit: number;
     snapshot?: string | undefined;
   },
+  render: (body: Record<string, unknown>) => CallToolResult,
 ) {
   checkPlanPage(request.offset, request.snapshot, snapshot);
   if (request.version && request.version !== order.version)
@@ -50,21 +53,40 @@ export function nextView(
       "version-changed",
       "That version is not open. Read status for its history or use next without version for current work.",
     );
-  return {
-    ...order,
-    snapshot,
-    nextPage:
-      order.nextOffset === null
-        ? null
-        : {
-            action: "next",
-            version: order.version,
-            work: request.work,
-            owner: request.owner,
-            limit: request.limit,
-            offset: order.nextOffset,
-            snapshot,
-          },
-    next: guidance(order, request.work),
-  };
+  // Measure both MCP representations. Shorten a page in this snapshot
+  // without re-reading the queue or skipping any row on continuation.
+  let items = order.items;
+  for (;;) {
+    const end = order.offset + items.length;
+    const nextOffset = end < order.total ? end : null;
+    const result = render({
+      ...order,
+      items,
+      nextOffset,
+      snapshot,
+      nextPage:
+        nextOffset === null
+          ? null
+          : {
+              action: "next",
+              version: order.version,
+              work: request.work,
+              owner: request.owner,
+              limit: request.limit,
+              offset: nextOffset,
+              snapshot,
+            },
+      next: guidance(order, request.work),
+    });
+    if (
+      Buffer.byteLength(JSON.stringify(result)) <= agentLimits.linkResponseBytes
+    )
+      return result;
+    if (items.length <= 1)
+      throw new PlanVersionError(
+        "invalid-input",
+        "Even the smallest next page exceeds 64 KiB. Use status with toBuildOnly and item for individual records.",
+      );
+    items = items.slice(0, Math.floor(items.length / 2));
+  }
 }
