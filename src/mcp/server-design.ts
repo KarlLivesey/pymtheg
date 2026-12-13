@@ -4,7 +4,12 @@ import { readSource } from "./read-source.js";
 import { inventorySections } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { replayExample, uniqueProperty } from "./run-evidence.js";
-import { interfaceInput, interfaceOutput, agentEntry } from "./identities.js";
+import {
+  interfaceInput,
+  interfaceOutput,
+  agentEntry,
+  agentSource,
+} from "./identities.js";
 import { describeInterfaceTypes } from "../studio/signature.js";
 import { tryFlowInWorker } from "../behaviour/trial-runner.js";
 import { trialScopeSchema } from "../behaviour/trial-schema.js";
@@ -19,6 +24,7 @@ import {
   path,
   buffers,
   output,
+  responseBytes,
   annotations,
   progress,
 } from "./server-shared.js";
@@ -173,7 +179,12 @@ export function registerDesignTools(
           runId: z.string().min(1).optional(),
           file: path.optional(),
           buffers,
-          entry: z.string().optional(),
+          entry: z
+            .string()
+            .optional()
+            .describe(
+              "Flow name or project-relative symbol ID. For an ambiguous name, retry with an ID from result.entryChoices.",
+            ),
           inputs: z.record(z.string(), z.unknown()).optional(),
           example: z
             .object({
@@ -245,6 +256,24 @@ export function registerDesignTools(
         ctx.mcpReq.signal,
         a.scope,
       );
+      if (trial.entryChoices) {
+        const entryChoices = trial.entryChoices
+          .slice(0, 10)
+          .map((id) => agentSource(workspace.root, id));
+        const result = {
+          ...trial,
+          entryChoices,
+          entryChoiceCount: trial.entryChoices.length,
+        };
+        const reply = { runId: run.id, result };
+        // Only offer whole IDs that can go straight back into entry.
+        while (
+          entryChoices.length &&
+          responseBytes(reply) > agentLimits.responseBytes
+        )
+          entryChoices.pop();
+        return output(reply);
+      }
       return output({
         runId: run.id,
         result: {

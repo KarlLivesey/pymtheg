@@ -52,20 +52,30 @@ export function prepareTrial(
     (d) => (d.name === entry || d.id === entry) && d.kind === "flow",
   );
   const declaration = declarations[0];
-  if (declarations.length !== 1 || !declaration || declaration.kind !== "flow")
+  if (declarations.length > 1) {
+    // A duplicate declaration in the same file cannot be selected even by ID.
+    const unique = new Map<string, boolean>();
+    for (const { id } of declarations) unique.set(id, !unique.has(id));
+    const entryChoices = [...unique.keys()].filter((id) => unique.get(id));
+    const message = entryChoices.length
+      ? `Several flows are named “${entry}”; give the flow's symbol ID to choose one.`
+      : "Duplicate flow declarations share the same symbol ID. Fix the duplicate declarations before trying inputs.";
+    return {
+      ...trialResult(ir, "unsupported", 0, null, message),
+      entryChoices,
+    };
+  }
+  if (!declaration || declaration.kind !== "flow")
     return trialResult(
       ir,
       "unsupported",
       0,
       null,
-      declarations.length > 1
-        ? `Several flows are named “${entry}”; give the flow's symbol ID to choose one.`
-        : ir.declarations.some(
-              (d) =>
-                (d.name === entry || d.id === entry) && d.kind === "machine",
-            )
-          ? `“${entry}” is a machine. try_inputs runs one structured flow (a flow declaration) with its inputs; explore machines with explore_behaviour (simulate or verify).`
-          : `No flow is named “${entry}”. try_inputs needs the name or symbol ID of one structured flow (a flow declaration) in the checked design.`,
+      ir.declarations.some(
+        (d) => (d.name === entry || d.id === entry) && d.kind === "machine",
+      )
+        ? `“${entry}” is a machine. try_inputs runs one structured flow (a flow declaration) with its inputs; explore machines with explore_behaviour (simulate or verify).`
+        : `No flow is named “${entry}”. try_inputs needs the name or symbol ID of one structured flow (a flow declaration) in the checked design.`,
     );
   const names = new Set(declaration.params.map((p) => p.name));
   if (

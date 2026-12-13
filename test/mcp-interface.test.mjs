@@ -87,14 +87,26 @@ test("one MCP session: a recipe's actual returned value; virtual files and impor
         buffers: {
           "planned/main.pym":
             'import "./types.pym"; flow decide(input: Input) -> Bool { return input.allowed; }',
-          "planned/types.pym": "type Input = { allowed: Bool };",
+          "planned/types.pym":
+            "type Input = { allowed: Bool }; flow decide(input: Input) -> Bool { return false; }",
         },
       });
       assert.equal(report.findings.errors, 0);
       assert.ok(report.usedUnsavedBuffers.includes("planned/main.pym"));
-      const tried = await call(client, "try_inputs", {
+      const ambiguous = await call(client, "try_inputs", {
         runId: report.runId,
         entry: "decide",
+        inputs: { input: { allowed: true } },
+      });
+      assert.equal(ambiguous.result.completion, "unsupported");
+      const choices = ambiguous.result.entryChoices.toSorted();
+      assert.deepEqual(choices, [
+        "planned/main.pym#decide",
+        "planned/types.pym#decide",
+      ]);
+      const tried = await call(client, "try_inputs", {
+        runId: report.runId,
+        entry: choices[0],
         inputs: { input: { allowed: true } },
       });
       assert.equal(tried.result.output, true);

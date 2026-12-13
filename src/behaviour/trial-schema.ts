@@ -30,6 +30,7 @@ export const trialSchema = z
     output: z.unknown(),
     message: z.string(),
     assumptions: z.array(z.string()),
+    entryChoices: z.array(z.string()).optional(),
     violation: z
       .object({
         code: z.string(),
