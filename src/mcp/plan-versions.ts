@@ -8,6 +8,8 @@
  * another job holds the graph, the answer says so and keeps
  * `graph.staleFiles`. */
 import { autoSyncSettled, graphSyncStatus } from "./graph-sync.js";
+import { bare } from "../architecture/plan-records-read.js";
+import { readReceipt, saveReceipt, type Receipts } from "./plan-receipts.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { z } from "zod";
 import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
@@ -45,6 +47,7 @@ import {
 
 const actions = [
   "status",
+  "receipt",
   "item",
   "drift",
   "next",
@@ -311,11 +314,12 @@ export function registerPlanVersionTools(
   server: McpServer,
   workspace: AgentWorkspace,
 ) {
+  const receipts: Receipts = new Map();
   server.registerTool(
     "plan_versions",
     {
       description:
-        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. To connect records to code you know, give start or plan items code: one call saves records and links; start, plan and the other changes answer with each item's progress and link states, so there is no need to call status or requirement_links check after them. status (default) shows the open version (or version), progress per group, toBuild and missingCode (records in the current plan, built in any version, whose linked code is gone). item shows one record's note, function design, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link, or a depends-on no code shows: a dependency need not be a code connection, so it is never offered for removal); each item has next, and fix is one plan change that makes the plan say what the code does (a change to connections answers with driftAfter). next lists the open version's records still to build in build order (a record after those it waits for: its code connections, a requirement after what satisfies it, a whole after its parts), each with ready, waitsFor, location, parent and connections; cycles of waiting are listed in cycles; paged (offset, limit). start opens a version (id, title, note, and optionally items); plan adds items to the open version; with fromDocument (an imported design document's path), start and plan also plan each heading with an ID of its own (## R1 Title) as record R1 (kind requirement unless the heading says ## D1 Decision: …; the section's text is its note), linked to its heading; planning it again after an edit updates only changed records, renames a record whose heading changed its ID (renamed), and reports records whose heading is gone or no longer has an ID (fromDocument: created, updated, unchanged, linked, renamed, skipped, removed). A record an imported plan document defines (read_architecture shows it as plan:<ID>) is planned by its ID alone and stays in that document (its status row names the document); changing its fields here, or creating a record with its ID, is refused. Each item is {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, requires?, location?, functionDesign?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent, functionDesign and location replace the record's own; disconnect removes planned connections; code (up to 50 selectors, as requirement_links add takes them) links the record's code in the same change, each checked as a single add, all or none; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional; expectedEntry, the item's entry as a status row showed it, refuses the change when the item changed since); disable switches an optional item off for this version (state disabled: shown with its record and code, never in total, toBuild or finish's check) and select plans it again so it counts; finish closes the open version (refused while toBuild is not empty) and opens next (rest: carry or drop marks every item left, in the same change). remove deletes one record (item) that nothing depends on; it is refused, naming what depends on it, while other records connect to it or are its parts, a document refers to it, it has code links, or a finished version holds it (earlier revisions keep it). checkpoints lists saved checkpoints of the plan and documents, newest first (offset, limit), with the current one; restore (checkpoint: an ID or a prefix of 8+ characters) makes an earlier checkpoint's shared design current again by saving it as a new checkpoint, so history is kept; private sources stay as they are now; it is refused while a record it would delete has a code link or is planned in the open version, and plan versions and code links are left as they are. review gates a design: define a gate (targets: record IDs; criteria, each with the most points it gives; the threshold a target's total needs, or targetThresholds per target; how many independent reviewers each target needs; inputs: the documents under review, whose content is frozen); score records one reviewer's points per criterion for a target (never the record's owner; capped at each criterion's max; refused once the inputs changed since the freeze); reconcile settles a target whose reviewers disagree (some above its threshold, some below) with an agreed total; freeze starts a new round after the design changed (earlier rounds keep their scores); status (the default op) gives each gate's targets as pending, accepted, rejected, disputed or reconciled and how many are accepted, which is none while the design changed since the freeze. Acceptance is separate from built and from finishing a version. Built is read, never claimed, and always rests on code: a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built; a record with requires: parts is built only that way (its own code links and satisfiers do not count; null removes it), and status rows name the parts a record waits on (missingParts). A decision, risk, actor or external-system record is accepted, never built, when its status is accepted, implemented or reviewed (set status on the item); a record satisfied by an accepted one, or whose parts are all built or accepted, is accepted; progress counts accepted apart from built. A superseded record counts as dropped. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly) and versions, newest first (versionsOffset, versionsLimit; versionsTotal, nextVersionsOffset), and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). finish, and status, item and drift on a plan with code links or planned locations, first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date; graph.asIndexed means the graph was known current, so files were not checked again.",
+        "Plan versions: a named set of planned records (requirements, components, …) on top of what is built. To connect records to code you know, give start or plan items code: one call saves records and links; start and plan with explicit items return receipt.items in input order with changed record fields, state and code link counts. Send receipt.next as is on this connection for more outcomes. Use status to browse the whole version. status (default) shows the open version (or version), progress per group, toBuild and missingCode (records in the current plan, built in any version, whose linked code is gone). item shows one record's note, function design, planned connections, code links and version history. drift compares planned connections between records with the code: unplanned (code connects records the plan does not), missing (planned, both built, no code link) and unconfirmed (an unresolved call or failed file could be the link, or a depends-on no code shows: a dependency need not be a code connection, so it is never offered for removal); each item has next, and fix is one plan change that makes the plan say what the code does (a change to connections answers with driftAfter). next lists the open version's records still to build in build order (a record after those it waits for: its code connections, a requirement after what satisfies it, a whole after its parts), each with ready, waitsFor, location, parent and connections; cycles of waiting are listed in cycles; paged (offset, limit). start opens a version (id, title, note, and optionally items); plan adds items to the open version; with fromDocument (an imported design document's path), start and plan also plan each heading with an ID of its own (## R1 Title) as record R1 (kind requirement unless the heading says ## D1 Decision: …; the section's text is its note), linked to its heading; planning it again after an edit updates only changed records, renames a record whose heading changed its ID (renamed), and reports records whose heading is gone or no longer has an ID (fromDocument: created, updated, unchanged, linked, renamed, skipped, removed). A record an imported plan document defines (read_architecture shows it as plan:<ID>) is planned by its ID alone and stays in that document (its status row names the document); changing its fields here, or creating a record with its ID, is refused. Each item is {item, group?, title?, note?, kind?, status?, acceptance?, owner?, parent?, requires?, location?, functionDesign?, connections?: [{kind, to}], disconnect?: [{kind, to}]}: a new record needs a title and is created; title, kind, note, status, acceptance, owner, parent, functionDesign and location replace the record's own; disconnect removes planned connections; code (up to 50 selectors, as requirement_links add takes them) links the record's code in the same change, each checked as a single add, all or none; parent is the record it is part of (a tree), location is where it is meant to live in code ({path?, symbol?, signature?}), and connections (depends-on, satisfies, tests, implements, supersedes, supports, calls, uses-type, imports, extends) are planned links to other records, compared with the code by drift; drop, carry or replan mark one item (reason optional; expectedEntry, the item's entry as a status row showed it, refuses the change when the item changed since); disable switches an optional item off for this version (state disabled: shown with its record and code, never in total, toBuild or finish's check) and select plans it again so it counts; finish closes the open version (refused while toBuild is not empty) and opens next (rest: carry or drop marks every item left, in the same change). remove deletes one record (item) that nothing depends on; it is refused, naming what depends on it, while other records connect to it or are its parts, a document refers to it, it has code links, or a finished version holds it (earlier revisions keep it). checkpoints lists saved checkpoints of the plan and documents, newest first (offset, limit), with the current one; restore (checkpoint: an ID or a prefix of 8+ characters) makes an earlier checkpoint's shared design current again by saving it as a new checkpoint, so history is kept; private sources stay as they are now; it is refused while a record it would delete has a code link or is planned in the open version, and plan versions and code links are left as they are. review gates a design: define a gate (targets: record IDs; criteria, each with the most points it gives; the threshold a target's total needs, or targetThresholds per target; how many independent reviewers each target needs; inputs: the documents under review, whose content is frozen); score records one reviewer's points per criterion for a target (never the record's owner; capped at each criterion's max; refused once the inputs changed since the freeze); reconcile settles a target whose reviewers disagree (some above its threshold, some below) with an agreed total; freeze starts a new round after the design changed (earlier rounds keep their scores); status (the default op) gives each gate's targets as pending, accepted, rejected, disputed or reconciled and how many are accepted, which is none while the design changed since the freeze. Acceptance is separate from built and from finishing a version. Built is read, never claimed, and always rests on code: a record is built by its code links (requirement_links add), by a built record that satisfies it, or when all its parts (records whose parent is it) are built; a record with requires: parts is built only that way (its own code links and satisfiers do not count; null removes it), and status rows name the parts a record waits on (missingParts). A decision, risk, actor or external-system record is accepted, never built, when its status is accepted, implemented or reviewed (set status on the item); a record satisfied by an accepted one, or whose parts are all built or accepted, is accepted; progress counts accepted apart from built. A superseded record counts as dropped. Versions and items have no count limit: status pages items (offset, limit; toBuildOnly) and versions, newest first (versionsOffset, versionsLimit; versionsTotal, nextVersionsOffset), and gives toBuild (first 100) with toBuildTotal; item pages its version history; drift pages each list with totals. status rows are compact (linkIds:true adds code link IDs). finish, and status, item and drift on a plan with code links or planned locations, first sync changed files into the graph (waiting up to 5s); graphUpdate says whether that finished, and graph.staleFiles lists files still out of date; graph.asIndexed means the graph was known current, so files were not checked again.",
       // remove deletes a planning record, so the one multi-action tool is
       // marked destructive: a client asks before any change, never skips it.
       annotations: {
@@ -333,6 +337,13 @@ export function registerPlanVersionTools(
             .optional()
             .describe(
               "status: which version, default the open one; item: read the record as that version shaped it (note, connections, location), default the current plan; plan, drop, carry, replan, finish: refused, changing nothing, unless it is the open version",
+            ),
+          receipt: z
+            .string()
+            .uuid()
+            .optional()
+            .describe(
+              "receipt: use receipt.next from a paged change on this connection",
             ),
           item: id.optional().describe("item, drop, carry, replan"),
           items: z
@@ -428,6 +439,15 @@ export function registerPlanVersionTools(
         : null;
       try {
         await slot?.ready;
+        if (a.action === "receipt")
+          return output({
+            receipt: readReceipt(receipts, a.receipt, a.offset, a.limit),
+          });
+        if (a.receipt !== undefined)
+          throw Object.assign(
+            Error("Only action receipt accepts a receipt ID."),
+            { code: "invalid-input" },
+          );
         // D22: trust on any call initialises or records; a first change to
         // a project that was never initialised asks for it.
         if (a.trust) await agentWorkspace.answerTrust(workspace, a.trust);
@@ -642,7 +662,13 @@ export function registerPlanVersionTools(
                 ? { expectedEntry: a.expectedEntry }
                 : {}),
             };
+          const ids =
+            (change.action === "start" || change.action === "plan") &&
+            !change.fromDocument
+              ? change.items?.map((i) => bare(i.item))
+              : undefined;
           const result = await changePlanVersion({
+            ...(ids ? { itemIds: new Set(ids) } : {}),
             ...options,
             ...page,
             ...versionsPage,
@@ -652,13 +678,36 @@ export function registerPlanVersionTools(
               : {}),
             source: "Saved over MCP (plan_versions)",
           });
-          body = statusView(
+          const view = statusView(
             result,
             update,
             a.linkIds,
             a.versionsOffset,
             result.checkpoint,
           );
+          // An edit answers for the submitted records. Full version lists,
+          // including the backlog, remain available from status.
+          body =
+            ids && change.action === "plan" && view.version
+              ? {
+                  revision: view.revision,
+                  version: {
+                    id: view.version.id,
+                    status: view.version.status,
+                    progress: view.version.progress,
+                    toBuildTotal: view.version.toBuildTotal,
+                    missingCodeTotal: view.version.missingCodeTotal,
+                    items: view.version.items,
+                    itemsTotal: view.version.itemsTotal,
+                  },
+                  graph: view.graph,
+                  ...(update ? { graphUpdate: update } : {}),
+                  ...(view.acceptProposals
+                    ? { acceptProposals: view.acceptProposals }
+                    : {}),
+                  next: "Use status to browse this version or item for one record.",
+                }
+              : view;
           // Paths the shared design and a private source both hold.
           if (result.privateConflicts)
             body = { ...body, privateConflicts: result.privateConflicts };
@@ -680,6 +729,29 @@ export function registerPlanVersionTools(
                 unconfirmed: after.unconfirmedTotal,
               },
             };
+          }
+          if (ids) {
+            const receipt = saveReceipt(receipts, result, ids, a.limit);
+            body = { receipt, ...body };
+            // A long version note, link list or status page must not turn
+            // a committed write into an error asking the caller to retry.
+            if (
+              Buffer.byteLength(JSON.stringify(output(body))) >
+              agentLimits.linkResponseBytes
+            )
+              body = {
+                receipt,
+                revision: receipt.revision,
+                version: {
+                  id: receipt.version,
+                  progress: result.version!.progress,
+                },
+                ...(body.driftAfter ? { driftAfter: body.driftAfter } : {}),
+                ...(result.privateConflicts
+                  ? { privateConflictsTotal: result.privateConflicts.length }
+                  : {}),
+                next: "The full status did not fit. Follow receipt.next for more results or use item to inspect a record.",
+              };
           }
           // A finish says what it left open between the plan and the code.
           if (change.action === "finish") {

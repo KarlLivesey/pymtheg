@@ -36,6 +36,7 @@ import { bare } from "./plan-records-read.js";
 import {
   applyPlanVersionChange,
   type ChangePlanVersionInput,
+  type PlanVersionResult,
 } from "./plan-version-change.js";
 import type { PlanVersionStatus } from "./plan-version-status.js";
 
@@ -131,8 +132,7 @@ export async function planVersionsPage(
  * any path the shared design and a private source both hold
  * (design-local.ts), which the change kept shared. */
 export async function changePlanVersion(input: ChangePlanVersionInput): Promise<
-  PlanVersionStatus & {
-    checkpoint: string | null;
+  PlanVersionResult & {
     privateConflicts?: string[];
     fromDocument?: DocumentRecords;
   }

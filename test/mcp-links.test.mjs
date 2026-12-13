@@ -303,6 +303,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     // indexed only when its sync finished.
     const planned = await call("plan_versions", {
       action: "plan",
+      limit: 2,
       items: [
         { item: "R1" },
         { item: "W1", title: "Whole" },
@@ -310,6 +311,21 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       ],
     });
     assert.equal(planned.graph.asIndexed, undefined, JSON.stringify(planned));
+    const more = await call("plan_versions", planned.receipt.next);
+    assert.equal(more.receipt.revision, planned.revision);
+    assert.equal(more.receipt.next, null);
+    assert.deepEqual(
+      [...planned.receipt.items, ...more.receipt.items].map((r) => [
+        r.item,
+        r.created,
+        r.changed,
+      ]),
+      [
+        ["R1", false, []],
+        ["W1", true, ["title"]],
+        ["W2", true, ["title", "parent"]],
+      ],
+    );
     const status = await call("plan_versions", {});
     // A read checks the design folder once per call, and still sees a
     // change made to it outside Pymtheg (a pull) since the last call.
@@ -462,6 +478,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     };
     const withCode = await call("plan_versions", {
       action: "plan",
+      limit: 1,
       items: [
         {
           item: "R11",
@@ -477,6 +494,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         .functionDesign,
       functionDesign,
     );
+    assert.deepEqual(withCode.receipt.items[0].code, { ok: 1 });
     assert.deepEqual(
       withCode.version.items
         .find((i) => i.item === "R11")

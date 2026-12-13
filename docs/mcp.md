@@ -876,7 +876,13 @@ connections the plan lacks and planned ones the code lacks. `start`, `plan`, `dr
 `carry`, `replan` and `finish` change it. Built is read from code links, never
 claimed. Items given to `start` or `plan` are planned in one checkpoint: a new
 record needs a `title`, `note` replaces the record's note, and `connections`
-add planned links to other records. `finish` is refused while `toBuild` is not empty; it starts the next
+add planned links to other records. For explicit items without `fromDocument`,
+`receipt.items` reports the final outcome for each input in order, including
+changed record fields and code link counts by state. `receipt.revision` identifies
+the save and `statusRevision` the subsequent progress read. Send `receipt.next`
+unchanged until null to finish reading a batch on the same connection. The last
+three paged receipts are kept. Use `status` for the whole version.
+`finish` is refused while `toBuild` is not empty; it starts the next
 version with the carried items. `finish`, and `status`, `item` and `drift` on a plan with code links or
 planned locations, first sync changed files into the graph, waiting up to five seconds; `graphUpdate`
 says whether that finished (`running` names the graph job to wait on; under
