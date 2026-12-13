@@ -1306,6 +1306,27 @@ test("plan saves refuse source choices the user did not review and concurrent pl
                 [groupOf.get(n.id).records, groupOf.get(n.id).codeLinks],
                 `${where} ${n.id}`,
               );
+          for (const node of top.nodes) {
+            const targets = links
+              .filter(
+                (l) => l.source.group === node.id && l.target.group === node.id,
+              )
+              .map((l) => "plan:" + l.target.id)
+              .sort();
+            assert.deepEqual(
+              node.internal,
+              targets.length
+                ? [
+                    {
+                      kind: "depends-on",
+                      count: targets.length,
+                      target: targets[0],
+                    },
+                  ]
+                : undefined,
+              `${where} ${node.id}`,
+            );
+          }
           const among = Number(
             /(\d+) connections among them/.exec(
               top.nodes.find((n) => n.id === OTHERS)?.detail ?? "",
@@ -1383,6 +1404,9 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         );
       }
       for (const id of ["P60", "P02", "P36", "C61", "D1"]) coded(id);
+      // Within visible and folded groups, distinct from links between them.
+      link(part.get(1), "G01");
+      link(part.get(61), "G61");
       link(part.get(61), "P62");
       link(part.get(1), "P65");
       // P01 links to 35 more groups: 30 are drawn on its group's page.

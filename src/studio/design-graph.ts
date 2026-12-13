@@ -35,6 +35,9 @@ export interface DesignNode {
   conflict?: boolean;
   /** The root record kind of a group, if it has one. */
   rootKind?: string;
+  /** Explicit links between records in this group, with one target per
+   * kind to explore directly, even if it is on another page. */
+  internal?: { kind: string; count: number; target: string }[];
   /** Active code links of its records. */
   codeLinks: number;
 }
@@ -243,21 +246,26 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
   const nodes = shown.map(([grp, n]) =>
     groupNode(db, grp, n, code.get(grp) ?? 0),
   );
+  const byGroup = new Map(nodes.map((node) => [node.id, node]));
   const folded = groups - shown.length;
   const edges = new Map<string, DesignEdge>();
   let among = 0;
   // The overview scans all links. Collect ambiguous IDs once instead of
   // counting definitions for every target. design_groups.id is never null.
+  // Keep internal links only for visible groups. OTHERS counts connections
+  // between folded groups, never links inside any one of them.
   for (const r of db
     .prepare(
       `SELECT COALESCE(sa.grp, '${OTHERS}') AS source,
-         COALESCE(st.grp, '${OTHERS}') AS target, l.kind, COUNT(*) AS n
+         COALESCE(st.grp, '${OTHERS}') AS target, l.kind, COUNT(*) AS n,
+         MIN(CASE WHEN sa.grp = st.grp THEN l.target END) AS example
        FROM plan_record_links l
        JOIN temp.design_groups a ON a.document = l.document AND a.position = l.position
        JOIN temp.design_groups t ON substr(l.target, 1, 5) = 'plan:' AND t.id = substr(l.target, 6)
        LEFT JOIN temp.design_shown sa ON sa.grp = a.grp
        LEFT JOIN temp.design_shown st ON st.grp = t.grp
-       WHERE a.grp <> t.grp AND t.id NOT IN (
+       WHERE (a.grp <> t.grp OR (sa.grp IS NOT NULL AND a.id <> t.id))
+         AND t.id NOT IN (
          SELECT id FROM temp.design_groups GROUP BY id HAVING COUNT(*) > 1
        )
        GROUP BY 1, 2, 3`,
@@ -266,7 +274,14 @@ function topLevel(db: DatabaseSync, offset: number): DesignLevel {
     const from = String(r.source),
       to = String(r.target);
     if (from === OTHERS && to === OTHERS) among += Number(r.n);
-    else addEdge(edges, from, to, String(r.kind), Number(r.n));
+    else if (from === to) {
+      const node = byGroup.get(from)!;
+      (node.internal ??= []).push({
+        kind: String(r.kind),
+        count: Number(r.n),
+        target: String(r.example),
+      });
+    } else addEdge(edges, from, to, String(r.kind), Number(r.n));
   }
   if (folded)
     nodes.push({

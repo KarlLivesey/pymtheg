@@ -59,6 +59,7 @@ export function DesignBoard({
   data,
   shownId,
   choose,
+  follow,
   open,
   onOpenCode,
   move,
@@ -67,6 +68,7 @@ export function DesignBoard({
   data: DesignLevel;
   shownId: string | null;
   choose: (id: string) => void;
+  follow: (id: string) => void;
   open: (id: string) => void;
   onOpenCode: () => void;
   move: (offset: number) => void;
@@ -90,10 +92,30 @@ export function DesignBoard({
     active.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }, [shownId, network]);
 
+  const internal = chosen?.internal && (
+    <section className="design-internal" aria-label="Within this group">
+      <h3>Within this group</h3>
+      <p className="muted">Choose an example to follow its links.</p>
+      {chosen.internal.map(({ kind, count, target }) => (
+        <button
+          key={kind}
+          className="design-neighbour"
+          onClick={() => follow(target)}
+        >
+          <span>
+            {connectionLabel(kind, false)} × {count}
+          </span>
+          <strong>Explore {target.slice(5)}</strong>
+        </button>
+      ))}
+    </section>
+  );
+
   const list = (
     <ul className="code-graph-list">
       {nodes.map((n) => {
         const selected = shownId === n.id;
+        const links = n.internal?.reduce((sum, link) => sum + link.count, 0);
         const from = incoming.has(n.id),
           to = outgoing.has(n.id);
         return (
@@ -113,6 +135,9 @@ export function DesignBoard({
                   : n.type === "more"
                     ? ""
                     : n.detail}
+                {links
+                  ? ` · ${links} internal ${links === 1 ? "link" : "links"}`
+                  : ""}
               </span>
               {!network && (from || to) && (
                 <span
@@ -178,6 +203,7 @@ export function DesignBoard({
             </button>
           </div>
         )}
+        {network && internal}
         {network && list}
         {(nextOffset !== null || offset > 0) && (
           <div className="design-pages">
@@ -195,6 +221,7 @@ export function DesignBoard({
         )}
         {!network && chosen && (
           <div className="design-neighbours" key={chosen.id}>
+            {internal}
             <Connections
               title="Outgoing"
               nodes={nodes}
@@ -207,7 +234,7 @@ export function DesignBoard({
               links={incoming}
               choose={choose}
             />
-            {!incoming.size && !outgoing.size && (
+            {!chosen.internal && !incoming.size && !outgoing.size && (
               <p className="muted">
                 No connections to other nodes on this map.
               </p>
