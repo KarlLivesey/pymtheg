@@ -130,15 +130,19 @@ export function useSourceFiles({
     setDiskConflict(missing);
     return missing;
   }
-  async function openFile(path: string, check = true) {
+  async function openFile(path: string, check = true, signal?: AbortSignal) {
     const request = ++sourceOpenRequest.current;
     let notice = "";
     if (sourceFilesRef.current.find((f) => f.path === path)?.exists !== false) {
       try {
         const loaded = readSourceFile(
-          await api("source?file=" + encodeURIComponent(path)),
+          await api(
+            "source?file=" + encodeURIComponent(path),
+            undefined,
+            signal,
+          ),
         );
-        if (request !== sourceOpenRequest.current) return;
+        if (signal?.aborted || request !== sourceOpenRequest.current) return;
         const prior = sourceFilesRef.current.find((f) => f.path === path);
         const buffer = buffersRef.current[path];
         const changedBuffer = buffer !== undefined && buffer !== prior?.text;
@@ -164,7 +168,7 @@ export function useSourceFiles({
           }
         }
       } catch (error) {
-        if (request !== sourceOpenRequest.current) return;
+        if (signal?.aborted || request !== sourceOpenRequest.current) return;
         if (
           error instanceof ApiError &&
           error.status === 404 &&
