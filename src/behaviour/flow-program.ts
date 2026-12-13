@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Flow programs: the explored state shapes and the compilation of
 // structured flows into instruction lists with their protocol links.
-import type { Callable, Stmt, Machine } from "../language/ast.js";
+import type { Callable, Decl, Stmt, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import {
   blockedSymbols,
@@ -267,6 +267,23 @@ export interface ProgramCache extends ProtocolChecks {
   readonly ir: ProjectIR;
   readonly invalidSource: ReadonlySet<string>;
   programs?: FlowProgram["programs"];
+  lastEntry?: { name: string; matches: readonly Decl[] };
+}
+
+/** A witness search tries many inputs for one flow at a time. Keep every
+ * match so the caller can still reject ambiguous names and duplicate IDs. */
+export function entryCandidates(
+  ir: ProjectIR,
+  name: string,
+  cache?: ProgramCache,
+): readonly Decl[] {
+  if (cache?.ir === ir && cache.lastEntry?.name === name)
+    return cache.lastEntry.matches;
+  const matches = ir.declarations.filter(
+    (d) => d.id === name || d.name === name,
+  );
+  if (cache?.ir === ir) cache.lastEntry = { name, matches };
+  return matches;
 }
 
 export function compileFlow(
@@ -278,9 +295,7 @@ export function compileFlow(
     programCache?: ProgramCache | undefined;
   } = {},
 ): FlowProgram {
-  const entries = ir.declarations.filter(
-    (d) => d.id === name || d.name === name,
-  );
+  const entries = entryCandidates(ir, name, inspection.programCache);
   const entry = entries[0];
   if (entries.length !== 1 || entry?.kind !== "flow")
     throw new FlowUnsupported("Select a unique structured flow");

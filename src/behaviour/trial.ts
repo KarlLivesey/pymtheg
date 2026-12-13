@@ -10,7 +10,7 @@ import {
 import { json } from "../shared/identity.js";
 import { inputForm } from "./map-values.js";
 import { unusedScopeKeys } from "./flow-domain.js";
-import type { ProgramCache } from "./flow-program.js";
+import { entryCandidates, type ProgramCache } from "./flow-program.js";
 import {
   trialDomains,
   type TrialResult,
@@ -53,10 +53,10 @@ export function prepareTrial(
   entry: string,
   inputs: Record<string, unknown>,
   scope?: TrialScope,
+  cache?: ProgramCache,
 ): TrialRequest | TrialResult {
-  const declarations = ir.declarations.filter(
-    (d) => (d.name === entry || d.id === entry) && d.kind === "flow",
-  );
+  const matches = entryCandidates(ir, entry, cache);
+  const declarations = matches.filter((d) => d.kind === "flow");
   const declaration = declarations[0];
   if (declarations.length > 1) {
     // A duplicate declaration in the same file cannot be selected even by ID.
@@ -77,9 +77,7 @@ export function prepareTrial(
       "unsupported",
       0,
       null,
-      ir.declarations.some(
-        (d) => (d.name === entry || d.id === entry) && d.kind === "machine",
-      )
+      matches.some((d) => d.kind === "machine")
         ? `“${entry}” is a machine. try_inputs runs one structured flow (a flow declaration) with its inputs; explore machines with explore_behaviour (simulate or verify).`
         : `No flow is named “${entry}”. try_inputs needs the name or symbol ID of one structured flow (a flow declaration) in the checked design.`,
     );
@@ -116,7 +114,13 @@ export function tryFlow(
   inspection?: Inspection,
   scope?: TrialScope,
 ): TrialResult {
-  const request = prepareTrial(ir, entry, inputs, scope);
+  const request = prepareTrial(
+    ir,
+    entry,
+    inputs,
+    scope,
+    inspection?.programCache,
+  );
   return "ir" in request ? executeTrial(request, inspection) : request;
 }
 
