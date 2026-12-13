@@ -9,6 +9,7 @@ import {
 } from "./flow.js";
 import { json } from "../shared/identity.js";
 import { inputForm } from "./map-values.js";
+import type { ProgramCache } from "./flow-program.js";
 import type { TrialResult, TrialScope } from "./trial-schema.js";
 export * from "./trial-schema.js";
 function trialResult(
@@ -93,6 +94,7 @@ export function prepareTrial(
 }
 
 type Inspection = {
+  programCache?: ProgramCache;
   maxSteps?: number;
   onViolation?: (error: {
     code: string;
@@ -134,7 +136,7 @@ export function executeTrial(
         ),
         ...(scope?.results ? { results: scope.results } : {}),
       },
-      { allowHoles: true },
+      { allowHoles: true, programCache: inspection?.programCache },
     );
     const states = initialFlowStates(plan);
     if (states.length !== 1)

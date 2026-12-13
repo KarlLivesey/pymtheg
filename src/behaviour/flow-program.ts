@@ -147,7 +147,7 @@ export interface FlowEdge {
 export interface FlowProgram {
   ir: ProjectIR;
   entry: Callable;
-  programs: Map<string, Program>;
+  programs: ReadonlyMap<string, Program>;
   scope: FlowScope;
   assumptions: Set<string>;
   protocols: Map<string, { machine: Machine; submits: Set<string> }>;
@@ -261,11 +261,18 @@ function program(flow: Callable, ir: ProjectIR): Program {
     cancel: flow.cancel ? block(flow.cancel, end) : null,
   };
 }
+/** A witness search can share instructions for one typed project. Scope,
+ * linked protocols, assumptions and execution state belong to each trial. */
+export type ProgramCache = WeakMap<ProjectIR, FlowProgram["programs"]>;
+
 export function compileFlow(
   ir: ProjectIR,
   name: string,
   rawScope: unknown = {},
-  inspection: { allowHoles?: boolean } = {},
+  inspection: {
+    allowHoles?: boolean;
+    programCache?: ProgramCache | undefined;
+  } = {},
 ): FlowProgram {
   const entries = ir.declarations.filter(
     (d) => d.id === name || d.name === name,
@@ -305,11 +312,15 @@ export function compileFlow(
       scope.maxStates > 100000)
   )
     throw new FlowUnsupported("maxStates must be 1..100000");
-  const programs = new Map(
-    ir.declarations
-      .filter((d): d is Callable => d.kind === "flow")
-      .map((d) => [d.id, program(d, ir)]),
-  );
+  let programs = inspection.programCache?.get(ir);
+  if (!programs) {
+    programs = new Map(
+      ir.declarations
+        .filter((d): d is Callable => d.kind === "flow")
+        .map((d) => [d.id, program(d, ir)]),
+    );
+    inspection.programCache?.set(ir, programs);
+  }
   return {
     ir,
     ...linkedProtocols(ir, entry, scope),
