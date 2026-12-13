@@ -2769,6 +2769,13 @@ select {
 .trial-result pre {
   font-size: 18px;
 }
+.trial-locations {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  margin-bottom: 10px;
+  overflow-wrap: anywhere;
+}
 
 .notice-message {
   color: #276145;

@@ -108,6 +108,11 @@ try {
   await replay.getByRole("button", { name: "Discard copy" }).click();
   await expect(recorded).toHaveText(original);
   await expect(panel.locator(".trial-result")).toContainText("true");
+  await replay.getByRole("button", { name: "Run this example" }).click();
+  await replay
+    .getByRole("button", { name: /other\.pym:.*Open failure location/ })
+    .click();
+  await expect(page.locator(".source-finding")).toHaveText("result >= 18");
   console.log(
     "Editing inputs retires the held old result; the new input runs independently and returns true.",
   );

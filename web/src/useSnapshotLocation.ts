@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import {
@@ -7,6 +7,8 @@ import {
   snapshotSources,
 } from "../../src/reporting/snapshot-source";
 import { absolutePath, relativePath } from "./app-helpers";
+
+export type SourceLink = (span: Span, action: string) => ReactNode;
 
 export function snapshotSource(
   root: string | undefined,
