@@ -157,6 +157,47 @@ const touchedRecords = (
       .map(([, field]) => record[field] ?? null);
   });
 
+/** Compare the submitted record fields with the actual values committed,
+ * after normalisation and any retry. Both connection operations edit links. */
+function recordChanges(
+  ids: ReadonlySet<string>,
+  before: readonly PlanItem[],
+  after: readonly PlanItem[],
+  inputs: readonly PlanRecordInput[],
+) {
+  const fields = new Map<string, Set<string>>();
+  for (const input of inputs) {
+    if (!ids.has(input.item)) continue;
+    const keys = fields.get(input.item) ?? new Set<string>();
+    for (const key of Object.keys(writes))
+      if (input[key as keyof PlanRecordInput] !== undefined)
+        keys.add(key === "disconnect" ? "connections" : key);
+    fields.set(input.item, keys);
+  }
+  const selected = (records: readonly PlanItem[]) => {
+    const found = new Map<string, PlanItem>();
+    for (const r of records)
+      if (fields.has(r.id) && !found.has(r.id)) found.set(r.id, r);
+    return found;
+  };
+  const previous = selected(before);
+  const committed = selected(after);
+  return [...fields].map(([item, keys]) => {
+    const old = previous.get(item);
+    const saved = committed.get(item);
+    const changed = [...keys].filter((key) => {
+      const field = writes[key as keyof PlanRecordInput]!;
+      return JSON.stringify(old?.[field]) !== JSON.stringify(saved?.[field]);
+    });
+    return { item, created: !old && !!saved, changed };
+  });
+}
+
+export type PlanVersionResult = PlanVersionStatus & {
+  checkpoint: string | null;
+  recordChanges?: ReturnType<typeof recordChanges>;
+};
+
 /** Whether a change left the plan's records as they were: the same
  * records in the same order, a record it did not edit being the object the
  * plan was read as (`planRecords` copies only what it edits). */
@@ -275,7 +316,7 @@ function renameStored(
  * nothing; any other change is one table transaction. */
 export async function applyPlanVersionChange(
   input: ChangePlanVersionInput,
-): Promise<PlanVersionStatus & { checkpoint: string | null }> {
+): Promise<PlanVersionResult> {
   // A new version names a design folder: refused before any transaction.
   const newId =
     input.action === "start"
@@ -403,6 +444,16 @@ export async function applyPlanVersionChange(
           designLoaded: true,
         })),
         checkpoint,
+        ...(input.itemIds
+          ? {
+              recordChanges: recordChanges(
+                input.itemIds,
+                snapshot.plan.items,
+                next,
+                items,
+              ),
+            }
+          : {}),
       };
     }
     break;

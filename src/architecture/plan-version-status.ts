@@ -76,6 +76,14 @@ export interface PlanVersionItem {
 }
 export interface PlanVersionStatus {
   schema: typeof planVersionsSchema;
+  /** Compact outcomes for all requested IDs, even outside the detail page. */
+  selected?: {
+    item: string;
+    state: EntryProgressState;
+    group: string;
+    entry: string;
+    code: Partial<Record<ItemLink["state"], number>>;
+  }[];
   /** Plan revision (planning records) the answer was read with. */
   revision: string;
   /** A page of versions, newest first, with their item counts. */
@@ -128,6 +136,8 @@ export interface StatusPage {
   /** Item page (default 0 and 100). */
   offset?: number;
   limit?: number;
+  /** Restrict rows to these IDs while still counting the whole version. */
+  itemIds?: ReadonlySet<string>;
   /** Page only the items still to build. */
   toBuildOnly?: boolean;
   /** Identify the filtered set for readers that append later pages. */
@@ -307,6 +317,7 @@ export function statusFrom(
       "invalid-input",
       `No plan version ${page.version}.`,
     );
+  const selected: PlanVersionStatus["selected"] = [];
   let version: PlanVersionStatus["version"] = null;
   if (chosen) {
     // Entries are read a chunk at a time, with their records, satisfiers,
@@ -362,6 +373,21 @@ export function statusFrom(
           toBuild?.({ item: entry.item, group: entry.group, state });
         }
         filter?.update(left ? "1" : "0");
+        if (page.itemIds) {
+          if (!page.itemIds.has(entry.item)) continue;
+          const code: Partial<Record<ItemLink["state"], number>> = {};
+          for (const link of links) {
+            if (entry.links && !entry.links.includes(link.id)) continue;
+            code[link.state] = (code[link.state] ?? 0) + 1;
+          }
+          selected.push({
+            item: entry.item,
+            state,
+            group: entry.group,
+            entry: entryDigest(entry),
+            code,
+          });
+        }
         if (page.toBuildOnly && !left) continue;
         const index = matching++;
         if (index < offset || index >= offset + limit) continue;
@@ -443,6 +469,7 @@ export function statusFrom(
   }
   return {
     schema: planVersionsSchema,
+    ...(page.itemIds ? { selected } : {}),
     revision: snapshot.revision,
     versions: table.versionsPage(
       db,
