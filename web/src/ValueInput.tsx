@@ -2,6 +2,7 @@
 // Recursive value controls shared by trials, replay copies and scenario examples.
 import { useId, type ReactNode } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
+import { integerLessThan } from "../../src/studio/numeric-range";
 import { mapInputEntries } from "../../src/behaviour/map-input";
 import { object as record } from "./app-helpers";
 
@@ -11,6 +12,10 @@ export function initialValue(shape: ValueShape): unknown {
       return false;
     case "int":
     case "nat":
+      if (shape.range) {
+        if (integerLessThan("0", shape.range.min)) return shape.range.min;
+        if (integerLessThan(shape.range.max, "0")) return shape.range.max;
+      }
       return "0";
     case "string":
       return "";
@@ -278,15 +283,37 @@ export function ValueInput({
   );
 }
 
-function aboveBound(text: string, bound: string): boolean {
-  // Bounds are nonnegative. Keep incomplete edits intact and compare decimal
-  // digits directly so even a long pasted integer needs no numeric conversion.
-  if (!/^\d+$/.test(text)) return false;
-  const digits = text.replace(/^0+/, "");
-  const limit = bound.replace(/^0+/, "");
-  return digits.length === limit.length
-    ? digits > limit
-    : digits.length > limit.length;
+function integerHint(shape: ValueShape, text: string, bound?: string) {
+  if (shape.kind !== "nat" && shape.kind !== "int") return;
+  const range = shape.range;
+  const complete = /^-?\d+$/.test(text);
+  if (!range) {
+    if (bound === undefined) return;
+    const invalid = complete && integerLessThan(bound, text);
+    return {
+      invalid,
+      message: invalid
+        ? `Too large. Enter at most ${bound}`
+        : `At most ${bound}`,
+    };
+  }
+  const { min } = range;
+  const max =
+    bound !== undefined && integerLessThan(bound, range.max)
+      ? bound
+      : range.max;
+  if (integerLessThan(max, min))
+    return {
+      invalid: true,
+      message: `No value fits. Minimum ${min} exceeds bound ${max}.`,
+    };
+  const invalid =
+    complete && (integerLessThan(text, min) || integerLessThan(max, text));
+  const limits = min === max ? min : `${min} to ${max}`;
+  return {
+    invalid,
+    message: invalid ? `Out of range. Enter ${limits}` : `Enter ${limits}`,
+  };
 }
 
 function TextInput({ shape, value, label, bound, onChange }: ValueInputProps) {
@@ -294,13 +321,13 @@ function TextInput({ shape, value, label, bound, onChange }: ValueInputProps) {
   const text =
     typeof value === "string" || typeof value === "number" ? String(value) : "";
   const numeric = shape.kind !== "string";
-  const over = bound !== undefined && aboveBound(text, bound);
+  const guidance = integerHint(shape, text, bound);
   const input = (
     <input
       className="text-input"
       aria-label={label}
-      aria-describedby={bound !== undefined ? hint : undefined}
-      aria-invalid={over || undefined}
+      aria-describedby={guidance ? hint : undefined}
+      aria-invalid={guidance?.invalid || undefined}
       value={text}
       onChange={(e) => onChange(e.target.value)}
       required={numeric}
@@ -310,13 +337,12 @@ function TextInput({ shape, value, label, bound, onChange }: ValueInputProps) {
       }
     />
   );
-  if (bound === undefined) return input;
+  if (!guidance) return input;
   return (
     <span className="bounded-number">
       {input}
       <small id={hint} aria-live="polite">
-        {over ? "Too large. Enter at most " : "At most "}
-        {bound}
+        {guidance.message}
       </small>
     </span>
   );

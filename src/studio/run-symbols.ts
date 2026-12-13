@@ -9,6 +9,7 @@ import {
 import { declaredResultBound, nodeKey, type Machine } from "../language/ast.js";
 import { checkedMachine } from "../behaviour/machine-data.js";
 import { stateDomain } from "../behaviour/model.js";
+import { json } from "../shared/identity.js";
 import type { SymbolView } from "./protocol.js";
 import { valueShape, guidedShapeLimits } from "./shapes.js";
 
@@ -76,7 +77,8 @@ export async function describeRunSymbols(
   const budget = { remaining: Number(guidedShapeLimits.perRun) };
   const shapeCache = new Map<string, ReturnType<typeof valueShape>>();
   const shape = (type: Type | undefined) => {
-    const key = type ? typeKey(type) : "unresolved";
+    // typeKey erases ranges, including those inside generic arguments.
+    const key = type ? json(type) : "unresolved";
     let known = shapeCache.get(key);
     if (!known) {
       known = valueShape(ir, type, budget);
