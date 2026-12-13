@@ -11,12 +11,10 @@ import {
   traceSummary,
   type TraceStep,
 } from "../reporting/trace.js";
-import { hash, json, type Finding } from "../shared/identity.js";
+import { json, type Finding } from "../shared/identity.js";
 import { agentSource } from "./identities.js";
 import { agentLimits } from "./limits.js";
-import { selectProperties } from "./run-evidence.js";
 import { responseBytes } from "./server-shared.js";
-import { textPage } from "./text-pages.js";
 import type { AgentRun, summary as runSummary } from "./workspace.js";
 
 /** Link only findings with a unique result and an unambiguous public ID. */
@@ -47,7 +45,7 @@ export function findingTraceLinks(root: string, results: AnalysisResult[]) {
   };
 }
 
-function presentStep(root: string, run: AgentRun) {
+export function presentStep(root: string, run: AgentRun) {
   const sourceAt = snapshotSources(run.report.snapshot.files);
   return (step: TraceStep) => ({
     ...step,
@@ -59,69 +57,6 @@ function presentStep(root: string, run: AgentRun) {
         }
       : null,
   });
-}
-
-function encodeStep(
-  root: string,
-  run: AgentRun,
-  property: AnalysisResult,
-  step: number,
-) {
-  const recorded = tracePage(property, step, 1).steps[0];
-  if (!recorded) throw Error("Step is outside the recorded trace.");
-  const text = json(presentStep(root, run)(recorded));
-  return {
-    root,
-    property,
-    step,
-    text,
-    totalBytes: Buffer.byteLength(text),
-    contentHash: hash(text),
-  };
-}
-
-// The recorded step is immutable. Staleness is read afresh on every request.
-const partialSteps = new WeakMap<AgentRun, ReturnType<typeof encodeStep>>();
-
-/** Page the JSON of one recorded step, even if it exceeds the response limit. */
-export function traceStepDetail(
-  root: string,
-  run: AgentRun,
-  propertyId: string,
-  step: number,
-  offset: number,
-  limit: number,
-) {
-  const matches = selectProperties(root, run.report.results, propertyId);
-  const property = matches[0];
-  if (matches.length !== 1 || !property || !traceSummary(property))
-    throw Error("Choose a unique property with a trace from property_index.");
-  const cached = partialSteps.get(run);
-  const encoded =
-    cached?.root === root &&
-    cached.property === property &&
-    cached.step === step
-      ? cached
-      : encodeStep(root, run, property, step);
-  const page = textPage(encoded.text, offset, limit);
-  if (
-    page.nextOffset !== null &&
-    encoded.totalBytes <= agentLimits.traceStepCacheBytes
-  )
-    partialSteps.set(run, encoded);
-  else partialSteps.delete(run);
-  return {
-    runId: run.id,
-    snapshotId: run.report.snapshot.id,
-    stale: run.report.session.staleFiles.length > 0,
-    propertyId: agentSource(root, property.propertyId),
-    witnessValidation: property.witnessValidation,
-    step,
-    ...page,
-    totalCharacters: encoded.text.length,
-    totalBytes: encoded.totalBytes,
-    contentHash: encoded.contentHash,
-  };
 }
 
 /** Keep whole steps and resume at the first one that did not fit. */

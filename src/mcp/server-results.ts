@@ -26,26 +26,19 @@ import {
 } from "../shared/outputs.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import {
-  findingTraceLinks,
-  traceResult,
-  traceStepDetail,
-} from "./run-trace.js";
+import { findingTraceLinks, traceResult } from "./run-trace.js";
 import { findingPresenter } from "../reporting/explain.js";
 import type { AgentWorkspace } from "./workspace.js";
-import { page, output, annotations, responseBytes } from "./server-shared.js";
+import { registerDetailTools } from "./server-details.js";
+import {
+  page,
+  output,
+  annotations,
+  responseBytes,
+  textRange,
+} from "./server-shared.js";
 import * as agentWorkspace from "./workspace.js";
 import * as emissionStore from "./emissions.js";
-
-const textRange = {
-  offset: z.number().int().nonnegative().default(0),
-  limit: z
-    .number()
-    .int()
-    .min(1)
-    .max(agentLimits.textPageCharacters)
-    .default(agentLimits.textPageCharacters),
-};
 
 // Generated implementation checks and scaffolds, and paged run results.
 export function registerResultTools(
@@ -233,39 +226,7 @@ export function registerResultTools(
         ),
       ),
   );
-  server.registerTool(
-    "read_trace_step",
-    {
-      description:
-        "Read one recorded counterexample step as paged JSON text, including steps too large for read_run. Choose a propertyId from property_index and a zero-based step. Concatenate text using nextOffset until null. contentHash is the SHA-256 of the complete UTF-8 text.",
-      inputSchema: z
-        .object({
-          runId: z.string().min(1),
-          propertyId: z.string().min(1),
-          step: z.number().int().nonnegative(),
-          ...textRange,
-        })
-        .strict(),
-      annotations,
-    },
-    async (a, ctx) => {
-      const run = await agentWorkspace.get(
-        workspace,
-        a.runId,
-        ctx.mcpReq.signal,
-      );
-      return output(
-        traceStepDetail(
-          workspace.root,
-          run,
-          a.propertyId,
-          a.step,
-          a.offset,
-          a.limit,
-        ),
-      );
-    },
-  );
+  registerDetailTools(server, workspace);
   server.registerTool(
     "read_run",
     {
@@ -346,21 +307,24 @@ export function registerResultTools(
         throw Error(
           `Use previousRunId only with these sections: ${comparisonSections.join(", ")}.`,
         );
-      if (isEvidenceSection(a.section))
+      if (isEvidenceSection(a.section)) {
+        const result = evidencePage(
+          workspace.root,
+          run,
+          a.section,
+          a.propertyId,
+          a.offset,
+          a.limit,
+        );
+        const first = result.items[0];
         return output(
-          evidencePage(
-            workspace.root,
-            run,
-            a.section,
-            a.propertyId,
-            a.offset,
-            a.limit,
-          ),
+          result,
           false,
-          a.section === "replay_examples"
-            ? `the example at offset ${a.offset} is too large for one reply. Use offset ${a.offset + 1} to skip it.`
+          first && "example" in first
+            ? `the example at offset ${a.offset} is too large for one reply. Use read_replay_example with the same runId, propertyId ${JSON.stringify(first.propertyId)} and index ${first.index}, or offset ${a.offset + 1} to skip it.`
             : undefined,
         );
+      }
       const summary = agentWorkspace.summary(workspace, run);
       if (a.section === "summary") return output(summary);
       if (a.section === "plan_impact") {

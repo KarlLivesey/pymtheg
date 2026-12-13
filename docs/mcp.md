@@ -203,7 +203,40 @@ When a property has source-replayed examples, its index row includes
 in report order, optionally filtered by `propertyId`. Each item gives the
 `propertyId`, zero-based `index` within the property and the recorded
 `example`. Pass `example.entry` and `example.inputs` to `try_inputs` with the
-same `runId` to repeat the failure. Each example must fit in one reply.
+same `runId` to repeat the failure.
+
+If one example exceeds 256 KiB, use **read_replay_example** with its
+`propertyId` and an `index` from zero to `replayExampleCount - 1`. Join the
+JSON text pages in order using `nextOffset` (UTF-16 code units).
+`contentHash` is the SHA-256 of the complete UTF-8 text.
+
+```js
+// verified-mcp
+const failed = await call("check_design", {
+  file: "list.pym",
+  buffers: {
+    "list.pym": "flow first(xs: List<Nat>) -> Nat { return xs[0]; }",
+  },
+});
+const failures = await call("read_run", {
+  runId: failed.runId,
+  section: "property_index",
+});
+const replay = failures.items.find((item) => item.replayExampleCount);
+let exampleText = "",
+  exampleOffset = 0;
+do {
+  const part = await call("read_replay_example", {
+    runId: failed.runId,
+    propertyId: replay.propertyId,
+    index: 0,
+    offset: exampleOffset,
+  });
+  exampleText += part.text;
+  exampleOffset = part.nextOffset;
+} while (exampleOffset !== null);
+expect(JSON.parse(exampleText).inputs.xs.length === 0);
+```
 
 ```js
 // verified-mcp
