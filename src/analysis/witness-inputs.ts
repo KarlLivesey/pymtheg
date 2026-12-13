@@ -4,6 +4,7 @@ import {
   exprChildren,
   expressions,
   nodeKey,
+  receiverOf,
   type Callable,
   type Expr,
   type Stmt,
@@ -12,6 +13,17 @@ import { signedIntegerLiteral } from "../shared/integer-literal.js";
 import { hash, type Span } from "../shared/identity.js";
 import { affine, type Affine } from "./facts.js";
 import type { ProjectIR } from "../semantic/core.js";
+
+// exprChildren includes explicit receivers, but a local receiver can be
+// encoded in the method name. Keep rule arguments in their original order.
+function witnessChildren(e: Expr) {
+  const children = exprChildren(e);
+  if (e.kind === "call" && !e.receiver) {
+    const receiver = receiverOf(e);
+    if (receiver) children.push(receiver);
+  }
+  return children;
+}
 
 /** Canonical sampling priorities only; confirmations execute the original typed IR. */
 export function witnessInputs(
@@ -41,7 +53,7 @@ export function witnessInputs(
   while (pending.length) {
     const e = pending.pop()!;
     if (e.kind === "name") mentioned.add(e.name);
-    for (const child of exprChildren(e)) pending.push(child);
+    for (const child of witnessChildren(e)) pending.push(child);
   }
   const names = owner.params
       .filter((p) => mentioned.has(p.name))
@@ -70,7 +82,7 @@ export function witnessInputs(
     const cached = cache.get(e)?.get(env);
     if (cached) return cached;
     if (e.kind === "name" && env.has(e.name)) return env.get(e.name)!;
-    const children = exprChildren(e).map((c) => fact(c, env, depth + 1));
+    const children = witnessChildren(e).map((c) => fact(c, env, depth + 1));
     if (e.kind === "call") {
       const target = ir.info.get(nodeKey(e.span))?.target,
         decl = target ? ir.symbols.get(target) : undefined;
