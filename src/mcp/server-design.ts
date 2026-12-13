@@ -20,6 +20,7 @@ import { recipes, defaultRecipeOptions } from "../studio/recipes.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { identity } from "../shared/identity.js";
+import { scenario } from "../shared/config.js";
 import type { AgentWorkspace } from "./workspace.js";
 import {
   path,
@@ -390,14 +391,15 @@ export function registerDesignTools(
     "explore_behaviour",
     {
       description:
-        "Run the built-in seeded simulator or exhaustive verifier. Give a flow or machine name or a project-relative ID such as main.pym#start. Requires explicit finite scope where needed. Unknowns, budget limits and timeouts never count as a passed check.",
+        "Run the built-in seeded simulator or exhaustive verifier. Give either a saved scenario name from project_info or a file and entry (flow or machine name or project-relative ID such as main.pym#start) with finite scope where needed. A scenario supplies all settings. Both forms accept unsaved buffers. Unknowns, budget limits and timeouts never count as a passed check.",
       inputSchema: z
         .object({
-          file: path,
+          scenario: z.string().optional(),
+          file: path.optional(),
           buffers,
-          entry: z.string().min(1),
+          entry: z.string().min(1).optional(),
           method: z.enum(["simulate", "verify"]),
-          scope: z.record(z.string(), z.unknown()).default({}),
+          scope: z.record(z.string(), z.unknown()).optional(),
           seed: z
             .string()
             .regex(/^\d{1,19}$/)
@@ -405,20 +407,28 @@ export function registerDesignTools(
               (v) => BigInt(v) <= 9223372036854775807n,
               "Seed must fit signed 64-bit range",
             )
-            .default("42"),
-          maxSteps: z.number().int().min(1).max(10000).default(12),
-          maxSamples: z.number().int().min(1).max(100000).default(1000),
+            .optional(),
+          maxSteps: z.number().int().min(1).max(10000).optional(),
+          maxSamples: z.number().int().min(1).max(100000).optional(),
           timeoutMs: z.number().int().min(1).max(120000).optional(),
         })
         .strict(),
       annotations,
     },
-    async (a, ctx) => {
+    async ({ scenario: name, method, buffers, ...settings }, ctx) => {
+      if (name !== undefined && Object.keys(settings).length)
+        throw Error("A saved scenario takes only method and optional buffers.");
+      if (name === undefined && (!settings.file || !settings.entry))
+        throw Error("Give a saved scenario name or both file and entry.");
       const summary = agentWorkspace.summary(
         workspace,
         await agentWorkspace.run(
           workspace,
-          { ...a, buffers: a.buffers ?? {}, kind: a.method },
+          {
+            ...(name === undefined ? scenario(settings) : { scenario: name }),
+            buffers: buffers ?? {},
+            kind: method,
+          },
           ctx.mcpReq.signal,
           progress(ctx),
         ),
