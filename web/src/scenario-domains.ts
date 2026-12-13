@@ -64,6 +64,21 @@ export function domainSource(
   }
 }
 
+function overlappingExamples(domains: unknown) {
+  if (!object(domains)) return;
+  // Sort with the separator so a whole path sits immediately before its
+  // descendants, even if another name starts with the same letters.
+  const paths = Object.keys(domains)
+    .map((key) => key + ".")
+    .sort();
+  for (let i = 1; i < paths.length; i++) {
+    const parent = paths[i - 1]!,
+      child = paths[i]!;
+    if (child.startsWith(parent))
+      return { whole: parent.slice(0, -1), nested: child.slice(0, -1) };
+  }
+}
+
 export function scopeProblems(
   entry: SymbolView | undefined,
   operations: SymbolView[],
@@ -79,6 +94,13 @@ export function scopeProblems(
   }
   if (!entry?.callable) return [];
   const problems: string[] = [];
+  for (const group of ["inputs", "results"]) {
+    const conflict = overlappingExamples(scope[group]);
+    if (conflict)
+      problems.push(
+        `In ${group}, choose either whole examples for ${conflict.whole} or nested examples such as ${conflict.nested}. Remove one set in Advanced scope JSON.`,
+      );
+  }
   const check = (
     group: "inputs" | "results",
     name: string,

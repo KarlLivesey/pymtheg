@@ -130,6 +130,13 @@ try {
       },
     }),
   );
+  const specific = reader.getByLabel("Choose specific inputs");
+  await specific.check();
+  await page.getByRole("button", { name: "Apply scenario" }).click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "reader.remaining",
+  );
+  await specific.uncheck();
   await page.getByRole("button", { name: "Apply scenario" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Code", exact: true }).click();
