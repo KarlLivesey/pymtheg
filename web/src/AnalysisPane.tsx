@@ -21,6 +21,7 @@ import { CostsView } from "./CostsView";
 import { EvidenceView } from "./EvidenceView";
 import { FindingsView } from "./FindingsView";
 import { HistoryView } from "./HistoryView";
+import type { RunContext } from "./run-context";
 import { RecipeCoach } from "./RecipeCoach";
 import type { RecipeDraft } from "./RecipeForm";
 import { ScaffoldView } from "./ScaffoldView";
@@ -46,7 +47,7 @@ export function AnalysisPane({
   runs,
   current,
   active,
-  historical,
+  evidence,
   symbols,
   selectedEntry,
   scenarioScope,
@@ -76,7 +77,7 @@ export function AnalysisPane({
   runs: StudioRun[];
   current: StudioRun | null;
   active: StudioRun | undefined;
-  historical: boolean;
+  evidence: RunContext;
   symbols: SymbolView[];
   selectedEntry: SymbolView | undefined;
   scenarioScope: string;
@@ -140,9 +141,8 @@ export function AnalysisPane({
   const trialRunId =
     current?.status === "completed" &&
     checkedCurrent &&
-    !historical &&
-    !frozen &&
-    !report?.session.staleFiles.length
+    !evidence?.warning &&
+    !frozen
       ? current.id
       : undefined;
   const locate = useSnapshotLocation(
@@ -181,15 +181,17 @@ export function AnalysisPane({
   const result = useMemo(() => report && reportStatus(report), [report]);
   // A check runs no machine events, so a clean check says nothing about behaviour.
   const status =
-    unchecked.length && result === "Requested checks finished"
+    evidence?.warning ??
+    (unchecked.length && result === "Requested checks finished"
       ? "Behaviour not checked"
-      : result;
+      : result);
   return (
     <section className="analysis-pane">
       <div className="analysis-heading">
         <div>
           <h2>{analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}</h2>
           {active && <p>Checking: {active.phase}</p>}
+          {evidence && <p className="run-scope">{evidence.scope}</p>}
         </div>
         <span
           className={`run-state ${current?.status === "running" ? "working" : status && status !== "Requested checks finished" ? "needs-review" : ""}`}
@@ -206,6 +208,14 @@ export function AnalysisPane({
       )}
       {report && (
         <>
+          {evidence?.warning && (
+            <div className="snapshot-banner">
+              {evidence.detail}{" "}
+              <button onClick={() => void runCheck()}>
+                Check current source
+              </button>
+            </div>
+          )}
           <div className="summary-strip">
             <button onClick={() => showSummary("findings")}>
               <strong
@@ -230,19 +240,6 @@ export function AnalysisPane({
             <div className="snapshot-banner">
               Check covers types, effects and outcomes only. Use Verify on{" "}
               {unchecked.join(", ")} to test its invariants.
-            </div>
-          )}
-          {(historical || report.session.staleFiles.length > 0) && (
-            <div className="snapshot-banner">
-              ◷{" "}
-              {current?.request.clientId === "imported"
-                ? "Imported report. Its recorded evidence has not been rerun in this session."
-                : historical
-                  ? "This result is from an earlier version of your edits."
-                  : "Files changed on disk during this run."}{" "}
-              <button onClick={() => void runCheck()}>
-                Check current source
-              </button>
             </div>
           )}
         </>

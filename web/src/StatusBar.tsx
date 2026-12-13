@@ -7,12 +7,14 @@ import { runKind } from "./app-helpers";
 export function StatusBar({
   current,
   active,
+  previous,
   revision,
   recovery,
   hasUnsavedWork,
 }: {
   current: StudioRun | null;
   active: StudioRun | undefined;
+  previous: boolean;
   revision: number;
   recovery: {
     status: "loading" | "saving" | "saved" | "error";
@@ -30,11 +32,11 @@ export function StatusBar({
       data-recovery-current={recovery.currentAcknowledged}
     >
       <span>
-        <i className={active ? "status-busy" : "status-ready"} />
+        <i className={active || previous ? "status-busy" : "status-ready"} />
         {active
           ? `Running ${active.request.kind} · ${active.phase}`
           : current
-            ? `${current.status} · ${runKind(current)}`
+            ? `${previous ? "Previous run · " : ""}${current.status} · ${runKind(current)}`
             : "Ready"}
       </span>
       <span

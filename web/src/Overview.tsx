@@ -14,6 +14,7 @@ import type {
   StudioOverviewProgress,
 } from "../../src/studio/overview-protocol";
 import { api } from "./api";
+import type { RunContext } from "./run-context";
 import { reportCounts } from "./app-helpers";
 import { shownRecordId } from "./display";
 
@@ -149,6 +150,8 @@ export function Overview({
   designFiles,
   symbols,
   report,
+  evidence,
+  onCheck,
   changes,
   onOpen,
   onSetup,
@@ -160,6 +163,8 @@ export function Overview({
   symbols: readonly SymbolView[];
   /** The latest check's report: its design findings and pending checks. */
   report: Report | null;
+  evidence: RunContext;
+  onCheck: (() => void) | undefined;
   /** Counts planning store changes: each reads the overview again. */
   changes: number;
   onOpen: (target: OverviewTarget) => void;
@@ -366,7 +371,7 @@ export function Overview({
         {!data && <Pending error={overview.error} />}
         {declarations.size > 0 && (
           <p className="overview-line">
-            Last check:{" "}
+            {evidence?.warning ? "Previous run" : "Selected run"} ·{" "}
             {[...declarations]
               .map(([kind, count]) => counted(count, kind))
               .join(", ")}
@@ -561,10 +566,20 @@ export function Overview({
             <div className="overview-skeleton overview-headline" />
           )
         )}
-        {report && (
-          // The last check's findings, as the editor's Findings tab lists them.
-          <p className="overview-line">
-            Last check:{" "}
+        {evidence && (
+          <div className="overview-line run-scope">
+            {evidence.warning && (
+              <p className="overview-warn">
+                <strong>{evidence.warning}</strong> {evidence.detail}{" "}
+                {onCheck && (
+                  <button className="overview-link" onClick={onCheck}>
+                    Check current source
+                  </button>
+                )}
+              </p>
+            )}
+            {evidence.scope}
+            <br />
             <button
               className="overview-link"
               onClick={() => onOpen({ to: "editor" })}
@@ -587,7 +602,7 @@ export function Overview({
                 {checked.pending === 1 ? "check" : "checks"}
               </span>
             </button>
-          </p>
+          </div>
         )}
         <ul className="overview-rows">
           {issues &&

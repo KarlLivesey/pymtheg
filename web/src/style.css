@@ -794,6 +794,10 @@ select {
   color: var(--ink-muted);
   align-self: center;
 }
+.run-scope,
+.snapshot-banner {
+  overflow-wrap: anywhere;
+}
 .snapshot-banner {
   margin: 0 25px 5px;
   font-size: 14px;
