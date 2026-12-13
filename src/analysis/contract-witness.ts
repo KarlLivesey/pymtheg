@@ -74,7 +74,10 @@ export function contractWitnessSearch(
         if (type.name === "Unit") return [null];
         if (type.name === "String") {
           const samples = [
-            ...new Set(["", ...priorities.strings(collection?.name ?? name)]),
+            ...new Set([
+              "",
+              ...priorities.strings(collection?.name ?? name, collection?.part),
+            ]),
           ].slice(0, 8);
           addLengthSamples(samples, source.get(`${name}.length`), 1n, (n) =>
             "a".repeat(n),

@@ -13,6 +13,14 @@ import { signedIntegerLiteral } from "../shared/integer-literal.js";
 import { hash, type Span } from "../shared/identity.js";
 import { affine, type Affine } from "./facts.js";
 import type { ProjectIR } from "../semantic/core.js";
+import {
+  mapBinding,
+  mapValueNumbers,
+  numericOrder,
+  valueSlot,
+  type MapValueHints,
+} from "./witness-samples.js";
+import { mapBuiltin } from "../semantic/core-maps.js";
 
 // exprChildren includes explicit receivers, but a local receiver can be
 // encoded in the method name. Keep rule arguments in their original order.
@@ -40,6 +48,9 @@ export function witnessInputs(
     keys: Map<string, string>;
     linear: Affine | null;
     atoms?: Fact[];
+    strictBoundary?: bigint;
+    mapInput?: string;
+    lookup?: string;
   };
   const mentioned = new Set<string>(),
     pending: Expr[] = [...owner.meta.requires, ...owner.meta.ensures];
@@ -68,6 +79,7 @@ export function witnessInputs(
   const relations: Affine[] = [];
   const targets = new Set<string>();
   const essential = new Map(names.map((n) => [n, new Set<bigint>()]));
+  const mapValues = new Map<string, MapValueHints>();
   let visits = 0,
     equationVisits = 0;
   const empty = (): Fact => ({
@@ -83,9 +95,12 @@ export function witnessInputs(
     if (cached) return cached;
     if (e.kind === "name" && env.has(e.name)) return env.get(e.name)!;
     const children = witnessChildren(e).map((c) => fact(c, env, depth + 1));
+    let lookup: string | undefined;
     if (e.kind === "call") {
       const target = ir.info.get(nodeKey(e.span))?.target,
         decl = target ? ir.symbols.get(target) : undefined;
+      if (target === mapBuiltin.get)
+        lookup = (e.receiver ? children[0] : children.at(-1))?.mapInput;
       if (decl?.kind === "rule" && decl.expr) {
         const args = new Map(
           decl.params.map((p, i) => [p.name, children[i] ?? empty()]),
@@ -115,6 +130,7 @@ export function witnessInputs(
           : undefined,
     );
     let difference: Affine | null = null;
+    let strictBoundary: bigint | undefined;
     const comparison =
       e.kind === "binary" && ["==", "!=", "<", "<=", ">", ">="].includes(e.op);
     if (comparison && children[0]?.linear && children[1]?.linear) {
@@ -126,6 +142,17 @@ export function witnessInputs(
         constant: a.constant - b.constant,
         terms: new Map([...terms].filter(([, v]) => v !== 0n)),
       };
+      // A strict guard needs a value just inside the comparison.
+      if (
+        mapValues.size &&
+        difference.terms.size === 1 &&
+        (e.op === ">" || e.op === "<")
+      ) {
+        const [name, factor] = [...difference.terms][0]!;
+        if (mapValues.has(name) && abs(factor) === 1n)
+          strictBoundary =
+            ((e.op === ">" ? 1n : -1n) - difference.constant) / factor;
+      }
       numeric.clear();
       for (const coefficient of difference.terms.values())
         numeric.add(-difference.constant / coefficient);
@@ -218,6 +245,8 @@ export function witnessInputs(
       keys,
       linear,
       ...(atoms ? { atoms } : {}),
+      ...(lookup ? { lookup } : {}),
+      ...(strictBoundary !== undefined ? { strictBoundary } : {}),
     });
   }
   function remember(e: Expr, env: Map<string, Fact>, value: Fact) {
@@ -240,6 +269,9 @@ export function witnessInputs(
   const initial = new Map<string, Fact>();
   for (const p of owner.params)
     initial.set(p.name, {
+      ...(ir.types.get(nodeKey(p.type.span))?.kind === "map"
+        ? { mapInput: p.name }
+        : {}),
       inputs: new Set([p.name]),
       numbers: new Set(),
       strings: new Set(),
@@ -255,6 +287,16 @@ export function witnessInputs(
     const f = fact(e, env);
     for (const atom of f.atoms ?? [f])
       for (const name of atom.inputs) {
+        const value = mapValues.get(name);
+        if (value) {
+          if (label === "predicate") {
+            if (atom.strictBoundary !== undefined)
+              value.guards.add(atom.strictBoundary);
+            else for (const n of atom.numbers) value.guards.add(n);
+            for (const s of atom.strings) value.strings.add(s);
+          }
+          continue;
+        }
         contexts.get(name)!.add(JSON.stringify([label, atom.keys.get(name)]));
         for (const n of atom.numbers) numbers.get(name)!.add(n);
         for (const s of atom.strings) strings.get(name)!.add(s);
@@ -287,10 +329,14 @@ export function witnessInputs(
         if (a && b) {
           const terms = new Map(a.terms);
           for (const [n, v] of b.terms) terms.set(n, (terms.get(n) ?? 0n) - v);
-          relations.push({
-            constant: a.constant - b.constant,
-            terms: new Map([...terms].filter(([, v]) => v !== 0n)),
-          });
+          if (
+            !mapValues.size ||
+            ![...terms.keys()].some((name) => mapValues.has(name))
+          )
+            relations.push({
+              constant: a.constant - b.constant,
+              terms: new Map([...terms].filter(([, v]) => v !== 0n)),
+            });
         }
       }
       for (const child of exprChildren(expr))
@@ -302,17 +348,20 @@ export function witnessInputs(
   const contract = fact(condition, new Map());
   function target(f: Fact) {
     for (const name of f.inputs) {
-      targets.add(name);
+      const hints = mapValues.get(name);
+      const input = hints?.owner ?? name;
+      targets.add(input);
       contexts
-        .get(name)!
-        .add(JSON.stringify(["target-input", f.keys.get(name)]));
+        .get(input)!
+        .add(JSON.stringify(["target-input", f.keys.get(input)]));
       for (const n of contract.numbers) {
         const coefficient = f.linear?.terms.get(name),
           value = coefficient ? (n - f.linear!.constant) / coefficient : n;
-        numbers.get(name)!.add(value);
-        essential.get(name)!.add(value);
+        numbers.get(name)?.add(value);
+        (hints?.targets ?? essential.get(name)!).add(value);
       }
-      for (const s of contract.strings) strings.get(name)!.add(s);
+      for (const s of contract.strings)
+        (hints?.strings ?? strings.get(name)!).add(s);
     }
   }
   for (const e of owner.meta.requires) observe(e, initial, "predicate");
@@ -324,6 +373,7 @@ export function witnessInputs(
         env.set(s.name, fact(s.expr, env));
         continue;
       }
+      let lookup: string | undefined;
       for (const [index, e] of expressions(s).entries()) {
         const f = observe(
           e,
@@ -332,6 +382,7 @@ export function witnessInputs(
             ? "predicate"
             : s.kind + ":" + index,
         );
+        if (s.kind === "match") lookup = f.lookup;
         if (
           mode === "precondition" &&
           s.kind === "invoke" &&
@@ -354,13 +405,18 @@ export function witnessInputs(
         const nested = new Map(env);
         nested.delete(s.name);
         body(s.body, nested);
-      } else if (s.kind === "match")
+      } else if (s.kind === "match") {
         for (const arm of s.arms) {
           const nested = new Map(env);
-          if (arm.binding) nested.delete(arm.binding);
+          if (arm.binding && lookup) {
+            nested.set(arm.binding, {
+              ...empty(),
+              ...mapBinding(mapValues, lookup),
+            });
+          } else if (arm.binding) nested.delete(arm.binding);
           body(arm.body, nested);
         }
-      else for (const nested of blocks(s)) body(nested, env);
+      } else for (const nested of blocks(s)) body(nested, env);
       if (s.kind === "own") env.delete(s.name);
       if (s.kind === "invoke" && s.binding) env.delete(s.binding);
     }
@@ -415,8 +471,6 @@ export function witnessInputs(
       const [name, k] = [...r.terms][0]!;
       essential.get(name)?.add(-r.constant / k);
     }
-  const numericOrder = (a: bigint, b: bigint) =>
-    abs(a) === abs(b) ? (a < b ? -1 : a > b ? 1 : 0) : abs(a) < abs(b) ? -1 : 1;
   for (let pass = 0; pass < names.length; pass++)
     for (const r of canonicalRelations)
       for (const [name, k] of r.terms) {
@@ -438,14 +492,13 @@ export function witnessInputs(
     targets,
     relations: canonicalRelations,
     numbers: (name: string, part?: "key" | "value") => {
-      // Map values already try zero. Spend the other two samples on the
-      // contract boundary and the next integer away from zero, not the key.
-      if (part === "value" && contract.numbers.size)
-        return [...contract.numbers]
-          .sort(numericOrder)
-          .flatMap((n) =>
-            n === 0n ? [-1n, 1n] : [n, n + (n > 0n ? 1n : -1n)],
-          );
+      if (part === "value") {
+        const values = mapValueNumbers(
+          mapValues.get(valueSlot(name)),
+          contract.numbers,
+        );
+        if (values.length) return values;
+      }
       const candidates = [
         ...[...(essential.get(name) ?? [])].sort(numericOrder),
         ...[...(numbers.get(name) ?? [])].sort(numericOrder),
@@ -455,6 +508,11 @@ export function witnessInputs(
       // a size bound can otherwise consume the whole sample before the key.
       return part === "key" ? [...candidates, ...expanded] : expanded;
     },
-    strings: (name: string) => [...(strings.get(name) ?? [])].sort(),
+    strings: (name: string, part?: "key" | "value") => [
+      ...(part === "value"
+        ? [...(mapValues.get(valueSlot(name))?.strings ?? [])].sort()
+        : []),
+      ...[...(strings.get(name) ?? [])].sort(),
+    ],
   };
 }
