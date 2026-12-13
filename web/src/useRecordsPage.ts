@@ -5,29 +5,9 @@
  * page; asking for more rows reads the next pages. */
 import { useEffect, useState } from "react";
 import { api } from "./api";
+import type { RecordsPage } from "../../src/studio/service-architecture-records";
+import { useChanged } from "./useChanged";
 
-export interface RecordRow {
-  id: string;
-  key: string;
-  name: string;
-  kind: string;
-  owner: string;
-  /** The status as shown (a code item's from its code links). */
-  status: string;
-  summary: string;
-  /** The document that defines it (`proseSummary`). */
-  document: string;
-  conflictOf?: string;
-}
-interface Page {
-  revision: string;
-  total: number;
-  offset: number;
-  items: RecordRow[];
-  nextOffset: number | null;
-  owners: [string, number][];
-  statuses: string[];
-}
 export interface RecordFilters {
   owner: string;
   kind: string;
@@ -65,43 +45,54 @@ export function useRecordsPage(
   /** Bumped when the planning store changes, so code statuses are read again. */
   changes: number,
 ) {
-  // The rows read for one filter set (`key`), with the planning change count.
-  const [read, setRead] = useState<{ key: string; page: Page } | null>(null);
-  const key = revision ? pagePath(revision, filters, 0) + "#" + changes : "";
-  const page = read?.key === key ? read.page : null;
-  useEffect(() => {
-    if (!active || !key) return;
-    const request = new AbortController();
-    api(key.slice(0, key.lastIndexOf("#")), undefined, request.signal)
-      .then((raw) => setRead({ key, page: raw as Page }))
-      .catch(() => {
-        // An aborted or failed read leaves the list waiting for the next one.
-      });
-    return () => request.abort();
-  }, [key, active]);
-  const more =
-    revision && page && page.nextOffset !== null && page.items.length < wanted
-      ? pagePath(revision, filters, page.nextOffset)
+  const [page, setPage] = useState<RecordsPage | null>(null);
+  const [error, setError] = useState("");
+  const { owner, kind, state, conflicts, query } = filters;
+  if (
+    useChanged([
+      active,
+      revision,
+      changes,
+      owner,
+      kind,
+      state,
+      conflicts,
+      query,
+    ])
+  ) {
+    setPage(null);
+    setError("");
+  }
+
+  // Stop at the failed page until retry. A new search starts with no rows.
+  const offset = page ? page.nextOffset : 0;
+  const path =
+    active && revision && !error && offset !== null && offset < wanted
+      ? pagePath(revision, filters, offset)
       : null;
   useEffect(() => {
-    if (!more) return;
+    if (!path) return;
     const request = new AbortController();
-    api(more, undefined, request.signal)
+    api(path, undefined, request.signal)
       .then((raw) => {
-        const next = raw as Page;
-        setRead((old) =>
-          old?.key === key && old.page.items.length === next.offset
-            ? {
-                key,
-                page: { ...next, items: [...old.page.items, ...next.items] },
-              }
-            : old,
+        if (request.signal.aborted) return;
+        const next = raw as RecordsPage | null;
+        if (!next) throw Error("Choose an available saved revision.");
+        if (next.revision !== revision || next.offset !== offset)
+          throw Error("The records do not match this page.");
+        setPage((previous) =>
+          previous
+            ? { ...next, items: [...previous.items, ...next.items] }
+            : next,
         );
       })
-      .catch(() => {
-        // As above.
+      .catch((reason: unknown) => {
+        if (request.signal.aborted) return;
+        const message =
+          reason instanceof Error ? reason.message : String(reason);
+        setError(message || "The request failed.");
       });
     return () => request.abort();
-  }, [more, key]);
-  return { page };
+  }, [path, revision, offset, changes]);
+  return { page, error, pending: !!path, retry: () => setError("") };
 }

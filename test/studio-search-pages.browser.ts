@@ -29,13 +29,45 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
+  // Fail each record page once. Retry must preserve the filter and any rows.
+  const failed = new Set<string>();
+  await page.route("**/api/architecture/records-page?*", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    const offset = params.get("offset") ?? "";
+    if (params.get("query") === "Design" && !failed.has(offset)) {
+      failed.add(offset);
+      await route.fulfill({
+        status: 503,
+        json: { error: "Records unavailable." },
+      });
+    } else await route.continue();
+  });
   await page.goto(app.url + "&view=editor");
+  const search = page.getByRole("textbox", {
+    name: "Search architecture",
+    exact: true,
+  });
+  await search.fill("Design");
+  const rows = page
+    .getByRole("list", { name: "Design records" })
+    .getByRole("listitem");
+  const alert = page.locator(".architecture-list").getByRole("alert");
+  const retry = alert.getByRole("button", { name: "Retry loading records" });
+  await expect(alert).toContainText("Records unavailable.");
+  await retry.click();
+  await expect(rows).toHaveCount(100);
+  await page.getByRole("button", { name: "Show next 100 records" }).click();
+  await expect(alert).toContainText("Couldn’t load more design records.");
+  await expect(rows).toHaveCount(100);
+  await retry.click();
+  await expect(rows).toHaveCount(125);
+  await expect(rows.last()).toContainText("Design 124");
+  await expect(search).toHaveValue("Design");
+  await expect(alert).toHaveCount(0);
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
-  await page
-    .getByRole("textbox", { name: "Search architecture", exact: true })
-    .fill("Searchneedle");
+  await search.fill("Searchneedle");
   await expect(
     page.getByText("125 matches · showing up to 100", { exact: true }),
   ).toBeVisible();
