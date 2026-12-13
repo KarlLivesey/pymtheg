@@ -133,7 +133,7 @@ export function ScenarioDialog({
   const simulate = `${publicIdentity.cli} simulate ${shellQuote(file)}`;
   const command = replayName
     ? `${simulate} --scenario ${shellQuote(replayName)}`
-    : `${simulate} --entry ${shellQuote(entry)} --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples}${settings.timeoutMs === null ? "" : ` --timeout ${settings.timeoutMs}ms`} --scope scenario.json`;
+    : `${simulate} --entry ${shellQuote(file + "#" + entry)} --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples}${settings.timeoutMs === null ? "" : ` --timeout ${settings.timeoutMs}ms`} --scope scenario.json`;
   function exportScope() {
     try {
       const scope = JSON.parse(settings.scope) as unknown;
@@ -271,7 +271,7 @@ export function ScenarioDialog({
                   Save the current source buffers first.{" "}
                   {replayName
                     ? "Run this command from the project folder."
-                    : "Download the scope beside your project."}
+                    : "Download scenario.json into the project folder and run this command there."}
                 </p>
                 <pre>{command}</pre>
               </>
