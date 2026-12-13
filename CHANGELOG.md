@@ -1,5 +1,21 @@
 # Changes
 
+## 0.7.5
+
+New folder imports use random source IDs. Earlier versions put a hash of the absolute folder path in the shared design. Anyone who guessed that path could check their guess against the hash (#1859).
+
+### Existing projects
+
+- Preview the change with `pymtheg import-architecture --migrate-source-ids --into PROJECT --preview`. Omit `--preview` to migrate the current design in one checkpoint. Update scripts with the returned ID pairs. Earlier checkpoints, full history exports and Git history can still contain the old IDs.
+- Project-relative folders keep their identity when you move or clone a project. Reconnect an external folder with `--source-id ID` if this machine has no saved location. History exports now exclude verification runs from private sources even when you gave the source a custom label (#1859).
+
+### Planning
+
+- MCP `plan_versions` now detects list changes that could silently skip work between pages. For `status` and `next`, pass back `nextPage` to continue. A nonzero offset requires the snapshot from the previous page (#1857).
+- Export a complete plan with `pymtheg plan status --all --json`. Add `--to-build` for remaining work, or use `--limit` and follow the printed command to read a page at a time (#1858).
+- MCP `start` and `plan` return a receipt for the submitted records, including which fields changed (#1856).
+- In Studio’s **Needs attention** view, cancel, resume or retry either list independently without losing the pages already loaded (#1855).
+
 ## 0.7.4
 
 Studio checks saved revisions faster in **Overview** and **Needs attention**. It looks up the records that evidence links name, reuses verified document headings and keeps completed checks available after unrelated edits or cancellation (#1848, #1849, #1853).
