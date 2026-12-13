@@ -553,7 +553,7 @@ test("finite inputs cannot silently exceed declared cardinality or invent fields
         collection + " flow main(cart: Cart) -> Unit bound cart.ids <= 1 { }",
         carts,
       ),
-    /cart\.ids exceeds its declared bound 1/,
+    /cart\.ids exceeds its declared bound 1 .*inputs\.cart example 2/,
   );
   const calls = model(
     collection + " flow main(cart: Cart) -> Unit { call accept(cart); }",

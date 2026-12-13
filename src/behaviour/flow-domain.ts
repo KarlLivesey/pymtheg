@@ -15,14 +15,20 @@ import {
   type Environment,
 } from "./values.js";
 import { FlowUnsupported, type FlowProgram } from "./flow-program.js";
-function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
+// Follow the one-based example and row labels in the Scenario editor.
+function decode(
+  plan: FlowProgram,
+  raw: unknown,
+  type: Type,
+  path: string,
+): Value {
   switch (type.kind) {
     case "error":
-      throw new FlowUnsupported("Unresolved value type");
+      throw new FlowUnsupported(`Unresolved value type (${path})`);
     // A generic flow runs only as a call that fixes its type arguments.
     case "param":
       throw new FlowUnsupported(
-        `A value of type parameter ${type.name} has no type to decode; try a flow that calls this one with concrete types`,
+        `A value of type parameter ${type.name} has no type to decode (${path}); try a flow that calls this one with concrete types`,
       );
     case "primitive":
       switch (type.name) {
@@ -44,7 +50,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
             const n = BigInt(raw);
             if (type.range && !inIntegerRange(n, type.range))
               throw new FlowUnsupported(
-                `Value ${n} is outside ${type.range.name}'s range ${type.range.min}..${type.range.max}`,
+                `Value ${n} is outside ${type.range.name}'s range ${type.range.min}..${type.range.max} (${path})`,
               );
             if (type.name === "Int" || n >= 0n) return n;
           }
@@ -54,16 +60,18 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
       break;
     case "list":
       if (Array.isArray(raw))
-        return raw.map((x) => decode(plan, x, type.element));
+        return raw.map((x, i) =>
+          decode(plan, x, type.element, `${path} / item ${i + 1}`),
+        );
       break;
     // A map is a list of [key, value] pairs, or an object for String keys.
     case "map": {
       const pairs = mapInputEntries(raw, typeKey(type.key) === "String");
       if (!pairs) break;
       // Keys are compared after decoding, so 1 and "1" for a Nat are one key.
-      const entries = pairs.map(([k, v]): [Value, Value] => [
-        decode(plan, k, type.key),
-        decode(plan, v, type.value),
+      const entries = pairs.map(([k, v], i): [Value, Value] => [
+        decode(plan, k, type.key, `${path} / entry ${i + 1} / key`),
+        decode(plan, v, type.value, `${path} / entry ${i + 1} / value`),
       ]);
       const seen = new Map<string, unknown>();
       for (const [i, [key]] of entries.entries()) {
@@ -71,7 +79,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
           raw = pairs[i]![0];
         if (seen.has(id))
           throw new FlowUnsupported(
-            `Map input keys ${JSON.stringify(seen.get(id))} and ${JSON.stringify(raw)} are the same key; give each key once`,
+            `Map input keys ${JSON.stringify(seen.get(id))} and ${JSON.stringify(raw)} are the same key. Give each key once (${path} / entry ${i + 1} / key)`,
           );
         seen.set(id, raw);
       }
@@ -81,13 +89,15 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
     // a map's keys are).
     case "set": {
       if (!Array.isArray(raw)) break;
-      const elements = raw.map((x) => decode(plan, x, type.element));
+      const elements = raw.map((x, i) =>
+        decode(plan, x, type.element, `${path} / element ${i + 1}`),
+      );
       const seen = new Map<string, unknown>();
       for (const [i, element] of elements.entries()) {
         const id = valueKey(element);
         if (seen.has(id))
           throw new FlowUnsupported(
-            `Set input elements ${JSON.stringify(seen.get(id))} and ${JSON.stringify(raw[i])} are the same element; give each element once`,
+            `Set input elements ${JSON.stringify(seen.get(id))} and ${JSON.stringify(raw[i])} are the same element. Give each element once (${path} / element ${i + 1})`,
           );
         seen.set(id, raw[i]);
       }
@@ -102,8 +112,11 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
       ) {
         const v = raw as { tag: unknown; value?: unknown };
         if (v.tag === "Ok")
-          return { tag: "Ok", value: decode(plan, v.value ?? null, type.ok) };
-        return decode(plan, raw, type.error);
+          return {
+            tag: "Ok",
+            value: decode(plan, v.value ?? null, type.ok, path + " / Ok"),
+          };
+        return decode(plan, raw, type.error, path);
       }
       break;
     case "nominal": {
@@ -122,13 +135,16 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
               (key) => !d.fields!.some((f) => f.name === key),
             )
           )
-            throw new FlowUnsupported(`Unknown field in ${d.name} scope value`);
+            throw new FlowUnsupported(
+              `Unknown field in ${d.name} scope value (${path})`,
+            );
           const fields: Environment = Object.create(null) as Environment;
           for (const f of d.fields)
             fields[f.name] = decode(
               plan,
               (raw as Record<string, unknown>)[f.name],
               memberType(plan.ir, type, f.type),
+              path + " / " + f.name,
             );
           return { record: d.name, fields };
         }
@@ -150,6 +166,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
                       ? raw.value
                       : undefined,
                     memberType(plan.ir, type, variant.payload),
+                    path + " / " + tag,
                   )
                 : null,
             };
@@ -159,7 +176,7 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
     }
   }
   throw new FlowUnsupported(
-    `Value ${JSON.stringify(raw)} is outside its declared type`,
+    `Value ${JSON.stringify(raw)} is outside its declared type (${path})`,
   );
 }
 /** A value of an interface type: flows reach it only through the interface's
@@ -199,24 +216,29 @@ export function domain(
   if (supplied) {
     plan.usedScope.add(origin + ":" + key);
     if (!supplied.length) throw new FlowUnsupported(`Empty domain for ${key}`);
-    const values = supplied.map((raw) => decode(plan, raw, type));
-    if (bound !== undefined && values.some((v) => exceedsBound(v, bound, type)))
-      throw new FlowUnsupported(
-        `Scope for ${key} exceeds its declared bound ${bound}`,
-      );
+    const example = (i: number) => `${origin}.${key} example ${i + 1}`;
+    const values = supplied.map((raw, i) =>
+      decode(plan, raw, type, example(i)),
+    );
+    if (bound !== undefined) {
+      const index = values.findIndex((v) => exceedsBound(v, bound, type));
+      if (index >= 0)
+        throw new FlowUnsupported(
+          `Scope for ${key} exceeds its declared bound ${bound} (${example(index)})`,
+        );
+    }
     // A supplied record keeps its bounded fields (`bound c.max <= 5`) too.
     if (origin === "inputs")
       for (const [path, limit] of Object.entries(plan.entry.meta.bounds)) {
         if (!path.startsWith(key + ".")) continue;
         const fields = path.slice(key.length + 1).split(".");
         const fieldType = fieldPathType(plan.ir, type, fields);
-        if (
-          values.some((v) =>
-            exceedsBound(fieldValue(v, fields), limit, fieldType),
-          )
-        )
+        const index = values.findIndex((v) =>
+          exceedsBound(fieldValue(v, fields), limit, fieldType),
+        );
+        if (index >= 0)
           throw new FlowUnsupported(
-            `Scope for ${path} exceeds its declared bound ${limit}`,
+            `Scope for ${path} exceeds its declared bound ${limit} (${example(index)})`,
           );
       }
     return values;
