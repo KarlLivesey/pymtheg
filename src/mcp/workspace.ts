@@ -33,7 +33,7 @@ import type { ProjectTrust } from "../shared/config.js";
 import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
-import { tracePage } from "../reporting/trace.js";
+import { runCounts } from "./run-counts.js";
 import { agentSource } from "./identities.js";
 import {
   closeOutputRegistry,
@@ -54,7 +54,7 @@ import {
 import { analyseInWorker } from "../cli/coordinator.js";
 import { runBackend, sessionEntry } from "../backends/adapter.js";
 import { staleSourcesAsync } from "../language/project.js";
-import { type Report, exitStatus } from "../reporting/report.js";
+import type { Report } from "../reporting/report.js";
 import type { ProjectIR } from "../semantic/core.js";
 import * as emissionStore from "./emissions.js";
 import * as projectInventories from "./inventories.js";
@@ -646,15 +646,14 @@ export async function get(
   return run;
 }
 
-const unresolvedClaimPreview = 5;
-
 export function summary(workspace: AgentWorkspace, run: AgentRun) {
   const r = run.report;
+  const counts = runCounts(r);
   return {
     runId: run.id,
     file: relative(workspace.root, run.file),
     kind: run.kind,
-    exitStatus: exitStatus(r),
+    exitStatus: counts.status,
     session: {
       ...r.session,
       staleFiles: r.session.staleFiles.map(
@@ -668,8 +667,7 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
           incompleteFiles: (r.consumers.incompleteFiles ?? []).map((file) =>
             relative(workspace.root, file),
           ),
-          errors: r.consumers.diagnostics.filter((d) => d.severity === "error")
-            .length,
+          errors: counts.consumerErrors,
           findings: r.consumers.diagnostics.length,
           meaning:
             "Related files include confirmed dependencies and unresolved references. They are separate from the selected file verdict. Read consumer_findings and consumer_properties.",
@@ -691,8 +689,8 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
             "Planning impact was not checked for this run.",
         },
     findings: {
-      errors: r.diagnostics.filter((d) => d.severity === "error").length,
-      warnings: r.diagnostics.filter((d) => d.severity === "warning").length,
+      errors: counts.errors,
+      warnings: counts.warnings,
     },
     results: {
       total: r.results.length,
@@ -701,47 +699,27 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
        * search; false when any was sampled or stopped early; null without
        * behaviour results. A sampled no-counterexample run is not a proof.
        */
-      exhaustive: r.results.some((p) => p.analysisKind === "behaviour")
-        ? r.results
-            .filter((p) => p.analysisKind === "behaviour")
-            .every((p) => p.exhaustive === true)
-        : null,
-      complete: r.results.filter((p) => p.completion === "complete").length,
-      unresolved: r.results.filter((p) => p.completion !== "complete").length,
-      /** The first unresolved claims and why, so a caller need not page properties to learn them. */
-      unresolvedClaims: r.results
-        .filter((p) => p.completion !== "complete")
-        .slice(0, unresolvedClaimPreview)
-        .map((p) => ({
-          propertyId: agentSource(workspace.root, p.propertyId),
-          analysisKind: p.analysisKind,
-          reason:
-            p.outstandingObligations[0] ??
-            p.diagnostics[0]?.message ??
-            p.outcome,
-        })),
-      counterexamples: r.results.filter(
-        (p) =>
-          p.outcome === "counterexample" &&
-          (p.witnessValidation === "source_replayed" ||
-            (p.analysisKind === "behaviour" && tracePage(p, 0, 0).total > 0)),
-      ).length,
-      structuralFindings: r.results.filter(
-        (p) =>
-          p.analysisKind !== "behaviour" &&
-          p.outcome === "counterexample" &&
-          p.witnessValidation !== "source_replayed",
-      ).length,
+      exhaustive: counts.exhaustive,
+      complete: counts.complete,
+      unresolved: r.results.length - counts.complete,
+      unresolvedClaims: counts.unresolvedClaims.map((p) => ({
+        propertyId: agentSource(workspace.root, p.propertyId),
+        analysisKind: p.analysisKind,
+        reason:
+          p.outstandingObligations[0] ?? p.diagnostics[0]?.message ?? p.outcome,
+      })),
+      counterexamples: counts.counterexamples,
+      structuralFindings: counts.structuralFindings,
     },
     meaning: r.session.staleFiles.length
       ? "These findings describe the captured source; files on disk have since changed."
-      : exitStatus(r) === 0
+      : counts.status === 0
         ? run.kind === "simulate"
           ? "Sampling found no counterexample within its seed, step and sample limits. The run is not exhaustive (exhaustive: false); use verify for an exhaustive check."
           : "The requested checks completed without error findings. This is not proof of the whole program."
-        : exitStatus(r) === 1
+        : counts.status === 1
           ? "The model has problems to investigate. Read the findings and their related declarations."
-          : exitStatus(r) === 2
+          : counts.status === 2
             ? "Some requested claims remain unresolved; results.unresolvedClaims names the first of them and why. Do not treat them as passed."
             : r.session.state === "Cancelled"
               ? "The run was cancelled. Only completed evidence is usable."

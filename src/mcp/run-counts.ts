@@ -1,0 +1,67 @@
+// SPDX-License-Identifier: MIT
+import {
+  exitStatus,
+  type AnalysisResult,
+  type Report,
+} from "../reporting/report.js";
+import { tracePage } from "../reporting/trace.js";
+
+const unresolvedClaimPreview = 5;
+
+function countReport(report: Report, stale: boolean) {
+  const status = exitStatus(report);
+  let errors = 0,
+    warnings = 0,
+    consumerErrors = 0;
+  for (const finding of report.diagnostics) {
+    if (finding.severity === "error") errors++;
+    if (finding.severity === "warning") warnings++;
+  }
+  for (const finding of report.consumers?.diagnostics ?? [])
+    if (finding.severity === "error") consumerErrors++;
+
+  let complete = 0,
+    counterexamples = 0,
+    structuralFindings = 0;
+  // No behaviour checks means no claim about exhaustiveness.
+  let exhaustive: boolean | null = null;
+  const unresolvedClaims: AnalysisResult[] = [];
+  for (const result of report.results) {
+    if (result.completion === "complete") complete++;
+    else if (unresolvedClaims.length < unresolvedClaimPreview)
+      unresolvedClaims.push(result);
+
+    const behaviour = result.analysisKind === "behaviour";
+    if (behaviour)
+      exhaustive = exhaustive !== false && result.exhaustive === true;
+    if (result.outcome !== "counterexample") continue;
+    if (result.witnessValidation === "source_replayed") counterexamples++;
+    else if (!behaviour) structuralFindings++;
+    else if (tracePage(result, 0, 0).total > 0) counterexamples++;
+  }
+  return {
+    stale,
+    status,
+    errors,
+    warnings,
+    consumerErrors,
+    exhaustive,
+    complete,
+    unresolvedClaims,
+    counterexamples,
+    structuralFindings,
+  };
+}
+
+// MCP publishes completed reports. Only staleFiles changes between reads.
+// The shared exit status uses its presence. Each page still lists the live paths.
+const counts = new WeakMap<Report, ReturnType<typeof countReport>>();
+
+export function runCounts(report: Report) {
+  const stale = report.session.staleFiles.length > 0;
+  const known = counts.get(report);
+  if (known?.stale === stale) return known;
+  const result = countReport(report, stale);
+  counts.set(report, result);
+  return result;
+}
