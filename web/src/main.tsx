@@ -205,7 +205,9 @@ function App() {
     } | null>(null),
     [cursor, setCursor] = useState(0),
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
-  const selection = useAnalysisSelection();
+  const current = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null,
+    report = current?.report ?? null;
+  const selection = useAnalysisSelection(current?.id);
   const { tab, setTab, resetFindingFilters } = selection;
   const scenarioState = useScenarioSettings();
   const { settings, setSettings, settingsOpen, setSettingsOpen } =
@@ -224,8 +226,6 @@ function App() {
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastLocalRequest = useRef("");
-  const current = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null,
-    report = current?.report ?? null;
   const source = useSourceFiles({
     frozen,
     setFrozen,
