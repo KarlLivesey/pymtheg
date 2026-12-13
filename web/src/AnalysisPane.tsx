@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The analysis pane beside the source: run state and summary, the recipe
 // coach, input trials and the selected analysis view; and the view tabs.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { reportStatus, uncheckedMachines } from "../../src/reporting/status";
 import type { Span } from "../../src/shared/identity";
 import type {
@@ -105,6 +105,18 @@ export function AnalysisPane({
     setIncludeSource,
   } = selection;
   const evidenceSettings = useEvidenceSettings(current?.id);
+  const [summaryVisit, setSummaryVisit] = useState(0);
+  function showSummary(view: "findings" | "evidence" | "costs") {
+    if (view === "findings") {
+      setQuery("");
+      setFilter("all");
+    }
+    if (view === "evidence") evidenceSettings.showPending();
+    // Start the counted list on page one, even when it is already open.
+    // Remounting Work also clears its local search but keeps the baseline.
+    setSummaryVisit((visit) => visit + 1);
+    selection.selectTab(view);
+  }
   const comparisonSettings = useComparisonSettings(
     tab === "compare",
     current?.id,
@@ -156,12 +168,7 @@ export function AnalysisPane({
       {report && (
         <>
           <div className="summary-strip">
-            <button
-              onClick={() => {
-                setTab("findings");
-                setFilter("all");
-              }}
-            >
+            <button onClick={() => showSummary("findings")}>
               <strong
                 className={issues ? "issue-number" : findings ? "" : "zero"}
               >
@@ -169,22 +176,13 @@ export function AnalysisPane({
               </strong>
               <span>Findings</span>
             </button>
-            <button
-              onClick={() => {
-                evidenceSettings.showPending();
-                setTab("evidence");
-              }}
-            >
+            <button onClick={() => showSummary("evidence")}>
               <strong className={pending ? "pending-number" : "zero"}>
                 {pending}
               </strong>
               <span>Pending checks</span>
             </button>
-            <button
-              onClick={() => {
-                setTab("costs");
-              }}
-            >
+            <button onClick={() => showSummary("costs")}>
               <strong className={estimates ? "" : "zero"}>{estimates}</strong>
               <span>Work estimates</span>
             </button>
@@ -261,6 +259,7 @@ export function AnalysisPane({
         )}
         {tab === "findings" && (
           <FindingsView
+            key={summaryVisit}
             root={project?.root}
             report={report}
             file={file}
@@ -275,6 +274,7 @@ export function AnalysisPane({
         )}
         {tab === "costs" && (
           <CostsView
+            key={summaryVisit}
             root={project?.root}
             current={current}
             runs={runs}
