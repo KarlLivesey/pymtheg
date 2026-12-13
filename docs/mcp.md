@@ -180,7 +180,8 @@ Use `read_run` with `section: "property_index"` to browse primary properties in
 report order without loading their derivations. Each row gives the property ID,
 method, outcome, completion, witness validation, exhaustiveness when recorded,
 and counts of assumptions and outstanding obligations. Work estimates include
-the metric and a maximum as an integer string or `null` if unavailable.
+the metric, `budgetCheckCount` and a maximum as an integer string or `null`
+if unavailable.
 Recorded counterexamples include `trace.total` and, where applicable,
 `trace.loopsTo` or `trace.stops`. To read the final step, request the `trace`
 section with that `propertyId` and offset `trace.total - 1`.
@@ -192,6 +193,11 @@ Each item has a `propertyId`, a zero-based `index` within that property's list
 and the recorded `text`. Supply `propertyId` to restrict the list. Follow
 `nextOffset` until it is null. An empty list does not establish a property.
 
+The `budget_checks` section pages work budgets the same way. Each item gives
+the recorded `check` (expression, status, reason and any inputs) alongside
+the property's `outcome` and `witnessValidation`. An exceeded upper bound
+with an unvalidated source path remains inconclusive.
+
 ```js
 // verified-mcp
 const estimate = (calls, extra = "") =>
@@ -199,7 +205,7 @@ const estimate = (calls, extra = "") =>
     file: "work.pym",
     buffers: {
       "work.pym": `op read() -> Unit cost calls exact 1;
-        flow load() -> Unit { ${calls} } ${extra}`,
+        flow load() -> Unit budget calls <= 2 { ${calls} } ${extra}`,
     },
   });
 const twice = await estimate(
@@ -231,6 +237,17 @@ const writeCost = index.items.find(
   (item) => item.propertyId === unmatched.items[0].propertyId,
 );
 expect(writeCost.metric === "calls" && writeCost.maximum === "2");
+const loadCost = index.items.find((item) => item.budgetCheckCount);
+const budgets = await call("read_run", {
+  runId: twice.runId,
+  section: "budget_checks",
+  propertyId: loadCost.propertyId,
+});
+expect(
+  budgets.total === loadCost.budgetCheckCount &&
+    budgets.items[0].check.expression === "2" &&
+    budgets.items[0].check.status === "covered",
+);
 const assumptions = await call("read_run", {
   runId: twice.runId,
   section: "assumptions",
