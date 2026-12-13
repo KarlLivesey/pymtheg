@@ -615,6 +615,7 @@ test("return guarantee failures are replayed without claiming an unreachable ret
     "flow f(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }",
     "flow f(result: Nat) -> Nat requires result == 1 ensures result == 3 { return result + 1; }",
     "flow f(xs: List<Nat>) -> Nat requires xs.count >= 3 ensures result < 3 { return xs.count; }",
+    "type Batch = { xs: List<Nat> }; flow f(b: Batch) -> Nat requires b.xs.count >= 1 ensures result < 1 { return b.xs.count; }",
     "flow f(s: String) -> Nat requires s.length >= 3 ensures result < 3 { return s.length; }",
     "type R = { n: Nat }; type Config = { limit: R, enabled: Bool }; flow f(c: Config) -> Nat requires c.enabled requires c.limit.n >= 17 ensures result < 17 { return c.limit.n; }",
     "flow f(b: Bool) -> Int ensures result > 0 { if b { return -1; } return 1; }",

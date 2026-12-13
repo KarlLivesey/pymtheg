@@ -159,6 +159,7 @@ test("contradictory return guarantees are located design errors; consistent ones
     // A record field, and a generic record's field read with its arguments.
     "type Out = { n: Int }; op mk() -> Out ensures result.n > 0 ensures result.n < 0;",
     "type Out<T> = { n: T }; op mk() -> Out<Int> ensures result.n > 0 ensures result.n < 0;",
+    "type Out<T> = { items: T }; op mk() -> Out<List<Nat>> ensures result.items.count < 0;",
   ]) {
     const { report } = check(source);
     const error = report.diagnostics.find((d) => d.code === "V002");

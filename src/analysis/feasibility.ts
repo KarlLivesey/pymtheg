@@ -12,7 +12,7 @@ import { variants } from "../semantic/core-types.js";
 import { fieldPathsAsNames, pathKey } from "./facts-core.js";
 import { affine } from "./facts-affine.js";
 import { unitDifference } from "./facts-relations.js";
-import { scalarFields } from "./facts.js";
+import { listCount, scalarFields } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 interface Interval {
@@ -229,8 +229,7 @@ function valueVariables(
 ): Variable[] {
   if (t?.kind === "primitive")
     return [{ path, type: { ...ref, name: t.name } }];
-  if (t?.kind === "list")
-    return [{ path: path + ".count", type: { ...ref, name: "Nat", args: [] } }];
+  if (t?.kind === "list") return [listCount(path, ref)];
   return scalarFields(ir, path, t);
 }
 /** Scalar parameters and the result, with the scalar fields of record ones. */

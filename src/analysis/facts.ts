@@ -90,10 +90,11 @@ function fieldFacts(
       facts.set(`${field.path}.length`, count(field.type, undefined));
   }
 }
-/**
- * The primitive fields of a record value, nested records included, each with
- * its path from `path` (`cfg.headerLen`).
- */
+/** The scalar a constraint can name on a list, including a list in a record. */
+export function listCount(path: string, ref: TypeRef) {
+  return { path: path + ".count", type: { ...ref, name: "Nat", args: [] } };
+}
+/** Primitive fields and list counts, including those in nested records. */
 export function scalarFields(
   ir: ProjectIR,
   path: string,
@@ -106,6 +107,7 @@ export function scalarFields(
     const key = `${path}.${field.name}`;
     // A generic record's field is read with the value's type arguments.
     const resolved = memberType(ir, type!, field.type);
+    if (resolved?.kind === "list") return [listCount(key, field.type)];
     return resolved?.kind === "primitive"
       ? [{ path: key, type: { ...field.type, name: resolved.name } }]
       : scalarFields(ir, key, resolved, depth + 1);
