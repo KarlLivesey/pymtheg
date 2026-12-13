@@ -18,11 +18,37 @@ export interface ExplainedFinding extends Finding {
   relatedLocations: SourceLocation[];
 }
 
-export function missingExamples(finding: Finding): string | undefined {
-  if (finding.code !== "B001") return;
-  return /^(?:Error: )?Provide (?:an explicit finite domain|explicit finite (?:list|map|set) inputs) for (\S+)/.exec(
-    finding.message,
-  )?.[1];
+/** Only offer to edit the scenario for findings about its examples. */
+export function scenarioGuidance({ code, message }: Finding) {
+  if (code === "B014") return guidance.B014;
+  if (code !== "B001") return;
+  const reason = message.replace(/^Error: /, "");
+  const name =
+    /^Provide (?:an explicit finite domain|explicit finite (?:list|map|set) inputs) for (\S+)/.exec(
+      reason,
+    )?.[1];
+  if (name)
+    return {
+      title: `Choose examples for ${name}`,
+      why: `The checker needs a finite set of values for ${name} and cannot determine it automatically.`,
+      nextStep: `Add examples for ${name} to the scenario and run again. Include values on both sides of any decision. The result covers only the values you supply.`,
+    };
+  if (/^Unused (inputs|results) scope key /.test(reason))
+    return {
+      title: "Check the unused scenario entries",
+      why: "The listed examples did not constrain this flow. The checker cannot confirm the scenario you requested.",
+      nextStep:
+        "Check the input and operation names and which calls the flow reaches. Correct or remove the unused entries in the scope JSON and run again.",
+    };
+  // The decoder ends value errors with the one-based path used by Studio.
+  const example =
+    /\((inputs|results)\.([^()\s]+ example \d+(?: \/ [^()]+)?)\)$/.exec(reason);
+  if (example)
+    return {
+      title: `Correct ${example[2]}`,
+      why: `The checker could not use this ${example[1] === "inputs" ? "input" : "operation outcome"} in the scenario.`,
+      nextStep: `Check ${example[2]} under ${example[1]} against the declared type and bounds. Correct the example and run again.`,
+    };
 }
 
 // Related files have their own results and share the captured source locations.
@@ -152,16 +178,11 @@ export function findingPresenter(
       };
     }
     if (finding.code === "B001") {
-      const name = missingExamples(finding);
-      if (name)
-        help = {
-          title: `Choose examples for ${name}`,
-          why: `The checker needs a finite set of values for ${name} and cannot determine it automatically.`,
-          nextStep: `Add examples for ${name} to the scenario and run again. Include values on both sides of any decision. The result covers only the values you supply.`,
-        };
-      const operation = finding.message.match(
-        /Operation (\w+) has external effects/,
-      )?.[1];
+      const examples = scenarioGuidance(finding);
+      if (examples) help = examples;
+      const operation =
+        !examples &&
+        finding.message.match(/Operation (\w+) has external effects/)?.[1];
       if (operation)
         help = {
           ...help,
