@@ -53,6 +53,8 @@ export function ScenarioDialog({
   const [savedDraft, setSavedDraft] = useState<{
     draft: typeof draft;
     name: string;
+    configHash: string | null;
+    savedAs?: string;
   }>();
   const settings: ScenarioSettings = {
     ...draft,
@@ -72,7 +74,9 @@ export function ScenarioDialog({
     };
     // Loading a project scenario also switches the active file and entry.
     setSettings(loaded);
-    setDraft(draftOf(loaded));
+    const next = draftOf(loaded);
+    setDraft(next);
+    setSavedDraft({ draft: next, name, configHash });
     setSettingsError("");
     onChooseScenario(chosen.file, chosen.entry);
   }
@@ -101,7 +105,12 @@ export function ScenarioDialog({
         throw Error("Invalid configuration response");
       const config = projectConfig(saved.config);
       onConfigSaved(config, saved.hash);
-      setSavedDraft({ draft, name: scenarioName });
+      setSavedDraft({
+        draft,
+        name: scenarioName.trim(),
+        configHash: saved.hash,
+        savedAs: scenarioName,
+      });
       setSettingsError("");
     } catch (e) {
       setSettingsError(String(e));
@@ -109,7 +118,22 @@ export function ScenarioDialog({
   }
   const shellQuote = (text: string) =>
     "'" + text.replaceAll("'", "'\"'\"'") + "'";
-  const command = `${publicIdentity.cli} simulate ${shellQuote(file)} --entry ${shellQuote(entry)} --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples}${settings.timeoutMs === null ? "" : ` --timeout ${settings.timeoutMs}ms`} --scope scenario.json`;
+  const saved =
+    savedDraft?.draft === draft && savedDraft.configHash === configHash
+      ? savedDraft
+      : undefined;
+  // The CLI treats a value starting with -- as the next option.
+  const replayName =
+    saved &&
+    !saved.name.startsWith("--") &&
+    scenarios[saved.name]?.file === file &&
+    scenarios[saved.name]?.entry === entry
+      ? saved.name
+      : undefined;
+  const simulate = `${publicIdentity.cli} simulate ${shellQuote(file)}`;
+  const command = replayName
+    ? `${simulate} --scenario ${shellQuote(replayName)}`
+    : `${simulate} --entry ${shellQuote(entry)} --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples}${settings.timeoutMs === null ? "" : ` --timeout ${settings.timeoutMs}ms`} --scope scenario.json`;
   function exportScope() {
     try {
       const scope = JSON.parse(settings.scope) as unknown;
@@ -235,20 +259,25 @@ export function ScenarioDialog({
             >
               Save scenario to project
             </button>
-            {savedDraft?.draft === draft &&
-              savedDraft.name === scenarioName && (
-                <p role="status">
-                  Saved “{scenarioName.trim()}” in the project.
-                </p>
-              )}
+            {saved?.savedAs === scenarioName && (
+              <p role="status">Saved “{scenarioName.trim()}” in the project.</p>
+            )}
           </section>
           <details>
             <summary>Reproduce from the command line</summary>
-            <p>
-              Save the current source buffers first; download the scope beside
-              your project.
-            </p>
-            <pre>{command}</pre>
+            {entry ? (
+              <>
+                <p>
+                  Save the current source buffers first.{" "}
+                  {replayName
+                    ? "Run this command from the project folder."
+                    : "Download the scope beside your project."}
+                </p>
+                <pre>{command}</pre>
+              </>
+            ) : (
+              <p>Select a flow or machine to see the command.</p>
+            )}
             <button
               type="button"
               className="button secondary"
