@@ -409,6 +409,9 @@ Documents stay attached to immutable revisions. Source files in the original
 folder are never edited by this import. Supported catalogues get a navigable
 index; unsupported or conflicting catalogues remain complete documents with
 visible index warnings. Search in Documents searches the content as well as names.
+In Design records and Documents, press ↓ or Enter in search to focus the first
+result. Use ↑ and ↓ to move between results, Enter to open one and Esc to return
+to search with your query intact.
 
 Edits save a new revision. Drafts are kept separately and offered for explicit
 recovery after restart; they never silently become accepted architecture.

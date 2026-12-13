@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
 /** Return to the row that opened the reader, even after following links
  * inside it. The list scrolls independently on wide screens. */
@@ -9,6 +9,7 @@ export function useRecordNavigation(
 ) {
   const back = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
+  const results = useRef<HTMLUListElement>(null);
   const origin = useRef<{
     row: HTMLButtonElement;
     pageTop: number;
@@ -16,6 +17,41 @@ export function useRecordNavigation(
     listTop: number;
   } | null>(null);
   const returning = useRef(false);
+
+  // Jump past the filters without changing normal Tab order or opening
+  // a result while someone is still typing.
+  function navigate(event: KeyboardEvent) {
+    if (
+      event.nativeEvent.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    const fromSearch = event.target === search.current;
+    let target: HTMLElement | null | undefined;
+    if (fromSearch) {
+      if (event.key !== "ArrowDown" && event.key !== "Enter") return;
+      target = results.current?.querySelector<HTMLButtonElement>("button");
+    } else if (event.target instanceof HTMLButtonElement) {
+      const row = event.target.closest("li");
+      if (event.key === "Escape") target = search.current;
+      if (event.key === "ArrowUp")
+        target =
+          row?.previousElementSibling?.querySelector("button") ??
+          search.current;
+      if (event.key === "ArrowDown")
+        target = row?.nextElementSibling?.querySelector("button");
+    }
+    if (!target) return;
+    event.preventDefault();
+    target.focus({ preventScroll: true });
+    // On a narrow screen keep search above as many results as will fit.
+    if (fromSearch && window.matchMedia("(max-width: 1100px)").matches)
+      search.current?.scrollIntoView({ block: "start" });
+    target.scrollIntoView({ block: "nearest" });
+  }
 
   function remember(row: HTMLButtonElement) {
     // The page scrolls on phones and the workspace scrolls on tablets.
@@ -65,5 +101,5 @@ export function useRecordNavigation(
     origin.current = null;
   }, [selected]);
 
-  return { back, search, remember, returnToList };
+  return { back, search, results, navigate, remember, returnToList };
 }

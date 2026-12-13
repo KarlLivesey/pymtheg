@@ -151,6 +151,11 @@ try {
   const findOwner = page.getByRole("searchbox", { name: "Find an owner" });
   await search.fill("Payment");
   await expect(rows).toHaveCount(15);
+  await search.press("Enter");
+  await expect(rows.first().getByRole("button")).toBeFocused();
+  await expect(rows.first()).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("ArrowUp");
+  await expect(search).toBeFocused();
   await filters.press("Enter");
   await page.getByRole("button", { name: "Next owners" }).click();
   await expect(page.getByLabel("Record owner")).toContainText("Team 9");
@@ -163,7 +168,9 @@ try {
   await findOwner.fill("team 7");
   await findOwner.press("Enter");
   await expect(rows.first()).toContainText(/Payment 7 f7.*Team 7/);
-  await rows.first().getByRole("button").click();
+  await search.press("Enter");
+  await expect(rows.first().getByRole("button")).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Payment 7 f7",
   );
@@ -186,6 +193,18 @@ try {
   await expect(
     page.getByRole("button", { name: "Show more documents", exact: true }),
   ).toHaveCount(0);
+  const documents = page
+    .getByRole("list", { name: "Documents", exact: true })
+    .getByRole("button");
+  await search.press("ArrowDown");
+  await expect(documents.first()).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(documents.nth(1)).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(documents.first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("Searchneedle");
   await page.getByRole("button", { name: /doc124.md/ }).click();
   await expect(page.locator(".architecture-detail")).toContainText(
     "Searchneedle 124",

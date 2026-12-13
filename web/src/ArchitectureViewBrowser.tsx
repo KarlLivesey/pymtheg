@@ -211,10 +211,8 @@ export function ArchitectureViewBrowser({
   /** The detail of the selected record or document. */
   children: (rowStatus: string | undefined) => React.ReactNode;
 }) {
-  const { back, search, remember, returnToList } = useRecordNavigation(
-    selected,
-    onBack,
-  );
+  const { back, search, results, navigate, remember, returnToList } =
+    useRecordNavigation(selected, onBack);
   const compact = useCompactRecords();
   const filters = {
     owner,
@@ -301,6 +299,9 @@ export function ArchitectureViewBrowser({
           <input
             className="search"
             ref={search}
+            enterKeyHint="search"
+            aria-keyshortcuts="ArrowDown Enter"
+            onKeyDown={navigate}
             aria-label="Search architecture"
             placeholder={
               view === "records"
@@ -371,6 +372,8 @@ export function ArchitectureViewBrowser({
         )}
         <ul
           className="architecture-rows"
+          ref={results}
+          onKeyDown={navigate}
           role="list"
           aria-label={view === "records" ? "Design records" : "Documents"}
         >
