@@ -143,22 +143,12 @@ export function ValueInput({
     );
   if (shape.kind === "int" || shape.kind === "nat" || shape.kind === "string")
     return (
-      <input
-        className="text-input"
-        aria-label={label}
-        value={
-          typeof value === "string" || typeof value === "number"
-            ? String(value)
-            : ""
-        }
-        onChange={(e) => onChange(e.target.value)}
-        required={shape.kind !== "string"}
-        {...(shape.kind === "string"
-          ? {}
-          : {
-              inputMode: "numeric" as const,
-              pattern: shape.kind === "nat" ? "[0-9]+" : "-?[0-9]+",
-            })}
+      <TextInput
+        shape={shape}
+        value={value}
+        label={label}
+        bound={shape.kind === "string" ? undefined : bound}
+        onChange={onChange}
       />
     );
   if (shape.kind === "record")
@@ -285,6 +275,50 @@ export function ValueInput({
         />
       )}
     </div>
+  );
+}
+
+function aboveBound(text: string, bound: string): boolean {
+  // Bounds are nonnegative. Keep incomplete edits intact and compare decimal
+  // digits directly so even a long pasted integer needs no numeric conversion.
+  if (!/^\d+$/.test(text)) return false;
+  const digits = text.replace(/^0+/, "");
+  const limit = bound.replace(/^0+/, "");
+  return digits.length === limit.length
+    ? digits > limit
+    : digits.length > limit.length;
+}
+
+function TextInput({ shape, value, label, bound, onChange }: ValueInputProps) {
+  const hint = useId();
+  const text =
+    typeof value === "string" || typeof value === "number" ? String(value) : "";
+  const numeric = shape.kind !== "string";
+  const over = bound !== undefined && aboveBound(text, bound);
+  const input = (
+    <input
+      className="text-input"
+      aria-label={label}
+      aria-describedby={bound !== undefined ? hint : undefined}
+      aria-invalid={over || undefined}
+      value={text}
+      onChange={(e) => onChange(e.target.value)}
+      required={numeric}
+      inputMode={numeric ? "numeric" : undefined}
+      pattern={
+        numeric ? (shape.kind === "nat" ? "[0-9]+" : "-?[0-9]+") : undefined
+      }
+    />
+  );
+  if (bound === undefined) return input;
+  return (
+    <span className="bounded-number">
+      {input}
+      <small id={hint} aria-live="polite">
+        {over ? "Too large. Enter at most " : "At most "}
+        {bound}
+      </small>
+    </span>
   );
 }
 

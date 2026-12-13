@@ -1940,6 +1940,16 @@ select {
   font-weight: 400;
   color: #536976;
 }
+.bounded-number {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bounded-number input[aria-invalid="true"] + small {
+  color: #a42c26;
+  font-weight: 600;
+}
 .value-row {
   display: flex;
   gap: 10px;
