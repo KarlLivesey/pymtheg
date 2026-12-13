@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView, SymbolView } from "../../src/studio/protocol";
@@ -40,7 +40,11 @@ export function ScenarioDialog({
   configHash: string | null;
   scenarioState: ScenarioState;
   // Open a saved scenario's file and entry and check it.
-  onChooseScenario: (file: string, entry: string) => void;
+  onChooseScenario: (
+    file: string,
+    entry: string,
+    signal: AbortSignal,
+  ) => Promise<boolean>;
   onConfigSaved: (
     config: ProjectView["config"],
     configHash: string | null,
@@ -52,6 +56,9 @@ export function ScenarioDialog({
     draftOf(scenarioState.initialSettings),
   );
   const [settingsError, setSettingsError] = useState("");
+  const selection = useRef<AbortController | null>(null);
+  const [loading, setLoading] = useState("");
+  useLayoutEffect(() => () => selection.current?.abort(), []);
   const [savedDraft, setSavedDraft] = useState<{
     draft: typeof draft;
     name: string;
@@ -72,9 +79,27 @@ export function ScenarioDialog({
       scope: JSON.parse(settings.scope) as unknown,
     });
   }
-  function chooseScenario(name: string) {
+  async function chooseScenario(name: string) {
     const chosen = scenarios[name];
     if (!chosen) return;
+    selection.current?.abort();
+    const controller = new AbortController();
+    selection.current = controller;
+    setLoading(name);
+    setSettingsError("");
+    const opened = await onChooseScenario(
+      chosen.file,
+      chosen.entry,
+      controller.signal,
+    );
+    if (controller.signal.aborted) return;
+    setLoading("");
+    if (!opened) {
+      setSettingsError(
+        "Could not open " + chosen.file + ". Check the file and try again.",
+      );
+      return;
+    }
     const loaded = {
       seed: chosen.seed,
       maxSteps: chosen.maxSteps,
@@ -87,8 +112,6 @@ export function ScenarioDialog({
     const next = draftOf(loaded);
     setDraft(next);
     setSavedDraft({ draft: next, name, configHash });
-    setSettingsError("");
-    onChooseScenario(chosen.file, chosen.entry);
   }
   async function saveScenario() {
     try {
@@ -199,6 +222,7 @@ export function ScenarioDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            if (loading) return;
             try {
               const problems = scopeProblems(
                 selectedEntry,
@@ -225,8 +249,8 @@ export function ScenarioDialog({
               Project scenario
               <select
                 aria-label="Project scenario"
-                defaultValue=""
-                onChange={(e) => chooseScenario(e.target.value)}
+                value={loading || saved?.name || ""}
+                onChange={(e) => void chooseScenario(e.target.value)}
               >
                 <option value="" disabled>
                   Choose a saved scenario…
@@ -237,69 +261,74 @@ export function ScenarioDialog({
               </select>
             </label>
           )}
-          <div className="scenario-grid">
-            {(
-              [
-                ["seed", "Seed"],
-                ["maxSteps", "Maximum steps"],
-                ["maxSamples", "Sampled traces"],
-                ["timeoutMs", "Time budget (ms, empty for none)"],
-              ] as const
-            ).map(([key, label]) => (
-              <label key={key}>
-                {label}
+          {loading && <p role="status">Opening {scenarios[loading]?.file}…</p>}
+          <div inert={!!loading}>
+            <div className="scenario-grid">
+              {(
+                [
+                  ["seed", "Seed"],
+                  ["maxSteps", "Maximum steps"],
+                  ["maxSamples", "Sampled traces"],
+                  ["timeoutMs", "Time budget (ms, empty for none)"],
+                ] as const
+              ).map(([key, label]) => (
+                <label key={key}>
+                  {label}
+                  <input
+                    aria-label={label}
+                    className="text-input"
+                    inputMode="numeric"
+                    value={draft[key]}
+                    onChange={(e) =>
+                      setDraft({ ...draft, [key]: e.target.value })
+                    }
+                  />
+                </label>
+              ))}
+            </div>
+            <ScopeEditor
+              entry={selectedEntry}
+              operations={scenarioOperations}
+              value={settings.scope}
+              onChange={(scope) => setDraft({ ...draft, scope })}
+            />
+            <section className="save-scenario">
+              <label>
+                Save this scenario as
                 <input
-                  aria-label={label}
                   className="text-input"
-                  inputMode="numeric"
-                  value={draft[key]}
-                  onChange={(e) =>
-                    setDraft({ ...draft, [key]: e.target.value })
-                  }
+                  aria-label="Scenario name"
+                  value={scenarioName}
+                  onChange={(e) => setScenarioName(e.target.value)}
+                  placeholder="For example, small valid order"
                 />
               </label>
-            ))}
+              <button
+                type="button"
+                className="button secondary"
+                disabled={!scenarioName.trim()}
+                onClick={() => void saveScenario()}
+              >
+                Save scenario to project
+              </button>
+              {saved?.savedAs === scenarioName && (
+                <p role="status">
+                  Saved “{scenarioName.trim()}” in the project.
+                </p>
+              )}
+            </section>
+            <details>
+              <summary>Reproduce from the command line</summary>
+              {replayCommands()}
+              <button
+                type="button"
+                className="button secondary"
+                onClick={exportScope}
+              >
+                Download scenario.json
+              </button>
+            </details>
           </div>
-          <ScopeEditor
-            entry={selectedEntry}
-            operations={scenarioOperations}
-            value={settings.scope}
-            onChange={(scope) => setDraft({ ...draft, scope })}
-          />
-          <section className="save-scenario">
-            <label>
-              Save this scenario as
-              <input
-                className="text-input"
-                aria-label="Scenario name"
-                value={scenarioName}
-                onChange={(e) => setScenarioName(e.target.value)}
-                placeholder="For example, small valid order"
-              />
-            </label>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={!scenarioName.trim()}
-              onClick={() => void saveScenario()}
-            >
-              Save scenario to project
-            </button>
-            {saved?.savedAs === scenarioName && (
-              <p role="status">Saved “{scenarioName.trim()}” in the project.</p>
-            )}
-          </section>
-          <details>
-            <summary>Reproduce from the command line</summary>
-            {replayCommands()}
-            <button
-              type="button"
-              className="button secondary"
-              onClick={exportScope}
-            >
-              Download scenario.json
-            </button>
-          </details>
           {settingsError && (
             <p role="alert" className="settings-error">
               {settingsError}
@@ -313,7 +342,9 @@ export function ScenarioDialog({
             >
               Close
             </button>
-            <button className="button primary">Apply scenario</button>
+            <button className="button primary" disabled={!!loading}>
+              Apply scenario
+            </button>
           </div>
         </form>
       </div>

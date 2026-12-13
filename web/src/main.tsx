@@ -965,10 +965,12 @@ function App() {
           scenarios={project?.config.scenarios ?? {}}
           configHash={project?.configHash ?? null}
           scenarioState={scenarioState}
-          onChooseScenario={(file, entry) => {
-            source.selectFile(file);
+          onChooseScenario={async (file, entry, signal) => {
+            if (buffersRef.current[file] !== undefined) source.selectFile(file);
+            else if (!(await openFile(file, false, signal))) return false;
             setEntry(entry);
             void runCheck("check", file);
+            return true;
           }}
           onConfigSaved={(config, configHash) =>
             setProject((old) => (old ? { ...old, config, configHash } : old))
