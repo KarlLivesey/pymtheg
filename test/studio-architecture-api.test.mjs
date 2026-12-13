@@ -271,13 +271,30 @@ test("imported records, documents, versions, search and plans round-trip through
         title: "Paged " + i,
       })),
     });
+    // The owner choices cover the whole plan, even on a filtered page.
+    // Saving a record must refresh them for the very next search.
+    const ownerCount = async () => {
+      const page = await studio.architectureRecordsPage(
+        app.service,
+        undefined,
+        {},
+        {
+          query: "P1000",
+          offset: 0,
+          limit: 1,
+        },
+      );
+      return new Map(page.owners).get("Review team") ?? 0;
+    };
+    assert.equal(await ownerCount(), 0);
     const paged = await ok("architecture/plan", {
       revision: (await ok("architecture")).index.id,
       label: "On a page",
-      item: { ...newPlanItem(""), title: "On a page" },
+      item: { ...newPlanItem(""), title: "On a page", owner: "Review team" },
       answer: "saved",
     });
     assert.equal(paged.record, "plan:R1");
+    assert.equal(await ownerCount(), 1);
     // Documents saved out of path order are listed as a fresh read lists
     // them, in path order, by the summary, the records page and the whole
     // overview alike.
