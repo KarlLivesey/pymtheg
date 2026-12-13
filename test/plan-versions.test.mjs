@@ -660,11 +660,16 @@ test("plan versions: built comes from code links; finish needs every item built,
     // It waits on its code, not on C1, a part dropped in v1 and not planned
     // in v2 (the built rule does not count it either).
     assert.equal(again.version.items[1].missingParts, undefined);
+    assert.equal((await nextOrder()).total, 2);
     await writeFile(app, tsSource.replace("n + 1", "n + 2"));
     assert.deepEqual(states(await planVersionStatus(options))[1], [
       "R1",
       "built",
     ]);
+    assert.deepEqual(
+      (await nextOrder()).items.map((i) => i.item),
+      ["R2"],
+    );
     // History: the finished version keeps what it built, dropped and carried.
     const history = await planVersionStatus({ ...options, version: "v1" });
     assert.equal(history.version.status, "finished");
@@ -677,6 +682,7 @@ test("plan versions: built comes from code links; finish needs every item built,
     assert.equal(history.version.items[0].links.length, 1);
     // Drift: code connections the plan lacks, planned ones the code lacks.
     await createCodeLink({ ...options, record: "R2", selector: "inner" });
+    assert.equal((await nextOrder()).total, 0);
     await createCodeLink({ ...options, record: "R3", selector: "ts/app.ts:4" });
     const drift = await planDrift(options);
     // R2's call into R1 is not in the plan (its parent was removed);

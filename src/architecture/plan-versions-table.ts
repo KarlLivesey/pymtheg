@@ -182,6 +182,26 @@ export function* outsideVersion<T extends { id: string }>(
   }
 }
 
+/** A key for reusing a build order within the same plan revision. Unlike
+ * the finish guard, this covers the stored code baselines too. Stream the
+ * raw columns in version order and stop early on versions too large to
+ * keep. A null key only disables reuse. */
+export function versionOrderKey(db: Database, version: string): string | null {
+  const rows = db.prepare(
+    `SELECT json_array(${entryColumns}) FROM plan_version_entries WHERE version = ? ORDER BY position`,
+  );
+  rows.setReturnArrays(true);
+  const hash = createHash("sha256");
+  let count = 0;
+  let size = 0;
+  for (const [entry] of rows.iterate(version) as Iterable<[string]>) {
+    size += entry.length;
+    if (++count > 20_000 || size > 4 * 1024 * 1024) return null;
+    hash.update(entry);
+  }
+  return hash.digest("hex");
+}
+
 /** A version's entries in plan order, one row at a time. */
 export function* versionEntries(
   db: Database,

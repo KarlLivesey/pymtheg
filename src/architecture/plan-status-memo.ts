@@ -69,6 +69,7 @@ export function keptAnswer<T>(
   name: string,
   key: () => string | null,
   make: (earlier: T | undefined) => T,
+  keep: (value: T) => boolean = () => true,
 ): T {
   keptAnswerHooks.beforeKey?.();
   const before = key();
@@ -80,7 +81,7 @@ export function keptAnswer<T>(
     return found.value as T;
   }
   const value = make(found?.value as T | undefined);
-  if (before === null || key() !== before) {
+  if (before === null || !keep(value) || key() !== before) {
     answers?.delete(name);
     if (answers?.size === 0) kept.delete(root);
     return value;

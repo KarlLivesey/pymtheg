@@ -11,6 +11,8 @@
  * those it waits for. Only members of a cycle name it, never a record
  * waiting behind it. Progress is judged as in status. The list is paged. */
 import { createHash } from "node:crypto";
+import type { DatabaseSync as Database } from "node:sqlite";
+import type { PlanCode } from "./plan-code.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { progressContext, statusSettled } from "./plan-progress.js";
 import { batchedReads } from "./plan-status.js";
@@ -21,16 +23,15 @@ import {
 } from "./plan-versions.js";
 import { chunks } from "./view.js";
 import * as table from "./plan-versions-table.js";
-import { readPlanAt, withPlan } from "./plan-versions-store.js";
+import { withPlan } from "./plan-versions-store.js";
 import type { PlanReading } from "./plan-version-shape.js";
 import type { PlanLocation } from "./schema.js";
 import { bare } from "./plan-records-read.js";
-import {
-  buildScope,
-  waitGraph,
-  waitComponents,
-  type ExcludedState,
-} from "./plan-waits.js";
+import { buildScope, type ExcludedState } from "./plan-waits.js";
+import { orderedWork } from "./plan-order.js";
+import { codeLinkMark } from "./code-link-changes.js";
+import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
+export { readyOrder } from "./plan-order.js";
 export { buildScope };
 
 /** Entry states that settle an entry without its satisfiers or parts
@@ -126,143 +127,142 @@ export interface PlanNextInput extends CodeLinkOptions {
   owner?: string;
 }
 
-/**
- * Kahn's order of the nodes `0 … keys.length - 1`: each after the nodes it
- * waits for (`waiting[n]` of them, counted down as they are placed; the
- * nodes in `dependents[n]` wait for `n`), the smallest key first among the
- * nodes free to go. The free nodes are kept in a binary heap, so n nodes
- * cost O(n log n) comparisons (`less`, which a test counts). Nodes left
- * unplaced (`waiting` above 0 after) wait on a cycle or an excluded record.
- */
-export function readyOrder(
-  keys: readonly number[],
-  waiting: number[],
-  dependents: readonly (readonly number[])[],
-  less: (a: number, b: number) => boolean = (a, b) => a < b,
-): number[] {
-  const heap: number[] = [];
-  const before = (i: number, j: number) =>
-    less(keys[heap[i]!]!, keys[heap[j]!]!);
-  const swap = (i: number, j: number) => {
-    [heap[i], heap[j]] = [heap[j]!, heap[i]!];
-  };
-  const push = (node: number) => {
-    heap.push(node);
-    for (let i = heap.length - 1; i > 0; ) {
-      const parent = (i - 1) >> 1;
-      if (!before(i, parent)) break;
-      swap(i, parent);
-      i = parent;
-    }
-  };
-  const pop = () => {
-    const top = heap[0]!;
-    const last = heap.pop()!;
-    if (heap.length) {
-      heap[0] = last;
-      for (let i = 0; ; ) {
-        const l = 2 * i + 1,
-          r = l + 1;
-        let least = i;
-        if (l < heap.length && before(l, least)) least = l;
-        if (r < heap.length && before(r, least)) least = r;
-        if (least === i) break;
-        swap(i, least);
-        i = least;
-      }
-    }
-    return top;
-  };
-  keys.forEach((_, node) => {
-    if (!waiting[node]) push(node);
-  });
-  const placed: number[] = [];
-  while (heap.length) {
-    const node = pop();
-    placed.push(node);
-    for (const dependent of dependents[node]!)
-      if (!--waiting[dependent]!) push(dependent);
-  }
-  return placed;
-}
-
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   const offset = input.offset ?? 0;
   const limit = input.limit ?? 50;
-  return withPlan({ ...input, orEmpty: true }, false, (store, _opened, code) =>
-    // Every batch is read in one state of the store, the plan and its
-    // revision read at its start: a save landing between two batches
-    // would judge part of the version under another.
-    readPlanAt(store, (plan) => {
+  return withPlan(
+    { ...input, orEmpty: true },
+    false,
+    (store, plan, code, root) => {
       const db = store.db;
       const open = table.openVersion(db);
-      const scope = buildScope();
-      if (!open) return buildOrder(plan, null, scope, offset, limit);
-      // Entries are judged a chunk at a time, their records, satisfiers,
-      // parts and code links read together as a status pass reads them
-      // (`batchedReads`); the judge is one for the whole version.
-      // Record matches while the judge has these facts in memory. Every
-      // entry still participates in the wait graph, even across owners.
-      const selection =
-        input.work || input.owner
-          ? { work: input.work, owner: input.owner, matches: new Set<string>() }
-          : undefined;
-      const reads = batchedReads(plan.records, code);
-      let entries = new Map<string, PlanVersionEntry>();
-      const judge = progressContext(
-        reads.records,
-        reads.linksOf,
-        (id) => entries.get(id) ?? table.versionEntry(db, open.id, id),
-      );
-      for (const chunk of chunks(table.versionEntries(db, open.id))) {
-        // An entry its own state settles is judged without its
-        // satisfiers or parts: they are not read ahead for it.
-        reads.read(
-          chunk.map((entry) => entry.item),
-          chunk
-            .filter((entry) => !settledEntry.has(entry.state))
-            .map((entry) => entry.item),
+      if (!open) return emptyPage(plan, null, offset);
+      // withPlan holds one read transaction. Entries can change without a
+      // revision (disable, carry, replan), so check them in that snapshot
+      // once. Check the store files on both sides of the calculation.
+      let entriesKey: string | null | undefined;
+      const key = () => {
+        if (code.graphKey === null) return null;
+        const state = storeStateKey(root, store);
+        const mark = codeLinkMark(db);
+        if (!state || !mark) return null;
+        entriesKey ??= table.versionOrderKey(db, open.id);
+        return (
+          entriesKey &&
+          JSON.stringify([
+            state,
+            plan.revision,
+            open.id,
+            entriesKey,
+            mark,
+            code.graphKey,
+            input.work,
+            input.owner,
+            !!input.includeOrderDigest,
+          ])
         );
-        entries = new Map(chunk.map((entry) => [entry.item, entry]));
-        for (const entry of chunk) {
-          const state = judge.state(entry.item);
-          scope.collect(entry, state);
-          if (!selection || (state !== "planned" && state !== "unverified"))
-            continue;
-          const facts = reads.records.record(entry.item);
-          if (
-            (!selection.owner || facts?.owner === selection.owner) &&
-            (!selection.work || workFor(facts?.kind, state) === selection.work)
-          )
-            selection.matches.add(entry.item);
-        }
-      }
-      return buildOrder(plan, open.id, scope, offset, limit, input, selection);
-    }),
+      };
+      // Keep only the last order per project, never record bodies or pages.
+      const work = keptAnswer(
+        root,
+        "build order",
+        key,
+        () => readOrder(db, plan, code, open.id, input),
+        ({ waits }) => {
+          let edges = 0;
+          for (const row of waits.values()) {
+            edges += row.size;
+            if (edges > 40_000) return false;
+          }
+          return true;
+        },
+      );
+      return workPage(plan, open.id, work, offset, limit, input);
+    },
   );
 }
 
-/** The build order of `order`, the open version's records still to build
- * in version order (as one judging pass over its entries found them): who
- * waits for whom from each record's own connections, read a chunk at a
- * time, then ordered. */
+function readOrder(
+  db: Database,
+  plan: PlanReading,
+  code: PlanCode,
+  version: string,
+  input: PlanNextInput,
+) {
+  const scope = buildScope();
+  // Entries are judged a chunk at a time, their records, satisfiers,
+  // parts and code links read together as a status pass reads them
+  // (`batchedReads`); the judge is one for the whole version.
+  // Record matches while the judge has these facts in memory. Every
+  // entry still participates in the wait graph, even across owners.
+  const matches = input.work || input.owner ? new Set<string>() : undefined;
+  const reads = batchedReads(plan.records, code);
+  let entries = new Map<string, PlanVersionEntry>();
+  const judge = progressContext(
+    reads.records,
+    reads.linksOf,
+    (id) => entries.get(id) ?? table.versionEntry(db, version, id),
+  );
+  for (const chunk of chunks(table.versionEntries(db, version))) {
+    // An entry its own state settles is judged without its
+    // satisfiers or parts: they are not read ahead for it.
+    reads.read(
+      chunk.map((entry) => entry.item),
+      chunk
+        .filter((entry) => !settledEntry.has(entry.state))
+        .map((entry) => entry.item),
+    );
+    entries = new Map(chunk.map((entry) => [entry.item, entry]));
+    for (const entry of chunk) {
+      const state = judge.state(entry.item);
+      scope.collect(entry, state);
+      if (!matches || (state !== "planned" && state !== "unverified")) continue;
+      const facts = reads.records.record(entry.item);
+      if (
+        (!input.owner || facts?.owner === input.owner) &&
+        (!input.work || workFor(facts?.kind, state) === input.work)
+      )
+        matches.add(entry.item);
+    }
+  }
+
+  const result = orderedWork(plan, scope);
+  const { order, position, excluded, sequence } = result;
+  // Code edits can swap records across a page boundary without changing
+  // the plan revision or how many records are left to build.
+  const digest = input.includeOrderDigest ? createHash("sha256") : null;
+  if (digest) {
+    digest.update(JSON.stringify(["next", version, plan.revision]) + "\n");
+    if (matches)
+      digest.update(JSON.stringify([input.work, input.owner]) + "\n");
+    // A carry can become a drop without changing the revision or work list.
+    for (const [item, state] of excluded)
+      digest.update(JSON.stringify([item, state]) + "\n");
+    for (const item of sequence) {
+      const row = order[position.get(item)!]!;
+      digest.update(JSON.stringify([item, row.group, row.state]) + "\n");
+    }
+  }
+  return { ...result, matches, orderDigest: digest?.digest("hex") };
+}
+
+/** Overview already judged progress in the same pass as its status. */
 export function buildOrder(
   plan: PlanReading,
-  version: string | null,
+  version: string,
   scope: ReturnType<typeof buildScope>,
   offset: number,
   limit: number,
-  {
-    includeOrderDigest,
-    readiness,
-  }: Pick<PlanNextInput, "includeOrderDigest" | "readiness"> = {},
-  selection?: {
-    work: WorkKind | undefined;
-    owner: string | undefined;
-    matches: ReadonlySet<string>;
-  },
 ): PlanNext {
-  const empty: PlanNext = {
+  return workPage(plan, version, orderedWork(plan, scope), offset, limit, {});
+}
+
+function emptyPage(
+  plan: PlanReading,
+  version: string | null,
+  offset: number,
+): PlanNext {
+  return {
     schema: planVersionsSchema,
     revision: plan.revision,
     version,
@@ -274,68 +274,32 @@ export function buildOrder(
     cycles: [],
     cyclesTotal: 0,
   };
-  if (version === null) return empty;
-  const { order, excluded } = scope;
-  const graph = waitGraph(plan, scope);
-  const { position, waits } = graph;
-  // Kahn's order, the version's order breaking ties (by position).
-  const waiting = order.map((o) => waits.get(o.item)!.size);
-  const dependents = order.map((): number[] => []);
-  for (const [who, on] of waits)
-    for (const what of on.keys()) {
-      // An excluded prerequisite cannot be placed or release its dependants.
-      const at = position.get(what);
-      if (at !== undefined) dependents[at]!.push(position.get(who)!);
-    }
-  const placed = readyOrder(
-    order.map((_, index) => index),
-    waiting,
-    dependents,
-  ).map((index) => order[index]!.item);
-  // What is left waits on an exclusion or a cycle. The cycles are its
-  // strongly connected parts with more than one record (Tarjan, without
-  // recursion); a record outside them waits, it is not in a cycle.
-  const left = order
-    .map((o) => o.item)
-    .filter((_, index) => waiting[index]! > 0);
-  const inLeft = new Set(left);
-  const { componentOf, components } = waitComponents(graph, left, inLeft);
-  // The parts in an order where each comes after the parts it waits for,
-  // the first record's plan position breaking ties.
-  const partWaits = components.map(() => new Set<number>());
-  const partDependents = components.map(() => new Set<number>());
-  for (const who of left)
-    for (const on of waits.get(who)!.keys())
-      if (inLeft.has(on) && componentOf.get(on) !== componentOf.get(who)) {
-        partWaits[componentOf.get(who)!]!.add(componentOf.get(on)!);
-        partDependents[componentOf.get(on)!]!.add(componentOf.get(who)!);
-      }
-  const leftOrder = readyOrder(
-    components.map((part) => position.get(part[0]!)!),
-    partWaits.map((w) => w.size),
-    partDependents.map((d) => [...d]),
-  ).flatMap((part) => components[part]!);
-  const cycleOf = new Map<string, string[]>();
-  const cycles = components
-    .filter((part) => part.length > 1)
-    .sort((x, y) => position.get(x[0]!)! - position.get(y[0]!)!);
-  for (const part of cycles) for (const item of part) cycleOf.set(item, part);
-  const sequence = [...placed, ...leftOrder];
-  // Code edits can swap records across a page boundary without changing
-  // the plan revision or how many records are left to build.
-  const digest = includeOrderDigest ? createHash("sha256") : null;
-  if (digest) {
-    digest.update(JSON.stringify(["next", version, plan.revision]) + "\n");
-    if (selection)
-      digest.update(JSON.stringify([selection.work, selection.owner]) + "\n");
-    // A carry can become a drop without changing the revision or work list.
-    for (const [item, state] of excluded)
-      digest.update(JSON.stringify([item, state]) + "\n");
-    for (const item of sequence) {
-      const row = order[position.get(item)!]!;
-      digest.update(JSON.stringify([item, row.group, row.state]) + "\n");
-    }
-  }
+}
+
+// Read only the visible rows and their prerequisites from this snapshot.
+// Arrays returned to a caller never alias the retained order.
+function workPage(
+  plan: PlanReading,
+  version: string,
+  work: ReturnType<typeof orderedWork> & {
+    matches?: ReadonlySet<string> | undefined;
+    orderDigest?: string | undefined;
+  },
+  offset: number,
+  limit: number,
+  { readiness }: Pick<PlanNextInput, "readiness">,
+): PlanNext {
+  const {
+    order,
+    excluded,
+    position,
+    waits,
+    sequence,
+    cycles,
+    cycleOf,
+    matches,
+    orderDigest,
+  } = work;
   // Several rows can wait on the same record. Keep only titles for this
   // page, including those of records already read to display their rows.
   const titles = new Map<string, string>();
@@ -349,10 +313,10 @@ export function buildOrder(
   // A ready record can follow a long chain of earlier work. Keep the
   // order, but select across the whole queue before taking a page.
   const visible =
-    selection || readiness
+    matches || readiness
       ? sequence.filter(
           (item) =>
-            (!selection || selection.matches.has(item)) &&
+            (!matches || matches.has(item)) &&
             (!readiness ||
               (waits.get(item)!.size === 0) === (readiness === "ready")),
         )
@@ -397,11 +361,11 @@ export function buildOrder(
     return row;
   });
   return {
-    ...empty,
-    ...(digest ? { orderDigest: digest.digest("hex") } : {}),
+    ...emptyPage(plan, version, offset),
+    ...(orderDigest ? { orderDigest } : {}),
     total: visible.length,
     ready: ready(visible),
-    ...(selection || readiness
+    ...(matches || readiness
       ? { all: { total: sequence.length, ready: ready(sequence) } }
       : {}),
     items,
