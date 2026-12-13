@@ -838,7 +838,7 @@ test("MCP Go toolchain decisions/state/warnings agree with CLI JSON", async () =
   }));
 
 test("two stdio servers indexing the same project return completion or actionable retry, then recover", async () =>
-  session(async ({ root, raw, call }) => {
+  session(async ({ root, client, call }) => {
     const second = new Client({ name: "second-agent", version: "1" });
     const transport = new StdioClientTransport({
       command: process.execPath,
@@ -848,23 +848,20 @@ test("two stdio servers indexing the same project return completion or actionabl
     });
     try {
       await second.connect(transport);
-      const [left, right] = await Promise.all([
-        raw("code_graph", { action: "index", wait: false }),
-        second.callTool({
+      // Jobs belong to one connection, including after a bounded wait expires.
+      const index = async (server) => {
+        let reply = await server.callTool({
           name: "code_graph",
           arguments: { action: "index", wait: false },
-        }),
-      ]);
-      const replies = await Promise.all([
-        raw("graph_result", {
-          jobId: left.structuredContent.jobId,
-          wait: true,
-        }),
-        second.callTool({
-          name: "graph_result",
-          arguments: { jobId: right.structuredContent.jobId, wait: true },
-        }),
-      ]);
+        });
+        while (reply.structuredContent.state === "running")
+          reply = await server.callTool({
+            name: "graph_result",
+            arguments: { jobId: reply.structuredContent.jobId, wait: true },
+          });
+        return reply;
+      };
+      const replies = await Promise.all([index(client), index(second)]);
       for (const r of replies)
         if (r.isError) {
           assert.equal(
@@ -877,11 +874,7 @@ test("two stdio servers indexing the same project return completion or actionabl
             r.structuredContent.error.message,
             /SQLITE|constraint failed/i,
           );
-        } else
-          assert.equal(
-            (await settle(call, "graph_result", r.structuredContent)).state,
-            "complete",
-          );
+        } else assert.equal(r.structuredContent.state, "complete");
       const recovered = await call("code_graph", {
         action: "symbol",
         query: "SaveGo",
