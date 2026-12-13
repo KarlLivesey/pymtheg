@@ -1,11 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Report } from "../reporting/report.js";
-import {
-  findingPresenter,
-  type ExplainedFinding,
-  type SourceLocation,
-} from "../reporting/explain.js";
-import { interfaceOutput } from "./identities.js";
+import { findingPresenter, type SourceLocation } from "../reporting/explain.js";
+import { agentSource } from "./identities.js";
 /** First-page presentation only. The immutable full diagnostics remain in read_run. */
 export function firstFindings(root: string, report: Report) {
   let clipped = false;
@@ -23,20 +19,17 @@ export function firstFindings(root: string, report: Report) {
   const items: Record<string, unknown>[] = [];
   const present = findingPresenter(report);
   for (const diagnostic of report.diagnostics.slice(0, 10)) {
-    // interfaceOutput keeps the finding's shape; it only rewrites file fields.
-    const full = interfaceOutput(
-      root,
-      present(diagnostic) as unknown as Record<string, unknown>,
-    ) as unknown as ExplainedFinding;
+    const related = diagnostic.related.slice(0, 2);
+    if (related.length < diagnostic.related.length) clipped = true;
+    const full = present({ ...diagnostic, related });
     const location = (l: SourceLocation) => ({
-      file: l.file,
+      file: agentSource(root, l.file),
       start: l.start,
       end: l.end,
       line: l.line,
       column: l.column,
       excerpt: l.excerpt === null ? null : text(l.excerpt, 200),
     });
-    if (full.relatedLocations.length > 2) clipped = true;
     const item = {
       code: full.code,
       severity: full.severity,
@@ -46,8 +39,8 @@ export function firstFindings(root: string, report: Report) {
       nextStep: text(full.nextStep, 400),
       evidenceNote: text(full.evidenceNote, 300),
       location: location(full.location),
-      relatedLocations: full.relatedLocations.slice(0, 2).map(location),
-      relatedLocationCount: full.relatedLocations.length,
+      relatedLocations: full.relatedLocations.map(location),
+      relatedLocationCount: diagnostic.related.length,
     };
     if (Buffer.byteLength(JSON.stringify([...items, item])) > 32768) break;
     items.push(item);
