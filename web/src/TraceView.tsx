@@ -268,7 +268,11 @@ export function TraceView({
               )
             )}
           </div>
-          <TraceValues previous={previous?.values} current={state?.values} />
+          <TraceValues
+            key={traceResult?.propertyId}
+            previous={previous?.values}
+            current={state?.values}
+          />
         </>
       ) : (
         <div className="empty-state">
