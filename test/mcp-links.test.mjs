@@ -201,6 +201,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
           {
             item: "N0",
             title: "Planned over MCP",
+            note: "A".repeat(33_000),
             kind: "decision",
             owner: "design",
           },
@@ -220,6 +221,15 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     );
     assert.deepEqual(decisions.all, { total: 2, ready: 2 });
     assert.match(decisions.next, /accepted/);
+    // An oversized read can be followed at the same revision.
+    const large = (await raw("plan_versions", { action: "item", item: "N0" }))
+      .structuredContent;
+    assert.equal(large.error.code, "response-too-large");
+    assert.equal(large.recordRead.revision, version.revision);
+    assert.equal(
+      (await call("read_architecture", large.recordRead)).data.detail.length,
+      33_000,
+    );
     // A repeated ID must not overwrite the first edit or save its neighbours.
     const duplicate = await raw("plan_versions", {
       action: "plan",
