@@ -95,8 +95,8 @@ program.
   `C008` with an unresolved feasibility result.
 - List counts on record fields such as `batch.items.count` can constrain
   entry conditions, return guarantees and the inputs tried during replay.
-- Call and return checks use the nonnegative `.size` of map and set inputs
-  and carry size bounds through local copies. Contradictory size constraints
+- Call and return checks use declared bounds on lists, maps and sets,
+  including record fields and local copies. Contradictory size constraints
   are reported, but a size alone cannot show enough distinct keys or elements exist.
 - Contract replay can try empty maps and sets and examples with one entry
   or element, including keys and elements mentioned in the source.
