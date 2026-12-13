@@ -1,5 +1,20 @@
 # Changes
 
+## 0.7.7
+
+MCP now confirms which item was saved even when the full status reply is too large. Previously, a successful change could return an error. For `drop`, `carry`, `replan`, `disable` and `select`, use `receipt.items[0]` to check the saved state and pass its `entry` as `expectedEntry` on the next change (#1888). When a large version rolls over, `finish` confirms the new version, its progress and any outstanding work (#1889).
+
+### Planning with MCP
+
+- Large `status` and `next` pages shrink to fit. Follow `nextPage` to continue. Oversized reads give recovery advice. For a large record, pass `recordRead` to `read_architecture` to read it at the same revision (#1883, #1887).
+- Filter `next` by work or owner. Prerequisites outside the filter still count. When an added dependency is on a cycle, explicit `start` and `plan` receipts show an example path (#1882, #1883).
+
+### Studio
+
+- Switch between ready and waiting work across the whole version. Repeated pages reuse the dependency order while the plan and its inputs stay the same (#1884, #1885).
+- Preview which records a decision can settle. Open a requirement or question to see direct supporting records and which ones answer the question (#1879, #1881).
+- Resolve links by short planning ID. Groups on the design map show their internal connections and let you open an example target (#1880, #1886).
+
 ## 0.7.6
 
 Editing a settled decision’s title, note or acceptance criteria in Studio or with plan commands now reopens it. Studio lets you compare the earlier wording with the current draft before accepting it again. Restoring the original wording restores the agreement. Reassigning the owner leaves it intact (#1876, #1877).
