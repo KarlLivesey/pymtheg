@@ -545,6 +545,8 @@ this version with `disable`, shown but not counted and never blocking finish;
 return the saved state in `receipt.items[0]` even outside the status page.
 Pass its `entry` as `expectedEntry` to guard the next change. Use `status` for
 progress, which can already be built or accepted after `select` or `replan`.
+If the full status is too large, MCP `finish` still returns the new version
+ID, progress and outstanding work (`leftOpen`).
 In Studio's **Next to build** and MCP `next`, an explicit
 `depends-on` still waits for a disabled, carried or dropped prerequisite
 (`waitsFor[].outOfScope`). Select or replan the prerequisite, or remove the
