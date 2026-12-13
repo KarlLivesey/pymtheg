@@ -119,6 +119,11 @@ export async function describeRunSymbols(
                   : {}),
               })),
               result: shape(ir.types.get(nodeKey(d.result.span))),
+              ...(d.kind === "op" &&
+              d.meta.bounds.result !== undefined &&
+              !d.params.some((p) => p.name === "result")
+                ? { resultBound: String(d.meta.bounds.result) }
+                : {}),
               abstract: d.kind === "op",
               protocol: !!d.meta.protocol,
             },

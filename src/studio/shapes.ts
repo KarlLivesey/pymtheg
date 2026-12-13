@@ -13,11 +13,16 @@ export type ValueShape =
   | {
       kind: "tagged";
       label: string;
-      variants: { tag: string; payload: ValueShape | null }[];
+      variants: {
+        tag: string;
+        payload: ValueShape | null;
+        inheritsBound?: true;
+      }[];
     }
   | { kind: "resource" | "unsupported"; label: string };
 export interface CallableShape {
   fieldBounds?: Record<string, string>;
+  resultBound?: string;
   parameters: {
     name: string;
     shape: ValueShape;
@@ -118,7 +123,10 @@ function visitShape(
       return {
         kind: "tagged",
         label: "Result",
-        variants: [{ tag: "Ok", payload: nested(type.ok) }, ...errors.variants],
+        variants: [
+          { tag: "Ok", payload: nested(type.ok), inheritsBound: true },
+          ...errors.variants,
+        ],
       };
     }
     case "param":
@@ -197,6 +205,7 @@ export function isValueShape(v: unknown, depth = 0): v is ValueShape {
         (f) =>
           object(f) &&
           typeof f.tag === "string" &&
+          (f.inheritsBound === undefined || f.inheritsBound === true) &&
           (f.payload === null || isValueShape(f.payload, depth + 1)),
       )
     );
@@ -205,6 +214,8 @@ export function isValueShape(v: unknown, depth = 0): v is ValueShape {
 export function isCallableShape(v: unknown): v is CallableShape {
   return (
     object(v) &&
+    (v.resultBound === undefined ||
+      (typeof v.resultBound === "string" && /^\d+$/.test(v.resultBound))) &&
     (v.fieldBounds === undefined ||
       (object(v.fieldBounds) &&
         Object.values(v.fieldBounds).every(

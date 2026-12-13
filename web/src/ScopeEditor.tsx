@@ -237,13 +237,22 @@ function Domain({
   kind: string;
 }) {
   const active = values !== undefined;
+  const boundedTag =
+    shape.kind === "tagged"
+      ? shape.variants.find((variant) => variant.inheritsBound)?.tag
+      : undefined;
   return (
     <fieldset className="domain-card">
       <legend>
         {name}{" "}
         <span>
           {shape.label}
-          {bound !== undefined ? ` · at most ${bound}` : ""}
+          {bound !== undefined && (
+            <>
+              {" "}
+              · {boundedTag && `${boundedTag} `}at most {bound}
+            </>
+          )}
         </span>
       </legend>
       <p>
@@ -420,7 +429,13 @@ export function ScopeEditor({
                   protocol.
                 </p>
               ) : (
-                op.callable && domain("results", op.name, op.callable.result)
+                op.callable &&
+                domain(
+                  "results",
+                  op.name,
+                  op.callable.result,
+                  op.callable.resultBound,
+                )
               ),
             )
           )}

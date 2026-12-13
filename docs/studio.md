@@ -209,7 +209,9 @@ For example `{"results": {"size": ["7"], "read.Ok": ["4"]}}`; MCP `try_inputs`
 takes the same `scope.results`. A complete `try_inputs` run needs one outcome
 per operation on its path, for example `{"read": [{"tag": "Ok", "value": "4"}]}`;
 several values answer that the step has several possible outcomes.
-Booleans/Unit/closed tags can be enumerated automatically. Lists, String and
+Booleans/Unit/closed tags can be enumerated automatically. For an operation
+returning a Nat or a Result with a Nat success value, a declared result bound
+of at most 1000 lets Studio enumerate that value. Lists, String and
 unbounded integers need explicit values. Big integers can be decimal strings.
 An explicit data scope is an assumption, not proof for values outside that scope.
 
