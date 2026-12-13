@@ -11,28 +11,15 @@ import { json } from "../shared/identity.js";
 import { inputForm } from "./map-values.js";
 import type { TrialResult, TrialScope } from "./trial-schema.js";
 export * from "./trial-schema.js";
-export function tryFlow(
+function trialResult(
   ir: ProjectIR,
-  entry: string,
-  inputs: Record<string, unknown>,
-  inspection?: {
-    maxSteps?: number;
-    onViolation?: (error: {
-      code: string;
-      message: string;
-      span: Span;
-      condition?: Span;
-    }) => void;
-  },
-  scope?: TrialScope,
+  completion: TrialResult["completion"],
+  steps: number,
+  output: unknown,
+  message: string,
+  assumptions: Iterable<string> = [],
 ): TrialResult {
-  let plan: ReturnType<typeof compileFlow> | undefined;
-  const result = (
-    completion: TrialResult["completion"],
-    steps: number,
-    output: unknown,
-    message: string,
-  ): TrialResult => ({
+  return {
     schema: "pymtheg.trial/v1",
     snapshotId: ir.snapshot.id,
     completion,
@@ -42,46 +29,95 @@ export function tryFlow(
     assumptions: [
       "One example execution with the chosen inputs; cancellation is not injected.",
       "An example result does not establish a property for all inputs.",
-      ...(plan?.assumptions ?? []),
+      ...assumptions,
     ],
-  });
-  try {
-    const declarations = ir.declarations.filter(
-      (d) => (d.name === entry || d.id === entry) && d.kind === "flow",
+  };
+}
+
+export interface TrialRequest {
+  ir: ProjectIR;
+  entry: string;
+  inputs: Record<string, unknown>;
+  scope?: TrialScope | undefined;
+}
+
+/** Resolve names before copying the model to a worker. Values still go through compileFlow. */
+export function prepareTrial(
+  ir: ProjectIR,
+  entry: string,
+  inputs: Record<string, unknown>,
+  scope?: TrialScope,
+): TrialRequest | TrialResult {
+  const declarations = ir.declarations.filter(
+    (d) => (d.name === entry || d.id === entry) && d.kind === "flow",
+  );
+  const declaration = declarations[0];
+  if (declarations.length !== 1 || !declaration || declaration.kind !== "flow")
+    return trialResult(
+      ir,
+      "unsupported",
+      0,
+      null,
+      declarations.length > 1
+        ? `Several flows are named “${entry}”; give the flow's symbol ID to choose one.`
+        : ir.declarations.some(
+              (d) =>
+                (d.name === entry || d.id === entry) && d.kind === "machine",
+            )
+          ? `“${entry}” is a machine. try_inputs runs one structured flow (a flow declaration) with its inputs; explore machines with explore_behaviour (simulate or verify).`
+          : `No flow is named “${entry}”. try_inputs needs the name or symbol ID of one structured flow (a flow declaration) in the checked design.`,
     );
-    const declaration = declarations[0];
-    if (
-      declarations.length !== 1 ||
-      !declaration ||
-      declaration.kind !== "flow"
-    )
-      return result(
-        "unsupported",
-        0,
-        null,
-        declarations.length > 1
-          ? `Several flows are named “${entry}”; give the flow's symbol ID to choose one.`
-          : ir.declarations.some(
-                (d) =>
-                  (d.name === entry || d.id === entry) && d.kind === "machine",
-              )
-            ? `“${entry}” is a machine. try_inputs runs one structured flow (a flow declaration) with its inputs; explore machines with explore_behaviour (simulate or verify).`
-            : `No flow is named “${entry}”. try_inputs needs the name or symbol ID of one structured flow (a flow declaration) in the checked design.`,
-      );
-    const names = new Set(declaration.params.map((p) => p.name));
-    if (
-      Object.keys(inputs).some((name) => !names.has(name)) ||
-      declaration.params.some((p) => !Object.hasOwn(inputs, p.name))
-    )
-      return result(
-        "unsupported",
-        0,
-        null,
-        "Supply exactly the declared input names; missing or unused inputs cannot be ignored.",
-      );
+  const names = new Set(declaration.params.map((p) => p.name));
+  if (
+    Object.keys(inputs).some((name) => !names.has(name)) ||
+    declaration.params.some((p) => !Object.hasOwn(inputs, p.name))
+  )
+    return trialResult(
+      ir,
+      "unsupported",
+      0,
+      null,
+      "Supply exactly the declared input names; missing or unused inputs cannot be ignored.",
+    );
+  return { ir, entry: declaration.id, inputs, scope };
+}
+
+type Inspection = {
+  maxSteps?: number;
+  onViolation?: (error: {
+    code: string;
+    message: string;
+    span: Span;
+    condition?: Span;
+  }) => void;
+};
+
+export function tryFlow(
+  ir: ProjectIR,
+  entry: string,
+  inputs: Record<string, unknown>,
+  inspection?: Inspection,
+  scope?: TrialScope,
+): TrialResult {
+  const request = prepareTrial(ir, entry, inputs, scope);
+  return "ir" in request ? executeTrial(request, inspection) : request;
+}
+
+export function executeTrial(
+  { ir, entry, inputs, scope }: TrialRequest,
+  inspection?: Inspection,
+): TrialResult {
+  let plan: ReturnType<typeof compileFlow> | undefined;
+  const result = (
+    completion: TrialResult["completion"],
+    steps: number,
+    output: unknown,
+    message: string,
+  ) => trialResult(ir, completion, steps, output, message, plan?.assumptions);
+  try {
     plan = compileFlow(
       ir,
-      declaration.id,
+      entry,
       {
         inputs: Object.fromEntries(
           Object.entries(inputs).map(([name, value]) => [name, [value]]),
