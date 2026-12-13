@@ -5,6 +5,7 @@
 import type React from "react";
 import { useRef } from "react";
 import { ActionMenu } from "./ActionMenu";
+import { ThemePicker } from "./ThemePicker";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
 
@@ -150,6 +151,7 @@ export function TopBar({
         <button className="quiet-action" onClick={onGuide}>
           Guide <kbd>?</kbd>
         </button>
+        <ThemePicker />
         <span
           className={`connection ${connected ? "online" : ""}`}
           title={connected ? "Connected to local workspace" : "Disconnected"}

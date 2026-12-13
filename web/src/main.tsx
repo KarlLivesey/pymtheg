@@ -77,6 +77,7 @@ import {
 } from "./WorkspaceDialogs";
 import { WorkspaceNotices } from "./WorkspaceNotices";
 import { WorkspaceToolbar } from "./WorkspaceToolbar";
+import "./theme.css";
 import "./style.css";
 
 function App() {

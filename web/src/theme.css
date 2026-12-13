@@ -1,0 +1,66 @@
+/* SPDX-License-Identifier: MIT */
+/* Native controls and Studio use the same scheme. Without an override,
+   the browser follows system changes, including while a document is open. */
+:root {
+  color-scheme: light dark;
+  --canvas: light-dark(#eef3f5, #10181f);
+  --surface: light-dark(#fff, #19252e);
+  --surface-subtle: light-dark(#f6f9fa, #152029);
+  --surface-raised: light-dark(#e8eff2, #253541);
+  --border: light-dark(#cbd9df, #384c59);
+  --divider: light-dark(#e0e9ec, #2b3d49);
+  --line-strong: light-dark(#637e8c, #849eae);
+  --ink: light-dark(#203540, #edf4f7);
+  --ink-muted: light-dark(#48616e, #b5c8d3);
+  --scrim: light-dark(#10232c77, #050a10ad);
+
+  --accent: light-dark(#006b60, #65dec7);
+  --selection: light-dark(#def4ef, #173e3d);
+  --accent-border: light-dark(#469589, #49a997);
+  --action: light-dark(#067466, #61d9c1);
+  --action-hover: light-dark(#005e54, #8de9d6);
+  --on-action: light-dark(#fff, #082c29);
+
+  --danger: light-dark(#ab243a, #ff9eaa);
+  --danger-bg: light-dark(#ffedef, #46242e);
+  --danger-border: light-dark(#e8bac1, #84434f);
+  --warning: light-dark(#795000, #ffd189);
+  --warning-bg: light-dark(#fff4da, #40321d);
+  --warning-border: light-dark(#e7c788, #876735);
+  --success: light-dark(#196440, #8adeaa);
+  --success-bg: light-dark(#e4f5eb, #1a392d);
+  --info: light-dark(#205d91, #90caff);
+  --info-bg: light-dark(#e6f2fc, #20364d);
+
+  /* Relationships in diagrams and source syntax. */
+  --violet: light-dark(#70409a, #d5adff);
+  --violet-bg: light-dark(#f6f1fb, #342844);
+  --indigo: light-dark(#4754a8, #aebaff);
+  --magenta: light-dark(#943677, #ffa4de);
+  --ochre: light-dark(#91490f, #ffb673);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+}
+:where(input, select, textarea) {
+  color: var(--ink);
+  background-color: var(--surface);
+  accent-color: var(--accent);
+}
+:where(input, textarea)::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
+:where(
+  .overview,
+  .architecture-workspace,
+  .summary-strip,
+  .data-table,
+  .statusbar,
+  .badge
+) {
+  font-variant-numeric: tabular-nums;
+}

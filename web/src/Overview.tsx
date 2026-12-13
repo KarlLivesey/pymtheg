@@ -316,14 +316,13 @@ export function Overview({
         <h2>Design</h2>
         {data && !data.errors.plan ? (
           // What the design holds, each figure opening where it is listed.
-          <p className="overview-headline">
+          <p className="overview-headline design-counts">
             <button
               className="overview-link"
               onClick={() => onOpen({ to: "architecture", view: "records" })}
             >
               <strong>{recordTotal}</strong> records
             </button>
-            {" · "}
             <button
               className="overview-link"
               onClick={() => onOpen({ to: "editor" })}
@@ -332,20 +331,17 @@ export function Overview({
               {designFiles === 1 ? "design file" : "design files"}
             </button>
             {!progress.error && !progress.value?.errors.documents && (
-              <>
-                {" · "}
-                <button
-                  className="overview-link"
-                  onClick={() =>
-                    onOpen({ to: "architecture", view: "documents" })
-                  }
-                >
-                  <strong>{progress.value?.design?.documents ?? "…"}</strong>{" "}
-                  {progress.value?.design?.documents === 1
-                    ? "document"
-                    : "documents"}
-                </button>
-              </>
+              <button
+                className="overview-link"
+                onClick={() =>
+                  onOpen({ to: "architecture", view: "documents" })
+                }
+              >
+                <strong>{progress.value?.design?.documents ?? "…"}</strong>{" "}
+                {progress.value?.design?.documents === 1
+                  ? "document"
+                  : "documents"}
+              </button>
             )}
           </p>
         ) : (

@@ -44,16 +44,33 @@ try {
   await expect(
     page.getByText("No records or documents yet.", { exact: true }),
   ).toBeVisible();
-  const emptyAudit = await new AxeBuilder({ page })
-    .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
-    .analyze();
-  assert.deepEqual(
-    emptyAudit.violations.map((v) => ({
-      id: v.id,
-      nodes: v.nodes.map((n) => n.failureSummary),
-    })),
-    [],
+  const theme = page.getByRole("combobox", { name: "Colour theme" });
+  const workspace = page.locator("body");
+  await expect(theme).toHaveValue("system");
+  await page.emulateMedia({ colorScheme: "light" });
+  const light = await workspace.evaluate(
+    (body) => getComputedStyle(body).color,
   );
+  await page.emulateMedia({ colorScheme: "dark" });
+  const dark = await workspace.evaluate((body) => getComputedStyle(body).color);
+  assert.notEqual(light, dark);
+  await theme.selectOption("light");
+  await expect(workspace).toHaveCSS("color", light);
+  await page.emulateMedia({ colorScheme: "light" });
+  for (const choice of ["light", "dark"]) {
+    await theme.selectOption(choice);
+    const emptyAudit = await new AxeBuilder({ page })
+      .withTags(["wcag2a", "wcag2aa", "wcag21aa"])
+      .analyze();
+    assert.deepEqual(
+      emptyAudit.violations.map((v) => ({
+        id: v.id,
+        nodes: v.nodes.map((n) => n.failureSummary),
+      })),
+      [],
+    );
+  }
+  await expect(workspace).toHaveCSS("color", dark);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({
     path: browserEvidence(
@@ -82,6 +99,10 @@ try {
     new AbortController().signal,
   );
   await page.reload();
+  await expect(theme).toHaveValue("dark");
+  await expect(workspace).toHaveCSS("color", dark);
+  await theme.selectOption("system");
+  await expect(workspace).toHaveCSS("color", light);
   const selector = page.getByLabel("Stored revision");
   await expect(selector).toBeVisible();
   await expect(page.locator(".architecture-revision-context")).toContainText(
@@ -102,7 +123,7 @@ try {
         .filter((e) => e.getClientRects().length)
         .map((e) => parseFloat(getComputedStyle(e).fontSize)),
       selector: document
-        .querySelector('[aria-label="Stored revision"]')
+        .querySelector('[aria-label="Stored revision"]')!
         .getBoundingClientRect()
         .toJSON(),
     }));
