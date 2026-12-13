@@ -12,7 +12,7 @@ import { api } from "./api";
 import { object } from "./app-helpers";
 import { useChanged } from "./useChanged";
 import type { SourceLink } from "./useSnapshotLocation";
-import { ValueField, initialValue, canEnterValue } from "./ScopeEditor";
+import { ValueField, initialValue, canEnterValue } from "./ValueInput";
 import { TrialOutcomes, outcomeChoices } from "./TrialOutcomes";
 
 function scenarioOutcomes(raw: string | undefined): TrialScope | undefined {

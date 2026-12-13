@@ -5,6 +5,7 @@ import { passModes, type PassMode } from "../language/ast.js";
 export type ValueShape =
   | { kind: "bool" | "int" | "nat" | "string" | "unit"; label: string }
   | { kind: "list" | "set"; label: string; item: ValueShape }
+  | { kind: "map"; label: string; key: ValueShape; value: ValueShape }
   | {
       kind: "record";
       label: string;
@@ -109,8 +110,10 @@ function visitShape(
       return { kind: "set", label: "Set", item: nested(type.element) };
     case "map":
       return {
-        kind: "unsupported",
-        label: "Map: write its entries in the source",
+        kind: "map",
+        label: "Map",
+        key: nested(type.key),
+        value: nested(type.value),
       };
     case "channel":
       return {
@@ -190,6 +193,8 @@ export function isValueShape(v: unknown, depth = 0): v is ValueShape {
     return true;
   if (v.kind === "list" || v.kind === "set")
     return isValueShape(v.item, depth + 1);
+  if (v.kind === "map")
+    return isValueShape(v.key, depth + 1) && isValueShape(v.value, depth + 1);
   if (v.kind === "record")
     return (
       Array.isArray(v.fields) &&

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { SymbolView } from "../../src/studio/protocol";
 import type { ValueShape } from "../../src/studio/shapes";
-import { initialValue, ValueInput } from "./ScopeEditor";
+import { initialValue, ValueInput } from "./ValueInput";
 
 type Choice = { name: string; shape: ValueShape };
 
