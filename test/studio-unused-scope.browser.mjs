@@ -86,6 +86,10 @@ try {
   await expect(trial.locator(".trial-result")).toContainText(
     "This trial did not use the supplied outcome for need.",
   );
+  await expect(trial.locator(".trial-locations code")).toHaveText([
+    /call need\(k\)/,
+    "v > 0",
+  ]);
   await trial.getByRole("button", { name: /Open failed call/ }).press("Enter");
   await expect(page.locator(".source-finding")).toContainText("call need(k)");
   await trial
