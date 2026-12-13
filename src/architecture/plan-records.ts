@@ -3,6 +3,7 @@
  * kind, note, acceptance, owner, parent or location; and planned connections
  * added or removed, applied to the native plan's items in the same
  * checkpoint as the version change. */
+import { updateDecision } from "./decision-text.js";
 import { newPlanItem } from "./planning.js";
 import { functionDesignOf, type FunctionDesign } from "./function-design.js";
 import { parentLoops } from "./planning-integrity.js";
@@ -345,6 +346,7 @@ export function planRecords(
   // Records read from the plan were valid; the changed ones are checked.
   for (const index of owned) {
     const record = next[index]!;
+    updateDecision(items[index], record, headRevision);
     const parsed = planItemSchema.safeParse(record);
     if (!parsed.success)
       throw new PlanVersionError(

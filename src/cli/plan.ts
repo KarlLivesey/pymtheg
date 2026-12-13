@@ -299,6 +299,11 @@ export async function planCommand(
             ]
           : []),
         `  owner: ${d.owner} · status: ${d.status}`,
+        ...(d.previousDecision
+          ? [
+              `  Wording changed since ${d.previousDecision.status} at ${d.previousDecision.revision} (plan:${d.previousDecision.id}). Review it before accepting again.`,
+            ]
+          : []),
         ...(d.location
           ? [
               `  planned at: ${[d.location.path, d.location.symbol, d.location.signature].filter(Boolean).join(" · ")}`,

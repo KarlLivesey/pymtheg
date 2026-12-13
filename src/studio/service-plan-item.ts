@@ -3,6 +3,7 @@
 // its starting revision, verifies reviewed source selections against a fresh
 // capture, records server-owned source and link baselines, and refuses a
 // planning-integrity regression.
+import { updateDecision } from "../architecture/decision-text.js";
 import { renameInGates } from "../architecture/review-gate.js";
 import { storedDocument } from "../architecture/stored-document.js";
 import { hash, json } from "../shared/identity.js";
@@ -116,7 +117,7 @@ export async function savePlanItem(
   // (R1, R2, …), chosen inside the write so two saves cannot both take it.
   const fresh =
     !target && !!raw && typeof raw === "object" && "id" in raw && raw.id === "";
-  const item: PlanItem = fresh
+  const submitted: PlanItem = fresh
     ? { id: "", ...planItemSchema.omit({ id: true }).parse(withoutId(raw)) }
     : planItemSchema.parse(raw);
   // One spelling per document, refused before the transaction starts.
@@ -128,6 +129,9 @@ export async function savePlanItem(
     rebaseWhenStale(() => saveOnce(owned)),
   );
   async function saveOnce(owned: AbortSignal) {
+    // A retry needs the submitted status and review fields, before any
+    // server-owned changes made while preparing the previous attempt.
+    const item = { ...submitted };
     const store = (await architectureAccess.open(architecture, true))!,
       headId = storeActiveRevisionId(store) ?? null;
     if (target?.requireCurrent && revision !== headId)
@@ -438,6 +442,7 @@ export async function savePlanItem(
       }
     if (Object.keys(linkBaselines).length) item.linkBaselines = linkBaselines;
     else delete item.linkBaselines;
+    updateDecision(now, item, headId ?? "");
     if (position < 0) current.items.push(item);
     else current.items[position] = item;
     const read = head ? storeDocumentReader(store, head.id) : null;

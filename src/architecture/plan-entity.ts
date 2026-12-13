@@ -24,7 +24,7 @@ export const reviewBookkeeping = new Set([
 /** Plan fields that say where a record is in its life, not what it says.
  * A code link reviews what its record says, so its reviewed hash leaves them
  * out: accepting a decision does not ask for its links to be reviewed. */
-export const lifecycleFields = new Set(["status"]);
+export const lifecycleFields = new Set(["status", "previousDecision"]);
 
 /** A record's hash over everything it says (the entity's `contentHash`). */
 export const contentHash = (item: PlanItem): string =>
