@@ -388,9 +388,10 @@ test("conjunctive integer/Bool feasibility exposes contradiction and witnesses",
   const bad = check(
     "flow f(x: Int) -> Unit requires x > 3 requires x <= 3 { return unit; } " +
       "flow negative(xs: Set<Nat>) -> Unit requires xs.size < 0 { } " +
-      "flow finite(xs: Map<Bool, Nat>) -> Unit requires xs.size > 2 { }",
+      "flow finite(xs: Map<Bool, Nat>) -> Unit requires xs.size > 2 { } " +
+      "type Batch = { items: List<Nat> }; flow tooMany(b: Batch) -> Unit bound b.items <= 2 requires b.items.count > 2 { }",
   );
-  assert.equal(codes(bad).filter((code) => code === "V001").length, 2);
+  assert.equal(codes(bad).filter((code) => code === "V001").length, 3);
   assert.equal(
     bad.report.results.find((r) => r.propertyId.endsWith("#finite/feasibility"))
       .outcome,

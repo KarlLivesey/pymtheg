@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { Callable, TypeRef } from "../language/ast.js";
+import type { Callable, Param, TypeRef } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { memberType, type Type } from "../semantic/core-types.js";
@@ -31,13 +31,9 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
     if (ir) {
       const type = ir.types.get(nodeKey(p.type.span));
       withinType(facts, p.name, type);
-      if (type?.kind === "list")
-        facts.set(`${p.name}.count`, count(p.type, owner.meta.bounds[p.name]));
-      if (type?.kind === "map" || type?.kind === "set")
-        facts.set(`${p.name}.size`, count(p.type, undefined));
       if (type?.kind === "primitive" && type.name === "String")
-        facts.set(`${p.name}.length`, count(p.type, undefined));
-      fieldFacts(ir, facts, p.name, type, owner.meta.bounds);
+        facts.set(`${p.name}.length`, lengthFact(p.type));
+      fieldFacts(ir, facts, p, type, owner.meta.bounds);
     }
   }
   for (const pre of owner.meta.requires) {
@@ -72,46 +68,60 @@ export function withinType(
     max: known.max === null || known.max > range.max ? range.max : known.max,
   });
 }
-/** Collection sizes and String lengths are natural numbers. A list may
- * also have a declared upper bound. */
-const count = (at: TypeRef, bound: bigint | undefined) =>
-  typeFact({ name: "Nat", args: [], span: at.span }, bound);
-/** Facts for the scalar fields of a record value, so its field preconditions can be refined. */
+const lengthFact = (at: TypeRef) =>
+  typeFact({ name: "Nat", args: [], span: at.span });
+/** Start each scalar field with its declared range before refining it. */
 function fieldFacts(
   ir: ProjectIR,
   facts: Facts,
-  path: string,
+  param: Param,
   type: Type | undefined,
   bounds: Record<string, bigint>,
 ): void {
-  for (const field of scalarFields(ir, path, type)) {
-    facts.set(field.path, typeFact(field.type, bounds[field.path]));
+  for (const field of scalarFields(ir, param.name, type, param.type)) {
+    facts.set(
+      field.path,
+      typeFact(field.type, bounds[field.collection?.path ?? field.path]),
+    );
+    if (field.collection) continue;
     withinType(facts, field.path, ir.types.get(nodeKey(field.type.span)));
     // A String field's length, as a String parameter's.
     if (field.type.name === "String")
-      facts.set(`${field.path}.length`, count(field.type, undefined));
+      facts.set(`${field.path}.length`, lengthFact(field.type));
   }
 }
-/** The scalar a constraint can name on a list, including a list in a record. */
-export function listCount(path: string, ref: TypeRef) {
-  return { path: path + ".count", type: { ...ref, name: "Nat", args: [] } };
+export interface ScalarField {
+  path: string;
+  type: TypeRef;
+  /** Bounds name the collection, while expressions name its count or size. */
+  collection?: { path: string; distinct: boolean };
 }
-/** Primitive fields and list counts, including those in nested records. */
+/** Primitive fields and collection sizes, including those in nested records. */
 export function scalarFields(
   ir: ProjectIR,
   path: string,
   type: Type | undefined,
+  ref: TypeRef,
   depth = 0,
-): { path: string; type: TypeRef }[] {
+): ScalarField[] {
+  if (type?.kind === "list" || type?.kind === "map" || type?.kind === "set") {
+    const distinct = type.kind !== "list";
+    return [
+      {
+        path: path + (distinct ? ".size" : ".count"),
+        type: { name: "Nat", args: [], span: ref.span },
+        collection: { path, distinct },
+      },
+    ];
+  }
   const d = type?.kind === "nominal" ? ir.symbols.get(type.id) : undefined;
   if (d?.kind !== "type" || !d.fields || depth > 3) return [];
   return d.fields.flatMap((field) => {
     const key = `${path}.${field.name}`;
     // A generic record's field is read with the value's type arguments.
     const resolved = memberType(ir, type!, field.type);
-    if (resolved?.kind === "list") return [listCount(key, field.type)];
     return resolved?.kind === "primitive"
       ? [{ path: key, type: { ...field.type, name: resolved.name } }]
-      : scalarFields(ir, key, resolved, depth + 1);
+      : scalarFields(ir, key, resolved, field.type, depth + 1);
   });
 }

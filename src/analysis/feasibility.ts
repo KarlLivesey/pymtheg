@@ -12,23 +12,16 @@ import { variants } from "../semantic/core-types.js";
 import { fieldPathsAsNames, pathKey } from "./facts-core.js";
 import { affine } from "./facts-affine.js";
 import { unitDifference } from "./facts-relations.js";
-import { listCount, scalarFields } from "./facts.js";
+import { scalarFields, type ScalarField } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 interface Interval {
   lo: bigint | null;
   hi: bigint | null;
 }
-/** A scalar value a constraint can name: a parameter or a field path on one. */
-interface Variable {
-  path: string;
-  type: TypeRef;
-  /** A map or set whose distinct keys or elements constrain its size. */
-  sizeOf?: string;
-}
 /** Exact only for conjunctive scalar constraints; unsupported expressions never prove feasibility. */
 export function scalarFeasibility(
-  variables: Variable[],
+  variables: ScalarField[],
   bounds: Record<string, bigint>,
   constraints: Expr[],
 ): {
@@ -43,12 +36,12 @@ export function scalarFeasibility(
     impossible = false;
   for (const v of variables) {
     // A Duration is a signed whole number of milliseconds.
-    if (v.sizeOf !== undefined)
-      sizes.set(v.path, { lo: 0n, hi: bounds[v.sizeOf] ?? null });
+    if (v.collection?.distinct)
+      sizes.set(v.path, { lo: 0n, hi: bounds[v.collection.path] ?? null });
     else if (["Int", "Nat", "Duration"].includes(v.type.name))
       ranges.set(v.path, {
         lo: v.type.name === "Nat" ? 0n : null,
-        hi: bounds[v.path] ?? null,
+        hi: bounds[v.collection?.path ?? v.path] ?? null,
       });
   }
   // A size contradiction is decisive. A numeric solution cannot witness
@@ -226,7 +219,7 @@ function solveDifferences(
   }
   return null;
 }
-const scalars = (params: Param[]): Variable[] =>
+const scalars = (params: Param[]): ScalarField[] =>
   params.map((p) => ({ path: p.name, type: p.type }));
 /** The scalars a value of type `t` named `path` offers to a constraint:
  * itself when scalar, a collection's count or size, or a record's scalar fields. */
@@ -235,20 +228,17 @@ function valueVariables(
   path: string,
   t: Type | undefined,
   ref: TypeRef,
-): Variable[] {
+): ScalarField[] {
   if (t?.kind === "primitive")
     return [{ path, type: { ...ref, name: t.name } }];
-  if (t?.kind === "list") return [listCount(path, ref)];
-  if (t?.kind === "map" || t?.kind === "set")
-    return [{ path: path + ".size", type: ref, sizeOf: path }];
-  return scalarFields(ir, path, t);
+  return scalarFields(ir, path, t, ref);
 }
 /** Scalar parameters and the result, with the scalar fields of record ones. */
 function contractVariables(
   ir: ProjectIR,
   d: Callable,
   returnName: string,
-): Variable[] {
+): ScalarField[] {
   const values = [
     ...d.params,
     { name: returnName, type: d.result, span: d.span, mode: "value" as const },
