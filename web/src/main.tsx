@@ -242,7 +242,6 @@ function App() {
     setProject,
     buffers,
     file,
-    setFile,
     revision,
     diskConflict,
     setDiskConflict,
@@ -967,8 +966,7 @@ function App() {
           configHash={project?.configHash ?? null}
           scenarioState={scenarioState}
           onChooseScenario={(file, entry) => {
-            setFile(file);
-            fileRef.current = file;
+            source.selectFile(file);
             setEntry(entry);
             void runCheck("check", file);
           }}
