@@ -257,6 +257,10 @@ qualify, false otherwise, and null without behaviour results. A complete, clean
 simulate means sampling finished without finding a counterexample; it is not a
 proof. Its summary explicitly says the run is not exhaustive.
 
+Trace pages may return fewer steps than requested to stay within 256 KiB.
+Follow `nextOffset` until it is null. A step too large to fit with the run
+summary is reported as an error.
+
 On a `read_run` trace page, an event with recorded source gives its one-based
 `span.line` and `span.column` (UTF-16). Pass `span.file` and `span.line` as
 `file` and `startLine` to `read_source` with the same `runId`.

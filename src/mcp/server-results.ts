@@ -21,15 +21,10 @@ import {
 } from "../shared/outputs.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { json } from "../shared/identity.js";
-import { traceEnding, tracePage } from "../reporting/trace.js";
-import {
-  snapshotPosition,
-  snapshotSources,
-} from "../reporting/snapshot-source.js";
+import { traceResult } from "./run-trace.js";
 import { findingPresenter } from "../reporting/explain.js";
 import type { AgentWorkspace } from "./workspace.js";
-import { page, output, annotations } from "./server-shared.js";
+import { page, output, annotations, responseBytes } from "./server-shared.js";
 import * as agentWorkspace from "./workspace.js";
 import * as emissionStore from "./emissions.js";
 // Generated implementation checks and scaffolds, and paged run results.
@@ -180,11 +175,7 @@ export function registerResultTools(
         requiresPaging: false,
         run: agentWorkspace.summary(workspace, run),
       };
-      if (
-        Buffer.byteLength(
-          json({ viewSchema: "pymtheg.agent/v1", ...complete }),
-        ) <= agentLimits.responseBytes
-      )
+      if (responseBytes(complete) <= agentLimits.responseBytes)
         return output(complete);
       return output({
         ...artifact,
@@ -345,27 +336,16 @@ export function registerResultTools(
           throw Error(
             "No counterexample trace is available for this selection",
           );
-        const { total, steps } = tracePage(property, a.offset, a.limit);
-        const sourceAt = snapshotSources(run.report.snapshot.files);
-        return output({
-          summary,
-          propertyId: agentSource(workspace.root, property.propertyId),
-          witnessValidation: property.witnessValidation,
-          ...traceEnding(property.witnessOrDerivation, total),
-          total,
-          offset: a.offset,
-          steps: steps.map((step) => ({
-            ...step,
-            span: step.span
-              ? {
-                  ...step.span,
-                  ...snapshotPosition(sourceAt, step.span),
-                  file: agentSource(workspace.root, step.span.file),
-                }
-              : null,
-          })),
-          nextOffset: a.offset + a.limit < total ? a.offset + a.limit : null,
-        });
+        return output(
+          traceResult(
+            workspace.root,
+            run,
+            summary,
+            property,
+            a.offset,
+            a.limit,
+          ),
+        );
       }
       const end = a.offset + a.limit;
       let total: number;

@@ -28,11 +28,19 @@ export function guidedEdit<T>(
     `Invalid ${label} edit at ${field}. Use design_interface with action ${readAction} to get an editable template, then fill its required fields.`,
   );
 }
+function responseText(value: Record<string, unknown>) {
+  return json({ viewSchema: "pymtheg.agent/v1", ...value });
+}
+
+export function responseBytes(value: Record<string, unknown>) {
+  return Buffer.byteLength(responseText(value));
+}
+
 export function output(
   value: Record<string, unknown>,
   failed = false,
 ): CallToolResult {
-  const text = json({ viewSchema: "pymtheg.agent/v1", ...value });
+  const text = responseText(value);
   if (Buffer.byteLength(text) > agentLimits.responseBytes)
     throw Error(
       "Response exceeds 256 KiB; request a smaller page or a specific property.",
