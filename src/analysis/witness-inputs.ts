@@ -437,11 +437,24 @@ export function witnessInputs(
     roles,
     targets,
     relations: canonicalRelations,
-    numbers: (name: string) =>
-      [
+    numbers: (name: string, part?: "key" | "value") => {
+      // Map values already try zero. Spend the other two samples on the
+      // contract boundary and the next integer away from zero, not the key.
+      if (part === "value" && contract.numbers.size)
+        return [...contract.numbers]
+          .sort(numericOrder)
+          .flatMap((n) =>
+            n === 0n ? [-1n, 1n] : [n, n + (n > 0n ? 1n : -1n)],
+          );
+      const candidates = [
         ...[...(essential.get(name) ?? [])].sort(numericOrder),
         ...[...(numbers.get(name) ?? [])].sort(numericOrder),
-      ].flatMap((n) => [n, n - 1n, n + 1n, -n]),
+      ];
+      const expanded = candidates.flatMap((n) => [n, n - 1n, n + 1n, -n]);
+      // A lookup or membership test needs an exact match. Neighbours of
+      // a size bound can otherwise consume the whole sample before the key.
+      return part === "key" ? [...candidates, ...expanded] : expanded;
+    },
     strings: (name: string) => [...(strings.get(name) ?? [])].sort(),
   };
 }
