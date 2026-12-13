@@ -18,6 +18,22 @@
     monospace;
   overflow-wrap: anywhere;
 }
+.plan-identity {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  overflow-wrap: anywhere;
+}
+.plan-identity .record-key {
+  max-width: min(100%, 18ch);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.plan-identity input {
+  max-width: 100%;
+}
 .architecture-row .record-fields span {
   display: inline;
   color: inherit;

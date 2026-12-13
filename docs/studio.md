@@ -372,6 +372,9 @@ Select **Architecture** in the header. **Add planning record** captures a
 requirement, decision, risk, component, milestone, test or evidence note. Give it
 an owner, say how completion will be recognised, and link the parts it affects.
 Its status is a recorded claim; it is not automatically a checker proof.
+Open a planning record and choose **Copy record ID** to use its full ID
+with `pymtheg plan item`. If clipboard access is unavailable, Studio selects
+the ID for manual copying.
 
 In **Plan versions**, use **Older versions** and **Newer versions** to browse
 long histories. Choose a **Version** to see its records and progress.

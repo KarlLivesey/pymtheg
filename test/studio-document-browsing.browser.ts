@@ -42,10 +42,11 @@ try {
     ],
     signal,
   );
+  const recordId = "retain-decisions-over-time";
   const saved = await studio.savePlanItem(
     app.service,
     imported.id,
-    { ...newPlanItem("R1"), title: "Retain decisions" },
+    { ...newPlanItem(recordId), title: "Retain decisions" },
     "Plan",
     signal,
   );
@@ -144,11 +145,21 @@ try {
     .getByRole("combobox")
     .filter({ hasText: "All design records" })
     .selectOption({ label: "All design records" });
+  // A long planning ID stays available in full, even without clipboard access.
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await sections.filter({ hasText: "Retain decisions" }).click();
+  await page.getByRole("button", { name: "Copy record ID" }).press("Enter");
+  const manual = page.getByLabel("Copy manually");
+  await expect(manual).toBeFocused();
+  await expect(manual).toHaveValue(recordId);
   const box = sections.filter({ hasText: "Box" });
   await expect(box.locator(".row-gist")).toHaveText(rule);
   await box.click();
   // Its summary itself (not the raw type definition below it).
   await expect(summary).toHaveText(rule);
+  await expect(manual).toHaveCount(0);
   await expect(summary.locator("em")).toHaveCount(0);
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
