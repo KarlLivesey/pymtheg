@@ -9,7 +9,9 @@ import { randomUUID } from "node:crypto";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import { storagePath } from "../storage/local.js";
 
-async function readLocations(root: string): Promise<Record<string, string>> {
+export async function readLocations(
+  root: string,
+): Promise<Record<string, string>> {
   try {
     const value: unknown = JSON.parse(
       await readFile(storagePath(root, "importLocations"), "utf8"),
@@ -38,6 +40,13 @@ export async function recordImportLocation(
   const locations = await readLocations(root);
   if (locations[sourceId] === realPath) return;
   locations[sourceId] = realPath;
+  await writeLocations(root, locations);
+}
+
+export async function writeLocations(
+  root: string,
+  locations: Record<string, string>,
+) {
   const file = storagePath(root, "importLocations", true);
   const staged = `${file}.${randomUUID()}.tmp`;
   await writeFile(staged, JSON.stringify(locations, null, 2) + "\n", {

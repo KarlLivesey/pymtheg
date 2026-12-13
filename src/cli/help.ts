@@ -63,7 +63,7 @@ const commands = [
   ],
   [
     "import-architecture SOURCE --into PROJECT [--name LABEL] [--source-id ID|--new-source] [--source-name LABEL] [--include PATTERN]... [--exclude PATTERN]... [--attach PATTERN]... [--private] [--resolutions FILE.json] [--preview] [--format text|json] [--allow-broken-links]",
-    "Retain architecture documents and their provenance.",
+    "Retain architecture documents and their provenance. To replace legacy folder IDs: pymtheg import-architecture --migrate-source-ids --into PROJECT [--preview].",
   ],
   [
     "architecture contracts [--root DIRECTORY] [--revision ID] [--json]",

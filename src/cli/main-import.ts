@@ -20,6 +20,7 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     throw Error(
       `Use ${identity.cli} import-architecture SOURCE_FOLDER --into PROJECT_FOLDER --name NAME`,
     );
+  const migrate = args[1] === "--migrate-source-ids";
   const importOptions = new Map<string, string>();
   let previewOnly = false,
     allowBrokenLinks = false,
@@ -88,6 +89,36 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     named = args.indexOf("--name");
   if (into < 0 || !args[into + 1])
     throw Error("Choose the destination project with --into");
+  const { withStore } = await import("../architecture/code-links-store.js");
+  const project = resolve(args[into + 1]!);
+  if (migrate) {
+    if (
+      importOptions.size !== 1 ||
+      allowBrokenLinks ||
+      newSource ||
+      keepPrivate ||
+      Object.values(patterns).some((values) => values.length)
+    )
+      throw Error(
+        "Use import-architecture --migrate-source-ids --into PROJECT [--preview].",
+      );
+    const { migrateSourceIds } = await import(
+      "../architecture/migrate-source-ids.js"
+    );
+    const result = await withStore(
+      project,
+      !previewOnly,
+      undefined,
+      (store) => migrateSourceIds(project, store, previewOnly, signal),
+      false,
+      false,
+      signal,
+    );
+    process.stdout.write(
+      json({ ...result, ...(await designFilesReport(project)) }),
+    );
+    return;
+  }
   const resolutions = importOptions.has("--resolutions")
     ? importResolutionSchema
         .array()
@@ -110,7 +141,6 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     ...(patterns["--attach"].length ? { attach: patterns["--attach"] } : {}),
     ...(keepPrivate ? { private: true } : {}),
   };
-  const project = resolve(args[into + 1]!);
   // A design exported from Studio ("Export this revision") is restored as
   // the design it holds, as Studio's own import does, not kept as one file.
   const bundle = await architectureBundle(args[1], signal);
@@ -141,43 +171,18 @@ export async function importArchitectureCommand(run: CliRun): Promise<void> {
     }
     return;
   }
-  const { openArchitectureStore, closeArchitectureStore } = await import(
-    "../architecture/store.js"
-  );
-  // A missing source folder fails before the project's store is opened.
+  // Load the shared design on a fresh checkout for previews too.
   const folder = await realpath(args[1]);
-  if (!previewOnly) {
-    // A committed import is a design write: the store first takes in the
-    // design folder, and the folder follows the import before it answers.
-    const { withStore } = await import("../architecture/code-links-store.js");
-    const outcome = await withStore(
-      project,
-      true,
-      undefined,
-      (store) =>
-        importArchitectureFolder(project, store, folder, options, signal),
-      true,
-      false,
-      signal,
-    );
-    // The shared design files hold the revision the import committed; if
-    // anything left them on another, both revisions are reported.
-    writeImport({ ...outcome.summary, ...(await designFilesReport(project)) });
-    process.exitCode = outcome.exitCode;
-    return;
-  }
-  const store = await openArchitectureStore(project);
-  try {
-    const outcome = await importArchitectureFolder(
-      project,
-      store,
-      folder,
-      options,
-      signal,
-    );
-    writeImport({ ...outcome.summary, ...(await designFilesReport(project)) });
-    process.exitCode = outcome.exitCode;
-  } finally {
-    closeArchitectureStore(store);
-  }
+  const outcome = await withStore(
+    project,
+    !previewOnly,
+    undefined,
+    (store) =>
+      importArchitectureFolder(project, store, folder, options, signal),
+    true,
+    false,
+    signal,
+  );
+  writeImport({ ...outcome.summary, ...(await designFilesReport(project)) });
+  process.exitCode = outcome.exitCode;
 }
