@@ -27,6 +27,11 @@ test("source assertions expose real branch outcomes", () => {
   const source =
     "type Nonzero = Nat in 1..2; flow main(a: Nonzero) -> Nonzero bound a <= 2 { return a + 0; }";
   const ranged = model(source);
+  const signed = model(
+    "type Step = Int in -2..1; flow main(x: Step) -> Unit { assert x > -2; }",
+  );
+  assert.equal(signed.initial.length, 4);
+  assert.ok(signed.states.some((s) => s.error?.code === "assertion"));
   assert.throws(
     () => model(source, { inputs: { a: [0] } }),
     /outside Nonzero's range 1\.\.2/,
