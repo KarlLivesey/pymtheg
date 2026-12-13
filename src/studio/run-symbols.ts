@@ -12,6 +12,18 @@ import { stateDomain } from "../behaviour/model.js";
 import type { SymbolView } from "./protocol.js";
 import { valueShape, guidedShapeLimits } from "./shapes.js";
 
+// Field bounds belong to an entry and input path, not the shared type shape.
+function inputFields(bounds: Record<string, bigint>) {
+  const fields = Object.entries(bounds).filter(([path]) => path.includes("."));
+  return fields.length
+    ? {
+        fieldBounds: Object.fromEntries(
+          fields.map(([path, limit]) => [path, String(limit)]),
+        ),
+      }
+    : {};
+}
+
 /** The guided symbol views a finished run shows for its typed model. */
 export async function describeRunSymbols(
   ir: ProjectIR,
@@ -93,6 +105,7 @@ export async function describeRunSymbols(
         ? {
             headerEnd: d.result.span.end,
             callable: {
+              ...inputFields(d.meta.bounds),
               parameters: d.params.map((p) => ({
                 name: p.name,
                 mode: p.mode,

@@ -15,7 +15,7 @@ let app, browser, context;
 try {
   await writeFile(
     join(root, "main.pym"),
-    "type Reader = { suspended: Bool, remaining: Nat }; type Choice = Keep(String) | Stop; op shelve(label: String) -> Bool; flow main(reader: Reader, books: List<Nat>, label: String, choice: Choice) -> Unit bound books <= 3 { assert !reader.suspended; assert books.count <= reader.remaining; }",
+    "type Reader = { suspended: Bool, remaining: Nat, renewals: Nat }; type Choice = Keep(String) | Stop; op shelve(label: String) -> Bool; flow main(reader: Reader, books: List<Nat>, label: String, choice: Choice) -> Unit bound books <= 3 bound reader.renewals <= 2 { assert !reader.suspended; assert books.count <= reader.remaining; }",
   );
   app = await startStudio({ path: join(root, "main.pym") });
   browser = await browserType().launch({

@@ -17,6 +17,7 @@ export type ValueShape =
     }
   | { kind: "resource" | "unsupported"; label: string };
 export interface CallableShape {
+  fieldBounds?: Record<string, string>;
   parameters: {
     name: string;
     shape: ValueShape;
@@ -204,6 +205,11 @@ export function isValueShape(v: unknown, depth = 0): v is ValueShape {
 export function isCallableShape(v: unknown): v is CallableShape {
   return (
     object(v) &&
+    (v.fieldBounds === undefined ||
+      (object(v.fieldBounds) &&
+        Object.values(v.fieldBounds).every(
+          (limit) => typeof limit === "string" && /^\d+$/.test(limit),
+        ))) &&
     Array.isArray(v.parameters) &&
     v.parameters.every(
       (p) =>
