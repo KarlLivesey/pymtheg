@@ -192,7 +192,8 @@ and downloads the scope file; save source buffers before reproducing it. Empty
 scope uses source-declared machine domains or complete supported default flow
 domains. Nonempty machine scopes must list all domains exactly; they cannot
 silently narrow them. For flows, `inputs` names entry parameters and `results`
-names abstract operations (nested payload paths such as `read.Ok` are allowed).
+names abstract operations. In Advanced scope JSON, you can supply record
+fields such as `reader.remaining` and tagged payloads such as `read.Ok`.
 For example `{"results": {"size": ["7"], "read.Ok": ["4"]}}`; MCP `try_inputs`
 takes the same `scope.results`. A complete `try_inputs` run needs one outcome
 per operation on its path, for example `{"read": [{"tag": "Ok", "value": "4"}]}`;

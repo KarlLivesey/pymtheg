@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-scenario-ui-"));
-let app, browser;
+let app, browser, context;
 try {
   await writeFile(
     join(root, "main.pym"),
@@ -22,7 +22,7 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const context = await browser.newContext({
+  context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
   const page = await context.newPage();
@@ -118,7 +118,20 @@ try {
   );
   if (config.scenarios["guided valid"].scope.inputs.reader[0].remaining !== "2")
     throw Error("Named scenario was not persisted");
-  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Advanced scope JSON" }).click();
+  const { reader: examples, ...inputs } = request.scope.inputs;
+  await page.getByLabel("Finite scope JSON").fill(
+    JSON.stringify({
+      ...request.scope,
+      inputs: {
+        ...inputs,
+        "reader.remaining": [examples[0].remaining],
+        "reader.suspended": [examples[0].suspended],
+      },
+    }),
+  );
+  await page.getByRole("button", { name: "Apply scenario" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Code", exact: true }).click();
   for (const target of ["typescript", "rust", "go"]) {
     await page.getByLabel("Scaffold language").selectOption(target);
@@ -141,6 +154,8 @@ try {
   }
 
   // The browser journey is complete; release its resources before the independent CLI replay.
+  await context.close();
+  context = null;
   await browser.close();
   browser = null;
   await app.close();
@@ -188,6 +203,7 @@ try {
     "Guided scenario: record fields and list items produced the exact finite inputs; real simulation completed without raw JSON editing.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
