@@ -8,10 +8,10 @@ import { contractWitnessSearch } from "./contract-witness.js";
 import type { ContractScope } from "./contracts-call.js";
 import { checkExpression, checkReturn, walk } from "./contracts-walk.js";
 export function analyseContracts(ir: ProjectIR): AnalysisResult[] {
-  const confirm = contractWitnessSearch(ir);
   const results: AnalysisResult[] = [],
     blocked = blockedSymbols(ir),
-    invalidSource = blockedSymbols(ir, false);
+    invalidSource = blockedSymbols(ir, false),
+    confirm = contractWitnessSearch(ir, invalidSource);
   for (const owner of ir.declarations)
     if (callable(owner))
       analyseCallable({

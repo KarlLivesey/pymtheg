@@ -26,8 +26,11 @@ function addLengthSamples<T>(
 }
 
 /** Bounded source executions can confirm a violation, never establish universal safety. */
-export function contractWitnessSearch(ir: ProjectIR) {
-  const programCache: ProgramCache = new WeakMap();
+export function contractWitnessSearch(
+  ir: ProjectIR,
+  invalidSource: ReadonlySet<string>,
+) {
+  const programCache: ProgramCache = { ir, invalidSource };
   const cache = new Map<
     string,
     {
