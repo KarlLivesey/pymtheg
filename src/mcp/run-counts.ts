@@ -25,6 +25,9 @@ function countReport(report: Report, stale: boolean) {
     structuralFindings = 0;
   // No behaviour checks means no claim about exhaustiveness.
   let exhaustive: boolean | null = null;
+  // One search supplies all behaviour properties, including state-domains.
+  // An individual invariant may have a separate abstract proof.
+  let search: AnalysisResult | undefined;
   const unresolvedClaims: AnalysisResult[] = [];
   for (const result of report.results) {
     if (result.completion === "complete") complete++;
@@ -32,8 +35,14 @@ function countReport(report: Report, stale: boolean) {
       unresolvedClaims.push(result);
 
     const behaviour = result.analysisKind === "behaviour";
-    if (behaviour)
+    if (behaviour) {
       exhaustive = exhaustive !== false && result.exhaustive === true;
+      if (
+        result.method === "simulation" ||
+        result.method === "finite_model_check"
+      )
+        search ??= result;
+    }
     if (result.outcome !== "counterexample") continue;
     if (result.witnessValidation === "source_replayed") counterexamples++;
     else if (!behaviour) structuralFindings++;
@@ -46,6 +55,7 @@ function countReport(report: Report, stale: boolean) {
     warnings,
     consumerErrors,
     exhaustive,
+    search,
     complete,
     unresolvedClaims,
     counterexamples,

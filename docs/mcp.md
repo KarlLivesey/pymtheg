@@ -366,6 +366,17 @@ To run a saved project scenario, call **explore_behaviour** with
 `project_info` and `section: "scenario_names"`. The current project settings
 supply the file, entry, scope, seed and limits. You can pass unsaved `buffers`.
 
+The summary's `coverage` shows the search method, configuration hash, distinct
+states visited and a preview of the assumptions. For flows, `feasibleInputTuples`
+counts input combinations satisfying the entry preconditions, including those
+a sampler may miss. Unrecorded counts are null. Use `read_run` with section
+`assumptions` for the full list.
+
+For a named run, `scenario.status` starts as `captured`. Read the run's summary
+again with `read_run` to compare the saved settings with the captured ones.
+The status becomes `unchanged`, `changed`, `missing` or `unavailable`. This
+check leaves the original evidence and source freshness separate.
+
 To choose your own settings, pass `file` and `entry`. Use a flow or machine
 name or a project-relative ID such as `counter.pym#Counter`. You can reuse
 the returned `session.entry`.

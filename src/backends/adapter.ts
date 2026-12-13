@@ -185,6 +185,9 @@ export async function runBackend(
   };
   const measurements = {
     backendMs: elapsedMs,
+    ...(model.flow
+      ? { feasibleInputTuples: model.flow.graph.initial.length }
+      : {}),
     ...(search.measurements
       ? {
           ...search.measurements,

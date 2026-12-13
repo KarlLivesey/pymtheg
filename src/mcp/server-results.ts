@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { scenarioStatus } from "./run-coverage.js";
 import { agentLimits } from "./limits.js";
 import {
   evidencePage,
@@ -326,7 +327,14 @@ export function registerResultTools(
         );
       }
       const summary = agentWorkspace.summary(workspace, run);
-      if (a.section === "summary") return output(summary);
+      if (a.section === "summary") {
+        if (run.scenario && summary.scenario)
+          summary.scenario.status = await scenarioStatus(
+            workspace.root,
+            run.scenario,
+          );
+        return output(summary);
+      }
       if (a.section === "plan_impact") {
         if (!run.planImpact)
           return output({
