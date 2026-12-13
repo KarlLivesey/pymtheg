@@ -1,5 +1,20 @@
 # Changes
 
+## 0.7.6
+
+Editing a settled decision’s title, note or acceptance criteria in Studio or with plan commands now reopens it. Studio lets you compare the earlier wording with the current draft before accepting it again. Restoring the original wording restores the agreement. Reassigning the owner leaves it intact (#1876, #1877).
+
+### Planning and review
+
+- Upgrade everyone who shares a design before defining a gate or freezing a new round. Older versions cannot read the new per-record review data. New rounds track each target separately. Editing one target leaves the others current unless a shared input changes. Older rounds keep their document checks. Freeze a new round to start tracking each target. Earlier scores stay in history (#1873).
+- Studio and MCP warn when local originals have changed since import. Refresh the import or confirm that you want to review the stored copy. Large reviews check originals in small batches (#1874, #1875).
+- Plan edits can guard against another writer's changes with `--expected-hash` or MCP `expectedHash`. A duplicate record in a batch stops the entire save. Explicit prerequisites remain visible when they are dropped, carried or disabled (#1861, #1862, #1872).
+
+### Studio and MCP
+
+- Find a planning record by typing its exact ID and pressing Enter. **Plan versions** shows **Next to build** first. Open a record and return to the same page and filter. Saved revision reads and repeated planning searches do less work (#1863–#1868).
+- Choose a saved scenario beside the entry in Studio. Earlier runs show which source they checked and offer a fresh check. MCP run summaries report measured coverage and can tell you whether a saved scenario has changed (#1869–#1871).
+
 ## 0.7.5
 
 New folder imports use random source IDs. Earlier versions put a hash of the absolute folder path in the shared design. Anyone who guessed that path could check their guess against the hash (#1859).
