@@ -62,7 +62,7 @@ export function contractWitnessSearch(
       type: Type | undefined,
       name: string,
       depth = 0,
-      literalSource = name,
+      collection?: { name: string; part: "key" | "value" },
     ): unknown[] {
       if (!type || depth > 3) return [];
       // A field's range belongs to the binding of its root parameter.
@@ -74,7 +74,7 @@ export function contractWitnessSearch(
         if (type.name === "Unit") return [null];
         if (type.name === "String") {
           const samples = [
-            ...new Set(["", ...priorities.strings(literalSource)]),
+            ...new Set(["", ...priorities.strings(collection?.name ?? name)]),
           ].slice(0, 8);
           addLengthSamples(samples, source.get(`${name}.length`), 1n, (n) =>
             "a".repeat(n),
@@ -94,7 +94,10 @@ export function contractWitnessSearch(
                 depth ? 0n : null,
                 r?.min,
                 r?.max,
-                ...priorities.numbers(literalSource),
+                ...priorities.numbers(
+                  collection?.name ?? name,
+                  collection?.part,
+                ),
                 0n,
                 1n,
                 -1n,
@@ -122,12 +125,18 @@ export function contractWitnessSearch(
       // Membership and lookup literals belong to the collection. Its range
       // facts do not describe the elements, keys or values.
       if (type.kind === "set" || type.kind === "map") {
-        const samples = (part: Type) =>
-          values(part, "", depth + 1, literalSource).slice(0, 3);
+        const samples = (t: Type, part: "key" | "value") =>
+          values(t, "", depth + 1, {
+            name: collection?.name ?? name,
+            part,
+          }).slice(0, 3);
         if (type.kind === "set")
-          return [[], ...samples(type.element).map((element) => [element])];
-        const keys = samples(type.key);
-        const items = samples(type.value);
+          return [
+            [],
+            ...samples(type.element, "key").map((element) => [element]),
+          ];
+        const keys = samples(type.key, "key");
+        const items = samples(type.value, "value");
         return [
           [],
           ...keys.flatMap((key) => items.map((item) => [[key, item]])),
