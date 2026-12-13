@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { newPlanItem } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
+import { DecisionComparison } from "./DecisionComparison";
 import { RecordPicker } from "./RecordPicker";
 import type { EntityLookup } from "./useEntityLookup";
 import { LinkedTargetComparison } from "./LinkedTargetComparison";
@@ -181,6 +182,7 @@ export function PlanEditor({
   const focusParent = graphFocus === "parent";
   // Bring Save and Cancel into view with the first focused field.
   const head = useRef<HTMLDivElement>(null);
+  const save = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     head.current?.scrollIntoView({ block: fromGraph ? "start" : "nearest" });
   }, [fromGraph]);
@@ -242,6 +244,7 @@ export function PlanEditor({
         </h2>
         <div className="plan-editor-actions">
           <button
+            ref={save}
             className="button primary"
             disabled={
               // An unchanged record has nothing to save, unless a link is
@@ -342,6 +345,17 @@ export function PlanEditor({
           {focusParent && structure}
           {behaviour}
         </div>
+      )}
+      {item.kind === "decision" && item.previousDecision && (
+        <DecisionComparison
+          item={item}
+          previous={item.previousDecision}
+          canAccept={!changed && !conflict && !busy}
+          onAccept={() => {
+            change("status", "accepted");
+            requestAnimationFrame(() => save.current?.focus());
+          }}
+        />
       )}
       {!graphEditable(item.kind) && (
         <p>

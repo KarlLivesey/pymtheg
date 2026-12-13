@@ -196,6 +196,13 @@ export function ArchitectureViewDetail({
                   <strong>Owner:</strong> {detail.entity.owner}
                 </span>
               </p>
+              {detail.entity.kind === "decision" &&
+                object(data.previousDecision) && (
+                  <p className="message notice-message">
+                    The decision wording changed. Choose Edit planning record to
+                    compare it with the earlier wording and accept it again.
+                  </p>
+                )}
               {/* The record's main action, first; removal stays last. */}
               <button
                 className="button primary"

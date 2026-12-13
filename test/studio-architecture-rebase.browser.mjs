@@ -19,6 +19,8 @@ try {
   const signal = new AbortController().signal,
     item = {
       ...newPlanItem("R1"),
+      kind: "decision",
+      status: "accepted",
       title: "Original decision",
       owner: "architecture",
     };
@@ -114,6 +116,43 @@ try {
     path: browserEvidence("product-audit/recovered-record-current.png"),
     fullPage: true,
   });
+  // The original agreement survives the competing edit and the recovered
+  // draft. Compare its wording before settling the saved draft.
+  const changed = page.getByText(/The decision wording changed/);
+  await expect(changed).toBeVisible();
+  await page
+    .getByRole("button", { name: "Edit planning record", exact: true })
+    .click();
+  await expect(form.getByLabel("Status", { exact: true })).toHaveValue(
+    "proposed",
+  );
+  await form
+    .getByText("Compare decision wording", { exact: true })
+    .press("Enter");
+  const difference = form.getByRole("region", {
+    name: "Decision wording changes",
+  });
+  await expect(difference.locator(".diff-removed")).toHaveText(
+    "Original decision",
+  );
+  await expect(difference.locator(".diff-added")).toHaveText(
+    "My recovered decision",
+  );
+  await difference
+    .getByRole("button", { name: "Set status to accepted" })
+    .press("Enter");
+  const save = form.getByRole("button", {
+    name: "Save planning record",
+    exact: true,
+  });
+  await expect(save).toBeFocused();
+  assert.equal(await studio.architectureHead(app.service), index.id);
+  await save.press("Enter");
+  await expect(form).toHaveCount(0);
+  await expect(page.locator(".architecture-detail .badge").first()).toHaveText(
+    "accepted",
+  );
+  await expect(changed).toHaveCount(0);
   // Two tabs save while another write holds the design lock: both wait
   // their turn. Another record lands on top; the same record is a conflict.
   await studio.savePlanItem(
