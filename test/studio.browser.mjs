@@ -85,6 +85,8 @@ try {
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue(
     "TaskRunner",
   );
+  const scope = page.getByLabel("Run scope", { exact: true });
+  await scope.selectOption({ label: "task retry" });
   await page.getByRole("button", { name: /Simulate/ }).click();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await expect
@@ -135,6 +137,7 @@ try {
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();
+  await expect(scope.locator("option:checked")).toHaveText("Custom scope");
   await page.getByRole("button", { name: /Simulate/ }).click();
   await expect(page.locator(".trace-controls")).toContainText("Step 0 of");
   await page.getByRole("button", { name: "Scenario", exact: true }).click();

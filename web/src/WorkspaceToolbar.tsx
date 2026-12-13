@@ -1,8 +1,39 @@
 // SPDX-License-Identifier: MIT
 // The toolbar above the open design: file name and save state, the behaviour
 // entry point and the check, simulate, verify and cancel controls.
+import { useMemo } from "react";
+import type { Scenario } from "../../src/shared/config";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
-import { basename } from "./app-helpers";
+import { basename, object } from "./app-helpers";
+
+// Count only explicitly supplied whole input domains. Nested examples
+// and source-derived domains need the engine to determine their size.
+function scopeLabel(name: string, scope: Scenario["scope"], entry: SymbolView) {
+  const inputs = scope.inputs;
+  const parameters = entry.callable?.parameters;
+  if (
+    entry.kind === "flow" &&
+    parameters?.length &&
+    object(inputs) &&
+    Object.keys(inputs).length === parameters.length
+  ) {
+    let count = 1;
+    for (const p of parameters) {
+      if (!Object.hasOwn(inputs, p.name)) return name;
+      const examples = inputs[p.name];
+      if (!Array.isArray(examples) || !examples.length) return name;
+      count *= examples.length;
+      if (!Number.isSafeInteger(count)) return name;
+    }
+    return (
+      name +
+      " · " +
+      count +
+      (count === 1 ? " input combination" : " input combinations")
+    );
+  }
+  return name;
+}
 
 export function WorkspaceToolbar({
   file,
@@ -17,6 +48,10 @@ export function WorkspaceToolbar({
   tryOpen,
   onTryToggle,
   onScenario,
+  scenarios,
+  scopeName,
+  scopeApplied,
+  onScope,
   onSave,
   onRun,
   connected,
@@ -35,12 +70,32 @@ export function WorkspaceToolbar({
   tryOpen: boolean;
   onTryToggle: () => void;
   onScenario: () => void;
+  scenarios: Record<string, Scenario> | undefined;
+  scopeName: string | undefined;
+  scopeApplied: boolean;
+  onScope: (name: string | undefined) => void;
   onSave: () => void;
   onRun: (kind?: "check" | "simulate" | "verify") => void;
   connected: boolean;
   active: StudioRun | undefined;
   onCancel: (run: StudioRun) => void;
 }) {
+  const saved = useMemo(
+    () =>
+      selectedEntry
+        ? Object.entries(scenarios ?? {})
+            .filter(
+              ([, s]) => s.file === file && s.entry === selectedEntry.name,
+            )
+            .map(([name, s]) => ({
+              name,
+              label: scopeLabel(name, s.scope, selectedEntry),
+            }))
+        : [],
+    [scenarios, file, selectedEntry],
+  );
+  const needsScope = saved.length > 0 && !scopeApplied;
+  const canRun = file && selectedEntry && connected && !needsScope;
   return (
     <div className="workspace-toolbar">
       <div className="current-file">
@@ -115,20 +170,48 @@ export function WorkspaceToolbar({
               Try inputs
             </button>
           )}
+          {saved.length > 0 && (
+            <select
+              aria-label="Run scope"
+              value={
+                needsScope
+                  ? ""
+                  : scopeName === undefined
+                    ? "custom"
+                    : "saved:" + scopeName
+              }
+              onChange={(event) => {
+                const value = event.target.value;
+                onScope(value === "custom" ? undefined : value.slice(6));
+              }}
+            >
+              {needsScope && (
+                <option value="" disabled>
+                  Choose scope · {saved.length} saved
+                </option>
+              )}
+              {saved.map(({ name, label }) => (
+                <option key={name} value={"saved:" + name}>
+                  {label}
+                </option>
+              ))}
+              <option value="custom">Custom scope</option>
+            </select>
+          )}
           <button className="button secondary" onClick={onScenario}>
             Scenario
           </button>
           <button
             className="button secondary"
             onClick={() => onRun("simulate")}
-            disabled={!file || !selectedEntry || !connected}
+            disabled={!canRun}
           >
             Simulate
           </button>
           <button
             className="button secondary"
             onClick={() => onRun("verify")}
-            disabled={!file || !selectedEntry || !connected}
+            disabled={!canRun}
             title="Exhaustive finite-state checking"
           >
             Verify

@@ -65,14 +65,15 @@ export function ScenarioDialog({
     entry: string,
     signal: AbortSignal,
   ) => Promise<boolean>;
-  onApply: (settings: ScenarioSettings) => void;
+  onApply: (settings: ScenarioSettings, name: string | undefined) => void;
   onConfigSaved: (
     config: ProjectView["config"],
     configHash: string | null,
   ) => void;
   onClose: () => void;
 }) {
-  const { setSettings, scenarioName, setScenarioName } = scenarioState;
+  const { applyScenario, choice, scenarioName, setScenarioName } =
+    scenarioState;
   const unavailable = !!entry && !selectedEntry;
   const [draft, setDraft] = useState(() =>
     draftOf(scenarioState.initialSettings),
@@ -87,12 +88,21 @@ export function ScenarioDialog({
   }>();
   const scopeInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => () => selection.current?.abort(), []);
-  const [savedDraft, setSavedDraft] = useState<{
-    draft: typeof draft;
-    name: string;
-    configHash: string | null;
-    savedAs?: string;
-  }>();
+  const [savedDraft, setSavedDraft] = useState<
+    | {
+        draft: typeof draft;
+        name: string;
+        configHash: string | null;
+        savedAs?: string;
+      }
+    | undefined
+  >(() =>
+    choice?.name !== undefined &&
+    choice.configHash === configHash &&
+    scenarioState.initialSettings === choice.settings
+      ? { draft, name: choice.name, configHash }
+      : undefined,
+  );
   const settings: ScenarioSettings = {
     ...draft,
     maxSteps: limit(draft.maxSteps),
@@ -151,7 +161,14 @@ export function ScenarioDialog({
     }
     const loaded = settingsOf(chosen);
     // Loading a project scenario also switches the active file and entry.
-    setSettings(loaded);
+    applyScenario(
+      loaded,
+      name,
+      configHash,
+      chosen.file === file && chosen.entry === entry
+        ? undefined
+        : { ...loaded, scope: "{}" },
+    );
     const next = draftOf(loaded);
     setDraft(next);
     setSavedDraft({ draft: next, name, configHash });
@@ -273,7 +290,7 @@ export function ScenarioDialog({
               );
               if (problems.length) throw Error(problems.join(" "));
               currentScenario();
-              onApply(settings);
+              onApply(settings, saved?.name);
             } catch (error) {
               setSettingsError(String(error));
             }

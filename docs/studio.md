@@ -65,9 +65,11 @@ until you have saved or copied your edits.
    **Derivation & assumptions** in Work or Compare to see recorded budget checks,
    reasons and any example inputs. A symbolic budget can hold even without a
    numeric maximum. Costs count declared metrics, not elapsed time.
-5. Choose a flow or machine and open Scenario. Select a saved scenario or specify
-   finite inputs/results, seed, steps and sample count. Simulate uses the built-in
-   seeded sampler; Verify uses the built-in exhaustive search on the same
+5. Choose a flow or machine. If it has saved scenarios, select one in **Run scope**
+   beside the entry, then choose **Simulate** or **Verify**. **Custom scope**
+   returns to your own settings. Open **Scenario** to edit finite inputs,
+   results, seed, steps and sample count. Simulate uses the built-in
+   seeded sampler. Verify uses the built-in exhaustive search on the same
    source-derived model. Explore a counterexample in Trace. For long traces,
    enter a step number and press Enter to jump there. Step 0 is the initial
    state. The state table opens on the page with the first change. Select
