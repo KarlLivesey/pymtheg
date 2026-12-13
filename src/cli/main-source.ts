@@ -199,9 +199,12 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   report.session.requested = command!;
   // Studio saves the file and short name together. Keep ordinary resolution
   // for explicit overrides and scenarios targeting an imported entry.
-  if (ir && scenarioEntry && !explicit.has("--entry")) {
-    const local = entryDeclaration(ir, sourceFile + "#" + scenarioEntry);
-    if (local) backendOptions.entry = local.id;
+  const local =
+    ir && scenarioEntry
+      ? entryDeclaration(ir, sourceFile + "#" + scenarioEntry)
+      : undefined;
+  if (local && !explicit.has("--entry")) {
+    backendOptions.entry = local.id;
   } else if (ir && explicit.has("--entry")) {
     // Resolve FILE#NAME like the source argument. Paths can contain '#'.
     // A qualified entry can only select a declaration already in the design.
@@ -296,8 +299,9 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     process.stdout.write(
       uncheckedBehaviourNotice(ir, report, {
         file: resolve(file),
+        sourceFile,
         scenario: options.get("--scenario"),
-        scenarioEntry,
+        scenarioEntry: local?.id ?? scenarioEntry,
       }),
     );
   process.exitCode = exitStatus(report);
