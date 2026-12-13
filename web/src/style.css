@@ -1901,6 +1901,17 @@ select {
 .domain-card legend {
   font-weight: 700;
   padding: 0 6px;
+  overflow-wrap: anywhere;
+}
+.domain-card .domain-card {
+  padding: 8px 0;
+  border: 0;
+  border-top: 1px solid #cbdce0;
+  border-radius: 0;
+}
+.domain-card > .text-link {
+  margin-top: 8px;
+  overflow-wrap: anywhere;
 }
 .domain-card legend span {
   font-weight: 400;

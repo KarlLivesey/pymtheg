@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
 import { object as record } from "./app-helpers";
-import { domainSource } from "./scenario-domains";
+import { domainSource, nestedDomains } from "./scenario-domains";
 import { initialValue, ValueInput } from "./ValueInput";
 
 function Domain({
@@ -11,21 +11,25 @@ function Domain({
   shape,
   bound,
   fieldBounds,
-  source,
-  values,
-  onChange,
+  domains,
+  update,
   kind,
 }: {
   name: string;
   shape: ValueShape;
-  bound?: string;
+  bound: string | undefined;
   fieldBounds?: Record<string, string> | undefined;
-  source: ReturnType<typeof domainSource>;
-  values: unknown[] | undefined;
-  onChange: (values: unknown[] | undefined) => void;
+  domains: unknown;
+  update: (name: string, values: unknown[] | undefined) => void;
   kind: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
+  const raw = record(domains) ? domains[name] : undefined;
+  const values: unknown[] | undefined = Array.isArray(raw) ? raw : undefined;
   const active = values !== undefined;
+  const onChange = (next: unknown[] | undefined) => update(name, next);
+  const source = domainSource(domains, name, shape, bound, fieldBounds);
+  const parts = nestedDomains(name, shape, bound, fieldBounds);
   const boundedTag =
     shape.kind === "tagged"
       ? shape.variants.find((variant) => variant.inheritsBound)?.tag
@@ -48,7 +52,7 @@ function Domain({
         {active
           ? "Explore these values."
           : source === "supplied"
-            ? "Nested examples are set in Advanced scope JSON."
+            ? "Using nested examples."
             : typeof source === "object"
               ? source.problem
               : "Use every value allowed by the declared finite type."}
@@ -63,6 +67,38 @@ function Domain({
         />
         Choose specific {kind}
       </label>
+      {!active && parts.length > 0 && (
+        <>
+          <button
+            type="button"
+            className="text-link"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "Hide" : "Choose"} examples by{" "}
+            {shape.kind === "record" ? "field" : "payload"} for {name}
+          </button>
+          {expanded && (
+            <>
+              <p>
+                {shape.kind === "record"
+                  ? "Explore every combination of field values. Use whole records to keep values together."
+                  : "Explore each outcome, including those without a payload."}
+              </p>
+              {parts.map((part) => (
+                <Domain
+                  key={part.name}
+                  {...part}
+                  fieldBounds={fieldBounds}
+                  domains={domains}
+                  update={update}
+                  kind={kind}
+                />
+              ))}
+            </>
+          )}
+        </>
+      )}
       {active && (
         <>
           <div className="domain-values">
@@ -153,20 +189,18 @@ export function ScopeEditor({
     shape: ValueShape,
     bound?: string,
   ) => {
-    const values = record(scope[group]) ? scope[group][name] : undefined;
     const fieldBounds =
       group === "inputs" ? entry?.callable?.fieldBounds : undefined;
     return (
       <Domain
         key={group + name}
-        source={domainSource(scope[group], name, shape, bound, fieldBounds)}
+        domains={scope[group]}
         fieldBounds={fieldBounds}
         name={name}
         shape={shape}
-        {...(bound !== undefined ? { bound } : {})}
+        bound={bound}
         kind={group === "inputs" ? "inputs" : "outcomes"}
-        values={Array.isArray(values) ? values : undefined}
-        onChange={(v) => update(group, name, v)}
+        update={(path, values) => update(group, path, values)}
       />
     );
   };
