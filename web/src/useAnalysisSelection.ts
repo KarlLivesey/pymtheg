@@ -4,6 +4,7 @@
 // exported report includes source text. Kept while the views switch. On
 // narrow screens a chosen view is scrolled into sight and focused.
 import { useLayoutEffect, useRef, useState } from "react";
+import { useChanged } from "./useChanged";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
@@ -78,7 +79,7 @@ export function useComparisonSettings(
   };
 }
 
-export function useAnalysisSelection() {
+export function useAnalysisSelection(runId: string | undefined) {
   const contentRef = useRef<HTMLDivElement>(null);
   const revealAnalysis = useRef(false);
   function focusAnalysis() {
@@ -92,6 +93,11 @@ export function useAnalysisSelection() {
     [traceIndex, setTraceIndex] = useState(0),
     [baseline, setBaseline] = useState(""),
     [includeSource, setIncludeSource] = useState(false);
+  // The same property can pass in the new run while another one fails.
+  if (useChanged([runId])) {
+    setSelectedResult("");
+    setTraceIndex(0);
+  }
   useLayoutEffect(() => {
     if (!revealAnalysis.current) return;
     revealAnalysis.current = false;

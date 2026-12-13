@@ -12,7 +12,7 @@ import { mkdir, readFile } from "node:fs/promises";
 // Wait for observed UI state; the outer helper owns the resource budget.
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-gui-"));
-let app, browser;
+let app, browser, context;
 try {
   await cp("examples", join(root, "examples"), { recursive: true });
   await mkdir(join(root, ".pymtheg"), { recursive: true });
@@ -22,9 +22,10 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await browser.newPage({
-      viewport: { width: 1440, height: 1000 },
-    }),
+  context = await browser.newContext({
+    viewport: { width: 1440, height: 1000 },
+  });
+  const page = await context.newPage(),
     errors = [];
   page.on("pageerror", (e) => errors.push(String(e)));
   await page.goto(app.url + "&view=editor");
@@ -113,7 +114,7 @@ try {
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();
   await page.getByRole("button", { name: /Simulate/ }).click();
-  await expect(page.locator(".trace-controls")).toBeVisible();
+  await expect(page.locator(".trace-controls")).toContainText("Step 0 of");
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await expect(page.getByLabel("Seed", { exact: true })).toHaveValue("73");
   await page.getByRole("button", { name: "Close", exact: true }).click();
@@ -171,6 +172,7 @@ try {
     "GUI: real source navigation, unsaved recheck, work estimates, replay trace, keyboard dialog and responsive layout passed.",
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
