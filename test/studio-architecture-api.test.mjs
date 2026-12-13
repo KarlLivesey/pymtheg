@@ -348,6 +348,7 @@ test("imported records, documents, versions, search and plans round-trip through
           path: "imported/plan.json",
           text: plan([
             odd("D", "Imported D"),
+            odd("A1", "A plan ID also used by a heading"),
             odd("C", "Caller", {
               detail: "See U1",
               kind: "function",
@@ -405,6 +406,20 @@ test("imported records, documents, versions, search and plans round-trip through
           limit: 1,
           ...filter,
         });
+      // A typed short ID and the picker selection name the same record.
+      // A heading with the same key or a repeated ID needs an explicit pick.
+      const resolve = (target) =>
+        ok(
+          `architecture/resolve?revision=${revision ?? ""}&target=${encodeURIComponent(target)}`,
+        );
+      assert.deepEqual(await resolve(" P1000 "), {
+        ok: true,
+        id: "plan:P1000",
+      });
+      assert.deepEqual(await resolve("U1"), { ok: true, id: "plan:U1" });
+      assert.deepEqual(await resolve("plan:A1"), { ok: true, id: "plan:A1" });
+      assert.match((await resolve("A1")).message, /several records/);
+      assert.match((await resolve("D")).message, /several records/);
       const first = await find("U1");
       const next = await find("U1", first.nextOffset);
       assert.equal(first.items[0].id, "plan:U1");
