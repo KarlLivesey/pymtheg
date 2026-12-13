@@ -13,6 +13,7 @@ import {
 import { describeInterfaceTypes } from "../studio/signature.js";
 import { tryFlowInWorker } from "../behaviour/trial-runner.js";
 import { trialScopeSchema } from "../behaviour/trial-schema.js";
+import { registerTrialResults, retainTrial } from "./trial-results.js";
 import { validateInterfaceType } from "../studio/interface-builder.js";
 import { generateRecipe } from "../studio/generate.js";
 import { recipes, defaultRecipeOptions } from "../studio/recipes.js";
@@ -172,7 +173,7 @@ export function registerDesignTools(
     "try_inputs",
     {
       description:
-        "Evaluate one deterministic structured-flow example. Supply entry and inputs with file (and optional buffers) or runId. Abstract operations that return String, Int, Nat or List need one value each in scope.results. To repeat a recorded failure directly, supply only runId and example {propertyId, index} from read_run. The index starts at zero within the property. Preserves arbitrary precision values and refuses to guess nondeterministic outcomes. One trial cannot prove a property for all inputs.",
+        "Evaluate one deterministic structured-flow example. Supply entry and inputs with file (and optional buffers) or runId. Abstract operations that return String, Int, Nat or List need one value each in scope.results. To repeat a recorded failure directly, supply only runId and example {propertyId, index} from read_run. The index starts at zero within the property. For a large reply, pass the returned trialId to read_trial_result. Preserves arbitrary precision values and refuses to guess nondeterministic outcomes. One trial cannot prove a property for all inputs.",
       annotations,
       inputSchema: z
         .object({
@@ -274,19 +275,24 @@ export function registerDesignTools(
           entryChoices.pop();
         return output(reply);
       }
-      return output({
-        runId: run.id,
-        result: {
-          ...trial,
-          ...(trial.violation
-            ? {
-                violation: interfaceOutput(workspace.root, trial.violation),
-              }
-            : {}),
+      return output(
+        {
+          runId: run.id,
+          result: {
+            ...trial,
+            ...(trial.violation
+              ? {
+                  violation: interfaceOutput(workspace.root, trial.violation),
+                }
+              : {}),
+          },
         },
-      });
+        false,
+        (text) => retainTrial(workspace, run.id, trial, text),
+      );
     },
   );
+  registerTrialResults(server, workspace);
   server.registerTool(
     "project_info",
     {
