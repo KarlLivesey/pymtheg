@@ -394,7 +394,9 @@ long histories. Choose a **Version** to see its records and progress.
 **Show only records to build** lists planned and unverified records across
 all pages. Progress still covers the whole version.
 In the open version, **Next to build** shows the remaining work directly
-below version progress. Use **Next** and **Previous** to browse the list.
+below version progress. When some records are ready and others are waiting,
+choose **Ready**, **Waiting** or **All** to filter the whole list. Use
+**Next** and **Previous** to browse the selected records.
 Choose a record's title to open it in **Design records**. You can also
 open a record named after **waits for**, even if it appears on another page.
 Return to **Plan versions** to resume at the same build-order page with

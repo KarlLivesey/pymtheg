@@ -24,6 +24,8 @@ function guidance(order: PlanNext, work?: WorkKind) {
     return "Nothing is left in this version. Use finish to start the next.";
   if (!order.total)
     return "No outstanding records match. Remove the filters to see the full version.";
+  if (!order.ready && order.all?.ready)
+    return "No matching record is ready. Inspect waitsFor and use next without work or owner filters to see ready work across the version.";
   const hint = order.ready
     ? work
       ? instructions[work]

@@ -420,6 +420,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       ],
       [1, 0, "W2"],
     );
+    assert.match(integration.next, /without work or owner filters/);
     // Same revision and count, different work: a bare offset would skip
     // the second record after the first is exchanged for a later one.
     const scope = (action, item) => call("plan_versions", { action, item });

@@ -158,17 +158,29 @@ export function planVersionRoutes(
           }),
         );
       // What to build next, in build order (one page).
-      if (req.method === "GET" && url.pathname === "/api/plan-versions/next")
+      if (req.method === "GET" && url.pathname === "/api/plan-versions/next") {
+        const readiness = url.searchParams.get("readiness");
+        if (
+          readiness !== null &&
+          readiness !== "ready" &&
+          readiness !== "waiting"
+        )
+          throw new StudioError(
+            400,
+            "Choose ready or waiting, or omit readiness for all work.",
+          );
         return send(
           await planBuildOrder({
             ...options,
             includeOrderDigest: true,
+            ...(readiness ? { readiness } : {}),
             limit: 20,
             ...(url.searchParams.has("offset")
               ? { offset: Number(url.searchParams.get("offset")) || 0 }
               : {}),
           }),
         );
+      }
       // Design review gates: each one's targets and how many are accepted.
       if (req.method === "GET" && url.pathname === "/api/plan-versions/reviews")
         return send(await reviewStatus({ ...options, checkSources: true }));

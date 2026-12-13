@@ -4,6 +4,8 @@ import type { PlanNext } from "../../src/architecture/plan-next";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 
+const filters = ["all", "ready", "waiting"] as const;
+
 /** Only the open version needs a build order. Its records remain usable
  * while the order is loading or if it needs a retry. */
 export function NextToBuild({
@@ -21,13 +23,21 @@ export function NextToBuild({
   const first = initial.data;
   const heading = useRef<HTMLHeadingElement>(null);
   const [start, setStart] = useState(0);
+  const [filter, setFilter] = useState<(typeof filters)[number]>("all");
+  const all = first?.total ?? 0;
+  const ready = first?.ready ?? 0;
+  const counts = { all, ready, waiting: all - ready };
+  const total = counts[filter];
   const size = first?.items.length ?? 0;
-  const last = first && size ? Math.floor((first.total - 1) / size) * size : 0;
+  const last = total && size ? Math.floor((total - 1) / size) * size : 0;
   const offset = Math.min(start, last);
   if (first && start !== offset) setStart(offset);
+  const separate = offset > 0 || filter !== "all";
+  const query = new URLSearchParams({ offset: String(offset) });
+  if (filter !== "all") query.set("readiness", filter);
   const read = usePanelRead<PlanNext>(
-    offset && first?.version === version
-      ? "plan-versions/next?offset=" + offset
+    separate && first?.version === version && total > 0
+      ? "plan-versions/next?" + query.toString()
       : "",
     first ?? reads,
   );
@@ -46,15 +56,15 @@ export function NextToBuild({
         )}
       </section>
     );
-  const page = offset ? read.data : first;
+  const page = separate ? read.data : first;
   // The route follows the open version, which can change between requests.
   const changed =
     page &&
     (page.version !== first.version ||
       page.revision !== first.revision ||
       page.orderDigest !== first.orderDigest ||
-      page.total !== first.total);
-  const loading = !page && !read.error;
+      page.total !== total);
+  const loading = total > 0 && !page && !read.error;
   const next = changed ? null : page?.nextOffset;
   function browse(at: number) {
     setStart(at);
@@ -81,10 +91,47 @@ export function NextToBuild({
         <p>Nothing is left to build in this version.</p>
       ) : (
         <>
-          <p className="muted">
-            {first.ready} of {first.total} ready now; each later record waits
-            for the ones it names.
-          </p>
+          {filter !== "all" || (ready > 0 && ready < all) ? (
+            <div
+              className="work-readiness"
+              role="radiogroup"
+              aria-label="Show work"
+            >
+              {filters.map((value) => (
+                <label key={value}>
+                  <input
+                    type="radio"
+                    name="work-readiness"
+                    checked={filter === value}
+                    onChange={() => {
+                      setStart(0);
+                      setFilter(value);
+                    }}
+                  />
+                  {value === "all"
+                    ? "All"
+                    : value === "ready"
+                      ? "Ready"
+                      : "Waiting"}{" "}
+                  ({counts[value]})
+                </label>
+              ))}
+            </div>
+          ) : (
+            <p className="muted">
+              {ready} of {all} ready now; each later record waits for the ones
+              it names.
+            </p>
+          )}
+          <div role="status" className={page ? "sr-only" : "muted"}>
+            {loading
+              ? "Reading build order…"
+              : !total
+                ? "No records match. Choose All to see the remaining work."
+                : page && !changed
+                  ? `Showing ${offset + 1}–${offset + page.items.length} of ${total} records.`
+                  : ""}
+          </div>
           <GraphReadError
             error={changed ? "The plan changed." : read.error}
             label={changed ? "Refresh plan" : "Retry build order"}
@@ -119,7 +166,7 @@ export function NextToBuild({
               ))}
             </ol>
           )}
-          {first.nextOffset !== null && (
+          {total > size && (
             <div className="code-graph-actions">
               <button disabled={!offset} onClick={() => browse(offset - size)}>
                 Previous
@@ -130,7 +177,7 @@ export function NextToBuild({
               >
                 Next
               </button>
-              <span role="status">
+              <span>
                 {loading
                   ? "Loading…"
                   : page && !changed
