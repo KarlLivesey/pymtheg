@@ -64,6 +64,19 @@ try {
   await expect(rows.last()).toContainText("Design 124");
   await expect(search).toHaveValue("Design");
   await expect(alert).toHaveCount(0);
+
+  // On a phone the owner picker travels with the filters, above the rows.
+  await page.setViewportSize({ width: 390, height: 844 });
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await filters.press("Enter");
+  await page.getByLabel("Record owner").selectOption("documents");
+  await filters.press("Enter");
+  await expect(filters).toHaveText("Filters (1)");
+  await expect(rows).toHaveCount(100);
+  await page.getByRole("button", { name: "Clear filters" }).click();
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await page.setViewportSize({ width: 1440, height: 1000 });
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();

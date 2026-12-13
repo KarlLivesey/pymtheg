@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { planKinds } from "../../src/architecture/schema";
+import {
+  RecordFilterControls,
+  useCompactRecords,
+} from "./RecordFilterControls";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
@@ -210,6 +213,14 @@ export function ArchitectureViewBrowser({
     selected,
     onBack,
   );
+  const compact = useCompactRecords();
+  const filters = {
+    owner,
+    kind,
+    state: stateFilter,
+    conflicts: conflictsOnly,
+    query,
+  };
   // Rows, owners and statuses page from Studio; the overview has no records.
   const {
     page: records,
@@ -219,7 +230,7 @@ export function ArchitectureViewBrowser({
   } = useRecordsPage(
     index.id,
     view === "records",
-    { owner, kind, state: stateFilter, conflicts: conflictsOnly, query },
+    filters,
     visibleCount,
     planningChanges,
   );
@@ -264,19 +275,16 @@ export function ArchitectureViewBrowser({
           {view === "records" ? "← Back to records" : "← Back to documents"}
         </button>
       )}
-      {view === "records" && (
+      {view === "records" && !compact && (
         <nav className="architecture-owners" aria-label="Architecture owners">
           <h2>Owners</h2>
-          <button
-            className={!owner ? "selected" : ""}
-            onClick={() => setOwner("")}
-          >
+          <button aria-pressed={!owner} onClick={() => setOwner("")}>
             All owners
           </button>
           {owners.map(([name, count]) => (
             <button
               key={name}
-              className={owner === name ? "selected" : ""}
+              aria-pressed={owner === name}
               onClick={() => {
                 setOwner(name);
                 setDetail(null);
@@ -303,49 +311,24 @@ export function ArchitectureViewBrowser({
             onChange={(e) => setQuery(e.target.value)}
           />
           {view === "records" && (
-            <select
-              aria-label="Record type"
-              value={kind}
-              onChange={(e) => setKind(e.target.value)}
-            >
-              <option value="">All design records</option>
-              <option value="function">Functions</option>
-              <option value="type">Types</option>
-              <option value="document">Documents</option>
-              <option value="heading">Document sections</option>
-              {/* Imported catalogue kinds, offered only when the design has some. */}
-              {["route", "command", "review", "profile", "release"]
-                .filter((kind) => kindCounts[kind])
-                .map((kind) => (
-                  <option key={kind} value={kind}>
-                    {kind}
-                  </option>
-                ))}
-              {planKinds
-                .filter((k) => k !== "function" && k !== "type")
-                .map((k) => (
-                  <option key={k} value={k}>
-                    {k}
-                  </option>
-                ))}
-            </select>
-          )}
-          {view === "records" && (
-            <select
-              aria-label="Record status"
-              value={stateFilter}
-              onChange={(e) => setStateFilter(e.target.value)}
-            >
-              <option value="">All statuses</option>
-              {[...(records?.statuses ?? [])].sort().map((value) => (
-                <option key={value} value={value}>
-                  {status(value)}
-                </option>
-              ))}
-            </select>
+            <RecordFilterControls
+              filters={filters}
+              owners={compact ? owners : null}
+              statuses={records?.statuses ?? []}
+              kindCounts={kindCounts}
+              setOwner={setOwner}
+              setKind={setKind}
+              setStateFilter={setStateFilter}
+            />
           )}
           {(owner || kind || stateFilter || query || conflictsOnly) && (
-            <button className="text-link" onClick={clearFilters}>
+            <button
+              className="text-link"
+              onClick={() => {
+                clearFilters();
+                search.current?.focus();
+              }}
+            >
               Clear filters
             </button>
           )}
