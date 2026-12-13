@@ -6,6 +6,7 @@ import { json } from "../shared/identity.js";
 import { StudioError, type StudioService } from "./service.js";
 import type { RunRequest } from "./protocol.js";
 import { scenario } from "../shared/config.js";
+import { parseIntegerJson } from "../shared/integer-json.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
 export interface StudioRoute {
   req: IncomingMessage;
@@ -59,7 +60,7 @@ export function request(value: unknown): RunRequest {
 }
 export async function body(
   req: IncomingMessage,
-  maxBytes = 8 * 1024 * 1024,
+  { maxBytes = 8 * 1024 * 1024, integersOnly = false } = {},
 ): Promise<unknown> {
   const chunks: Buffer[] = [];
   let size = 0;
@@ -70,11 +71,14 @@ export async function body(
     chunks.push(buffer);
   }
   try {
-    return JSON.parse(
-      new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks)),
-    ) as unknown;
-  } catch {
-    throw new StudioError(400, "Invalid JSON or UTF-8");
+    const text = new TextDecoder("utf-8", { fatal: true }).decode(
+      Buffer.concat(chunks),
+    );
+    return integersOnly ? parseIntegerJson(text) : JSON.parse(text);
+  } catch (error) {
+    if (error instanceof SyntaxError || error instanceof TypeError)
+      throw new StudioError(400, "Invalid JSON or UTF-8");
+    throw new StudioError(400, errorMessage(error));
   }
 }
 // Cancels long work when the client disconnects before the response ends.

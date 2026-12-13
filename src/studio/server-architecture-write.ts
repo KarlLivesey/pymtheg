@@ -42,7 +42,7 @@ export async function architectureWriteRoutes({
   send,
 }: StudioRoute): Promise<boolean> {
   if (req.method === "POST" && url.pathname.startsWith("/api/architecture/")) {
-    const data = await body(req, 70 * 1024 * 1024);
+    const data = await body(req, { maxBytes: 70 * 1024 * 1024 });
     // Requirement links: the record's code, linked from the last code index.
     if (url.pathname === "/api/architecture/code-links/add") {
       if (
