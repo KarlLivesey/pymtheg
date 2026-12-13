@@ -436,6 +436,12 @@ export const assertViewMatchesIndex = (
     "plan:R1",
     "plan:Absent",
   ]);
+  const targets = new Set([...wanted, "owner:auth"]);
+  assert.deepEqual(
+    [...view.entitiesWithIds(targets)],
+    index.entities.filter((e) => targets.has(e.id)),
+    `${name}: only the requested identities in index order`,
+  );
   assert.deepEqual(
     view.recordsById(wanted),
     {
