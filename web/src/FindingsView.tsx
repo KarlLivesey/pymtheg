@@ -10,6 +10,8 @@ import { FindingCard } from "./FindingCard";
 import { AnalysisList } from "./AnalysisList";
 import { snapshotSource } from "./useSnapshotLocation";
 
+const severityOrder = { error: 0, warning: 1, info: 2 };
+
 function FindingList({
   label,
   findings,
@@ -57,23 +59,26 @@ export function FindingsView({
   onJump: (span: Span) => void;
   onCheck: () => void;
 }) {
-  const findings = useMemo(
+  const diagnostics = report?.diagnostics;
+  const ordered = useMemo(
     () =>
-      [...(report?.diagnostics ?? [])]
-        .sort(
-          (a, b) =>
-            ({ error: 0, warning: 1, info: 2 })[a.severity] -
-            { error: 0, warning: 1, info: 2 }[b.severity],
-        )
-        .filter(
-          (d) =>
-            (filter === "all" || d.severity === filter) &&
-            `${d.code} ${d.message} ${d.span.file}`
-              .toLowerCase()
-              .includes(query.toLowerCase()),
-        ),
-    [report, filter, query],
+      [...(diagnostics ?? [])].sort(
+        (a, b) => severityOrder[a.severity] - severityOrder[b.severity],
+      ),
+    [diagnostics],
   );
+  const findings = useMemo(() => {
+    if (filter === "all" && !query) return ordered;
+    const needle = query.toLowerCase();
+    return ordered.filter(
+      (d) =>
+        (filter === "all" || d.severity === filter) &&
+        (!needle ||
+          `${d.code} ${d.message} ${d.span.file}`
+            .toLowerCase()
+            .includes(needle)),
+    );
+  }, [ordered, filter, query]);
   const explain = useMemo(
     () =>
       report
