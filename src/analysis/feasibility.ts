@@ -23,6 +23,8 @@ interface Interval {
 interface Variable {
   path: string;
   type: TypeRef;
+  /** A map or set whose distinct keys or elements constrain its size. */
+  sizeOf?: string;
 }
 /** Exact only for conjunctive scalar constraints; unsupported expressions never prove feasibility. */
 export function scalarFeasibility(
@@ -35,16 +37,29 @@ export function scalarFeasibility(
   witness: Record<string, bigint | boolean>;
 } {
   const ranges = new Map<string, Interval>(),
+    sizes = new Map<string, Interval>(),
     booleans = new Map<string, boolean>();
   let supported = true,
     impossible = false;
   for (const v of variables) {
     // A Duration is a signed whole number of milliseconds.
-    if (["Int", "Nat", "Duration"].includes(v.type.name))
+    if (v.sizeOf !== undefined)
+      sizes.set(v.path, { lo: 0n, hi: bounds[v.sizeOf] ?? null });
+    else if (["Int", "Nat", "Duration"].includes(v.type.name))
       ranges.set(v.path, {
         lo: v.type.name === "Nat" ? 0n : null,
         hi: bounds[v.path] ?? null,
       });
+  }
+  // A size contradiction is decisive. A numeric solution cannot witness
+  // that enough distinct values exist. Only include sizes actually used.
+  function range(path: string): Interval | undefined {
+    const size = sizes.get(path);
+    if (size) {
+      supported = false;
+      ranges.set(path, size);
+    }
+    return ranges.get(path);
   }
   const setBool = (name: string, value: boolean): void => {
     const old = booleans.get(name);
@@ -75,7 +90,7 @@ export function scalarFeasibility(
     const terms = new Map(a.terms);
     for (const [k, v] of b.terms) terms.set(k, (terms.get(k) ?? 0n) - v);
     const pair = unitDifference(terms);
-    if (!pair || !ranges.has(pair[0]) || !ranges.has(pair[1])) return false;
+    if (!pair || !range(pair[0]) || !range(pair[1])) return false;
     const [x, y] = pair,
       k = b.constant - a.constant;
     if (op === "<=" || op === "==") differences.push({ x, y, w: k });
@@ -141,13 +156,8 @@ export function scalarFeasibility(
             >
           )[op] ?? op;
       }
-      if (
-        name &&
-        n !== null &&
-        ranges.has(name) &&
-        ["<", "<=", ">", ">=", "=="].includes(op)
-      ) {
-        const r = ranges.get(name)!;
+      const r = name && range(name);
+      if (r && n !== null && ["<", "<=", ">", ">=", "=="].includes(op)) {
         const low = op === ">" ? n + 1n : op === ">=" || op === "==" ? n : null,
           high = op === "<" ? n - 1n : op === "<=" || op === "==" ? n : null;
         if (low !== null && (r.lo === null || low > r.lo)) r.lo = low;
@@ -219,8 +229,7 @@ function solveDifferences(
 const scalars = (params: Param[]): Variable[] =>
   params.map((p) => ({ path: p.name, type: p.type }));
 /** The scalars a value of type `t` named `path` offers to a constraint:
- * itself when scalar, a list's `count` (never negative), and the scalar
- * fields of a record. */
+ * itself when scalar, a collection's count or size, or a record's scalar fields. */
 function valueVariables(
   ir: ProjectIR,
   path: string,
@@ -230,6 +239,8 @@ function valueVariables(
   if (t?.kind === "primitive")
     return [{ path, type: { ...ref, name: t.name } }];
   if (t?.kind === "list") return [listCount(path, ref)];
+  if (t?.kind === "map" || t?.kind === "set")
+    return [{ path: path + ".size", type: ref, sizeOf: path }];
   return scalarFields(ir, path, t);
 }
 /** Scalar parameters and the result, with the scalar fields of record ones. */
@@ -246,9 +257,9 @@ function contractVariables(
     ...scalars(values),
     ...values.flatMap((p) => {
       const t = ir.types.get(nodeKey(p.type.span));
-      return t?.kind === "list"
-        ? valueVariables(ir, p.name, t, p.type)
-        : scalarFields(ir, p.name, t);
+      return t?.kind === "primitive"
+        ? []
+        : valueVariables(ir, p.name, t, p.type);
     }),
   ];
 }
@@ -310,7 +321,7 @@ export function feasibility(
   const results: AnalysisResult[] = [];
   if (d.meta.requires.length) {
     // Record parameters contribute their scalar fields (`cfg.headerLen`),
-    // list ones their count (`xs.count`), and String parameters and fields
+    // collections their count or size, and String parameters and fields
     // their length.
     const length = (path: string, type: TypeRef) => ({
       path: `${path}.length`,
@@ -320,13 +331,11 @@ export function feasibility(
       ...scalars(d.params),
       ...d.params.flatMap((p) => {
         const t = ir.types.get(nodeKey(p.type.span));
-        return t?.kind === "list"
-          ? valueVariables(ir, p.name, t, p.type)
-          : t?.kind === "primitive" && t.name === "String"
-            ? [length(p.name, p.type)]
-            : scalarFields(ir, p.name, t).flatMap((f) =>
-                f.type.name === "String" ? [f, length(f.path, f.type)] : [f],
-              );
+        if (t?.kind === "primitive")
+          return t.name === "String" ? [length(p.name, p.type)] : [];
+        return valueVariables(ir, p.name, t, p.type).flatMap((f) =>
+          f.type.name === "String" ? [f, length(f.path, f.type)] : [f],
+        );
       }),
     ];
     const { supported, impossible, witness } = scalarFeasibility(
