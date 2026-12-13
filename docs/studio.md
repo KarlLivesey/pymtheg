@@ -219,8 +219,9 @@ both `simulate` and `verify` commands. They use `--scenario` after saving or loa
 and switch to the downloadable scope file when you edit the settings.
 Save source buffers before replaying. Empty
 scope uses source-declared machine domains or complete supported default flow
-domains. Nonempty machine scopes must list all domains exactly; they cannot
-silently narrow them. For flows, `inputs` names entry parameters and `results`
+domains. Nonempty machine scopes must list all domains exactly. Choose
+**Use source domains** to copy them into the draft and keep any assumptions.
+For flows, `inputs` names entry parameters and `results`
 names abstract operations. In Scenario, choose examples by field or payload
 to set values such as `reader.remaining` or `read.Ok` independently. The engine
 combines field values and explores all outcomes. Use whole records to keep

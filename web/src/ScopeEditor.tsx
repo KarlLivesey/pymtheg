@@ -226,6 +226,23 @@ export function ScopeEditor({
               </div>
             ))}
           </dl>
+          {!invalid && entry.machineDomains && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => {
+                const next = {
+                  assumptions: [],
+                  ...scope,
+                  domains: entry.machineDomains,
+                };
+                onChange(JSON.stringify(next, null, 2));
+                setAdvanced(true);
+              }}
+            >
+              Use source domains
+            </button>
+          )}
         </>
       )}
       {!invalid && entry?.callable && (
