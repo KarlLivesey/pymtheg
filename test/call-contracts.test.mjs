@@ -286,6 +286,14 @@ test("guarded calls stay established and definite violations retain their existi
     ],
     ["range", undefined, "range", [["counterexample", "C016"]]],
   );
+  // Only the second call can fail for a value in the element's range.
+  const tickets = check(
+    "type Ticket = Nat in 10..20; op valid(x: Nat) -> Unit requires x >= 10; op reserve(x: Nat) -> Unit requires x >= 15; flow f(xs: List<Ticket>) -> Unit { for x in xs { call valid(x); call reserve(x); } }",
+  );
+  const failures = examples(tickets);
+  assert.equal(failures.length, 1);
+  const ticket = BigInt(failures[0].inputs.xs[0]);
+  assert.ok(ticket >= 10n && ticket < 15n);
   // A relation from a guard lapses in a later loop that reassigns its value.
   const looped = check(
     "flow f(x: Nat, m: Nat, n: Nat) -> Int { let mut i = n; let mut t = 0; while t < 2 bound 2 { i = i + 1; t = t + 1; } let mut total: Int = 0; if i < m { let mut k = 0; while k < 3 bound 3 { total = total + x / (m - i); i = i + 1; k = k + 1; } } return total; }",

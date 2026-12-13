@@ -24,8 +24,12 @@ function model(source, scope = {}, byteBudget) {
 }
 test("source assertions expose real branch outcomes", () => {
   // A ranged input's default domain is within its range.
-  const ranged = model(
-    "type Nonzero = Nat in 1..2; flow main(a: Nonzero) -> Nonzero bound a <= 2 { return a + 0; }",
+  const source =
+    "type Nonzero = Nat in 1..2; flow main(a: Nonzero) -> Nonzero bound a <= 2 { return a + 0; }";
+  const ranged = model(source);
+  assert.throws(
+    () => model(source, { inputs: { a: [0] } }),
+    /outside Nonzero's range 1\.\.2/,
   );
   assert.deepEqual(
     [

@@ -62,6 +62,9 @@ program.
   record field, the bound applies only to the `Ok` payload. If a generic
   caller forwards an `Ok` whose type is needed to decide the bound but
   unavailable, execution reports it as unsupported.
+- Supplied flow inputs and operation outcomes must respect declared integer
+  ranges, including inside records and collections. An out-of-range example
+  is rejected before it can produce a counterexample.
 - Costs count the described operations, not host time. `overhead` is added
   once per call. An abstract `cost` is the total; a concrete body cannot also
   declare one. `budget` constrains the inferred total only. Missing summaries
