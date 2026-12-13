@@ -282,6 +282,9 @@ export async function events(
   onConnected: () => Promise<void>,
 ): Promise<void> {
   const response = await fetch("/api/events", {
+    // Firefox can queue another tab's GET behind this never-ending one
+    // before it sees the server's no-store response.
+    cache: "no-store",
     headers: { Authorization: "Bearer " + session },
     signal,
   });
