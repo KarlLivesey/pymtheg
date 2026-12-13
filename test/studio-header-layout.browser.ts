@@ -6,6 +6,7 @@ import {
   webkit,
   expect as baseExpect,
 } from "@playwright/test";
+import type { ProjectView } from "../dist/studio/protocol.js";
 import { mkdtemp, writeFile, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -68,7 +69,7 @@ try {
         height: bounds.height,
         visible: Math.max(0, bottom - top),
         line: parseFloat(
-          getComputedStyle(el.querySelector(".cm-line")).lineHeight,
+          getComputedStyle(el.querySelector(".cm-line")!).lineHeight,
         ),
       };
     });
@@ -104,14 +105,18 @@ try {
     [768, 844],
     [640, 844],
     [390, 844],
-  ]) {
+  ] as const) {
     await page.setViewportSize({ width, height });
     await page.locator(".cm-content").focus();
     await page.keyboard.press("ControlOrMeta+Home");
     await expect(page.locator(".interface-hint")).toBeVisible();
     if (width === 768 || width === 1280) {
       const details = page.locator(".interface-hint details");
-      if (!(await details.evaluate((el) => el.open)))
+      if (
+        !(await details.evaluate(
+          (el) => el instanceof HTMLDetailsElement && el.open,
+        ))
+      )
         await details.locator("summary").click();
       await expect(details).toHaveAttribute("open", "");
     }
@@ -201,9 +206,19 @@ try {
   for (const width of Array.from({ length: 57 }, (_, i) => 320 + i * 20)) {
     await page.setViewportSize({ width, height: 844 });
     const layout = await page.evaluate(() => {
-      const header = document.querySelector(".topbar").getBoundingClientRect(),
-        main = document.querySelector("main").getBoundingClientRect();
+      const header = document.querySelector(".topbar")!.getBoundingClientRect(),
+        main = document.querySelector("main")!.getBoundingClientRect();
+      const brand = document
+        .querySelector(".topbar .brand")!
+        .getBoundingClientRect();
+      const views = document
+        .querySelector(".view-switch")!
+        .getBoundingClientRect();
       return {
+        brandBesideViews:
+          brand.right <= views.left &&
+          brand.bottom > views.top &&
+          brand.top < views.bottom,
         headerBottom: header.bottom,
         mainTop: main.top,
         overflow: document.documentElement.scrollWidth > innerWidth,
@@ -219,6 +234,8 @@ try {
         ].map((el) => el.getBoundingClientRect().bottom),
       };
     });
+    if (width <= 700)
+      assert.ok(layout.brandBesideViews, JSON.stringify({ width, ...layout }));
     if (width >= 980)
       assert.equal(layout.actionRows, 1, JSON.stringify({ width, ...layout }));
     assert.equal(layout.overflow, false, JSON.stringify({ width, ...layout }));
@@ -259,7 +276,7 @@ try {
         Authorization: "Bearer " + sessionStorage.getItem("pymtheg-session"),
       },
     });
-    const project = await response.json();
+    const project: ProjectView = await response.json();
     return project.runs.find(
       (run) => run.status === "completed" && run.request.file.endsWith(file),
     );
@@ -284,7 +301,11 @@ try {
     const toolbar = await page.locator(".workspace-toolbar button").evaluateAll(
       (buttons, width) =>
         buttons
-          .map((b) => [b.innerText.trim(), b.getBoundingClientRect()])
+          .map((b) => {
+            if (!(b instanceof HTMLButtonElement))
+              throw Error("Expected a toolbar button");
+            return [b.innerText.trim(), b.getBoundingClientRect()] as const;
+          })
           .filter(([, r]) => r.width > 0)
           .filter(([, r]) => r.left < -0.5 || r.right > width + 0.5)
           .map(

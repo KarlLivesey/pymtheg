@@ -3323,8 +3323,8 @@ select {
   }
   .topbar {
     flex-wrap: wrap;
-    gap: 4px 12px;
-    padding: 8px 12px;
+    gap: 6px;
+    padding: 6px 8px;
   }
   .topbar .brand {
     font-size: 18px;
@@ -3342,12 +3342,25 @@ select {
     width: 100%;
     gap: 4px;
   }
+  /* Seat the views beside the element mark. Let multi-word labels wrap
+     within a cell before wrapping the row. */
   .view-switch {
+    flex: 1;
     flex-wrap: wrap;
-    width: 100%;
+    gap: 2px;
   }
   .view-switch .quiet-action {
-    padding: 6px;
+    flex: 1 0 min-content;
+    min-height: 38px;
+    padding: 4px;
+    line-height: 1.2;
+    white-space: normal;
+    background: #192e3b;
+    border-radius: 4px;
+  }
+  .view-switch .quiet-action[aria-pressed="true"] {
+    background: #20413f;
+    color: #83ead5;
   }
   .behaviour-controls {
     flex-wrap: wrap;
@@ -4557,10 +4570,15 @@ select {
     padding-block: 8px;
   }
 }
-/* Keep the two graphs together on the second line on phones. */
-@media (max-width: 500px) {
+@media (max-width: 620px) {
+  .topbar .brand > span:last-child {
+    display: none;
+  }
+}
+/* Keep the two graphs together on the second line on small phones. */
+@media (max-width: 379px) {
   .view-switch .quiet-action {
-    flex: 1 0 28%;
+    flex-basis: 28%;
     padding-inline: 2px;
   }
 }

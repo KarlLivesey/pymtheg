@@ -68,7 +68,7 @@ const files = [
   "test/studio-recovery-ownership.browser.mjs",
   "test/studio-preview-focus.browser.mjs",
   "test/studio-virtual-reader.browser.mjs",
-  "test/studio-header-layout.browser.mjs",
+  "test/studio-header-layout.browser.ts",
   "test/studio-initialized-project.browser.mjs",
   "test/studio-project-setup.browser.mjs",
   "test/studio-document-removal.browser.mjs",
