@@ -85,16 +85,20 @@ try {
   await page
     .getByLabel("choice example 1 / Keep", { exact: true })
     .fill("reserved");
-  const command = page.getByRole("dialog").locator("details pre");
-  await expect(command).toContainText("--entry 'main.pym#main'");
+  const commands = page.getByRole("dialog").locator("details pre");
+  await expect(commands.first()).toContainText("--entry 'main.pym#main'");
+  await expect(commands.last()).toHaveText(
+    "pymtheg verify 'main.pym' --entry 'main.pym#main' --scope scenario.json",
+  );
   await page.getByLabel("Scenario name", { exact: true }).fill("guided valid");
   await page
     .getByRole("button", { name: "Save scenario to project", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("guided valid");
-  await expect(command).toHaveText(
+  await expect(commands).toHaveText([
     "pymtheg simulate 'main.pym' --scenario 'guided valid'",
-  );
+    "pymtheg verify 'main.pym' --scenario 'guided valid'",
+  ]);
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();

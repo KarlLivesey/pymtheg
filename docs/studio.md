@@ -211,9 +211,10 @@ Explicit command flags override scenario defaults. In Studio, choosing a saved
 scenario loads its file, entry and settings. **Apply scenario** uses your edits
 for subsequent runs. Switching files through a source link, History or Compare
 clears the applied scope and keeps the run limits. **Close** or Escape discards unapplied edits. Saving a
-named copy writes it to the project. After saving or loading a scenario,
-Studio shows its `--scenario` command. Editing the settings switches back to
-the downloadable scope file. Save source buffers before replaying. Empty
+named copy writes it to the project. **Reproduce from the command line** shows
+both `simulate` and `verify` commands. They use `--scenario` after saving or loading
+and switch to the downloadable scope file when you edit the settings.
+Save source buffers before replaying. Empty
 scope uses source-declared machine domains or complete supported default flow
 domains. Nonempty machine scopes must list all domains exactly; they cannot
 silently narrow them. For flows, `inputs` names entry parameters and `results`
