@@ -120,6 +120,8 @@ export interface PlanNextInput extends CodeLinkOptions {
   offset?: number;
   limit?: number;
   includeOrderDigest?: boolean;
+  /** Studio pages a subset of the same order and checks its full digest. */
+  readiness?: "ready" | "waiting";
   work?: WorkKind;
   owner?: string;
 }
@@ -235,15 +237,7 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
             selection.matches.add(entry.item);
         }
       }
-      return buildOrder(
-        plan,
-        open.id,
-        scope,
-        offset,
-        limit,
-        input.includeOrderDigest,
-        selection,
-      );
+      return buildOrder(plan, open.id, scope, offset, limit, input, selection);
     }),
   );
 }
@@ -258,7 +252,10 @@ export function buildOrder(
   scope: ReturnType<typeof buildScope>,
   offset: number,
   limit: number,
-  includeOrderDigest = false,
+  {
+    includeOrderDigest,
+    readiness,
+  }: Pick<PlanNextInput, "includeOrderDigest" | "readiness"> = {},
   selection?: {
     work: WorkKind | undefined;
     owner: string | undefined;
@@ -349,9 +346,17 @@ export function buildOrder(
     titles.set(item, name);
     return name;
   }
-  const visible = selection
-    ? sequence.filter((item) => selection.matches.has(item))
-    : sequence;
+  // A ready record can follow a long chain of earlier work. Keep the
+  // order, but select across the whole queue before taking a page.
+  const visible =
+    selection || readiness
+      ? sequence.filter(
+          (item) =>
+            (!selection || selection.matches.has(item)) &&
+            (!readiness ||
+              (waits.get(item)!.size === 0) === (readiness === "ready")),
+        )
+      : sequence;
   const ready = (ids: string[]) =>
     ids.reduce((n, id) => n + Number(!waits.get(id)!.size), 0);
   const items = visible.slice(offset, offset + limit).map((item) => {
@@ -396,7 +401,7 @@ export function buildOrder(
     ...(digest ? { orderDigest: digest.digest("hex") } : {}),
     total: visible.length,
     ready: ready(visible),
-    ...(selection
+    ...(selection || readiness
       ? { all: { total: sequence.length, ready: ready(sequence) } }
       : {}),
     items,

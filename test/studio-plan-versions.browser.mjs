@@ -391,9 +391,16 @@ try {
   await changePlanVersion({
     ...options,
     action: "plan",
-    items: [{ item: "R3" }],
+    items: [{ item: "R3", connections: [{ kind: "depends-on", to: "R1" }] }],
   });
   await expect(items.getByRole("row", { name: /R3 Refund/ })).toBeVisible();
+  const queue = panel.getByRole("list", { name: "Next to build" });
+  await panel.getByRole("radio", { name: "All (3)" }).press("ArrowRight");
+  await expect(queue.getByRole("listitem")).toHaveCount(2);
+  await panel.getByRole("radio", { name: "Ready (2)" }).press("ArrowRight");
+  await expect(queue.getByRole("listitem")).toHaveText([
+    /Refund .*waits for Start/,
+  ]);
   await page
     .getByRole("button", { name: "Design records", exact: true })
     .click();

@@ -2729,6 +2729,18 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("plan-versions/next")).items.map((i) => [i.item, i.ready]),
     );
     assert.equal((await ok("overview/progress")).version.toBuild[0].item, "N2");
+    const readyWork = await ok("plan-versions/next?readiness=ready");
+    const waitingWork = await ok("plan-versions/next?readiness=waiting");
+    assert.deepEqual(
+      readyWork.items.map((i) => i.item),
+      ["N2"],
+    );
+    assert.deepEqual(
+      waitingWork.items.map((i) => i.item),
+      ["N1"],
+    );
+    assert.equal(waitingWork.items[0].waitsFor[0].item, "N2");
+    assert.equal(waitingWork.orderDigest, readyWork.orderDigest);
     // Progress and what to build next are one reading of the entries: a
     // dropped entry leaves both together. N1 still needs N2.
     await changePlanVersion({ root, action: "drop", item: "N2" });
