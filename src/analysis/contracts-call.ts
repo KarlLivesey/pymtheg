@@ -23,7 +23,6 @@ import {
 } from "./facts.js";
 import { forgetPaths } from "./facts-core.js";
 import { result, location, type AnalysisResult } from "../reporting/report.js";
-import { guaranteeFeasibility } from "./feasibility.js";
 import { finding, type Span } from "../shared/identity.js";
 import type { contractWitnessSearch } from "./contract-witness.js";
 import { contractCandidate } from "./contract-candidate.js";
@@ -34,6 +33,7 @@ type Diagnostic = ReturnType<typeof finding>;
 export interface ContractScope {
   ir: ProjectIR;
   owner: Callable;
+  guaranteesPossible: (callee: Callable) => boolean;
   confirm: ReturnType<typeof contractWitnessSearch>;
   results: AnalysisResult[];
   blocked: Set<string>;
@@ -176,14 +176,13 @@ export function checkCall(
         );
     }
   }
-  const canAssume =
-    callee.kind === "op" &&
+  const usable =
     !pending.length &&
     !diagnostics.length &&
     !blocked.has(callee.id) &&
-    !guaranteeFeasibility(ir, callee).impossible;
+    scope.guaranteesPossible(callee);
   let returned = answer;
-  if (canAssume && callee.meta.ensures.length) {
+  if (usable && callee.kind === "op" && callee.meta.ensures.length) {
     // The return value shadows a parameter named result, including its fields
     // and any relations tied to the argument's binding.
     if (values.has("result")) {
@@ -259,12 +258,7 @@ export function checkCall(
   );
   if (pending.length || diagnostics.length || blocked.has(callee.id))
     env.set(conditionalPath, unknown);
-  return pending.length ||
-    diagnostics.length ||
-    blocked.has(callee.id) ||
-    guaranteeFeasibility(ir, callee).impossible
-    ? unknown
-    : returned;
+  return usable ? returned : unknown;
 }
 
 /** Narrow only the abstract result, never caller arguments. Unsupported clauses

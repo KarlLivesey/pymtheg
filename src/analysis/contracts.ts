@@ -5,18 +5,21 @@ import { initialFacts, unknown, conditionalPath } from "./facts.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
 import { finding } from "../shared/identity.js";
 import { contractWitnessSearch } from "./contract-witness.js";
+import { guaranteeCheck } from "./feasibility.js";
 import type { ContractScope } from "./contracts-call.js";
 import { checkExpression, checkReturn, walk } from "./contracts-walk.js";
 export function analyseContracts(ir: ProjectIR): AnalysisResult[] {
   const results: AnalysisResult[] = [],
     blocked = blockedSymbols(ir),
     invalidSource = blockedSymbols(ir, false),
+    guaranteesPossible = guaranteeCheck(ir),
     confirm = contractWitnessSearch(ir, invalidSource);
   for (const owner of ir.declarations)
     if (callable(owner))
       analyseCallable({
         ir,
         owner,
+        guaranteesPossible,
         confirm,
         results,
         blocked,
