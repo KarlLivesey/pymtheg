@@ -293,7 +293,7 @@ causes another conflict rather than overwriting it silently. Damaged storage is
 not reset automatically; source inspection and checking remain usable.
 
 The Scenario form derives input shapes from the checked design. Choose concrete
-records, lists, strings and tagged outcomes without editing JSON, save a named
+records, lists, sets, strings and tagged outcomes without editing JSON, save a named
 scenario to the project, then reproduce it with `--scenario NAME`. Advanced JSON
 is still available. Source changes may require new domains; the real engine
 rejects incompatible scope values. These are finite examples, not universal input

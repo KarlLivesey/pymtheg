@@ -4,7 +4,7 @@ import { memberType } from "../semantic/core-types.js";
 import { passModes, type PassMode } from "../language/ast.js";
 export type ValueShape =
   | { kind: "bool" | "int" | "nat" | "string" | "unit"; label: string }
-  | { kind: "list"; label: string; item: ValueShape }
+  | { kind: "list" | "set"; label: string; item: ValueShape }
   | {
       kind: "record";
       label: string;
@@ -105,11 +105,12 @@ function visitShape(
       };
     case "list":
       return { kind: "list", label: "List", item: nested(type.element) };
-    case "map":
     case "set":
+      return { kind: "set", label: "Set", item: nested(type.element) };
+    case "map":
       return {
         kind: "unsupported",
-        label: `${type.kind === "map" ? "Map" : "Set"}: write its ${type.kind === "map" ? "entries" : "elements"} in the source`,
+        label: "Map: write its entries in the source",
       };
     case "channel":
       return {
@@ -187,7 +188,8 @@ export function isValueShape(v: unknown, depth = 0): v is ValueShape {
     ].includes(v.kind)
   )
     return true;
-  if (v.kind === "list") return isValueShape(v.item, depth + 1);
+  if (v.kind === "list" || v.kind === "set")
+    return isValueShape(v.item, depth + 1);
   if (v.kind === "record")
     return (
       Array.isArray(v.fields) &&

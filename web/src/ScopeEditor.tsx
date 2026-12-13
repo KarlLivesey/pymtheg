@@ -18,6 +18,7 @@ export function initialValue(shape: ValueShape): unknown {
     case "unsupported":
       return null;
     case "list":
+    case "set":
       return [];
     case "record":
       return Object.fromEntries(
@@ -46,6 +47,7 @@ export function canEnterValue(shape: ValueShape, value: unknown): boolean {
         shape.fields.every((f) => canEnterValue(f.shape, value[f.name]))
       );
     case "list":
+    case "set":
       return (
         Array.isArray(value) &&
         value.every((item) => canEnterValue(shape.item, item))
@@ -164,21 +166,23 @@ export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
         ))}
       </div>
     );
-  if (shape.kind === "list") {
+  if (shape.kind === "list" || shape.kind === "set") {
     const values: unknown[] = Array.isArray(value) ? value : [];
+    const item = shape.kind === "set" ? "element" : "item";
     return (
       <div className="list-value">
         <p className="muted">
           {values.length === 0
-            ? "Empty list"
-            : `${values.length} item${values.length === 1 ? "" : "s"}`}
+            ? `Empty ${shape.kind}`
+            : `${values.length} ${item}${values.length === 1 ? "" : "s"}`}
+          {shape.kind === "set" && ". Enter each element once."}
         </p>
         {values.map((v, i) => (
           <div className="value-row" key={i}>
             <ValueInput
               shape={shape.item}
               value={v}
-              label={`${label} / item ${i + 1}`}
+              label={`${label} / ${item} ${i + 1}`}
               onChange={(next) =>
                 onChange(values.map((old, j) => (j === i ? next : old)))
               }
@@ -186,7 +190,7 @@ export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
             <button
               type="button"
               className="text-link"
-              aria-label={`Remove ${label} item ${i + 1}`}
+              aria-label={`Remove ${label} ${item} ${i + 1}`}
               onClick={() => onChange(values.filter((_, j) => j !== i))}
             >
               Remove
@@ -199,7 +203,7 @@ export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
           disabled={values.length >= 50}
           onClick={() => onChange([...values, initialValue(shape.item)])}
         >
-          Add list item
+          Add {shape.kind} {item}
         </button>
       </div>
     );

@@ -23,7 +23,7 @@ try {
   );
   await writeFile(
     join(root, "main.pym"),
-    'import "other.pym";\nflow eligible(age: Nat) -> Bool { return age >= 18; }',
+    'import "other.pym";\nflow eligible(age: Nat, allowed: Set<Nat>) -> Bool { return age >= 18 && allowed.has(age); }',
   );
   app = await startStudio({ path: join(root, "main.pym") });
   browser = await browserType().launch({
@@ -73,6 +73,8 @@ try {
     name: "Run these inputs",
     exact: true,
   });
+  await panel.getByRole("button", { name: "Add set element" }).press("Enter");
+  await panel.getByLabel("Try input allowed / element 1").fill("18");
   await input.fill("17");
   await run.click();
   await responseReady.promise;
@@ -95,6 +97,9 @@ try {
     .getByRole("button", { name: "Create scenario from trial" })
     .click();
   await expect(page.getByLabel("age example 1", { exact: true })).toHaveValue(
+    "18",
+  );
+  await expect(page.getByLabel("allowed example 1 / element 1")).toHaveValue(
     "18",
   );
   await page.getByRole("button", { name: "Apply scenario" }).click();
