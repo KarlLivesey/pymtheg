@@ -320,7 +320,9 @@ expect(
 );
 ```
 
-Use **explore_behaviour** with the built-in engines: `verify` searches the finite
+For **explore_behaviour**, pass a flow or machine name or a project-relative
+ID such as `counter.pym#Counter`. You can reuse the returned `session.entry`.
+With the built-in engines, `verify` searches the finite
 state space (default budget 1,000,000 distinct states); `simulate` samples seeded
 runs. No external backend needs installing or configuring. A clean static check
 is not behavioural evidence. Inspect each property's method, completion, scope

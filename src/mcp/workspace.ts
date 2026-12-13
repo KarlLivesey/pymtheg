@@ -34,7 +34,7 @@ import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
 import { runCounts } from "./run-counts.js";
-import { agentSource } from "./identities.js";
+import { agentEntry, agentSource } from "./identities.js";
 import {
   closeOutputRegistry,
   emptyOutputRegistry,
@@ -442,11 +442,15 @@ async function execute(
     ),
     onProgress: (event) => onProgress?.(event.kind),
   });
+  const entry =
+    ir && request.entry
+      ? agentEntry(workspace.root, ir, request.entry, "behaviour")
+      : request.entry;
   if (ir && !signal.aborted && kind !== "check") {
     const results = await runBackend(
       ir,
       {
-        entry: request.entry ?? "",
+        entry: entry ?? "",
         method: kind === "verify" ? "exhaustive" : "sample",
         seed: request.seed ?? "42",
         maxSteps: request.maxSteps ?? 12,
@@ -464,8 +468,8 @@ async function execute(
     report.diagnostics.push(...results.flatMap((r) => r.diagnostics));
   }
   report.session.requested = kind;
-  if (kind !== "check" && request.entry)
-    report.session.entry = ir ? sessionEntry(ir, request.entry) : request.entry;
+  if (kind !== "check" && entry)
+    report.session.entry = ir ? sessionEntry(ir, entry) : entry;
   if (signal.aborted) report.session.state = "Cancelled";
   if (ir && !signal.aborted) {
     try {
@@ -656,6 +660,9 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
     exitStatus: counts.status,
     session: {
       ...r.session,
+      ...(r.session.entry
+        ? { entry: agentSource(workspace.root, r.session.entry) }
+        : {}),
       staleFiles: r.session.staleFiles.map(
         (file) => relative(workspace.root, file) || ".",
       ),
