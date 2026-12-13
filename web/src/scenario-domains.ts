@@ -40,7 +40,7 @@ export function domainSource(
                 domains,
                 path + "." + v.tag,
                 v.payload,
-                undefined,
+                v.inheritsBound ? bound : undefined,
                 fieldBounds,
               )
             : "automatic",
@@ -129,7 +129,7 @@ export function scopeProblems(
   );
   operations.forEach((op) => {
     if (op.callable && !op.callable.protocol)
-      check("results", op.name, op.callable.result);
+      check("results", op.name, op.callable.result, op.callable.resultBound);
   });
   return problems;
 }
