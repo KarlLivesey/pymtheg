@@ -352,7 +352,9 @@ export function registerPlanVersionTools(
             .min(1)
             .max(200)
             .optional()
-            .describe("plan, or start to plan the new version's items"),
+            .describe(
+              "plan or start: combine all edits for each record in one item. Repeated IDs refuse the entire batch.",
+            ),
           fromDocument: z
             .string()
             .min(1)
