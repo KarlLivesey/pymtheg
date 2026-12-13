@@ -211,7 +211,12 @@ export function ArchitectureViewBrowser({
     onBack,
   );
   // Rows, owners and statuses page from Studio; the overview has no records.
-  const { page: records } = useRecordsPage(
+  const {
+    page: records,
+    error,
+    pending,
+    retry,
+  } = useRecordsPage(
     index.id,
     view === "records",
     { owner, kind, state: stateFilter, conflicts: conflictsOnly, query },
@@ -238,12 +243,14 @@ export function ArchitectureViewBrowser({
         bytes: index.documents.find((d) => d.path === m.path)?.bytes ?? 0,
       }))
     : docs.map((d) => ({ ...d, snippet: "" }));
-  const matchCount =
+  const documentCount = query.trim() ? documentTotal : visibleDocuments.length;
+  const moreAvailable =
     view === "records"
-      ? (records?.total ?? null)
+      ? records && !error && records.nextOffset !== null
       : query.trim()
-        ? documentTotal
-        : visibleDocuments.length;
+        ? documentNext !== null
+        : visibleDocuments.length > visibleCount;
+  const loading = searchPending || pending;
   return (
     <div
       className={`architecture-browser ${view === "documents" ? "documents-mode" : ""}`}
@@ -343,12 +350,23 @@ export function ArchitectureViewBrowser({
             </button>
           )}
         </div>
-        <p className="muted">
-          {matchCount === null
-            ? "Searching for matches"
-            : `${matchCount} ${matchCount === 1 ? "match" : "matches"}`}{" "}
-          · showing up to {visibleCount}
-        </p>
+        {view === "records" ? (
+          <p className="muted" role="status">
+            {records &&
+              (records.total === 0
+                ? "No matching design records."
+                : `Showing ${entities.length} of ${records.total} ${records.total === 1 ? "record" : "records"}`)}
+            {pending &&
+              (records ? " · Loading more…" : "Searching design records…")}
+          </p>
+        ) : (
+          <p className="muted">
+            {documentCount === null
+              ? "Searching for matches"
+              : `${documentCount} ${documentCount === 1 ? "match" : "matches"}`}{" "}
+            · showing up to {visibleCount}
+          </p>
+        )}
         {view === "documents" &&
           !query.trim() &&
           visibleDocuments.length === 0 && (
@@ -424,21 +442,30 @@ export function ArchitectureViewBrowser({
                 </li>
               ))}
         </ul>
-        {(view === "documents" && query.trim()
-          ? documentNext !== null
-          : (view === "records"
-              ? (records?.total ?? 0)
-              : visibleDocuments.length) > visibleCount) && (
+        {view === "records" && error && (
+          <div className="message error-message" role="alert">
+            <span>
+              {records
+                ? "Couldn’t load more design records."
+                : "Couldn’t load design records."}{" "}
+              {error}
+            </span>
+            <button className="text-link" onClick={retry}>
+              Retry loading records
+            </button>
+          </div>
+        )}
+        {moreAvailable && (
           <button
             className="button secondary"
-            disabled={searchPending}
+            disabled={loading}
             onClick={() => {
               if (view === "documents" && query.trim() && documentNext !== null)
                 void searchDocuments(documentNext);
               setVisibleCount((n) => n + 100);
             }}
           >
-            {searchPending
+            {loading
               ? "Loading matches…"
               : view === "documents"
                 ? "Show more documents"

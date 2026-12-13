@@ -103,7 +103,7 @@ const files = [
   "test/studio-shape-limit.browser.mjs",
   "test/studio-retitled-link.browser.mjs",
   "test/studio-crlf-review.browser.mjs",
-  "test/studio-search-pages.browser.mjs",
+  "test/studio-search-pages.browser.ts",
   "test/studio-document-reader.browser.mjs",
   "test/studio-document-browsing.browser.mjs",
   "test/studio-source-planning.browser.mjs",
