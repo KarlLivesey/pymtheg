@@ -48,7 +48,7 @@ export function FileExplorer({
           title="New design file"
           onClick={onNewDesign}
         >
-          ＋
+          +
         </button>
       </div>
       <div className="file-list" role="navigation" aria-label="Design files">

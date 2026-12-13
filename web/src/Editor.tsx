@@ -30,7 +30,6 @@ import {
 import {
   StreamLanguage,
   syntaxHighlighting,
-  defaultHighlightStyle,
   HighlightStyle,
   bracketMatching,
 } from "@codemirror/language";
@@ -165,11 +164,11 @@ export function Editor(props: {
         language,
         syntaxHighlighting(
           HighlightStyle.define([
-            ...defaultHighlightStyle.specs,
-            {
-              tag: [tags.typeName, tags.standard(tags.name)],
-              color: "#006b44",
-            },
+            { tag: tags.comment, color: "var(--ink-muted)" },
+            { tag: tags.keyword, color: "var(--violet)" },
+            { tag: tags.typeName, color: "var(--accent)" },
+            { tag: tags.number, color: "var(--info)" },
+            { tag: tags.string, color: "var(--ochre)" },
           ]),
         ),
         selectionField,
@@ -291,6 +290,7 @@ export function Editor(props: {
         EditorView.theme({
           "&": { height: "100%", fontSize: "var(--font-code, 15px)" },
           ".cm-content": {
+            caretColor: "var(--ink)",
             fontFamily: '"SFMono-Regular",Consolas,"Liberation Mono",monospace',
             padding: "18px 0",
             lineHeight: "1.65",
@@ -301,15 +301,32 @@ export function Editor(props: {
             whiteSpace: "pre-wrap",
           },
           ".cm-scroller": { overflow: "auto" },
-          ".cm-gutters": {
-            backgroundColor: "#f4f7f8",
-            borderRight: "1px solid #e6ecee",
-            color: "#5b6e79",
+          ".cm-tooltip, .cm-panels, .cm-textfield, .cm-button": {
+            background: "var(--surface)",
+            color: "var(--ink)",
+            borderColor: "var(--border)",
           },
-          ".cm-activeLine": { backgroundColor: "#f1f7f7" },
+          ".cm-tooltip-autocomplete ul li[aria-selected]": {
+            background: "var(--action)",
+            color: "var(--on-action)",
+          },
+          ".cm-searchMatch, .cm-matchingBracket": {
+            background: "var(--selection)",
+            outline: "1px solid var(--accent-border)",
+          },
+          ".cm-searchMatch.cm-searchMatch-selected": {
+            background: "var(--warning-bg)",
+            outlineColor: "var(--warning)",
+          },
+          ".cm-gutters": {
+            backgroundColor: "var(--surface-subtle)",
+            borderRight: "1px solid var(--divider)",
+            color: "var(--ink-muted)",
+          },
+          ".cm-activeLine": { backgroundColor: "var(--surface-subtle)" },
           ".source-finding": {
-            backgroundColor: "#ffe5ad",
-            borderBottom: "2px solid #df9d32",
+            backgroundColor: "var(--warning-bg)",
+            borderBottom: "2px solid var(--warning)",
           },
           // An inset ring, so keyboard users see where focus is.
           "&.cm-focused": {

@@ -8,6 +8,10 @@ cloud service or production adapters are required. `./pymtheg doctor` checks
 that the built-in checking engines, storage, the code graph languages and the
 Studio build work.
 
+The colour theme in the top bar follows your system by default. Choose
+**Light** or **Dark** to override it. Your browser remembers this choice for
+the same Studio address and port when local storage is available.
+
 If the workspace connection drops, Studio keeps your edits and retries
 automatically. Choose **Retry now** to reconnect sooner. If you restarted
 the server, open its new address in another tab and keep the old tab open

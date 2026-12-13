@@ -76,7 +76,7 @@ const files = [
   "test/studio-architecture.browser.mjs",
   "test/studio-architecture-import.browser.mjs",
   "test/studio-import-resolution.browser.mjs",
-  "test/studio-readability.browser.mjs",
+  "test/studio-readability.browser.ts",
   "test/studio-architecture-create-only.browser.mjs",
   "test/studio-architecture-loading.browser.mjs",
   "test/studio-architecture-checkpoint.browser.mjs",

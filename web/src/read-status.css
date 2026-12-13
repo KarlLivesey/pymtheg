@@ -46,7 +46,7 @@
   font-weight: 700;
   font-size: 12px;
   line-height: 1;
-  color: #913f2a;
+  color: var(--danger);
   border: 1.5px solid currentColor;
 }
 @media (prefers-reduced-motion: no-preference) {
