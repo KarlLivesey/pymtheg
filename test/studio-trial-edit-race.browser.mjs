@@ -135,6 +135,10 @@ try {
     name: "Create scenario from trial",
   });
   await expect(draft).toHaveCount(0);
+  const openFlow = replay.getByRole("button", {
+    name: /other\.pym:.*Open replayed flow/,
+  });
+  await expect(openFlow).toBeVisible();
   await replay.getByRole("button", { name: "Discard copy" }).click();
   await expect(recorded).toHaveText(original);
   await expect(panel.locator(".trial-result")).toContainText("true");
@@ -143,6 +147,7 @@ try {
     .getByRole("button", { name: /other\.pym:.*Open failure location/ })
     .click();
   await expect(page.locator(".source-finding")).toHaveText("result >= 18");
+  await expect(openFlow).toHaveCount(0);
   await draft.press("Enter");
   await expect(
     page.getByRole("dialog").getByLabel("age example 1", { exact: true }),
