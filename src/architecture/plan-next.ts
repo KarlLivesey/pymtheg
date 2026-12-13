@@ -71,7 +71,7 @@ export interface NextItem {
 export interface PlanNext {
   schema: typeof planVersionsSchema;
   revision: string;
-  /** The full sequence of IDs, when Studio browses more than one page. */
+  /** The ordered work list, independent of the requested page size. */
   orderDigest?: string;
   /** The open version, or null when none is open. */
   version: string | null;
@@ -152,7 +152,7 @@ export function readyOrder(
 export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   const offset = input.offset ?? 0;
   const limit = input.limit ?? 50;
-  return withPlan(input, false, (store, _opened, code) =>
+  return withPlan({ ...input, orEmpty: true }, false, (store, _opened, code) =>
     // Every batch is read in one state of the store, the plan and its
     // revision read at its start: a save landing between two batches
     // would judge part of the version under another.
@@ -349,10 +349,14 @@ export function buildOrder(
   const sequence = [...placed, ...leftOrder];
   // Code edits can swap records across a page boundary without changing
   // the plan revision or how many records are left to build.
-  const digest =
-    includeOrderDigest && sequence.length > limit ? createHash("sha256") : null;
-  if (digest)
-    for (const item of sequence) digest.update(JSON.stringify(item) + "\n");
+  const digest = includeOrderDigest ? createHash("sha256") : null;
+  if (digest) {
+    digest.update(JSON.stringify(["next", version, plan.revision]) + "\n");
+    for (const item of sequence) {
+      const row = order[position.get(item)!]!;
+      digest.update(JSON.stringify([item, row.group, row.state]) + "\n");
+    }
+  }
   // Several rows can wait on the same record. Keep only titles for this
   // page, including those of records already read to display their rows.
   const titles = new Map<string, string>();
@@ -395,7 +399,7 @@ export function buildOrder(
   });
   return {
     ...empty,
-    ...(digest ? { orderDigest: digest.digest("hex").slice(0, 16) } : {}),
+    ...(digest ? { orderDigest: digest.digest("hex") } : {}),
     total: sequence.length,
     ready: order.filter((o) => !waits.get(o.item)!.size).length,
     items,

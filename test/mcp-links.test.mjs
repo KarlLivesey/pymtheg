@@ -326,6 +326,28 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         ["W2", true, ["title", "parent"]],
       ],
     );
+    // Same revision and count, different work: a bare offset would skip
+    // the second record after the first is exchanged for a later one.
+    const scope = (action, item) => call("plan_versions", { action, item });
+    await scope("disable", "W2");
+    const workPage = await call("plan_versions", {
+      toBuildOnly: true,
+      limit: 1,
+    });
+    const order = await call("plan_versions", { action: "next", limit: 1 });
+    assert.equal(
+      (await call("plan_versions", workPage.nextPage)).version.items[0].item,
+      "R1",
+    );
+    await scope("disable", "R0");
+    const swapped = await scope("select", "W2");
+    assert.equal(swapped.revision, workPage.revision);
+    assert.equal(swapped.version.toBuildTotal, workPage.version.itemsTotal);
+    for (const args of [workPage.nextPage, order.nextPage]) {
+      const reply = await raw("plan_versions", args);
+      assert.equal(reply.structuredContent.error.code, "version-changed");
+    }
+    await scope("select", "R0");
     const status = await call("plan_versions", {});
     // A read checks the design folder once per call, and still sees a
     // change made to it outside Pymtheg (a pull) since the last call.
