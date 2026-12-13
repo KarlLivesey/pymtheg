@@ -285,22 +285,21 @@ export function ArchitectureViewDetail({
             </>
           ) : (
             <>
-              {" "}
               <h3>Inputs</h3>
-              <dl>
-                {object(data.args) ? (
-                  Object.entries(data.args).map(([name, type]) => (
+              {object(data.args) ? (
+                <dl>
+                  {Object.entries(data.args).map(([name, type]) => (
                     <div key={name}>
                       <dt>{name}</dt>
                       <dd>
                         {typeof type === "string" ? type : JSON.stringify(type)}
                       </dd>
                     </div>
-                  ))
-                ) : (
-                  <p>No structured inputs were recorded.</p>
-                )}
-              </dl>
+                  ))}
+                </dl>
+              ) : (
+                <p>No structured inputs were recorded.</p>
+              )}
               <h3>Returns</h3>
               <p>
                 {typeof data.returns === "string"
