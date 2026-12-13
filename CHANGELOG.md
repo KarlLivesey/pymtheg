@@ -1,5 +1,25 @@
 # Changes
 
+## 0.7.2
+
+Studio now follows your system colour scheme or lets you choose Light or Dark. The editor, graphs and design views share the same theme (#1837).
+
+### Finding and reading designs
+
+- Search owners and filter records by owner, type and status on desktop or phone. Catalogue results show names alongside IDs (#1832, #1839, #1840).
+- Browse records at full width, open a result and return to the same row. Press ↓ or Enter in search to reach the results, then use the arrow keys to move through records or documents (#1834, #1842).
+- On phones, the five Studio views sit beside the element symbol. For saved designs, find **Import documents** and **Add document** under **More** (#1843, #1844).
+
+### Recovery and performance
+
+- Studio reconnects after an interrupted connection and keeps unsaved edits. Firefox tabs receive workspace updates independently (#1827).
+- Cancel or retry opening a record or document. If a page of records fails to load, retry it without losing earlier results or filters (#1831, #1836).
+- Large workspaces load source files in batches. Studio does less work when browsing documents, searching catalogues and opening records with many dependants (#1828, #1833, #1835, #1838, #1841).
+
+### CLI
+
+- Run a saved project scenario by name with `pymtheg simulate --scenario NAME` or `pymtheg verify --scenario NAME`. The CLI reads the source path from the scenario (#1829).
+
 ## 0.7.1
 
 Studio shows progress while checking saved revisions. You can keep working during the check, retry a failed Overview and switch to Needs attention without repeating unchanged checks (#1825).
