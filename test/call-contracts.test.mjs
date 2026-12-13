@@ -614,6 +614,7 @@ test("return guarantee failures are replayed without claiming an unreachable ret
   for (const source of [
     "flow f(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }",
     "flow f(result: Nat) -> Nat requires result == 1 ensures result == 3 { return result + 1; }",
+    "type R = { n: Nat }; type Config = { limit: R, enabled: Bool }; flow f(c: Config) -> Nat requires c.enabled requires c.limit.n >= 17 ensures result < 17 { return c.limit.n; }",
     "flow f(b: Bool) -> Int ensures result > 0 { if b { return -1; } return 1; }",
     'flow f() -> String ensures result == "ok" { return "bad"; }',
   ]) {
