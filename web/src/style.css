@@ -3090,6 +3090,20 @@ select {
   border: 1px solid var(--border);
   border-radius: 0.6rem;
 }
+.decision-impact {
+  margin-block: 1rem;
+  padding: 0.75rem 1rem;
+  border-inline-start: 3px solid var(--accent);
+  background: var(--canvas);
+  overflow-wrap: anywhere;
+}
+.decision-impact ul {
+  padding-inline-start: 1.25rem;
+  margin-block: 0.5rem;
+}
+.decision-impact p {
+  margin: 0;
+}
 .decision-comparison {
   margin-block: 1rem;
   padding: 0.8rem 1rem;

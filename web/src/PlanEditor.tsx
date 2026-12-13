@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { newPlanItem } from "../../src/architecture/planning";
 import { useState, useEffect, useEffectEvent, useRef } from "react";
+import { DecisionImpact, Relationship } from "./DecisionLinks";
 import { DecisionComparison } from "./DecisionComparison";
 import { RecordPicker } from "./RecordPicker";
 import type { EntityLookup } from "./useEntityLookup";
@@ -22,7 +23,6 @@ import {
   newLinkSourceFields,
   planItemSchema,
   planKinds,
-  planConnectionKinds,
   type PlanItem,
 } from "../../src/architecture/schema";
 
@@ -346,6 +346,9 @@ export function PlanEditor({
           {behaviour}
         </div>
       )}
+      {item.kind === "decision" && (
+        <DecisionImpact links={item.links} byId={byId} />
+      )}
       {item.kind === "decision" && item.previousDecision && (
         <DecisionComparison
           item={item}
@@ -473,17 +476,11 @@ export function PlanEditor({
         <p>
           For a source component, use “Connect to a checked component” below.
         </p>
-        <select
-          aria-label="Relationship"
+        <Relationship
+          decision={item.kind === "decision"}
           value={relation}
-          onChange={(e) => setRelation(e.target.value as typeof relation)}
-        >
-          {planConnectionKinds.map((r) => (
-            <option key={r} value={r}>
-              {r.replaceAll("-", " ")}
-            </option>
-          ))}
-        </select>
+          onChange={setRelation}
+        />
         <RecordPicker
           label="Planning record or document"
           scope="targets"
