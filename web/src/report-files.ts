@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: MIT
 // Evidence report files: export the selected run's report and read an
 // exported report back as a frozen, imported run.
-import type { Report } from "../../src/reporting/report";
 import { decodeUtf8 } from "../../src/shared/text";
 import type { StudioRun } from "../../src/studio/protocol";
 import { report as readReport } from "./api";
-import { object } from "./app-helpers";
+import { object, runKind, studioKind } from "./app-helpers";
 
-export function exportReport(
-  report: Report | null,
-  includeSource: boolean,
-  kind: string | undefined,
-) {
-  if (!report) return;
+const sessionStatus = {
+  Completed: "completed",
+  Cancelled: "cancelled",
+  Failed: "failed",
+} as const;
+
+export function exportReport(run: StudioRun | null, includeSource: boolean) {
+  if (!run?.report) return;
+  const report = run.report;
   const copy = structuredClone(report);
   if (!includeSource)
     copy.snapshot.files = copy.snapshot.files.map((f) => ({
@@ -36,7 +38,7 @@ export function exportReport(
     url = URL.createObjectURL(blob),
     link = document.createElement("a");
   link.href = url;
-  link.download = `pymtheg-${kind ?? "report"}-${report.snapshot.id.slice(0, 8)}.json`;
+  link.download = `pymtheg-${runKind(run)}-${report.snapshot.id.slice(0, 8)}.json`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -59,13 +61,14 @@ export async function readReportUpload(
       revision: -1,
       file: relative(imported.snapshot.files[0]?.file ?? ""),
       buffers: {},
-      kind: "check",
+      // The synthetic request is never executed. Labels use the report.
+      kind: studioKind(imported.session.requested) ?? "check",
       entry: "",
       seed: "",
       maxSteps: 1,
       maxSamples: 1,
     },
-    status: "completed",
+    status: sessionStatus[imported.session.state],
     phase: "finished",
     report: imported,
     symbols: [],
