@@ -110,6 +110,9 @@ program.
 | `simulate FILE --entry NAME [--seed --max-steps --max-samples]` | Built-in seeded sampler                  | `no_counterexample` at best, with `exhaustive: false` in JSON (text output: `simulation, sampled, not exhaustive`), never an exhaustive pass; traces are replayed but need not be shortest; same seed and limits give the same result |
 | `emit FILE --entry NAME --target json --out MODEL.json`         | none (lowering only)                     | The lowered model the engines check: machine, source mapping, bounds, assumptions and, for flows, the finite source-state graph                                                                                                       |
 
+When names overlap, use `--entry lib.pym#main` to choose a flow or machine
+in the design or its imports. The CLI resolves the path from the working directory.
+
 The CLI, Studio and MCP all use these engines. Nothing external is run or
 downloaded. `--state-budget N` (default 1,000,000 states) bounds `verify`.
 Running out of it, a timeout, cancellation or a domain boundary leaves every
