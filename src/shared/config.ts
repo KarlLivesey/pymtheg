@@ -284,12 +284,12 @@ export function scenario(value: unknown): Scenario {
     BigInt(result.seed) > 9223372036854775807n
   )
     throw Error("Seed must be a nonnegative signed 64-bit integer string");
-  if (
-    !integer(result.maxSteps, 1, 10000) ||
-    !integer(result.maxSamples, 1, 100000) ||
-    ("timeoutMs" in result && !integer(result.timeoutMs, 1, 120000))
-  )
-    throw Error("Steps, samples or timeout outside supported limits");
+  if (!integer(result.maxSteps, 1, 10000))
+    throw Error("Maximum steps must be a whole number from 1 to 10000.");
+  if (!integer(result.maxSamples, 1, 100000))
+    throw Error("Sampled traces must be a whole number from 1 to 100000.");
+  if ("timeoutMs" in result && !integer(result.timeoutMs, 1, 120000))
+    throw Error("Time budget must be a whole number from 1 to 120000 ms.");
   if (!object(result.scope)) throw Error("Scope must be an object");
   return result as unknown as Scenario;
 }

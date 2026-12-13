@@ -144,6 +144,9 @@ try {
   await expect(steps).toHaveValue("");
   await page.getByRole("button", { name: "Apply scenario" }).click();
   await expect(page.locator(".settings-error")).toBeVisible();
+  await steps.fill("12.0000000000000001");
+  await page.getByRole("button", { name: "Apply scenario" }).click();
+  await expect(page.getByRole("alert")).toContainText("Maximum steps");
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await expect(steps).toHaveValue("20");
