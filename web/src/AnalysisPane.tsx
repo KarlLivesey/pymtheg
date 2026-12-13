@@ -34,6 +34,7 @@ import {
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
 import { useChanged } from "./useChanged";
+import { canCopyScenario } from "./useScenarioSettings";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
 export function AnalysisPane({
@@ -50,6 +51,7 @@ export function AnalysisPane({
   selectedEntry,
   scenarioScope,
   onDraftScenario,
+  onDraftFromRun,
   scenarioOperations,
   tryOpen,
   onTryOpen,
@@ -79,6 +81,7 @@ export function AnalysisPane({
   selectedEntry: SymbolView | undefined;
   scenarioScope: string;
   onDraftScenario: (scope: string) => void;
+  onDraftFromRun: (run: StudioRun) => void;
   scenarioOperations: SymbolView[];
   tryOpen: boolean;
   onTryOpen: () => void;
@@ -310,6 +313,14 @@ export function AnalysisPane({
             onQuery={setQuery}
             onJump={onJump}
             onTrace={selection.openTrace}
+            onEditScenario={
+              trialRunId &&
+              current &&
+              selectedEntry &&
+              canCopyScenario(current, file, selectedEntry)
+                ? () => onDraftFromRun(current)
+                : undefined
+            }
             onCheck={() => void runCheck()}
           />
         )}

@@ -1,8 +1,27 @@
 // SPDX-License-Identifier: MIT
 // Applied scenario settings for simulation, verification and recovery.
 import { useState } from "react";
-import type { RunRequest } from "../../src/studio/protocol";
+import type {
+  RunRequest,
+  StudioRun,
+  SymbolView,
+} from "../../src/studio/protocol";
 import type { ScenarioSettings } from "./app-helpers";
+
+export function canCopyScenario(
+  { status, request }: StudioRun,
+  file: string,
+  entry: SymbolView,
+) {
+  // Imported reports have a synthetic request without the original settings.
+  return (
+    status === "completed" &&
+    request.clientId !== "imported" &&
+    (request.kind === "simulate" || request.kind === "verify") &&
+    request.file === file &&
+    request.entry === entry.id
+  );
+}
 
 export function settingsOf(
   source: Pick<
@@ -35,6 +54,10 @@ export function useScenarioSettings() {
     settingsOpen: dialog !== null,
     initialSettings: dialog ?? settings,
     openScenario: () => setDialog(settings),
+    draftFromRun: (run: StudioRun) => {
+      setScenarioName("");
+      setDialog(settingsOf(run.request));
+    },
     closeScenario: () => setDialog(null),
     draftScenario: (scope: string) => {
       setScenarioName("");

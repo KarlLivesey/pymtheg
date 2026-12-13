@@ -898,6 +898,7 @@ function App() {
                   selectedEntry={selectedEntry}
                   scenarioScope={settings.scope}
                   onDraftScenario={scenarioState.draftScenario}
+                  onDraftFromRun={scenarioState.draftFromRun}
                   scenarioOperations={scenarioOperations}
                   tryOpen={tryOpen}
                   onTryOpen={() => setTryOpen(true)}

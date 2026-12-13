@@ -18,6 +18,13 @@ export interface ExplainedFinding extends Finding {
   relatedLocations: SourceLocation[];
 }
 
+export function missingExamples(finding: Finding): string | undefined {
+  if (finding.code !== "B001") return;
+  return /^(?:Error: )?Provide (?:an explicit finite domain|explicit finite (?:list|map|set) inputs) for (\S+)/.exec(
+    finding.message,
+  )?.[1];
+}
+
 // Related files have their own results and share the captured source locations.
 function* findingResults(report: Report) {
   yield* report.results;
@@ -72,7 +79,11 @@ export function findingPresenter(
           : result.completion === "incomplete"
             ? "Related checks remain incomplete until their missing conditions are resolved."
             : `This check did not finish: ${result.completion.replaceAll("_", " ")}.`;
-      notes.add(`${method} ${completion}`);
+      notes.add(
+        diagnostic.code === "B001" && result.analysisKind === "behaviour"
+          ? "The checker could not build the model. Behaviour checking remains incomplete."
+          : `${method} ${completion}`,
+      );
       evidence.set(id, notes);
     }
   return (finding: Finding): ExplainedFinding => {
@@ -141,6 +152,13 @@ export function findingPresenter(
       };
     }
     if (finding.code === "B001") {
+      const name = missingExamples(finding);
+      if (name)
+        help = {
+          title: `Choose examples for ${name}`,
+          why: `The checker needs a finite set of values for ${name} and cannot determine it automatically.`,
+          nextStep: `Add examples for ${name} to the scenario and run again. Include values on both sides of any decision. The result covers only the values you supply.`,
+        };
       const operation = finding.message.match(
         /Operation (\w+) has external effects/,
       )?.[1];
