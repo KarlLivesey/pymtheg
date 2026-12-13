@@ -148,7 +148,7 @@ export function ReviewGates({
                 : "Frozen documents only"}
             </summary>
             {g.targetsFrozen && (
-              <p>Each target includes its fields and planned links.</p>
+              <p>Each target includes its content, evidence and links.</p>
             )}
             <p>These documents apply to every target.</p>
             <ul>

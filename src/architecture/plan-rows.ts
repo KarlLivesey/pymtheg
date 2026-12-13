@@ -168,6 +168,12 @@ const hasExactColumn = (db: Database) =>
 export const exactBody = (table: string) =>
   `COALESCE(${table}.exact, ${table}.body)`;
 
+// Driven by the IDs asked, each found by its index (`CROSS JOIN`).
+export const planRowsById = (db: Database) =>
+  db.prepare(
+    `SELECT plan_records.id, document, position, ${exactBody("plan_records")} AS body FROM (SELECT DISTINCT value FROM json_each(?)) AS asked CROSS JOIN plan_records ON plan_records.id = asked.value ORDER BY document, position`,
+  );
+
 /** Whether SQLite's `json_each` reads `id` as it was stored: well-formed
  * UTF-16. One holding a lone surrogate is decoded otherwise there, so a
  * many-ID read looks it up alone, bound as a parameter. */

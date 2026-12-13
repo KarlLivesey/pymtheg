@@ -633,6 +633,7 @@ export function gateStatus(
   input: string,
   missingInputs: string[],
   records: ReadonlyMap<string, ReviewTarget>,
+  local: ReadonlySet<string>,
 ): GateStatus {
   const round = current(gate);
   const inputCurrent = round.input === input && !missingInputs.length;
@@ -643,25 +644,26 @@ export function gateStatus(
   let changedTargets = 0;
   const items = gate.targets.map((t, index) => {
     const record = records.get(t);
+    const present =
+      !!record && !(round.targetHashes && local.has(record.document));
     const status = scoredStatus(
       gate,
       t,
       record?.owner,
-      !!record,
+      present,
       scores.get(t),
       decisions.get(t)?.[0],
     );
     if (
-      record &&
       round.targetHashes &&
-      round.targetHashes[index] !== record.hash
+      round.targetHashes[index] !== (present ? record.hash : null)
     ) {
       status.targetChanged = true;
       changedTargets++;
     }
     if (
       (!inputCurrent || status.targetChanged) &&
-      record &&
+      present &&
       (status.totals.length || status.reconciled !== undefined)
     )
       status.state = "stale";
@@ -705,7 +707,7 @@ export function gateStatus(
       : changedTargets
         ? "Changed targets no longer count. Freeze a new round (review freeze) to review the gate again."
         : counts.missing
-          ? "Some targets are no longer planning records (missing): define the gate again with the records it reviews."
+          ? "Some targets are missing from the shared plan. Define the gate again with shared records."
           : counts.disputed
             ? "Reviewers disagree on the disputed targets: reconcile each (review reconcile) with the agreed total and reason."
             : counts.pending

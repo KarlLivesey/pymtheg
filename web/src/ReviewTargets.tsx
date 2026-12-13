@@ -43,7 +43,7 @@ export interface Gate {
 }
 
 const stateText: Record<State, string> = {
-  missing: "no longer a planning record",
+  missing: "missing from the shared plan",
   pending: "waiting for reviewers",
   accepted: "accepted",
   rejected: "not accepted",
@@ -145,7 +145,7 @@ const Target = memo(function Target({
           {t.target}
         </button>
       )}{" "}
-      {t.targetChanged
+      {t.targetChanged && t.state !== "missing"
         ? "record changed since review freeze"
         : stateText[t.state]}
       <small>
