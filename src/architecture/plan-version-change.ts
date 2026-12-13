@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 /** Apply a version change in one transaction, with its record edits when present. */
-import { nativePlanPath, staleAttempts } from "./import-merge.js";
+import {
+  nativePlanPath,
+  staleAttempts,
+  StaleRevision,
+} from "./import-merge.js";
 import { withStore } from "./code-links-store.js";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import type { StudioService } from "../studio/service.js";
@@ -23,7 +27,7 @@ import {
   type PlanVersion,
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
-import { withPlan } from "./plan-snapshot.js";
+import { readPlanAt, withPlan } from "./plan-snapshot.js";
 import { progressContext } from "./plan-progress.js";
 import { bare } from "./plan-records-read.js";
 import type { DatabaseSync as Database } from "node:sqlite";
@@ -37,7 +41,11 @@ import {
   type StatusPage,
 } from "./plan-version-status.js";
 
-type PlannedItem = PlanRecordInput & { group?: string | undefined };
+type PlannedItem = PlanRecordInput & {
+  group?: string | undefined;
+  /** Full content hash from item detail, independent of version membership. */
+  expectedHash?: string | undefined;
+};
 export type PlanVersionChange =
   | {
       action: "start";
@@ -142,15 +150,51 @@ const writes: Partial<Record<keyof PlanRecordInput, keyof PlanItem>> = {
   connections: "links",
   disconnect: "links",
 };
+/** First definition of each requested ID, in one pass over the loaded pages. */
+function selectedRecords(
+  records: readonly PlanItem[],
+  ids: ReadonlySet<string>,
+) {
+  const found = new Map<string, PlanItem>();
+  for (const record of records) {
+    if (ids.has(record.id) && !found.has(record.id))
+      found.set(record.id, record);
+    if (found.size === ids.size) break;
+  }
+  return found;
+}
+
+/** Check only the submitted records. An unrelated edit can be rebased. */
+function checkRecords(
+  items: readonly PlannedItem[],
+  read: (id: string) => PlanItem | undefined,
+) {
+  for (const input of items) {
+    const item = input.item;
+    const record = read(item);
+    const currentHash = record ? contentHash(record) : null;
+    if (input.expectedHash === currentHash) continue;
+    const attemptedFields = Object.keys(writes).filter(
+      (key) => input[key as keyof PlanRecordInput] !== undefined,
+    );
+    throw new PlanVersionError(
+      "record-conflict",
+      `${item} ${record ? "changed since it was read" : "no longer exists"}. Nothing was saved. Read the record again before retrying.`,
+      [item],
+      { item, currentHash, attemptedFields },
+    );
+  }
+}
+
 /** The fields a change writes, as they stand in `plan` before it (an absent
  * record is null). Another writer changing one of them is a real conflict;
  * a change to any other field or record is not. */
 const touchedRecords = (
-  plan: readonly PlanItem[],
+  plan: ReadonlyMap<string, PlanItem>,
   items: readonly PlanRecordInput[],
 ) =>
   items.map((input) => {
-    const record = plan.find((r) => r.id === input.item);
+    const record = plan.get(input.item);
     if (!record) return null;
     return Object.entries(writes)
       .filter(([key]) => input[key as keyof PlanRecordInput] !== undefined)
@@ -161,7 +205,7 @@ const touchedRecords = (
  * after normalisation and any retry. Both connection operations edit links. */
 function recordChanges(
   ids: ReadonlySet<string>,
-  before: readonly PlanItem[],
+  previous: ReadonlyMap<string, PlanItem>,
   after: readonly PlanItem[],
   inputs: readonly PlanRecordInput[],
 ) {
@@ -174,14 +218,7 @@ function recordChanges(
         keys.add(key === "disconnect" ? "connections" : key);
     fields.set(input.item, keys);
   }
-  const selected = (records: readonly PlanItem[]) => {
-    const found = new Map<string, PlanItem>();
-    for (const r of records)
-      if (fields.has(r.id) && !found.has(r.id)) found.set(r.id, r);
-    return found;
-  };
-  const previous = selected(before);
-  const committed = selected(after);
+  const committed = selectedRecords(after, ids);
   return [...fields].map(([item, keys]) => {
     const old = previous.get(item);
     const saved = committed.get(item);
@@ -331,6 +368,8 @@ export async function applyPlanVersionChange(
     input.action === "start" || input.action === "plan"
       ? (input.items ?? []).map((i) => ({ ...i, item: bare(i.item) }))
       : [];
+  const ids = new Set(items.map((i) => i.item));
+  const guarded = items.filter((i) => i.expectedHash !== undefined);
   // The code links of planned items (`code`), checked before the save and
   // written in its transaction.
   let coded: { key: string; value: Record<string, unknown> }[] = [];
@@ -358,7 +397,9 @@ export async function applyPlanVersionChange(
       ]),
       { renamed: items.flatMap((i) => (i.renameFrom ? [i.renameFrom] : [])) },
     );
-    const touched = touchedRecords(snapshot.plan.items, items);
+    const previous = selectedRecords(snapshot.plan.items, ids);
+    checkRecords(guarded, (id) => previous.get(id) ?? imported.get(id)?.item);
+    const touched = touchedRecords(previous, items);
     if (first && JSON.stringify(touched) !== JSON.stringify(first))
       throw new PlanVersionError(
         "conflict",
@@ -403,7 +444,13 @@ export async function applyPlanVersionChange(
           snapshot,
           next,
           await recordsLabel(input, root, items.length),
-          (db, recorded, saved) => {
+          (db, recorded, saved, parent) => {
+            // A document edit may have rebased onto another checkpoint.
+            // Roll that save back and recheck all guards on its new base.
+            if (guarded.length && (parent ?? "") !== snapshot.revision)
+              throw new StaleRevision(
+                "The plan changed while preparing the edit.",
+              );
             if (action.action === "plan")
               requireExpectedOpen(db, input.expectedVersion);
             const target = { db, recorded };
@@ -448,7 +495,7 @@ export async function applyPlanVersionChange(
           ? {
               recordChanges: recordChanges(
                 input.itemIds,
-                snapshot.plan.items,
+                previous,
                 next,
                 items,
               ),
@@ -462,6 +509,12 @@ export async function applyPlanVersionChange(
   // A version can start before the project has its first record.
   const orEmpty = input.action === "start";
   return withPlan({ ...input, orEmpty }, true, (store, snapshot, code) => {
+    // Even a no-op record edit can write membership or code links.
+    // Check the head under the write lock, after any graph sync.
+    if (guarded.length)
+      readPlanAt(store, (head) =>
+        checkRecords(guarded, (id) => head.records.record(id)),
+      );
     const unknown = items
       .filter((i) => !snapshot.records.record(i.item))
       .map((i) => i.item);

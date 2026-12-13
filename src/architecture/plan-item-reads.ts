@@ -5,6 +5,7 @@ import { functionDesignOf, type FunctionDesign } from "./function-design.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
 import { bare, type PlanRecords } from "./plan-records-read.js";
+import { contentHash } from "./plan-entity.js";
 import { recordHistory } from "./plan-rows.js";
 import { withPlan } from "./plan-snapshot.js";
 import {
@@ -32,6 +33,7 @@ export interface PlanItemDetail {
   revision: string;
   item: string;
   record: string;
+  contentHash: string;
   title: string;
   kind: string;
   owner: string;
@@ -212,6 +214,7 @@ export async function planItemDetail(
       revision: snapshot.revision,
       item: id,
       record: "plan:" + id,
+      contentHash: contentHash(record),
       title: record.title,
       kind: record.kind,
       owner: record.owner,

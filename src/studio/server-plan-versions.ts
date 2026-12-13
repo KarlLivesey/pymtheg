@@ -54,6 +54,10 @@ const changeSchema = z.discriminatedUnion("action", [
             .object({
               item: z.string().min(1).max(120),
               group: text(120),
+              expectedHash: z
+                .string()
+                .regex(/^[0-9a-f]{64}$/)
+                .optional(),
               // The entry as the page showed it; null: not in the version.
               expectedEntry: z.string().min(1).max(64).nullable().optional(),
             })
@@ -103,6 +107,7 @@ export function planVersionStudioError(error: unknown): unknown {
     "version-exists",
     "no-open-version",
     "record-in-use",
+    "record-conflict",
     "graph-not-current",
   ].includes(error.code);
   return new StudioError(

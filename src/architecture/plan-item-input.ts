@@ -16,6 +16,13 @@ export const plannedItemSchema = z
   .object(
     {
       item: id,
+      expectedHash: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional()
+        .describe(
+          "When editing, send contentHash from item. A changed or missing record refuses the whole batch.",
+        ),
       group: z.string().max(120).optional(),
       title: z
         .string()

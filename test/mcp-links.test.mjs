@@ -134,14 +134,39 @@ async function subdirectoryReadSeesOutsideEdit() {
         .data.title,
       "Edited title",
     );
-    for (const read of [inSrc, atRoot])
-      assert.equal(
-        (await read({ action: "item", item: "S1" })).title,
-        "Edited title",
-      );
+    const shown = await inSrc({ action: "item", item: "S1" });
+    const writer = await atRoot({ action: "item", item: "S1" });
+    for (const read of [shown, writer]) {
+      assert.equal(read.title, "Edited title");
+      assert.equal(read.revision, after.revision);
+    }
+    assert.equal(writer.contentHash, shown.contentHash);
+    await atRoot({
+      action: "plan",
+      items: [{ item: "S1", expectedHash: writer.contentHash, note: "First" }],
+    });
+    const current = await atRoot({ action: "item", item: "S1" });
+    assert.equal(current.note, "First");
+    // Only the root client can write. Submit the subdirectory reader's old copy.
+    const stale = await clients[1].callTool({
+      name: "plan_versions",
+      arguments: {
+        action: "plan",
+        items: [
+          { item: "S2", title: "Other edit" },
+          { item: "plan:S1", expectedHash: shown.contentHash, note: "Second" },
+        ],
+      },
+    });
+    assert.equal(stale.structuredContent.error.code, "record-conflict");
+    assert.deepEqual(stale.structuredContent.conflict, {
+      item: "S1",
+      currentHash: current.contentHash,
+      attemptedFields: ["note"],
+    });
     assert.equal(
-      (await atRoot({ action: "item", item: "S1" })).revision,
-      after.revision,
+      (await inSrc({ action: "item", item: "S1" })).revision,
+      current.revision,
     );
   } finally {
     for (const client of clients) await client.close();

@@ -2500,11 +2500,12 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       }
     }
     const beforeEdit = await pages();
+    const middle = await planItemDetail({ ...options, item: "S5000" });
     await changePlanVersion({
       ...options,
       action: "plan",
       items: [
-        { item: "S5000", note: "Middle" },
+        { item: "S5000", note: "Middle", expectedHash: middle.contentHash },
         { item: "N1", title: "New", parent: "S5000" },
         { item: "S100", parent: "S6000" },
         { item: "S6000", parent: "S11000" },

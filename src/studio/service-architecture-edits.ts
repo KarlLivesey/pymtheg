@@ -233,8 +233,8 @@ export async function editArchitectureDocument(
         // Records the edit deletes are checked after the caller's own writes
         // in the same transaction (a removal that drops its version entry),
         // so only what is still in use then is refused.
-        inTransaction: (db, recorded, saved) => {
-          inTransaction?.(db, recorded, saved);
+        inTransaction: (db, recorded, saved, parent) => {
+          inTransaction?.(db, recorded, saved, parent);
           const inUse = head && recordsInUse(store, prepared.save.removed);
           if (inUse) throw new ArchitectureConflict(inUse);
         },

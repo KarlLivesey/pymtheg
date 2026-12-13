@@ -607,6 +607,12 @@ with its stable ID as `item`; running the same file again changes nothing:
 `pymtheg plan start v1`, then `pymtheg plan add --file records.json` (MCP:
 `plan_versions` `plan` with the same `items`). Include each record only once.
 Repeating an ID, even as `R1` and `plan:R1`, refuses the whole batch.
+When editing, read `pymtheg plan item RECORD --json` (MCP `item`) and pass its
+`contentHash` as `--expected-hash HASH` or as `expectedHash` on that batch item.
+If a guarded record changed or disappeared, the whole batch is refused.
+Read it again and reconcile your changes before retrying. Omitting the hash
+keeps the existing unconditional write behaviour.
+
 Fields: `item`, `group`, `title`,
 `kind`, `note`, `status`, `acceptance`, `owner`, `parent`, `location`,
 `functionDesign`, `connections`. For a function or method, `functionDesign`
