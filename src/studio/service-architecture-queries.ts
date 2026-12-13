@@ -2,6 +2,7 @@
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
 import { createHash } from "node:crypto";
+import { evidenceHistory } from "./evidence-history.js";
 import { keptCodeAttention } from "./code-attention.js";
 import {
   designBoundary,
@@ -28,7 +29,6 @@ import {
   type WorkIssue,
   type WorkItem,
   authoredDocuments,
-  projectEvidenceSnapshot,
   forkReviewTargets,
 } from "../architecture/work.js";
 import {
@@ -483,15 +483,14 @@ export async function architectureWorkIssues(
    * CodeLinkOptions' `designLoaded`): it is not checked again. */
   designLoaded = false,
   origin?: "authored" | "imported",
+  report?: (progress: string) => void,
 ): Promise<{ key: string; issues: Iterable<WorkItem> }> {
   const store = await architectureAccess.open(architecture),
     index = store ? await readStoreRowsView(store, revision) : undefined;
   if (!store || !index)
     throw new StudioError(404, "Architecture revision not found");
-  const history = new Map<
-    string,
-    import("../architecture/work.js").EvidenceSnapshot
-  >();
+  signal.throwIfAborted();
+  report?.("Finding evidence and links to check…");
   const records = planningRecordsFor(store, index);
   // The earlier revisions each planning record's evidence and links name.
   const plans = new Map<string, string[]>();
@@ -515,10 +514,14 @@ export async function architectureWorkIssues(
         }
   // Each earlier revision as a side of it: only the target records are
   // kept, and nothing of the revision whole.
-  for (const [id, targets] of needed) {
-    const previous = await readStoreRevisionView(store, id);
-    if (previous) history.set(id, projectEvidenceSnapshot(previous, targets));
-  }
+  const history = await evidenceHistory(
+    store,
+    revision,
+    needed,
+    signal,
+    report,
+  );
+  report?.("Checking answers and linked code…");
   // Question answers read today's code: only for the current revision.
   const current = index.id === storeActiveRevisionId(store);
   // The plan reads below (answers, linked code, drift) read the store as one

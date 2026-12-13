@@ -89,12 +89,29 @@ export function abortOnClose(res: ServerResponse): AbortController {
   });
   return abort;
 }
+/** A browser can ask for progress followed by one result. Existing JSON
+ * callers keep the same response body and HTTP status. */
+export async function sendCheck(
+  { req, res, send }: Pick<StudioRoute, "req" | "res" | "send">,
+  read: (progress?: (message: string) => void) => Promise<unknown>,
+): Promise<true> {
+  if (req.headers.accept !== "application/x-ndjson") return send(await read());
+  res.setHeader("Content-Type", "application/x-ndjson");
+  const result = await read((progress) => {
+    if (!res.destroyed && !res.writableNeedDrain)
+      res.write(JSON.stringify({ progress }) + "\n");
+  });
+  res.end(JSON.stringify({ result }) + "\n");
+  return true;
+}
+
 export function sendError(res: ServerResponse, error: unknown): void {
-  if (res.headersSent) {
+  const stream = res.getHeader("Content-Type") === "application/x-ndjson";
+  if (res.headersSent && !stream) {
     res.end();
     return;
   }
-  res.statusCode =
+  const status =
     error instanceof StudioError || error instanceof ArchitectureConflict
       ? error.status
       : error instanceof ZodError
@@ -107,33 +124,36 @@ export function sendError(res: ServerResponse, error: unknown): void {
             : /64 MiB archive limit/.test(errorMessage(error))
               ? 413
               : 500;
+  const failure = {
+    error:
+      error instanceof ZodError
+        ? "Invalid request: " +
+          error.issues
+            .slice(0, 4)
+            .map(
+              (issue) =>
+                `${issue.path.join(".") || "request"}: ${issue.message}`,
+            )
+            .join("; ")
+        : status === 503
+          ? "The architecture store is busy with another writer. Retry after that operation finishes; your request was not saved."
+          : errorMessage(error) +
+            (status === 413
+              ? " Export an individual revision from the selected snapshot instead. Whole-history export has no revision-subset option; existing history is preserved."
+              : ""),
+    ...(status === 409
+      ? {
+          conflictKind:
+            error instanceof ArchitectureConflict ? "architecture" : "request",
+        }
+      : {}),
+  };
+  if (stream) {
+    // Once progress has been sent the status is part of the final line.
+    res.end(JSON.stringify({ status, ...failure }) + "\n");
+    return;
+  }
+  res.statusCode = status;
   res.setHeader("Content-Type", "application/json");
-  res.end(
-    json({
-      error:
-        error instanceof ZodError
-          ? "Invalid request: " +
-            error.issues
-              .slice(0, 4)
-              .map(
-                (issue) =>
-                  `${issue.path.join(".") || "request"}: ${issue.message}`,
-              )
-              .join("; ")
-          : res.statusCode === 503
-            ? "The architecture store is busy with another writer. Retry after that operation finishes; your request was not saved."
-            : errorMessage(error) +
-              (res.statusCode === 413
-                ? " Export an individual revision from the selected snapshot instead. Whole-history export has no revision-subset option; existing history is preserved."
-                : ""),
-      ...(res.statusCode === 409
-        ? {
-            conflictKind:
-              error instanceof ArchitectureConflict
-                ? "architecture"
-                : "request",
-          }
-        : {}),
-    }),
-  );
+  res.end(json(failure));
 }

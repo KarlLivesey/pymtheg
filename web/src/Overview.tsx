@@ -63,13 +63,24 @@ function usePart<T>(path: string, changes: number, ready = true) {
     error: string;
     round: number;
   }>({ value: null, error: "", round: -1 });
+  const [notice, setNotice] = useState<{ round: number; message: string }>();
   useEffect(() => {
     if (!ready) return;
     const request = new AbortController();
-    api(path, undefined, request.signal)
-      .then((answer) =>
-        setPart({ value: answer as T, error: "", round: changes }),
-      )
+    api(
+      path,
+      undefined,
+      request.signal,
+      path === "overview/checks"
+        ? (message) => {
+            if (!request.signal.aborted) setNotice({ round: changes, message });
+          }
+        : undefined,
+    )
+      .then((answer) => {
+        if (!request.signal.aborted)
+          setPart({ value: answer as T, error: "", round: changes });
+      })
       .catch((e: unknown) => {
         if (request.signal.aborted) return;
         // A failed read leaves no older answer on show.
@@ -77,7 +88,11 @@ function usePart<T>(path: string, changes: number, ready = true) {
       });
     return () => request.abort();
   }, [path, changes, ready]);
-  return part;
+  return {
+    ...part,
+    pending: part.round !== changes,
+    message: notice?.round === changes ? notice.message : undefined,
+  };
 }
 
 /** One row: a label, an optional note, and its number on the right. */
@@ -152,7 +167,9 @@ export function Overview({
   onSetup?: (() => void) | undefined;
   onConnect: () => void;
 }) {
-  const overview = usePart<StudioOverview>("overview", changes);
+  const [retry, setRetry] = useState(0);
+  const round = changes + retry;
+  const overview = usePart<StudioOverview>("overview", round);
   const data = overview.value;
   const recordTotal = (data?.kinds ?? []).reduce((n, k) => n + k.count, 0);
   // The parts that read every record (statuses from code, version
@@ -162,7 +179,7 @@ export function Overview({
   const countsRead = !!data || !!overview.error;
   const progressRead = usePart<StudioOverviewProgress>(
     "overview/progress",
-    changes,
+    round,
     countsRead,
   );
   // Statuses and version progress go with the counts of the same planning
@@ -174,7 +191,7 @@ export function Overview({
       : { value: null, error: "", round: overview.round };
   const checks = usePart<StudioOverviewChecks>(
     "overview/checks",
-    changes,
+    round,
     countsRead,
   );
   const checked = reportCounts(report);
@@ -199,7 +216,12 @@ export function Overview({
       {note && <small> {note}</small>}
     </li>
   );
-  if (data && !data.available && !designFiles)
+  if (
+    data &&
+    !data.available &&
+    !designFiles &&
+    !Object.keys(data.errors).length
+  )
     return (
       <section className="overview overview-empty" aria-label="Overview">
         <article className="overview-card" aria-label="Get started">
@@ -260,11 +282,36 @@ export function Overview({
   const drifted = code
     ? code.links.changed + code.links.moved + code.links.ambiguous
     : 0;
+  const status =
+    checks.pending && checks.message
+      ? checks.message
+      : overview.pending
+        ? "Reading design records and recent saves…"
+        : checks.pending
+          ? "Checking planning gaps…"
+          : progressRead.pending
+            ? "Checking plan progress and documents…"
+            : "";
+  const hasError = [overview, progressRead, checks].some(
+    (part) => part.error || Object.keys(part.value?.errors ?? {}).length > 0,
+  );
   const gates = checks.value?.checks;
   const issues = checks.value?.issues;
   return (
     <section className="overview" aria-label="Overview">
       <h1 className="view-title overview-title">Overview</h1>
+      {status && (
+        <p className="message notice-message" role="status">
+          {status}
+        </p>
+      )}
+      {hasError && (
+        <div className="message">
+          <button className="button" onClick={() => setRetry((n) => n + 1)}>
+            Retry overview checks
+          </button>
+        </div>
+      )}
       <article className="overview-card" aria-label="Design">
         <h2>Design</h2>
         {data && !data.errors.plan ? (

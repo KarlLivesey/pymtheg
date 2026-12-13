@@ -159,6 +159,12 @@ export async function startStudio(options: {
         if (req.method === "GET" && url.pathname === "/api/events") {
           res.writeHead(200, { "Content-Type": "application/x-ndjson" });
           res.write(json({ kind: "connected" }).replace(/\n/g, "") + "\n");
+          // An idle workspace still has a live connection. Keep each
+          // line valid JSON for readers following the event stream.
+          const heartbeat = setInterval(() => {
+            if (!res.destroyed && !res.writableNeedDrain)
+              res.write('{"kind":"heartbeat"}\n');
+          }, 15000);
           streams.add(res);
           const unsubscribe = studio.subscribe(service, (event) => {
             if (!res.destroyed)
@@ -169,6 +175,7 @@ export async function startStudio(options: {
               );
           });
           req.on("close", () => {
+            clearInterval(heartbeat);
             streams.delete(res);
             unsubscribe();
           });

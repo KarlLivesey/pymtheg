@@ -901,6 +901,7 @@ export function storeNativeRecords(
 export function storeRecordSide(
   store: ArchitectureStore,
   id: string,
+  pages?: IndexCache,
 ): { side: RecordSide; snapshot: string } | null {
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
@@ -913,7 +914,7 @@ export function storeRecordSide(
     side: residentSide(
       store,
       documents,
-      revisionNativeRecords(store, documents),
+      revisionNativeRecords(store, documents, pages),
       record.chosen,
     ),
     snapshot: record.snapshot,
@@ -928,6 +929,7 @@ export function storeRecordSide(
 function revisionNativeRecords(
   store: ArchitectureStore,
   documents: readonly ArchitectureDocument[],
+  pages?: IndexCache,
 ): NativeRecords {
   const paths = nativeDocumentsOf(documents);
   const active = activeRevisionId(store.db);
@@ -951,10 +953,10 @@ function revisionNativeRecords(
   const changed = new Set(
     paths.filter((path) => held.get(path) !== hashes.get(path)),
   );
-  if (!same.length) return nativeRecordsOfDocuments(documents, changed);
+  if (!same.length) return nativeRecordsOfDocuments(documents, changed, pages);
   return mergeNative(
     storeNativeRecords(store, active!, same),
-    nativeRecordsOfDocuments(documents, changed),
+    nativeRecordsOfDocuments(documents, changed, pages),
     documents.map((d) => d.path),
   );
 }
@@ -967,6 +969,7 @@ function revisionNativeRecords(
 export async function readStoreRevisionView(
   store: ArchitectureStore,
   id: string,
+  pages?: IndexCache,
 ): Promise<ArchitectureView | null> {
   // The active revision is read as its rows' view, which checks its
   // document rows as a read of its index does.
@@ -987,7 +990,7 @@ export async function readStoreRevisionView(
       snapshotIdentityWarning(rows, record.snapshot, undefined))
   )
     return readStoreViewAsync(store, id);
-  return storeRecordSide(store, id)?.side.view ?? null;
+  return storeRecordSide(store, id, pages)?.side.view ?? null;
 }
 /** `readStoreIndex`, indexing in the architecture worker when needed. */
 export async function readStoreIndexAsync(

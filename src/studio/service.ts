@@ -348,6 +348,7 @@ export async function architectureWorkIssues(
   signal?: AbortSignal,
   designLoaded = false,
   origin?: "authored" | "imported",
+  report?: (progress: string) => void,
 ) {
   return queries.architectureWorkIssues(
     service.architecture,
@@ -356,6 +357,7 @@ export async function architectureWorkIssues(
     signal,
     designLoaded,
     origin,
+    report,
   );
 }
 /** One page of the work issues (only `origin`'s, when given), with every
@@ -372,6 +374,7 @@ export async function architectureWorkPage(
   },
   signal?: AbortSignal,
   designLoaded = false,
+  report?: (progress: string) => void,
 ) {
   const { key, issues } = await architectureWorkIssues(
     service,
@@ -379,6 +382,7 @@ export async function architectureWorkPage(
     signal,
     designLoaded,
     page.origin,
+    report,
   );
   // A later page continues the first only while the issues are made from
   // the same state: else its offsets may overlap or skip.

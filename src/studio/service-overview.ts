@@ -180,6 +180,7 @@ export async function studioOverviewProgress(
 export async function studioOverviewChecks(
   service: studio.StudioService,
   signal?: AbortSignal,
+  report?: (progress: string) => void,
 ): Promise<StudioOverviewChecks> {
   const errors: Record<string, string> = {};
   const { active, options } = await checked(service, errors, signal);
@@ -193,12 +194,16 @@ export async function studioOverviewChecks(
           active,
           signal,
           options.designLoaded,
+          undefined,
+          report,
         )
       ).issues,
       0,
       listed,
     ),
   );
+  signal?.throwIfAborted();
+  report?.("Checking review gates…");
   // Gates are read only when the head holds one: reading them reads every
   // record's owner.
   const store = await architectureAccess.open(service.architecture);

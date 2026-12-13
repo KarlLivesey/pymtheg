@@ -7,6 +7,8 @@
  * answers for the active revision.
  */
 import { parseArchitectureJson } from "./json.js";
+import { remember, type IndexCache } from "./index-cache.js";
+import { documentHash } from "./stored-document.js";
 import { hash } from "../shared/identity.js";
 import { planEdges, planVisits } from "./model-documents.js";
 import {
@@ -203,28 +205,22 @@ export const nativeKey = (r: Pick<NativeRecord, "path" | "position">) =>
 export function nativeRecordsOfDocuments(
   documents: readonly ArchitectureDocument[],
   paths: ReadonlySet<string>,
+  pages?: IndexCache,
 ): NativeRecords {
   const byPath = new Map<string, NativeRecord[]>();
   const facts = new Map<string, { hash: string; exactNumbers: number }>();
   for (const d of documents) {
     if (!paths.has(d.path)) continue;
-    // Read as the index reads a JSON document (model-fragment.ts).
-    let read: ReturnType<typeof parseArchitectureJson>;
-    try {
-      read = parseArchitectureJson(d.text);
-    } catch {
-      continue;
-    }
-    const plan = planSchema.safeParse(read.value);
-    if (!plan.success) continue;
-    facts.set(d.path, { hash: hash(d.text), exactNumbers: read.exactNumbers });
+    // Pages shared by consecutive revisions have the same verified text.
+    // Keep parsed items for the evidence walk only, never a mutable edit.
+    const page = pages
+      ? remember(pages, documentHash(undefined, d), () => readPage(d))
+      : readPage(d);
+    if (!page) continue;
+    facts.set(d.path, page.facts);
     byPath.set(
       d.path,
-      plan.data.items.map((item, position) => ({
-        path: d.path,
-        position,
-        item,
-      })),
+      page.items.map((item, position) => ({ path: d.path, position, item })),
     );
   }
   const all = [...byPath.values()].flat();
@@ -308,4 +304,22 @@ export function nativeRecordsOfDocuments(
     },
     ids: () => ids.keys(),
   };
+}
+
+function readPage(document: ArchitectureDocument) {
+  // The stored text is lazy. Read and verify it just once.
+  const text = document.text;
+  let read: ReturnType<typeof parseArchitectureJson>;
+  try {
+    read = parseArchitectureJson(text);
+  } catch {
+    return undefined;
+  }
+  const plan = planSchema.safeParse(read.value);
+  return plan.success
+    ? {
+        items: plan.data.items,
+        facts: { hash: hash(text), exactNumbers: read.exactNumbers },
+      }
+    : undefined;
 }
