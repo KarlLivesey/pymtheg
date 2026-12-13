@@ -1,4 +1,15 @@
 // SPDX-License-Identifier: MIT
+/** Compare complete decimal integers without converting long pasted values. */
+export function integerLessThan(a: string, b: string): boolean {
+  const left = a.replace(/^-?0*/, "");
+  const right = b.replace(/^-?0*/, "");
+  const negative = a.startsWith("-") && left.length > 0;
+  if (negative !== (b.startsWith("-") && right.length > 0)) return negative;
+  if (left.length !== right.length)
+    return negative ? left.length > right.length : left.length < right.length;
+  return negative ? left > right : left < right;
+}
+
 /** Shared authoring validation; the canonical checker still owns state semantics. */
 export function validateNumericRange(
   minimum: string,

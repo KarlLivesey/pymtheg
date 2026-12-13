@@ -15,7 +15,7 @@ let app, browser, context;
 try {
   await writeFile(
     join(root, "main.pym"),
-    "type Reader = { suspended: Bool, remaining: Nat, renewals: Nat }; type Choice = Keep(String) | Stop; type Failure = Full; op shelve(label: String) -> Result<Nat, Failure> bound result <= 2; flow main(reader: Reader, books: List<Nat>, label: String, choice: Choice) -> Unit bound books <= 3 bound reader.renewals <= 2 { assert !reader.suspended; assert books.count <= reader.remaining; call shelve(label) as r; match r { Ok(n) => { assert n <= 2; } Full => { } } }",
+    "type Book = Nat in 1..4; type Reader = { suspended: Bool, remaining: Nat, renewals: Nat }; type Choice = Keep(String) | Stop; type Failure = Full; op shelve(label: String) -> Result<Nat, Failure> bound result <= 2; flow main(reader: Reader, books: List<Book>, label: String, choice: Choice) -> Unit bound books <= 3 bound reader.renewals <= 2 { assert !reader.suspended; assert books.count <= reader.remaining; call shelve(label) as r; match r { Ok(n) => { assert n <= 2; } Full => { } } }",
   );
   app = await startStudio({ path: join(root, "main.pym") });
   browser = await browserType().launch({
@@ -34,9 +34,10 @@ try {
     .getByRole("group", { name: "Try input books", exact: true })
     .getByRole("button", { name: "Add list item", exact: true })
     .press("Enter");
-  await expect(
-    page.getByLabel("Try input books / item 1", { exact: true }),
-  ).toBeVisible();
+  const book = page.getByLabel("Try input books / item 1", { exact: true });
+  await expect(book).toBeVisible();
+  await expect(book).toHaveValue("1");
+  await expect(book).toHaveAccessibleDescription("Enter 1 to 4");
   await trial.click();
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   const reader = page

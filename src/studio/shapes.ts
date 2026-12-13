@@ -2,8 +2,10 @@
 import type { ProjectIR, Type } from "../semantic/core.js";
 import { memberType } from "../semantic/core-types.js";
 import { passModes, type PassMode } from "../language/ast.js";
+import { integerLessThan } from "./numeric-range.js";
 export type ValueShape =
-  | { kind: "bool" | "int" | "nat" | "string" | "unit"; label: string }
+  | { kind: "bool" | "string" | "unit"; label: string }
+  | { kind: "int" | "nat"; label: string; range?: { min: string; max: string } }
   | { kind: "list" | "set"; label: string; item: ValueShape }
   | { kind: "map"; label: string; key: ValueShape; value: ValueShape }
   | {
@@ -87,6 +89,12 @@ function visitShape(
     visitShape(ir, t, ancestors, depth + 1, budget);
   switch (type.kind) {
     case "primitive":
+      if (type.range)
+        return {
+          kind: type.name === "Nat" ? "nat" : "int",
+          label: type.range.name,
+          range: { min: String(type.range.min), max: String(type.range.max) },
+        };
       if (type.name === "Duration")
         return {
           kind: "unsupported",
@@ -179,17 +187,20 @@ export function isValueShape(v: unknown, depth = 0): v is ValueShape {
     typeof v.kind !== "string"
   )
     return false;
-  if (
-    [
-      "bool",
-      "int",
-      "nat",
-      "string",
-      "unit",
-      "resource",
-      "unsupported",
-    ].includes(v.kind)
-  )
+  if (v.kind === "nat" || v.kind === "int") {
+    const range = v.range;
+    if (range === undefined) return true;
+    const integer = v.kind === "nat" ? /^\d+$/ : /^-?\d+$/;
+    return (
+      object(range) &&
+      typeof range.min === "string" &&
+      integer.test(range.min) &&
+      typeof range.max === "string" &&
+      integer.test(range.max) &&
+      !integerLessThan(range.max, range.min)
+    );
+  }
+  if (["bool", "string", "unit", "resource", "unsupported"].includes(v.kind))
     return true;
   if (v.kind === "list" || v.kind === "set")
     return isValueShape(v.item, depth + 1);
