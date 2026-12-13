@@ -7,7 +7,11 @@ import {
   sessionEntry,
   type BackendOptions,
 } from "../backends/adapter.js";
-import { entryDeclaration, modelDocument } from "../behaviour/model.js";
+import {
+  entryDeclaration,
+  modelDocument,
+  unresolvedEntry,
+} from "../behaviour/model.js";
 import { lowerInWorker } from "../behaviour/runner.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { findConfig } from "../project/config.js";
@@ -226,12 +230,13 @@ export async function sourceCommand(run: CliRun): Promise<void> {
             await readFile(backendOptions.scopeFile, "utf8"),
           ) as unknown)
         : (selectedScope ?? {});
-      const plan = await lowerInWorker(
-        project,
-        backendOptions.entry,
-        scope,
-        signal,
-      );
+      // Scope errors and cancellation during the read take precedence.
+      // Only a live request may report an unresolved entry here.
+      const { entry } = backendOptions;
+      const plan =
+        !signal.aborted && !entryDeclaration(project, entry)
+          ? unresolvedEntry(project, entry)
+          : await lowerInWorker(project, entry, scope, signal);
       const scopeIssue =
         plan.kind === "supported"
           ? scopeIssueResult(project, plan.model)
@@ -250,7 +255,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
         report.artifacts.push(output);
       } else
         report.results.push(
-          result(project, backendOptions.entry + "/lowering", "lowering", {
+          result(project, entry + "/lowering", "lowering", {
             completion:
               plan.kind === "unsupported" ? "unsupported" : "incomplete",
             outstandingObligations: plan.reasons,
