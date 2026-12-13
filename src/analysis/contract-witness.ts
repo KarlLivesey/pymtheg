@@ -3,8 +3,26 @@ import { memberType, type ProjectIR, type Type } from "../semantic/core.js";
 import { nodeKey, type Callable, type Expr } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import { tryFlow } from "../behaviour/trial.js";
-import { initialFacts, type Facts } from "./facts.js";
+import { initialFacts, type Fact, type Facts } from "./facts.js";
 import { witnessInputs } from "./witness-inputs.js";
+
+/** Try small boundary lengths without allocating arbitrary source sizes.
+ * Start at a required minimum even when several inputs need one. */
+function addLengthSamples<T>(
+  samples: T[],
+  length: Fact | undefined,
+  shortest: bigint,
+  sample: (size: number) => T,
+): void {
+  if (length?.kind !== "integer") return;
+  for (const n of new Set([length.min, length.max])) {
+    if (n === null || n < shortest || n > 64n || length.excluded?.includes(n))
+      continue;
+    const value = sample(Number(n));
+    if (n === length.min) samples.unshift(value);
+    else samples.push(value);
+  }
+}
 
 /** Bounded source executions can confirm a violation, never establish universal safety. */
 export function contractWitnessSearch(ir: ProjectIR) {
@@ -48,8 +66,16 @@ export function contractWitnessSearch(ir: ProjectIR) {
       const range = source.get(name);
       if (type.kind === "primitive") {
         if (type.name === "Unit") return [null];
-        if (type.name === "String")
-          return [...new Set(["", ...priorities.strings(name)])].slice(0, 8);
+        if (type.name === "String") {
+          const samples = [...new Set(["", ...priorities.strings(name)])].slice(
+            0,
+            8,
+          );
+          addLengthSamples(samples, source.get(`${name}.length`), 1n, (n) =>
+            "a".repeat(n),
+          );
+          return [...new Set(samples)];
+        }
         if (type.name === "Bool")
           return range?.kind === "boolean" && range.value !== null
             ? [range.value]
@@ -91,18 +117,10 @@ export function contractWitnessSearch(ir: ProjectIR) {
       if (type.kind === "list") {
         const items = values(type.element, "", depth + 1).slice(0, 3);
         const samples = [[], ...items.map((v) => [v])];
-        const count = source.get(`${name}.count`);
-        if (count?.kind === "integer" && items.length) {
-          // Try small boundary lengths without allocating arbitrary source sizes.
-          for (const n of new Set([count.min, count.max])) {
-            if (n === null || n < 2n || n > 64n || count.excluded?.includes(n))
-              continue;
-            const sample = Array.from({ length: Number(n) }, () => items[0]);
-            // Start at a required minimum even when several lists need one.
-            if (n === count.min) samples.unshift(sample);
-            else samples.push(sample);
-          }
-        }
+        if (items.length)
+          addLengthSamples(samples, source.get(`${name}.count`), 2n, (length) =>
+            Array.from({ length }, () => items[0]),
+          );
         return samples;
       }
       if (type.kind === "nominal") {
