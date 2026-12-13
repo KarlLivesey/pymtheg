@@ -2,7 +2,7 @@
 // The Findings analysis view: caller findings, the severity filter and
 // search, and each finding explained with a link to its source.
 import { useMemo, type ReactNode } from "react";
-import { findingPresenter } from "../../src/reporting/explain";
+import { findingPresenter, missingExamples } from "../../src/reporting/explain";
 import type { Report } from "../../src/reporting/report";
 import type { Finding, Span } from "../../src/shared/identity";
 import { basename } from "./app-helpers";
@@ -20,14 +20,14 @@ function FindingList({
   findings,
   paging,
   explain,
-  traceLink,
+  actions,
   onJump,
 }: {
   label: string;
   findings: Report["diagnostics"];
   paging?: FindingPaging;
   explain: ReturnType<typeof findingPresenter>;
-  traceLink?: (finding: Finding) => ReactNode;
+  actions?: (finding: Finding) => ReactNode;
   onJump: (span: Span) => void;
 }) {
   return (
@@ -36,7 +36,7 @@ function FindingList({
         <FindingCard
           key={`${d.code}-${d.span.start}-${i}`}
           diagnostic={d}
-          traceLink={traceLink?.(d)}
+          actions={actions?.(d)}
           explain={explain}
           relatedLabel={`Related declarations for ${d.code} in ${label}, item ${i + 1}`}
           onJump={onJump}
@@ -57,6 +57,7 @@ export function FindingsView({
   onQuery,
   onJump,
   onTrace,
+  onEditScenario,
   onCheck,
 }: {
   root: string | undefined;
@@ -69,6 +70,7 @@ export function FindingsView({
   onQuery: (query: string) => void;
   onJump: (span: Span) => void;
   onTrace: (propertyId: string) => void;
+  onEditScenario: (() => void) | undefined;
   onCheck: () => void;
 }) {
   const diagnostics = report?.diagnostics;
@@ -167,8 +169,15 @@ export function FindingsView({
           findings={findings}
           paging={paging}
           explain={explain}
-          traceLink={(d) => (
-            <TraceLink result={traceFor(d)} onTrace={onTrace} />
+          actions={(d) => (
+            <>
+              <TraceLink result={traceFor(d)} onTrace={onTrace} />
+              {onEditScenario && (d.code === "B014" || missingExamples(d)) && (
+                <button className="text-link" onClick={onEditScenario}>
+                  Edit run scenario
+                </button>
+              )}
+            </>
           )}
           onJump={onJump}
         />

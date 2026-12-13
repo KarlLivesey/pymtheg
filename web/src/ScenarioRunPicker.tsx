@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { runPosition } from "./app-helpers";
+import { canCopyScenario } from "./useScenarioSettings";
 
 export function ScenarioRunPicker({
   runs,
@@ -15,15 +16,7 @@ export function ScenarioRunPicker({
   value: string;
   onCopy: (run: StudioRun) => void;
 }) {
-  // Imported reports have a synthetic request without the original settings.
-  const matching = runs.filter(
-    ({ status, request }) =>
-      status === "completed" &&
-      request.clientId !== "imported" &&
-      (request.kind === "simulate" || request.kind === "verify") &&
-      request.file === file &&
-      request.entry === entry.id,
-  );
+  const matching = runs.filter((run) => canCopyScenario(run, file, entry));
   if (!matching.length) return null;
   return (
     <label>

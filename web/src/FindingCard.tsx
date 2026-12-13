@@ -18,13 +18,13 @@ export function FindingCard({
   diagnostic,
   explain,
   relatedLabel,
-  traceLink,
+  actions,
   onJump,
 }: {
   diagnostic: Finding;
   explain: (diagnostic: Finding) => ExplainedFinding;
   relatedLabel: string;
-  traceLink: ReactNode;
+  actions: ReactNode;
   onJump: (span: Span) => void;
 }) {
   const related = useRef<HTMLDivElement>(null);
@@ -77,7 +77,7 @@ export function FindingCard({
           </button>
         )}
         <p className="finding-why">{finding.why}</p>
-        {traceLink}
+        {actions}
         <details className="finding-details">
           <summary>What to do next &amp; evidence</summary>
           <h4>What to consider</h4>

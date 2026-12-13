@@ -112,6 +112,13 @@ try {
   await page.getByRole("button", { name: /Simulate/ }).click();
   await expect(page.getByText("B014", { exact: true })).toBeVisible();
   await expect(page.getByText("B010", { exact: true })).toBeVisible();
+  const edit = page.getByRole("button", { name: "Edit run scenario" });
+  await edit.press("Enter");
+  await expect(draft.getByLabel("need example 1", { exact: true })).toHaveValue(
+    "2",
+  );
+  await draft.getByRole("button", { name: "Close" }).click();
+  await expect(edit).toBeFocused();
   const evidence = page.getByRole("button", { name: "Evidence", exact: true });
   await evidence.click();
   await expect(
