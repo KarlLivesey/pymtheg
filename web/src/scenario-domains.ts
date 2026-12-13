@@ -2,7 +2,21 @@
 import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
 import { integerDomain } from "../../src/behaviour/integer-domain";
+import { parseFlowScope } from "../../src/behaviour/flow-scope";
+import { machineScope } from "../../src/shared/config";
 import { object } from "./app-helpers";
+
+export function readScope(text: string, entry: SymbolView | undefined) {
+  const scope: unknown = JSON.parse(text);
+  if (!object(scope)) throw Error("Scope must be an object");
+  if (entry?.kind === "machine" && entry.machineDomains)
+    machineScope(scope, entry.machineDomains);
+  if (entry?.kind === "flow") {
+    const parsed = parseFlowScope(scope);
+    if (typeof parsed === "string") throw Error(parsed);
+  }
+  return scope;
+}
 
 type Source = "automatic" | "supplied" | { problem: string };
 

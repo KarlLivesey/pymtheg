@@ -2,14 +2,14 @@
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
 import { useLayoutEffect, useRef, useState } from "react";
-import { parseFlowScope } from "../../src/behaviour/flow-scope";
-import { machineScope, scenario, projectConfig } from "../../src/shared/config";
+import { scenario, projectConfig } from "../../src/shared/config";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView, SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
 import { object, scenarioLimits, type ScenarioSettings } from "./app-helpers";
 import { ScopeEditor } from "./ScopeEditor";
-import { scopeProblems } from "./scenario-domains";
+import { readScope, scopeProblems } from "./scenario-domains";
+import { decodeUtf8 } from "../../src/shared/text";
 import type { ScenarioState } from "./useScenarioSettings";
 
 function draftOf(settings: ScenarioSettings) {
@@ -63,7 +63,9 @@ export function ScenarioDialog({
   );
   const [settingsError, setSettingsError] = useState("");
   const selection = useRef<AbortController | null>(null);
-  const [loading, setLoading] = useState("");
+  const [loading, setLoading] = useState<{ path: string; name?: string }>();
+  const [imported, setImported] = useState("");
+  const scopeInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => () => selection.current?.abort(), []);
   const [savedDraft, setSavedDraft] = useState<{
     draft: typeof draft;
@@ -78,35 +80,47 @@ export function ScenarioDialog({
     timeoutMs: draft.timeoutMs.trim() ? Number(draft.timeoutMs) : null,
   };
   function currentScenario() {
-    const current = scenario({
+    return scenario({
       file,
       entry: entry || "local",
       ...scenarioLimits(settings),
-      scope: JSON.parse(settings.scope) as unknown,
+      scope: readScope(settings.scope, selectedEntry),
     });
-    if (selectedEntry?.kind === "machine" && selectedEntry.machineDomains)
-      machineScope(current.scope, selectedEntry.machineDomains);
-    if (selectedEntry?.kind === "flow") {
-      const parsed = parseFlowScope(current.scope);
-      if (typeof parsed === "string") throw Error(parsed);
+  }
+  function startLoading(next: NonNullable<typeof loading>) {
+    selection.current?.abort();
+    const controller = new AbortController();
+    selection.current = controller;
+    setLoading(next);
+    setImported("");
+    setSettingsError("");
+    return controller.signal;
+  }
+  async function importScope(source: File) {
+    if (!selectedEntry) return;
+    const signal = startLoading({ path: source.name });
+    try {
+      if (source.size > 2 * 1024 * 1024)
+        throw Error("Choose a scope file of at most 2 MiB.");
+      const bytes = await source.arrayBuffer();
+      if (signal.aborted) return;
+      const scope = decodeUtf8(bytes, source.name);
+      readScope(scope, selectedEntry);
+      setDraft({ ...draft, scope });
+      setImported(source.name);
+    } catch (error) {
+      if (!signal.aborted) setSettingsError(String(error));
+    } finally {
+      if (!signal.aborted) setLoading(undefined);
     }
-    return current;
   }
   async function chooseScenario(name: string) {
     const chosen = scenarios[name];
     if (!chosen) return;
-    selection.current?.abort();
-    const controller = new AbortController();
-    selection.current = controller;
-    setLoading(name);
-    setSettingsError("");
-    const opened = await onChooseScenario(
-      chosen.file,
-      chosen.entry,
-      controller.signal,
-    );
-    if (controller.signal.aborted) return;
-    setLoading("");
+    const signal = startLoading({ path: chosen.file, name });
+    const opened = await onChooseScenario(chosen.file, chosen.entry, signal);
+    if (signal.aborted) return;
+    setLoading(undefined);
     if (!opened) {
       setSettingsError(
         "Could not open " + chosen.file + ". Check the file and try again.",
@@ -146,6 +160,7 @@ export function ScenarioDialog({
         throw Error("Invalid configuration response");
       const config = projectConfig(saved.config);
       onConfigSaved(config, saved.hash);
+      setImported("");
       setSavedDraft({
         draft,
         name: scenarioName.trim(),
@@ -262,7 +277,7 @@ export function ScenarioDialog({
               Project scenario
               <select
                 aria-label="Project scenario"
-                value={loading || saved?.name || ""}
+                value={loading?.name ?? saved?.name ?? ""}
                 onChange={(e) => void chooseScenario(e.target.value)}
               >
                 <option value="" disabled>
@@ -274,7 +289,7 @@ export function ScenarioDialog({
               </select>
             </label>
           )}
-          {loading && <p role="status">Opening {scenarios[loading]?.file}…</p>}
+          {loading && <p role="status">Opening {loading.path}…</p>}
           {!loading && unavailable && (
             <p role="status">
               {checking
@@ -306,11 +321,37 @@ export function ScenarioDialog({
                 </label>
               ))}
             </div>
+            {selectedEntry && (
+              <>
+                <input
+                  hidden
+                  ref={scopeInput}
+                  type="file"
+                  accept=".json,application/json"
+                  onChange={(event) => {
+                    const source = event.target.files?.[0];
+                    event.target.value = "";
+                    if (source) void importScope(source);
+                  }}
+                />
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => scopeInput.current?.click()}
+                >
+                  Import scope JSON
+                </button>
+                {imported && (
+                  <p role="status">Loaded {imported} into this draft.</p>
+                )}
+              </>
+            )}
             <ScopeEditor
               entry={selectedEntry}
               operations={scenarioOperations}
               value={settings.scope}
               onChange={(scope) => {
+                setImported("");
                 setSettingsError("");
                 setDraft({ ...draft, scope });
               }}
