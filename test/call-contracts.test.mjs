@@ -590,6 +590,7 @@ test("reachable bad calls remain errors after requirements, choices, loops and s
     "flow f(ids: Set<Int>, prices: Map<Nat, Int>) -> Unit { if ids.size > 0 && ids.has(37) { match prices.get(7) { Some(price) => { call r(price); } None => {} } } }",
     "flow f(prices: Map<Nat, Int>) -> Unit { let offer = prices.get(7); match offer { Some(p) => { if p > 100 { call r(50 - p); } } None => {} } }",
     "type Batch = { ids: Set<Int>, prices: Map<String, Int> }; flow f(b: Batch) -> Unit requires b.ids.size >= 2 requires b.prices.size == 2 { call r(-1); }",
+    'flow f(prices: Map<String, Int>) -> Unit { match prices.get("low") { Some(a) => { match prices.get("high") { Some(b) => { call r(a - b); } None => {} } } None => {} } }',
   ]) {
     const run = check("op r(q: Int) -> Unit requires q >= 0; " + source);
     const replayed = run.report.results.filter(

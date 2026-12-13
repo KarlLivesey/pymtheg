@@ -103,6 +103,8 @@ program.
   are reported, but a size alone cannot show enough distinct keys or elements exist.
 - Contract replay samples empty maps and sets and single entries or elements.
   It can also try a required minimum of up to three using the sampled keys or elements.
+  When a flow looks up two literal keys in a map input, replay can try
+  different values for those keys within the same search limits.
 - `C006` shows candidate call arguments for a mixed safe/unsafe range, and
   `C007` an unestablished caller rule. Neither is a confirmed counterexample.
   `C009` marks a false condition on a path that may not be reachable.

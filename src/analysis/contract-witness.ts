@@ -6,6 +6,7 @@ import { tryFlow } from "../behaviour/trial.js";
 import type { ProgramCache } from "../behaviour/flow-program.js";
 import { initialFacts, type Fact, type Facts } from "./facts.js";
 import { witnessInputs } from "./witness-inputs.js";
+import { mapPairs } from "./witness-samples.js";
 
 /** Try small boundary lengths without allocating arbitrary source sizes.
  * Start at a required minimum even when several inputs need one. */
@@ -58,6 +59,7 @@ export function contractWitnessSearch(
     const priorities = witnessInputs(ir, owner, call, condition, mode);
     const roles = priorities.roles;
     const entry = initialFacts(owner, ir);
+    const pairedMaps = new Map<string, Iterable<unknown>>();
     function values(
       type: Type | undefined,
       name: string,
@@ -155,6 +157,9 @@ export function contractWitnessSearch(
             ? [keys]
             : keys.map((_, i) => cycle.slice(i, i + width));
         const items = type.kind === "map" ? samples(type.value, "value") : [];
+        const lookups = priorities.lookupKeys.get(name);
+        if (lookups?.size === 2 && variableInputs.has(name))
+          pairedMaps.set(name, mapPairs(lookups, items, size));
         const examples =
           type.kind === "set"
             ? groups
@@ -230,10 +235,14 @@ export function contractWitnessSearch(
     const inputs: Record<string, unknown> = {};
     let attempts = 0;
     const tried = new Set<string>();
-    function attempt(indices: number[]): ReturnType<typeof confirmed> | null {
+    function attempt(
+      indices: number[],
+      replacement?: { name: string; value: unknown },
+    ): ReturnType<typeof confirmed> | null {
       if (attempts >= 64 || remainingSteps <= 0) return null;
       for (const [i, choice] of choices.entries())
         inputs[choice.name] = choice.values[indices[i]!]!;
+      if (replacement) inputs[replacement.name] = replacement.value;
       const key = owner.id + JSON.stringify(inputs);
       if (tried.has(key)) return null;
       tried.add(key);
@@ -373,6 +382,16 @@ export function contractWitnessSearch(
       }
       return null;
     }
-    return pairs(0, [...base]);
+    // Spend only leftover attempts on two independent lookup values. Keep
+    // the original search order and the same per-condition limits.
+    found = pairs(0, [...base]);
+    if (found) return found;
+    for (const { name } of choices)
+      for (const value of pairedMaps.get(name) ?? []) {
+        if (attempts >= 64 || remainingSteps <= 0) return null;
+        found = attempt(base, { name, value });
+        if (found) return found;
+      }
+    return null;
   };
 }
