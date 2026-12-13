@@ -7,7 +7,8 @@ import { useEffect, useRef } from "react";
 import { api } from "./api";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
-import { ActionMenu } from "./ActionMenu";
+import { ActionMenu, type MenuAction } from "./ActionMenu";
+import { useCompactArchitecture } from "./useCompactArchitecture";
 
 /** The workspace title and the actions that start an edit or an export. */
 export function ArchitectureViewHeader({
@@ -111,6 +112,33 @@ export function ArchitectureViewHeader({
       setError(String(e));
     }
   }
+  // Keep both ways to start a design within reach in an empty workspace.
+  const groupDocuments = useCompactArchitecture() && !!index;
+  const locked = planning || editing || naming || !!draft.restored;
+  const documentActions: MenuAction[] = [
+    {
+      label: "Import documents",
+      disabled: locked || busy,
+      onSelect: () => setImporting((v) => !v),
+    },
+    {
+      label: "Add document",
+      disabled: locked || !draft.ready,
+      onSelect: () => {
+        let number = 1,
+          candidate = "notes/decision.md";
+        while (index?.documents.some((d) => d.path === candidate))
+          candidate = `notes/decision-${++number}.md`;
+        editDocument(
+          candidate,
+          "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
+          "Record architecture decision",
+          true,
+        );
+      },
+    },
+  ];
+
   return (
     <header className="architecture-heading" ref={header}>
       <div>
@@ -119,9 +147,7 @@ export function ArchitectureViewHeader({
       <div className="architecture-actions">
         <button
           className={`button ${detailShown ? "secondary" : "primary"}`}
-          disabled={
-            !draft.ready || !!draft.restored || planning || editing || naming
-          }
+          disabled={locked || !draft.ready}
           aria-describedby={
             planningActionHelp ? "planning-action-help" : undefined
           }
@@ -130,40 +156,24 @@ export function ArchitectureViewHeader({
         >
           Add planning record
         </button>
-        <button
-          className="button secondary"
-          disabled={planning || editing || naming || busy || !!draft.restored}
-          onClick={() => setImporting((v) => !v)}
-        >
-          Import documents
-        </button>
-        <button
-          className="button secondary"
-          disabled={
-            !draft.ready || !!draft.restored || planning || editing || naming
-          }
-          onClick={() => {
-            let number = 1,
-              candidate = "notes/decision.md";
-            while (index?.documents.some((d) => d.path === candidate))
-              candidate = `notes/decision-${++number}.md`;
-            editDocument(
-              candidate,
-              "# New decision\n\nStatus: proposed\n\nReason and consequences:\n",
-              "Record architecture decision",
-              true,
-            );
-          }}
-        >
-          Add document
-        </button>
+        {!groupDocuments &&
+          documentActions.map(({ label, disabled, onSelect }) => (
+            <button
+              key={label}
+              className="button secondary"
+              disabled={disabled}
+              onClick={onSelect}
+            >
+              {label}
+            </button>
+          ))}
         {index && (
-          // Less used: naming a version and the exports, in one menu.
           <ActionMenu
             label="More"
             className="button secondary"
             buttonRef={moreButton}
             items={[
+              ...(groupDocuments ? documentActions : []),
               {
                 label: "Name current version",
                 disabled:

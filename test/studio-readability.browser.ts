@@ -72,6 +72,12 @@ try {
   }
   await expect(workspace).toHaveCSS("color", dark);
   await page.setViewportSize({ width: 390, height: 844 });
+  const actions = page.locator(".architecture-actions");
+  const add = actions.getByRole("button", {
+    name: "Add document",
+    exact: true,
+  });
+  await expect(add).toBeVisible();
   await page.screenshot({
     path: browserEvidence(
       "product-audit/post-sixth/seventh-narrow-architecture.png",
@@ -111,8 +117,26 @@ try {
   await expect(page.locator(".architecture-revision-context")).toContainText(
     "Current saved version",
   );
+  // A saved design keeps one row of actions on a phone. Both document
+  // actions remain reachable from the keyboard.
+  await page.setViewportSize({ width: 320, height: 844 });
+  await expect(add).toHaveCount(0);
+  const more = actions.getByRole("button", { name: "More", exact: true });
+  const plan = actions.getByRole("button", { name: "Add planning record" });
+  assert.equal((await plan.boundingBox())!.y, (await more.boundingBox())!.y);
+  await more.press("Enter");
+  await expect(
+    actions.getByRole("menuitem", { name: "Import documents" }),
+  ).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    actions.getByRole("menuitem", { name: "Add document" }),
+  ).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
   for (const width of [1440, 1100]) {
     await page.setViewportSize({ width, height: 1000 });
+    await expect(add).toBeVisible();
     const layout = await page.evaluate(() => ({
       overflow: document.documentElement.scrollWidth > innerWidth,
       fonts: [
