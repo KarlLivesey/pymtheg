@@ -261,9 +261,13 @@ function program(flow: Callable, ir: ProjectIR): Program {
     cancel: flow.cancel ? block(flow.cancel, end) : null,
   };
 }
-/** A witness search can share instructions for one typed project. Scope,
- * linked protocols, assumptions and execution state belong to each trial. */
-export type ProgramCache = WeakMap<ProjectIR, FlowProgram["programs"]>;
+/** One witness search on one typed project. The invalid source set excludes
+ * holes because trials can confirm a violation before reaching a hole. */
+export interface ProgramCache {
+  readonly ir: ProjectIR;
+  readonly invalidSource: ReadonlySet<string>;
+  programs?: FlowProgram["programs"];
+}
 
 export function compileFlow(
   ir: ProjectIR,
@@ -280,7 +284,13 @@ export function compileFlow(
   const entry = entries[0];
   if (entries.length !== 1 || entry?.kind !== "flow")
     throw new FlowUnsupported("Select a unique structured flow");
-  if (blockedSymbols(ir, !inspection.allowHoles).has(entry.id))
+  const cache =
+    inspection.programCache?.ir === ir ? inspection.programCache : undefined;
+  const blocked =
+    inspection.allowHoles && cache
+      ? cache.invalidSource
+      : blockedSymbols(ir, !inspection.allowHoles);
+  if (blocked.has(entry.id))
     throw new FlowUnsupported("Flow has unresolved source/type dependencies");
   if (
     typeof rawScope !== "object" ||
@@ -312,14 +322,14 @@ export function compileFlow(
       scope.maxStates > 100000)
   )
     throw new FlowUnsupported("maxStates must be 1..100000");
-  let programs = inspection.programCache?.get(ir);
+  let programs = cache?.programs;
   if (!programs) {
     programs = new Map(
       ir.declarations
         .filter((d): d is Callable => d.kind === "flow")
         .map((d) => [d.id, program(d, ir)]),
     );
-    inspection.programCache?.set(ir, programs);
+    if (cache) cache.programs = programs;
   }
   return {
     ir,
