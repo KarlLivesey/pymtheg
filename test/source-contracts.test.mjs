@@ -91,7 +91,10 @@ test("source catalogue pages are read-only snapshots, stable across edits and fi
         "\n",
       ),
     );
-    writeFileSync(join(root, "selected.pym"), "flow chosen() -> Unit {}");
+    writeFileSync(
+      join(root, "selected.pym"),
+      "flow chosen(stock: Map<String, Nat>) -> Nat { return stock.size; }",
+    );
     const first = await studio.sourceContractPage(
       service,
       { limit: 20 },
