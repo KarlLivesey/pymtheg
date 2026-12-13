@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from "react";
-import { api } from "./api";
+import { useState } from "react";
+import { usePanelRead } from "./usePanelRead";
 
 export interface VersionItem {
   item: string;
@@ -49,77 +49,41 @@ export function versionItemsPath(
   return "plan-versions" + (query.size ? "?" + query.toString() : "");
 }
 
-/** Extra records belong to one first page. A refresh, even of the same
- * version, replaces that page and cancels any outstanding request. */
+/** Keep only the chosen page. A refreshed first page invalidates the data
+ * but keeps the position, including on return from an open record. */
 export function useVersionItems(
-  first: VersionPage | null,
+  first: VersionPage,
   toBuildOnly: boolean,
-  revision: string | undefined,
+  revision: string,
 ) {
-  const [page, setPage] = useState<{
-    first: VersionPage;
-    items: VersionItem[];
-    nextOffset: number | null;
-    loading: boolean;
-    changed?: boolean;
-    error: string;
-  }>();
-  if (page && page.first !== first) setPage(undefined);
-  useEffect(() => {
-    if (!page?.loading || page.nextOffset === null) return;
-    const request = new AbortController();
-    api(
-      versionItemsPath(page.first.id, toBuildOnly, page.nextOffset),
-      undefined,
-      request.signal,
-    )
-      .then((raw) => {
-        if (request.signal.aborted) return;
-        const result = raw as { revision: string; version: VersionPage | null };
-        const { version } = result;
-        if (version?.id !== page.first.id)
-          throw new Error("The requested plan version is no longer available.");
-        // A carry or disable can move the page boundary without changing
-        // the record revision or even the number of matching records.
-        if (
-          result.revision !== revision ||
-          version.status !== page.first.status ||
-          version.entriesDigest !== page.first.entriesDigest ||
-          version.filterDigest !== page.first.filterDigest ||
-          version.itemsTotal !== page.first.itemsTotal
-        ) {
-          setPage({ ...page, loading: false, changed: true });
-          return;
-        }
-        setPage({
-          ...page,
-          loading: false,
-          items: [...page.items, ...version.items],
-          nextOffset: version.nextOffset,
-        });
-      })
-      .catch((e: unknown) => {
-        if (request.signal.aborted) return;
-        setPage({
-          ...page,
-          loading: false,
-          error: e instanceof Error ? e.message : String(e),
-        });
-      });
-    return () => request.abort();
-  }, [page, toBuildOnly, revision]);
-
-  const items = page?.items ?? first?.items ?? [];
-  const nextOffset = page ? page.nextOffset : (first?.nextOffset ?? null);
+  const [start, setStart] = useState(0);
+  const size = first.items.length;
+  const last = size ? Math.floor((first.itemsTotal - 1) / size) * size : 0;
+  const offset = Math.min(start, last);
+  if (start !== offset) setStart(offset);
+  const read = usePanelRead<{ revision: string; version: VersionPage | null }>(
+    offset ? versionItemsPath(first.id, toBuildOnly, offset) : "",
+    first,
+  );
+  const page = offset ? read.data?.version : first;
+  // A carry or disable can move the page boundary without changing the
+  // record revision or even the number of matching records.
+  const changed =
+    !!offset &&
+    !!read.data &&
+    (read.data.revision !== revision ||
+      page?.id !== first.id ||
+      page.status !== first.status ||
+      page.entriesDigest !== first.entriesDigest ||
+      page.filterDigest !== first.filterDigest ||
+      page.itemsTotal !== first.itemsTotal);
   return {
-    items: page?.changed ? [] : items,
-    changed: page?.changed,
-    nextOffset,
-    loading: !!page?.loading,
-    error: page?.error,
-    showMore: () => {
-      if (first && nextOffset !== null && !page?.loading)
-        setPage({ first, items, nextOffset, loading: true, error: "" });
-    },
+    page: changed ? null : page,
+    changed,
+    offset,
+    previous: Math.max(0, offset - size),
+    browse: setStart,
+    error: offset ? read.error : "",
+    retry: read.retry,
   };
 }

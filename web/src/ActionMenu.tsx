@@ -16,11 +16,15 @@ export interface MenuAction {
  * to its button when an action's dialog closes. */
 export function ActionMenu({
   label,
+  ariaLabel,
+  disabled,
   className,
   items,
   buttonRef,
 }: {
   label: string;
+  ariaLabel?: string;
+  disabled?: boolean;
   /** The menu's button, for a caller that returns focus to it later. */
   buttonRef?: React.MutableRefObject<HTMLButtonElement | null> | undefined;
   /** The button's class (its look where the menu sits). */
@@ -76,6 +80,8 @@ export function ActionMenu({
         }}
         type="button"
         className={className}
+        aria-label={ariaLabel}
+        disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((was) => !was)}
@@ -86,7 +92,7 @@ export function ActionMenu({
         <div
           ref={menu}
           role="menu"
-          aria-label={label}
+          aria-label={ariaLabel ?? label}
           className="top-menu-list"
           onKeyDown={onKeyDown}
         >
@@ -95,7 +101,7 @@ export function ActionMenu({
               key={item.label}
               type="button"
               role="menuitem"
-              disabled={item.disabled}
+              disabled={disabled || item.disabled}
               title={item.title}
               onClick={() => {
                 setOpen(false);
