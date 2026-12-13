@@ -214,6 +214,7 @@ test("agent checks report affected plans against the proposed source and preserv
       entry: "execute",
       method: "verify",
     });
+    assert.equal(execute.session.entry, "main.pym#execute");
     const byId = await call(client, "explore_behaviour", {
       file: "main.pym",
       entry: execute.session.entry,

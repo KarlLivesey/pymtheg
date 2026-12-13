@@ -3,7 +3,7 @@ import { firstFindings } from "./check-findings.js";
 import { readSource } from "./read-source.js";
 import { inventorySections } from "./inventories.js";
 import { agentLimits } from "./limits.js";
-import { interfaceInput, interfaceOutput, agentSource } from "./identities.js";
+import { interfaceInput, interfaceOutput, agentEntry } from "./identities.js";
 import { describeInterfaceTypes } from "../studio/signature.js";
 import { tryFlowInWorker } from "../behaviour/trial-runner.js";
 import { validateInterfaceType } from "../studio/interface-builder.js";
@@ -213,10 +213,7 @@ export function registerDesignTools(
         );
       const trial = await tryFlowInWorker(
         ir,
-        ir.declarations.find(
-          (d) =>
-            d.kind === "flow" && agentSource(workspace.root, d.id) === a.entry,
-        )?.id ?? a.entry,
+        agentEntry(workspace.root, ir, a.entry, "trial"),
         a.inputs,
         ctx.mcpReq.signal,
         a.scope,
@@ -312,7 +309,7 @@ export function registerDesignTools(
     "explore_behaviour",
     {
       description:
-        "Run the built-in seeded simulator or exhaustive verifier on a supported entry. Requires explicit finite scope where needed. Unknowns, budget limits and timeouts never count as a passed check.",
+        "Run the built-in seeded simulator or exhaustive verifier. Give a flow or machine name or a project-relative ID such as main.pym#start. Requires explicit finite scope where needed. Unknowns, budget limits and timeouts never count as a passed check.",
       inputSchema: z
         .object({
           file: path,

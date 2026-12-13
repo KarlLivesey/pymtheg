@@ -3,9 +3,27 @@ import { identity } from "../shared/identity-values.js";
 import { relativeSource } from "../studio/interface-search.js";
 import type { AgentWorkspace } from "./workspace.js";
 import type { AnalysisResult } from "../reporting/report.js";
+import type { ProjectIR } from "../semantic/core.js";
 import * as studio from "../studio/service.js";
 export function agentSource(root: string, value: string): string {
   return value === root ? "." : relativeSource(root, value);
+}
+
+/** Accept a reported ID only when it belongs to the current analysis. */
+export function agentEntry(
+  root: string,
+  ir: ProjectIR,
+  entry: string,
+  mode: "trial" | "behaviour",
+): string {
+  if (!entry.includes("#")) return entry;
+  return (
+    ir.declarations.find(
+      (d) =>
+        (d.kind === "flow" || (mode === "behaviour" && d.kind === "machine")) &&
+        agentSource(root, d.id) === entry,
+    )?.id ?? entry
+  );
 }
 
 export function sourceExamples(witness: unknown): readonly unknown[] {
