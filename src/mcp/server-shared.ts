@@ -39,12 +39,11 @@ export function responseBytes(value: Record<string, unknown>) {
 export function output(
   value: Record<string, unknown>,
   failed = false,
+  overflowHint = "request a smaller page or a specific property.",
 ): CallToolResult {
   const text = responseText(value);
   if (Buffer.byteLength(text) > agentLimits.responseBytes)
-    throw Error(
-      "Response exceeds 256 KiB; request a smaller page or a specific property.",
-    );
+    throw Error(`Response exceeds 256 KiB; ${overflowHint}`);
   return {
     ...(failed ? { isError: true } : {}),
     content: [{ type: "text", text }],

@@ -131,6 +131,17 @@ test("one MCP session: source targets before an architecture store; discovery an
       assert.ok(
         details.items[0].relatedLocations[0].excerpt.includes("op save"),
       );
+      const related = await call(client, "read_run", {
+        runId: bad.runId,
+        section: "findings",
+        findingIndex: 0,
+        limit: 1,
+      });
+      assert.equal(related.finding.why, details.items[0].why);
+      assert.deepEqual(
+        related.items,
+        details.items[0].relatedLocations.slice(0, 1),
+      );
       const properties = await call(client, "read_run", {
         runId: bad.runId,
         section: "properties",

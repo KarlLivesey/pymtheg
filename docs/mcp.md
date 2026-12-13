@@ -71,8 +71,12 @@ includes it to `read_source` to inspect that version.
 
 The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
-read_run. Full findings stay immutable there. `results.unresolvedClaims` names
-the first five unresolved claims and why. Check scope defaults to entry/imports
+read_run. Full findings stay immutable there. In the `findings` or
+`consumer_findings` section, set `findingIndex` to the zero-based position
+of one finding. The reply gives the explanation in `finding`. Use
+`offset`, `limit` and `nextOffset` to page its related locations in `items`.
+`results.unresolvedClaims` names the first five unresolved claims and why.
+Check scope defaults to entry/imports
 and related callers; `entry`/`project` are explicit
 alternatives. Buffers can check unsaved/new files without writing disk.
 Each run's reply names `verifiedRecords`: the planning records linked to what
