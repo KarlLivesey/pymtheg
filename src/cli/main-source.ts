@@ -202,6 +202,16 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   if (ir && scenarioEntry && !explicit.has("--entry")) {
     const local = entryDeclaration(ir, sourceFile + "#" + scenarioEntry);
     if (local) backendOptions.entry = local.id;
+  } else if (ir && explicit.has("--entry")) {
+    // Resolve FILE#NAME like the source argument. Paths can contain '#'.
+    // A qualified entry can only select a declaration already in the design.
+    const entry = backendOptions.entry;
+    const split = entry.lastIndexOf("#");
+    if (split > 0) {
+      const path = await realpath(entry.slice(0, split)).catch(() => null);
+      const selected = path && entryDeclaration(ir, path + entry.slice(split));
+      if (selected) backendOptions.entry = selected.id;
+    }
   }
   if (command === "simulate" || command === "verify")
     report.session.entry = ir
