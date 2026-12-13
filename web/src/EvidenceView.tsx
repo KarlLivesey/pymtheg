@@ -77,10 +77,10 @@ export function EvidenceView({
     );
   }
   const owners = useMemo(() => {
-    const spans = new Map<string, Span | null>();
-    for (const { id, span } of symbols)
-      spans.set(id, spans.has(id) ? null : span);
-    return spans;
+    const byId = new Map<string, SymbolView | null>();
+    for (const symbol of symbols)
+      byId.set(symbol.id, byId.has(symbol.id) ? null : symbol);
+    return byId;
   }, [symbols]);
   return (
     <>
@@ -135,7 +135,8 @@ export function EvidenceView({
       >
         {(r) => {
           const span =
-            r.diagnostics[0]?.span ?? owners.get(propertyOwnerId(r.propertyId));
+            r.diagnostics[0]?.span ??
+            owners.get(propertyOwnerId(r.propertyId))?.span;
           const assumption = firstMatch(r.assumptions, needle);
           return (
             <article className="evidence-card" key={r.propertyId}>
@@ -157,7 +158,7 @@ export function EvidenceView({
               {span && sourceLink(span, "Open related source")}
               <ReplayInputs
                 result={r}
-                trialRunId={trialRunId}
+                trial={trialRunId ? { runId: trialRunId, owners } : undefined}
                 root={projectRoot}
                 sourceLink={sourceLink}
               />

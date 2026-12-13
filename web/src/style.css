@@ -2735,8 +2735,21 @@ select {
   border: 1px solid #b9cdd4;
   border-radius: 5px;
 }
-.try-inputs .button {
+.try-inputs .button,
+.evidence-card .button {
   margin-right: 8px;
+}
+.evidence-card .try-inputs {
+  margin: 8px 0;
+  padding: 12px;
+}
+.evidence-card .try-inputs label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 4px;
+}
+.evidence-card .try-inputs .record-value {
+  grid-template-columns: minmax(0, 1fr);
 }
 .trial-result {
   margin-top: 15px;

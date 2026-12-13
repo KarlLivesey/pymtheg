@@ -2,22 +2,28 @@
 import { useState, type ReactNode } from "react";
 import type { AnalysisResult } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
+import type { SymbolView } from "../../src/studio/protocol";
 import { useAnalysisPage } from "./AnalysisList";
 import { isSpan } from "./api";
 import { object, relativePath } from "./app-helpers";
-import { RunExample } from "./TryInputs";
+import { canEnterValue } from "./ScopeEditor";
+import { RunExample, TryInputs } from "./TryInputs";
 
 type SourceLink = (span: Span, action: string) => ReactNode;
+type Trial = {
+  runId: string;
+  owners: ReadonlyMap<string, SymbolView | null>;
+};
 
 /** Only the report's recorded examples, never inferred candidate arguments. */
 export function ReplayInputs({
   result,
-  trialRunId,
+  trial,
   root,
   sourceLink,
 }: {
   result: AnalysisResult;
-  trialRunId: string | undefined;
+  trial: Trial | undefined;
   root: string;
   sourceLink: SourceLink;
 }) {
@@ -39,7 +45,7 @@ export function ReplayInputs({
       {open && (
         <ReplayPage
           rows={witness.examples}
-          trialRunId={trialRunId}
+          trial={trial}
           root={root}
           property={relativePath(root, result.propertyId)}
           sourceLink={sourceLink}
@@ -51,13 +57,13 @@ export function ReplayInputs({
 
 function ReplayPage({
   rows,
-  trialRunId,
+  trial,
   root,
   property,
   sourceLink,
 }: {
   rows: unknown[];
-  trialRunId: string | undefined;
+  trial: Trial | undefined;
   root: string;
   property: string;
   sourceLink: SourceLink;
@@ -86,21 +92,62 @@ function ReplayPage({
             example.kind === "source-return-counterexample") &&
             isSpan(example.condition) &&
             sourceLink(example.condition, "Open failed condition")}
-          {trialRunId && (
-            <div>
-              <RunExample
-                key={`${trialRunId}:${start}`}
-                runId={trialRunId}
-                entry={example.entry}
-                inputs={example.inputs}
-                label="Run this example"
-              />
-            </div>
+          {trial && (
+            <ReplayTrial
+              key={`${trial.runId}:${start}`}
+              trial={trial}
+              entry={example.entry}
+              inputs={example.inputs}
+            />
           )}
         </>
       ) : (
         <p>Recorded inputs unavailable.</p>
       )}
     </>
+  );
+}
+
+function ReplayTrial({
+  trial,
+  entry,
+  inputs,
+}: {
+  trial: Trial;
+  entry: string;
+  inputs: Record<string, unknown>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const flow = trial.owners.get(entry);
+  const parameters = flow?.callable?.parameters;
+  const editable =
+    flow?.kind === "flow" &&
+    parameters?.some((p) => p.shape.kind !== "unit") &&
+    parameters.every(
+      (p) =>
+        Object.hasOwn(inputs, p.name) && canEnterValue(p.shape, inputs[p.name]),
+    );
+  return (
+    <div>
+      {editable && (
+        <button
+          className="button secondary"
+          aria-expanded={editing}
+          onClick={() => setEditing(!editing)}
+        >
+          {editing ? "Discard copy" : "Edit a copy"}
+        </button>
+      )}
+      {editable && editing ? (
+        <TryInputs entry={flow} runId={trial.runId} current recorded={inputs} />
+      ) : (
+        <RunExample
+          runId={trial.runId}
+          entry={entry}
+          inputs={inputs}
+          label="Run this example"
+        />
+      )}
+    </div>
   );
 }
