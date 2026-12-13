@@ -40,6 +40,48 @@ export function callReceiver(
     ? { kind: "name", name: e.name.slice(0, dot), span: e.span }
     : undefined;
 }
+/** Transform the child expressions used in scalar fact analysis. */
+export function mapFactChildren(
+  expr: Expr,
+  visit: (child: Expr) => Expr,
+): Expr {
+  switch (expr.kind) {
+    case "binary":
+      return { ...expr, left: visit(expr.left), right: visit(expr.right) };
+    case "unary":
+      return { ...expr, expr: visit(expr.expr) };
+    case "field":
+      return { ...expr, base: visit(expr.base) };
+    case "call":
+      return {
+        ...expr,
+        args: expr.args.map((a) => ({ ...a, expr: visit(a.expr) })),
+      };
+    case "record":
+      return {
+        ...expr,
+        fields: expr.fields.map((f) => ({ ...f, value: visit(f.value) })),
+        ...(expr.base ? { base: visit(expr.base) } : {}),
+      };
+    case "list":
+      return { ...expr, items: expr.items.map(visit) };
+    case "if":
+      return {
+        ...expr,
+        test: visit(expr.test),
+        yes: visit(expr.yes),
+        no: visit(expr.no),
+      };
+    case "match":
+      return {
+        ...expr,
+        expr: visit(expr.expr),
+        arms: expr.arms.map((a) => ({ ...a, value: visit(a.value) })),
+      };
+    default:
+      return expr;
+  }
+}
 /** Read field paths as facts, optionally resolving names in the expression's scope. */
 export function fieldPathsAsNames(
   e: Expr,

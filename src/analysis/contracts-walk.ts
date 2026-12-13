@@ -23,7 +23,11 @@ import {
   type Facts,
   withinType,
 } from "./facts.js";
-import { fieldPathsAsNames, forgetPaths } from "./facts-core.js";
+import {
+  fieldPathsAsNames,
+  forgetPaths,
+  mapFactChildren,
+} from "./facts-core.js";
 import { relateBelow } from "./facts-relations.js";
 import { relateDefinition } from "./facts-affine.js";
 import type { ProjectIR } from "../semantic/core.js";
@@ -150,14 +154,16 @@ export function checkReturn(
 ): void {
   const { ir, owner } = scope;
   scope.exits++;
+  if (!owner.meta.ensures.length) return;
+  const returned = e ? fact(ir, e, env) : unknown;
   const values = new Map(env);
-  values.set("result", e ? fact(ir, e, env) : unknown);
-  for (const assumed of values.get("result")?.assumptions ??
+  values.set(returnKey, returned);
+  for (const assumed of returned.assumptions ??
     env.get(pathFact)?.assumptions ??
     [])
     scope.postAssumptions.add(assumed);
   for (const condition of owner.meta.ensures) {
-    const substituted = e ? replaceResult(condition, e) : condition;
+    const substituted = replaceResult(condition, e);
     const valid = truth(ir, substituted, values);
     if (valid === false && env.has(conditionalPath)) {
       scope.conditionalReturns.push(
@@ -364,15 +370,14 @@ export function walk(
   return env;
 }
 
-function replaceResult(expression: Expr, value: Expr): Expr {
-  if (expression.kind === "name" && expression.name === "result") return value;
-  if (expression.kind === "binary")
-    return {
-      ...expression,
-      left: replaceResult(expression.left, value),
-      right: replaceResult(expression.right, value),
-    };
-  if (expression.kind === "unary")
-    return { ...expression, expr: replaceResult(expression.expr, value) };
-  return expression;
+const returnKey = "\0return";
+/** Substitute in the original scope so a return expression can still read an
+ * input named result. Under a match, use the computed fact instead, since an
+ * arm binding could capture a local used by the return expression. */
+function replaceResult(expression: Expr, value: Expr | null): Expr {
+  if (expression.kind === "name" && expression.name === "result")
+    return value ?? { ...expression, name: returnKey };
+  return mapFactChildren(expression, (child) =>
+    replaceResult(child, expression.kind === "match" ? null : value),
+  );
 }

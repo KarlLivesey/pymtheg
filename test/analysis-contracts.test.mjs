@@ -177,6 +177,13 @@ test("contradictory return guarantees are located design errors; consistent ones
 });
 
 test("concrete returns: a met postcondition is established, a broken one is C005", () => {
+  const record = check(
+    "type R = { n: Nat }; flow f(result: R, b: R) -> R requires result.n > 2 requires b.n <= 2 ensures result.n <= 2 { return b; }",
+  );
+  assert.equal(
+    record.report.results.find((r) => r.analysisKind === "contracts").outcome,
+    "established",
+  );
   const good = check(
     "flow f(x: Nat) -> Nat ensures result >= x { return x + 1; }",
   );
