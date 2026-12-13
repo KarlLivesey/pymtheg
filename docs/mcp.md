@@ -161,6 +161,9 @@ report order without loading their derivations. Each row gives the property ID,
 method, outcome, completion, witness validation, exhaustiveness when recorded,
 and counts of assumptions and outstanding obligations. Work estimates include
 the metric and a maximum as an integer string or `null` if unavailable.
+Recorded counterexamples include `trace.total` and, where applicable,
+`trace.loopsTo` or `trace.stops`. To read the final step, request the `trace`
+section with that `propertyId` and offset `trace.total - 1`.
 Completion alone does not establish a property.
 
 Use `read_run` with `section: "assumptions"` or `"obligations"` to page through

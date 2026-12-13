@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { costMaximum } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
+import { traceSummary } from "../reporting/trace.js";
 import { json } from "../shared/identity.js";
 import { agentSource } from "./identities.js";
 import { agentLimits } from "./limits.js";
@@ -31,6 +32,7 @@ function propertySummary(root: string, r: AnalysisResult) {
     completion: r.completion,
     exhaustive: r.exhaustive,
     witnessValidation: r.witnessValidation,
+    trace: traceSummary(r),
     assumptionCount: r.assumptions.length,
     obligationCount: r.outstandingObligations.length,
     ...(r.analysisKind === "cost"

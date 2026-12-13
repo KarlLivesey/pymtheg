@@ -52,6 +52,30 @@ export function* traceValues(
   }
 }
 
+function hasTraceArrays(
+  witness: unknown,
+): witness is { states: unknown[]; events: unknown[] } {
+  return (
+    object(witness) &&
+    Array.isArray(witness.states) &&
+    Array.isArray(witness.events)
+  );
+}
+
+/** List recorded trace bounds without walking the steps of every property. */
+export function traceSummary(result: AnalysisResult) {
+  const witness = result.witnessOrDerivation;
+  if (
+    result.analysisKind !== "behaviour" ||
+    result.outcome !== "counterexample" ||
+    !hasTraceArrays(witness) ||
+    !witness.states.length
+  )
+    return undefined;
+  const total = witness.states.length;
+  return { total, ...traceEnding(witness, total) };
+}
+
 /** Validate the whole witness, but compute changes only for the requested steps. */
 export function tracePage(
   result: AnalysisResult,
@@ -60,13 +84,8 @@ export function tracePage(
 ) {
   const witness = result.witnessOrDerivation;
   const steps: TraceStep[] = [];
-  if (
-    !object(witness) ||
-    !Array.isArray(witness.states) ||
-    !Array.isArray(witness.events)
-  )
-    return { total: 0, steps };
-  const events: unknown[] = witness.events;
+  if (!hasTraceArrays(witness)) return { total: 0, steps };
+  const events = witness.events;
   let eventIndex = 0;
   let values: Record<string, unknown> = {};
   witness.states.forEach((raw, index) => {
