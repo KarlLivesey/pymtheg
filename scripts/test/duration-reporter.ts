@@ -4,9 +4,9 @@
 // for one file arrive in completion order (children before their parent),
 // which durations.ts uses to rebuild full names.
 //
-//   node --test --test-reporter=spec --test-reporter-destination=stdout \
+//   node scripts/test/run.ts --full --test-reporter=spec --test-reporter-destination=stdout \
 //     --test-reporter=./scripts/test/duration-reporter.ts \
-//     --test-reporter-destination=durations.ndjson test/*.test.mjs
+//     --test-reporter-destination=durations.ndjson
 import type { TestEvent } from "node:test/reporters";
 
 export default async function* durationReporter(

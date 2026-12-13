@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isBrowserJourney } from "./test/files.ts";
 import { browserExecutable } from "../test/browser-launch.ts";
 import { spawnSync } from "node:child_process";
 import {
@@ -98,7 +99,7 @@ const files = [
   "test/studio-guide-layout.browser.mjs",
   "test/studio-interface-edit.browser.mjs",
   "test/studio-interface-scale.browser.mjs",
-  "test/studio-large-sources.browser.mjs",
+  "test/studio-large-sources.browser.ts",
   "test/studio-shape-limit.browser.mjs",
   "test/studio-retitled-link.browser.mjs",
   "test/studio-crlf-review.browser.mjs",
@@ -142,18 +143,21 @@ const countArg = process.argv.indexOf("--count");
 const count = countArg < 0 ? files.length : Number(process.argv[countArg + 1]);
 if (!Number.isSafeInteger(count) || count < 1 || count > files.length)
   throw Error("Choose a positive --count within the registered journey list.");
-const unregistered = readdirSync("test")
-  .filter((name) => name.endsWith(".browser.mjs"))
+const journeys = readdirSync("test")
   .map((name) => "test/" + name)
-  .filter((file) => !files.includes(file));
+  .filter(isBrowserJourney);
+const unregistered = journeys.filter((file) => !files.includes(file));
 if (unregistered.length)
   throw Error("Register these GUI journeys: " + unregistered.join(", "));
+if (files.length !== new Set(files).size || files.length !== journeys.length)
+  throw Error("Check the GUI journey list for duplicate or missing files.");
 // --shard=k/n: every n-th journey from the k-th, for parallel CI jobs.
 const shardArg = process.argv.find((arg) => arg.startsWith("--shard="));
 const [shard, shards] = shardArg
   ? shardArg.slice("--shard=".length).split("/").map(Number)
   : [1, 1];
 if (
+  !Number.isSafeInteger(shard) ||
   !Number.isSafeInteger(shards) ||
   shards < 1 ||
   !(shard >= 1 && shard <= shards)
@@ -162,6 +166,7 @@ if (
 const selected = files
   .slice(start, start + count)
   .filter((_, index) => index % shards === shard - 1);
+if (!selected.length) throw Error("No GUI journeys selected.");
 const evidenceArg = process.argv.indexOf("--evidence-dir");
 const evidenceRoot =
   evidenceArg < 0
@@ -185,6 +190,7 @@ function fingerprint() {
     "package.json",
     "package-lock.json",
     "scripts/gui-check.mjs",
+    "scripts/test/files.ts",
   ])
     result[path] = digest(readFileSync(path));
   return result;
