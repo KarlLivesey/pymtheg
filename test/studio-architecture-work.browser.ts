@@ -269,12 +269,30 @@ try {
     .click();
   const form = page.getByRole("region", { name: "Planning record" });
   await form.getByLabel("Short title").fill("Track requirement");
+  await form.getByLabel("Kind", { exact: true }).selectOption("decision");
+  const relationship = form.getByLabel("Relationship", { exact: true });
+  await relationship.selectOption("satisfies");
+  await expect(relationship).toHaveAccessibleDescription(
+    /supports.*off the build list/,
+  );
   await form.getByLabel("Planning record or document").fill("No such record");
   await form.getByRole("button", { name: "Add link", exact: true }).click();
   await expect(form.getByRole("alert")).toContainText("No record called");
   await form.getByLabel("Planning record or document").fill("R03");
   await form.getByRole("button", { name: "Add link", exact: true }).click();
   await expect(form).toContainText("Stable result");
+  // The document link stays out of the preview of affected plan records.
+  const impact = form.getByRole("region", { name: "Decision impact" });
+  await expect(impact).toHaveCount(0);
+  await form.getByLabel("Planning record or document").fill("R10");
+  await form
+    .getByRole("button", { name: "R10 Keep orders (requirement)" })
+    .click();
+  await form.getByRole("button", { name: "Add link", exact: true }).click();
+  await expect(impact.getByRole("listitem")).toContainText("Keep orders R10");
+  await expect(impact).toContainText("without marking it built");
+  await form.getByRole("button", { name: "Remove link 2" }).click();
+  await expect(impact).toHaveCount(0);
   await form
     .getByRole("button", { name: "Save planning record", exact: true })
     .click();
