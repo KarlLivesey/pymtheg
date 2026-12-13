@@ -636,6 +636,11 @@ try {
       .getByRole("button", { name: /^Total/ })
       .first()
       .click();
+    // The previous record can still show total as a candidate while
+    // Total opens. Wait for the reader before typing in its search.
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Total", exact: true }),
+    ).toBeVisible();
     await expect(linked).toContainText("total (function)");
     await expect(linked).toContainText("kept current as files change");
     await expect(
