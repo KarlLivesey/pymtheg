@@ -161,3 +161,16 @@
   flex: none;
   font-variant-numeric: tabular-nums;
 }
+
+.planning-evidence {
+  overflow-wrap: anywhere;
+}
+.planning-evidence strong,
+.planning-evidence .answer-label {
+  color: var(--accent);
+}
+.planning-evidence:hover,
+.planning-evidence:focus-visible {
+  border-color: var(--accent);
+  background: var(--selection);
+}
