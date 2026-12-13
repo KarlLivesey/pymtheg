@@ -12,16 +12,19 @@ function batch(result: PlanVersionResult, ids: string[]) {
   const states = new Map(result.selected?.map((r) => [r.item, r]));
   return {
     id: randomUUID(),
-    revision: result.checkpoint ?? result.revision,
+    revision:
+      result.savedEntry?.revision ?? result.checkpoint ?? result.revision,
     statusRevision: result.revision,
     version: result.version!.id,
     ...(result.dependencyCycle
       ? { dependencyCycle: result.dependencyCycle }
       : {}),
-    items: ids.map((item) => ({
-      ...(changes.get(item) ?? { item, created: false, changed: [] }),
-      ...(states.get(item) ?? { state: null }),
-    })),
+    items: result.savedEntry
+      ? [result.savedEntry.outcome]
+      : ids.map((item) => ({
+          ...(changes.get(item) ?? { item, created: false, changed: [] }),
+          ...(states.get(item) ?? { state: null }),
+        })),
   };
 }
 type Batch = ReturnType<typeof batch>;
@@ -53,10 +56,11 @@ function page(batch: Batch, offset: number, limit: number) {
 export function saveReceipt(
   receipts: Receipts,
   result: PlanVersionResult,
-  ids: string[],
+  ids: string[] | undefined,
   limit: number,
 ) {
-  const saved = batch(result, ids);
+  if (!ids && !result.savedEntry) return;
+  const saved = batch(result, ids ?? []);
   const first = page(saved, 0, limit);
   if (first.next) {
     // At most three paged changes of at most 200 inputs each.

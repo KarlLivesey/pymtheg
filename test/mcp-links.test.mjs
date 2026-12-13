@@ -434,7 +434,17 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
     // Same revision and count, different work: a bare offset would skip
     // the second record after the first is exchanged for a later one.
     const scope = (action, item) => call("plan_versions", { action, item });
-    await scope("disable", "W2");
+    const disabled = await call("plan_versions", {
+      action: "disable",
+      item: "plan:W2",
+      limit: 1,
+      toBuildOnly: true,
+    });
+    assert.equal(disabled.version.items[0].item, "R0");
+    assert.equal(disabled.version.nextOffset, 1);
+    const saved = disabled.receipt.items[0];
+    assert.equal(saved.item, "W2");
+    assert.equal(saved.state, "disabled");
     const workPage = await call("plan_versions", {
       toBuildOnly: true,
       limit: 1,
@@ -455,7 +465,12 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       "R1",
     );
     await scope("disable", "R0");
-    const swapped = await scope("select", "W2");
+    const swapped = await call("plan_versions", {
+      action: "select",
+      item: "W2",
+      expectedEntry: saved.entry,
+    });
+    assert.equal(swapped.receipt.items[0].state, "planned");
     assert.equal(swapped.revision, workPage.revision);
     assert.equal(swapped.version.toBuildTotal, workPage.version.itemsTotal);
     for (const args of [workPage.nextPage, order.nextPage]) {

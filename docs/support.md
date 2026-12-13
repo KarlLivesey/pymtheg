@@ -541,7 +541,11 @@ native plan is refused, and so is an ID several imported documents define.
 One plan version is open at a time; each item is
 `planned`, `dropped`, `carried` or `disabled` (an optional item switched off for
 this version with `disable`, shown but not counted and never blocking finish;
-`select` counts it again). In Studio's **Next to build** and MCP `next`, an explicit
+`select` counts it again). MCP `drop`, `carry`, `replan`, `disable` and `select`
+return the saved state in `receipt.items[0]` even outside the status page.
+Pass its `entry` as `expectedEntry` to guard the next change. Use `status` for
+progress, which can already be built or accepted after `select` or `replan`.
+In Studio's **Next to build** and MCP `next`, an explicit
 `depends-on` still waits for a disabled, carried or dropped prerequisite
 (`waitsFor[].outOfScope`). Select or replan the prerequisite, or remove the
 dependency if it no longer applies. MCP `start` and `plan` still save a draft

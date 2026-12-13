@@ -105,6 +105,8 @@ export type ChangePlanVersionInput = CodeLinkOptions &
     /** The version the caller showed as open: a change to the open version
      * is refused, changing nothing, when another version is open now. */
     expectedVersion?: string;
+    /** Return a receipt for a single entry change alongside the normal page. */
+    includeSavedEntry?: boolean;
   } & Omit<StatusPage, "version">;
 
 /** A planned item's entry as the caller showed it (`PlanVersionItem.entry`),
@@ -241,6 +243,7 @@ function recordChanges(
 
 export type PlanVersionResult = PlanVersionStatus & {
   checkpoint: string | null;
+  savedEntry?: ReturnType<typeof table.setEntryState>["savedEntry"];
   recordChanges?: ReturnType<typeof recordChanges>;
   dependencyCycle?: ReturnType<typeof dependencyCycle>;
 };
@@ -572,8 +575,8 @@ export async function applyPlanVersionChange(
       case "carry":
       case "replan":
       case "disable":
-      case "select":
-        changed = table.setEntryState(
+      case "select": {
+        const { version, savedEntry } = table.setEntryState(
           store,
           bare(input.item),
           (
@@ -588,7 +591,12 @@ export async function applyPlanVersionChange(
           input.reason,
           input.expectedEntry,
         );
-        break;
+        return readPlanAt(store, (head) => ({
+          ...statusFrom(store, head, code, { ...input, version: version.id }),
+          checkpoint,
+          ...(input.includeSavedEntry ? { savedEntry } : {}),
+        }));
+      }
       case "finish": {
         // What a finish records as built is kept for good: it is read only
         // from a graph current for every file, and no entry it records as
