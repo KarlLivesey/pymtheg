@@ -5,7 +5,7 @@ import type { SymbolView } from "../../src/studio/protocol";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
-import { ReplayInputs } from "./ReplayInputs";
+import { ReplayInputs, type ReplayRun } from "./ReplayInputs";
 import { propertyOwnerId } from "./app-helpers";
 import { TraceLink, traceTargets } from "./TraceLink";
 import type { useResultListSettings } from "./useAnalysisSelection";
@@ -19,7 +19,7 @@ function firstMatch(items: string[], needle: string) {
 
 export function EvidenceView({
   settings,
-  trialRunId,
+  trial,
   report,
   symbols,
   sourceLink,
@@ -27,7 +27,7 @@ export function EvidenceView({
   projectRoot,
 }: {
   settings: ReturnType<typeof useResultListSettings>;
-  trialRunId: string | undefined;
+  trial: ReplayRun | undefined;
   report: Report | null;
   symbols: SymbolView[];
   sourceLink: SourceLink;
@@ -146,7 +146,7 @@ export function EvidenceView({
               {span && sourceLink(span, "Open related source")}
               <ReplayInputs
                 result={r}
-                trial={trialRunId ? { runId: trialRunId, owners } : undefined}
+                trial={trial && { ...trial, owners }}
                 root={projectRoot}
                 sourceLink={sourceLink}
               />

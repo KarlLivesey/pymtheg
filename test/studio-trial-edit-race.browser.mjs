@@ -130,6 +130,11 @@ try {
   await age.fill("18");
   await replay.getByRole("button", { name: "Run these inputs" }).click();
   await expect(replay.locator(".trial-result pre")).toHaveText('"18"');
+  // The selected eligible flow belongs to a different file.
+  const draft = replay.getByRole("button", {
+    name: "Create scenario from trial",
+  });
+  await expect(draft).toHaveCount(0);
   await replay.getByRole("button", { name: "Discard copy" }).click();
   await expect(recorded).toHaveText(original);
   await expect(panel.locator(".trial-result")).toContainText("true");
@@ -138,6 +143,10 @@ try {
     .getByRole("button", { name: /other\.pym:.*Open failure location/ })
     .click();
   await expect(page.locator(".source-finding")).toHaveText("result >= 18");
+  await draft.press("Enter");
+  await expect(
+    page.getByRole("dialog").getByLabel("age example 1", { exact: true }),
+  ).toHaveValue(JSON.parse(original).age);
   console.log(
     "Editing inputs retires the held old result; the new input runs independently and returns true.",
   );
