@@ -2,11 +2,11 @@
 import { relative } from "node:path";
 import {
   compareCost,
-  compareFindings,
   compareReportContext,
   compareSourceFiles,
   costMaximum,
   matchCosts,
+  unmatchedFindingIndices,
 } from "../reporting/compare.js";
 import { findingPresenter } from "../reporting/explain.js";
 import { agentSource, interfaceOutput } from "./identities.js";
@@ -14,6 +14,7 @@ import type { AgentRun } from "./workspace.js";
 
 export const comparisonSections = [
   "comparison",
+  "comparison_index",
   "cost_comparison",
   "unmatched_costs",
   "file_comparison",
@@ -101,8 +102,8 @@ export function compareRuns(
   const before = facts(root, previous);
   const result = files
     ? fileChanges(root, files, offset, limit)
-    : section === "comparison"
-      ? findingChanges(root, current, previous, offset, limit)
+    : section === "comparison" || section === "comparison_index"
+      ? findingChanges(root, current, previous, section, offset, limit)
       : section === "unmatched_costs"
         ? unmatchedCosts(root, current, previous, offset, limit)
         : workEstimates(root, current, previous, offset, limit);
@@ -216,41 +217,54 @@ function findingChanges(
   root: string,
   current: AgentRun,
   previous: AgentRun,
+  section: "comparison" | "comparison_index",
   offset: number,
   limit: number,
 ) {
-  const { added, notReported } = compareFindings(
-    current.report,
-    previous.report,
-  );
-  const total = added.length + notReported.length;
-  const end = offset + limit;
+  let total = 0;
   function page(
     run: AgentRun,
-    changes: typeof added,
+    other: AgentRun,
     change: "added" | "notReported",
-    start: number,
   ) {
-    const selected = changes.slice(
-      Math.max(0, offset - start),
-      Math.max(0, end - start),
-    );
-    if (!selected.length) return [];
-    const explain = findingPresenter(run.report);
-    return selected.map((d) => ({
-      change,
-      runId: run.id,
-      finding: interfaceOutput(root, { ...explain(d) }),
-    }));
+    const items = [];
+    let explain: ReturnType<typeof findingPresenter> | undefined;
+    for (const findingIndex of unmatchedFindingIndices(
+      run.report,
+      other.report,
+    )) {
+      const index = total++;
+      if (index < offset || index >= offset + limit) continue;
+      const d = run.report.diagnostics[findingIndex]!;
+      if (section === "comparison_index") {
+        items.push({
+          change,
+          runId: run.id,
+          findingIndex,
+          code: d.code,
+          severity: d.severity,
+          span: { ...d.span, file: agentSource(root, d.span.file) },
+          relatedLocationCount: d.related.length,
+        });
+      } else {
+        explain ??= findingPresenter(run.report);
+        items.push({
+          change,
+          runId: run.id,
+          finding: interfaceOutput(root, { ...explain(d) }),
+        });
+      }
+    }
+    return items;
   }
+  const items = page(current, previous, "added");
+  const added = total;
+  items.push(...page(previous, current, "notReported"));
   return {
-    added: added.length,
-    notReported: notReported.length,
+    added,
+    notReported: total - added,
     total,
-    items: [
-      ...page(current, added, "added", 0),
-      ...page(previous, notReported, "notReported", added.length),
-    ],
+    items,
     meaning:
       "Compares the two captured reports. A finding can disappear when checks, scope or coverage change. Its absence alone does not prove a fix.",
   };

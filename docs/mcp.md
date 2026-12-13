@@ -63,6 +63,11 @@ selected file, behaviour entry and check scope. Compare `current` and
 `previous` to see which changed, even when both runs read the same files.
 A missing finding alone cannot prove a fix.
 
+For large findings, use `section: "comparison_index"` with both run IDs.
+It lists the same changes without the explanations or related locations.
+Pass an item's `runId` and `findingIndex` to `section: "findings"` to read
+that finding and page its related locations.
+
 Use `section: "file_comparison"` with the same run IDs to page through
 project-relative paths. Each item is `changed`, `currentOnly` or `previousOnly`.
 A null `currentHash` or `previousHash` means that run did not capture the
@@ -122,6 +127,14 @@ const changes = await call("read_run", {
   previousRunId: bad.runId,
 });
 expect(changes.changedFiles === 1 && changes.previous.stale);
+const changeIndex = await call("read_run", {
+  section: "comparison_index",
+  runId: checked.runId,
+  previousRunId: bad.runId,
+});
+const removed = changeIndex.items.find((item) => item.code === "T002");
+expect(removed.runId === bad.runId && removed.change === "notReported");
+expect(finding.items[removed.findingIndex].code === removed.code);
 const files = await call("read_run", {
   section: "file_comparison",
   runId: checked.runId,
