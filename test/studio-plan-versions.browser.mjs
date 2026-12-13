@@ -743,6 +743,8 @@ try {
   );
   changedTo(await headNow());
   await heldRead;
+  const editCopy = page.getByRole("button", { name: "Edit stored copy" });
+  await expect(editCopy).toBeDisabled();
   await expect(reader).not.toContainText("R21 Import totals");
   await page
     .getByRole("button", { name: "Plan records from this document" })
@@ -757,6 +759,7 @@ try {
   release();
   await page.unroute(documentRead);
   await expect(reader).toContainText("R21 Import totals");
+  await expect(editCopy).toBeEnabled();
   await page
     .getByRole("button", { name: "Plan records from this document" })
     .click();
@@ -844,6 +847,10 @@ try {
     "# Design\n\nStart counting.\n\n## R20 Export totals\n\nText.\n\n## R21 Import totals\n\nText.\n\n## R22 Check totals\n\nText.\n\n## R23 Sum totals\n\nText.\n\n",
   );
   await lookupSent;
+  await expect(page.getByLabel("Stored revision")).toHaveValue(await headNow());
+  await expect(
+    page.getByRole("button", { name: "Edit planning record" }),
+  ).toBeDisabled();
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();

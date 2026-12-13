@@ -23,6 +23,8 @@ export const object = (v: unknown): v is Record<string, unknown> =>
 export const status = (s: string) =>
   s.replaceAll("_", " ").replaceAll("-", " ");
 export interface Detail {
+  /** The revision this record was read from, even while the overview refreshes. */
+  revision: string;
   entity: ArchitectureEntity;
   data: unknown;
   dependents: string[];
@@ -72,6 +74,7 @@ export async function readRecord(
   )
     throw Error("Invalid architecture record response");
   return {
+    revision,
     entity: entitySchema.parse(raw.entity),
     data: raw.data,
     dependents: raw.dependents,

@@ -105,6 +105,10 @@ export function ArchitectureViewDetail({
     ]);
   }, [detail, impactCount, need]);
   if (view === "records" && !detail && !openedDocument) return null;
+  // The editor uses the overview as its base. Never give it content
+  // from the previous revision, even if the refresh failed or was cancelled.
+  const readAt = detail?.revision ?? openedDocument?.revision;
+  const stale = readAt !== undefined && readAt !== index.id;
   const displayStatus = detail ? (rowStatus ?? shown(detail.entity)) : "";
   return (
     <div
@@ -115,6 +119,12 @@ export function ArchitectureViewDetail({
         <button className="text-link" onClick={onReturnToDesign}>
           ← Back to design graph
         </button>
+      )}
+      {stale && (
+        <p className="muted" role="status">
+          Showing an earlier revision. Reopen this{" "}
+          {detail ? "record" : "document"} to edit the current copy.
+        </p>
       )}
       {detail ? (
         <>
@@ -145,7 +155,7 @@ export function ArchitectureViewDetail({
             <>
               <button
                 className="button primary"
-                disabled={planBlocked}
+                disabled={planBlocked || stale}
                 onClick={() =>
                   startPlanning(
                     proposeContractChange(
@@ -173,7 +183,7 @@ export function ArchitectureViewDetail({
               {/* The record's main action, first; removal stays last. */}
               <button
                 className="button primary"
-                disabled={planBlocked}
+                disabled={planBlocked || stale}
                 onClick={() => {
                   const { item, target } = planEdit(detail);
                   startPlanning(item, target);
@@ -235,7 +245,7 @@ export function ArchitectureViewDetail({
                   key={detail.entity.id}
                   id={planItemSchema.parse(detail.data).id}
                   contentHash={detail.entity.contentHash}
-                  disabled={planBlocked}
+                  disabled={planBlocked || stale}
                   onRemoved={onRecordRemoved}
                 />
               ) : null}
@@ -436,7 +446,7 @@ export function ArchitectureViewDetail({
             <>
               <button
                 className="button secondary"
-                disabled={editBlocked}
+                disabled={editBlocked || stale}
                 onClick={() =>
                   editDocument(
                     openedDocument.path,
