@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { agentLimits } from "./limits.js";
-import { evidencePage, selectProperties } from "./run-evidence.js";
+import {
+  evidencePage,
+  evidenceSections,
+  isEvidenceSection,
+  selectProperties,
+} from "./run-evidence.js";
 import {
   compareRuns,
   comparisonSections,
@@ -265,7 +270,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions and obligations page individual entries even when a full property is too large. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions, obligations and budget_checks page individual entries even when a full property is too large. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -274,9 +279,7 @@ export function registerResultTools(
               "summary",
               "findings",
               "properties",
-              "property_index",
-              "assumptions",
-              "obligations",
+              ...evidenceSections,
               "costs",
               "trace",
               "consumer_findings",
@@ -343,11 +346,7 @@ export function registerResultTools(
         throw Error(
           `Use previousRunId only with these sections: ${comparisonSections.join(", ")}.`,
         );
-      if (
-        a.section === "property_index" ||
-        a.section === "assumptions" ||
-        a.section === "obligations"
-      )
+      if (isEvidenceSection(a.section))
         return output(
           evidencePage(
             workspace.root,
@@ -463,6 +462,9 @@ export function registerResultTools(
             )
           : [];
       } else {
+        if (a.section === "costs")
+          overflowHint =
+            "request a smaller page or a specific property. For individual checks, use section budget_checks.";
         const results =
           a.section === "costs"
             ? properties.filter((r) => r.analysisKind === "cost")

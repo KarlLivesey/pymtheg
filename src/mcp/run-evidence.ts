@@ -7,6 +7,18 @@ import { agentSource } from "./identities.js";
 import { agentLimits } from "./limits.js";
 import type { AgentRun } from "./workspace.js";
 
+export const evidenceSections = [
+  "property_index",
+  "assumptions",
+  "obligations",
+  "budget_checks",
+] as const;
+type EvidenceSection = (typeof evidenceSections)[number];
+
+export function isEvidenceSection(section: string): section is EvidenceSection {
+  return evidenceSections.some((name) => name === section);
+}
+
 export function selectProperties(
   root: string,
   results: AnalysisResult[],
@@ -20,6 +32,17 @@ export function selectProperties(
   );
   if (!matches.length) throw Error("Property does not belong to this run");
   return matches;
+}
+
+function budgetChecks(result: AnalysisResult): readonly unknown[] {
+  const work = result.witnessOrDerivation;
+  return result.analysisKind === "cost" &&
+    work &&
+    typeof work === "object" &&
+    "budgetChecks" in work &&
+    Array.isArray(work.budgetChecks)
+    ? work.budgetChecks
+    : [];
 }
 
 function propertySummary(root: string, r: AnalysisResult) {
@@ -45,32 +68,55 @@ function propertySummary(root: string, r: AnalysisResult) {
               ? work.metric
               : null,
           maximum: costMaximum(r)?.toString() ?? null,
+          budgetCheckCount: budgetChecks(r).length,
         }
       : {}),
   };
 }
 
+function entriesFor(
+  result: AnalysisResult,
+  section: Exclude<EvidenceSection, "property_index">,
+) {
+  switch (section) {
+    case "budget_checks":
+      return budgetChecks(result);
+    case "assumptions":
+      return result.assumptions;
+    case "obligations":
+      return result.outstandingObligations;
+  }
+}
+
 function* entriesFrom(
   root: string,
   results: AnalysisResult[],
-  field: "assumptions" | "outstandingObligations" | null,
+  section: EvidenceSection,
   offset: number,
 ) {
-  if (field === null) {
+  if (section === "property_index") {
     for (let i = offset; i < results.length; i++)
       yield propertySummary(root, results[i]!);
     return;
   }
   let skip = offset;
   for (const result of results) {
-    const entries = result[field];
+    const entries = entriesFor(result, section);
     if (skip >= entries.length) {
       skip -= entries.length;
       continue;
     }
     const propertyId = agentSource(root, result.propertyId);
     for (let index = skip; index < entries.length; index++)
-      yield { propertyId, index, text: entries[index]! };
+      yield section === "budget_checks"
+        ? {
+            propertyId,
+            index,
+            outcome: result.outcome,
+            witnessValidation: result.witnessValidation,
+            check: entries[index],
+          }
+        : { propertyId, index, text: entries[index] };
     skip = 0;
   }
 }
@@ -79,27 +125,21 @@ function* entriesFrom(
 export function evidencePage(
   root: string,
   run: AgentRun,
-  section: "property_index" | "assumptions" | "obligations",
+  section: EvidenceSection,
   propertyId: string | undefined,
   offset: number,
   limit: number,
 ) {
   const results = selectProperties(root, run.report.results, propertyId);
-  const field =
-    section === "property_index"
-      ? null
-      : section === "assumptions"
-        ? "assumptions"
-        : "outstandingObligations";
   const total =
-    field === null
+    section === "property_index"
       ? results.length
-      : results.reduce((count, r) => count + r[field].length, 0);
+      : results.reduce((count, r) => count + entriesFor(r, section).length, 0);
   const items = [];
   // Leave room for the fixed-size run and paging metadata. Counting each
   // item in its own array also covers indentation in the final response.
   let remaining = agentLimits.responseBytes - 1024;
-  for (const item of entriesFrom(root, results, field, offset)) {
+  for (const item of entriesFrom(root, results, section, offset)) {
     remaining -= Buffer.byteLength(json({ items: [item] }));
     if (remaining < 0 && items.length) break;
     items.push(item);
