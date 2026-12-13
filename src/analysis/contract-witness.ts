@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { memberType, type ProjectIR, type Type } from "../semantic/core.js";
+import { inIntegerRange } from "../semantic/core-types.js";
 import { nodeKey, type Callable, type Expr } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import { tryFlow } from "../behaviour/trial.js";
@@ -112,11 +113,17 @@ export function contractWitnessSearch(
                 -3n,
                 5n,
                 -5n,
+                // Collection elements have no named range fact. Include a
+                // third distinct value when a set or map needs three keys.
+                ...(type.range
+                  ? [type.range.min, type.range.max, type.range.min + 1n]
+                  : []),
               ].filter(
                 (n): n is bigint =>
                   n !== undefined &&
                   n !== null &&
                   (type.name !== "Nat" || n >= 0n) &&
+                  inIntegerRange(n, type.range) &&
                   (r?.min == null || n >= r.min) &&
                   (r?.max == null || n <= r.max) &&
                   !r?.excluded?.includes(n),

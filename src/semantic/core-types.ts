@@ -26,6 +26,12 @@ export type Type =
   | { kind: "result"; ok: Type; error: Type }
   | { kind: "error" };
 export const errorType: Type = { kind: "error" };
+export function inIntegerRange(
+  value: bigint,
+  range: { min: bigint; max: bigint } | undefined,
+): boolean {
+  return !range || (value >= range.min && value <= range.max);
+}
 export const primitive = (
   name: Extract<Type, { kind: "primitive" }>["name"],
 ): Type => ({ kind: "primitive", name });

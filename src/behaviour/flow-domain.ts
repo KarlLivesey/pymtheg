@@ -2,7 +2,7 @@
 // Finite value domains for flow inputs and abstract operation results,
 // decoded from the user's scope or enumerated from declared types.
 import { memberType, typeKey, type Type } from "../semantic/core.js";
-import { fieldPathType } from "../semantic/core-types.js";
+import { fieldPathType, inIntegerRange } from "../semantic/core-types.js";
 import { mapOf } from "./map-values.js";
 import { mapInputEntries } from "./map-input.js";
 import { setOf } from "./set-values.js";
@@ -41,6 +41,10 @@ function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
             (typeof raw === "number" && Number.isSafeInteger(raw))
           ) {
             const n = BigInt(raw);
+            if (type.range && !inIntegerRange(n, type.range))
+              throw new FlowUnsupported(
+                `Value ${n} is outside ${type.range.name}'s range ${type.range.min}..${type.range.max}`,
+              );
             if (type.name === "Int" || n >= 0n) return n;
           }
           break;
@@ -228,9 +232,7 @@ export function domain(
       if (type.name === "Nat" && bound !== undefined && bound <= 1000n)
         return Array.from({ length: Number(bound) + 1 }, (_, i) =>
           BigInt(i),
-        ).filter(
-          (n) => !type.range || (n >= type.range.min && n <= type.range.max),
-        );
+        ).filter((n) => inIntegerRange(n, type.range));
       throw new FlowUnsupported(
         `Provide an explicit finite domain for ${key} (${type.name})`,
       );
