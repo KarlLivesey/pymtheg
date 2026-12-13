@@ -12,6 +12,7 @@ import { lowerInWorker } from "../behaviour/runner.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { findConfig } from "../project/config.js";
 import { uncheckedBehaviourNotice } from "../reporting/explain.js";
+import { entryChoices } from "../reporting/entry-choices.js";
 import { atomicWrite, refuseSourceDestination } from "../reporting/publish.js";
 import { exitStatus, result } from "../reporting/report.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
@@ -99,10 +100,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
       file: resolve(file),
       signal,
     });
-    const names =
-      available.ir?.declarations
-        .filter((d) => d.kind === "flow" || d.kind === "machine")
-        .map((d) => d.name) ?? [];
+    const names = available.ir ? entryChoices(available.ir) : [];
     throw Error(
       "Choose --entry NAME. Available entries: " +
         (names.join(", ") || "none in this source"),

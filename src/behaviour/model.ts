@@ -5,6 +5,7 @@ import {
 } from "../shared/scalar-expression.js";
 export { evaluateScalar as evaluate } from "../shared/scalar-expression.js";
 import { machineScope } from "../shared/config.js";
+import { entryChoices } from "../reporting/entry-choices.js";
 import type { Callable, Machine } from "../language/ast.js";
 import { blockedSymbols, type ProjectIR } from "../semantic/core.js";
 import type { Scalar } from "../shared/operators.js";
@@ -152,12 +153,7 @@ export function unresolvedEntry(ir: ProjectIR, entry: string): Preflight {
   return {
     kind: "unsupported",
     reasons: [
-      `Entry ${entry} is unknown or ambiguous. Available entries: ${
-        ir.declarations
-          .filter((d) => d.kind === "flow" || d.kind === "machine")
-          .map((d) => d.name)
-          .join(", ") || "none"
-      }.`,
+      `Entry ${entry} is unknown or ambiguous. Available entries: ${entryChoices(ir).join(", ") || "none"}.`,
     ],
   };
 }

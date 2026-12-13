@@ -275,9 +275,11 @@ test("CLI and MCP report the same located design errors and pending obligations;
     const sole = await run(["verify", file, "--entry", "main"]);
     assert.equal(sole.status, 0, sole.stdout + sole.stderr);
     writeFileSync(library, "flow main() -> Unit { return unit; }\n");
-    const twice = await run(["verify", file, "--entry", "main"]);
+    const twice = await run(["verify", file, "--entry", "main"], { cwd: root });
     assert.equal(twice.status, 2, twice.stdout + twice.stderr);
     assert.match(twice.stdout + twice.stderr, /Entry main is .*ambiguous/);
+    assert.match(twice.stdout + twice.stderr, /'library\.pym#main'/);
+    assert.match(twice.stdout + twice.stderr, /'main\.pym#main'/);
     mkdirSync(join(root, ".pymtheg"), { recursive: true });
     writeFileSync(
       join(root, ".pymtheg", "settings.json"),
