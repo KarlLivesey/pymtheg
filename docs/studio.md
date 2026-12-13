@@ -208,7 +208,9 @@ opened after an index; every view reads a bounded page of it or of the graph.
 If an import has the same entry name, the scenario selects the flow or
 machine declared in its own file.
 Explicit command flags override scenario defaults. In Studio, choosing a saved
-scenario loads its file, entry and settings. **Apply scenario** uses your edits
+scenario loads its file, entry and settings. If the entry is unavailable, Studio
+keeps its name and disables Simulate and Verify until you select an available
+entry or restore the declaration. **Apply scenario** uses your edits
 for subsequent runs. Switching files through a source link, History or Compare
 clears the applied scope and keeps the run limits. **Close** or Escape discards unapplied edits. Saving a
 named copy writes it to the project. **Reproduce from the command line** shows

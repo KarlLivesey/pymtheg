@@ -20,6 +20,7 @@ try {
     JSON.stringify({
       version: 1,
       scenarios: {
+        Retired: { file: "main.pym", entry: "retired" },
         "With an unused result": {
           file: "main.pym",
           entry: "main",
@@ -45,9 +46,15 @@ try {
   await page.goto(app.url + "&view=editor");
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("main");
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
-  await page
-    .getByLabel("Project scenario", { exact: true })
-    .selectOption("With an unused result");
+  const saved = page.getByLabel("Project scenario", { exact: true });
+  await saved.selectOption("Retired");
+  await expect(page.getByRole("dialog")).toContainText(
+    "retired is unavailable",
+  );
+  await expect(
+    page.getByRole("button", { name: "Apply scenario" }),
+  ).toBeDisabled();
+  await saved.selectOption("With an unused result");
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();

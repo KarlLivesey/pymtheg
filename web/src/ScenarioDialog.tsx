@@ -28,6 +28,7 @@ export function ScenarioDialog({
   scenarios,
   configHash,
   scenarioState,
+  checking,
   onChooseScenario,
   onConfigSaved,
   onClose,
@@ -39,6 +40,7 @@ export function ScenarioDialog({
   scenarios: ProjectView["config"]["scenarios"];
   configHash: string | null;
   scenarioState: ScenarioState;
+  checking: boolean;
   // Open a saved scenario's file and entry and check it.
   onChooseScenario: (
     file: string,
@@ -52,6 +54,7 @@ export function ScenarioDialog({
   onClose: () => void;
 }) {
   const { setSettings, scenarioName, setScenarioName } = scenarioState;
+  const unavailable = !!entry && !selectedEntry;
   const [draft, setDraft] = useState(() =>
     draftOf(scenarioState.initialSettings),
   );
@@ -171,6 +174,7 @@ export function ScenarioDialog({
     return `${run} --entry ${shellQuote(path + "#" + entry)}${sampling}${timeout} --scope scenario.json`;
   }
   function replayCommands() {
+    if (unavailable) return null;
     if (!entry) return <p>Select a flow or machine to see the commands.</p>;
     try {
       currentScenario();
@@ -222,7 +226,7 @@ export function ScenarioDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (loading) return;
+            if (loading || unavailable) return;
             try {
               const problems = scopeProblems(
                 selectedEntry,
@@ -262,6 +266,13 @@ export function ScenarioDialog({
             </label>
           )}
           {loading && <p role="status">Opening {scenarios[loading]?.file}…</p>}
+          {!loading && unavailable && (
+            <p role="status">
+              {checking
+                ? `Checking for ${entry} in ${file}…`
+                : `${entry} is unavailable in ${file}. Choose another scenario or close this dialog and select a flow or machine.`}
+            </p>
+          )}
           <div inert={!!loading}>
             <div className="scenario-grid">
               {(
@@ -306,7 +317,7 @@ export function ScenarioDialog({
               <button
                 type="button"
                 className="button secondary"
-                disabled={!scenarioName.trim()}
+                disabled={unavailable || !scenarioName.trim()}
                 onClick={() => void saveScenario()}
               >
                 Save scenario to project
@@ -342,7 +353,10 @@ export function ScenarioDialog({
             >
               Close
             </button>
-            <button className="button primary" disabled={!!loading}>
+            <button
+              className="button primary"
+              disabled={!!loading || unavailable}
+            >
               Apply scenario
             </button>
           </div>
