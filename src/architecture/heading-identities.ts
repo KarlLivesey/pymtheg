@@ -3,6 +3,7 @@ import { architectureLimits } from "./limits.js";
 import { z } from "zod";
 import { hash, hashParts } from "../shared/identity.js";
 import { remember, textHash, type IndexCache } from "./index-cache.js";
+import { documentHash } from "./stored-document.js";
 import { documentPlanItems } from "./plan-text.js";
 import { documentSchema, type ArchitectureDocument } from "./schema.js";
 import {
@@ -46,9 +47,15 @@ const registrySchema = z.object({
 });
 type StoredHeading = z.infer<typeof storedHeading>;
 /** A document's headings, parsed once for its text. Read only. */
-const headingsOf = (cache: IndexCache | undefined, d: ArchitectureDocument) =>
-  remember(cache, hashParts("headings", d.path, textHash(cache, d.text)), () =>
-    architectureHeadings(d.text, d.path),
+const headingsOf = (
+  cache: IndexCache | undefined,
+  d: ArchitectureDocument,
+  contentHash = textHash(cache, d.text),
+) =>
+  remember(
+    cache,
+    hashParts("headings", d.path, contentHash, cache?.headingState ?? ""),
+    () => architectureHeadings(d.text, d.path),
   );
 function readRegistry(documents: readonly ArchitectureDocument[]) {
   const doc = documents.find((d) => d.path === headingRegistryPath);
@@ -76,9 +83,13 @@ export function identifiedHeadings(
   }
   const byPath = new Map(registry?.documents.map((d) => [d.path, d]) ?? []);
   for (const document of documents.filter((d) => /\.(md|rst)$/i.test(d.path))) {
-    const headings = headingsOf(cache, document),
+    // The first parse reads and verifies the stored text. Later revisions
+    // with the same path and digest can reuse it until the database changes.
+    const contentHash = cache?.headingState
+        ? documentHash(cache, document)
+        : textHash(cache, document.text),
+      headings = headingsOf(cache, document, contentHash),
       stored = byPath.get(document.path),
-      contentHash = textHash(cache, document.text),
       valid = stored?.hash === contentHash;
     const missingRstEntry = /\.rst$/i.test(document.path) && !stored;
     if (

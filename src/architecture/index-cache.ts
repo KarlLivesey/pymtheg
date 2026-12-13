@@ -7,6 +7,9 @@
 import { hash } from "../shared/identity.js";
 
 export interface IndexCache {
+  /** Database state for reusing headings from verified stored texts.
+   * Absent for edits, transactions and indexing ordinary input. */
+  headingState?: string | undefined;
   /** Entries the previous piece of work used. */
   previous: Map<string, unknown>;
   /** Entries this piece of work has used so far. */

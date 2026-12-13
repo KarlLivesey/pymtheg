@@ -1072,12 +1072,18 @@ test("search is case-insensitive for Unicode and hides internal registry files",
       { path: "kept.md", text: "Kept text" },
       { path: "gone.md", text: "Gone text" },
     ]);
+    // Warm the heading cache, then damage the text without changing its hash.
+    await readStoreRevisionView(store, index.id);
     store.db
       .prepare("UPDATE blobs SET text = ? WHERE hash = ?")
       .run(
         "CAFÉ policy: altered. Searchneedle.",
         hash("CAFÉ policy: retain résumé fields. Searchneedle."),
       );
+    await assert.rejects(
+      readStoreRevisionView(store, index.id),
+      /Stored architecture document is corrupt/,
+    );
     assert.throws(
       () => searchStore(store, index.id, "searchneedle"),
       /Stored architecture document is corrupt/,
