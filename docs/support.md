@@ -571,6 +571,11 @@ is refused. Records of shared plan documents can be targets. A gate's
 inputs are shared documents: a private source's document is refused, since a
 gate is shared with the design and a fresh clone without that document could
 never accept it again. Acceptance is separate from built.
+Studio and MCP review status compare local originals with the last import
+(`inputSources` in input order and `sourceState` for imported targets).
+If an original changed, refresh the import or confirm the stored copy when
+scoring or reconciling (MCP `useImportedCopy: true`). Unavailable originals
+are marked unchecked. Local changes leave the shared scores intact.
 Select a reviewer's total in Studio to see the points for each criterion and
 the supporting evidence. When reviewers disagree, choose **Reconcile** to record
 the agreed total. Select that total to see who made the decision and why.

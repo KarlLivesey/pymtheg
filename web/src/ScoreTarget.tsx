@@ -2,6 +2,15 @@
 import { useState } from "react";
 import type { GateDefinition } from "./ReviewGateForm";
 
+export function ImportedCopy({ busy }: { busy: boolean }) {
+  return (
+    <label>
+      <input type="checkbox" name="useImportedCopy" required disabled={busy} />I
+      reviewed the imported copy despite local changes
+    </label>
+  );
+}
+
 interface ScoringGate {
   id: string;
   round: number;
@@ -15,12 +24,14 @@ export function ScoreTarget({
   target,
   available,
   busy,
+  sourceChanged,
   onSave,
 }: {
   gate: ScoringGate;
   target: string;
   available: boolean;
   busy: boolean;
+  sourceChanged: boolean;
   onSave: (score: unknown, done: () => void) => void;
 }) {
   const [started, setStarted] = useState<ScoringGate | null>(null);
@@ -59,6 +70,7 @@ export function ScoreTarget({
           return;
         onSave(
           {
+            ...(fields.has("useImportedCopy") ? { useImportedCopy: true } : {}),
             op: "score",
             gate: started.id,
             target,
@@ -111,6 +123,7 @@ export function ScoreTarget({
       <label>
         Evidence <input name="evidence" maxLength={10000} disabled={busy} />
       </label>{" "}
+      {sourceChanged && <ImportedCopy busy={busy} />}
       <button type="submit" disabled={busy || changed}>
         Save scores
       </button>{" "}

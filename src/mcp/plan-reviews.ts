@@ -13,6 +13,12 @@ import { textPage } from "../shared/text-pages.js";
 
 const gate = z.string().min(1).max(60);
 const gateHash = z.string().length(64);
+const useImportedCopy = z
+  .boolean()
+  .optional()
+  .describe(
+    "Set true to review the stored design despite a local original changing since import.",
+  );
 const record = z.string().min(1).max(120);
 const name = z.string().min(1).max(120);
 
@@ -70,6 +76,7 @@ export const reviewInputSchema = z
     z
       .object({
         op: z.literal("score"),
+        useImportedCopy,
         gate,
         target: record,
         reviewer: name,
@@ -84,6 +91,7 @@ export const reviewInputSchema = z
     z
       .object({
         op: z.literal("reconcile"),
+        useImportedCopy,
         gate,
         target: record,
         total: z.number().int().min(0),
@@ -94,7 +102,7 @@ export const reviewInputSchema = z
       .strict(),
   ])
   .describe(
-    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?, expectedGateHash? (gateHash from status to edit, null to create only)} | {op: freeze, gate, expectedGateHash? (gateHash from status)} | {op: remove, gate, expectedGateHash? (gateHash from status)} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt)} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status)}",
+    "review: {op: status, gate?} | {op: detail, revision, path (gate path from status), target, index (zero-based in totals for points and evidence, or decision for who reconciled and why)} (continue at top-level offset=nextOffset) | {op: define, gate, targets, criteria: [{id, title, max}], threshold, targetThresholds?, reviewers, inputs, title?, expectedGateHash? (gateHash from status to edit, null to create only)} | {op: freeze, gate, expectedGateHash? (gateHash from status)} | {op: remove, gate, expectedGateHash? (gateHash from status)} | {op: score, gate, target, reviewer, points: {criterion: n}, evidence?, round (the gate's round when you read it), expectedFrozenAt? (its frozenAt), useImportedCopy?} | {op: reconcile, gate, target, total, reason, by, expectedRevision? (revision from review status), useImportedCopy?}",
   );
 export type ReviewInput = z.infer<typeof reviewInputSchema>;
 
@@ -118,13 +126,14 @@ export async function reviewAnswer(
   if (review.op === "status") {
     const { gates, revision } = await reviewStatus({
       ...options,
+      checkSources: true,
       ...(review.gate ? { gate: review.gate } : {}),
     });
     return {
       revision,
       gates: gates.map((g) => paged(g, page.offset, page.limit)),
       next: gates.length
-        ? "inputCurrent checks shared documents. When targetsFrozen is true, targetChanged marks individual records that no longer count. Older rounds check documents only."
+        ? "inputCurrent checks shared documents. When targetsFrozen is true, targetChanged marks individual records that no longer count. Older rounds check documents only. inputSources follows inputs (null for native documents). sourceState checks a target’s imported plan. For changed originals, refresh or set useImportedCopy when scoring or reconciling."
         : "No review gates yet: define one (review op define) with its targets, criteria, threshold, reviewers and the documents under review.",
     };
   }
