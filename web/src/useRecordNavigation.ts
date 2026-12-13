@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef } from "react";
 
-/** On narrow screens the reader replaces the list. Return to the button
- * that opened it even after following more links inside the reader. */
+/** Return to the row that opened the reader, even after following links
+ * inside it. The list scrolls independently on wide screens. */
 export function useRecordNavigation(
   selected: string | undefined,
   close: () => void,
@@ -13,6 +13,7 @@ export function useRecordNavigation(
     row: HTMLButtonElement;
     pageTop: number;
     workspaceTop: number;
+    listTop: number;
   } | null>(null);
   const returning = useRef(false);
 
@@ -22,6 +23,7 @@ export function useRecordNavigation(
       row,
       pageTop: window.scrollY,
       workspaceTop: row.closest("main")?.scrollTop ?? 0,
+      listTop: row.closest("ul")?.scrollTop ?? 0,
     };
   }
 
@@ -32,11 +34,18 @@ export function useRecordNavigation(
 
   useLayoutEffect(() => {
     if (selected !== undefined) {
-      // CSS hides Back when both panes fit or another view is open.
-      if (back.current?.getClientRects().length) {
-        back.current.focus({ preventScroll: true });
-        back.current.scrollIntoView({ block: "start" });
+      if (!back.current?.getClientRects().length) return;
+      const besideList = search.current?.getClientRects().length;
+      if (besideList) {
+        // Only a row opening the reader should move desktop focus.
+        const row = origin.current?.row;
+        if (!row || document.activeElement !== row) return;
+        row.scrollIntoView({ block: "nearest" });
       }
+      back.current.focus({ preventScroll: true });
+      back.current.scrollIntoView({
+        block: besideList ? "nearest" : "start",
+      });
       return;
     }
     if (returning.current) {
@@ -44,6 +53,7 @@ export function useRecordNavigation(
       let target: HTMLElement | null = search.current;
       if (saved?.row.getClientRects().length) {
         target = saved.row;
+        target.closest("ul")?.scrollTo({ top: saved.listTop });
         target.closest("main")?.scrollTo({ top: saved.workspaceTop });
         window.scrollTo({ top: saved.pageTop });
       }

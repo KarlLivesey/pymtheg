@@ -3,6 +3,7 @@ import {
   RecordFilterControls,
   useCompactRecords,
 } from "./RecordFilterControls";
+import "./record-browser.css";
 import { AttachmentsPanel } from "./AttachmentsPanel";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
@@ -273,19 +274,14 @@ export function ArchitectureViewBrowser({
         ? documentNext !== null
         : paths.length > visibleCount;
   const loading = searchPending || pending;
+  const layout =
+    view === "documents"
+      ? "documents-mode"
+      : selected === undefined
+        ? "record-index"
+        : "record-reader";
   return (
-    <div
-      className={`architecture-browser ${view === "documents" ? "documents-mode" : ""}`}
-    >
-      {selected !== undefined && (
-        <button
-          className="button secondary architecture-back"
-          ref={back}
-          onClick={returnToList}
-        >
-          {view === "records" ? "← Back to records" : "← Back to documents"}
-        </button>
-      )}
+    <div className={`architecture-browser ${layout}`}>
       {view === "records" && !compact && (
         <nav className="architecture-owners" aria-label="Architecture owners">
           <h2>Owners</h2>
@@ -367,6 +363,14 @@ export function ArchitectureViewBrowser({
             Workspace data is available below.
           </p>
         )}
+        {layout === "record-index" && entities.length > 0 && (
+          <div className="record-columns" aria-hidden="true">
+            <span>Design record</span>
+            <span>Type</span>
+            <span>Status</span>
+            <span>Owner</span>
+          </div>
+        )}
         <ul
           className="architecture-rows"
           role="list"
@@ -383,24 +387,30 @@ export function ArchitectureViewBrowser({
                       void inspect(e.id);
                     }}
                   >
-                    {/* A declared ID's heading keeps its title after the ID. */}
-                    <strong>
-                      {e.name.startsWith(e.key) && e.name !== e.key
-                        ? e.name
-                        : e.key}
-                    </strong>
-                    {/* A Markdown section's gist is its prose; any other
+                    <span className="record-description">
+                      {/* A declared ID's heading keeps its title after the ID. */}
+                      <strong>
+                        {e.name.startsWith(e.key) && e.name !== e.key
+                          ? e.name
+                          : e.key}
+                      </strong>
+                      {/* A Markdown section's gist is its prose; any other
                         summary is literal, as the detail shows it. */}
-                    <span className="row-gist" title={e.summary}>
-                      {proseSummary(e) ? (
-                        <TextGist text={e.summary} />
-                      ) : (
-                        e.summary
-                      )}
+                      <span className="row-gist" title={e.summary}>
+                        {proseSummary(e) ? (
+                          <TextGist text={e.summary} />
+                        ) : (
+                          e.summary
+                        )}
+                      </span>
+                      {e.conflictOf && <strong>⚠ Conflicting identity</strong>}
                     </span>
-                    {e.conflictOf && <strong>⚠ Conflicting identity</strong>}
-                    <small>
-                      {e.kind} · {status(e.status)} · {e.owner}
+                    <small className="record-fields">
+                      <span>{e.kind}</span>
+                      <span className="field-divider"> · </span>
+                      <span className="record-status">{status(e.status)}</span>
+                      <span className="field-divider"> · </span>
+                      <span>{e.owner}</span>
                     </small>
                   </button>
                 </li>
@@ -500,7 +510,16 @@ export function ArchitectureViewBrowser({
           </details>
         )}
       </div>
-      {children}
+      {selected !== undefined && (
+        <button
+          className="button secondary architecture-back"
+          ref={back}
+          onClick={returnToList}
+        >
+          {view === "records" ? "← Back to records" : "← Back to documents"}
+        </button>
+      )}
+      {(selected !== undefined || view === "documents") && children}
     </div>
   );
 }
