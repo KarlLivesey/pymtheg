@@ -535,6 +535,27 @@ test("finite inputs cannot silently exceed declared cardinality or invent fields
     () => model(related, { inputs: { c: [{ max: 4 }] } }),
     /c\.max exceeds its declared bound 3/,
   );
+  const collection =
+    "type Cart = { ids: Set<Nat> }; flow accept(cart: Cart) -> Unit bound cart.ids <= 1 { }";
+  const carts = { inputs: { cart: [{ ids: [1] }, { ids: [1, 2] }] } };
+  assert.throws(
+    () =>
+      model(
+        collection + " flow main(cart: Cart) -> Unit bound cart.ids <= 1 { }",
+        carts,
+      ),
+    /cart\.ids exceeds its declared bound 1/,
+  );
+  const calls = model(
+    collection + " flow main(cart: Cart) -> Unit { call accept(cart); }",
+    carts,
+  );
+  assert.ok(calls.states.some((s) => s.status === "returned"));
+  assert.ok(
+    calls.states.some(
+      (s) => s.error?.message === "Call exceeds cart.ids bound 1",
+    ),
+  );
 });
 test("a flow without business properties cannot masquerade as five safety passes", async () => {
   const { lower } = await import("../dist/behaviour/model.js");
