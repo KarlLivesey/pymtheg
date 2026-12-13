@@ -4,13 +4,18 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
-import type { ProjectView, SymbolView } from "../../src/studio/protocol";
+import type {
+  ProjectView,
+  StudioRun,
+  SymbolView,
+} from "../../src/studio/protocol";
 import { api } from "./api";
 import { object, scenarioLimits, type ScenarioSettings } from "./app-helpers";
 import { ScopeEditor } from "./ScopeEditor";
 import { readScope, scopeDraft, scopeProblems } from "./scenario-domains";
 import { decodeUtf8 } from "../../src/shared/text";
-import type { ScenarioState } from "./useScenarioSettings";
+import { ScenarioRunPicker } from "./ScenarioRunPicker";
+import { settingsOf, type ScenarioState } from "./useScenarioSettings";
 
 function draftOf(settings: ScenarioSettings) {
   return {
@@ -22,6 +27,7 @@ function draftOf(settings: ScenarioSettings) {
 }
 
 export function ScenarioDialog({
+  runs,
   file,
   entry,
   selectedEntry,
@@ -35,6 +41,7 @@ export function ScenarioDialog({
   onConfigSaved,
   onClose,
 }: {
+  runs: StudioRun[];
   file: string;
   entry: string;
   selectedEntry: SymbolView | undefined;
@@ -65,6 +72,10 @@ export function ScenarioDialog({
   const selection = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState<{ path: string; name?: string }>();
   const [imported, setImported] = useState("");
+  const [copied, setCopied] = useState<{
+    draft: typeof draft;
+    runId: string;
+  }>();
   const scopeInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => () => selection.current?.abort(), []);
   const [savedDraft, setSavedDraft] = useState<{
@@ -129,13 +140,7 @@ export function ScenarioDialog({
       );
       return;
     }
-    const loaded = {
-      seed: chosen.seed,
-      maxSteps: chosen.maxSteps,
-      maxSamples: chosen.maxSamples,
-      timeoutMs: chosen.timeoutMs ?? null,
-      scope: JSON.stringify(chosen.scope, null, 2),
-    };
+    const loaded = settingsOf(chosen);
     // Loading a project scenario also switches the active file and entry.
     setSettings(loaded);
     const next = draftOf(loaded);
@@ -297,6 +302,22 @@ export function ScenarioDialog({
             </p>
           )}
           <div inert={!!loading}>
+            {selectedEntry && (
+              <ScenarioRunPicker
+                runs={runs}
+                file={file}
+                entry={selectedEntry}
+                value={copied?.draft === draft ? copied.runId : ""}
+                onCopy={(run) => {
+                  const next = draftOf(settingsOf(run.request));
+                  setDraft(next);
+                  setCopied({ draft: next, runId: run.id });
+                  setScenarioName("");
+                  setSettingsError("");
+                  setImported("");
+                }}
+              />
+            )}
             <div className="scenario-grid">
               {(
                 [

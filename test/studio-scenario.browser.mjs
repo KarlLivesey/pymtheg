@@ -148,6 +148,9 @@ try {
   );
   if (config.scenarios["guided valid"].scope.inputs.reader[0].remaining !== "2")
     throw Error("Named scenario was not persisted");
+  await renewals.fill("1");
+  await page.getByLabel("Copy settings from a run").selectOption({ index: 1 });
+  await expect(renewals).toHaveValue("0");
   await page.getByRole("button", { name: "Advanced scope JSON" }).click();
   await page
     .getByLabel("Finite scope JSON")

@@ -220,6 +220,9 @@ and switch to the downloadable scope file when you edit the settings.
 Use **Import scope JSON** to open a downloaded scope (up to 2 MiB) in the
 current draft. It replaces the scope and keeps the entry, seed and run limits.
 Review the draft before applying it or saving it to the project.
+**Copy settings from a run** restores the scope, seed and limits from a
+completed Studio simulation or verification of the same file and entry.
+It edits the draft and leaves your source and applied settings unchanged.
 Save source buffers before replaying. Empty
 scope uses source-declared machine domains or complete supported default flow
 domains. Nonempty machine scopes must list all domains exactly. Choose
