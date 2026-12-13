@@ -175,8 +175,14 @@ try {
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText(/Payment 14 f14.*Team 14/);
   await page.setViewportSize({ width: 1440, height: 1000 });
-  await findOwner.fill("team 7");
-  await findOwner.press("Enter");
+  // Resizing replaces the phone picker. Wait for the desktop field before
+  // typing so the input cannot go to the picker being unmounted.
+  const desktopOwner = page
+    .getByRole("navigation", { name: "Architecture owners" })
+    .getByRole("searchbox", { name: "Find an owner" });
+  await expect(desktopOwner).toHaveValue("TEAM 14");
+  await desktopOwner.fill("team 7");
+  await desktopOwner.press("Enter");
   await expect(rows.first()).toContainText(/Payment 7 f7.*Team 7/);
   await search.press("Enter");
   await expect(rows.first().getByRole("button")).toBeFocused();
@@ -202,9 +208,9 @@ try {
   await expect(search).toHaveValue("Payment");
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Team 7");
-  await findOwner.fill("team");
+  await desktopOwner.fill("team");
   await clear.click();
-  await expect(findOwner).toHaveValue("");
+  await expect(desktopOwner).toHaveValue("");
 
   // A shortcut resets its destination, even when opened from another tab.
   await search.fill("Payment");
