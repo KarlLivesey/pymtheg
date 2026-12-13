@@ -65,12 +65,14 @@ try {
   await page
     .getByLabel("choice example 1 / Keep", { exact: true })
     .fill("reserved");
+  const command = page.getByRole("dialog").locator("details pre");
+  await expect(command).toContainText("--entry 'main.pym#main'");
   await page.getByLabel("Scenario name", { exact: true }).fill("guided valid");
   await page
     .getByRole("button", { name: "Save scenario to project", exact: true })
     .click();
   await expect(page.getByRole("status")).toContainText("guided valid");
-  await expect(page.getByRole("dialog").locator("details pre")).toHaveText(
+  await expect(command).toHaveText(
     "pymtheg simulate 'main.pym' --scenario 'guided valid'",
   );
   await page
