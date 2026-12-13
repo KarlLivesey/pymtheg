@@ -24,7 +24,7 @@ test("large source inventories remain usable and defer excess text until a file 
     service = studio.createStudioService(root, "file0.pym");
     const project = await studio.project(service);
     assert.equal(project.files.length, 150);
-    assert.ok(project.inventoryWarnings.some((w) => w.includes("broken.pym")));
+    assert.ok(project.inventoryWarnings?.some((w) => w.includes("broken.pym")));
     const unloaded = project.files.find((f) => f.loaded === false);
     assert.ok(unloaded);
     assert.equal(unloaded.path, "large7.pym");
@@ -67,7 +67,7 @@ test("an unreadable neighbouring directory warns without taking the selected sou
       project.files.map((f) => f.path),
       ["main.pym"],
     );
-    assert.ok(project.inventoryWarnings.some((w) => w.includes("restricted")));
+    assert.ok(project.inventoryWarnings?.some((w) => w.includes("restricted")));
     const { report } = analyseFile(join(root, "main.pym"), () => {}, {
       root,
       related: true,

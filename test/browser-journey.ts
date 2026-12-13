@@ -6,12 +6,9 @@ import AxeBuilder from "@axe-core/playwright";
 import { writeFileSync, renameSync, mkdirSync } from "node:fs";
 import { resolve, basename, join } from "node:path";
 import { pathToFileURL } from "node:url";
+import { isBrowserJourney } from "../scripts/test/files.ts";
 const file = process.argv[2];
-if (
-  !file?.startsWith("test/") ||
-  !file.endsWith(".browser.mjs") ||
-  file.includes("..")
-)
+if (!file || !isBrowserJourney(file))
   throw Error("Choose a repository browser journey.");
 const root = process.env.PYM_BROWSER_EVIDENCE_DIR;
 interface PageState {

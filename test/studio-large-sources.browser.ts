@@ -29,6 +29,7 @@ try {
       comment + `flow lazy${i}() -> Bool {return true;}`,
     );
   app = await startStudio({ path: join(root, "main.pym") });
+  const { service } = app;
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
@@ -47,10 +48,11 @@ try {
   await expect(page.locator(".current-file")).toContainText("main.pym");
   await expect(page.locator(".connection")).toHaveText("Connected");
   await expect
-    .poll(async () => app.service.runs.some((r) => r.status === "completed"))
+    .poll(async () => service.runs.some((r) => r.status === "completed"))
     .toBe(true);
   console.log("Initial scoped check completed");
-  const initial = app.service.runs.find((r) => r.status === "completed");
+  const initial = service.runs.find((r) => r.status === "completed");
+  assert.ok(initial?.report);
   assert.equal(
     initial.report.diagnostics.filter((d) => d.severity === "error").length,
     0,
@@ -62,7 +64,7 @@ try {
   await expect(page.locator(".workspace-name")).toContainText(
     "271 design files",
   );
-  const lazy = (await studio.project(app.service)).files
+  const lazy = (await studio.project(service)).files
     .filter((f) => f.loaded === false)
     .at(-1);
   assert.ok(lazy);
@@ -76,16 +78,19 @@ try {
   await expect(page.locator(".cm-content")).toContainText("flow lazy");
   await expect
     .poll(async () =>
-      app.service.runs.some(
+      service.runs.some(
         (r) => r.request.file === lazy.path && r.status === "completed",
       ),
     )
     .toBe(true);
-  const loaded = app.service.runs.find(
+  const loaded = service.runs.find(
     (r) => r.request.file === lazy.path && r.status === "completed",
   );
+  assert.ok(loaded?.report);
+  const [source] = loaded.report.snapshot.files;
+  assert.ok(source);
   assert.equal(
-    loaded.report.snapshot.files[0].text.length,
+    source.text.length,
     comment.length + "flow lazy8() -> Bool {return true;}".length,
   );
   assert.equal(

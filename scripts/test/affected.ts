@@ -20,6 +20,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, normalize, relative } from "node:path";
 import { parseArgs } from "node:util";
+import { unitFiles } from "./files.ts";
 
 const ROOT = process.cwd();
 const SOURCE = /\.(ts|tsx|mjs|js)$/;
@@ -100,7 +101,7 @@ const graph = new Map(
 
 /** Changes that can affect any test: dependencies, compiler and grammars. */
 const EVERYTHING = /^(package(-lock)?\.json|tsconfig[\w.-]*\.json|grammars\/)/;
-const isTest = (file: string) => /^test\/[^/]+\.test\.mjs$/.test(file);
+const unitTests = unitFiles();
 
 /** Who depends on each file, with folder dependencies expanded. */
 const dependents = new Map<string, Set<string>>();
@@ -118,8 +119,7 @@ for (const [file, deps] of graph)
   }
 
 export function affectedTests(changed: string[]): string[] {
-  if (changed.some((path) => EVERYTHING.test(path)))
-    return files.filter(isTest);
+  if (changed.some((path) => EVERYTHING.test(path))) return unitTests;
   const reached = new Set(changed);
   for (const [folder, file] of prefixes)
     if (changed.some((path) => path.startsWith(folder))) reached.add(file);
@@ -130,7 +130,7 @@ export function affectedTests(changed: string[]): string[] {
         reached.add(next);
         queue.push(next);
       }
-  return files.filter((file) => isTest(file) && reached.has(file));
+  return unitTests.filter((file) => reached.has(file));
 }
 
 if (process.argv[1] && process.argv[1].endsWith("affected.ts")) {

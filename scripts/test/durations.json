@@ -2940,7 +2940,7 @@
    "wallMs": 282
   },
   {
-   "file": "test/source-inventory.test.mjs",
+   "file": "test/source-inventory.test.ts",
    "units": 4,
    "ms": 225,
    "listed": [],

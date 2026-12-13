@@ -44,7 +44,7 @@ export default defineConfig(
 
   // Browser tests run in Node and pass callbacks that execute in the page.
   {
-    files: ["test/*.browser.mjs", "test/browser-journey.ts"],
+    files: ["test/*.browser.{mjs,ts}", "test/browser-journey.ts"],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 

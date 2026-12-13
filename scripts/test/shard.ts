@@ -7,10 +7,11 @@
 // Files are placed slowest first, each on the shard with the least time so
 // far. A shared module's tests (a harness imported by test files) count
 // towards the files that import it; a file with no measurement counts as the
-// median file. Every test/*.test.mjs file is on exactly one shard.
-import { readdirSync, readFileSync } from "node:fs";
+// median file. Every unit test file is on exactly one shard.
+import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { unitFiles } from "./files.ts";
 import type { DurationsSummary } from "./durations.ts";
 
 /** Measured milliseconds per test file. */
@@ -73,10 +74,7 @@ export function shardFiles(
 ): string[] {
   if (!(Number.isInteger(count) && count >= 1 && index >= 1 && index <= count))
     throw Error(`no shard ${index} of ${count}`);
-  const files = readdirSync("test")
-    .filter((name) => name.endsWith(".test.mjs"))
-    .map((name) => `test/${name}`)
-    .sort();
+  const files = unitFiles();
   const imports = (file: string) =>
     [
       ...readFileSync(file, "utf8").matchAll(/from\s+["']\.\/([^"']+)["']/g),
