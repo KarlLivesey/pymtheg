@@ -30,11 +30,11 @@ const commands = [
     "Check types, outcomes, resources and work offline.",
   ],
   [
-    `simulate FILE${identity.extension} --entry NAME [--seed 42 --max-steps 6 --max-samples 1000]`,
+    `simulate (FILE${identity.extension} --entry NAME | --scenario NAME) [--seed 42 --max-steps 6 --max-samples 1000]`,
     "Explore bounded event sequences with the built-in seeded sampler; a sampled run never proves a property.",
   ],
   [
-    `verify FILE${identity.extension} --entry NAME [--state-budget 1000000]`,
+    `verify (FILE${identity.extension} --entry NAME | --scenario NAME) [--state-budget 1000000]`,
     "Check all reachable states with the built-in breadth-first search.",
   ],
   [

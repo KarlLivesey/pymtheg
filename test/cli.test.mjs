@@ -295,6 +295,17 @@ test("CLI and MCP report the same located design errors and pending obligations;
       JSON.parse(saved.stdout).session.entry,
       realpathSync(file) + "#main",
     );
+    const subfolder = join(root, "subfolder");
+    mkdirSync(subfolder);
+    const byName = await run(
+      ["verify", "--scenario", "local", "--format", "json"],
+      { cwd: subfolder },
+    );
+    assert.equal(byName.status, saved.status, byName.stdout + byName.stderr);
+    assert.equal(
+      JSON.parse(byName.stdout).session.entry,
+      realpathSync(file) + "#main",
+    );
     const named = await call("explore_behaviour", {
       scenario: "local",
       method: "verify",

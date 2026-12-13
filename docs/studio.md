@@ -209,7 +209,10 @@ opened after an index; every view reads a bounded page of it or of the graph.
 }
 ```
 
-`pymtheg simulate design.pym --scenario small` reproduces a saved scenario.
+From the project or a subfolder, run `pymtheg simulate --scenario small`
+or `pymtheg verify --scenario small` to use the saved file and entry.
+If you give a file, as in `pymtheg simulate design.pym --scenario small`,
+it must match the saved file.
 If an import has the same entry name, the scenario selects the flow or
 machine declared in its own file.
 Explicit command flags override scenario defaults. In Studio, choosing a saved
