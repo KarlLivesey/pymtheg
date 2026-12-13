@@ -141,6 +141,15 @@ function ReplayTrial({
     );
   return (
     <div>
+      {flow?.kind === "flow" && !onDraftScenario && (
+        <div className="muted">
+          {sourceLink(flow.span, "Open replayed flow")}
+          <p>
+            To create a scenario from this trial, select {flow.name} as the
+            behaviour entry point in that file.
+          </p>
+        </div>
+      )}
       {editable && (
         <button
           className="button secondary"
