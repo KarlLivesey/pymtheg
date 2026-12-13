@@ -9,6 +9,7 @@ import {
 } from "./flow.js";
 import { json } from "../shared/identity.js";
 import { inputForm } from "./map-values.js";
+import { unusedScopeKeys } from "./flow-domain.js";
 import type { ProgramCache } from "./flow-program.js";
 import type { TrialResult, TrialScope } from "./trial-schema.js";
 export * from "./trial-schema.js";
@@ -125,7 +126,25 @@ export function executeTrial(
     steps: number,
     output: unknown,
     message: string,
-  ) => trialResult(ir, completion, steps, output, message, plan?.assumptions);
+  ) => {
+    const reply = trialResult(
+      ir,
+      completion,
+      steps,
+      output,
+      message,
+      plan?.assumptions,
+    );
+    if (
+      plan &&
+      scope?.results &&
+      (completion === "complete" || completion === "violated")
+    ) {
+      const unused = unusedScopeKeys(plan, "results");
+      if (unused.length) reply.unusedOutcomes = unused;
+    }
+    return reply;
+  };
   try {
     plan = compileFlow(
       ir,

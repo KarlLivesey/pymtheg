@@ -316,6 +316,8 @@ For an ambiguous flow name, retry with the same `runId` and an `entry` from
 `entryChoiceCount` is larger, use `design_interface` with action `symbols`.
 Replayable contract violations still return `violated`, including when already
 reported by checking. No nondeterministic result is guessed; arbitrary-precision integers remain exact.
+If a trial returns or finds a violation without using some `scope.results`
+entries, `result.unusedOutcomes` lists their keys.
 
 ```js
 // verified-mcp

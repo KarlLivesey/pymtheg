@@ -218,6 +218,8 @@ In **Try inputs**, open **Choose operation outcomes** to set a result for
 each call to an operation in this trial. You can do this without a scenario.
 To use an applied scenario's results instead, select **Use scenario outcomes**.
 Choose one outcome per operation on the path for a deterministic trial.
+The result names any supplied outcomes the trial did not use before it
+returned or found a violation.
 Choose either whole examples or nested examples for each value. If you turn on
 **Choose specific inputs**, clear it again to keep your nested input examples.
 For example `{"results": {"size": ["7"], "read.Ok": ["4"]}}`; MCP `try_inputs`

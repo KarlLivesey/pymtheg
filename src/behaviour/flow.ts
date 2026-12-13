@@ -19,6 +19,7 @@ import {
   initialFlowStates,
 } from "./flow-state.js";
 import { ordinarySuccessors } from "./flow-step.js";
+import { unusedScopeKeys } from "./flow-domain.js";
 import { callRuns } from "./flow-runs.js";
 import { cancelFrame, interruptFrame } from "./flow-protocol.js";
 import type { Span } from "../shared/identity.js";
@@ -265,11 +266,10 @@ export function flowGraph(
   });
   const scopeIssues: string[] = [];
   for (const origin of ["inputs", "results"] as const)
-    for (const key of Object.keys(plan.scope[origin] ?? {}))
-      if (!plan.usedScope.has(origin + ":" + key))
-        scopeIssues.push(
-          `Unused ${origin} scope key ${key}; it did not constrain this flow`,
-        );
+    for (const key of unusedScopeKeys(plan, origin))
+      scopeIssues.push(
+        `Unused ${origin} scope key ${key}; it did not constrain this flow`,
+      );
   if (scopeIssues.length && !states.some((state) => !!state.error))
     throw new FlowUnsupported(scopeIssues.join("; "));
   const assumptions = [...plan.assumptions];
