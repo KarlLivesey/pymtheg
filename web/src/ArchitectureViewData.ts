@@ -98,6 +98,10 @@ export interface OpenedDocument {
   revision: string;
 }
 
+type SelectionTarget =
+  | { kind: "record"; id: string; label: string; revision: string }
+  | { kind: "document"; path: string; fragment: string; revision: string };
+
 /**
  * Loads the stored architecture overview and the record, document or
  * revision comparison shown from it. Loading an overview replaces every
@@ -160,11 +164,17 @@ export function useArchitectureOverview({
   const [impactCount, setImpactCount] = useState(30);
   const loading = useRef<AbortController | null>(null);
   const selection = useRef<AbortController | null>(null);
+  const [opening, setOpening] = useState<{
+    target: SelectionTarget;
+    opener: Element | null;
+    above: boolean;
+    error?: string;
+  } | null>(null);
   const comparison = useRef<AbortController | null>(null);
   // Loading an overview replaces every request and view of the previous one.
   function startLoad() {
     loading.current?.abort();
-    selection.current?.abort();
+    cancelSelection();
     comparison.current?.abort();
     const request = new AbortController();
     loading.current = request;
@@ -197,7 +207,7 @@ export function useArchitectureOverview({
     data: import("zod").infer<typeof overviewSchema>,
   ) {
     if (request.signal.aborted) return data;
-    selection.current?.abort();
+    cancelSelection();
     setIndex(data.index);
     setSummary(data.summary ?? null);
     setRevisions(data.revisions);
@@ -260,50 +270,83 @@ export function useArchitectureOverview({
       comparison.current?.abort();
     };
   }, [refresh]);
-  async function inspect(id: string, selectedIndex = index) {
-    if (!selectedIndex) return;
-    selection.current?.abort();
-    const request = new AbortController();
-    selection.current = request;
-    try {
-      setError("");
-      const record = await readRecord(selectedIndex.id, id, request.signal);
-      if (request.signal.aborted) return;
-      setImpactCount(30);
-      setDetail(record);
-      setDocument(null);
-    } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      setError(String(e));
-    }
+  async function inspect(id: string, selectedIndex = index, label = id) {
+    if (selectedIndex)
+      await openSelection({
+        kind: "record",
+        id,
+        label,
+        revision: selectedIndex.id,
+      });
   }
   async function openDocument(
-    name: string,
+    path: string,
     fragment = "",
     selectedIndex = index,
   ) {
-    if (!selectedIndex) return;
+    if (selectedIndex)
+      await openSelection({
+        kind: "document",
+        path,
+        fragment,
+        revision: selectedIndex.id,
+      });
+  }
+  // The reader stays on its current contents until the new selection is ready.
+  // A retry keeps the original revision and document fragment.
+  async function openSelection(
+    target: SelectionTarget,
+    opener = document.activeElement,
+  ) {
     selection.current?.abort();
     const request = new AbortController();
     selection.current = request;
+    const { signal } = request;
+    setError("");
+    // Keep the message clear of the focused result on a long page.
+    const above =
+      !!opener && opener.getBoundingClientRect().top > window.innerHeight / 2;
+    const pending = { target, opener, above };
+    setOpening(pending);
     try {
-      const doc = documentSchema.parse(
-        await api(
-          "architecture/document?revision=" +
-            selectedIndex.id +
-            "&path=" +
-            encodeURIComponent(name),
-          undefined,
-          request.signal,
-        ),
-      );
-      if (request.signal.aborted) return;
-      setDocument({ ...doc, fragment, revision: selectedIndex.id });
-      setDetail(null);
+      if (target.kind === "record") {
+        const record = await readRecord(target.revision, target.id, signal);
+        if (signal.aborted) return;
+        setImpactCount(30);
+        setDetail(record);
+        setDocument(null);
+      } else {
+        const { revision, path, fragment } = target;
+        const doc = documentSchema.parse(
+          await api(
+            "architecture/document?revision=" +
+              revision +
+              "&path=" +
+              encodeURIComponent(path),
+            undefined,
+            signal,
+          ),
+        );
+        if (signal.aborted) return;
+        setDocument({ ...doc, fragment, revision });
+        setDetail(null);
+      }
+      setOpening(null);
     } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      setError(String(e));
+      if (signal.aborted) return;
+      setOpening({
+        ...pending,
+        error: e instanceof Error ? e.message : String(e),
+      });
     }
+  }
+  function finishSelection(retry: boolean) {
+    if (!opening) return;
+    const { target, opener } = opening;
+    if (opener instanceof HTMLElement && opener.isConnected)
+      opener.focus({ preventScroll: true });
+    if (retry) void openSelection(target, opener);
+    else cancelSelection();
   }
   function compareWith(current: string, previous: string) {
     setBaseline(previous);
@@ -327,6 +370,7 @@ export function useArchitectureOverview({
   }
   function cancelSelection() {
     selection.current?.abort();
+    setOpening(null);
   }
   /** Appends the next page of older revisions to the picker. */
   async function loadOlderRevisions() {
@@ -371,6 +415,8 @@ export function useArchitectureOverview({
     inspect,
     openDocument,
     compareWith,
+    opening,
+    finishSelection,
     cancelSelection,
   };
 }

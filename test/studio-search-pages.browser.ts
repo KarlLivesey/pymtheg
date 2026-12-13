@@ -67,8 +67,51 @@ try {
 
   // Reading a result on the second page should keep our place in the list.
   const lastRecord = rows.last().getByRole("button");
-  await lastRecord.focus();
+  const recordPath = "**/api/architecture/record?*";
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route(
+    recordPath,
+    async (route) => {
+      await held;
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  await page.setViewportSize({ width: 390, height: 844 });
+  try {
+    await lastRecord.focus();
+    const started = page.waitForRequest(recordPath);
+    await lastRecord.press("Enter");
+    await started;
+    const opening = page
+      .getByRole("status")
+      .filter({ hasText: "Opening record “Design 124”" });
+    await expect(opening).toBeInViewport();
+    const cancel = page.getByRole("button", { name: "Cancel", exact: true });
+    await expect(cancel).toBeInViewport();
+    await cancel.click();
+    await expect(opening).toHaveCount(0);
+    await expect(lastRecord).toBeFocused();
+  } finally {
+    release();
+  }
+  await page.route(
+    recordPath,
+    (route) =>
+      route.fulfill({ status: 503, json: { error: "Record unavailable." } }),
+    { times: 1 },
+  );
   await lastRecord.press("Enter");
+  const failedRead = page
+    .getByRole("alert")
+    .filter({ hasText: "Record unavailable." });
+  await expect(failedRead).toBeInViewport();
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.getByRole("button", { name: "Retry opening" }).press("Enter");
+  await expect(failedRead).toHaveCount(0);
   const back = page.getByRole("button", {
     name: "← Back to records",
     exact: true,
