@@ -186,7 +186,7 @@ function App() {
     [selectedRun, setSelectedRun] = useState(""),
     [frozen, setFrozen] = useState(false),
     [range, setRange] = useState<SourceRange | null>(null),
-    [preferredEntry, setEntry] = useState(""),
+    [preferred, setPreferred] = useState({ file: "", name: "" }),
     [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [recoveryNotice, setRecoveryNotice] = useState(""),
@@ -225,6 +225,9 @@ function App() {
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastLocalRequest = useRef("");
+  function setEntry(name: string, file = "") {
+    setPreferred({ file, name });
+  }
   const source = useSourceFiles({
     frozen,
     setFrozen,
@@ -279,11 +282,13 @@ function App() {
       (s.kind === "machine" || s.kind === "flow") &&
       s.span.file === absolute(file),
   );
-  // Keep the rendered value and the next behaviour request in the same state,
-  // even when a source read, run event and explicit selection settle together.
-  const entry = entries.some((e) => e.name === preferredEntry)
-    ? preferredEntry
-    : (entries[0]?.name ?? "");
+  // Never transfer an explicit choice's scope to a different entry if the
+  // declaration disappears. A jump to another file already clears the scope.
+  const entry =
+    preferred.name &&
+    (preferred.file === file || entries.some((e) => e.name === preferred.name))
+      ? preferred.name
+      : (entries[0]?.name ?? "");
   const snapshot = report?.snapshot.files.find(
     (s) => s.file === absolute(file),
   );
@@ -350,6 +355,8 @@ function App() {
     setRange(null);
     try {
       const local = kind === "check";
+      if (!local && !selectedEntry)
+        throw Error("Select an available flow or machine before running.");
       if (local) lastLocalRequest.current = target + ":" + revisionRef.current;
       const created = readRun(
         await api("run", {
@@ -433,7 +440,7 @@ function App() {
       openArchitectureScreen();
     },
     restoreContext: (context) => {
-      setEntry(context.entry);
+      setEntry(context.entry, context.file);
       setTab(context.tab);
       setEditorMode(context.editorMode ?? "text");
       setSettings(context.settings);
@@ -766,7 +773,7 @@ function App() {
                 entries={entries}
                 selectedEntry={selectedEntry}
                 onEntry={(name) => {
-                  setEntry(name);
+                  setEntry(name, file);
                   setSettings((old) => ({ ...old, scope: "{}" }));
                 }}
                 tryOpen={tryOpen}
@@ -965,10 +972,11 @@ function App() {
           scenarios={project?.config.scenarios ?? {}}
           configHash={project?.configHash ?? null}
           scenarioState={scenarioState}
+          checking={!!active}
           onChooseScenario={async (file, entry, signal) => {
             if (buffersRef.current[file] !== undefined) source.selectFile(file);
             else if (!(await openFile(file, false, signal))) return false;
-            setEntry(entry);
+            setEntry(entry, file);
             void runCheck("check", file);
             return true;
           }}

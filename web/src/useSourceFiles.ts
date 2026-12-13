@@ -41,7 +41,7 @@ export function useSourceFiles({
   frozen: boolean;
   setFrozen: SetState<boolean>;
   setRange: SetState<{ start: number; end: number } | null>;
-  setEntry: SetState<string>;
+  setEntry: (name: string) => void;
   setSettings: SetState<ScenarioSettings>;
   setNotice: SetState<string>;
   setError: SetState<string>;

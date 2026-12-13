@@ -95,6 +95,11 @@ export function WorkspaceToolbar({
             onChange={(e) => onEntry(e.target.value)}
           >
             <option value="">Select entry</option>
+            {entry && !selectedEntry && (
+              <option value={entry} disabled>
+                {entry} · unavailable
+              </option>
+            )}
             {entries.map((s) => (
               <option key={s.id} value={s.name}>
                 {s.name} · {s.kind}
@@ -116,18 +121,14 @@ export function WorkspaceToolbar({
           <button
             className="button secondary"
             onClick={() => onRun("simulate")}
-            disabled={
-              !file || !entries.some((s) => s.name === entry) || !connected
-            }
+            disabled={!file || !selectedEntry || !connected}
           >
             Simulate
           </button>
           <button
             className="button secondary"
             onClick={() => onRun("verify")}
-            disabled={
-              !file || !entries.some((s) => s.name === entry) || !connected
-            }
+            disabled={!file || !selectedEntry || !connected}
             title="Exhaustive finite-state checking"
           >
             Verify
