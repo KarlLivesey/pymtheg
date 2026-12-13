@@ -2531,7 +2531,7 @@ select {
   text-align: left;
   color: #385967;
 }
-.architecture-owners button.selected {
+.architecture-owners button[aria-pressed="true"] {
   background: #d9eeea;
   color: #145b55;
 }
@@ -2728,8 +2728,7 @@ select {
 .architecture-browser.documents-mode {
   grid-template-columns: minmax(270px, 0.7fr) minmax(450px, 1.3fr);
 }
-/* At phone width the owners sit above the records, not beside them: two
-   columns are wider than the screen. */
+/* The owner picker joins the other filters on single-column screens. */
 @media (max-width: 700px) {
   .architecture-browser {
     grid-template-columns: minmax(0, 1fr);
@@ -2932,6 +2931,10 @@ select {
   gap: 6px;
   margin-bottom: 6px;
 }
+.architecture-list .search::placeholder {
+  color: var(--ink-muted);
+  opacity: 1;
+}
 .architecture-list .filter-bar select {
   max-width: 100%;
   font-size: 14px;
@@ -2943,6 +2946,52 @@ select {
 .architecture-owners button {
   overflow-wrap: anywhere;
   gap: 6px;
+}
+@media (max-width: 700px) {
+  .architecture-workspace {
+    padding: 12px 14px;
+  }
+  .tabs.architecture-tabs {
+    gap: 0 12px;
+    margin-top: 4px;
+  }
+  .architecture-tabs > button:not(.tab-kind) {
+    padding-block: 9px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .architecture-browser:not(.documents-mode) .filter-bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 8px;
+  }
+  .architecture-list .filter-bar .text-link {
+    justify-self: start;
+    min-height: 32px;
+  }
+  .record-filter-toggle[aria-expanded="true"] {
+    background: #d9eeea;
+    border-color: var(--accent);
+    color: #145b55;
+  }
+  .record-filter-options {
+    grid-column: 1/-1;
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+    gap: 8px;
+  }
+  .record-filter-options select {
+    min-width: 0;
+  }
+  .record-filter-options select:first-child {
+    grid-column: 1/-1;
+  }
+  .record-filter-summary {
+    overflow-wrap: anywhere;
+    color: #145b55;
+    font-size: var(--font-caption);
+    font-weight: 600;
+  }
 }
 /* The list keeps its place while the reader follows links in the detail. */
 @media (min-width: 1101px) {
@@ -3072,6 +3121,8 @@ select {
   .first-use-doors {
     grid-template-columns: 1fr;
   }
+}
+@media (max-width: 359px) {
   .architecture-revisions label {
     flex-direction: column;
     align-items: stretch;
