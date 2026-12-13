@@ -70,6 +70,12 @@ export function useAnalysisSelection() {
     }
     setTab(id);
   }
+  function openTrace(propertyId: string) {
+    setSelectedResult(propertyId);
+    setTraceIndex(0);
+    revealAnalysis.current = true;
+    setTab("trace");
+  }
   function compareWith(runId: string) {
     setBaseline(runId);
     // The History action disappears on navigation, so move focus on desktop too.
@@ -81,6 +87,7 @@ export function useAnalysisSelection() {
     tab,
     setTab,
     selectTab,
+    openTrace,
     compareWith,
     query,
     setQuery,

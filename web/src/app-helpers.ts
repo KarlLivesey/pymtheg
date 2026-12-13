@@ -6,6 +6,16 @@ import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 
 export const object = (x: unknown): x is Record<string, unknown> =>
   typeof x === "object" && x !== null && !Array.isArray(x);
+export function hasTraceStates(
+  witness: unknown,
+): witness is { states: Record<string, unknown>[]; events?: unknown } {
+  return (
+    object(witness) &&
+    Array.isArray(witness.states) &&
+    witness.states.length > 0 &&
+    witness.states.every(object)
+  );
+}
 export const short = (id: string) => id.split("#").at(-1) ?? id;
 export const basename = (path: string) => path.split("/").at(-1) ?? path;
 export function propertyOwnerId(propertyId: string) {

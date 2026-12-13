@@ -29,8 +29,9 @@ Studio build work.
    lifecycle transitions and reverse dependencies; Evidence for each property's
    completion, method and remaining obligations. Searching Evidence opens
    matching assumptions and shows the first matching page of assumptions
-   or obligations in each check. Costs
-   count declared metrics, not elapsed time.
+   or obligations in each check. Choose **Open trace** on a counterexample
+   to inspect that property's recorded steps. Costs count declared metrics,
+   not elapsed time.
 5. Choose a flow or machine and open Scenario. Select a saved scenario or specify
    finite inputs/results, seed, steps and sample count. Simulate uses the built-in
    seeded sampler; Verify uses the built-in exhaustive search on the same

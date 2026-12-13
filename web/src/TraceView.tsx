@@ -6,7 +6,7 @@ import { outcomeLabel } from "../../src/reporting/status";
 import { traceEnding } from "../../src/reporting/trace";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
-import { object, short } from "./app-helpers";
+import { hasTraceStates, object, short } from "./app-helpers";
 import { displayValue } from "./display";
 import { TraceValues } from "./TraceValues";
 import { useSnapshotLocation } from "./useSnapshotLocation";
@@ -14,12 +14,7 @@ import { useSnapshotLocation } from "./useSnapshotLocation";
 const visibleSteps = 11;
 
 function indexTrace(witness: unknown) {
-  if (
-    !object(witness) ||
-    !Array.isArray(witness.states) ||
-    !witness.states.every(object)
-  )
-    return { states: [], byStep: [] };
+  if (!hasTraceStates(witness)) return { states: [], byStep: [] };
   const states = witness.states;
   const events: unknown[] = Array.isArray(witness.events) ? witness.events : [];
   // Only real transitions consume entries in the replay's source event list.
