@@ -158,11 +158,16 @@ try {
   await expect(rows).toHaveCount(15);
   await page.getByLabel("Record owner").selectOption("Team 14");
   await expect(rows).toHaveCount(1);
-  await expect(rows.first()).toContainText(/f14.*Team 14/);
+  await expect(rows.first()).toContainText(/Payment 14 f14.*Team 14/);
   await page.setViewportSize({ width: 1440, height: 1000 });
   await findOwner.fill("team 7");
   await findOwner.press("Enter");
-  await expect(rows.first()).toContainText(/f7.*Team 7/);
+  await expect(rows.first()).toContainText(/Payment 7 f7.*Team 7/);
+  await rows.first().getByRole("button").click();
+  await expect(page.locator(".architecture-detail h2").first()).toHaveText(
+    "Payment 7 f7",
+  );
+  await back.click();
   await expect(search).toHaveValue("Payment");
   await page.getByRole("button", { name: "Clear filters" }).click();
   await expect(findOwner).toHaveValue("");

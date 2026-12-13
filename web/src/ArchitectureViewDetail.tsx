@@ -14,6 +14,7 @@ import { PlanFromDocument } from "./PlanFromDocument";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RemovePlanRecord } from "./RemovePlanRecord";
+import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
@@ -124,7 +125,9 @@ export function ArchitectureViewDetail({
                 ? "STORED DESIGN · STATUS FROM ITS ANSWER"
                 : "STORED DESIGN · STATUS FROM LINKED CODE"}
           </span>
-          <h2>{detail.entity.key}</h2>
+          <h2>
+            <RecordTitle record={detail.entity} />
+          </h2>
           {detail.entity.conflictOf && (
             <p role="alert" className="message error-message">
               Conflicting identity: {detail.entity.conflictOf}. This definition
@@ -282,22 +285,21 @@ export function ArchitectureViewDetail({
             </>
           ) : (
             <>
-              {" "}
               <h3>Inputs</h3>
-              <dl>
-                {object(data.args) ? (
-                  Object.entries(data.args).map(([name, type]) => (
+              {object(data.args) ? (
+                <dl>
+                  {Object.entries(data.args).map(([name, type]) => (
                     <div key={name}>
                       <dt>{name}</dt>
                       <dd>
                         {typeof type === "string" ? type : JSON.stringify(type)}
                       </dd>
                     </div>
-                  ))
-                ) : (
-                  <p>No structured inputs were recorded.</p>
-                )}
-              </dl>
+                  ))}
+                </dl>
+              ) : (
+                <p>No structured inputs were recorded.</p>
+              )}
               <h3>Returns</h3>
               <p>
                 {typeof data.returns === "string"
