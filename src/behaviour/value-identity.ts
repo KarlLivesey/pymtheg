@@ -25,12 +25,18 @@ function canonical(v: unknown): unknown {
       return null;
     case "object": {
       if (v === null) return null;
-      if (Array.isArray(v)) return ["l", ...v.map(canonical)];
-      // Absent properties are skipped, as JSON skips them.
-      const entries = Object.entries(v)
-        .filter(([, x]) => x !== undefined)
-        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
-        .map(([k, x]) => [k, canonical(x)]);
+      if (Array.isArray(v)) {
+        const list: unknown[] = ["l"];
+        for (const item of v) list.push(canonical(item));
+        return list;
+      }
+      // Sort only the names. Skip absent properties as JSON does.
+      const fields = v as Record<string, unknown>;
+      const entries: [string, unknown][] = [];
+      for (const name of Object.keys(fields).sort()) {
+        const value = fields[name];
+        if (value !== undefined) entries.push([name, canonical(value)]);
+      }
       return ["o", entries];
     }
     default:
