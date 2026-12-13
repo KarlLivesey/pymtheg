@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Recursive value controls shared by trials, replay copies and scenario examples.
-import type { ReactNode } from "react";
+import { useId, type ReactNode } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
 import { mapInputEntries } from "../../src/behaviour/map-input";
 import { object as record } from "./app-helpers";
@@ -82,6 +82,8 @@ type ValueInputProps = {
   shape: ValueShape;
   value: unknown;
   label: string;
+  bound?: string | undefined;
+  fields?: { path: string; bounds: Record<string, string> } | undefined;
   onChange: (v: unknown) => void;
 };
 
@@ -106,7 +108,14 @@ export function ValueField({
   );
 }
 
-export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
+export function ValueInput({
+  shape,
+  value,
+  label,
+  bound,
+  fields,
+  onChange,
+}: ValueInputProps) {
   if (shape.kind === "unsupported")
     return (
       <p role="alert">
@@ -155,30 +164,39 @@ export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
   if (shape.kind === "record")
     return (
       <div className="record-value">
-        {shape.fields.map((field) => (
-          <ValueField
-            key={field.name}
-            caption={
-              <>
-                {field.name} <small>{field.shape.label}</small>
-              </>
-            }
-            shape={field.shape}
-            value={
-              record(value) ? value[field.name] : initialValue(field.shape)
-            }
-            label={`${label} / ${field.name}`}
-            onChange={(v) =>
-              onChange({ ...(record(value) ? value : {}), [field.name]: v })
-            }
-          />
-        ))}
+        {shape.fields.map((field) => {
+          const nested = fields && {
+            ...fields,
+            path: `${fields.path}.${field.name}`,
+          };
+          return (
+            <ValueField
+              key={field.name}
+              bound={nested?.bounds[nested.path]}
+              fields={nested}
+              caption={
+                <>
+                  {field.name} <small>{field.shape.label}</small>
+                </>
+              }
+              shape={field.shape}
+              value={
+                record(value) ? value[field.name] : initialValue(field.shape)
+              }
+              label={`${label} / ${field.name}`}
+              onChange={(v) =>
+                onChange({ ...(record(value) ? value : {}), [field.name]: v })
+              }
+            />
+          );
+        })}
       </div>
     );
   if (shape.kind === "list" || shape.kind === "set")
     return (
       <CollectionInput<unknown>
         kind={shape.kind}
+        bound={bound}
         label={label}
         values={Array.isArray(value) ? value : []}
         initial={() => initialValue(shape.item)}
@@ -205,6 +223,7 @@ export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
     return (
       <CollectionInput<[unknown, unknown]>
         kind="map"
+        bound={bound}
         label={label}
         values={entries}
         initial={() => [initialValue(shape.key), initialValue(shape.value)]}
@@ -259,6 +278,7 @@ export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
       {variant?.payload && (
         <ValueInput
           shape={variant.payload}
+          bound={variant.inheritsBound ? bound : undefined}
           value={record(value) ? value.value : initialValue(variant.payload)}
           label={`${label} / ${tag}`}
           onChange={(next) => onChange({ tag, value: next })}
@@ -270,6 +290,7 @@ export function ValueInput({ shape, value, label, onChange }: ValueInputProps) {
 
 function CollectionInput<T>({
   kind,
+  bound,
   label,
   values,
   initial,
@@ -277,6 +298,7 @@ function CollectionInput<T>({
   children,
 }: {
   kind: "list" | "set" | "map";
+  bound: string | undefined;
   label: string;
   values: T[];
   initial: () => T;
@@ -285,12 +307,17 @@ function CollectionInput<T>({
 }) {
   const item = { list: "item", set: "element", map: "entry" }[kind];
   const plural = kind === "map" ? "entries" : item + "s";
+  const summary = useId();
+  const atBound = bound !== undefined && values.length >= Number(bound);
+  const full = atBound || values.length >= 50;
   return (
     <div className="list-value">
-      <p className="muted">
+      <p className="muted" id={summary} aria-live="polite">
         {values.length === 0
           ? `Empty ${kind}`
           : `${values.length} ${values.length === 1 ? item : plural}`}
+        {bound !== undefined && ` · at most ${bound}`}
+        {full && !atBound && " · form limit of 50 reached"}
         {kind === "set" && ". Enter each element once."}
         {kind === "map" && ". Enter each key once."}
       </p>
@@ -312,8 +339,11 @@ function CollectionInput<T>({
       <button
         type="button"
         className="button secondary"
-        disabled={values.length >= 50}
-        onClick={() => onChange([...values, initial()])}
+        aria-describedby={summary}
+        aria-disabled={full}
+        onClick={() => {
+          if (!full) onChange([...values, initial()]);
+        }}
       >
         Add {kind} {item}
       </button>

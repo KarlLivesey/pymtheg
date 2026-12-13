@@ -44,6 +44,7 @@ button {
   cursor: pointer;
 }
 button:disabled,
+.list-value button[aria-disabled="true"],
 .analysis-pager button[aria-disabled="true"],
 .attachment-pager button[aria-disabled="true"] {
   cursor: default;

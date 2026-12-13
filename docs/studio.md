@@ -294,6 +294,8 @@ not reset automatically; source inspection and checking remain usable.
 
 The Scenario form derives input shapes from the checked design. Choose concrete
 records, lists, sets, maps, strings and tagged outcomes without editing JSON.
+In Try inputs and Scenario, list, set and map controls show the declared
+limit and stop adding rows when you reach it.
 Enter each map key once. Editing a string-keyed object in the form turns it
 into key-value pairs. Save a named scenario to the project, then reproduce
 it with `--scenario NAME`. Advanced JSON
