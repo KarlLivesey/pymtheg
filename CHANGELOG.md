@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.3
+
+Fixed a Studio issue that could overwrite a newer edit while a document or planning record was refreshing. Studio now labels the earlier copy and waits for the current copy before allowing edits. If the refresh fails, retry it or reopen the item (#1846).
+
 ## 0.7.2
 
 Studio now follows your system colour scheme or lets you choose Light or Dark. The editor, graphs and design views share the same theme (#1837).
