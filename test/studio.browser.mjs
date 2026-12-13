@@ -60,11 +60,14 @@ try {
   )
     throw Error("Unsaved edit changed disk");
   await page.getByRole("button", { name: "Work", exact: true }).click();
-  const workSearch = page.getByLabel("Search work by component or metric");
+  const workSearch = page.getByLabel(
+    "Search work by file, component or metric",
+  );
   await workSearch.fill("quote");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await page.getByRole("button", { name: "Work", exact: true }).click();
   await expect(workSearch).toHaveValue("quote");
+  await workSearch.fill("checkout.pym#quote");
   await expect(
     page.locator(".formula").filter({ hasText: "3 * N" }),
   ).toBeVisible();

@@ -7,14 +7,19 @@ import type { AnalysisResult } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
-import { comparisonLabel, object, short } from "./app-helpers";
+import {
+  comparisonLabel,
+  object,
+  propertyOwnerId,
+  relativePath,
+} from "./app-helpers";
 import { displayValue } from "./display";
 import type { useResultListSettings } from "./useAnalysisSelection";
 import { useWorkSource } from "./useWorkSource";
 import { derivation, WorkDerivation } from "./WorkDerivation";
 
-function component(result: AnalysisResult) {
-  return short(result.propertyId).split("/cost/")[0]!;
+function component(root: string | undefined, result: AnalysisResult) {
+  return relativePath(root, propertyOwnerId(result.propertyId));
 }
 
 export function CostsView({
@@ -50,11 +55,11 @@ export function CostsView({
     const needle = query.trim().toLowerCase();
     if (!needle) return costs;
     return costs.filter((r) =>
-      [component(r), displayValue(derivation(r).metric ?? "work")].some(
+      [component(root, r), displayValue(derivation(r).metric ?? "work")].some(
         (value) => value.toLowerCase().includes(needle),
       ),
     );
-  }, [costs, query]);
+  }, [costs, query, root]);
   const choices = useMemo(
     () => runs.filter((r) => r.id !== current?.id && r.report),
     [runs, current?.id],
@@ -94,8 +99,8 @@ export function CostsView({
           <input
             type="search"
             className="search"
-            aria-label="Search work by component or metric"
-            placeholder="Search by component or metric…"
+            aria-label="Search work by file, component or metric"
+            placeholder="Search by file, component or metric…"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
           />
@@ -123,7 +128,7 @@ export function CostsView({
                 <span className="badge">
                   {displayValue(w.classification ?? "unknown")}
                 </span>
-                <small>{component(r)}</small>
+                <small>{component(root, r)}</small>
               </div>
               <div className="formula">{displayValue(w.expression ?? "?")}</div>
               <strong>{displayValue(w.metric ?? "work")}</strong>
