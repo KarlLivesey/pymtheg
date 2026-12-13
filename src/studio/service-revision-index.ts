@@ -8,7 +8,9 @@ import type {
   ArchitectureEntity,
   FrozenIndex,
   OverviewSummary,
+  PlanItem,
 } from "../architecture/schema.js";
+import { readFresh } from "../architecture/plan-rows.js";
 import { resolveArchitectureTarget } from "../architecture/planning.js";
 import {
   readStoreIndexKeptAsync,
@@ -154,8 +156,41 @@ export async function entitiesById(
   return { revision: read.view.id, ...read.view.recordsById(new Set(ids)) };
 }
 
+/** A plan record's key and name are both its title. Narrow the current
+ * plan to a single candidate using those indexes. A saved revision,
+ * multiple matches or a conflict needs the revision's own listing. */
+function* targetCandidates(
+  store: ArchitectureStore,
+  view: ArchitectureView,
+  value: string,
+) {
+  if (view.nativeRows && view.residentEntities) {
+    const rows = readFresh(store.db, (fresh) => {
+      if (!fresh || storeActiveRevisionId(store) !== view.id) return;
+      return store.db
+        .prepare(
+          "SELECT body FROM plan_records WHERE id = ? OR title = ? LIMIT 2",
+        )
+        .all(value, value);
+    });
+    if (rows && rows.length < 2) {
+      // Read the ID from JSON, which keeps characters a SQL column can lose.
+      const item = rows[0] && (JSON.parse(String(rows[0].body)) as PlanItem);
+      const candidate = item && view.entity("plan:" + item.id);
+      if (!item || (candidate && !candidate.conflictOf)) {
+        if (candidate) yield candidate;
+        // The rows cover imported plans too. Other records, such as a
+        // heading sharing a planning ID, can still make the name ambiguous.
+        for (const e of view.residentEntities()) if (!e.planning) yield e;
+        return;
+      }
+    }
+  }
+  yield* view.listing();
+}
+
 /** A typed link target resolved as the planning form resolves it: an exact
- * ID, or the one record with that key or name. */
+ * ID, or the one record with that short planning ID, key or name. */
 export async function resolveTarget(
   access: ArchitectureAccess,
   revision: string,
@@ -163,5 +198,13 @@ export async function resolveTarget(
 ) {
   const read = await revisionView(access, revision);
   if (!read) throw new StudioError(404, "No architecture is available");
-  return resolveArchitectureTarget(read.view.entities(), target);
+  // Picking a suggestion supplies its full ID. Resolve it directly, even
+  // when the record is at the end of a large plan.
+  const value = target.trim();
+  const exact = read.view.entity(value);
+  if (exact?.id === value) return { ok: true as const, id: value };
+  return resolveArchitectureTarget(
+    targetCandidates(read.store, read.view, value),
+    value,
+  );
 }

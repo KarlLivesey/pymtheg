@@ -37,21 +37,33 @@ export function proposeContractChange(
   };
 }
 
-/** A typed name is usable only when it selects exactly one retained record. */
+/** Full IDs take precedence. A short planning ID can also be the name
+ * of a different record, so it must be unique among all matches. */
 export function resolveArchitectureTarget(
-  entities: Iterable<FrozenEntity>,
+  entities: Iterable<Pick<FrozenEntity, "id" | "key" | "name" | "conflictOf">>,
   input: string,
 ) {
   const value = input.trim();
-  const matches: FrozenEntity[] = [];
+  const planId = "plan:" + value;
+  let match: string | undefined;
+  let ambiguous = false;
   for (const e of entities) {
     if (e.id === value) return { ok: true as const, id: e.id };
-    if (e.key === value || e.name === value) matches.push(e);
+    if (e.conflictOf === planId) ambiguous = true;
+    if (
+      e.key === value ||
+      e.name === value ||
+      (!e.conflictOf && e.id === planId)
+    ) {
+      if (match !== undefined) ambiguous = true;
+      match = e.id;
+    }
   }
-  if (matches.length === 1) return { ok: true as const, id: matches[0]!.id };
+  if (!ambiguous && match !== undefined)
+    return { ok: true as const, id: match };
   return {
     ok: false as const,
-    message: matches.length
+    message: ambiguous
       ? `“${value}” names several records. Choose a specific record ID from the list.`
       : `No record called “${value}”. Choose a retained record from the list.`,
   };
