@@ -210,8 +210,9 @@ machine declared in its own file.
 Explicit command flags override scenario defaults. In Studio, choosing a saved
 scenario loads its file, entry and settings. If the entry is unavailable, Studio
 keeps its name and disables Simulate and Verify until you select an available
-entry or restore the declaration. **Apply scenario** uses your edits
-for subsequent runs. Switching files through a source link, History or Compare
+entry or restore the declaration. **Apply scenario** keeps the selected entry
+and your settings together, even if you reorder the declarations.
+Switching files through a source link, History or Compare
 clears the applied scope and keeps the run limits. **Close** or Escape discards unapplied edits. Saving a
 named copy writes it to the project. **Reproduce from the command line** shows
 both `simulate` and `verify` commands. They use `--scenario` after saving or loading

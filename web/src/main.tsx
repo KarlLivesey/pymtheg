@@ -980,6 +980,13 @@ function App() {
             void runCheck("check", file);
             return true;
           }}
+          onApply={(settings) => {
+            // The current entry may only be selected because it is first.
+            // Keep its scope with it if the declarations are reordered.
+            setEntry(entry, file);
+            setSettings(settings);
+            closeScenario();
+          }}
           onConfigSaved={(config, configHash) =>
             setProject((old) => (old ? { ...old, config, configHash } : old))
           }
