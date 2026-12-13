@@ -13,21 +13,25 @@ import { snapshotSource } from "./useSnapshotLocation";
 
 const severityOrder = { error: 0, warning: 1, info: 2 };
 
+type FindingPaging = { initialRow: number; onMove: (start: number) => void };
+
 function FindingList({
   label,
   findings,
+  paging,
   explain,
   traceLink,
   onJump,
 }: {
   label: string;
   findings: Report["diagnostics"];
+  paging?: FindingPaging;
   explain: ReturnType<typeof findingPresenter>;
   traceLink?: (finding: Finding) => ReactNode;
   onJump: (span: Span) => void;
 }) {
   return (
-    <AnalysisList label={label} rows={findings}>
+    <AnalysisList label={label} rows={findings} {...paging}>
       {(d, i) => (
         <FindingCard
           key={`${d.code}-${d.span.start}-${i}`}
@@ -45,6 +49,7 @@ function FindingList({
 export function FindingsView({
   root,
   report,
+  paging,
   file,
   filter,
   onFilter,
@@ -56,6 +61,7 @@ export function FindingsView({
 }: {
   root: string | undefined;
   report: Report | null;
+  paging: FindingPaging;
   file: string;
   filter: string;
   onFilter: (filter: string) => void;
@@ -159,6 +165,7 @@ export function FindingsView({
         <FindingList
           label="Findings"
           findings={findings}
+          paging={paging}
           explain={explain}
           traceLink={(d) => (
             <TraceLink result={traceFor(d)} onTrace={onTrace} />

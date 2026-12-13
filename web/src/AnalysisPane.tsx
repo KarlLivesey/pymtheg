@@ -33,6 +33,7 @@ import {
   type AnalysisSelection,
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
+import { useChanged } from "./useChanged";
 
 export function AnalysisPane({
   project,
@@ -105,9 +106,14 @@ export function AnalysisPane({
     setIncludeSource,
   } = selection;
   const evidenceSettings = useEvidenceSettings(current?.id);
+  const [findingStart, setFindingStart] = useState(0);
+  if (useChanged([current?.id, filter, query])) setFindingStart(0);
   const [summaryVisit, setSummaryVisit] = useState(0);
   function showSummary(view: "findings" | "evidence" | "costs") {
-    if (view === "findings") selection.resetFindingFilters();
+    if (view === "findings") {
+      selection.resetFindingFilters();
+      setFindingStart(0);
+    }
     if (view === "evidence") evidenceSettings.showPending();
     // Start the counted list on page one, even when it is already open.
     // Remounting Work also clears its local search but keeps the baseline.
@@ -257,6 +263,7 @@ export function AnalysisPane({
         {tab === "findings" && (
           <FindingsView
             key={summaryVisit}
+            paging={{ initialRow: findingStart, onMove: setFindingStart }}
             root={project?.root}
             report={report}
             file={file}
