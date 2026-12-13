@@ -227,12 +227,13 @@ export function ArchitectureViewBrowser({
               setStateFilter={setStateFilter}
             />
           )}
-          {(owner ||
-            ownerQuery ||
-            kind ||
-            stateFilter ||
-            query ||
-            conflictsOnly) && (
+          {(query ||
+            (view === "records" &&
+              (owner ||
+                ownerQuery ||
+                kind ||
+                stateFilter ||
+                conflictsOnly))) && (
             <button
               className="text-link"
               onClick={() => {

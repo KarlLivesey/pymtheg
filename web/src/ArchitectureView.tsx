@@ -128,8 +128,8 @@ export function ArchitectureView({
     cancelSelection,
   } = useArchitectureOverview({ refresh, setError });
   const query = queries[view] ?? "";
-  const setQuery = (value: string) =>
-    setQueries((previous) => ({ ...previous, [view]: value }));
+  const setQuery = (value: string, target = view) =>
+    setQueries((previous) => ({ ...previous, [target]: value }));
   const imports = useArchitectureImport({
     label,
     sources,
@@ -185,13 +185,19 @@ export function ArchitectureView({
     setDetail(null);
     setDocument(null);
   }
-  function clearFilters() {
+  // A shortcut can open a different list. Only reset the destination.
+  function resetFilters(target: string, nextKind = "", nextState = "") {
+    if (target === "records") {
+      setOwner("");
+      setKind(nextKind);
+      setStateFilter(nextState);
+      setConflictsOnly(false);
+    }
+    if (target === "records" || target === "documents") setQuery("", target);
+  }
+  function clearRecordFilters() {
     closeSelection();
-    setOwner("");
-    setKind("");
-    setStateFilter("");
-    setConflictsOnly(false);
-    setQuery("");
+    resetFilters("records");
   }
   const [workspaceFileLimit, setWorkspaceFileLimit] = useState(100);
   // Records are paged and looked up by ID: the overview carries counts.
@@ -268,7 +274,7 @@ export function ArchitectureView({
     try {
       const loaded = await load();
       if (id) {
-        clearFilters();
+        clearRecordFilters();
         setView("records");
         await inspect(id, loaded.index);
       }
@@ -410,7 +416,7 @@ export function ArchitectureView({
     )
       return;
     openedAsk.current = openRecord.count;
-    clearFilters();
+    clearRecordFilters();
     setView("records");
     void inspect(openRecord.id, index);
   });
@@ -422,11 +428,7 @@ export function ArchitectureView({
   const [viewAsk, setViewAsk] = useState(0);
   if (openView && openView.count !== viewAsk && !editOpen) {
     setViewAsk(openView.count);
-    setOwner("");
-    setKind(openView.kind ?? "");
-    setStateFilter(openView.state ?? "");
-    setConflictsOnly(false);
-    setQuery("");
+    resetFilters(openView.view, openView.kind, openView.state);
     setDetail(null);
     setDocument(null);
     setView(openView.view);
@@ -568,7 +570,7 @@ export function ArchitectureView({
           shown; references to those identities are unresolved.{" "}
           <button
             onClick={() => {
-              clearFilters();
+              clearRecordFilters();
               setConflictsOnly(true);
               setView("records");
             }}
@@ -729,7 +731,7 @@ export function ArchitectureView({
                 summary={summary}
                 kind={kind}
                 view={view}
-                clearFilters={clearFilters}
+                clearFilters={clearRecordFilters}
                 setKind={setKind}
                 setView={setView}
               />
@@ -743,7 +745,7 @@ export function ArchitectureView({
               index={index}
               summary={summary}
               designDocumentCount={designDocumentCount}
-              clearFilters={clearFilters}
+              clearFilters={clearRecordFilters}
               setKind={setKind}
               setView={setView}
               inspect={inspect}
@@ -819,7 +821,10 @@ export function ArchitectureView({
               stateFilter={stateFilter}
               setStateFilter={setStateFilter}
               conflictsOnly={conflictsOnly}
-              clearFilters={clearFilters}
+              clearFilters={() => {
+                closeSelection();
+                resetFilters(view);
+              }}
               visibleCount={visibleCount}
               setVisibleCount={setVisibleCount}
               planningDocuments={summary?.planningDocuments}
