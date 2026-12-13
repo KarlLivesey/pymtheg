@@ -387,7 +387,12 @@ open a record named after **waits for**, even if it appears on another page.
 Return to **Plan versions** to resume at the same build-order page with
 your filter and unfinished forms. A new open version starts with empty
 version forms. **Jump to planned records** takes you to the table and
-its filter in any version.
+its filter in any version. In the open version, choose an ID or title in
+the table to open the record. Use **Actions** on a record still to build
+to carry it forward, drop it or make it optional and disable it.
+Use **Next records** and **Previous records** to page through the table.
+Returning from a record reloads the same page and focuses that record
+if it is still there.
 In **Review gates**, enter target IDs or search by ID or title and choose a
 record to add it to the list. Put double quotes around IDs or document
 paths containing commas, such as `"notes,extra.md"`.

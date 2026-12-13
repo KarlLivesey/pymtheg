@@ -2874,6 +2874,10 @@ select {
   font-weight: 600;
   color: var(--ink-muted);
 }
+.plan-versions td .text-link {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .version-progress {
   display: flex;
   flex-wrap: wrap;

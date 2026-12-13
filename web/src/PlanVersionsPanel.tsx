@@ -3,12 +3,12 @@
  * the open version's actions, and drift between planned and code connections. */
 import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
-  useVersionItems,
   versionItemsPath,
   type VersionPage,
   type VersionItem,
 } from "./useVersionItems";
 import { VersionDrift } from "./VersionDrift";
+import { PlannedRecords, type ScopeDraft } from "./PlannedRecords";
 import { NextToBuild } from "./NextToBuild";
 import { PlanVersionPicker } from "./PlanVersionPicker";
 import { ReviewGates } from "./ReviewGates";
@@ -52,23 +52,6 @@ interface Status {
   graph: { staleFiles: string[]; complete: boolean } | null;
 }
 
-/** A question is answered (built) by the decision that satisfies it. */
-const questionLabel: Record<string, string> = {
-  built: "Answered",
-  accepted: "Answered",
-  planned: "Open",
-};
-const stateLabel: Record<string, string> = {
-  planned: "To build",
-  built: "Built",
-  accepted: "Accepted",
-  unverified: "Cannot be checked",
-  dropped: "Dropped",
-  carried: "Carried to next",
-  disabled: "Optional, disabled",
-};
-/** Built by code or accepted by the design: nothing left to drop or carry. */
-const done = (state: string) => state === "built" || state === "accepted";
 const progressText = (c: Counts) =>
   `${c.built} of ${c.total} built` +
   (c.accepted ? `, ${c.accepted} accepted` : "") +
@@ -103,12 +86,7 @@ export function PlanVersionsPanel({
   const [busy, setBusy] = useState(false);
   const [nextId, setNextId] = useState("");
   const [nextTitle, setNextTitle] = useState("");
-  // Drop or carry asks for a reason before it is saved.
-  const [marking, setMarking] = useState<{
-    item: string;
-    action: "drop" | "carry";
-  } | null>(null);
-  const [reason, setReason] = useState("");
+  const [marking, setMarking] = useState<ScopeDraft | null>(null);
   const [adding, setAdding] = useState<PickedRecord | null>(null);
   const [addGroup, setAddGroup] = useState("");
   // Looking at a record or an older version keeps the open version's
@@ -120,7 +98,6 @@ export function PlanVersionsPanel({
     setNextId("");
     setNextTitle("");
     setMarking(null);
-    setReason("");
     setAdding(null);
     setAddGroup("");
   }
@@ -227,11 +204,6 @@ export function PlanVersionsPanel({
   const open = v?.status === "open";
   const bare = (id: string) => id.replace(/^plan:/, "");
   const filtering = status?.toBuildOnly !== toBuildOnly;
-  const records = useVersionItems(
-    switching || filtering ? null : v,
-    toBuildOnly,
-    status?.revision,
-  );
   const stale = status?.graph?.staleFiles ?? [];
   const codeIndex = useCodeIndex(reads);
   const content = (
@@ -344,221 +316,20 @@ export function PlanVersionsPanel({
           {!filtering && toBuildOnly && !v.itemsTotal && (
             <p role="status">No records left to build in this version.</p>
           )}
-          <table className="data-table" aria-label="Planned records">
-            <thead>
-              <tr>
-                <th>Record</th>
-                <th>State</th>
-                <th>Code</th>
-                {open ? <th>Actions</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {records.items.map((i) => (
-                <tr key={i.item}>
-                  <td>
-                    {shownRecordId(i.item)} {i.title}
-                    {i.group ? ` [${i.group}]` : ""}
-                  </td>
-                  <td>
-                    {(i.kind === "question"
-                      ? questionLabel[i.state]
-                      : undefined) ??
-                      stateLabel[i.state] ??
-                      i.state}
-                    {i.reason ? ` (${i.reason})` : ""}
-                    {i.unchangedSincePlanned && (
-                      <div className="muted">
-                        Its linked code is unchanged since it was planned; it
-                        counts as built once that code changes.
-                      </div>
-                    )}
-                    {i.missingParts?.length ? (
-                      <div className="muted">
-                        Waits on parts:{" "}
-                        {i.missingParts
-                          .map(
-                            (p) =>
-                              `${shownRecordId(p.item)} ${p.title} (${stateLabel[p.state] ?? p.state})`,
-                          )
-                          .join(", ")}
-                        {(i.missingPartsTotal ?? 0) > i.missingParts.length
-                          ? `, … (${i.missingPartsTotal})`
-                          : ""}
-                      </div>
-                    ) : i.requires && i.state === "planned" ? (
-                      <div className="muted">
-                        Built only by its parts, and it has no live part
-                      </div>
-                    ) : null}
-                  </td>
-                  <td>
-                    {i.links.length
-                      ? i.links.map((l) => (
-                          <div key={l.id}>
-                            <code>{l.identity}</code> in {l.path} ({l.state})
-                          </div>
-                        ))
-                      : i.builtThrough?.length
-                        ? i.builtThrough.map((t) => (
-                            <div key={t.item}>
-                              {i.kind === "question"
-                                ? "Answered by"
-                                : "Built through"}{" "}
-                              {shownRecordId(t.item)} {t.title}
-                              {t.links.map((l) => (
-                                <span key={l.identity + l.path}>
-                                  {": "}
-                                  <code>{l.identity}</code> in {l.path}
-                                </span>
-                              ))}
-                            </div>
-                          ))
-                        : i.kind === "question"
-                          ? "No answer yet"
-                          : "No linked code"}
-                  </td>
-                  {open ? (
-                    <td>
-                      {i.state === "disabled" ? (
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void change({
-                              action: "select",
-                              item: i.item,
-                              expectedEntry: i.entry,
-                            })
-                          }
-                        >
-                          Select
-                        </button>
-                      ) : i.state === "dropped" || i.state === "carried" ? (
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void change({
-                              action: "replan",
-                              item: i.item,
-                              expectedEntry: i.entry,
-                            })
-                          }
-                        >
-                          Plan again
-                        </button>
-                      ) : !done(i.state) && marking?.item === i.item ? (
-                        <form
-                          aria-label={`${marking.action === "drop" ? "Drop" : "Carry"} ${i.item}`}
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            void change(
-                              {
-                                action: marking.action,
-                                item: i.item,
-                                expectedEntry: i.entry,
-                                ...(reason.trim()
-                                  ? { reason: reason.trim() }
-                                  : {}),
-                              },
-                              () => {
-                                setMarking(null);
-                                setReason("");
-                              },
-                            );
-                          }}
-                        >
-                          <label>
-                            Reason{" "}
-                            <input
-                              value={reason}
-                              maxLength={4000}
-                              autoFocus
-                              onChange={(e) => setReason(e.target.value)}
-                            />
-                          </label>{" "}
-                          <button type="submit" disabled={busy}>
-                            {marking.action === "drop" ? "Drop" : "Carry"}
-                          </button>{" "}
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setMarking(null);
-                              setReason("");
-                            }}
-                          >
-                            Cancel
-                          </button>
-                        </form>
-                      ) : !done(i.state) ? (
-                        <>
-                          <button
-                            disabled={busy}
-                            onClick={() => {
-                              setMarking({ item: i.item, action: "carry" });
-                              setReason("");
-                            }}
-                          >
-                            Carry
-                          </button>{" "}
-                          <button
-                            disabled={busy}
-                            onClick={() => {
-                              setMarking({ item: i.item, action: "drop" });
-                              setReason("");
-                            }}
-                          >
-                            Drop
-                          </button>{" "}
-                          <button
-                            disabled={busy}
-                            onClick={() =>
-                              void change({
-                                action: "disable",
-                                item: i.item,
-                                expectedEntry: i.entry,
-                              })
-                            }
-                          >
-                            Disable (optional)
-                          </button>
-                        </>
-                      ) : (
-                        // Built or accepted: it may still be switched off.
-                        <button
-                          disabled={busy}
-                          onClick={() =>
-                            void change({
-                              action: "disable",
-                              item: i.item,
-                              expectedEntry: i.entry,
-                            })
-                          }
-                        >
-                          Disable (optional)
-                        </button>
-                      )}
-                    </td>
-                  ) : null}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {records.error && <p role="alert">{records.error}</p>}
-          {records.nextOffset !== null ? (
-            <button
-              className="button secondary"
-              onClick={
-                records.changed
-                  ? () => readNow(versions.current, read)
-                  : records.showMore
-              }
-              disabled={records.loading}
-            >
-              {records.changed
-                ? "Plan changed. Refresh records"
-                : `Show more records (${records.items.length} of ${v.itemsTotal} shown)`}
-            </button>
-          ) : null}
+          {!filtering && status && (
+            <PlannedRecords
+              key={v.id}
+              first={v}
+              revision={status.revision}
+              toBuildOnly={toBuildOnly}
+              refresh={() => readNow(versions.current, read)}
+              onOpenRecord={onOpenRecord}
+              busy={busy}
+              change={change}
+              draft={marking}
+              setDraft={setMarking}
+            />
+          )}
           {open ? (
             <form
               aria-label="Add records to this version"

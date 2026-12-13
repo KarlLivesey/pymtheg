@@ -1,0 +1,301 @@
+// SPDX-License-Identifier: MIT
+import { useLayoutEffect, useRef } from "react";
+import { ActionMenu } from "./ActionMenu";
+import { shownRecordId } from "./display";
+import {
+  useVersionItems,
+  type VersionItem,
+  type VersionPage,
+} from "./useVersionItems";
+
+/** A question is answered (built) by the decision that satisfies it. */
+const questionLabel: Record<string, string> = {
+  built: "Answered",
+  accepted: "Answered",
+  planned: "Open",
+};
+const stateLabel: Record<string, string> = {
+  planned: "To build",
+  built: "Built",
+  accepted: "Accepted",
+  unverified: "Cannot be checked",
+  dropped: "Dropped",
+  carried: "Carried to next",
+  disabled: "Optional, disabled",
+};
+
+export interface ScopeDraft {
+  item: string;
+  action: "drop" | "carry";
+  reason: string;
+}
+
+/** Finished versions can describe an older record with the same ID. Only
+ * the open version links to the current design and offers scope changes. */
+export function PlannedRecords({
+  first,
+  revision,
+  toBuildOnly,
+  refresh,
+  onOpenRecord,
+  busy,
+  change,
+  draft,
+  setDraft,
+}: {
+  first: VersionPage;
+  revision: string;
+  toBuildOnly: boolean;
+  refresh: () => void;
+  onOpenRecord: (item: string) => void;
+  busy: boolean;
+  change: (data: Record<string, unknown>, done?: () => void) => Promise<void>;
+  draft: ScopeDraft | null;
+  setDraft: (draft: ScopeDraft | null) => void;
+}) {
+  const open = first.status === "open";
+  const records = useVersionItems(first, toBuildOnly, revision);
+  const { page, offset } = records;
+  const table = useRef<HTMLTableElement>(null);
+  const returning = useRef<string | null>(null);
+  function focusRecord(item: string) {
+    const link = table.current?.querySelector<HTMLButtonElement>(
+      `button[data-record="${CSS.escape(item)}"]`,
+    );
+    (link ?? table.current)?.focus();
+  }
+  useLayoutEffect(() => {
+    if (page && returning.current) {
+      focusRecord(returning.current);
+      returning.current = null;
+    }
+  }, [page]);
+
+  function actions({ item, entry, state }: VersionItem) {
+    const target = { item, expectedEntry: entry };
+    const disable = () => void change({ ...target, action: "disable" });
+    if (state === "disabled")
+      return (
+        <button
+          disabled={busy}
+          onClick={() => void change({ ...target, action: "select" })}
+        >
+          Select
+        </button>
+      );
+    if (state === "dropped" || state === "carried")
+      return (
+        <button
+          disabled={busy}
+          onClick={() => void change({ ...target, action: "replan" })}
+        >
+          Plan again
+        </button>
+      );
+    if (state === "built" || state === "accepted")
+      return (
+        <button disabled={busy} onClick={disable}>
+          Disable (optional)
+        </button>
+      );
+
+    if (draft?.item !== item)
+      return (
+        <ActionMenu
+          label="Actions"
+          ariaLabel={`Actions for ${item}`}
+          className="text-link"
+          disabled={busy}
+          items={[
+            {
+              label: "Carry",
+              onSelect: () => setDraft({ item, action: "carry", reason: "" }),
+            },
+            {
+              label: "Drop",
+              onSelect: () => setDraft({ item, action: "drop", reason: "" }),
+            },
+            { label: "Disable (optional)", onSelect: disable },
+          ]}
+        />
+      );
+    const label = draft.action === "drop" ? "Drop" : "Carry";
+    return (
+      <form
+        aria-label={`${label} ${item}`}
+        onSubmit={(event) => {
+          event.preventDefault();
+          const reason = draft.reason.trim();
+          void change(
+            { ...target, action: draft.action, ...(reason ? { reason } : {}) },
+            () => setDraft(null),
+          );
+        }}
+      >
+        <label>
+          Reason{" "}
+          <input
+            value={draft.reason}
+            maxLength={4000}
+            autoFocus
+            onChange={(event) =>
+              setDraft({ ...draft, reason: event.target.value })
+            }
+          />
+        </label>{" "}
+        <button type="submit" disabled={busy}>
+          {label}
+        </button>{" "}
+        <button
+          type="button"
+          onClick={() => {
+            setDraft(null);
+            focusRecord(item);
+          }}
+        >
+          Cancel
+        </button>
+      </form>
+    );
+  }
+
+  return (
+    <>
+      {first.nextOffset !== null && (
+        <div className="code-graph-actions">
+          <button
+            disabled={!offset}
+            onClick={() => records.browse(records.previous)}
+          >
+            Previous records
+          </button>
+          <button
+            disabled={page?.nextOffset == null}
+            onClick={() =>
+              page?.nextOffset != null && records.browse(page.nextOffset)
+            }
+          >
+            Next records
+          </button>
+          <span role="status">
+            {page
+              ? `${offset + 1}–${offset + page.items.length} of ${first.itemsTotal} records`
+              : !records.changed && !records.error
+                ? "Reading records…"
+                : ""}
+          </span>
+        </div>
+      )}
+      {(records.changed || records.error) && (
+        <p role="alert">
+          {records.changed ? "Plan changed." : records.error}{" "}
+          <button
+            className="text-link"
+            onClick={records.changed ? refresh : records.retry}
+          >
+            {records.changed ? "Refresh records" : "Retry records"}
+          </button>
+        </p>
+      )}
+      <table
+        ref={table}
+        tabIndex={-1}
+        className="data-table"
+        aria-label="Planned records"
+      >
+        <thead>
+          <tr>
+            <th>Record</th>
+            <th>State</th>
+            <th>Code</th>
+            {open ? <th>Actions</th> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {page?.items.map((i) => (
+            <tr key={i.item}>
+              <td>
+                {open && i.title ? (
+                  <button
+                    type="button"
+                    className="text-link"
+                    data-record={i.item}
+                    title={i.item}
+                    onClick={() => {
+                      returning.current = i.item;
+                      onOpenRecord(i.item);
+                    }}
+                  >
+                    {shownRecordId(i.item)} {i.title}
+                  </button>
+                ) : (
+                  <>
+                    {shownRecordId(i.item)} {i.title}
+                  </>
+                )}
+                {i.group ? ` [${i.group}]` : ""}
+              </td>
+              <td>
+                {(i.kind === "question" ? questionLabel[i.state] : undefined) ??
+                  stateLabel[i.state] ??
+                  i.state}
+                {i.reason ? ` (${i.reason})` : ""}
+                {i.unchangedSincePlanned && (
+                  <div className="muted">
+                    Its linked code is unchanged since it was planned; it counts
+                    as built once that code changes.
+                  </div>
+                )}
+                {i.missingParts?.length ? (
+                  <div className="muted">
+                    Waits on parts:{" "}
+                    {i.missingParts
+                      .map(
+                        (p) =>
+                          `${shownRecordId(p.item)} ${p.title} (${stateLabel[p.state] ?? p.state})`,
+                      )
+                      .join(", ")}
+                    {(i.missingPartsTotal ?? 0) > i.missingParts.length
+                      ? `, … (${i.missingPartsTotal})`
+                      : ""}
+                  </div>
+                ) : i.requires && i.state === "planned" ? (
+                  <div className="muted">
+                    Built only by its parts, and it has no live part
+                  </div>
+                ) : null}
+              </td>
+              <td>
+                {i.links.length
+                  ? i.links.map((l) => (
+                      <div key={l.id}>
+                        <code>{l.identity}</code> in {l.path} ({l.state})
+                      </div>
+                    ))
+                  : i.builtThrough?.length
+                    ? i.builtThrough.map((t) => (
+                        <div key={t.item}>
+                          {i.kind === "question"
+                            ? "Answered by"
+                            : "Built through"}{" "}
+                          {shownRecordId(t.item)} {t.title}
+                          {t.links.map((l) => (
+                            <span key={l.identity + l.path}>
+                              {": "}
+                              <code>{l.identity}</code> in {l.path}
+                            </span>
+                          ))}
+                        </div>
+                      ))
+                    : i.kind === "question"
+                      ? "No answer yet"
+                      : "No linked code"}
+              </td>
+              {open && <td>{actions(i)}</td>}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </>
+  );
+}

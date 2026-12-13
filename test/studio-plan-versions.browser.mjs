@@ -254,15 +254,11 @@ try {
     tables.violations.flatMap((v) => v.nodes.map((n) => n.target.join(" "))),
     [],
   );
-  // At 1080p the first item is on the first screen, under the tabs, not
-  // pushed below it by the planning overview and revision picker.
-  const first = await items
-    .getByRole("row", { name: /R1 Start/ })
-    .boundingBox();
-  assert.ok(
-    first && first.y + first.height <= 1080,
-    `The first planned item ends at ${first ? first.y + first.height : "?"} px`,
-  );
+  // A short build list leaves the first planned record on screen at 1080p.
+  const start = items.getByRole("button", { name: "R1 Start", exact: true });
+  await expect(items.getByRole("row", { name: /R1 Start/ })).toBeInViewport({
+    ratio: 1,
+  });
   // The link checks below use the record list and detail side by side.
   await page.setViewportSize({ width: 1280, height: 800 });
   // Drift: total calls start, and the plan has no R2–R1 connection.
@@ -287,11 +283,19 @@ try {
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
+  const actions = items.getByRole("button", { name: "Actions for R1" });
+  await actions.press("Enter");
+  const carry = items.getByRole("menuitem", { name: "Carry" });
+  await expect(carry).toBeFocused();
+  await carry.press("Escape");
+  await expect(actions).toBeFocused();
   const mark = async (row, action, reason) => {
-    await items
-      .getByRole("row", { name: row })
-      .getByRole("button", { name: action })
-      .click();
+    const record = items.getByRole("row", { name: row });
+    await record.getByRole("button", { name: /^Actions for/ }).click();
+    if (action === "Drop") await carry.press("ArrowDown");
+    const choice = record.getByRole("menuitem", { name: action });
+    await expect(choice).toBeFocused();
+    await choice.press("Enter");
     const form = items.getByRole("form", { name: new RegExp(`^${action} `) });
     await form.getByLabel("Reason").fill(reason);
     await form.getByRole("button", { name: action }).click();
@@ -305,6 +309,15 @@ try {
   await expect(remaining).toBeFocused();
   await remaining.check();
   await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
+  await start.press("Enter");
+  await expect(
+    page.getByRole("heading", { level: 2, name: "Start", exact: true }),
+  ).toBeVisible();
+  await page
+    .getByRole("button", { name: "Plan versions", exact: true })
+    .click();
+  await expect(start).toBeFocused();
+  await expect(remaining).toBeChecked();
   await remaining.uncheck();
   await expect(items.locator("tbody tr")).toHaveCount(2);
   await mark(/R1 Start/, "Drop", "start is fixed at one");
@@ -543,6 +556,12 @@ try {
       json: {
         ...body,
         versions: body.versions.filter((ver) => ver.id !== "v1"),
+        // One row per page so the second row needs a real offset read.
+        version: {
+          ...body.version,
+          items: body.version.items.slice(0, 1),
+          nextOffset: 1,
+        },
       },
     });
   });
@@ -554,11 +573,16 @@ try {
   await expect(panel.getByLabel("Version progress")).toHaveText(
     "0 of 2 built, 1 dropped, 1 carried",
   );
-  await expect(items.getByRole("row", { name: /R2 Total/ })).toContainText(
-    "Carried to next (needs the totals API)",
-  );
+  await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
+  await panel.getByRole("button", { name: "Next records" }).click();
+  await expect(items.locator("tbody tr")).toHaveText([
+    /R2 Total.*Carried to next \(needs the totals API\)/,
+  ]);
+  await panel.getByRole("button", { name: "Previous records" }).click();
+  await expect(items.locator("tbody tr")).toHaveText([/R1 Start/]);
   await jump.press("Enter");
   await expect(remaining).toBeFocused();
+  await expect(items.getByRole("button")).toHaveCount(0);
   await page.unroute(v1Read);
   // Review gates: a reviewer scores a target on the gate's criteria, and a
   // change to the design under review is frozen as a new round.
