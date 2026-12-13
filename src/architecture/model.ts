@@ -428,12 +428,17 @@ export function affectedEntities(
   const view = asView(source);
   const seen = new Set<string>([id]),
     queue = [id];
-  for (let i = 0; i < queue.length; i++)
-    for (const { from } of view.edgesInto(queue[i]!))
+  // Consume only the IDs already queued. Newly discovered records follow
+  // them in the same breadth-first order, even across a batch boundary.
+  for (let i = 0; i < queue.length; ) {
+    const batch = queue.slice(i, i + 256);
+    i += batch.length;
+    for (const { from } of view.edgesIntoMany(batch))
       if (!seen.has(from)) {
         seen.add(from);
         queue.push(from);
       }
+  }
   return queue.slice(1);
 }
 export function compareArchitecture(

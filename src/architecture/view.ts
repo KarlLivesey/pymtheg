@@ -93,6 +93,8 @@ export interface ArchitectureView {
   edgesFromMany(ids: readonly string[]): ReadonlyMap<string, readonly Edge[]>;
   /** The edges to this record, in index order. */
   edgesInto(id: string): readonly Edge[];
+  /** The concatenation of edgesInto for each ID in the order asked. */
+  edgesIntoMany(ids: readonly string[]): Iterable<Edge>;
   /** The records whose key (name) is `key`, in index order. */
   byKey(key: string): readonly Entity[];
   /** One document's records and edges (those whose `document` it is), in
@@ -129,6 +131,8 @@ export function indexView(index: FrozenIndex): ArchitectureView {
     }
     return map;
   };
+  const edgesInto = (id: string) =>
+    (into ??= group(index.edges, (e) => e.to)).get(id) ?? [];
   return {
     id: index.id,
     documents: index.documents,
@@ -163,7 +167,10 @@ export function indexView(index: FrozenIndex): ArchitectureView {
       from ??= group(index.edges, (e) => e.from);
       return new Map(ids.map((id) => [id, from!.get(id) ?? []]));
     },
-    edgesInto: (id) => (into ??= group(index.edges, (e) => e.to)).get(id) ?? [],
+    edgesInto,
+    *edgesIntoMany(ids) {
+      for (const id of ids) yield* edgesInto(id);
+    },
     byKey: (key) =>
       (byKey ??= group(index.entities, (e) => e.key)).get(key) ?? [],
     inDocument: (path, ids) => {

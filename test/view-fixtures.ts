@@ -485,10 +485,15 @@ export const assertViewMatchesIndex = (
   // …and the same asked of every ID together.
   const ids = [...new Set(asked)];
   assert.deepEqual(
-    [view.withIdMany(ids), view.edgesFromMany(ids)],
+    [
+      view.withIdMany(ids),
+      view.edgesFromMany(ids),
+      [...view.edgesIntoMany(asked)],
+    ],
     [
       new Map(ids.map((id) => [id, view.withId(id)])),
       new Map(ids.map((id) => [id, view.edgesFrom(id)])),
+      asked.flatMap((id) => view.edgesInto(id)),
     ],
     `${name}: many IDs together`,
   );

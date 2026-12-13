@@ -143,6 +143,11 @@ export function whileCurrent(
         () => rows.visits(),
         () => own().visits(),
       ),
+    linkedTargets: (ids) =>
+      read(
+        () => rows.linkedTargets(ids),
+        () => own().linkedTargets(ids),
+      ),
     linksInto: (target) =>
       read(
         () => rows.linksInto(target),
@@ -262,6 +267,9 @@ export function nativeRecordsOfRows(
       `UNION SELECT l.position FROM plan_record_links AS l WHERE l.document = :path AND ${outside("l.target")}) ORDER BY r.position`,
   );
 
+  // Probe the two target indexes in one statement. Only fetch bodies
+  // for targets with incoming plan edges, one target at a time.
+  let linkedTargets: StatementSync | undefined;
   const linksInto = db.prepare(
     `SELECT l.ordinal, r.document, r.position, ${exactBody("r")} AS body FROM plan_record_links AS l JOIN plan_records AS r ON r.document = l.document AND r.position = l.position WHERE l.target = ? AND ${nativeSql(paths, "l.document")}`,
   );
@@ -440,6 +448,19 @@ export function nativeRecordsOfRows(
           conflicted: JSON.stringify(conflicted),
         })
         .map(rowOf),
+    linkedTargets: (ids) => {
+      // Leave IDs SQLite might decode differently to the single lookup.
+      if (ids.some((id) => !jsonReadable(id) || id.includes("\0")))
+        return new Set(ids);
+      linkedTargets ??= db.prepare(
+        `SELECT value FROM json_each(?) AS asked
+         WHERE EXISTS (SELECT 1 FROM plan_record_links WHERE target = asked.value AND ${nativeSql(paths, "+document")})
+            OR EXISTS (SELECT 1 FROM plan_records WHERE parent = asked.value AND ${nativeOnly})`,
+      );
+      return new Set(
+        linkedTargets.all(JSON.stringify(ids)).map((r) => String(r.value)),
+      );
+    },
     linksInto: (target) => {
       const found = [
         ...linksInto.all(target).map((r) => ({
