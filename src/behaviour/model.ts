@@ -148,24 +148,26 @@ export function entryDeclaration(
   );
   return matches.length === 1 ? matches[0] : undefined;
 }
+export function unresolvedEntry(ir: ProjectIR, entry: string): Preflight {
+  return {
+    kind: "unsupported",
+    reasons: [
+      `Entry ${entry} is unknown or ambiguous. Available entries: ${
+        ir.declarations
+          .filter((d) => d.kind === "flow" || d.kind === "machine")
+          .map((d) => d.name)
+          .join(", ") || "none"
+      }.`,
+    ],
+  };
+}
 export function lower(
   ir: ProjectIR,
   entry: string,
   scope: unknown = {},
 ): Preflight {
   const d = entryDeclaration(ir, entry);
-  if (!d)
-    return {
-      kind: "unsupported",
-      reasons: [
-        `Entry ${entry} is unknown or ambiguous. Available entries: ${
-          ir.declarations
-            .filter((d) => d.kind === "flow" || d.kind === "machine")
-            .map((d) => d.name)
-            .join(", ") || "none"
-        }.`,
-      ],
-    };
+  if (!d) return unresolvedEntry(ir, entry);
   if (blockedSymbols(ir).has(d.id))
     return {
       kind: "incomplete",
