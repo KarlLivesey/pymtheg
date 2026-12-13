@@ -67,7 +67,7 @@ try {
     "TaskRunner",
   );
   await page.getByRole("button", { name: /Simulate/ }).click();
-  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await page.getByRole("button", { name: "Findings", exact: true }).click();
   await expect
     .poll(() =>
       app.service.runs.some(
@@ -89,6 +89,9 @@ try {
     evidence?.some((result) => result.outcome === "counterexample"),
     "Expected real counterexample evidence, received " + readableEvidence,
   );
+  await page
+    .getByRole("button", { name: /Open trace for TaskRunner · singleDelivery/ })
+    .press("Enter");
   await expect(page.locator(".trace-controls")).toBeVisible();
   await page.getByRole("button", { name: "Show where it fails" }).click();
   await expect(
