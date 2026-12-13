@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg plan …`: plan versions. Formatting only; logic is in
  * src/architecture/plan-versions-store.ts and plan-drift.ts. */
+import { printPlanStatus, statusText } from "./plan-status.js";
 import { identity } from "../shared/identity.js";
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
@@ -15,7 +16,6 @@ import {
 import {
   changePlanVersion,
   planItemDetail,
-  planVersionStatus,
   planVersionsPage,
   planVersionsSchema,
   PlanVersionError,
@@ -36,7 +36,11 @@ import {
 } from "../architecture/schema.js";
 
 export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [--no-sync]
-  status [VERSION]                       the open (or named) version: progress and items
+  status [VERSION] [--to-build]          progress and items, optionally only those still to build
+      [--limit N] [--offset N] [--snapshot KEY]
+                                         1–1000 items (default 100), offset starts at 0
+                                         later pages require the first page’s snapshot
+      [--all]                            stream all matching items in one read instead of paging
   versions                               every version, newest first, with its item count
   item RECORD [VERSION]                  one record's note, connections, code links and versions;
                                          VERSION reads the record as that version shaped it
@@ -196,52 +200,6 @@ async function fileItems(values: Map<string, string>) {
   return items.data;
 }
 
-function statusText(s: PlanVersionStatus): string[] {
-  const v = s.version;
-  if (!v) return ["No plan version yet. Start one with: plan start v1"];
-  const p = v.progress;
-  const lines = [
-    `Version ${v.id}${v.title ? ` "${v.title}"` : ""} (${v.status}): ${p.built} of ${p.total} built, ${p.accepted} accepted, ${p.dropped} dropped, ${p.carried} carried, ${p.planned + p.unverified} to build${p.disabled ? `, ${p.disabled} optional disabled` : ""}`,
-  ];
-  for (const g of v.groups)
-    if (g.group)
-      lines.push(
-        `  group ${g.group}: ${g.progress.built}/${g.progress.total} built${g.progress.accepted ? `, ${g.progress.accepted} accepted` : ""}`,
-      );
-  for (const i of v.items)
-    lines.push(
-      `  ${i.state.toUpperCase().padEnd(10)} ${i.item} ${i.title}${i.group ? ` [${i.group}]` : ""}${i.reason ? ` (${i.reason})` : ""}${i.unchangedSincePlanned ? " (linked code unchanged since planned: built once it changes)" : ""}` +
-        i.links
-          .map((l) => `\n    -> ${l.identity} ${l.path} (${l.state})`)
-          .join("") +
-        (i.missingParts?.length
-          ? `\n    waits on parts: ${i.missingParts.map((p) => `${p.item} (${p.state})`).join(", ")}${(i.missingPartsTotal ?? 0) > i.missingParts.length ? `, … (${i.missingPartsTotal})` : ""}`
-          : i.requires && i.state === "planned"
-            ? "\n    requires parts, and has no live part to build it"
-            : "") +
-        (i.proposal?.status === "proposed"
-          ? `\n    proposed link: ${i.proposal.symbol.kind} ${i.proposal.symbol.identity} ${i.proposal.symbol.path}${i.proposal.symbol.line === null ? "" : ":" + i.proposal.symbol.line} (accept: pymtheg link add ${i.item} ${i.proposal.symbol.graphId})`
-          : i.proposal
-            ? `\n    ${i.proposal.status === "present" ? "planned location present" : "no link proposed"}: ${i.proposal.reason}`
-            : ""),
-    );
-  if (v.missingCodeTotal) {
-    lines.push(`Planned code no longer there (${v.missingCodeTotal}):`);
-    for (const m of v.missingCode)
-      lines.push(
-        `  MISSING    ${m.item} ${m.title}` +
-          m.links.map((l) => `\n    -> ${l.identity} ${l.path}`).join(""),
-      );
-    if (v.missingCodeTotal > v.missingCode.length)
-      lines.push(`  … ${v.missingCodeTotal - v.missingCode.length} more`);
-  }
-  if (s.graph?.staleFiles.length)
-    lines.push(
-      `Stale files (graph not synced): ${s.graph.staleFiles.join(", ")}`,
-    );
-  return lines;
-}
-
 export async function planCommand(
   args: string[],
   signal: AbortSignal,
@@ -255,6 +213,7 @@ export async function planCommand(
   );
   try {
     const positional: string[] = [];
+    const flags = new Set<string>();
     const values = new Map<string, string>();
     const lists = new Map<string, string[]>();
     const valueOptions = [
@@ -266,13 +225,17 @@ export async function planCommand(
       "--file",
       "--from-document",
       "--limit",
+      ...(sub === "status" ? ["--offset", "--snapshot"] : []),
       "--rest",
       ...recordOptions,
     ];
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
       if (arg === "--json" || arg === "--no-sync") continue;
-      if (listOptions.includes(arg)) {
+      if (sub === "status" && (arg === "--all" || arg === "--to-build")) {
+        if (flags.has(arg)) throw usage("Duplicate " + arg);
+        flags.add(arg);
+      } else if (listOptions.includes(arg)) {
         if (args[i + 1] === undefined) throw usage("Missing " + arg);
         lists.set(arg, [...(lists.get(arg) ?? []), args[++i]!]);
       } else if (valueOptions.includes(arg)) {
@@ -299,12 +262,17 @@ export async function planCommand(
     let lines: string[];
     if (sub === "status") {
       if (positional.length > 1) throw usage("plan status takes [VERSION]");
-      const s = await planVersionStatus({
-        ...common,
-        ...(positional[0] ? { version: positional[0] } : {}),
-      });
-      data = s;
-      lines = statusText(s);
+      await printPlanStatus(
+        {
+          ...common,
+          ...(positional[0] ? { version: positional[0] } : {}),
+          toBuildOnly: flags.has("--to-build"),
+        },
+        values,
+        flags.has("--all"),
+        json,
+      );
+      return 0;
     } else if (sub === "item") {
       if (positional.length < 1 || positional.length > 2)
         throw usage("plan item takes RECORD [VERSION]");

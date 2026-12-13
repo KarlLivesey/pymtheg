@@ -322,8 +322,33 @@ test("plan versions: built comes from code links; finish needs every item built,
     );
     // An optional item switched off (disable) is shown with its record but
     // neither counted nor blocking finish; selected again, it counts.
-    const counted = (await planVersionStatus(options)).version.progress.total;
+    const statusPage = async (...args) =>
+      JSON.parse(
+        (await pym(root, "plan", "status", "--json", "--no-sync", ...args))
+          .stdout,
+      );
+    const first = await statusPage("--limit", "2");
+    const counted = first.version.progress.total;
+    assert.equal(first.version.nextOffset, 2);
+    const more = [
+      "--offset",
+      String(first.version.nextOffset),
+      "--snapshot",
+      first.snapshot,
+    ];
+    const last = await statusPage(...more);
+    assert.equal(last.version.nextOffset, null);
+    assert.deepEqual(
+      [...first.version.items, ...last.version.items].map((row) => row.item),
+      ["R1", "R2", "R3"],
+    );
     assert.equal((await pym(root, "plan", "disable", "R3")).code, 0);
+    assert.equal((await statusPage(...more)).error.code, "version-changed");
+    const remaining = await statusPage("--all", "--to-build");
+    assert.deepEqual(
+      remaining.version.items.map((row) => row.item),
+      ["R1", "R2"],
+    );
     const off = (await planVersionStatus(options)).version;
     assert.deepEqual(
       [

@@ -307,6 +307,7 @@ export function statusFrom(
   code: PlanCode,
   page: StatusPage,
   toBuild?: (entry: ToBuild) => void,
+  visitItem?: (item: PlanVersionItem) => void,
 ): PlanVersionStatus {
   const db = store.db;
   const offset = pageArgument(page.offset, 0, Number.MAX_SAFE_INTEGER);
@@ -396,7 +397,7 @@ export function statusFrom(
         }
         if (page.toBuildOnly && !left) continue;
         const index = matching++;
-        if (index < offset || index >= offset + limit) continue;
+        if (!visitItem && (index < offset || index >= offset + limit)) continue;
         const row = itemRow(near.records, entry, state, links);
         // Built through other records: name them and their code.
         if (state === "built" && !links.length) {
@@ -444,7 +445,8 @@ export function statusFrom(
             ? proposeLink(code.graph, code.view, record)
             : null;
         if (proposal) row.proposal = proposal;
-        items.push(row);
+        if (visitItem) visitItem(row);
+        else items.push(row);
       }
     }
     const missing =
@@ -488,7 +490,9 @@ export function statusFrom(
       itemsTotal: matching,
       offset,
       nextOffset:
-        offset + items.length < matching ? offset + items.length : null,
+        !visitItem && offset + items.length < matching
+          ? offset + items.length
+          : null,
     };
   }
   return {
@@ -511,8 +515,11 @@ export type PlanVersionStatusInput = CodeLinkOptions & StatusPage;
 /** A version's items with their state now, and progress per version and group. */
 export async function planVersionStatus(
   input: PlanVersionStatusInput = {},
+  /** Visit all matching rows inside the same read instead of keeping a page.
+   * The returned summary has no items and no continuation. */
+  visitItem?: (item: PlanVersionItem) => void,
 ): Promise<PlanVersionStatus> {
   return withPlan({ ...input, orEmpty: true }, false, (store, snapshot, code) =>
-    statusFrom(store, snapshot, code, input),
+    statusFrom(store, snapshot, code, input, undefined, visitItem),
   );
 }

@@ -568,6 +568,16 @@ and Studio's Architecture → Plan versions.
 Over MCP, follow `nextPage` for `status` and `next`. Later item pages need the
 list's `snapshot`. A changed list requires a restart from the first page.
 
+`pymtheg plan status` shows 100 items by default. Use `--limit 1` through
+`--limit 1000` or follow the printed next command. With `--json`, pass
+`version.nextOffset` as `--offset` and `snapshot` as `--snapshot` until
+the offset is null. If the list changes, restart from the first page.
+`version.toBuild` previews up to 100 IDs. For large plans, use
+`pymtheg plan status --all --json` to stream every row in `version.items`
+from one read. Add `--to-build` for just the outstanding items. Allow
+temporary space in the Pymtheg cache directory (`PYMTHEG_CACHE_HOME`)
+for the rows while the command calculates totals.
+
 Records from another plan (a roadmap, delivery packages, a review table) are
 planned in one step from a JSON list you generate from it, one entry per record,
 with its stable ID as `item`; running the same file again changes nothing:
