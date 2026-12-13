@@ -68,6 +68,12 @@ try {
   await expect(
     page.locator(".formula").filter({ hasText: "3 * N" }),
   ).toBeVisible();
+  await page
+    .getByRole("button", { name: /Open declaration: .*checkout\.pym#quote\// })
+    .press("Enter");
+  await expect(
+    page.locator(".source-finding").filter({ hasText: "quote" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: /task-buggy.pym/ }).click();
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue(
     "TaskRunner",

@@ -281,6 +281,7 @@ export function AnalysisPane({
           <CostsView
             key={summaryVisit}
             settings={workSettings}
+            onJump={onJump}
             root={project?.root}
             current={current}
             runs={runs}
