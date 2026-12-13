@@ -96,6 +96,7 @@ test("example execution preserves large integers and refuses to choose external 
       });
       assert.equal(twice.completion, "unsupported");
       assert.match(twice.message, /keys 1 and "1" are the same key/);
+      assert.ok(twice.message.includes("inputs.m example 1 / entry 2 / key"));
       assert.equal(
         tryFlow(ir, "same", { a: [["left", "1"]], b: [["right", "2"]] }).output,
         false,
