@@ -3,6 +3,7 @@ import { memberType, type ProjectIR, type Type } from "../semantic/core.js";
 import { nodeKey, type Callable, type Expr } from "../language/ast.js";
 import type { Span } from "../shared/identity.js";
 import { tryFlow } from "../behaviour/trial.js";
+import type { ProgramCache } from "../behaviour/flow-program.js";
 import { initialFacts, type Fact, type Facts } from "./facts.js";
 import { witnessInputs } from "./witness-inputs.js";
 
@@ -26,6 +27,7 @@ function addLengthSamples<T>(
 
 /** Bounded source executions can confirm a violation, never establish universal safety. */
 export function contractWitnessSearch(ir: ProjectIR) {
+  const programCache: ProgramCache = new WeakMap();
   const cache = new Map<
     string,
     {
@@ -193,6 +195,7 @@ export function contractWitnessSearch(ir: ProjectIR) {
       if (!seen) {
         let error: { code: string; span: Span; condition?: Span } | undefined;
         const trial = tryFlow(ir, owner.id, inputs, {
+          programCache,
           maxSteps: Math.min(1000, remainingSteps),
           onViolation: (e) => {
             error = e;
