@@ -12,6 +12,7 @@ import {
   replay,
   sourceMappingValid,
   type TraceState,
+  unresolvedEntry,
 } from "../behaviour/model.js";
 import {
   runExplore,
@@ -67,7 +68,7 @@ export async function runBackend(
   exploreOptions: RunExploreOptions = {},
 ): Promise<AnalysisResult[]> {
   const d = entryDeclaration(ir, options.entry),
-    id = sessionEntry(ir, options.entry),
+    id = d?.id ?? options.entry,
     span = d?.span ?? { file: ir.snapshot.sources[0]!.file, start: 0, end: 0 };
   const failed = (
     category: string,
@@ -99,13 +100,17 @@ export async function runBackend(
   } catch (e) {
     return failed("B101", String(e));
   }
-  const plan = await lowerInWorker(
-    ir,
-    options.entry,
-    scopeData ?? {},
-    signal,
-    exploreOptions.spares,
-  );
+  // Keep scope-file errors first, but don't copy the project to a worker
+  // when the entry lookup above already ruled out lowering.
+  const plan = d
+    ? await lowerInWorker(
+        ir,
+        options.entry,
+        scopeData ?? {},
+        signal,
+        exploreOptions.spares,
+      )
+    : unresolvedEntry(ir, options.entry);
   if (signal.aborted) return failed("B130", "User cancelled", "cancelled");
   if (plan.kind !== "supported")
     return failed(
