@@ -38,6 +38,9 @@ Studio build work.
    return, **Open failed condition** highlights the rule that example violated.
    On the current check, **Run this example** tries the recorded inputs
    against the same flow without changing the entry selected in the toolbar.
+   For editable inputs, choose **Edit a copy** to try different values.
+   **Discard copy** returns to the recorded example. Moving to another
+   example or closing the panel also discards your changes.
    Choose **Open trace** on a counterexample
    to inspect that property's recorded steps. Returning to Evidence in the
    same run keeps your search, status filter and page. **Pending checks**

@@ -19,7 +19,7 @@ let app,
 try {
   await writeFile(
     join(root, "other.pym"),
-    "flow eligible(age: Nat) -> Bool { return age < 18; }",
+    "flow eligible(age: Nat) -> Nat ensures result >= 18 { if age < 18 { return age; } return 18; }",
   );
   await writeFile(
     join(root, "main.pym"),
@@ -90,6 +90,23 @@ try {
   await responseSettled.promise;
   await expect(panel.locator(".trial-result")).toHaveCount(0);
   await run.click();
+  await expect(panel.locator(".trial-result")).toContainText("true");
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  const replay = page
+    .locator(".evidence-card details")
+    .filter({ hasText: "Replayed inputs" });
+  await replay.locator("summary").press("Enter");
+  await expect(replay).toContainText("other.pym#eligible");
+  const recorded = replay.locator("pre").first();
+  const original = await recorded.innerText();
+  await replay.getByRole("button", { name: "Edit a copy" }).click();
+  const age = replay.getByLabel("Try input age", { exact: true });
+  await expect(age).toHaveValue(JSON.parse(original).age);
+  await age.fill("18");
+  await replay.getByRole("button", { name: "Run these inputs" }).click();
+  await expect(replay.locator(".trial-result pre")).toHaveText('"18"');
+  await replay.getByRole("button", { name: "Discard copy" }).click();
+  await expect(recorded).toHaveText(original);
   await expect(panel.locator(".trial-result")).toContainText("true");
   console.log(
     "Editing inputs retires the held old result; the new input runs independently and returns true.",

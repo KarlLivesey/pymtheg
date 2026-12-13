@@ -17,28 +17,42 @@ export function TryInputs({
   entry,
   runId,
   current,
+  recorded,
 }: {
   entry: SymbolView;
   runId: string;
   current: boolean;
+  recorded?: Record<string, unknown>;
 }) {
-  const [values, setValues] = useState(() => initialValues(entry));
+  const [values, setValues] = useState(() => recorded ?? initialValues(entry));
   const [revision, setRevision] = useState(0);
   const [shownEntry, setShownEntry] = useState(entry.id);
   if (shownEntry !== entry.id) {
     setShownEntry(entry.id);
-    setValues(initialValues(entry));
+    setValues(recorded ?? initialValues(entry));
   }
   const inputsAvailable = (entry.callable?.parameters ?? []).every((p) =>
     canEnterValue(p.shape, values[p.name]),
   );
   return (
-    <section className="try-inputs" aria-label="Try inputs">
-      <h3>Try one set of inputs</h3>
-      <p>
-        See the actual returned value for this example. This uses the source
-        interpreter; it does not contact real services or prove every case.
-      </p>
+    <section
+      className="try-inputs"
+      aria-label={recorded ? "Try a copy" : "Try inputs"}
+    >
+      {recorded ? (
+        <p>
+          Change the inputs to try another case. The recorded example stays
+          unchanged.
+        </p>
+      ) : (
+        <>
+          <h3>Try one set of inputs</h3>
+          <p>
+            See the actual returned value for this example. This uses the source
+            interpreter; it does not contact real services or prove every case.
+          </p>
+        </>
+      )}
       {entry.callable?.parameters.map((p) => (
         <label key={p.name}>
           <strong>{p.name}</strong>
