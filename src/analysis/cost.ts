@@ -299,7 +299,10 @@ interface Paths {
   returned: Cost | null;
   upper: boolean;
 }
-export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
+export function analyseCosts(
+  ir: ProjectIR,
+  guaranteesPossible = guaranteeCheck(ir),
+): AnalysisResult[] {
   const metrics = new Set(
       ir.declarations.filter(callable).flatMap((d) =>
         costClauses(d.meta)
@@ -308,7 +311,6 @@ export function analyseCosts(ir: ProjectIR): AnalysisResult[] {
       ),
     ),
     blocked = blockedSymbols(ir, false),
-    guaranteesPossible = guaranteeCheck(ir),
     memo = new Map<string, Summary>(),
     active = new Set<string>(),
     results: AnalysisResult[] = [];

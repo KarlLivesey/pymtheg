@@ -6,7 +6,7 @@ import {
   callable,
   diagnosticsBySymbol,
 } from "../semantic/core.js";
-import { feasibility } from "../analysis/feasibility.js";
+import { feasibility, guaranteeCheck } from "../analysis/feasibility.js";
 import type { Callable, Machine, Stmt } from "../language/ast.js";
 import { blocks } from "../language/ast.js";
 import {
@@ -137,7 +137,10 @@ export function result(
     r.outcome = "inconclusive";
   return r;
 }
-export function localReport(ir: ProjectIR): Report {
+export function localReport(
+  ir: ProjectIR,
+  guaranteesPossible = guaranteeCheck(ir),
+): Report {
   const blocked = blockedSymbols(ir),
     bySymbol = diagnosticsBySymbol(ir);
   const results: AnalysisResult[] = [];
@@ -169,7 +172,10 @@ export function localReport(ir: ProjectIR): Report {
           diagnostics: ds,
         }),
       );
-      if (callable(d)) results.push(...feasibility(ir, d, blocked.has(d.id)));
+      if (callable(d))
+        results.push(
+          ...feasibility(ir, d, blocked.has(d.id), guaranteesPossible),
+        );
     }
   const diagnostics = [
     ...ir.diagnostics,
