@@ -6,6 +6,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
+import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
 const root = await mkdtemp(join(tmpdir(), "pym-search-ui-"));
 const expect = baseExpect.configure({ timeout: 0 });
@@ -29,8 +30,18 @@ try {
       },
       ...Array.from({ length: 125 }, (_, i) => ({
         path: `doc${String(i).padStart(3, "0")}.md`,
-        text: `# Design ${i}\nSearchneedle ${i}\n`,
+        text: `# Design ${i}\nSearchneedle ${i} mentions B13\n`,
       })),
+      {
+        path: "plan.json",
+        text: JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [
+            { ...newPlanItem("B13"), title: "Dispatch" },
+            { ...newPlanItem("B1"), title: "Receive" },
+          ],
+        }),
+      },
     ],
     new AbortController().signal,
   );
@@ -211,6 +222,42 @@ try {
   await desktopOwner.fill("team");
   await clear.click();
   await expect(desktopOwner).toHaveValue("");
+
+  // Enter before the first page arrives still opens the exact ID, ahead
+  // of mentions. Back returns to that result with the query intact.
+  let resume!: () => void;
+  const waiting = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route(
+    "**/api/architecture/records-page?*query=B13",
+    async (route) => {
+      await waiting;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    await search.fill("B13");
+    await search.press("Enter");
+  } finally {
+    resume();
+  }
+  await expect(back).toBeFocused();
+  await expect(page.locator(".architecture-detail h2").first()).toHaveText(
+    "Dispatch",
+  );
+  await back.press("Enter");
+  await expect(search).toHaveValue("B13");
+  await expect(rows.first().getByRole("button")).toBeFocused();
+  await expect(rows.first()).toContainText("Dispatch B13");
+  await search.fill("B1");
+  await expect(rows.first()).toContainText("Receive B1");
+  await rows.first().getByRole("button").click();
+  await expect(page.locator(".architecture-detail h2").first()).toHaveText(
+    "Receive",
+  );
+  await back.click();
 
   // A shortcut resets its destination, even when opened from another tab.
   await search.fill("Payment");

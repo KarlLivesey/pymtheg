@@ -332,6 +332,7 @@ test("imported records, documents, versions, search and plans round-trip through
           text: plan([
             odd("D", "Imported D"),
             odd("C", "Caller", {
+              detail: "See U1",
               kind: "function",
               links: [
                 { kind: "calls", target: "plan:D" },
@@ -377,6 +378,32 @@ test("imported records, documents, versions, search and plans round-trip through
       view,
     );
     const codes = { D: "built", U1: "Built", P3: "planned" };
+    // An exact ID leads even across page boundaries and in a saved
+    // revision. Its mention remains, with unchanged owner counts.
+    for (const revision of [undefined, imported.id]) {
+      const find = (query, offset = 0, filter = {}) =>
+        studio.architectureRecordsPage(app.service, revision, codes, {
+          query,
+          offset,
+          limit: 1,
+          ...filter,
+        });
+      const first = await find("U1");
+      const next = await find("U1", first.nextOffset);
+      assert.equal(first.items[0].id, "plan:U1");
+      assert.equal(first.items[0].exact, true);
+      assert.equal(first.items[0].status, "Built");
+      assert.equal(next.items[0].id, "plan:C");
+      assert.equal(next.nextOffset, null);
+      const ordinary = await find("u1");
+      assert.equal(ordinary.items[0].id, "plan:C");
+      assert.deepEqual(first.owners, ordinary.owners);
+      assert.equal((await find("plan:U1", 0, { state: "accepted" })).total, 0);
+      assert.equal(
+        (await find("D", 0, { conflicts: true })).items[0].exact,
+        undefined,
+      );
+    }
     for (const codeStatuses of [{}, codes])
       for (const query of [
         "",

@@ -418,8 +418,10 @@ Documents stay attached to immutable revisions. Source files in the original
 folder are never edited by this import. Supported catalogues get a navigable
 index; unsupported or conflicting catalogues remain complete documents with
 visible index warnings. Search in Documents searches the content as well as names.
-In Design records and Documents, press ↓ or Enter in search to focus the first
-result. Use ↑ and ↓ to move between results, Enter to open one and Esc to return
+In Design records, type an exact planning ID (case-sensitive) and press Enter
+to open it. A unique match comes first, ahead of mentions. For other searches
+and in Documents, ↓ or Enter focuses the first result.
+Use ↑ and ↓ to move between results, Enter to open one and Esc to return
 to search with your query intact. If a page fails to load, choose **Retry**
 to keep your search and the results already loaded.
 

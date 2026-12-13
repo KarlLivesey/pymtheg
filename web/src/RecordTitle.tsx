@@ -3,10 +3,15 @@ import type { RecordRow } from "../../src/studio/service-architecture-records";
 
 export function RecordTitle({
   record,
+  identifier,
 }: {
   record: Pick<RecordRow, "kind" | "key" | "name" | "summary">;
+  identifier?: string;
 }) {
-  const { name, key, kind, summary } = record;
+  const { name, kind, summary } = record;
+  const key = identifier?.startsWith("plan:")
+    ? identifier.slice(5)
+    : record.key;
   if (!name.trim()) return key;
   // Section headings and generic types already include their identifiers.
   if (!key || name === key) return name;

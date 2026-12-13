@@ -30,6 +30,8 @@ export interface RecordsAsk {
   conflicts?: boolean | undefined;
   /** Lower-cased; empty for none. */
   query: string;
+  /** Already counted first, so omit it from the remaining matches. */
+  first?: Frozen<SearchListing>;
   /** Code items' shown status, by plan item ID. */
   codeStatuses: Readonly<Record<string, string>>;
 }
@@ -69,6 +71,7 @@ export function recordMatches(
   ask: RecordsAsk,
 ): boolean {
   return (
+    e.id !== ask.first?.id &&
     (!ask.owner || e.owner === ask.owner) &&
     (ask.kind ? e.kind === ask.kind : e.kind !== "document") &&
     (!ask.state || status === ask.state) &&
@@ -192,6 +195,7 @@ export function searchRows(
   const owner = "IFNULL(CAST(r.owner AS TEXT), 'null')";
   // Each condition with its arguments, in the order they are bound.
   const conditions: [string, ...string[]][] = [];
+  if (ask.first) conditions.push(["r.id <> ?", ask.first.id.slice(5)]);
   if (ask.owner) conditions.push([`${owner} = ?`, ask.owner]);
   conditions.push(
     ask.kind ? ["r.kind = ?", ask.kind] : ["r.kind <> 'document'"],

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { useRecordsPage } from "./useRecordsPage";
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
 /** Return to the row that opened the reader, even after following links
@@ -6,6 +7,7 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 export function useRecordNavigation(
   selected: string | undefined,
   close: () => void,
+  records?: ReturnType<typeof useRecordsPage>,
 ) {
   const back = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -18,8 +20,19 @@ export function useRecordNavigation(
   } | null>(null);
   const returning = useRef(false);
 
-  // Jump past the filters without changing normal Tab order or opening
-  // a result while someone is still typing.
+  // A quick Enter can precede the results. The search owns the submission
+  // so changing filters or leaving the field cancels it.
+  const first = records?.page?.items[0];
+  const submitted = records?.submitted;
+  useLayoutEffect(() => {
+    if (!submitted || !first || document.activeElement !== search.current)
+      return;
+    const row = results.current?.querySelector("button");
+    row?.focus();
+    if (first.exact) row?.click();
+  }, [submitted, first]);
+
+  // Jump past the filters without changing normal Tab order.
   function navigate(event: KeyboardEvent) {
     if (
       event.nativeEvent.isComposing ||
@@ -32,6 +45,16 @@ export function useRecordNavigation(
     const fromSearch = event.target === search.current;
     let target: HTMLElement | null | undefined;
     if (fromSearch) {
+      if (
+        event.key === "Enter" &&
+        records &&
+        !records.page &&
+        records.pending
+      ) {
+        event.preventDefault();
+        records.setSubmitted(true);
+        return;
+      }
       if (event.key !== "ArrowDown" && event.key !== "Enter") return;
       target = results.current?.querySelector<HTMLButtonElement>("button");
     } else if (event.target instanceof HTMLButtonElement) {
@@ -51,6 +74,7 @@ export function useRecordNavigation(
     if (fromSearch && window.matchMedia("(max-width: 1100px)").matches)
       search.current?.scrollIntoView({ block: "start" });
     target.scrollIntoView({ block: "nearest" });
+    if (fromSearch && event.key === "Enter" && first?.exact) target.click();
   }
 
   function remember(row: HTMLButtonElement) {
