@@ -259,4 +259,7 @@ test("sampler preflight remains a simulation result", async () => {
   assert.equal(records[0].method, "simulation");
   assert.equal(records[0].completion, "unsupported");
   assert.equal(records[0].outcome, "inconclusive");
+  const [invalid] = await run(ir, { method: "sample", scope: null });
+  assert.equal(invalid.outcome, "inconclusive");
+  assert.match(invalid.outstandingObligations[0], /Scope requires/);
 });

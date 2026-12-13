@@ -5,6 +5,7 @@ import { relative, sep } from "node:path";
 import { projectConfig, type ProjectConfig } from "../shared/config.js";
 import { hash } from "../shared/identity.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
+import { decodeUtf8 } from "../shared/text.js";
 export async function loadConfig(
   root: string,
 ): Promise<{ config: ProjectConfig; hash: string | null }> {
@@ -15,7 +16,7 @@ export async function loadConfig(
       throw Error("Project configuration is outside the project root");
     if ((await stat(file)).size > 2 * 1024 * 1024)
       throw Error("Project configuration exceeds 2 MiB");
-    const text = await readFile(file, "utf8");
+    const text = decodeUtf8(await readFile(file), file);
     return {
       config: projectConfig(parseIntegerJson(text)),
       hash: hash(text),
