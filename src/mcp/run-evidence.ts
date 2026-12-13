@@ -47,6 +47,18 @@ export function selectProperties(
   return matches;
 }
 
+export function uniqueProperty(
+  root: string,
+  run: AgentRun,
+  propertyId: string,
+) {
+  const matches = selectProperties(root, run.report.results, propertyId);
+  const property = matches[0];
+  if (!property || matches.length !== 1)
+    throw Error("Choose a unique property from property_index.");
+  return property;
+}
+
 function budgetChecks(result: AnalysisResult): readonly unknown[] {
   const work = result.witnessOrDerivation;
   return result.analysisKind === "cost" &&
@@ -63,6 +75,13 @@ export function replayExamples(result: AnalysisResult) {
     result.witnessValidation === "source_replayed"
     ? sourceExamples(result.witnessOrDerivation)
     : [];
+}
+
+export function replayExample(property: AnalysisResult, index: number) {
+  const example = replayExamples(property)[index];
+  if (example === undefined)
+    throw Error("Index is outside the recorded replay examples.");
+  return example;
 }
 
 function propertySummary(root: string, r: AnalysisResult) {

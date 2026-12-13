@@ -231,7 +231,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, read replay_examples and pass example.entry and example.inputs to try_inputs with this runId. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -321,7 +321,7 @@ export function registerResultTools(
           result,
           false,
           first && "example" in first
-            ? `the example at offset ${a.offset} is too large for one reply. Use read_replay_example with the same runId, propertyId ${JSON.stringify(first.propertyId)} and index ${first.index}, or offset ${a.offset + 1} to skip it.`
+            ? `the example at offset ${a.offset} is too large for one reply. Use read_replay_example with the same runId, propertyId ${JSON.stringify(first.propertyId)} and index ${first.index} to read it, try_inputs with runId and example {propertyId, index} to rerun it, or offset ${a.offset + 1} to skip it.`
             : undefined,
         );
       }

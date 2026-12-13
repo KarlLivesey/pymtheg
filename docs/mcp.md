@@ -202,8 +202,10 @@ When a property has source-replayed examples, its index row includes
 `replayExampleCount`. Use `section: "replay_examples"` to page through them
 in report order, optionally filtered by `propertyId`. Each item gives the
 `propertyId`, zero-based `index` within the property and the recorded
-`example`. Pass `example.entry` and `example.inputs` to `try_inputs` with the
-same `runId` to repeat the failure.
+`example`. To rerun the recorded case directly, pass only the same `runId`
+and `example: { propertyId, index }` to `try_inputs`. This works even when
+the recorded inputs are too large for one reply. To try different values,
+pass `runId`, `entry` and your edited `inputs` instead.
 
 If one example exceeds 256 KiB, use **read_replay_example** with its
 `propertyId` and an `index` from zero to `replayExampleCount - 1`. Join the
@@ -223,6 +225,11 @@ const failures = await call("read_run", {
   section: "property_index",
 });
 const replay = failures.items.find((item) => item.replayExampleCount);
+const repeated = await call("try_inputs", {
+  runId: failed.runId,
+  example: { propertyId: replay.propertyId, index: 0 },
+});
+expect(repeated.result.completion === "violated");
 let exampleText = "",
   exampleOffset = 0;
 do {

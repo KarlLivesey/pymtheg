@@ -337,6 +337,13 @@ flow read(xs: List<Nat>) -> Nat { return xs[0]; }`,
         inputs: page.items[0].example.inputs,
       });
       assert.equal(replay.result.completion, "violated");
+      assert.deepEqual(
+        await call(client, "try_inputs", {
+          runId: pending.runId,
+          example: { propertyId: property.propertyId, index: 0 },
+        }),
+        replay,
+      );
       const fixed = await call(client, "check_design", {
         file: "main.pym",
         buffers: {

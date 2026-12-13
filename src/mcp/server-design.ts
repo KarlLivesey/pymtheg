@@ -3,6 +3,7 @@ import { firstFindings } from "./check-findings.js";
 import { readSource } from "./read-source.js";
 import { inventorySections } from "./inventories.js";
 import { agentLimits } from "./limits.js";
+import { replayExample, uniqueProperty } from "./run-evidence.js";
 import { interfaceInput, interfaceOutput, agentEntry } from "./identities.js";
 import { describeInterfaceTypes } from "../studio/signature.js";
 import { tryFlowInWorker } from "../behaviour/trial-runner.js";
@@ -22,6 +23,13 @@ import {
 } from "./server-shared.js";
 import * as agentWorkspace from "./workspace.js";
 import * as studio from "../studio/service.js";
+
+const recordedTrial = z.object({
+  sourceReplay: z.literal(true),
+  entry: z.string().min(1),
+  inputs: z.record(z.string(), z.unknown()),
+});
+
 // Recipes, input trials, project reading and design checks.
 export function registerDesignTools(
   server: McpServer,
@@ -157,15 +165,22 @@ export function registerDesignTools(
     "try_inputs",
     {
       description:
-        "Evaluate one deterministic input example. Supply file (and optional buffers) to check and try in one call, or runId to use a retained checked structured flow. Abstract operations that return String, Int, Nat or List need one value each in scope.results. Preserves arbitrary precision values and refuses to guess nondeterministic outcomes. Not a universal proof.",
+        "Evaluate one deterministic structured-flow example. Supply entry and inputs with file (and optional buffers) or runId. Abstract operations that return String, Int, Nat or List need one value each in scope.results. To repeat a recorded failure directly, supply only runId and example {propertyId, index} from read_run. The index starts at zero within the property. Preserves arbitrary precision values and refuses to guess nondeterministic outcomes. One trial cannot prove a property for all inputs.",
       annotations,
       inputSchema: z
         .object({
           runId: z.string().min(1).optional(),
           file: path.optional(),
           buffers,
-          entry: z.string(),
-          inputs: z.record(z.string(), z.unknown()),
+          entry: z.string().optional(),
+          inputs: z.record(z.string(), z.unknown()).optional(),
+          example: z
+            .object({
+              propertyId: z.string().min(1),
+              index: z.number().int().nonnegative(),
+            })
+            .strict()
+            .optional(),
           scope: z
             .object({
               results: z.record(z.string(), z.array(z.unknown())).optional(),
@@ -180,6 +195,13 @@ export function registerDesignTools(
         .refine(
           (a) => !!a.runId !== !!a.file && (!a.buffers || !!a.file),
           "Supply either runId or file; buffers require file",
+        )
+        .refine(
+          (a) =>
+            a.example
+              ? !!a.runId && a.entry === undefined && !a.inputs && !a.scope
+              : a.entry !== undefined && !!a.inputs,
+          "Supply entry and inputs for a manual trial, or only runId and example for a recorded trial.",
         ),
     },
     async (a, ctx) => {
@@ -202,6 +224,14 @@ export function registerDesignTools(
           result: { completion: "incomplete", reason: "design-errors" },
           next: "Read findings with read_run, fix the design, then try again.",
         });
+      const recorded = a.example
+        ? recordedTrial.parse(
+            replayExample(
+              uniqueProperty(workspace.root, run, a.example.propertyId),
+              a.example.index,
+            ),
+          )
+        : undefined;
       const ir = await agentWorkspace.typedModel(
         workspace,
         run,
@@ -213,8 +243,8 @@ export function registerDesignTools(
         );
       const trial = await tryFlowInWorker(
         ir,
-        agentEntry(workspace.root, ir, a.entry, "trial"),
-        a.inputs,
+        recorded?.entry ?? agentEntry(workspace.root, ir, a.entry!, "trial"),
+        recorded?.inputs ?? a.inputs!,
         ctx.mcpReq.signal,
         a.scope,
       );
