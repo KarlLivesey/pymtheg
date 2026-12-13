@@ -480,7 +480,10 @@ While Studio checks attachments, **Cancel preview** stops the reads before
 submission. Your file selection and conflict choices stay in place.
 
 Needs attention shows **Your planning work** first. Imported records and mapping
-gaps are expandable separately. Import preview highlights newly broken native
+gaps are expandable separately. You can cancel and resume either check.
+If a page fails, **Retry** keeps earlier findings and requests that page again.
+
+Import preview highlights newly broken native
 links in addition to overall mapping counts. Unresolved imported types are
 coverage limitations, not a claim that the original project is invalid.
 

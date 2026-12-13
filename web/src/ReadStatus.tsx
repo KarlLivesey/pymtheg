@@ -7,6 +7,7 @@ export function ReadStatus({
   failure,
   placement,
   onClose,
+  cancelLabel,
 }: {
   label: string;
   failure?:
@@ -14,6 +15,7 @@ export function ReadStatus({
     | undefined;
   placement?: "top" | "bottom";
   onClose?: () => void;
+  cancelLabel?: string;
 }) {
   return (
     <div
@@ -48,7 +50,11 @@ export function ReadStatus({
             <span aria-hidden="true">×</span>
           </button>
         ) : (
-          <button className="button secondary" onClick={onClose}>
+          <button
+            className="button secondary"
+            aria-label={cancelLabel}
+            onClick={onClose}
+          >
             Cancel
           </button>
         ))}

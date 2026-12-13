@@ -83,7 +83,7 @@ const files = [
   "test/studio-architecture-rebase.browser.mjs",
   "test/studio-architecture-history.browser.mjs",
   "test/studio-v3-bundle.browser.mjs",
-  "test/studio-architecture-work.browser.mjs",
+  "test/studio-architecture-work.browser.ts",
   "test/studio-architecture-recovery.browser.mjs",
   "test/studio-architecture-conflict.browser.mjs",
   "test/studio-architecture-navigation.browser.mjs",
