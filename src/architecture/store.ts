@@ -516,16 +516,22 @@ export function storeDocumentHashes(
  * are checked against the identity its save recorded, as a read of its
  * index checks them: a missing or changed row is refused. */
 export function storeHasRevision(store: ArchitectureStore, id: string) {
+  return storeRevisionHash(store, id) !== null;
+}
+/** The checked digest of the retained paths and text hashes. A checkpoint
+ * no longer in the store cannot vouch for a previous read. */
+export function storeRevisionHash(store: ArchitectureStore, id: string) {
   const record = indexRecord(store.db, version(store), id);
-  if (!record) return false;
+  if (!record) return null;
   const rows = store.db
     .prepare("SELECT path, hash FROM documents WHERE revision = ?")
     .all(record.snapshot)
     .map((r) => ({ path: String(r.path), hash: String(r.hash) }));
   const { contentHash } = JSON.parse(record.json) as StoredIndexRecord;
-  if (contentHash !== undefined && documentSetHash(rows) !== contentHash)
+  const digest = documentSetHash(rows);
+  if (contentHash !== undefined && digest !== contentHash)
     throw Error("Stored architecture document identity mismatch");
-  return rows.length > 0;
+  return rows.length ? digest : null;
 }
 /** The active revision (or `revision`) has a document at `path` (no
  * document is read). */

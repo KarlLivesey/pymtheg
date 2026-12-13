@@ -515,7 +515,7 @@ export async function architectureWorkIssues(
   // kept, and nothing of the revision whole.
   const history = await evidenceHistory(
     store,
-    revision,
+    architecture,
     needed,
     signal,
     report,

@@ -1343,6 +1343,7 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
         },
       );
     const asHead = await recordsOfReviewed();
+    const findings = await studio.architectureWork(app, reviewed.id);
     const named = await studio.nameArchitectureVersion(
       app,
       reviewed.id,
@@ -1357,10 +1358,10 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
     assert.deepEqual(await recordsOfReviewed(), asHead);
     const diff = await studio.compareArchitecture(app, named.id, reviewed.id);
     assert.deepEqual([diff.changed, diff.added, diff.removed], [[], [], []]);
+    const afterNaming = await studio.architectureWork(app, named.id);
+    assert.deepEqual(afterNaming, findings);
     assert.ok(
-      !(await studio.architectureWork(app, named.id)).some(
-        (i) => i.kind === "stale-evidence",
-      ),
+      !afterNaming.some((i) => i.kind === "stale-evidence"),
       "naming a version does not stale linked evidence",
     );
     await assert.rejects(
