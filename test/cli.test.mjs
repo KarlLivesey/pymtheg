@@ -8,8 +8,10 @@ import { resolve, join } from "node:path";
 import {
   closeSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   openSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -276,6 +278,27 @@ test("CLI and MCP report the same located design errors and pending obligations;
     const twice = await run(["verify", file, "--entry", "main"]);
     assert.equal(twice.status, 2, twice.stdout + twice.stderr);
     assert.match(twice.stdout + twice.stderr, /Entry main is .*ambiguous/);
+    mkdirSync(join(root, ".pymtheg"), { recursive: true });
+    writeFileSync(
+      join(root, ".pymtheg", "settings.json"),
+      JSON.stringify({
+        version: 1,
+        scenarios: { local: { file: "main.pym", entry: "main" } },
+      }),
+    );
+    const saved = await run([
+      "verify",
+      file,
+      "--scenario",
+      "local",
+      "--format",
+      "json",
+    ]);
+    assert.equal(saved.status, 0, saved.stdout + saved.stderr);
+    assert.equal(
+      JSON.parse(saved.stdout).session.entry,
+      realpathSync(file) + "#main",
+    );
   } finally {
     await client?.close();
     rmSync(root, { recursive: true, force: true });

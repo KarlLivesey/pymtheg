@@ -198,6 +198,8 @@ opened after an index; every view reads a bounded page of it or of the graph.
 ```
 
 `pymtheg simulate design.pym --scenario small` reproduces a saved scenario.
+If an import has the same entry name, the scenario selects the flow or
+machine declared in its own file.
 Explicit command flags override scenario defaults. In Studio, choosing a saved
 scenario loads its file, entry and settings. **Apply scenario** uses your edits
 for subsequent runs. **Close** or Escape discards unapplied edits. Saving a

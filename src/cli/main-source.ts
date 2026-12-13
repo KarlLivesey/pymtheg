@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The source commands: check, emit, simulate and verify one design file.
-import { readFile } from "node:fs/promises";
+import { readFile, realpath } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import {
   runBackend,
   sessionEntry,
   type BackendOptions,
 } from "../backends/adapter.js";
-import { modelDocument } from "../behaviour/model.js";
+import { entryDeclaration, modelDocument } from "../behaviour/model.js";
 import { lowerInWorker } from "../behaviour/runner.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { findConfig } from "../project/config.js";
@@ -172,8 +172,13 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     );
   const checkConfig =
     checkScope === "entry" ? null : await findConfig(dirname(resolve(file)));
+  // Use the same canonical file as the parser for a saved scenario. Leave
+  // missing-file diagnostics to the normal source loader.
+  const sourceFile = scenarioEntry
+    ? await realpath(file).catch(() => resolve(file))
+    : resolve(file);
   const session = await analyseInWorker({
-    file: resolve(file),
+    file: sourceFile,
     workerData: checkConfig
       ? {
           root: checkConfig.hash ? checkConfig.root : dirname(resolve(file)),
@@ -192,6 +197,12 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   const report = session.report;
   const ir = session.ir;
   report.session.requested = command!;
+  // Studio saves the file and short name together. Keep ordinary resolution
+  // for explicit overrides and scenarios targeting an imported entry.
+  if (ir && scenarioEntry && !explicit.has("--entry")) {
+    const local = entryDeclaration(ir, sourceFile + "#" + scenarioEntry);
+    if (local) backendOptions.entry = local.id;
+  }
   if (command === "simulate" || command === "verify")
     report.session.entry = ir
       ? sessionEntry(ir, backendOptions.entry)
