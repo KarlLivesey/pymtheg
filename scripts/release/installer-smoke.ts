@@ -16,6 +16,7 @@ import {
   type SpawnSyncReturns,
 } from "node:child_process";
 import {
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -185,6 +186,29 @@ mkdirSync(project);
 r = sync(launcher(base, "init", project, "--source-only"));
 assert.equal(r.status, 0, "init failed");
 assert.ok(existsSync(join(project, ".pymtheg", "project.json")));
+
+step("refresh a folder from a shared checkout");
+const docs = join("specs", "docs");
+mkdirSync(join(project, docs), { recursive: true });
+writeFileSync(join(project, docs, "design.md"), "# Design\n");
+const refresh = (at: string) => {
+  const result = sync(
+    launcher(base, "import-architecture", join(at, docs), "--into", at),
+  );
+  assert.equal(result.status, 0, "folder import failed");
+  return JSON.parse(result.out) as {
+    source: { id: string };
+    unchanged: boolean;
+  };
+};
+const originalId = refresh(project).source.id;
+assert.match(originalId, /^folder:[0-9a-f-]{36}$/);
+const copy = join(work, "checkout");
+for (const path of [docs, ".pymtheg/project.json", ".pymtheg/design"])
+  cpSync(join(project, path), join(copy, path), { recursive: true });
+const refreshed = refresh(copy);
+assert.equal(refreshed.source.id, originalId);
+assert.equal(refreshed.unchanged, true);
 
 step("reinstall of the same release reuses it");
 r = sync(installer({ ...base, PYMTHEG_VERSION: `v${A}` }));
