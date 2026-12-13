@@ -73,11 +73,24 @@ export function recordMatches(
     (ask.kind ? e.kind === ask.kind : e.kind !== "document") &&
     (!ask.state || status === ask.state) &&
     (!ask.conflicts || !!e.conflictOf) &&
-    // Every text holds the empty query: none is made for it.
-    (!ask.query ||
-      `${e.name} ${e.key} ${e.summary} ${status} ${e.searchText ?? ""}`
-        .toLowerCase()
-        .includes(ask.query))
+    (!ask.query || matchesText(e, status, ask.query))
+  );
+}
+
+function matchesText(e: Filtered, status: string, query: string): boolean {
+  // Spaces separate the fields, so only phrases containing a space can
+  // cross a boundary. Keep the original joined text for those searches.
+  if (query.includes(" "))
+    return `${e.name} ${e.key} ${e.summary} ${status} ${e.searchText ?? ""}`
+      .toLowerCase()
+      .includes(query);
+  // The indexed text often contains the result on its own.
+  return (
+    !!e.searchText?.toLowerCase().includes(query) ||
+    status.toLowerCase().includes(query) ||
+    String(e.name).toLowerCase().includes(query) ||
+    String(e.key).toLowerCase().includes(query) ||
+    String(e.summary).toLowerCase().includes(query)
   );
 }
 
