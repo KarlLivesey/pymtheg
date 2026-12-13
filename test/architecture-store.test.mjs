@@ -161,6 +161,8 @@ test("saved versions keep their exact documents, names and order across reopen",
     store = await openArchitectureStore(root);
     try {
       assert.equal(readStoreIndex(store).id, reopened.id);
+      // The active snapshot was also saved under the initial checkpoint.
+      assert.equal((await readStoreRevisionView(store, a.id)).id, a.id);
       assert.equal(storeRevisions(store)[0].label, "Reopen");
       assert.deepEqual(
         new Set(storeRevisions(store).map((r) => r.label)),

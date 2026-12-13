@@ -782,15 +782,14 @@ function rowsView(
   store: ArchitectureStore,
   id?: string,
 ): ArchitectureView | null | undefined {
-  const side = rowsSide(store, id);
+  const side = rowsSide(store, indexRecord(store.db, version(store), id));
   return side && side.view;
 }
 /** `rowsView` with what it is made of (record-changes.ts). */
 function rowsSide(
   store: ArchitectureStore,
-  id?: string,
+  record: ReturnType<typeof indexRecord>,
 ): RecordSide | null | undefined {
-  const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
   if (!rowsAt(store, record.snapshot)) return undefined;
   const kept = store.views.get(record.chosen);
@@ -917,20 +916,29 @@ export function storeRecordSide(
 ): { side: RecordSide; snapshot: string } | null {
   const record = indexRecord(store.db, version(store), id);
   if (!record) return null;
-  const rows = rowsSide(store, id);
+  const rows = rowsSide(store, record);
   if (rows === null) return null;
   if (rows) return { side: rows, snapshot: record.snapshot };
   if (!storeHasRevision(store, record.chosen)) return null;
-  const documents = storedSnapshotDocuments(store, record);
   return {
-    side: residentSide(
-      store,
-      documents,
-      revisionNativeRecords(store, documents, pages),
-      record.chosen,
-    ),
+    side: documentSide(store, record, pages),
     snapshot: record.snapshot,
   };
+}
+/** Build the side of a revision whose document hashes have already been
+ * checked and whose snapshot is not served by the current plan rows. */
+function documentSide(
+  store: ArchitectureStore,
+  record: { chosen: string; snapshot: string },
+  pages?: IndexCache,
+): RecordSide {
+  const documents = storedSnapshotDocuments(store, record);
+  return residentSide(
+    store,
+    documents,
+    revisionNativeRecords(store, documents, pages),
+    record.chosen,
+  );
 }
 /** The native records of a revision other than the rows' (its stored
  * `documents`): a page the rows hold, read as a plan at the same text (its
@@ -1002,7 +1010,12 @@ export async function readStoreRevisionView(
       snapshotIdentityWarning(rows, record.snapshot, undefined))
   )
     return readStoreViewAsync(store, id);
-  return storeRecordSide(store, id, pages)?.side.view ?? null;
+  // A named checkpoint may share the active snapshot. Otherwise use the
+  // revision checked above without reading and hashing its manifest again.
+  const current = rowsSide(store, record);
+  return current === undefined
+    ? documentSide(store, record, pages).view
+    : (current?.view ?? null);
 }
 /** `readStoreIndex`, indexing in the architecture worker when needed. */
 export async function readStoreIndexAsync(
