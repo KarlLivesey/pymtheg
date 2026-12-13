@@ -6,6 +6,7 @@ import type { Span } from "../../src/shared/identity";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
+import { ReplayInputs } from "./ReplayInputs";
 import { propertyOwnerId } from "./app-helpers";
 import { TraceLink, traceTargets } from "./TraceLink";
 import type { useResultListSettings } from "./useAnalysisSelection";
@@ -151,6 +152,7 @@ export function EvidenceView({
                 ) : (
                   <p>{location.label} · source unavailable</p>
                 ))}
+              <ReplayInputs result={r} root={projectRoot} />
               {r.outstandingObligations.length > 0 && (
                 <>
                   <h4>Still to resolve</h4>

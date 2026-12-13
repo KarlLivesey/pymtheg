@@ -33,7 +33,9 @@ Studio build work.
    lifecycle transitions and reverse dependencies; Evidence for each property's
    completion, method and remaining obligations. Searching Evidence opens
    matching assumptions and shows the first matching page of assumptions
-   or obligations in each check. Choose **Open trace** on a counterexample
+   or obligations in each check. Expand **Replayed inputs** to see the entry
+   and exact input values recorded for each failing example.
+   Choose **Open trace** on a counterexample
    to inspect that property's recorded steps. Returning to Evidence in the
    same run keeps your search, status filter and page. **Pending checks**
    clears the search and shows unresolved checks. Search Work by file,
