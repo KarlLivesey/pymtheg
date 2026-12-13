@@ -292,6 +292,14 @@ export function overlayView(
       ]),
     };
   };
+  const edgesInto = (id: string) => {
+    const edges = base.edgesInto(id);
+    if (!native.paths.length) return edges;
+    const links = native.linksInto(id);
+    return links.length
+      ? inOrder([...residentEdges(edges), ...nativeEdges(links)])
+      : edges;
+  };
   // Counted over every native record: only when asked for.
   let measurements: ArchitectureView["measurements"] | undefined;
   return {
@@ -400,15 +408,16 @@ export function overlayView(
     },
     edgesFrom: (id) => edgesFromMany([id]).get(id)!,
     edgesFromMany,
-    // Without native documents every incoming edge is already in the index.
-    // A dependency walk can ask this once per record in the revision.
-    edgesInto: (id) => {
-      const edges = base.edgesInto(id);
-      if (!native.paths.length) return edges;
-      return inOrder([
-        ...residentEdges(edges),
-        ...nativeEdges(native.linksInto(id)),
-      ]);
+    edgesInto,
+    *edgesIntoMany(ids) {
+      const candidates =
+        native.paths.length && ids.length > 1
+          ? native.linkedTargets(ids)
+          : null;
+      for (const id of ids) {
+        if (candidates && !candidates.has(id)) yield* base.edgesInto(id);
+        else yield* edgesInto(id);
+      }
     },
     byKey: (key) =>
       inOrder([

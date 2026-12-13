@@ -73,6 +73,9 @@ export interface NativeRecords {
   /** The records with an edge to `target` (a link or their parent), each
    * with that edge's ordinal among the record's edges. */
   linksInto(target: string): readonly { record: NativeRecord; edge: number }[];
+  /** Candidates among these targets with a link or parent pointing to them.
+   * Only an absent candidate rules out a linksInto lookup. */
+  linkedTargets(targets: readonly string[]): ReadonlySet<string>;
   /** The records with an edge (a link or their parent) whose target starts
    * with `prefix`, in document and position order. */
   withTargetPrefix(prefix: string): readonly NativeRecord[];
@@ -156,6 +159,8 @@ export function mergeNative(
     visits: () => unchanged.visits() + changed.visits(),
     withTargetPrefix: (prefix) =>
       sorted(both((part) => part.withTargetPrefix(prefix))),
+    linkedTargets: (ids) =>
+      new Set([...unchanged.linkedTargets(ids), ...changed.linkedTargets(ids)]),
     linksInto: (target) =>
       both((part) => part.linksInto(target)).sort(
         (a, b) =>
@@ -285,6 +290,7 @@ export function nativeRecordsOfDocuments(
     },
     edgeCount: () => edgeCount,
     visits: () => visits,
+    linkedTargets: (ids) => new Set(ids.filter((id) => into.has(id))),
     linksInto: (target) => into.get(target) ?? [],
     withTargetPrefix: (prefix) =>
       all.filter((r) =>
