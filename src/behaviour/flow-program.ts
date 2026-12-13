@@ -263,7 +263,7 @@ function program(flow: Callable, ir: ProjectIR): Program {
 }
 /** One witness search on one typed project. The invalid source set excludes
  * holes because trials can confirm a violation before reaching a hole. */
-export interface ProgramCache {
+export interface ProgramCache extends ProtocolChecks {
   readonly ir: ProjectIR;
   readonly invalidSource: ReadonlySet<string>;
   programs?: FlowProgram["programs"];
@@ -333,7 +333,7 @@ export function compileFlow(
   }
   return {
     ir,
-    ...linkedProtocols(ir, entry, scope),
+    ...linkedProtocols(ir, entry, scope, cache),
     usedScope: new Set(),
     entry,
     programs,
@@ -351,10 +351,10 @@ export function compileFlow(
 export function flowLoweringRefusal(
   ir: ProjectIR,
   flow: Callable,
-  expansions: ProtocolExpansions,
+  checks: ProtocolChecks,
 ): string | null {
   try {
-    linkedProtocols(ir, flow, {}, expansions);
+    linkedProtocols(ir, flow, {}, checks);
     return null;
   } catch (error) {
     if (error instanceof FlowUnsupported) return error.message;
@@ -363,23 +363,50 @@ export function flowLoweringRefusal(
 }
 /** Expanded protocol machines by machine id, or the refusal an expansion
  * gave: shared by the flows one check reads, so each expands once. */
-export type ProtocolExpansions = Map<string, Machine | FlowUnsupported>;
+type ProtocolExpansions = Map<string, Machine | FlowUnsupported>;
+export interface ProtocolChecks {
+  protocolIndex?: ReturnType<typeof protocolIndex>;
+  /** Reports share expansions. Executable trials build their own. */
+  expansions?: ProtocolExpansions;
+}
+
+/** Keep source order for refusals. Only these operations need a reachability walk. */
+function protocolIndex(ir: ProjectIR) {
+  const external: Callable[] = [],
+    linked: Callable[] = [];
+  for (const d of ir.declarations) {
+    if (callable(d) && d.meta.protocol) linked.push(d);
+    else if (
+      d.kind === "op" &&
+      !d.meta.atomic &&
+      d.meta.effects.some((e) => !e.startsWith("state."))
+    )
+      external.push(d);
+  }
+  const next = new Map<string, string[]>();
+  if (external.length || linked.length)
+    for (const edge of ir.edges)
+      if (edge.kind === "call" || edge.kind === "assumption") {
+        const targets = next.get(edge.from);
+        if (targets) targets.push(edge.to);
+        else next.set(edge.from, [edge.to]);
+      }
+  return { external, linked, next };
+}
 /** The protocol machines the operations `entry` reaches are linked to, or
  * the reason one of those operations cannot be checked. */
 function linkedProtocols(
   ir: ProjectIR,
   entry: Callable,
   scope: FlowScope,
-  expansions: ProtocolExpansions = new Map(),
+  checks: ProtocolChecks = {},
 ): Pick<FlowProgram, "protocols" | "operationProtocols"> {
-  // What each declaration calls or assumes, read once for the walk.
-  const next = new Map<string, string[]>();
-  for (const edge of ir.edges)
-    if (edge.kind === "call" || edge.kind === "assumption") {
-      const targets = next.get(edge.from);
-      if (targets) targets.push(edge.to);
-      else next.set(edge.from, [edge.to]);
-    }
+  const { external, linked, next } = (checks.protocolIndex ??=
+    protocolIndex(ir));
+  const protocols: FlowProgram["protocols"] = new Map(),
+    operationProtocols = new Map<string, string>();
+  if (!external.length && !linked.length)
+    return { protocols, operationProtocols };
   const reachable = new Set<string>(),
     queue = [entry.id];
   for (let i = 0; i < queue.length; i++) {
@@ -388,24 +415,15 @@ function linkedProtocols(
     reachable.add(id);
     queue.push(...(next.get(id) ?? []));
   }
-  for (const d of ir.declarations)
-    if (
-      d.kind === "op" &&
-      reachable.has(d.id) &&
-      !d.meta.protocol &&
-      !d.meta.atomic &&
-      d.meta.effects.some((e) => !e.startsWith("state."))
-    )
+  for (const d of external)
+    if (reachable.has(d.id))
       throw new FlowUnsupported(
         `Operation ${d.name} has external effects: declare an explicit atomic assumption or link a protocol before behavioural checking`,
       );
-  const protocols = new Map<
-      string,
-      { machine: Machine; submits: Set<string> }
-    >(),
-    operationProtocols = new Map<string, string>();
-  for (const d of ir.declarations)
-    if (callable(d) && d.meta.protocol && reachable.has(d.id)) {
+  const expansions =
+    checks.expansions ?? new Map<string, Machine | FlowUnsupported>();
+  for (const d of linked)
+    if (d.meta.protocol && reachable.has(d.id)) {
       const machine = ir.declarations.find(
         (m) =>
           m.kind === "machine" &&
