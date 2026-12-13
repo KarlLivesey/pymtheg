@@ -2910,6 +2910,39 @@ test("plan versions: a decision or risk is done when settled; a requirement when
     });
     // An accepted decision that satisfies a question answers it.
     assert.deepEqual(await q1(), ["answered", ["plan:D1"]]);
+    // A different answer reopens the question. Restoring the agreed
+    // wording restores acceptance, and reassignment alone leaves it intact.
+    const editDecision = async (fields) => {
+      await changePlanVersion({
+        ...options,
+        action: "plan",
+        items: [{ item: "D1", ...fields }],
+      });
+      return planItemDetail({ ...options, item: "D1" });
+    };
+    const agreed = await editDecision({ owner: "Team" });
+    assert.equal(agreed.status, "accepted");
+    const changedDecision = await editDecision({ note: "Except on reset" });
+    assert.equal(changedDecision.previousDecision.revision, agreed.revision);
+    assert.equal(changedDecision.status, "proposed");
+    assert.deepEqual(await q1(), ["open", []]);
+    assert.equal((await editDecision({ note: "" })).status, "accepted");
+    assert.deepEqual(await q1(), ["answered", ["plan:D1"]]);
+    const renamed = await editDecision({ title: "Start at one" });
+    assert.equal(renamed.status, "proposed");
+    // A recovered draft may echo the original status alongside new text.
+    const revised = await editDecision({
+      note: "Include resets",
+      status: "accepted",
+    });
+    assert.equal(revised.status, "proposed");
+    assert.deepEqual(revised.previousDecision, renamed.previousDecision);
+    const acceptedAgain = await editDecision({
+      status: "accepted",
+      expectedHash: revised.contentHash,
+    });
+    assert.equal(acceptedAgain.previousDecision, undefined);
+    assert.equal(acceptedAgain.status, "accepted");
     // R1 has no code of its own: status names what built it, F1 and its code.
     const r1 = (await planVersionStatus(options)).version.items.find(
       (i) => i.item === "R1",

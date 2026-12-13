@@ -28,7 +28,8 @@ import {
 } from "./plan-versions.js";
 import * as table from "./plan-versions-table.js";
 import { readPlanAt, withPlan } from "./plan-snapshot.js";
-import { progressContext } from "./plan-progress.js";
+import { decisionText } from "./decision-text.js";
+import { progressContext, settledStatuses } from "./plan-progress.js";
 import { bare } from "./plan-records-read.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { prepareRecordCode } from "./code-links.js";
@@ -196,9 +197,15 @@ const touchedRecords = (
   items.map((input) => {
     const record = plan.get(input.item);
     if (!record) return null;
-    return Object.entries(writes)
+    // A concurrent wording edit must not inherit a pending acceptance.
+    const settling =
+      input.status &&
+      settledStatuses.has(input.status) &&
+      (input.kind ?? record.kind) === "decision";
+    const fields = Object.entries(writes)
       .filter(([key]) => input[key as keyof PlanRecordInput] !== undefined)
       .map(([, field]) => record[field] ?? null);
+    return settling ? [record.kind, decisionText(record), ...fields] : fields;
   });
 
 /** Compare the submitted record fields with the actual values committed,
@@ -222,6 +229,7 @@ function recordChanges(
   return [...fields].map(([item, keys]) => {
     const old = previous.get(item);
     const saved = committed.get(item);
+    if (old && saved && old.status !== saved.status) keys.add("status");
     const changed = [...keys].filter((key) => {
       const field = writes[key as keyof PlanRecordInput]!;
       return JSON.stringify(old?.[field]) !== JSON.stringify(saved?.[field]);

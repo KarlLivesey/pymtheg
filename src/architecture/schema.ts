@@ -609,6 +609,15 @@ export const planItemSchema = z
     /** The IDs this record had before it was renamed, oldest first: the
      * entries of versions finished under them belong to it. */
     previousIds: z.array(z.string().min(1).max(120)).max(100).optional(),
+    /** The last settled wording while an edited decision is proposed. */
+    previousDecision: z
+      .object({
+        revision: z.string().min(1).max(120),
+        id: z.string().min(1).max(120),
+        status: z.enum(["accepted", "implemented", "reviewed"]),
+        textHash: z.string().length(64),
+      })
+      .optional(),
     /** Made from a design document's heading (plan-from-document.ts): the
      * heading's identity and a hash of the kind, title and note it last
      * gave the record. Only such a record is updated from its heading. */

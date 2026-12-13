@@ -41,6 +41,7 @@ export interface PlanItemDetail {
   /** What the item is for (the record's detail text). */
   note: string;
   acceptance: string;
+  previousDecision?: PlanItem["previousDecision"];
   functionDesign?: FunctionDesign;
   /** Where the item is meant to live in code, when the plan says. */
   location?: PlanItem["location"];
@@ -225,6 +226,9 @@ export async function planItemDetail(
         : record.status,
       note: record.detail,
       acceptance: record.acceptance,
+      ...(record.previousDecision
+        ? { previousDecision: record.previousDecision }
+        : {}),
       ...(functionDesign ? { functionDesign } : {}),
       ...(record.location ? { location: record.location } : {}),
       ...(record.kind === "question"

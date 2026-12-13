@@ -530,7 +530,11 @@ bundles, and safe concurrent first-time graph indexing.
 Records can be design kinds (requirement, decision, risk, question, component,
 milestone, test, evidence) or code kinds (module, type, interface, function,
 method, field, constant). A question shows `answered` once an accepted decision
-satisfies it (`plan item` names it), and `open` until then. A record an imported
+satisfies it (`plan item` names it), and `open` until then. Editing a settled
+decision's title, note or acceptance criteria returns it to `proposed`.
+`plan item` shows the earlier checkpoint. Restore the exact wording or accept
+the revised decision again. Reassigning it leaves its status alone.
+A record an imported
 plan document (`pymtheg.plan/v1`) defines is planned by its ID and read where it
 is (its status row names the document); changing it or reusing its ID in the
 native plan is refused, and so is an ID several imported documents define.
