@@ -54,7 +54,8 @@ program.
 - `retry A on Tag { body }` runs up to A times in total, the first attempt
   included. Tag must be a declared outcome. Link a provider protocol when
   request, effect and response must interleave.
-- A loop count may be zero. `bound xs <= 200` limits a list's length;
+- A loop count may be zero. `bound xs <= 200` limits the length of a list
+  or the size of a set or map, including on record fields.
   `bound N <= 200` limits a Nat size parameter. If a parameter is named
   `result`, `bound result` limits that input. Otherwise it limits the
   operation's return value or its `Ok` payload.

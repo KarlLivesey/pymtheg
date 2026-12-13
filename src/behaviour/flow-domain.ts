@@ -2,11 +2,16 @@
 // Finite value domains for flow inputs and abstract operation results,
 // decoded from the user's scope or enumerated from declared types.
 import { memberType, typeKey, type Type } from "../semantic/core.js";
-import { isMap, mapOf } from "./map-values.js";
+import { mapOf } from "./map-values.js";
 import { mapInputEntries } from "./map-input.js";
-import { isSet, setOf } from "./set-values.js";
+import { setOf } from "./set-values.js";
 import { valueKey } from "./value-identity.js";
-import { fieldValue, type Value, type Environment } from "./values.js";
+import {
+  exceedsBound,
+  fieldValue,
+  type Value,
+  type Environment,
+} from "./values.js";
 import { FlowUnsupported, type FlowProgram } from "./flow-program.js";
 function decode(plan: FlowProgram, raw: unknown, type: Type): Value {
   switch (type.kind) {
@@ -189,23 +194,18 @@ export function domain(
     plan.usedScope.add(origin + ":" + key);
     if (!supplied.length) throw new FlowUnsupported(`Empty domain for ${key}`);
     const values = supplied.map((raw) => decode(plan, raw, type));
-    const sized = (v: Value): bigint =>
-      typeof v === "bigint"
-        ? v
-        : Array.isArray(v)
-          ? BigInt(v.length)
-          : isMap(v)
-            ? BigInt(v.map.length)
-            : isSet(v)
-              ? BigInt(v.set.length)
-              : type.kind === "result" &&
-                  v &&
-                  typeof v === "object" &&
-                  "tag" in v &&
-                  v.tag === "Ok"
-                ? sized(v.value)
-                : 0n;
-    if (bound !== undefined && values.some((v) => sized(v) > bound))
+    const boundedValue = (v: Value): Value =>
+      type.kind === "result" &&
+      v &&
+      typeof v === "object" &&
+      "tag" in v &&
+      v.tag === "Ok"
+        ? boundedValue(v.value)
+        : v;
+    if (
+      bound !== undefined &&
+      values.some((v) => exceedsBound(boundedValue(v), bound))
+    )
       throw new FlowUnsupported(
         `Scope for ${key} exceeds its declared bound ${bound}`,
       );
@@ -216,7 +216,7 @@ export function domain(
           path.startsWith(key + ".") &&
           values.some((v) => {
             const at = fieldValue(v, path.slice(key.length + 1).split("."));
-            return typeof at === "bigint" && at > limit;
+            return exceedsBound(at, limit);
           })
         )
           throw new FlowUnsupported(

@@ -5,7 +5,13 @@ import {
   unary,
   type Scalar,
 } from "../shared/operators.js";
-import { nodeKey, wildcard, type Expr } from "../language/ast.js";
+import {
+  declaredResultBound,
+  nodeKey,
+  wildcard,
+  type Callable,
+  type Expr,
+} from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { valueKey } from "./value-identity.js";
 import { isMap, mapCall } from "./map-values.js";
@@ -34,6 +40,28 @@ export function fieldValue(
         ? at.fields[field]
         : undefined;
   return at;
+}
+/** A parameter bound limits an integer itself or a collection's cardinality. */
+export function exceedsBound(value: Value | undefined, limit: bigint): boolean {
+  if (value === undefined) return false;
+  if (typeof value === "bigint") return value > limit;
+  if (Array.isArray(value)) return value.length > limit;
+  if (isMap(value)) return value.map.length > limit;
+  if (isSet(value)) return value.set.length > limit;
+  return false;
+}
+/** Check argument bounds before evaluating a rule or starting a call. */
+export function argumentBoundError(
+  d: Callable,
+  env: Environment,
+): string | undefined {
+  for (const [path, limit] of Object.entries(d.meta.bounds)) {
+    if (path === "result" && declaredResultBound(d) !== undefined) continue;
+    const [root, ...fields] = path.split(".");
+    if (exceedsBound(fieldValue(env[root!], fields), limit))
+      return `Call exceeds ${path} bound ${limit}`;
+  }
+  return undefined;
 }
 /** Throws a `range` violation when `value` is outside `range`. */
 export function outOfRange(
@@ -257,6 +285,9 @@ export function expressionValue(
           if (!arg) throw Error("Missing pure argument");
           scope[p.name] = expressionValue(ir, arg.expr, env, depth + 1);
         });
+        const boundError = argumentBoundError(d, scope);
+        if (boundError)
+          throw new EvaluationViolation("precondition", boundError, e.span);
         for (const pre of d.meta.requires)
           if (expressionValue(ir, pre, scope, depth + 1) !== true)
             throw new EvaluationViolation(
