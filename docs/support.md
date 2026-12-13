@@ -94,6 +94,8 @@ program.
   `C008` with an unresolved feasibility result.
 - List counts on record fields such as `batch.items.count` can constrain
   entry conditions, return guarantees and the inputs tried during replay.
+- Call and return checks use the nonnegative `.size` of map and set inputs
+  and carry size bounds through local copies.
 - Contract replay can try empty maps and sets and examples with one entry
   or element, including keys and elements mentioned in the source.
 - `C006` shows candidate call arguments for a mixed safe/unsafe range, and

@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: MIT
 /**
- * The size of a list or String value an expression gives: a list's `count`,
- * a String's `length` in code points. A `let` or assignment records it as the
- * fact of `name.count` or `name.length`, so a position in a literal list or
- * String, or in one built by joining or slicing known ones, is shown in range.
+ * A let or assignment carries the size of its value into the new binding.
+ * Lists count items, Strings count code points, maps and sets count entries.
  */
 import { nodeKey, type Expr } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
@@ -12,7 +10,7 @@ import { stringBuiltin } from "../semantic/core-strings.js";
 import { callReceiver, pathKey, type Fact, type Facts } from "./facts-core.js";
 import { fact } from "./facts-evaluate.js";
 
-type Size = "count" | "length";
+type Size = "count" | "length" | "size";
 const natural: Fact = { kind: "integer", min: 0n, max: null };
 const exact = (n: number): Fact => ({
   kind: "integer",
@@ -20,8 +18,7 @@ const exact = (n: number): Fact => ({
   max: BigInt(n),
 });
 
-/** The size field and fact of the value `e` gives, or null when it is
- * neither a list nor a String. */
+/** The size field and fact of the value `e` gives, if it has one. */
 export function sizeFact(
   ir: ProjectIR,
   e: Expr,
@@ -31,9 +28,11 @@ export function sizeFact(
   const field: Size | null =
     type?.kind === "list"
       ? "count"
-      : type && typeKey(type) === "String"
-        ? "length"
-        : null;
+      : type?.kind === "map" || type?.kind === "set"
+        ? "size"
+        : type && typeKey(type) === "String"
+          ? "length"
+          : null;
   return field && { field, fact: measure(ir, e, env, field) };
 }
 
@@ -48,6 +47,9 @@ function measure(ir: ProjectIR, e: Expr, env: Facts, field: Size): Fact {
       ? { kind: "integer", min: known.min, max: known.max }
       : natural;
   }
+  // Map keys and set elements can overlap. Only a named copy carries
+  // its range through unchanged.
+  if (field === "size") return natural;
   // A join: the two sizes added.
   if (e.kind === "binary" && e.op === "+") {
     const a = measure(ir, e.left, env, field),

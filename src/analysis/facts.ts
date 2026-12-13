@@ -33,6 +33,8 @@ export function initialFacts(owner: Callable, ir?: ProjectIR): Facts {
       withinType(facts, p.name, type);
       if (type?.kind === "list")
         facts.set(`${p.name}.count`, count(p.type, owner.meta.bounds[p.name]));
+      if (type?.kind === "map" || type?.kind === "set")
+        facts.set(`${p.name}.size`, count(p.type, undefined));
       if (type?.kind === "primitive" && type.name === "String")
         facts.set(`${p.name}.length`, count(p.type, undefined));
       fieldFacts(ir, facts, p.name, type, owner.meta.bounds);
@@ -70,8 +72,8 @@ export function withinType(
     max: known.max === null || known.max > range.max ? range.max : known.max,
   });
 }
-/** A list's count or a String's length: a Nat at most its `bound`, refined
- * by preconditions such as `xs.count >= 2`. */
+/** Collection sizes and String lengths are natural numbers. A list may
+ * also have a declared upper bound. */
 const count = (at: TypeRef, bound: bigint | undefined) =>
   typeFact({ name: "Nat", args: [], span: at.span }, bound);
 /** Facts for the scalar fields of a record value, so its field preconditions can be refined. */

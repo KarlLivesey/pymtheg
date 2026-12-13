@@ -158,6 +158,15 @@ test("guarded calls stay established and definite violations retain their existi
       type,
     );
   }
+  const sizes = reportOf(
+    "op positive(n: Nat) -> Unit requires n > 0; flow checkSizes(ids: Set<Int>, prices: Map<String, Nat>) -> Unit requires prices.size > 0 { let copy = prices; call positive(copy.size); if ids.size > 0 { call positive(ids.size); } }",
+  );
+  assert.deepEqual(
+    sizes.results
+      .filter((r) => r.analysisKind === "call-contract")
+      .map((r) => r.outcome),
+    ["established", "established"],
+  );
   // A record field's precondition is carried by the caller's own precondition or guard.
   // A generic record's field is read with the value's type arguments.
   for (const [pre, body, established, generic] of [
