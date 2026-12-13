@@ -145,9 +145,11 @@ try {
   // The imported gaps are read only when their list is opened.
   assert.deepEqual([...new Set(origins)], ["authored"]);
   await work.getByText("Imported records and mapping gaps").click();
+  // The count appears only after the imported page has arrived.
   await expect(
-    work.locator("details.attention-imported").getByRole("status"),
-  ).toHaveCount(0);
+    work.locator("details.attention-imported summary"),
+  ).toContainText(/\(\d+\)/);
+  await expect(work.getByRole("status")).toHaveCount(0);
   assert.deepEqual([...new Set(origins)], ["authored", "imported"]);
   // Gaps of one kind are listed together, their shared advice said once.
   const missing = work
