@@ -901,11 +901,7 @@ function App() {
                   onJump={jump}
                   {...navigation}
                   onExportReport={() =>
-                    exportReport(
-                      report,
-                      selection.includeSource,
-                      current?.request.kind,
-                    )
+                    exportReport(current, selection.includeSource)
                   }
                 />
               </div>

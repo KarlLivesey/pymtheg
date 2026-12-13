@@ -29,13 +29,29 @@ export function runPosition(runs: readonly StudioRun[], run: StudioRun) {
   if (back === 0) return "Latest";
   return back === 1 ? "1 run back" : `${back} runs back`;
 }
+// Reports may record requests outside Studio's command set.
+export function studioKind(requested: string | undefined) {
+  return requested === "check" ||
+    requested === "simulate" ||
+    requested === "verify"
+    ? requested
+    : undefined;
+}
+export function runKind(run: StudioRun) {
+  return run.request.clientId === "imported"
+    ? (studioKind(run.report?.session.requested) ?? "report")
+    : run.request.kind;
+}
+export function runDescription(run: StudioRun, separator = " · ") {
+  return run.request.clientId === "imported"
+    ? `imported ${runKind(run)}`
+    : `${run.request.kind}${separator}revision ${run.request.revision}`;
+}
 export function comparisonLabel(runs: readonly StudioRun[], run: StudioRun) {
-  const { file, kind, revision } = run.request;
   return [
     runPosition(runs, run),
-    basename(file),
-    kind,
-    `revision ${revision}`,
+    basename(run.request.file),
+    runDescription(run),
     run.status,
     run.report?.snapshot.id.slice(0, 8),
   ]

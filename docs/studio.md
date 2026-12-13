@@ -213,6 +213,8 @@ History exports a versioned report, optionally including source text. Paths,
 assumptions and trace values remain in source-free exports; review them before
 sharing. Imported reports are labelled historical/imported; they have not been
 rerun or authenticated by this workspace. Invalid report schemas are rejected.
+History shows the recorded session state and identifies imported checks,
+simulations and verification runs.
 Findings, Evidence and Trace links show the file, line and column. If a recorded
 location cannot be opened, these views show the file and offset with
 “source unavailable”.

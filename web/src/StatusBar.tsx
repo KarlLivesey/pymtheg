@@ -2,6 +2,7 @@
 // The status bar: the running or selected run, its snapshot, the buffer
 // revision and whether recovery has saved the unsaved work.
 import type { StudioRun } from "../../src/studio/protocol";
+import { runKind } from "./app-helpers";
 
 export function StatusBar({
   current,
@@ -33,7 +34,7 @@ export function StatusBar({
         {active
           ? `Running ${active.request.kind} · ${active.phase}`
           : current
-            ? `${current.status} · ${current.request.kind}`
+            ? `${current.status} · ${runKind(current)}`
             : "Ready"}
       </span>
       <span

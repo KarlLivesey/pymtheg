@@ -78,6 +78,10 @@ try {
     path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,
   });
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await expect(page.locator(".history-card.selected")).toContainText(
+    "imported check",
+  );
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await page.getByLabel("Previous run").selectOption(baseline);
   const search = page.getByRole("searchbox", {

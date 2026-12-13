@@ -2,7 +2,7 @@
 // The History analysis view: earlier runs with their own snapshots, and the
 // shareable evidence report export.
 import type { StudioRun } from "../../src/studio/protocol";
-import { basename, runPosition } from "./app-helpers";
+import { basename, runDescription, runPosition } from "./app-helpers";
 
 export function HistoryView({
   runs,
@@ -44,7 +44,7 @@ export function HistoryView({
                   {runPosition(runs, r)} · {basename(r.request.file)}
                 </strong>
                 <small>
-                  {r.request.kind} · revision {r.request.revision} ·{" "}
+                  {runDescription(r)} ·{" "}
                   {r.report?.snapshot.id.slice(0, 8) ?? "building snapshot"}
                 </small>
               </span>
@@ -53,7 +53,7 @@ export function HistoryView({
             {report && r.report && r.id !== current?.id && (
               <button
                 className="text-link"
-                aria-label={`Compare with current: ${basename(r.request.file)}, ${runPosition(runs, r)}, ${r.request.kind}, revision ${r.request.revision}`}
+                aria-label={`Compare with current: ${basename(r.request.file)}, ${runPosition(runs, r)}, ${runDescription(r, ", ")}`}
                 onClick={() => onCompare(r.id)}
               >
                 Compare with current
