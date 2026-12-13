@@ -2,6 +2,7 @@
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
 import { useLayoutEffect, useRef, useState } from "react";
+import { parseFlowScope } from "../../src/behaviour/flow-scope";
 import { machineScope, scenario, projectConfig } from "../../src/shared/config";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView, SymbolView } from "../../src/studio/protocol";
@@ -85,6 +86,10 @@ export function ScenarioDialog({
     });
     if (selectedEntry?.kind === "machine" && selectedEntry.machineDomains)
       machineScope(current.scope, selectedEntry.machineDomains);
+    if (selectedEntry?.kind === "flow") {
+      const parsed = parseFlowScope(current.scope);
+      if (typeof parsed === "string") throw Error(parsed);
+    }
     return current;
   }
   async function chooseScenario(name: string) {

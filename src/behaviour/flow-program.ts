@@ -14,6 +14,8 @@ import type { Value, Environment } from "./values.js";
 import { expandMachine } from "./machine-expand.js";
 import { composeMachine } from "./machine-compose.js";
 import type { PendingCall } from "./flow-protocol.js";
+import { parseFlowScope, type FlowScope } from "./flow-scope.js";
+export type { FlowScope } from "./flow-scope.js";
 export class FlowUnsupported extends Error {}
 /** Statement kinds flow execution does not run yet: the stepper refuses
  * them where they are reached. */
@@ -21,11 +23,6 @@ export const unrunStatements: ReadonlySet<Stmt["kind"]> = new Set([
   "unknown",
   "move",
 ]);
-export interface FlowScope {
-  inputs?: Record<string, unknown[]>;
-  results?: Record<string, unknown[]>;
-  maxStates?: number;
-}
 export interface Instruction {
   op:
     | "statement"
@@ -307,36 +304,8 @@ export function compileFlow(
       : blockedSymbols(ir, !inspection.allowHoles);
   if (blocked.has(entry.id))
     throw new FlowUnsupported("Flow has unresolved source/type dependencies");
-  if (
-    typeof rawScope !== "object" ||
-    rawScope === null ||
-    Array.isArray(rawScope)
-  )
-    throw new FlowUnsupported("Flow scope must be an object");
-  const scope = rawScope as FlowScope;
-  for (const key of Object.keys(scope))
-    if (!["inputs", "results", "maxStates"].includes(key))
-      throw new FlowUnsupported(`Unknown flow scope setting ${key}`);
-  for (const key of ["inputs", "results"] as const) {
-    const value = scope[key];
-    if (
-      value !== undefined &&
-      (typeof value !== "object" ||
-        value === null ||
-        Array.isArray(value) ||
-        !Object.values(value).every(Array.isArray))
-    )
-      throw new FlowUnsupported(
-        `${key} must map names to arrays of finite values`,
-      );
-  }
-  if (
-    scope.maxStates !== undefined &&
-    (!Number.isSafeInteger(scope.maxStates) ||
-      scope.maxStates < 1 ||
-      scope.maxStates > 100000)
-  )
-    throw new FlowUnsupported("maxStates must be 1..100000");
+  const scope = parseFlowScope(rawScope);
+  if (typeof scope === "string") throw new FlowUnsupported(scope);
   let programs = cache?.programs;
   if (!programs) {
     programs = new Map(
