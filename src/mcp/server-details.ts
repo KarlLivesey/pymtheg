@@ -6,7 +6,7 @@ import { tracePage, traceSummary } from "../reporting/trace.js";
 import { hash, json } from "../shared/identity.js";
 import { agentSource, replayOutput } from "./identities.js";
 import { agentLimits } from "./limits.js";
-import { replayExamples, selectProperties } from "./run-evidence.js";
+import { replayExample, uniqueProperty } from "./run-evidence.js";
 import { presentStep } from "./run-trace.js";
 import { annotations, output, textRange } from "./server-shared.js";
 import { textPage } from "./text-pages.js";
@@ -29,10 +29,7 @@ function encode(
     if (!recorded) throw Error("Step is outside the recorded trace.");
     return json(presentStep(root, run)(recorded));
   }
-  const example = replayExamples(property)[selection.index];
-  if (example === undefined)
-    throw Error("Index is outside the recorded replay examples.");
-  return json(replayOutput(root, example));
+  return json(replayOutput(root, replayExample(property, selection.index)));
 }
 
 // Copy a bounded window so a sliced string cannot retain the whole item.
@@ -68,10 +65,7 @@ function detailPage(
   offset: number,
   limit: number,
 ) {
-  const matches = selectProperties(root, run.report.results, propertyId);
-  const property = matches[0];
-  if (!property || matches.length !== 1)
-    throw Error("Choose a unique property from property_index.");
+  const property = uniqueProperty(root, run, propertyId);
   let item = partial.get(run);
   if (
     item?.root !== root ||
