@@ -22,28 +22,27 @@ import { atomicWrite, refuseSourceDestination } from "../reporting/publish.js";
 import { exitStatus, result } from "../reporting/report.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { finding, identity, json } from "../shared/identity.js";
+import { sharedProjectPath } from "../storage/paths.js";
 import { analyseInWorker } from "./coordinator.js";
 import { commandNames, graphActionNames } from "./help.js";
 import { writeReport, type CliRun } from "./main-run.js";
 export async function sourceCommand(run: CliRun): Promise<void> {
   const { args, wantsJson, signal } = run;
-  const command = args[0],
-    file = args[1];
-  const sourceCommand = ["check", "emit", "simulate", "verify"].includes(
-    command!,
-  );
-  if (!sourceCommand || !file || file.startsWith("--"))
+  const command = args[0] ?? "";
+  if (!["check", "emit", "simulate", "verify"].includes(command))
     throw Error(
-      graphActionNames.includes(command!)
+      graphActionNames.includes(command)
         ? `Unknown command ${JSON.stringify(command)}. Did you mean: ${identity.cli} graph ${args.join(" ")}? See ${identity.cli} graph --help.`
-        : sourceCommand
-          ? `${command} needs a design file: ${identity.cli} ${command} FILE${identity.extension}`
-          : `Unknown command or missing file. Commands: ${commandNames.join(", ")}. See --help.`,
+        : `Unknown command or missing file. Commands: ${commandNames.join(", ")}. See --help.`,
     );
+  const canReplay = command === "simulate" || command === "verify";
+  let file = args[1]?.startsWith("--") ? undefined : args[1];
+  const missingFile = `${command} needs a design file: ${identity.cli} ${command} FILE${identity.extension}`;
+  if (!file && !canReplay) throw Error(missingFile);
 
   const options = new Map<string, string>();
   let verbose = false;
-  for (let i = 2; i < args.length; i++) {
+  for (let i = file ? 2 : 1; i < args.length; i++) {
     const key = args[i]!;
     if (key === "--verbose") {
       verbose = true;
@@ -75,11 +74,21 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   const explicit = new Set(options.keys());
   let selectedScope: unknown, scenarioEntry: string | undefined;
   if (options.has("--scenario")) {
-    const loaded = await findConfig(dirname(resolve(file)));
-    const selected = loaded.config.scenarios[options.get("--scenario")!];
-    if (!selected)
-      throw Error("Unknown project scenario " + options.get("--scenario"));
-    if (resolve(loaded.root, selected.file) !== resolve(file))
+    const loaded = await findConfig(
+      file ? dirname(resolve(file)) : process.cwd(),
+    );
+    const name = options.get("--scenario")!;
+    if (!Object.hasOwn(loaded.config.scenarios, name))
+      throw Error("Unknown project scenario " + name);
+    const selected = loaded.config.scenarios[name]!;
+    const savedFile = resolve(loaded.root, selected.file);
+    if (!file) {
+      // A file chosen by project settings must stay inside the project,
+      // including after following any links.
+      sharedProjectPath(loaded.root, savedFile);
+      file = await realpath(savedFile);
+      sharedProjectPath(await realpath(loaded.root), file);
+    } else if (savedFile !== resolve(file))
       throw Error("Scenario belongs to a different source file");
     const defaults: Record<string, string> = {
       "--entry": selected.entry,
@@ -95,6 +104,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     selectedScope = selected.scope;
     scenarioEntry = selected.entry;
   }
+  if (!file) throw Error(missingFile + " or --scenario NAME");
   if (
     options.has("--format") &&
     !["json", "text"].includes(options.get("--format")!)
@@ -199,7 +209,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   run.report = session.report;
   const report = session.report;
   const ir = session.ir;
-  report.session.requested = command!;
+  report.session.requested = command;
   // Studio saves the file and short name together. Keep ordinary resolution
   // for explicit overrides and scenarios targeting an imported entry.
   const local =
