@@ -128,6 +128,10 @@ try {
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await page.getByLabel("Seed", { exact: true }).fill("73");
   await page.getByLabel("Maximum steps", { exact: true }).fill("20");
+  await page.getByRole("button", { name: "Use source domains" }).click();
+  await expect(page.getByLabel("Finite scope JSON")).toHaveValue(
+    /"deliveries": "0\.\.2"/,
+  );
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();

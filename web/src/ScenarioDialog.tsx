@@ -2,7 +2,7 @@
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
 import { useLayoutEffect, useRef, useState } from "react";
-import { scenario, projectConfig } from "../../src/shared/config";
+import { machineScope, scenario, projectConfig } from "../../src/shared/config";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView, SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
@@ -77,12 +77,15 @@ export function ScenarioDialog({
     timeoutMs: draft.timeoutMs.trim() ? Number(draft.timeoutMs) : null,
   };
   function currentScenario() {
-    return scenario({
+    const current = scenario({
       file,
       entry: entry || "local",
       ...scenarioLimits(settings),
       scope: JSON.parse(settings.scope) as unknown,
     });
+    if (selectedEntry?.kind === "machine" && selectedEntry.machineDomains)
+      machineScope(current.scope, selectedEntry.machineDomains);
+    return current;
   }
   async function chooseScenario(name: string) {
     const chosen = scenarios[name];
@@ -302,7 +305,10 @@ export function ScenarioDialog({
               entry={selectedEntry}
               operations={scenarioOperations}
               value={settings.scope}
-              onChange={(scope) => setDraft({ ...draft, scope })}
+              onChange={(scope) => {
+                setSettingsError("");
+                setDraft({ ...draft, scope });
+              }}
             />
             <section className="save-scenario">
               <label>
