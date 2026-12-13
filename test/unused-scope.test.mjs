@@ -116,6 +116,14 @@ test("MCP retains the real trace alongside an unused-scope warning", async () =>
       timeoutMs: 45000,
     });
     assert.equal(run.exitStatus, 1);
+    const trial = await call("try_inputs", {
+      runId: run.runId,
+      entry: "main",
+      inputs: {},
+      scope,
+    });
+    assert.equal(trial.result.completion, "violated");
+    assert.deepEqual(trial.result.unusedOutcomes, ["need"]);
     const properties = await call("read_run", {
       runId: run.runId,
       section: "properties",

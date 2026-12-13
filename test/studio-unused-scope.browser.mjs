@@ -62,11 +62,15 @@ try {
   const run = trial.getByRole("button", { name: "Run these inputs" });
   await run.click();
   await expect(trial.locator(".trial-result pre")).toHaveText('"3"');
+  await expect(trial.locator(".trial-result")).not.toContainText("did not use");
   await trial.getByLabel("Use scenario outcomes").check();
   await expect(trial.locator(".trial-result")).toHaveCount(0);
   await run.click();
   await expect(trial.locator(".trial-result")).toContainText(
     "Condition violated",
+  );
+  await expect(trial.locator(".trial-result")).toContainText(
+    "This trial did not use the supplied outcome for need.",
   );
   await toggle.click();
   await page.getByRole("button", { name: /Simulate/ }).click();

@@ -174,6 +174,14 @@ export function product(parts: Value[][]): Value[][] {
   }
   return rows;
 }
+export function unusedScopeKeys(
+  plan: FlowProgram,
+  origin: "inputs" | "results",
+) {
+  return Object.keys(plan.scope[origin] ?? {}).filter(
+    (key) => !plan.usedScope.has(origin + ":" + key),
+  );
+}
 export function domain(
   plan: FlowProgram,
   type: Type,

@@ -224,6 +224,13 @@ export function RunExample({
           <small>
             {result.steps} source steps · one example, not a universal claim
           </small>
+          {result.unusedOutcomes && (
+            <p className="trial-outcomes">
+              This trial did not use the supplied{" "}
+              {result.unusedOutcomes.length === 1 ? "outcome" : "outcomes"} for{" "}
+              <code>{result.unusedOutcomes.join(", ")}</code>.
+            </p>
+          )}
           {result.assumptions.length > 0 && (
             <details>
               <summary>

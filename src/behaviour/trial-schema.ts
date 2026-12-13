@@ -31,6 +31,7 @@ export const trialSchema = z
     message: z.string(),
     assumptions: z.array(z.string()),
     entryChoices: z.array(z.string()).optional(),
+    unusedOutcomes: z.array(z.string()).optional(),
     violation: z
       .object({
         code: z.string(),
