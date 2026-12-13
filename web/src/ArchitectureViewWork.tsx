@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useState } from "react";
 import type { z } from "zod";
+import { ReadStatus } from "./ReadStatus";
 import { useChanged } from "./useChanged";
 import { api, ApiError } from "./api";
 import {
@@ -18,7 +19,7 @@ type Origin = "authored" | "imported";
 /** A page asked for: a new object each time, so asking again reads again.
  * A later page carries the first page's `key`: the server refuses it when
  * the issues are no longer made from what the first page was. */
-type Ask = { offset: number; key?: string } | null;
+type Ask = { offset: number; key?: string; cancelled?: boolean } | null;
 /** One origin's gaps as far as they are read: every kind's count and
  * advice, as the latest page gave them, and the issues of each page read so
  * far; `answered` is the ask the latest answer or failure was for. */
@@ -66,7 +67,7 @@ function readPage(
   setWork: React.Dispatch<React.SetStateAction<Record<Origin, OriginWork>>>,
   setAsks: React.Dispatch<React.SetStateAction<Record<Origin, Ask>>>,
 ) {
-  if (!ask) return;
+  if (!ask || ask.cancelled) return;
   const controller = new AbortController();
   void api(
     `architecture/work?revision=${encodeURIComponent(revision)}&origin=${origin}&offset=${ask.offset}&limit=100` +
@@ -122,14 +123,13 @@ function readPage(
  * imported ones when their list is opened (or at once when there are no
  * native ones). */
 export function useArchitectureWork(indexId: string | undefined, view: string) {
-  const [retry, setWorkRetry] = useState(0);
   const [work, setWork] = useState<Record<Origin, OriginWork>>({
     authored: unread,
     imported: unread,
   });
   const [asks, setAsks] = useState<Record<Origin, Ask>>(notAsked);
-  // Opening the work view for another revision, or retrying, starts again.
-  if (useChanged([indexId, view, retry]) && indexId && view === "work") {
+  // Opening the work view for another revision starts again.
+  if (useChanged([indexId, view]) && indexId && view === "work") {
     setWork({ authored: unread, imported: unread });
     setAsks({ authored: { offset: 0 }, imported: null });
   }
@@ -152,6 +152,7 @@ export function useArchitectureWork(indexId: string | undefined, view: string) {
   const stateOf = (origin: Origin) => {
     const ask = asks[origin],
       held = work[origin];
+    if (ask?.cancelled) return "cancelled" as const;
     if (ask && held.answered !== ask) return "loading" as const;
     if (held.error) return "failed" as const;
     return held.read ? ("loaded" as const) : ("idle" as const);
@@ -177,13 +178,19 @@ export function useArchitectureWork(indexId: string | undefined, view: string) {
           [origin]: { offset: next, key: work[origin].key },
         }));
     },
-    setWorkRetry,
+    // A fresh ask aborts the old read. Keep the page offset and key so
+    // resuming or retrying never discards the other list or skips a page.
+    setCancelled: (origin: Origin, cancelled: boolean) =>
+      setAsks((current) => {
+        const ask = current[origin];
+        return ask ? { ...current, [origin]: { ...ask, cancelled } } : current;
+      }),
   };
 }
 
 /** Planning gaps in the stored design, split into authored and imported. */
 export function ArchitectureViewWork({
-  work: { work, stateOf, progress, open, more, setWorkRetry },
+  work: { work, stateOf, progress, open, more, setCancelled },
   byId,
   need,
   setView,
@@ -207,14 +214,49 @@ export function ArchitectureViewWork({
     );
   }, [work, need]);
   const authored = work.authored;
-  const failed = (origin: OriginWork) => (
-    <div role="alert">
-      <p>Could not check planning gaps. {origin.error}</p>
-      <button onClick={() => setWorkRetry((n) => n + 1)}>
-        Retry planning checks
-      </button>
-    </div>
-  );
+  function status(origin: Origin) {
+    const planning = origin === "authored";
+    const checks = planning ? "planning checks" : "imported record checks";
+    const resume = () => setCancelled(origin, false);
+    switch (stateOf(origin)) {
+      case "loading":
+        return (
+          <ReadStatus
+            label={
+              progress(origin) ??
+              (planning
+                ? "Checking recorded planning gaps…"
+                : "Checking imported records…")
+            }
+            onClose={() => setCancelled(origin, true)}
+            cancelLabel={`Cancel ${checks}`}
+          />
+        );
+      case "cancelled":
+        return (
+          <button className="button secondary" onClick={resume}>
+            Resume {checks}
+          </button>
+        );
+      case "failed":
+        return (
+          <ReadStatus
+            label={
+              planning
+                ? "Could not check planning gaps."
+                : "Could not check imported records."
+            }
+            failure={{
+              reason: work[origin].error,
+              retry: resume,
+              retryLabel: `Retry ${checks}`,
+            }}
+          />
+        );
+      default:
+        return null;
+    }
+  }
   // A kind's count is all of it, as the server counted it; a kind the
   // server reads a page at a time (`kindTotal`) counts all it has.
   const countOf = (kind: KindSummary) =>
@@ -286,14 +328,12 @@ export function ArchitectureViewWork({
           </section>
         );
       })}
-      {origin.nextOffset !== null && (
-        <button
-          disabled={stateOf(name) === "loading"}
-          onClick={() => more(name)}
-        >
-          Show more items ({origin.total - origin.items.length} remaining)
-        </button>
-      )}
+      {status(name) ??
+        (origin.nextOffset !== null && (
+          <button onClick={() => more(name)}>
+            Show more items ({origin.total - origin.items.length} remaining)
+          </button>
+        ))}
     </>
   );
   const imported = work.imported;
@@ -305,21 +345,9 @@ export function ArchitectureViewWork({
       <h2 title="Gaps in the stored design and its evidence. Imported claims have not been proved.">
         What needs attention?
       </h2>
-      {(["authored", "imported"] as const).map((origin) =>
-        stateOf(origin) === "loading" ? (
-          <p role="status" key={origin}>
-            {progress(origin) ??
-              (origin === "authored"
-                ? "Checking recorded planning gaps…"
-                : "Checking imported records…")}
-          </p>
-        ) : null,
-      )}
-      {/* Until the first page is read; a later page loads beside what is
-          shown, both lists staying as they are. */}
-      {!authored.read && stateOf("authored") === "failed" ? (
-        failed(authored)
-      ) : !authored.read ? null : authored.total === 0 &&
+      {!authored.read ? (
+        status("authored")
+      ) : authored.total === 0 &&
         stateOf("imported") === "loaded" &&
         imported.total === 0 ? (
         <p>
@@ -335,7 +363,6 @@ export function ArchitectureViewWork({
             ) : (
               <p>No native planning gaps found.</p>
             )}
-            {stateOf("authored") === "failed" && failed(authored)}
           </section>
           {/* Its own heading, so its groups sit under it, not under the
               planning work above; read when opened. */}
@@ -357,8 +384,9 @@ export function ArchitectureViewWork({
               documents. They are not proof of defects in your plans.
             </p>
             {imported.read && content("imported", imported)}
-            {stateOf("imported") === "failed" && failed(imported)}
           </details>
+          {/* The first imported page may load with the list collapsed. */}
+          {!imported.read && status("imported")}
         </>
       )}
     </section>

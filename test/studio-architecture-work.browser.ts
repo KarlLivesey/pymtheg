@@ -9,14 +9,25 @@ import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studio from "../dist/studio/service.js";
+import type { WorkIssue } from "../dist/architecture/work.js";
 import { workPage } from "../dist/architecture/work-page.js";
 const expect = baseExpect.configure({ timeout: 0 }),
   root = await mkdtemp(join(tmpdir(), "pym-work-ui-"));
-let app, browser, release;
+let app, browser;
+function gate() {
+  let release!: () => void;
+  const wait = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  return { wait, release };
+}
+const first = gate(),
+  reached = gate(),
+  later = gate();
 try {
   app = await startStudio({ path: root });
   const signal = new AbortController().signal,
-    catalogue = (returns) => ({
+    catalogue = (returns: string) => ({
       path: "catalogue.json",
       text: JSON.stringify({
         types: {},
@@ -25,7 +36,7 @@ try {
         ],
       }),
     });
-  let baseline = await studio.importArchitecture(
+  const baseline = await studio.importArchitecture(
     app.service,
     "Initial",
     [
@@ -57,7 +68,7 @@ try {
   for (const [id, title] of [
     ["R10", "Keep orders"],
     ["R11", "Keep payments"],
-  ])
+  ] as const)
     state = await studio.savePlanItem(
       app.service,
       state.id,
@@ -80,23 +91,28 @@ try {
   const page = await browser.newPage({
     viewport: { width: 1500, height: 1050 },
   });
-  let markReached;
-  const reached = new Promise((resolve) => {
-    markReached = resolve;
-  });
-  const gate = new Promise((resolve) => {
-    release = resolve;
-  });
+  const offsets: number[] = [];
   let attempts = 0;
   // A list of gaps to answer a later read with, when set: each read is
   // answered with the page of it the read asks for, as Studio pages.
-  let answerWith = null;
+  let answerWith: WorkIssue[] | null = null;
   // The origins read, in order.
-  const origins = [];
+  const origins: string[] = [];
   await page.route("**/api/architecture/work?*", async (route) => {
     const asked = new URL(route.request().url()).searchParams;
-    origins.push(asked.get("origin"));
-    if (answerWith)
+    origins.push(asked.get("origin")!);
+    if (answerWith) {
+      offsets.push(Number(asked.get("offset")));
+      if (offsets.length === 2) {
+        reached.release();
+        await later.wait;
+      } else if (offsets.length === 3) {
+        await route.fulfill({
+          status: 503,
+          json: { error: "Page unavailable" },
+        });
+        return;
+      }
       await route.fulfill({
         json: {
           revision: asked.get("revision"),
@@ -109,9 +125,8 @@ try {
           ),
         },
       });
-    else if (++attempts === 1) {
-      markReached();
-      await gate;
+    } else if (++attempts === 1) {
+      await first.wait;
       await route.fulfill({
         status: 503,
         contentType: "application/json",
@@ -126,13 +141,11 @@ try {
   const work = page.getByRole("region", {
     name: "Architecture work to review",
   });
-  await reached;
   await expect(work.getByRole("status")).toContainText(
     "Checking recorded planning gaps",
   );
   await expect(work).not.toContainText("No gaps found");
-  release();
-  release = null;
+  first.release();
   await expect(work.getByRole("alert")).toContainText(
     "Could not check planning gaps",
   );
@@ -184,13 +197,31 @@ try {
   await expect(stale.locator(":scope > p")).toHaveCount(0);
   await expect(stale.getByRole("listitem")).toHaveCount(100);
   await expect(stale.getByRole("listitem").first()).toContainText("Review A.");
-  // The next page is read when asked for.
+  // Hold the next page until cancelled, fail it once on resume and retry it.
   await work
     .getByRole("region", { name: "Your planning work" })
     .getByRole("button", { name: "Show more items (1 remaining)" })
     .click();
+  await reached.wait;
+  await expect(work.getByRole("status")).toContainText(
+    "Checking recorded planning gaps",
+  );
+  await expect(work).not.toContainText("No gaps found");
+
+  const cancel = work.getByRole("button", { name: "Cancel planning checks" });
+  await expect(cancel).toBeVisible();
+  await cancel.click();
+  await expect(stale.getByRole("listitem")).toHaveCount(100);
+  const resume = work.getByRole("button", { name: "Resume planning checks" });
+  await expect(resume).toBeVisible();
+  later.release();
+  await resume.click();
+  await expect(work.getByRole("alert")).toContainText("Page unavailable");
+  await expect(stale.getByRole("listitem")).toHaveCount(100);
+  await work.getByRole("button", { name: "Retry planning checks" }).click();
   await expect(stale.getByRole("listitem")).toHaveCount(101);
   await expect(stale.getByRole("listitem").last()).toContainText("Review B.");
+  assert.deepEqual(offsets, [0, 100, 100, 100]);
   // A kind the server lists only a page of (plan drift) counts all of it,
   // in its group and in the list's heading, claims no shared advice, and
   // says how many are listed and how many were not sent: 101 of 102 sent,
@@ -250,7 +281,7 @@ try {
   await expect(form).toHaveCount(0);
   // Two revisions of another catalogue keep their stable IDs (symbol):
   // the opened revision compares with the other, a page at a time.
-  const report = (path, returns, extra = []) => ({
+  const report = (path: string, returns: string, extra: object[] = []) => ({
     path,
     text: JSON.stringify({
       types: {},
@@ -279,16 +310,19 @@ try {
         returns: "Nat",
       },
     ]),
-  ])
+  ]) {
+    const revision = await studio.architectureHead(app.service);
+    assert.ok(revision);
     await studio.editArchitectureDocument(
       app.service,
-      await studio.architectureHead(app.service),
+      revision,
       document.path,
       document.text,
       "Add " + document.path,
       signal,
       true,
     );
+  }
   await page.reload();
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
@@ -311,7 +345,8 @@ try {
     "Planning GUI: changed-contract evidence is flagged, unknown links are rejected, and requirement-heading names resolve without copying IDs.",
   );
 } finally {
-  release?.();
+  first.release();
+  later.release();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
