@@ -44,6 +44,15 @@ try {
     .filter({ has: page.locator("legend").filter({ hasText: "reader" }) });
   await expect(reader).toContainText("reader.remaining");
   await reader.getByLabel("Choose specific inputs").check();
+  const renewals = reader.getByLabel("reader example 1 / renewals", {
+    exact: true,
+  });
+  await renewals.fill("3");
+  await expect(renewals).toHaveAccessibleDescription(
+    "Too large. Enter at most 2",
+  );
+  await renewals.fill("0");
+  await expect(renewals).toHaveAccessibleDescription("At most 2");
   await page
     .getByLabel("reader example 1 / suspended", { exact: true })
     .selectOption("false");
