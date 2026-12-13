@@ -104,7 +104,7 @@ test("MCP trace retrieval preserves native integer states", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-mcp-native-"));
   await writeFile(
     join(root, "counter.pym"),
-    "machine Counter { state n: Nat in 0..2 = 0; event add when n < 2 { n = n + 1; } invariant limit = n <= 1; }",
+    "machine Counter { state n: Nat in 0..2 = 0;\r\n  event add when n < 2 { n = n + 1; } invariant limit = n <= 1; }",
   );
   const transport = new StdioClientTransport({
       command: process.execPath,
@@ -136,6 +136,11 @@ test("MCP trace retrieval preserves native integer states", async () => {
     });
     assert.equal(trace.isError, undefined, JSON.stringify(trace));
     assert.equal(trace.structuredContent.total, 3);
+    const { span } = trace.structuredContent.steps[0];
+    assert.deepEqual(
+      [span.file, span.line, span.column],
+      ["counter.pym", 2, 3],
+    );
     assert.equal(trace.structuredContent.steps[0].values.n, "2");
     assert.ok(
       trace.structuredContent.steps[0].changes.some(
