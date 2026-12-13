@@ -53,6 +53,7 @@ export type PlanVersionErrorCode =
   | "not-in-version"
   | "unfinished-items"
   | "record-in-use"
+  | "record-conflict"
   | "graph-not-current"
   | "conflict"
   /** The open version is not the one the caller showed. */
@@ -66,6 +67,11 @@ export class PlanVersionError extends Error {
     readonly code: PlanVersionErrorCode,
     message: string,
     readonly items: string[] = [],
+    readonly conflict?: {
+      item: string;
+      currentHash: string | null;
+      attemptedFields: string[];
+    },
   ) {
     super(message);
     this.name = "PlanVersionError";

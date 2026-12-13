@@ -53,6 +53,7 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          linked to its heading; again after an edit,
                                          only changed headings are written
   add RECORD [--group NAME] [--title TEXT] [--kind KIND] [--note TEXT]
+      [--expected-hash HASH]             contentHash from plan item RECORD --json
       [--status STATUS] [--acceptance TEXT] [--owner NAME] [--parent RECORD|none]
       [--requires parts|none] [--path PATH] [--symbol NAME] [--signature TEXT]
       [--connect KIND:RECORD]... [--disconnect KIND:RECORD]...
@@ -62,7 +63,7 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          --requires parts: only all its live parts build it,
                                          not its own code links
   add --file FILE                        plan several records in one step: a JSON list of
-                                         {item, group?, title?, kind?, note?, status?, acceptance?,
+                                         {item, expectedHash?, group?, title?, kind?, note?, status?, acceptance?,
                                          owner?, parent?, requires?, location?, functionDesign?, connections?,
                                          disconnect?}
                                          (MCP plan_versions items); connections may name
@@ -225,6 +226,7 @@ export async function planCommand(
       "--file",
       "--from-document",
       "--limit",
+      ...(sub === "add" ? ["--expected-hash"] : []),
       ...(sub === "status" ? ["--offset", "--snapshot"] : []),
       "--rest",
       ...recordOptions,
@@ -411,6 +413,16 @@ export async function planCommand(
           ...fromDocument,
         };
       else if (sub === "add") {
+        const expectedHash = values.get("--expected-hash");
+        if (
+          expectedHash !== undefined &&
+          (positional.length !== 1 ||
+            !plannedItemSchema.shape.expectedHash.safeParse(expectedHash)
+              .success)
+        )
+          throw usage(
+            "--expected-hash takes the contentHash of one record from plan item RECORD --json",
+          );
         const record = recordFields(values, lists);
         if (values.has("--from-document") && !positional.length)
           change = { action: "plan", items: [], ...fromDocument };
@@ -435,6 +447,7 @@ export async function planCommand(
             items: positional.map((item) => ({
               item,
               group: values.get("--group"),
+              expectedHash,
               ...record,
             })),
             ...fromDocument,
@@ -508,6 +521,9 @@ export async function planCommand(
           error: {
             code,
             message,
+            ...(error instanceof PlanVersionError && error.conflict
+              ? { conflict: error.conflict }
+              : {}),
             ...(error instanceof PlanVersionError && error.items.length
               ? { items: error.items }
               : {}),
