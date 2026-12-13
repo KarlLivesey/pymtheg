@@ -264,11 +264,14 @@ test("one MCP session: source targets before an architecture store; discovery an
       assert.equal(unsupported.exitStatus, 2);
       assert.ok(unsupported.results.unresolved > 0);
     }
-    // MCP summaries count source-replayed call and return failures as counterexamples.
+    // Replayed failures count as counterexamples and use project-relative locations.
     {
       await writeFile(
         join(root, "main.pym"),
-        "op r(q: Int) -> Unit requires q > 0; flow first() -> Unit { call r(0); return unit; } flow second(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }",
+        `op r(q: Int) -> Unit requires q > 0;
+flow first() -> Unit { call r(0); return unit; }
+flow second(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }
+flow read(xs: List<Nat>) -> Nat { return xs[0]; }`,
       );
       const run = await call(client, "check_design", { file: "main.pym" });
       const properties = await call(client, "read_run", {
@@ -280,9 +283,15 @@ test("one MCP session: source targets before an architecture store; discovery an
           p.witnessValidation === "source_replayed" &&
           p.outcome === "counterexample",
       );
-      assert.equal(replayed.length, 2);
-      assert.equal(run.results.counterexamples, 2);
+      assert.equal(replayed.length, 3);
+      assert.equal(run.results.counterexamples, 3);
       assert.equal(run.results.structuralFindings, 0);
+      for (const property of replayed) {
+        const example = property.witnessOrDerivation.examples[0];
+        assert.match(example.entry, /^main\.pym#/);
+        assert.equal(example.condition.file, "main.pym");
+        if (example.call) assert.equal(example.call.file, "main.pym");
+      }
     }
     // agent findings include a replay-confirmed bad input and clear it after a guarded buffer-only fix.
     {

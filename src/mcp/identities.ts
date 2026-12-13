@@ -24,9 +24,8 @@ export function propertyOutput(root: string, result: AnalysisResult) {
         ),
       };
     if (
-      ["source-call-counterexamples", "source-return-counterexamples"].includes(
-        String(data.kind),
-      ) &&
+      typeof data.kind === "string" &&
+      /^source-.*-counterexamples$/.test(data.kind) &&
       Array.isArray(data.examples)
     )
       translated = {
