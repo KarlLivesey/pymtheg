@@ -446,6 +446,77 @@ export async function mcpSteps(pym: Pym) {
     },
   );
   await call(
+    "mcp-evidence-pages",
+    "Read the failed payment trace, empty list replay and large trial output as JSON pages",
+    [
+      "explore_behaviour",
+      "check_design",
+      "read_run",
+      "try_inputs",
+      "read_trace_step",
+      "read_replay_example",
+      "read_trial_result",
+    ],
+    guarded(async () => {
+      const read = async (name: string, args: Record<string, unknown>) => {
+        let text = "";
+        for (;;) {
+          const page = await tool(name, { ...args, offset: text.length });
+          text += page.text;
+          if (page.nextOffset === null) return parseJson(text);
+          if (!page.text || page.nextOffset !== text.length) return null;
+        }
+      };
+      const properties = async (runId: string) =>
+        (await tool("read_run", { runId, section: "property_index" })).items;
+      const failed = await tool("explore_behaviour", {
+        file: "designs/overcharge.pym",
+        entry: "Overcharge",
+        method: "verify",
+      });
+      const violation = (await properties(failed.runId)).find(
+        (p: Json) => p.trace,
+      );
+      const last = await read("read_trace_step", {
+        runId: failed.runId,
+        propertyId: violation?.propertyId,
+        step: violation?.trace.total - 1,
+      });
+      const checked = await tool("check_design", {
+        file: FLOW,
+        buffers: {
+          [FLOW]: "flow first(xs: List<Nat>) -> Nat { return xs[0]; }",
+        },
+      });
+      const replay = (await properties(checked.runId)).find(
+        (p: Json) => p.replayExampleCount,
+      );
+      const example = await read("read_replay_example", {
+        runId: checked.runId,
+        propertyId: replay?.propertyId,
+        index: 0,
+      });
+      const value = "x".repeat(256 * 1024);
+      const trial = await tool("try_inputs", {
+        file: FLOW,
+        buffers: { [FLOW]: "flow echo(s: String) -> String { return s; }" },
+        entry: "echo",
+        inputs: { s: value },
+      });
+      const reply = await read("read_trial_result", { trialId: trial.trialId });
+      return [
+        last?.values?.charges,
+        example?.inputs?.xs,
+        reply?.result?.output === value,
+      ];
+    }),
+    {
+      expect: ok((j) =>
+        same(j, ["2", [], true], "trace, replay and trial pages"),
+      ),
+    },
+  );
+  await call(
     "mcp-design_interface",
     'check_design (flow buffer), then design_interface {action:"symbols", query:"next"}',
     ["check_design", "design_interface"],
