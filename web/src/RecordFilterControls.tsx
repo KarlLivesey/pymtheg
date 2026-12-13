@@ -1,20 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { planKinds } from "../../src/architecture/schema";
 import { status } from "./ArchitectureViewData";
 import type { RecordFilters } from "./useRecordsPage";
-
-// Match the single-column record layout. Render just one owner list, even
-// when a large catalogue has hundreds of teams.
-const narrow = window.matchMedia("(max-width: 700px)");
-function subscribe(notify: () => void) {
-  narrow.addEventListener("change", notify);
-  return () => narrow.removeEventListener("change", notify);
-}
-
-export function useCompactRecords() {
-  return useSyncExternalStore(subscribe, () => narrow.matches);
-}
 
 export function RecordFilterControls({
   filters: { owner, kind, state, conflicts },

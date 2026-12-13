@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: MIT
-import {
-  RecordFilterControls,
-  useCompactRecords,
-} from "./RecordFilterControls";
+import { RecordFilterControls } from "./RecordFilterControls";
+import { useCompactArchitecture } from "./useCompactArchitecture";
 import "./record-browser.css";
 import { RecordOwners } from "./RecordOwners";
 import { ReadStatus } from "./ReadStatus";
@@ -213,7 +211,7 @@ export function ArchitectureViewBrowser({
 }) {
   const { back, search, results, navigate, remember, returnToList } =
     useRecordNavigation(selected, onBack);
-  const compact = useCompactRecords();
+  const compact = useCompactArchitecture();
   const filters = {
     owner,
     kind,
