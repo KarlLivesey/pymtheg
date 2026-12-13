@@ -131,39 +131,42 @@ const within = (base: string, path: string) => {
   );
 };
 
-/**
- * Where an imported document or attachment lives. An in-project source is its project
- * path; one outside the project is where this machine imported it from (a
- * local record, never the shared label). The file is resolved to its real
- * path and must lie within its source's real root (and an in-project source
- * within the project), so no link leads elsewhere.
- */
-export async function importFile(
+type Unavailable = { state: "missing" | "outside-project"; message?: string };
+export type ImportRoot = { base: string; single: boolean } | Unavailable;
+
+/** Resolve once per source in a read. External locations come only from
+ * this machine's record. In-project locations must stay in the project. */
+export async function importRoot(
   root: string,
-  entry: Pick<Attachment, "source" | "sourceId" | "path">,
-): Promise<
-  { file: string } | { state: "missing" | "outside-project"; message?: string }
-> {
-  const external =
-    entry.source === externalSourceLabel || isAbsolute(entry.source);
+  source: string,
+  sourceId: string,
+): Promise<ImportRoot> {
+  const external = source === externalSourceLabel || isAbsolute(source);
   let base: string;
   if (external) {
-    const recorded = await importLocation(root, entry.sourceId);
+    const recorded = await importLocation(root, sourceId);
     if (recorded === undefined)
       return { state: "outside-project", message: notRecorded };
     base = recorded;
-  } else base = join(root, entry.source);
+  } else base = join(root, source);
   const realBase = await realpath(base).catch(() => null);
   if (!realBase) return { state: "missing" };
   if (!external && !within(await realpath(root), realBase))
     return { state: "outside-project" };
-  // A single-file import's source is the file itself.
-  const single = (await stat(realBase)).isFile();
-  const real = single
-    ? realBase
-    : await realpath(join(realBase, entry.path)).catch(() => null);
+  return { base: realBase, single: (await stat(realBase)).isFile() };
+}
+
+/** A single-file import is the file itself. Resolve each folder entry
+ * separately, so a link cannot lead outside the source's real root. */
+export async function importFile(
+  source: ImportRoot,
+  path: string,
+): Promise<{ file: string } | Unavailable> {
+  if ("state" in source) return source;
+  if (source.single) return { file: source.base };
+  const real = await realpath(join(source.base, path)).catch(() => null);
   if (!real) return { state: "missing" };
-  if (!within(realBase, real)) return { state: "outside-project" };
+  if (!within(source.base, real)) return { state: "outside-project" };
   return { file: real };
 }
 
@@ -192,7 +195,8 @@ export async function attachmentState(
   /** Why it cannot be read here, when that needs saying. */
   message?: string;
 }> {
-  const located = await importFile(root, attachment);
+  const source = await importRoot(root, attachment.source, attachment.sourceId);
+  const located = await importFile(source, attachment.path);
   if (!("file" in located))
     return {
       state: located.state,

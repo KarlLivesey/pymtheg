@@ -59,22 +59,36 @@ export async function readSourceBytes(
   signal: AbortSignal,
   limit = sourceFileByteLimit,
 ): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  const size = await readSourceChunks(path, signal, limit, (chunk) =>
+    chunks.push(chunk),
+  );
+  return Buffer.concat(chunks, size);
+}
+
+/** Use the same file checks and cancellation for readers that only need
+ * to digest the bytes. Return the total number of bytes consumed. */
+export async function readSourceChunks(
+  path: string,
+  signal: AbortSignal,
+  limit: number,
+  consume: (bytes: Buffer) => void,
+): Promise<number> {
   signal.throwIfAborted();
   const handle = await open(path, flags);
   try {
     signal.throwIfAborted();
     check(await handle.stat(), limit);
-    const chunks: Buffer[] = [];
     let size = 0;
     for (;;) {
       signal.throwIfAborted();
       const buffer = chunk(size, limit),
         { bytesRead } = await handle.read(buffer, 0, buffer.length, size);
       signal.throwIfAborted();
-      if (!bytesRead) return Buffer.concat(chunks, size);
+      if (!bytesRead) return size;
       size += bytesRead;
       if (size > limit) tooLarge(limit);
-      chunks.push(buffer.subarray(0, bytesRead));
+      consume(buffer.subarray(0, bytesRead));
     }
   } finally {
     await handle.close();
