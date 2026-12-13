@@ -211,12 +211,17 @@ test("one MCP session: source targets before an architecture store; discovery an
     }
     // old MCP results remain source-scoped after a file edit.
     {
-      const source = original;
+      const source = "flow main() -> Unit { assert true; }";
+      await writeFile(join(root, "main.pym"), source);
       const run = await call(client, "check_design", { file: "main.pym" });
+      assert.equal(run.exitStatus, 0);
       await writeFile(join(root, "main.pym"), source + "\n// external edit");
       const reread = await call(client, "read_run", { runId: run.runId });
       assert.equal(reread.snapshotId, run.snapshotId);
       assert.deepEqual(reread.session.staleFiles, ["main.pym"]);
+      assert.equal(reread.exitStatus, 2);
+      assert.deepEqual(reread.results, run.results);
+      await writeFile(join(root, "main.pym"), original);
     }
     // MCP verify needs no installed integration and still reports an unsupported design slice.
     {
