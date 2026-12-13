@@ -20,6 +20,7 @@ function firstMatch(items: string[], needle: string) {
 
 export function EvidenceView({
   settings,
+  trialRunId,
   report,
   symbols,
   onJump,
@@ -27,6 +28,7 @@ export function EvidenceView({
   projectRoot,
 }: {
   settings: ReturnType<typeof useResultListSettings>;
+  trialRunId: string | undefined;
   report: Report | null;
   symbols: SymbolView[];
   onJump: (span: Span) => void;
@@ -155,6 +157,7 @@ export function EvidenceView({
               {span && sourceLink(span, "Open related source")}
               <ReplayInputs
                 result={r}
+                trialRunId={trialRunId}
                 root={projectRoot}
                 sourceLink={sourceLink}
               />

@@ -5,16 +5,19 @@ import type { Span } from "../../src/shared/identity";
 import { useAnalysisPage } from "./AnalysisList";
 import { isSpan } from "./api";
 import { object, relativePath } from "./app-helpers";
+import { RunExample } from "./TryInputs";
 
 type SourceLink = (span: Span, action: string) => ReactNode;
 
 /** Only the report's recorded examples, never inferred candidate arguments. */
 export function ReplayInputs({
   result,
+  trialRunId,
   root,
   sourceLink,
 }: {
   result: AnalysisResult;
+  trialRunId: string | undefined;
   root: string;
   sourceLink: SourceLink;
 }) {
@@ -36,6 +39,7 @@ export function ReplayInputs({
       {open && (
         <ReplayPage
           rows={witness.examples}
+          trialRunId={trialRunId}
           root={root}
           property={relativePath(root, result.propertyId)}
           sourceLink={sourceLink}
@@ -47,16 +51,18 @@ export function ReplayInputs({
 
 function ReplayPage({
   rows,
+  trialRunId,
   root,
   property,
   sourceLink,
 }: {
   rows: unknown[];
+  trialRunId: string | undefined;
   root: string;
   property: string;
   sourceLink: SourceLink;
 }) {
-  const { page, pager } = useAnalysisPage({
+  const { page, pager, start } = useAnalysisPage({
     label: `Replayed inputs for ${property}`,
     rows,
     pageSize: 1,
@@ -80,6 +86,17 @@ function ReplayPage({
             example.kind === "source-return-counterexample") &&
             isSpan(example.condition) &&
             sourceLink(example.condition, "Open failed condition")}
+          {trialRunId && (
+            <div>
+              <RunExample
+                key={`${trialRunId}:${start}`}
+                runId={trialRunId}
+                entry={example.entry}
+                inputs={example.inputs}
+                label="Run this example"
+              />
+            </div>
+          )}
         </>
       ) : (
         <p>Recorded inputs unavailable.</p>

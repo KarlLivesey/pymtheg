@@ -22,30 +22,13 @@ export function TryInputs({
   runId: string;
   current: boolean;
 }) {
-  const [values, setValues] = useState(() => initialValues(entry)),
-    [result, setResult] = useState<TrialResult | null>(null),
-    [busy, setBusy] = useState(false),
-    [error, setError] = useState(""),
-    [assumptionLimit, setAssumptionLimit] = useState(20);
-  const request = useRef<AbortController | null>(null);
-  // Another operation starts with its own default inputs.
+  const [values, setValues] = useState(() => initialValues(entry));
+  const [revision, setRevision] = useState(0);
   const [shownEntry, setShownEntry] = useState(entry.id);
   if (shownEntry !== entry.id) {
     setShownEntry(entry.id);
     setValues(initialValues(entry));
-    setResult(null);
   }
-  // A new check or an outdated design discards the previous trial.
-  const trial = `${runId}\u0000${current}`;
-  const [trialFor, setTrialFor] = useState(trial);
-  if (trialFor !== trial) {
-    setTrialFor(trial);
-    setResult(null);
-    setBusy(false);
-    setError("");
-  }
-  // Abort a trial that no longer applies, or on unmount.
-  useEffect(() => () => request.current?.abort(), [entry.id, trial]);
   const inputsAvailable = (entry.callable?.parameters ?? []).every((p) =>
     canEnterValue(p.shape, values[p.name]),
   );
@@ -64,20 +47,50 @@ export function TryInputs({
             value={values[p.name]}
             label={"Try input " + p.name}
             onChange={(value) => {
-              request.current?.abort();
-              request.current = null;
               setValues((old) => ({ ...old, [p.name]: value }));
-              setResult(null);
-              setBusy(false);
-              setError("");
+              setRevision((v) => v + 1);
             }}
           />
         </label>
       ))}
       {!current && <p>Check the latest edit before running an example.</p>}
+      <RunExample
+        key={JSON.stringify([entry.id, runId, current, revision])}
+        runId={runId}
+        entry={entry.name}
+        inputs={values}
+        disabled={!current || !inputsAvailable}
+        label="Run these inputs"
+      />
+    </section>
+  );
+}
+
+/** A new input selection remounts the trial and retires its pending request. */
+export function RunExample({
+  runId,
+  entry,
+  inputs,
+  disabled,
+  label,
+}: {
+  runId: string;
+  entry: string;
+  inputs: Record<string, unknown>;
+  disabled?: boolean;
+  label: string;
+}) {
+  const [result, setResult] = useState<TrialResult | null>(null),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState(""),
+    [assumptionLimit, setAssumptionLimit] = useState(20);
+  const request = useRef<AbortController | null>(null);
+  useEffect(() => () => request.current?.abort(), []);
+  return (
+    <>
       <button
         className="button primary"
-        disabled={busy || !current || !inputsAvailable}
+        disabled={busy || disabled}
         onClick={() => {
           const controller = new AbortController();
           request.current = controller;
@@ -86,7 +99,7 @@ export function TryInputs({
           setAssumptionLimit(20);
           void api(
             "try-inputs",
-            { id: runId, entry: entry.name, inputs: values },
+            { id: runId, entry, inputs },
             controller.signal,
           )
             .then((raw) => {
@@ -102,7 +115,7 @@ export function TryInputs({
             });
         }}
       >
-        Run these inputs
+        {label}
       </button>
       {busy && (
         <button
@@ -113,7 +126,7 @@ export function TryInputs({
         </button>
       )}
       {error && <p role="alert">{error}</p>}
-      {result && current && (
+      {result && (
         <div className="trial-result" role="status">
           <strong>
             {result.completion === "complete"
@@ -156,6 +169,6 @@ export function TryInputs({
           )}
         </div>
       )}
-    </section>
+    </>
   );
 }
