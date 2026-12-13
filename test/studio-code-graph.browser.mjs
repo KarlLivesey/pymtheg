@@ -626,7 +626,19 @@ try {
   const current = await revisionSelect
     .locator("option", { hasText: "Current" })
     .getAttribute("value");
+  // The row already knows the code status. Opening it must not briefly
+  // show the stored claim while the revision-wide lookup is still pending.
+  const lookup = Promise.withResolvers();
+  await page.route(
+    "**/api/architecture/code-status?*",
+    async (route) => {
+      await lookup.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
   const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
+  lookup.resolve();
   assert.match(nowRow, /function · built/);
   assert.match(nowEyebrow, /STATUS FROM LINKED CODE/);
   assert.equal(nowBadge, "built");

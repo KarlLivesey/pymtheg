@@ -808,34 +808,37 @@ export function ArchitectureView({
               inspect={inspect}
               openDocument={openDocument}
             >
-              <ArchitectureViewDetail
-                onReturnToDesign={onReturnToDesign}
-                index={index}
-                view={view}
-                detail={detail}
-                openedDocument={openedDocument}
-                byId={byId}
-                need={lookup.need}
-                impactCount={impactCount}
-                setImpactCount={setImpactCount}
-                inspect={inspect}
-                openDocument={openDocument}
-                onOpenSource={onOpenSource}
-                onOpenCode={onOpenCode}
-                planningChanges={planningChange.count}
-                planBlocked={planBlocked}
-                editBlocked={planBlocked || naming}
-                startPlanning={startPlanning}
-                editDocument={editDocument}
-                onRecordRemoved={(id) => {
-                  setDetail(null);
-                  setError("");
-                  setNotice(
-                    `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,
-                  );
-                  void load().catch((e) => setError(String(e)));
-                }}
-              />
+              {(rowStatus) => (
+                <ArchitectureViewDetail
+                  rowStatus={rowStatus}
+                  onReturnToDesign={onReturnToDesign}
+                  index={index}
+                  view={view}
+                  detail={detail}
+                  openedDocument={openedDocument}
+                  byId={byId}
+                  need={lookup.need}
+                  impactCount={impactCount}
+                  setImpactCount={setImpactCount}
+                  inspect={inspect}
+                  openDocument={openDocument}
+                  onOpenSource={onOpenSource}
+                  onOpenCode={onOpenCode}
+                  planningChanges={planningChange.count}
+                  planBlocked={planBlocked}
+                  editBlocked={planBlocked || naming}
+                  startPlanning={startPlanning}
+                  editDocument={editDocument}
+                  onRecordRemoved={(id) => {
+                    setDetail(null);
+                    setError("");
+                    setNotice(
+                      `Deleted planning record ${shownRecordId(id)} in a new revision; earlier revisions keep it.`,
+                    );
+                    void load().catch((e) => setError(String(e)));
+                  }}
+                />
+              )}
             </ArchitectureViewBrowser>
           )}
         </>

@@ -33,6 +33,7 @@ import {
  * impact, or the selected document.
  */
 export function ArchitectureViewDetail({
+  rowStatus,
   onReturnToDesign,
   index,
   view,
@@ -53,6 +54,7 @@ export function ArchitectureViewDetail({
   editDocument,
   onRecordRemoved,
 }: {
+  rowStatus: string | undefined;
   onReturnToDesign: (() => void) | undefined;
   index: ArchitectureIndex;
   view: string;
@@ -101,6 +103,8 @@ export function ArchitectureViewDetail({
       ),
     ]);
   }, [detail, impactCount, need]);
+  if (view === "records" && !detail && !openedDocument) return null;
+  const displayStatus = detail ? (rowStatus ?? shown(detail.entity)) : "";
   return (
     <div
       className="architecture-detail"
@@ -114,7 +118,7 @@ export function ArchitectureViewDetail({
       {detail ? (
         <>
           <span className="eyebrow">
-            {shown(detail.entity) === detail.entity.status
+            {displayStatus === detail.entity.status
               ? "STORED DESIGN · STATUS IS A RECORDED CLAIM"
               : detail.entity.kind === "question"
                 ? "STORED DESIGN · STATUS FROM ITS ANSWER"
@@ -133,7 +137,7 @@ export function ArchitectureViewDetail({
           ) : (
             <p className="record-summary">{detail.entity.summary}</p>
           )}
-          <p className="badge pending">{status(shown(detail.entity))}</p>
+          <p className="badge pending">{status(displayStatus)}</p>
           {!detail.entity.id.startsWith("plan:") && (
             <>
               <button
@@ -464,11 +468,7 @@ export function ArchitectureViewDetail({
           />
         </>
       ) : (
-        <p className="empty-state">
-          {view === "records"
-            ? "Select a record to see it here."
-            : "Select a document to see it here."}
-        </p>
+        <p className="empty-state">Select a document to see it here.</p>
       )}
     </div>
   );

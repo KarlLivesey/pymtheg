@@ -208,7 +208,7 @@ export function ArchitectureViewBrowser({
   inspect: (id: string) => Promise<void>;
   openDocument: (path: string) => Promise<void>;
   /** The detail of the selected record or document. */
-  children: React.ReactNode;
+  children: (rowStatus: string | undefined) => React.ReactNode;
 }) {
   const { back, search, remember, returnToList } = useRecordNavigation(
     selected,
@@ -519,7 +519,13 @@ export function ArchitectureViewBrowser({
           {view === "records" ? "← Back to records" : "← Back to documents"}
         </button>
       )}
-      {(selected !== undefined || view === "documents") && children}
+      {/* Keep the revision's code-status lookup alive between selections.
+          The list already has the shown status for each loaded record. */}
+      {children(
+        selected && view === "records"
+          ? entities.find((row) => row.id === selected)?.status
+          : undefined,
+      )}
     </div>
   );
 }
