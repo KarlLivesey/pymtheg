@@ -32,9 +32,8 @@ import {
   forkReviewTargets,
 } from "../architecture/work.js";
 import {
-  architectureImpact,
   architectureDetail,
-  affectedEntities,
+  recordImpact,
   compareArchitecture as compareRevisions,
 } from "../architecture/model.js";
 import {
@@ -629,8 +628,7 @@ export async function architectureRecord(
     entity,
     data: architectureDetail(document, entity.pointer),
     ...(answeredBy ? { answeredBy } : {}),
-    dependents: affectedEntities(index, id),
-    impact: architectureImpact(index, id),
+    ...recordImpact(index, id),
     /** Relationships out of the record, and the records that are its parts:
      * the overview Studio reads carries no relationships. */
     edges: index.edgesFrom(id),

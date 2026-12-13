@@ -400,11 +400,16 @@ export function overlayView(
     },
     edgesFrom: (id) => edgesFromMany([id]).get(id)!,
     edgesFromMany,
-    edgesInto: (id) =>
-      inOrder([
-        ...residentEdges(base.edgesInto(id)),
+    // Without native documents every incoming edge is already in the index.
+    // A dependency walk can ask this once per record in the revision.
+    edgesInto: (id) => {
+      const edges = base.edgesInto(id);
+      if (!native.paths.length) return edges;
+      return inOrder([
+        ...residentEdges(edges),
         ...nativeEdges(native.linksInto(id)),
-      ]),
+      ]);
+    },
     byKey: (key) =>
       inOrder([
         ...residentEntities(base.byKey(key)),

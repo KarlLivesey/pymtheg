@@ -488,23 +488,30 @@ export function architectureImpact(
   source: ArchitectureIndex | ArchitectureView,
   id: string,
 ) {
-  const view = asView(source);
-  const affected = affectedEntities(view, id);
-  const direct = new Set(
-    view
-      .edgesInto(id)
-      .filter((e) => e.from !== id)
-      .map((e) => e.from),
-  );
-  const planning = affected.filter((key) =>
-    view.entity(key)?.id.startsWith("plan:"),
-  );
+  return recordImpact(asView(source), id).impact;
+}
+
+/** The record reader needs both the breadth-first order and the groups.
+ * Walk the graph once, checking only planning IDs against the revision. */
+export function recordImpact(view: ArchitectureView, id: string) {
+  const dependents = affectedEntities(view, id);
+  const direct = new Set(view.edgesInto(id).map((e) => e.from));
+  const planning: string[] = [];
+  for (const ids of chunks(dependents, (key) => key.startsWith("plan:"))) {
+    const present = view.present(ids);
+    for (const key of ids) if (present.has(key)) planning.push(key);
+  }
   const planningSet = new Set(planning);
   return {
-    direct: affected.filter((key) => direct.has(key) && !planningSet.has(key)),
-    transitive: affected.filter(
-      (key) => !direct.has(key) && !planningSet.has(key),
-    ),
-    planning,
+    dependents,
+    impact: {
+      direct: dependents.filter(
+        (key) => direct.has(key) && !planningSet.has(key),
+      ),
+      transitive: dependents.filter(
+        (key) => !direct.has(key) && !planningSet.has(key),
+      ),
+      planning,
+    },
   };
 }
