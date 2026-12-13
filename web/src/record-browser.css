@@ -4,6 +4,20 @@
   color: var(--ink);
   font-size: var(--font-body);
 }
+.record-key {
+  display: inline-block;
+  max-width: 100%;
+  padding: 0 0.35em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--accent);
+  background: var(--surface-subtle);
+  font:
+    500 var(--font-caption) / 1.35 ui-monospace,
+    Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
 .architecture-row .record-fields span {
   display: inline;
   color: inherit;

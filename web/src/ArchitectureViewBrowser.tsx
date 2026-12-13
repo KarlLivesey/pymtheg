@@ -18,6 +18,7 @@ import {
 import { useRecordNavigation } from "./useRecordNavigation";
 import { useRecordsPage } from "./useRecordsPage";
 import { status } from "./ArchitectureViewData";
+import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextGist } from "./TextGist";
 
 /** A record's status as shown: a code item's comes from its code links
@@ -385,11 +386,8 @@ export function ArchitectureViewBrowser({
                     }}
                   >
                     <span className="record-description">
-                      {/* A declared ID's heading keeps its title after the ID. */}
                       <strong>
-                        {e.name.startsWith(e.key) && e.name !== e.key
-                          ? e.name
-                          : e.key}
+                        <RecordTitle record={e} />
                       </strong>
                       {/* A Markdown section's gist is its prose; any other
                         summary is literal, as the detail shows it. */}

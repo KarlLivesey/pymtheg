@@ -14,6 +14,7 @@ import { PlanFromDocument } from "./PlanFromDocument";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { RecordCodeLinks } from "./RecordCodeLinks";
 import { RemovePlanRecord } from "./RemovePlanRecord";
+import { RecordTitle } from "./RecordTitle";
 import { proseSummary, TextBody } from "./TextGist";
 import { useCodeStatus } from "./ArchitectureViewBrowser";
 import { PlanStructureSummary } from "./PlanStructureFields";
@@ -124,7 +125,9 @@ export function ArchitectureViewDetail({
                 ? "STORED DESIGN · STATUS FROM ITS ANSWER"
                 : "STORED DESIGN · STATUS FROM LINKED CODE"}
           </span>
-          <h2>{detail.entity.key}</h2>
+          <h2>
+            <RecordTitle record={detail.entity} />
+          </h2>
           {detail.entity.conflictOf && (
             <p role="alert" className="message error-message">
               Conflicting identity: {detail.entity.conflictOf}. This definition
