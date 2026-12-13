@@ -57,7 +57,7 @@ export function TryInputs({
       <RunExample
         key={JSON.stringify([entry.id, runId, current, revision])}
         runId={runId}
-        entry={entry.name}
+        entry={entry.id}
         inputs={values}
         disabled={!current || !inputsAvailable}
         label="Run these inputs"

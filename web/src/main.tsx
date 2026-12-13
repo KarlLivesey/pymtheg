@@ -370,7 +370,7 @@ function App() {
               : scenarioLimits(settings)),
             scope: local ? {} : (JSON.parse(settings.scope) as unknown),
           }),
-          entry,
+          entry: local ? entry : (selectedEntry?.id ?? entry),
         }),
       );
       setSelectedRun(created.id);
