@@ -283,37 +283,34 @@ function contractFeasibility(ir: ProjectIR, d: Callable, arm?: ExprArm) {
       : guarantees),
   ]);
 }
-function guaranteeFeasibility(
+function checkGuarantees(
   ir: ProjectIR,
   d: Callable,
-  possibleArms?: Set<ExprArm>,
-) {
-  const plain = contractFeasibility(ir, d);
-  if (plain.impossible) return plain;
-  // Each `match result` postcondition holds when one of its arms can: the
-  // contract is impossible when every arm of one of them is.
-  let supported = plain.supported;
+  possibleArms: Set<ExprArm>,
+): boolean {
+  if (contractFeasibility(ir, d).impossible) return false;
+  // Each result match needs at least one possible arm. Record all of them
+  // for cost analysis, including arms we cannot rule out.
   for (const m of d.meta.ensures.filter(resultMatch)) {
-    const arms = m.arms.map((arm) => {
-      const check = contractFeasibility(ir, d, arm);
-      if (!check.impossible) possibleArms?.add(arm);
-      return check;
-    });
-    if (arms.every((a) => a.impossible))
-      return { supported: true, impossible: true, witness: {} };
-    if (!arms.some((a) => a.supported && !a.impossible)) supported = false;
+    let possible = false;
+    for (const arm of m.arms) {
+      if (contractFeasibility(ir, d, arm).impossible) continue;
+      possibleArms.add(arm);
+      possible = true;
+    }
+    if (!possible) return false;
   }
-  return { ...plain, supported };
+  return true;
 }
-/** One analysis pass over this IR. Keep the declaration's decision and its
- * possible result arms together. Substitution still happens at each call. */
+/** Shared by reporting, contracts and costs for one typed project.
+ * Substitution still happens at each call. */
 export function guaranteeCheck(ir: ProjectIR) {
   const possible = new Map<Callable, boolean>();
   const possibleArms = new Set<ExprArm>();
   return (callee: Callable, arm?: ExprArm): boolean => {
     let allowed = possible.get(callee);
     if (allowed === undefined) {
-      allowed = !guaranteeFeasibility(ir, callee, possibleArms).impossible;
+      allowed = checkGuarantees(ir, callee, possibleArms);
       possible.set(callee, allowed);
     }
     return allowed && (!arm || possibleArms.has(arm));
@@ -323,6 +320,7 @@ export function feasibility(
   ir: ProjectIR,
   d: Callable,
   blocked: boolean,
+  guaranteesPossible: ReturnType<typeof guaranteeCheck>,
 ): AnalysisResult[] {
   const results: AnalysisResult[] = [];
   if (d.meta.requires.length) {
@@ -388,13 +386,13 @@ export function feasibility(
     );
   }
   if (d.meta.ensures.length && d.kind === "op") {
-    const guarantees = guaranteeFeasibility(ir, d);
+    const impossible = !guaranteesPossible(d);
     results.push(
       result(ir, d.id + "/postconditions", "contracts", {
-        outcome: guarantees.impossible ? "counterexample" : "not_run",
+        outcome: impossible ? "counterexample" : "not_run",
         completion: blocked ? "incomplete" : "complete",
         assumptions: [`Trusted abstract postconditions of ${d.id}`],
-        diagnostics: guarantees.impossible
+        diagnostics: impossible
           ? [
               finding(
                 "V002",

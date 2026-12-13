@@ -8,11 +8,13 @@ import { contractWitnessSearch } from "./contract-witness.js";
 import { guaranteeCheck } from "./feasibility.js";
 import type { ContractScope } from "./contracts-call.js";
 import { checkExpression, checkReturn, walk } from "./contracts-walk.js";
-export function analyseContracts(ir: ProjectIR): AnalysisResult[] {
+export function analyseContracts(
+  ir: ProjectIR,
+  guaranteesPossible = guaranteeCheck(ir),
+): AnalysisResult[] {
   const results: AnalysisResult[] = [],
     blocked = blockedSymbols(ir),
     invalidSource = blockedSymbols(ir, false),
-    guaranteesPossible = guaranteeCheck(ir),
     confirm = contractWitnessSearch(ir, invalidSource);
   for (const owner of ir.declarations)
     if (callable(owner))

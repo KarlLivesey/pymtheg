@@ -4,6 +4,7 @@ import { loadProject, type SourceOptions } from "../language/project.js";
 import { typecheck } from "../semantic/core.js";
 import { analyseContracts } from "./contracts.js";
 import { analyseCosts } from "./cost.js";
+import { guaranteeCheck } from "./feasibility.js";
 import { compareRules } from "./rules.js";
 import { repeatedWork } from "./repeated.js";
 import { analyseOwnership } from "./ownership.js";
@@ -22,7 +23,8 @@ export function analyseFile(
   notify({ kind: "snapshot", value: snapshot });
   const parsed = performance.now();
   const ir = typecheck(snapshot);
-  const report = localReport(ir);
+  const guaranteesPossible = guaranteeCheck(ir);
+  const report = localReport(ir, guaranteesPossible);
   notify({
     kind: "partial",
     value: partitionSelection(ir, {
@@ -32,8 +34,8 @@ export function analyseFile(
     }),
   });
   const typed = performance.now();
-  const contracts = analyseContracts(ir),
-    costs = analyseCosts(ir),
+  const contracts = analyseContracts(ir, guaranteesPossible),
+    costs = analyseCosts(ir, guaranteesPossible),
     copies = compareRules(ir),
     ownership = analyseOwnership(ir),
     repeated = repeatedWork(ir);
