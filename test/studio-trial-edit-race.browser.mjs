@@ -157,6 +157,15 @@ try {
   await expect(
     page.getByRole("dialog").getByLabel("age example 1", { exact: true }),
   ).toHaveValue(JSON.parse(original).age);
+  await page.getByRole("button", { name: "Apply scenario" }).click();
+  await page.getByRole("button", { name: "History", exact: true }).click();
+  await page
+    .locator(".history-card")
+    .filter({ hasText: "main.pym" })
+    .press("Enter");
+  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await page.getByRole("button", { name: "Advanced scope JSON" }).click();
+  await expect(page.getByLabel("Finite scope JSON")).toHaveValue("{}");
   console.log(
     "Editing inputs retires the held old result; the new input runs independently and returns true.",
   );

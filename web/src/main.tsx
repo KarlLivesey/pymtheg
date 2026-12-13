@@ -269,7 +269,7 @@ function App() {
     relative,
     (view, location) => {
       setSelectedRun(view.runId);
-      setFile(view.file);
+      source.navigateToFile(view.file);
       setFrozen(view.frozen);
       setRange(location);
     },
@@ -479,7 +479,7 @@ function App() {
       setRuns((old) => [r, ...old].slice(0, 10));
       setSelectedRun(r.id);
       setFrozen(true);
-      setFile(r.request.file);
+      source.navigateToFile(r.request.file);
       setRange(null);
       setError("");
       resetFindingFilters();

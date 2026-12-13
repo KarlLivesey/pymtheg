@@ -188,14 +188,18 @@ export function useSourceFiles({
     if (check) void runCheck("check", path);
     return true;
   }
-  function jump(span: Span) {
+  // Source navigation keeps the run limits. Even a same-named entry in
+  // another file can have different inputs. Saved scenarios load their own.
+  function navigateToFile(path: string) {
     sourceOpenRequest.current++;
-    const path = relative(span.file);
-    // Even a same-named entry in another file can have different inputs.
     if (path !== fileRef.current)
       setSettings((old) => ({ ...old, scope: "{}" }));
     setFile(path);
     fileRef.current = path;
+  }
+  function jump(span: Span) {
+    const path = relative(span.file);
+    navigateToFile(path);
     const original = report?.snapshot.files.find(
       (f) => f.file === span.file,
     )?.text;
@@ -329,8 +333,7 @@ export function useSourceFiles({
       next[relative(change.file)] = change.text;
     buffersRef.current = next;
     setBuffers(next);
-    setFile(target);
-    fileRef.current = target;
+    navigateToFile(target);
     revisionRef.current++;
     setRevision(revisionRef.current);
     await runCheck("check", target);
@@ -411,6 +414,7 @@ export function useSourceFiles({
     edit,
     rememberDeletedFile,
     openFile,
+    navigateToFile,
     jump,
     acknowledgeSave,
     save,
