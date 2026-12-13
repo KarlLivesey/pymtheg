@@ -63,9 +63,10 @@ try {
   await run.click();
   await expect(trial.locator(".trial-result pre")).toHaveText('"3"');
   await expect(trial.locator(".trial-result")).not.toContainText("did not use");
-  await trial
-    .getByRole("button", { name: "Create scenario from trial" })
-    .press("Enter");
+  const create = trial.getByRole("button", {
+    name: "Create scenario from trial",
+  });
+  await create.press("Enter");
   const draft = page.getByRole("dialog");
   await expect(draft.getByLabel("mk example 1", { exact: true })).toHaveValue(
     "12",
@@ -75,6 +76,7 @@ try {
   );
   await expect(draft.getByLabel("Maximum steps")).toHaveValue("20");
   await draft.getByRole("button", { name: "Close" }).click();
+  await expect(create).toBeFocused();
   await trial.getByLabel("Use scenario outcomes").check();
   await expect(trial.locator(".trial-result")).toHaveCount(0);
   await run.click();
@@ -90,6 +92,11 @@ try {
     .getByRole("button", { name: /Open required condition/ })
     .press("Enter");
   await expect(page.locator(".source-finding")).toHaveText("v > 0");
+  await create.press("Enter");
+  await draft.getByLabel("need example 1", { exact: true }).fill("2");
+  await draft.getByRole("button", { name: "Apply scenario" }).press("Enter");
+  await expect(create).toHaveCount(0);
+  await expect(trial).toBeFocused();
   await toggle.click();
   await page.getByRole("button", { name: /Simulate/ }).click();
   await expect(page.getByText("B014", { exact: true })).toBeVisible();

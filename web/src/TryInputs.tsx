@@ -88,6 +88,8 @@ export function TryInputs({
     <section
       className="try-inputs"
       aria-label={recorded ? "Try a copy" : "Try inputs"}
+      tabIndex={-1}
+      data-dialog-fallback=""
     >
       {recorded ? (
         <p>

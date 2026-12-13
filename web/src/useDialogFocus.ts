@@ -58,6 +58,8 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     )
       return;
     const previous = document.activeElement as HTMLElement | null;
+    // Applying a dialog can remove the result that opened it.
+    const fallback = previous?.closest<HTMLElement>("[data-dialog-fallback]");
     const dialog = document.querySelector<HTMLElement>("[role=dialog]");
     const focusable = () =>
       Array.from(
@@ -84,7 +86,8 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     document.addEventListener("keydown", key);
     return () => {
       document.removeEventListener("keydown", key);
-      previous?.focus();
+      if (previous?.isConnected) previous.focus();
+      else if (document.activeElement === document.body) fallback?.focus();
     };
   }, [
     setupOpen,
