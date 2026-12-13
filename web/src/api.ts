@@ -279,15 +279,20 @@ export async function apiJson(
 export async function events(
   onEvent: (event: StudioEvent) => void,
   signal: AbortSignal,
+  onConnected: () => Promise<void>,
 ): Promise<void> {
   const response = await fetch("/api/events", {
     headers: { Authorization: "Bearer " + session },
     signal,
   });
   if (!response.ok || !response.body)
-    throw Error("Could not connect to the workspace event stream.");
+    throw new ApiError(
+      response.status,
+      "Could not connect to the workspace event stream.",
+    );
   for await (const value of lines(response.body)) {
-    if (record(value) && value.kind === "run")
+    if (record(value) && value.kind === "connected") await onConnected();
+    else if (record(value) && value.kind === "run")
       onEvent({ kind: "run", run: run(value.run) });
     else if (
       record(value) &&

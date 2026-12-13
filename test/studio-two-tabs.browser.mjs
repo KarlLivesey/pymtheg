@@ -31,6 +31,20 @@ try {
       });
       const A = await context.newPage(),
         B = await context.newPage();
+      if (mode === "edit-before-save")
+        await B.addInitScript(() => {
+          const fetch = window.fetch;
+          const drop = new AbortController();
+          window.addEventListener("drop-stream", () => drop.abort());
+          window.fetch = (url, init) => {
+            if (url !== "/api/events" || drop.signal.aborted)
+              return fetch(url, init);
+            return fetch(url, {
+              ...init,
+              signal: AbortSignal.any([init.signal, drop.signal]),
+            });
+          };
+        });
       for (const page of [A, B]) {
         page.setDefaultTimeout(0);
         page.on("pageerror", (e) => console.error("pageerror", String(e)));
@@ -119,8 +133,19 @@ try {
       }
       let form;
       if (mode === "operation-form") form = await operation(B);
-      if (mode === "edit-before-save")
+      let reconnect;
+      if (mode === "edit-before-save") {
         await replace(B, source + "// B pending\n");
+        // Hold the next subscription until A has saved during the gap.
+        const next = Promise.withResolvers();
+        await B.route("**/api/events", next.resolve, { times: 1 });
+        reconnect = next.promise;
+        await B.evaluate(() => window.dispatchEvent(new Event("drop-stream")));
+        await expect(B.locator(".connection")).toHaveText("Offline");
+        await expect(
+          B.getByRole("button", { name: "Retry now" }),
+        ).toBeVisible();
+      }
       const aText =
         mode === "operation-form"
           ? source.replace("n + 1", "n + 5")
@@ -129,6 +154,11 @@ try {
       assert.equal((await save(A)).status(), 200);
       console.log(mode + ": A saved");
       assert.equal(await readFile(join(root, "main.pym"), "utf8"), aText);
+      if (reconnect) {
+        await (await reconnect).continue();
+        await expect(B.locator(".connection")).toHaveText("Connected");
+        await expect(B.locator(".cm-content")).toContainText("B pending");
+      }
       if (mode === "edit-after-save") {
         // A rendered enabled Save on untouched B proves its file event was applied.
         await expect(
