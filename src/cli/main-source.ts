@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The source commands: check, emit, simulate and verify one design file.
-import { readFile, realpath } from "node:fs/promises";
+import { realpath } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import {
+  readScopeFile,
   runBackend,
   sessionEntry,
   type BackendOptions,
@@ -21,7 +22,6 @@ import { atomicWrite, refuseSourceDestination } from "../reporting/publish.js";
 import { exitStatus, result } from "../reporting/report.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { finding, identity, json } from "../shared/identity.js";
-import { parseIntegerJson } from "../shared/integer-json.js";
 import { analyseInWorker } from "./coordinator.js";
 import { commandNames, graphActionNames } from "./help.js";
 import { writeReport, type CliRun } from "./main-run.js";
@@ -227,8 +227,8 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     const project = ir;
     if (command === "emit") {
       const scope = backendOptions.scopeFile
-        ? parseIntegerJson(await readFile(backendOptions.scopeFile, "utf8"))
-        : (selectedScope ?? {});
+        ? await readScopeFile(backendOptions.scopeFile)
+        : selectedScope;
       // Scope errors and cancellation during the read take precedence.
       // Only a live request may report an unresolved entry here.
       const { entry } = backendOptions;

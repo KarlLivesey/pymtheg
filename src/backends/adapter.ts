@@ -3,6 +3,7 @@ import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
 import { hash, finding, json } from "../shared/identity.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
+import { decodeUtf8 } from "../shared/text.js";
 import { packageVersion } from "../shared/package-version.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { result, type AnalysisResult } from "../reporting/report.js";
@@ -48,10 +49,8 @@ export interface BackendOptions {
   scopeFile: string | null;
   scope?: unknown;
 }
-async function readJson(file: string): Promise<unknown> {
-  if ((await stat(file)).size > 16 * 1024 * 1024)
-    throw Error("Scope file exceeds 16 MiB limit");
-  return parseIntegerJson(await readFile(file, "utf8"));
+export async function readScopeFile(file: string): Promise<unknown> {
+  return parseIntegerJson(decodeUtf8(await readFile(file), file));
 }
 /**
  * The entry a report session records: the selected flow or machine's
@@ -97,7 +96,11 @@ export async function runBackend(
   if (signal.aborted) return failed("B130", "User cancelled", "cancelled");
   let scopeData: unknown = options.scope;
   try {
-    if (options.scopeFile) scopeData = await readJson(options.scopeFile);
+    if (options.scopeFile) {
+      if ((await stat(options.scopeFile)).size > 16 * 1024 * 1024)
+        throw Error("Scope file exceeds 16 MiB limit");
+      scopeData = await readScopeFile(options.scopeFile);
+    }
   } catch (e) {
     return failed("B101", String(e));
   }
@@ -107,7 +110,7 @@ export async function runBackend(
     ? await lowerInWorker(
         ir,
         options.entry,
-        scopeData ?? {},
+        scopeData,
         signal,
         exploreOptions.spares,
       )
