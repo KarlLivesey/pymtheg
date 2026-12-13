@@ -116,10 +116,14 @@ export function contractWitnessSearch(ir: ProjectIR) {
       }
       if (type.kind === "list") {
         const items = values(type.element, "", depth + 1).slice(0, 3);
-        const samples = [[], ...items.map((v) => [v])];
+        const length = source.get(`${name}.count`);
+        const samples = items.map((v) => [v]);
+        // A record uses only the first sample for each field.
+        if (length?.kind === "integer" && length.min === 1n) samples.push([]);
+        else samples.unshift([]);
         if (items.length)
-          addLengthSamples(samples, source.get(`${name}.count`), 2n, (length) =>
-            Array.from({ length }, () => items[0]),
+          addLengthSamples(samples, length, 2n, (size) =>
+            Array.from({ length: size }, () => items[0]),
           );
         return samples;
       }

@@ -92,6 +92,8 @@ program.
 - Guard facts flow past early returns and assertions; unsupported reasoning
   stays visible as pending. An assertion with no feasible continuation is
   `C008` with an unresolved feasibility result.
+- List counts on record fields such as `batch.items.count` can constrain
+  entry conditions, return guarantees and the inputs tried during replay.
 - `C006` shows candidate call arguments for a mixed safe/unsafe range, and
   `C007` an unestablished caller rule. Neither is a confirmed counterexample.
   `C009` marks a false condition on a path that may not be reachable.
