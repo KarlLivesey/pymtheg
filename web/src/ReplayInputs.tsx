@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { useState, type ReactNode } from "react";
+import { useState } from "react";
 import type { AnalysisResult } from "../../src/reporting/report";
-import type { Span } from "../../src/shared/identity";
+import type { SourceLink } from "./useSnapshotLocation";
 import type { SymbolView } from "../../src/studio/protocol";
 import { useAnalysisPage } from "./AnalysisList";
 import { isSpan } from "./api";
@@ -9,7 +9,6 @@ import { object, relativePath } from "./app-helpers";
 import { canEnterValue } from "./ScopeEditor";
 import { RunExample, TryInputs } from "./TryInputs";
 
-type SourceLink = (span: Span, action: string) => ReactNode;
 type Trial = {
   runId: string;
   owners: ReadonlyMap<string, SymbolView | null>;
@@ -98,6 +97,7 @@ function ReplayPage({
               trial={trial}
               entry={example.entry}
               inputs={example.inputs}
+              sourceLink={sourceLink}
             />
           )}
         </>
@@ -112,10 +112,12 @@ function ReplayTrial({
   trial,
   entry,
   inputs,
+  sourceLink,
 }: {
   trial: Trial;
   entry: string;
   inputs: Record<string, unknown>;
+  sourceLink: SourceLink;
 }) {
   const [editing, setEditing] = useState(false);
   const flow = trial.owners.get(entry);
@@ -139,13 +141,20 @@ function ReplayTrial({
         </button>
       )}
       {editable && editing ? (
-        <TryInputs entry={flow} runId={trial.runId} current recorded={inputs} />
+        <TryInputs
+          entry={flow}
+          runId={trial.runId}
+          current
+          recorded={inputs}
+          sourceLink={sourceLink}
+        />
       ) : (
         <RunExample
           runId={trial.runId}
           entry={entry}
           inputs={inputs}
           label="Run this example"
+          sourceLink={sourceLink}
         />
       )}
     </div>

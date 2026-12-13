@@ -72,6 +72,12 @@ try {
   await expect(trial.locator(".trial-result")).toContainText(
     "This trial did not use the supplied outcome for need.",
   );
+  await trial.getByRole("button", { name: /Open failed call/ }).press("Enter");
+  await expect(page.locator(".source-finding")).toContainText("call need(k)");
+  await trial
+    .getByRole("button", { name: /Open required condition/ })
+    .press("Enter");
+  await expect(page.locator(".source-finding")).toHaveText("v > 0");
   await toggle.click();
   await page.getByRole("button", { name: /Simulate/ }).click();
   await expect(page.getByText("B014", { exact: true })).toBeVisible();

@@ -10,6 +10,7 @@ import {
 import { api } from "./api";
 import { object } from "./app-helpers";
 import { useChanged } from "./useChanged";
+import type { SourceLink } from "./useSnapshotLocation";
 import { ValueInput, initialValue, canEnterValue } from "./ScopeEditor";
 import { TrialOutcomes, outcomeChoices } from "./TrialOutcomes";
 
@@ -42,6 +43,7 @@ export function TryInputs({
   recorded,
   scenarioScope,
   operations,
+  sourceLink,
 }: {
   entry: SymbolView;
   runId: string;
@@ -49,6 +51,7 @@ export function TryInputs({
   recorded?: Record<string, unknown>;
   scenarioScope?: string;
   operations?: SymbolView[];
+  sourceLink: SourceLink;
 }) {
   const [values, setValues] = useState(() => recorded ?? initialValues(entry));
   const [revision, setRevision] = useState(0);
@@ -140,6 +143,7 @@ export function TryInputs({
         scope={scope}
         disabled={!current || !inputsAvailable || !outcomesAvailable}
         label="Run these inputs"
+        sourceLink={sourceLink}
       />
     </section>
   );
@@ -153,6 +157,7 @@ export function RunExample({
   scope,
   disabled,
   label,
+  sourceLink,
 }: {
   runId: string;
   entry: string;
@@ -160,6 +165,7 @@ export function RunExample({
   scope?: TrialScope | undefined;
   disabled?: boolean;
   label: string;
+  sourceLink: SourceLink;
 }) {
   const [result, setResult] = useState<TrialResult | null>(null),
     [busy, setBusy] = useState(false),
@@ -221,6 +227,21 @@ export function RunExample({
               ? JSON.stringify(result.output, null, 2)
               : result.message}
           </pre>
+          {result.violation && (
+            <div className="trial-locations">
+              {sourceLink(
+                result.violation.span,
+                result.violation.condition
+                  ? "Open failed call"
+                  : "Open failure location",
+              )}
+              {result.violation.condition &&
+                sourceLink(
+                  result.violation.condition,
+                  "Open required condition",
+                )}
+            </div>
+          )}
           <small>
             {result.steps} source steps · one example, not a universal claim
           </small>

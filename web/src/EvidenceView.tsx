@@ -2,7 +2,6 @@
 import { useMemo } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
-import type { Span } from "../../src/shared/identity";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
@@ -10,7 +9,7 @@ import { ReplayInputs } from "./ReplayInputs";
 import { propertyOwnerId } from "./app-helpers";
 import { TraceLink, traceTargets } from "./TraceLink";
 import type { useResultListSettings } from "./useAnalysisSelection";
-import { useSnapshotLocation } from "./useSnapshotLocation";
+import type { SourceLink } from "./useSnapshotLocation";
 
 function firstMatch(items: string[], needle: string) {
   return needle
@@ -23,7 +22,7 @@ export function EvidenceView({
   trialRunId,
   report,
   symbols,
-  onJump,
+  sourceLink,
   onTrace,
   projectRoot,
 }: {
@@ -31,7 +30,7 @@ export function EvidenceView({
   trialRunId: string | undefined;
   report: Report | null;
   symbols: SymbolView[];
-  onJump: (span: Span) => void;
+  sourceLink: SourceLink;
   onTrace: (propertyId: string) => void;
   projectRoot: string;
 }) {
@@ -65,17 +64,6 @@ export function EvidenceView({
             .includes(needle)),
     );
   }, [ordered, needle, filter]);
-  const locate = useSnapshotLocation(projectRoot, report);
-  function sourceLink(span: Span, action: string) {
-    const location = locate(span);
-    return location.available ? (
-      <button className="text-link" onClick={() => onJump(span)}>
-        {location.label} · {action} ↗
-      </button>
-    ) : (
-      <p>{location.label} · source unavailable</p>
-    );
-  }
   const owners = useMemo(() => {
     const byId = new Map<string, SymbolView | null>();
     for (const symbol of symbols)

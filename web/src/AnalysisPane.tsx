@@ -34,6 +34,7 @@ import {
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
 import { useChanged } from "./useChanged";
+import { useSnapshotLocation } from "./useSnapshotLocation";
 
 export function AnalysisPane({
   project,
@@ -131,6 +132,20 @@ export function AnalysisPane({
     baseline,
   );
   const report = current?.report ?? null;
+  const locate = useSnapshotLocation(
+    project?.root,
+    tryOpen || tab === "evidence" ? report : null,
+  );
+  function sourceLink(span: Span, action: string) {
+    const location = locate(span);
+    return location.available ? (
+      <button className="text-link" onClick={() => onJump(span)}>
+        {location.label} · {action} ↗
+      </button>
+    ) : (
+      <p>{location.label} · source unavailable</p>
+    );
+  }
   const { findings, issues, pending, estimates } = useMemo(
     () => reportCounts(report),
     [report],
@@ -250,6 +265,7 @@ export function AnalysisPane({
           runId={current.id}
           current={checkedCurrent}
           scenarioScope={scenarioScope}
+          sourceLink={sourceLink}
           operations={scenarioOperations}
         />
       )}
@@ -326,7 +342,7 @@ export function AnalysisPane({
             onTrace={selection.openTrace}
             report={report}
             symbols={symbols}
-            onJump={onJump}
+            sourceLink={sourceLink}
           />
         )}
         {tab === "compare" && (
