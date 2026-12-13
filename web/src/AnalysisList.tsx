@@ -15,7 +15,7 @@ export function useAnalysisPage<T>({
   rows: readonly T[];
   pageSize: number;
   initialRow?: number;
-  onMove?: () => void;
+  onMove?: (start: number) => void;
   showLabel?: boolean;
 }) {
   const initialStart =
@@ -28,7 +28,7 @@ export function useAnalysisPage<T>({
   const end = Math.min(start + pageSize, rows.length);
   function move(to: number) {
     if (to < 0 || to >= rows.length) return;
-    onMove?.();
+    onMove?.(to);
     setStart(to);
   }
   const pager = rows.length > pageSize && (
@@ -63,10 +63,14 @@ export function useAnalysisPage<T>({
 export function AnalysisList<T>({
   label,
   rows,
+  initialRow = 0,
+  onMove,
   children,
 }: {
   label: string;
   rows: readonly T[];
+  initialRow?: number;
+  onMove?: (start: number) => void;
   children: (row: T, index: number) => ReactNode;
 }) {
   const list = useRef<HTMLDivElement>(null);
@@ -74,7 +78,11 @@ export function AnalysisList<T>({
     label,
     rows,
     pageSize: 25,
-    onMove: () => list.current?.scrollIntoView({ block: "start" }),
+    initialRow,
+    onMove: (to) => {
+      list.current?.scrollIntoView({ block: "start" });
+      onMove?.(to);
+    },
   });
   return (
     <div ref={list}>

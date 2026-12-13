@@ -29,6 +29,7 @@ import { TraceView } from "./TraceView";
 import { TryInputs } from "./TryInputs";
 import {
   useComparisonSettings,
+  useEvidenceSettings,
   type AnalysisSelection,
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
@@ -103,6 +104,7 @@ export function AnalysisPane({
     includeSource,
     setIncludeSource,
   } = selection;
+  const evidenceSettings = useEvidenceSettings(current?.id);
   const comparisonSettings = useComparisonSettings(
     tab === "compare",
     current?.id,
@@ -169,6 +171,7 @@ export function AnalysisPane({
             </button>
             <button
               onClick={() => {
+                evidenceSettings.showPending();
                 setTab("evidence");
               }}
             >
@@ -295,6 +298,7 @@ export function AnalysisPane({
         )}
         {tab === "evidence" && (
           <EvidenceView
+            settings={evidenceSettings}
             projectRoot={project?.root ?? ""}
             onTrace={selection.openTrace}
             report={report}

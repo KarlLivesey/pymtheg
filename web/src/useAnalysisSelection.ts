@@ -7,6 +7,21 @@ import { useLayoutEffect, useRef, useState } from "react";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
+// Keep the Evidence page across tab changes, including visits to Trace.
+export function useEvidenceSettings(runId: string | undefined) {
+  const defaults = { runId, query: "", filter: "all", start: 0 };
+  const [settings, setSettings] = useState(defaults);
+  if (settings.runId !== runId) setSettings(defaults);
+  return {
+    ...settings,
+    setQuery: (query: string) => setSettings({ ...settings, query, start: 0 }),
+    setFilter: (filter: string) =>
+      setSettings({ ...settings, filter, start: 0 }),
+    setStart: (start: number) => setSettings({ ...settings, start }),
+    showPending: () => setSettings({ ...defaults, filter: "unresolved" }),
+  };
+}
+
 // Inspecting a previous snapshot temporarily selects that run. Reset the
 // controls only when Compare itself displays a different pair.
 export function useComparisonSettings(
