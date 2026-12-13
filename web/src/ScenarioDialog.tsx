@@ -48,7 +48,9 @@ export function ScenarioDialog({
   onClose: () => void;
 }) {
   const { setSettings, scenarioName, setScenarioName } = scenarioState;
-  const [draft, setDraft] = useState(() => draftOf(scenarioState.settings));
+  const [draft, setDraft] = useState(() =>
+    draftOf(scenarioState.initialSettings),
+  );
   const [settingsError, setSettingsError] = useState("");
   const [savedDraft, setSavedDraft] = useState<{
     draft: typeof draft;

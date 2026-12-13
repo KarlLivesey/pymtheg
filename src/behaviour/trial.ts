@@ -11,7 +11,11 @@ import { json } from "../shared/identity.js";
 import { inputForm } from "./map-values.js";
 import { unusedScopeKeys } from "./flow-domain.js";
 import type { ProgramCache } from "./flow-program.js";
-import type { TrialResult, TrialScope } from "./trial-schema.js";
+import {
+  trialDomains,
+  type TrialResult,
+  type TrialScope,
+} from "./trial-schema.js";
 export * from "./trial-schema.js";
 function trialResult(
   ir: ProjectIR,
@@ -146,17 +150,10 @@ export function executeTrial(
     return reply;
   };
   try {
-    plan = compileFlow(
-      ir,
-      entry,
-      {
-        inputs: Object.fromEntries(
-          Object.entries(inputs).map(([name, value]) => [name, [value]]),
-        ),
-        ...(scope?.results ? { results: scope.results } : {}),
-      },
-      { allowHoles: true, programCache: inspection?.programCache },
-    );
+    plan = compileFlow(ir, entry, trialDomains(inputs, scope), {
+      allowHoles: true,
+      programCache: inspection?.programCache,
+    });
     const states = initialFlowStates(plan);
     if (states.length !== 1)
       return result(

@@ -63,6 +63,18 @@ try {
   await run.click();
   await expect(trial.locator(".trial-result pre")).toHaveText('"3"');
   await expect(trial.locator(".trial-result")).not.toContainText("did not use");
+  await trial
+    .getByRole("button", { name: "Create scenario from trial" })
+    .press("Enter");
+  const draft = page.getByRole("dialog");
+  await expect(draft.getByLabel("mk example 1", { exact: true })).toHaveValue(
+    "12",
+  );
+  await expect(draft.getByLabel("need example 1", { exact: true })).toHaveValue(
+    "3",
+  );
+  await expect(draft.getByLabel("Maximum steps")).toHaveValue("20");
+  await draft.getByRole("button", { name: "Close" }).click();
   await trial.getByLabel("Use scenario outcomes").check();
   await expect(trial.locator(".trial-result")).toHaveCount(0);
   await run.click();

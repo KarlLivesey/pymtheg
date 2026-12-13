@@ -222,6 +222,9 @@ The result names any supplied outcomes the trial did not use before it
 returned or found a violation.
 For a violation, open the highlighted source from the result. A failed
 call also links to the condition its arguments had to meet.
+After a manual trial, **Create scenario from trial** opens an editable copy
+of the inputs and selected outcomes. Close it to keep your applied settings,
+or apply it or save it under a name.
 Choose either whole examples or nested examples for each value. If you turn on
 **Choose specific inputs**, clear it again to keep your nested input examples.
 For example `{"results": {"size": ["7"], "read.Ok": ["4"]}}`; MCP `try_inputs`
