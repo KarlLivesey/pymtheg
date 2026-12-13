@@ -196,11 +196,30 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
         action: "start",
         id: "v0",
         title: "First",
-        items: [{ item: "R0" }, { item: "N0", title: "Planned over MCP" }],
+        items: [
+          { item: "R0" },
+          {
+            item: "N0",
+            title: "Planned over MCP",
+            kind: "decision",
+            owner: "design",
+          },
+        ],
       }),
     ]);
     assert.equal(created.items[0].id, "plan:R0");
     assert.equal(version.error, undefined, JSON.stringify(version.error));
+    const decisions = await call("plan_versions", {
+      action: "next",
+      work: "decide",
+      owner: "design",
+    });
+    assert.deepEqual(
+      decisions.items.map((r) => [r.item, r.work, r.owner]),
+      [["N0", "decide", "design"]],
+    );
+    assert.deepEqual(decisions.all, { total: 2, ready: 2 });
+    assert.match(decisions.next, /accepted/);
     // A repeated ID must not overwrite the first edit or save its neighbours.
     const duplicate = await raw("plan_versions", {
       action: "plan",
@@ -347,7 +366,7 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       limit: 2,
       items: [
         { item: "R1" },
-        { item: "W1", title: "Whole" },
+        { item: "W1", title: "Whole", owner: "integration" },
         {
           item: "W2",
           title: "Clause",
@@ -384,9 +403,22 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       ]),
       [
         ["R1", false, []],
-        ["W1", true, ["title"]],
+        ["W1", true, ["title", "owner"]],
         ["W2", true, ["title", "parent", "connections"]],
       ],
+    );
+    // Restricting the queue cannot release a wait on another owner's work.
+    const integration = await call("plan_versions", {
+      action: "next",
+      owner: "integration",
+    });
+    assert.deepEqual(
+      [
+        integration.total,
+        integration.ready,
+        integration.items[0].waitsFor[0].item,
+      ],
+      [1, 0, "W2"],
     );
     // Same revision and count, different work: a bare offset would skip
     // the second record after the first is exchanged for a later one.
@@ -396,7 +428,17 @@ test("real stdio links: Go/Rust/TS edit-check-refresh; rename suggestions, failu
       toBuildOnly: true,
       limit: 1,
     });
-    const order = await call("plan_versions", { action: "next", limit: 1 });
+    const order = await call("plan_versions", {
+      action: "next",
+      work: "implement",
+      limit: 1,
+    });
+    assert.equal(order.nextPage.work, "implement");
+    assert.equal(
+      (await raw("plan_versions", { ...order.nextPage, work: "decide" }))
+        .structuredContent.error.code,
+      "version-changed",
+    );
     assert.equal(
       (await call("plan_versions", workPage.nextPage)).version.items[0].item,
       "R1",

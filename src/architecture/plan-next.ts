@@ -12,7 +12,7 @@
  * waiting behind it. Progress is judged as in status. The list is paged. */
 import { createHash } from "node:crypto";
 import type { CodeLinkOptions } from "./code-links-types.js";
-import { progressContext } from "./plan-progress.js";
+import { progressContext, statusSettled } from "./plan-progress.js";
 import { batchedReads } from "./plan-status.js";
 import {
   planVersionsSchema,
@@ -45,10 +45,42 @@ const settledEntry: ReadonlySet<string> = new Set([
 const shownCycles = 20;
 const shownCycleMembers = 10;
 
+export const workKinds = [
+  "decide",
+  "implement",
+  "review",
+  "answer",
+  "design",
+  "evidence",
+] as const;
+export type WorkKind = (typeof workKinds)[number];
+
+/** Suggested next action only. The progress judge determines completion. */
+function workFor(
+  kind: string | undefined,
+  state: EntryProgressState,
+): WorkKind {
+  if (state === "unverified" || !kind) return "review";
+  if (kind === "decision") return "decide";
+  if (statusSettled.has(kind)) return "review";
+  if (kind === "question") return "answer";
+  if (kind === "evidence") return "evidence";
+  if (
+    kind === "component" ||
+    kind === "data-store" ||
+    kind === "event" ||
+    kind === "milestone"
+  )
+    return "design";
+  return "implement";
+}
+
 export interface NextItem {
   item: string;
   title: string;
   kind: string;
+  owner: string;
+  work: WorkKind;
   group: string;
   state: EntryProgressState;
   /** No outstanding prerequisites. */
@@ -76,6 +108,8 @@ export interface PlanNext {
   version: string | null;
   total: number;
   ready: number;
+  /** Whole open version when the work list is filtered. */
+  all?: { total: number; ready: number };
   items: NextItem[];
   offset: number;
   nextOffset: number | null;
@@ -86,6 +120,8 @@ export interface PlanNextInput extends CodeLinkOptions {
   offset?: number;
   limit?: number;
   includeOrderDigest?: boolean;
+  work?: WorkKind;
+  owner?: string;
 }
 
 /**
@@ -163,6 +199,12 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
       // Entries are judged a chunk at a time, their records, satisfiers,
       // parts and code links read together as a status pass reads them
       // (`batchedReads`); the judge is one for the whole version.
+      // Record matches while the judge has these facts in memory. Every
+      // entry still participates in the wait graph, even across owners.
+      const selection =
+        input.work || input.owner
+          ? { work: input.work, owner: input.owner, matches: new Set<string>() }
+          : undefined;
       const reads = batchedReads(plan.records, code);
       let entries = new Map<string, PlanVersionEntry>();
       const judge = progressContext(
@@ -180,8 +222,18 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
             .map((entry) => entry.item),
         );
         entries = new Map(chunk.map((entry) => [entry.item, entry]));
-        for (const entry of chunk)
-          scope.collect(entry, judge.state(entry.item));
+        for (const entry of chunk) {
+          const state = judge.state(entry.item);
+          scope.collect(entry, state);
+          if (!selection || (state !== "planned" && state !== "unverified"))
+            continue;
+          const facts = reads.records.record(entry.item);
+          if (
+            (!selection.owner || facts?.owner === selection.owner) &&
+            (!selection.work || workFor(facts?.kind, state) === selection.work)
+          )
+            selection.matches.add(entry.item);
+        }
       }
       return buildOrder(
         plan,
@@ -190,6 +242,7 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
         offset,
         limit,
         input.includeOrderDigest,
+        selection,
       );
     }),
   );
@@ -206,6 +259,11 @@ export function buildOrder(
   offset: number,
   limit: number,
   includeOrderDigest = false,
+  selection?: {
+    work: WorkKind | undefined;
+    owner: string | undefined;
+    matches: ReadonlySet<string>;
+  },
 ): PlanNext {
   const empty: PlanNext = {
     schema: planVersionsSchema,
@@ -271,6 +329,8 @@ export function buildOrder(
   const digest = includeOrderDigest ? createHash("sha256") : null;
   if (digest) {
     digest.update(JSON.stringify(["next", version, plan.revision]) + "\n");
+    if (selection)
+      digest.update(JSON.stringify([selection.work, selection.owner]) + "\n");
     // A carry can become a drop without changing the revision or work list.
     for (const [item, state] of excluded)
       digest.update(JSON.stringify([item, state]) + "\n");
@@ -289,7 +349,12 @@ export function buildOrder(
     titles.set(item, name);
     return name;
   }
-  const items = sequence.slice(offset, offset + limit).map((item) => {
+  const visible = selection
+    ? sequence.filter((item) => selection.matches.has(item))
+    : sequence;
+  const ready = (ids: string[]) =>
+    ids.reduce((n, id) => n + Number(!waits.get(id)!.size), 0);
+  const items = visible.slice(offset, offset + limit).map((item) => {
     const record = plan.records.record(item);
     titles.set(item, record?.title ?? "");
     const waitsFor = [...waits.get(item)!].map(([on, because]) => {
@@ -302,12 +367,15 @@ export function buildOrder(
       };
     });
     const cycle = cycleOf.get(item);
+    const state = order[position.get(item)!]!.state;
     const row: NextItem = {
       item,
       title: record?.title ?? "",
       kind: record?.kind ?? "",
       group: order[position.get(item)!]!.group,
-      state: order[position.get(item)!]!.state,
+      state,
+      owner: record?.owner ?? "",
+      work: workFor(record?.kind, state),
       ready: !waitsFor.length,
       waitsFor,
       ...(record?.location ? { location: record.location } : {}),
@@ -326,10 +394,13 @@ export function buildOrder(
   return {
     ...empty,
     ...(digest ? { orderDigest: digest.digest("hex") } : {}),
-    total: sequence.length,
-    ready: order.filter((o) => !waits.get(o.item)!.size).length,
+    total: visible.length,
+    ready: ready(visible),
+    ...(selection
+      ? { all: { total: sequence.length, ready: ready(sequence) } }
+      : {}),
     items,
-    nextOffset: offset + limit < sequence.length ? offset + limit : null,
+    nextOffset: offset + limit < visible.length ? offset + limit : null,
     cycles: cycles
       .slice(0, shownCycles)
       .map((c) => c.slice(0, shownCycleMembers)),

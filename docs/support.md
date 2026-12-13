@@ -548,6 +548,10 @@ dependency if it no longer applies. MCP `start` and `plan` still save a draft
 with a cycle. When a new connection or parent makes a record wait in a cycle,
 `receipt.dependencyCycle` shows one path starting with that wait (up to eight
 IDs). Use `next` to see cycles and independent work that is ready.
+Filter MCP `next` by suggested `work` (`decide`, `implement`, `review`, `answer`,
+`design` or `evidence`) and exact `owner`. Pass `version` to require that open
+version. Counts cover matches, `all` gives the full totals, and prerequisites
+and cycles still cover the whole version.
 An item is built when a linked symbol is
 present and new or changed since the item entered the version, or when what
 satisfies it or all its parts are built (a requirement that needs several tests

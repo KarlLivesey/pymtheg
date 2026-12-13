@@ -24,13 +24,16 @@ export interface PlannedConnection {
   kind: string;
 }
 
-/** What a record's progress is judged by (plan-progress.ts). */
-export type ProgressFacts = Pick<PlanItem, "kind" | "status" | "requires">;
+/** Facts for progress and work selection. Owner never affects progress. */
+export type ProgressFacts = Pick<
+  PlanItem,
+  "kind" | "status" | "requires" | "owner"
+>;
 
 export interface PlanRecords {
   /** One record by ID (`R1`). */
   record(id: string): PlanItem | undefined;
-  /** `record`'s kind, status and `requires` alone, read without the rest
+  /** `record`'s kind, status, owner and `requires` alone, read without the rest
    * of the record. */
   progressFacts(id: string): ProgressFacts | undefined;
   /** IDs of the records that `satisfies` this one. */
@@ -162,8 +165,8 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
   // read that uses them (`factsRead`).
   const facts = (r: string, columns: boolean) =>
     columns
-      ? `${r}.kind AS kind, ${r}.status AS status, ${r}.requires AS requires`
-      : `json_extract(${r}.body, '$.kind') AS kind, json_extract(${r}.body, '$.status') AS status, json_extract(${r}.body, '$.requires') AS requires`;
+      ? `${r}.kind AS kind, ${r}.status AS status, ${r}.requires AS requires, ${r}.owner AS owner`
+      : `json_extract(${r}.body, '$.kind') AS kind, json_extract(${r}.body, '$.status') AS status, json_extract(${r}.body, '$.requires') AS requires, json_extract(${r}.body, '$.owner') AS owner`;
   const factsRead = <T>(read: (columns: boolean) => T): T =>
     readFresh(db, read);
   const byColumns = <T>(make: (columns: boolean) => T) => {
@@ -174,9 +177,11 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     kind: unknown,
     status: unknown,
     requires: unknown,
+    owner: unknown,
   ): ProgressFacts => {
     const found = {
       kind: kind as PlanItem["kind"],
+      owner: owner as string,
       status: status as PlanItem["status"],
     } as ProgressFacts;
     if (requires !== null) found.requires = requires as "parts";
@@ -344,7 +349,9 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
     },
     progressFacts: (id) => {
       const row = factsRead((columns) => oneFacts(columns).get(bare(id)));
-      return row ? factsOf(row.kind, row.status, row.requires) : undefined;
+      return row
+        ? factsOf(row.kind, row.status, row.requires, row.owner)
+        : undefined;
     },
     documentOf: (id) => {
       const row = holder.get(bare(id));
@@ -438,7 +445,7 @@ function fromRows(db: Database, native: readonly string[]): PlanRecords {
           if (!batch.has(key)) return reader.progressFacts(id);
           if (!facts.has(key)) {
             const at = records.get(key);
-            facts.set(key, at && factsOf(at[4], at[5], at[6]));
+            facts.set(key, at && factsOf(at[4], at[5], at[6], at[7]));
           }
           return facts.get(key);
         },
