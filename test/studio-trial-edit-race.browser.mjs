@@ -148,6 +148,11 @@ try {
     .click();
   await expect(page.locator(".source-finding")).toHaveText("result >= 18");
   await expect(openFlow).toHaveCount(0);
+  // The applied map and set belong to the entry in the previous file.
+  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await page.getByRole("button", { name: "Advanced scope JSON" }).click();
+  await expect(page.getByLabel("Finite scope JSON")).toHaveValue("{}");
+  await page.keyboard.press("Escape");
   await draft.press("Enter");
   await expect(
     page.getByRole("dialog").getByLabel("age example 1", { exact: true }),

@@ -209,7 +209,8 @@ If an import has the same entry name, the scenario selects the flow or
 machine declared in its own file.
 Explicit command flags override scenario defaults. In Studio, choosing a saved
 scenario loads its file, entry and settings. **Apply scenario** uses your edits
-for subsequent runs. **Close** or Escape discards unapplied edits. Saving a
+for subsequent runs. Following a source link to another file clears the
+applied scope and keeps the run limits. **Close** or Escape discards unapplied edits. Saving a
 named copy writes it to the project. After saving or loading a scenario,
 Studio shows its `--scenario` command. Editing the settings switches back to
 the downloadable scope file. Save source buffers before replaying. Empty
