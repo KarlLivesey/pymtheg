@@ -42,19 +42,28 @@ try {
     viewport: { width: 1440, height: 1000 },
   });
   page.setDefaultTimeout(0);
-  // Fail each record page once. Retry must preserve the filter and any rows.
+  // Fail each results page once. Retry must preserve the query and any rows.
   const failed = new Set<string>();
-  await page.route("**/api/architecture/records-page?*", async (route) => {
-    const params = new URL(route.request().url()).searchParams;
-    const offset = params.get("offset") ?? "";
-    if (params.get("query") === "Design" && !failed.has(offset)) {
-      failed.add(offset);
-      await route.fulfill({
-        status: 503,
-        json: { error: "Records unavailable." },
-      });
-    } else await route.continue();
-  });
+  await page.route(
+    "**/api/architecture/{records,search}-page?*",
+    async (route) => {
+      const { pathname, searchParams } = new URL(route.request().url());
+      const documents = pathname.endsWith("/search-page");
+      const key = pathname + searchParams.get("offset");
+      const target = documents
+        ? searchParams.get("q") === "Searchneedle"
+        : searchParams.get("query") === "Design";
+      if (target && !failed.has(key)) {
+        failed.add(key);
+        await route.fulfill({
+          status: 503,
+          json: {
+            error: documents ? "Search unavailable." : "Records unavailable.",
+          },
+        });
+      } else await route.continue();
+    },
+  );
   await page.goto(app.url + "&view=editor");
   const search = page.getByRole("textbox", {
     name: "Search architecture",
@@ -181,21 +190,34 @@ try {
   await page
     .getByRole("button", { name: "Documents and decisions", exact: true })
     .click();
-  await search.fill("Searchneedle");
-  await expect(
-    page.getByText("125 matches · showing up to 100", { exact: true }),
-  ).toBeVisible();
-  await expect(page.locator(".architecture-row")).toHaveCount(100);
-  await page
-    .getByRole("button", { name: "Show more documents", exact: true })
-    .click();
-  await expect(page.locator(".architecture-row")).toHaveCount(125);
-  await expect(
-    page.getByRole("button", { name: "Show more documents", exact: true }),
-  ).toHaveCount(0);
   const documents = page
     .getByRole("list", { name: "Documents", exact: true })
     .getByRole("button");
+  const retrySearch = alert.getByRole("button", {
+    name: "Retry document search",
+  });
+  const more = page.getByRole("button", {
+    name: "Show more documents",
+    exact: true,
+  });
+  const count = page.locator(".architecture-list").getByRole("status");
+  await search.fill("Searchneedle");
+  await expect(alert).toContainText("Search unavailable.");
+  await expect(count).toBeEmpty();
+  await expect(documents).toHaveCount(0);
+  await retrySearch.click();
+  await expect(count).toHaveText("Showing 100 of 125 documents");
+  await expect(documents).toHaveCount(100);
+  await more.click();
+  await expect(alert).toContainText("Couldn’t load more document matches.");
+  await expect(count).toHaveText("Showing 100 of 125 documents");
+  await expect(documents).toHaveCount(100);
+  await expect(search).toHaveValue("Searchneedle");
+  await retrySearch.click();
+  await expect(count).toHaveText("Showing 125 of 125 documents");
+  await expect(documents).toHaveCount(125);
+  await expect(alert).toHaveCount(0);
+  await expect(more).toHaveCount(0);
   await search.press("ArrowDown");
   await expect(documents.first()).toBeFocused();
   await page.keyboard.press("ArrowDown");
