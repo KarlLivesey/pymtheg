@@ -1586,7 +1586,7 @@ select {
   overflow: auto;
   width: min(660px, 90vw);
 }
-.scenario-modal label {
+.scenario-modal :is(label, .value-group) {
   display: grid;
   gap: 8px;
   margin: 14px 0;
@@ -1932,10 +1932,10 @@ select {
   gap: 10px;
   grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
 }
-.scenario-modal .record-value label {
+.scenario-modal .record-value :is(label, .value-group) {
   margin: 0;
 }
-.record-value label small {
+.record-value small {
   font-weight: 400;
   color: #536976;
 }
@@ -2723,7 +2723,7 @@ select {
 .try-inputs p {
   line-height: 1.7;
 }
-.try-inputs label {
+.try-inputs :is(label, .value-group) {
   display: flex;
   gap: 15px;
   align-items: center;
@@ -2743,8 +2743,8 @@ select {
   margin: 8px 0;
   padding: 12px;
 }
-.evidence-card .try-inputs label,
-.trial-outcomes .record-value label {
+.evidence-card .try-inputs :is(label, .value-group),
+.trial-outcomes .record-value :is(label, .value-group) {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: 4px;
