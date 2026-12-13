@@ -64,6 +64,14 @@ export function ScenarioDialog({
     maxSamples: Number(draft.maxSamples),
     timeoutMs: draft.timeoutMs.trim() ? Number(draft.timeoutMs) : null,
   };
+  function currentScenario() {
+    return scenario({
+      file,
+      entry: entry || "local",
+      ...scenarioLimits(settings),
+      scope: JSON.parse(settings.scope) as unknown,
+    });
+  }
   function chooseScenario(name: string) {
     const chosen = scenarios[name];
     if (!chosen) return;
@@ -93,12 +101,7 @@ export function ScenarioDialog({
       const saved = await api("scenario", {
         name: scenarioName,
         expectedHash: configHash,
-        scenario: scenario({
-          file,
-          entry: entry || "local",
-          ...scenarioLimits(settings),
-          scope: JSON.parse(settings.scope) as unknown,
-        }),
+        scenario: currentScenario(),
       });
       if (
         !object(saved) ||
@@ -132,19 +135,43 @@ export function ScenarioDialog({
     scenarios[saved.name]?.entry === entry
       ? saved.name
       : undefined;
-  const simulate = `${publicIdentity.cli} simulate ${shellQuote(file)}`;
-  const command = replayName
-    ? `${simulate} --scenario ${shellQuote(replayName)}`
-    : `${simulate} --entry ${shellQuote(file + "#" + entry)} --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples}${settings.timeoutMs === null ? "" : ` --timeout ${settings.timeoutMs}ms`} --scope scenario.json`;
+  function command(method: "simulate" | "verify") {
+    const path = file.startsWith("--") ? "./" + file : file;
+    const run = `${publicIdentity.cli} ${method} ${shellQuote(path)}`;
+    if (replayName) return `${run} --scenario ${shellQuote(replayName)}`;
+    const sampling =
+      method === "simulate"
+        ? ` --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples}`
+        : "";
+    const timeout =
+      settings.timeoutMs === null ? "" : ` --timeout ${settings.timeoutMs}ms`;
+    return `${run} --entry ${shellQuote(path + "#" + entry)}${sampling}${timeout} --scope scenario.json`;
+  }
+  function replayCommands() {
+    if (!entry) return <p>Select a flow or machine to see the commands.</p>;
+    try {
+      currentScenario();
+    } catch (error) {
+      return <p className="settings-error">{String(error)}</p>;
+    }
+    return (
+      <>
+        <p>
+          Save the current source buffers first.{" "}
+          {replayName
+            ? "Run either command from the project folder."
+            : "Download scenario.json into the project folder and run either command there."}
+        </p>
+        <h3>Simulate sampled traces</h3>
+        <pre>{command("simulate")}</pre>
+        <h3>Verify the finite model</h3>
+        <pre>{command("verify")}</pre>
+      </>
+    );
+  }
   function exportScope() {
     try {
-      const scope = JSON.parse(settings.scope) as unknown;
-      scenario({
-        file,
-        entry: entry || "local",
-        ...scenarioLimits(settings),
-        scope,
-      });
+      const { scope } = currentScenario();
       const url = URL.createObjectURL(
         new Blob([JSON.stringify(scope, null, 2) + "\n"], {
           type: "application/json",
@@ -177,12 +204,7 @@ export function ScenarioDialog({
                 settings.scope,
               );
               if (problems.length) throw Error(problems.join(" "));
-              scenario({
-                file,
-                entry: entry || "local",
-                ...scenarioLimits(settings),
-                scope: JSON.parse(settings.scope) as unknown,
-              });
+              currentScenario();
               setSettings(settings);
               onClose();
             } catch (error) {
@@ -267,19 +289,7 @@ export function ScenarioDialog({
           </section>
           <details>
             <summary>Reproduce from the command line</summary>
-            {entry ? (
-              <>
-                <p>
-                  Save the current source buffers first.{" "}
-                  {replayName
-                    ? "Run this command from the project folder."
-                    : "Download scenario.json into the project folder and run this command there."}
-                </p>
-                <pre>{command}</pre>
-              </>
-            ) : (
-              <p>Select a flow or machine to see the command.</p>
-            )}
+            {replayCommands()}
             <button
               type="button"
               className="button secondary"
