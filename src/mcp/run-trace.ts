@@ -4,12 +4,63 @@ import {
   snapshotPosition,
   snapshotSources,
 } from "../reporting/snapshot-source.js";
-import { traceEnding, tracePage } from "../reporting/trace.js";
-import { json } from "../shared/identity.js";
+import {
+  traceEnding,
+  tracePage,
+  traceSummary,
+  type TraceStep,
+} from "../reporting/trace.js";
+import { hash, json } from "../shared/identity.js";
 import { agentSource } from "./identities.js";
 import { agentLimits } from "./limits.js";
+import { selectProperties } from "./run-evidence.js";
 import { responseBytes } from "./server-shared.js";
+import { textPage } from "./text-pages.js";
 import type { AgentRun, summary as runSummary } from "./workspace.js";
+
+function presentStep(root: string, run: AgentRun) {
+  const sourceAt = snapshotSources(run.report.snapshot.files);
+  return (step: TraceStep) => ({
+    ...step,
+    span: step.span
+      ? {
+          ...step.span,
+          ...snapshotPosition(sourceAt, step.span),
+          file: agentSource(root, step.span.file),
+        }
+      : null,
+  });
+}
+
+/** Page the JSON of one recorded step, even if it exceeds the response limit. */
+export function traceStepDetail(
+  root: string,
+  run: AgentRun,
+  propertyId: string,
+  step: number,
+  offset: number,
+  limit: number,
+) {
+  const matches = selectProperties(root, run.report.results, propertyId);
+  const property = matches[0];
+  if (matches.length !== 1 || !property || !traceSummary(property))
+    throw Error("Choose a unique property with a trace from property_index.");
+  const recorded = tracePage(property, step, 1).steps[0];
+  if (!recorded) throw Error("Step is outside the recorded trace.");
+  const text = json(presentStep(root, run)(recorded));
+  return {
+    runId: run.id,
+    snapshotId: run.report.snapshot.id,
+    stale: run.report.session.staleFiles.length > 0,
+    propertyId: agentSource(root, property.propertyId),
+    witnessValidation: property.witnessValidation,
+    step,
+    ...textPage(text, offset, limit),
+    totalCharacters: text.length,
+    totalBytes: Buffer.byteLength(text),
+    contentHash: hash(text),
+  };
+}
 
 /** Keep whole steps and resume at the first one that did not fit. */
 export function traceResult(
@@ -21,7 +72,7 @@ export function traceResult(
   limit: number,
 ) {
   const { total, steps: requested } = tracePage(property, offset, limit);
-  const sourceAt = snapshotSources(run.report.snapshot.files);
+  const present = presentStep(root, run);
   const header = {
     summary,
     propertyId: agentSource(root, property.propertyId),
@@ -33,22 +84,13 @@ export function traceResult(
   const steps = [];
   let remaining = agentLimits.responseBytes;
   for (const step of requested) {
-    const item = {
-      ...step,
-      span: step.span
-        ? {
-            ...step.span,
-            ...snapshotPosition(sourceAt, step.span),
-            file: agentSource(root, step.span.file),
-          }
-        : null,
-    };
+    const item = present(step);
     if (!steps.length) {
       const nextOffset = offset + 1 < total ? offset + 1 : null;
       remaining -= responseBytes({ ...header, steps: [item], nextOffset });
       if (remaining < 0)
         throw Error(
-          `Trace step ${offset} and the run summary exceed the 256 KiB response limit.`,
+          `Trace step ${offset} and the run summary exceed the 256 KiB response limit. Use read_trace_step with the runId, propertyId and step ${offset}.`,
         );
     } else {
       // A one-step wrapper covers indentation, separators and a longer nextOffset.

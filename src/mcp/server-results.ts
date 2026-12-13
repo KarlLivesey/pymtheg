@@ -21,12 +21,23 @@ import {
 } from "../shared/outputs.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { traceResult } from "./run-trace.js";
+import { traceResult, traceStepDetail } from "./run-trace.js";
 import { findingPresenter } from "../reporting/explain.js";
 import type { AgentWorkspace } from "./workspace.js";
 import { page, output, annotations, responseBytes } from "./server-shared.js";
 import * as agentWorkspace from "./workspace.js";
 import * as emissionStore from "./emissions.js";
+
+const textRange = {
+  offset: z.number().int().nonnegative().default(0),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(agentLimits.textPageCharacters)
+    .default(agentLimits.textPageCharacters),
+};
+
 // Generated implementation checks and scaffolds, and paged run results.
 export function registerResultTools(
   server: McpServer,
@@ -197,13 +208,7 @@ export function registerResultTools(
         .object({
           emissionId: z.string().min(1).max(80),
           section: z.enum(emissionSections).default("source"),
-          offset: z.number().int().nonnegative().default(0),
-          limit: z
-            .number()
-            .int()
-            .min(1)
-            .max(agentLimits.textPageCharacters)
-            .default(agentLimits.textPageCharacters),
+          ...textRange,
         })
         .strict(),
       annotations,
@@ -218,6 +223,39 @@ export function registerResultTools(
           a.limit,
         ),
       ),
+  );
+  server.registerTool(
+    "read_trace_step",
+    {
+      description:
+        "Read one recorded counterexample step as paged JSON text, including steps too large for read_run. Choose a propertyId from property_index and a zero-based step. Concatenate text using nextOffset until null. contentHash is the SHA-256 of the complete UTF-8 text.",
+      inputSchema: z
+        .object({
+          runId: z.string().min(1),
+          propertyId: z.string().min(1),
+          step: z.number().int().nonnegative(),
+          ...textRange,
+        })
+        .strict(),
+      annotations,
+    },
+    async (a, ctx) => {
+      const run = await agentWorkspace.get(
+        workspace,
+        a.runId,
+        ctx.mcpReq.signal,
+      );
+      return output(
+        traceStepDetail(
+          workspace.root,
+          run,
+          a.propertyId,
+          a.step,
+          a.offset,
+          a.limit,
+        ),
+      );
+    },
   );
   server.registerTool(
     "read_run",

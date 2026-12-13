@@ -258,8 +258,10 @@ simulate means sampling finished without finding a counterexample; it is not a
 proof. Its summary explicitly says the run is not exhaustive.
 
 Trace pages may return fewer steps than requested to stay within 256 KiB.
-Follow `nextOffset` until it is null. A step too large to fit with the run
-summary is reported as an error.
+Follow `nextOffset` until it is null. If one step is too large, use
+**read_trace_step** with the same run and property IDs and a zero-based
+`step`. Concatenate the JSON text pages in order. Their offsets count UTF-16
+code units and `contentHash` is the SHA-256 of the complete UTF-8 text.
 
 On a `read_run` trace page, an event with recorded source gives its one-based
 `span.line` and `span.column` (UTF-16). Pass `span.file` and `span.line` as
@@ -316,6 +318,29 @@ expect(
       p.exhaustive === false,
   ),
 );
+const failing = await call("explore_behaviour", {
+  file: "counter.pym",
+  buffers: { "counter.pym": counter.replace("n <= 2", "n < 2") },
+  entry: "Counter",
+  method: "verify",
+});
+const claims = await call("read_run", {
+  runId: failing.runId,
+  section: "property_index",
+});
+const violation = claims.items.find((item) => item.trace);
+let stepText = "", stepOffset = 0;
+do {
+  const part = await call("read_trace_step", {
+    runId: failing.runId,
+    propertyId: violation.propertyId,
+    step: violation.trace.total - 1,
+    offset: stepOffset,
+  });
+  stepText += part.text;
+  stepOffset = part.nextOffset;
+} while (stepOffset !== null);
+expect(JSON.parse(stepText).values.n === "2");
 ```
 
 Use **design_interface** to discover/describe checked interfaces or preview edits;
