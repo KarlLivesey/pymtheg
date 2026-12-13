@@ -117,6 +117,15 @@ try {
   await expect(page.locator(".trace-controls")).toContainText("Step 0 of");
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await expect(page.getByLabel("Seed", { exact: true })).toHaveValue("73");
+  const steps = page.getByLabel("Maximum steps", { exact: true });
+  await steps.clear();
+  await expect(steps).toHaveValue("");
+  await page.getByRole("button", { name: "Apply scenario" }).click();
+  await expect(page.locator(".settings-error")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Scenario", exact: true }).click();
+  await expect(steps).toHaveValue("20");
+  await expect(page.locator(".settings-error")).toHaveCount(0);
   await page.getByRole("button", { name: "Close", exact: true }).click();
   await mkdir(browserEvidence("studio"), { recursive: true });
   await page.screenshot({

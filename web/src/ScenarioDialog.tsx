@@ -1,14 +1,24 @@
 // SPDX-License-Identifier: MIT
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
+import { useState } from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { ProjectView, SymbolView } from "../../src/studio/protocol";
 import { api } from "./api";
-import { object, scenarioLimits } from "./app-helpers";
+import { object, scenarioLimits, type ScenarioSettings } from "./app-helpers";
 import { ScopeEditor } from "./ScopeEditor";
 import { scopeProblems } from "./scenario-domains";
 import type { ScenarioState } from "./useScenarioSettings";
+
+function draftOf(settings: ScenarioSettings) {
+  return {
+    ...settings,
+    maxSteps: String(settings.maxSteps),
+    maxSamples: String(settings.maxSamples),
+    timeoutMs: String(settings.timeoutMs ?? ""),
+  };
+}
 
 export function ScenarioDialog({
   file,
@@ -37,26 +47,32 @@ export function ScenarioDialog({
   ) => void;
   onClose: () => void;
 }) {
-  const {
-    settings,
-    setSettings,
-    settingsError,
-    setSettingsError,
-    scenarioName,
-    setScenarioName,
-    scenarioSaved,
-    setScenarioSaved,
-  } = scenarioState;
+  const { setSettings, scenarioName, setScenarioName } = scenarioState;
+  const [draft, setDraft] = useState(() => draftOf(scenarioState.settings));
+  const [settingsError, setSettingsError] = useState("");
+  const [savedDraft, setSavedDraft] = useState<{
+    draft: typeof draft;
+    name: string;
+  }>();
+  const settings: ScenarioSettings = {
+    ...draft,
+    maxSteps: Number(draft.maxSteps),
+    maxSamples: Number(draft.maxSamples),
+    timeoutMs: draft.timeoutMs.trim() ? Number(draft.timeoutMs) : null,
+  };
   function chooseScenario(name: string) {
     const chosen = scenarios[name];
     if (!chosen) return;
-    setSettings({
+    const loaded = {
       seed: chosen.seed,
       maxSteps: chosen.maxSteps,
       maxSamples: chosen.maxSamples,
       timeoutMs: chosen.timeoutMs ?? null,
       scope: JSON.stringify(chosen.scope, null, 2),
-    });
+    };
+    // Loading a project scenario also switches the active file and entry.
+    setSettings(loaded);
+    setDraft(draftOf(loaded));
     setSettingsError("");
     onChooseScenario(chosen.file, chosen.entry);
   }
@@ -85,7 +101,7 @@ export function ScenarioDialog({
         throw Error("Invalid configuration response");
       const config = projectConfig(saved.config);
       onConfigSaved(config, saved.hash);
-      setScenarioSaved(`Saved “${scenarioName.trim()}” in the project.`);
+      setSavedDraft({ draft, name: scenarioName });
       setSettingsError("");
     } catch (e) {
       setSettingsError(String(e));
@@ -141,7 +157,7 @@ export function ScenarioDialog({
                 ...scenarioLimits(settings),
                 scope: JSON.parse(settings.scope) as unknown,
               });
-              setSettingsError("");
+              setSettings(settings);
               onClose();
             } catch (error) {
               setSettingsError(String(error));
@@ -186,17 +202,9 @@ export function ScenarioDialog({
                   aria-label={label}
                   className="text-input"
                   inputMode="numeric"
-                  value={settings[key] ?? ""}
+                  value={draft[key]}
                   onChange={(e) =>
-                    setSettings((old) => ({
-                      ...old,
-                      [key]:
-                        key === "seed"
-                          ? e.target.value
-                          : key === "timeoutMs" && e.target.value.trim() === ""
-                            ? null
-                            : Number(e.target.value),
-                    }))
+                    setDraft({ ...draft, [key]: e.target.value })
                   }
                 />
               </label>
@@ -206,7 +214,7 @@ export function ScenarioDialog({
             entry={selectedEntry}
             operations={scenarioOperations}
             value={settings.scope}
-            onChange={(scope) => setSettings((old) => ({ ...old, scope }))}
+            onChange={(scope) => setDraft({ ...draft, scope })}
           />
           <section className="save-scenario">
             <label>
@@ -215,10 +223,7 @@ export function ScenarioDialog({
                 className="text-input"
                 aria-label="Scenario name"
                 value={scenarioName}
-                onChange={(e) => {
-                  setScenarioName(e.target.value);
-                  setScenarioSaved("");
-                }}
+                onChange={(e) => setScenarioName(e.target.value)}
                 placeholder="For example, small valid order"
               />
             </label>
@@ -230,7 +235,12 @@ export function ScenarioDialog({
             >
               Save scenario to project
             </button>
-            {scenarioSaved && <p role="status">{scenarioSaved}</p>}
+            {savedDraft?.draft === draft &&
+              savedDraft.name === scenarioName && (
+                <p role="status">
+                  Saved “{scenarioName.trim()}” in the project.
+                </p>
+              )}
           </section>
           <details>
             <summary>Reproduce from the command line</summary>
