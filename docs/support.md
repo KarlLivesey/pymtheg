@@ -537,7 +537,10 @@ native plan is refused, and so is an ID several imported documents define.
 One plan version is open at a time; each item is
 `planned`, `dropped`, `carried` or `disabled` (an optional item switched off for
 this version with `disable`, shown but not counted and never blocking finish;
-`select` counts it again). An item is built when a linked symbol is
+`select` counts it again). In Studio's **Next to build** and MCP `next`, an explicit
+`depends-on` still waits for a disabled, carried or dropped prerequisite
+(`waitsFor[].outOfScope`). Select or replan the prerequisite, or remove the
+dependency if it no longer applies. An item is built when a linked symbol is
 present and new or changed since the item entered the version, or when what
 satisfies it or all its parts are built (a requirement that needs several tests
 or fixtures together has one part per clause, each with its own links; status

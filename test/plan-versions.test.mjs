@@ -320,6 +320,43 @@ test("plan versions: built comes from code links; finish needs every item built,
       changePlanVersion({ ...options, action: "finish", next: { id: "v2" } }),
       { code: "unfinished-items", items: ["R1", "R2", "R3"] },
     );
+    // R3 explicitly needs R1. Taking R1 out of scope does not meet that
+    // need, or make a cycle. A change of state invalidates later pages.
+    const nextOrder = () =>
+      planBuildOrder({ ...options, includeOrderDigest: true });
+    const initialOrder = await nextOrder();
+    let previous = initialOrder;
+    for (const [action, state] of [
+      ["disable", "disabled"],
+      ["carry", "carried"],
+      ["drop", "dropped"],
+    ]) {
+      await changePlanVersion({ ...options, action, item: "R1" });
+      const order = await nextOrder();
+      assert.notEqual(order.orderDigest, previous.orderDigest);
+      assert.deepEqual(
+        [order.ready, order.cycles, order.items.map((i) => [i.item, i.ready])],
+        [
+          1,
+          [],
+          [
+            ["R2", true],
+            ["R3", false],
+          ],
+        ],
+      );
+      assert.deepEqual(order.items[1].waitsFor, [
+        {
+          item: "R1",
+          title: "Start",
+          because: "depends-on",
+          outOfScope: state,
+        },
+      ]);
+      previous = order;
+    }
+    await changePlanVersion({ ...options, action: "replan", item: "R1" });
+    assert.deepEqual(await nextOrder(), initialOrder);
     // An optional item switched off (disable) is shown with its record but
     // neither counted nor blocking finish; selected again, it counts.
     const statusPage = async (...args) =>

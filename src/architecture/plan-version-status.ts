@@ -7,7 +7,6 @@ import { proposeLink, type LinkProposal } from "./code-links-planned.js";
 import { withPlan } from "./plan-snapshot.js";
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import type { PlanCode } from "./plan-code.js";
-import type { ToBuild } from "./plan-next.js";
 import { progressContext } from "./plan-progress.js";
 import type { PlanRecords } from "./plan-records-read.js";
 import { versionShape, type PlanReading } from "./plan-version-shape.js";
@@ -299,14 +298,14 @@ export function countProgress(
 
 /** One pass over the chosen version's entries: progress, groups, the items
  * still to build and one page of rows. Memory is one page plus the groups.
- * `toBuild` is given each entry still to build, in version order, as this
+ * `onProgress` receives each entry and its state, in version order, as this
  * pass judged it (the build order of the same read). */
 export function statusFrom(
   store: ArchitectureStore,
   snapshot: PlanReading,
   code: PlanCode,
   page: StatusPage,
-  toBuild?: (entry: ToBuild) => void,
+  onProgress?: (entry: PlanVersionEntry, state: EntryProgressState) => void,
   visitItem?: (item: PlanVersionItem) => void,
 ): PlanVersionStatus {
   const db = store.db;
@@ -375,10 +374,9 @@ export function statusFrom(
         countProgress(progress, state);
         countProgress(counts, state);
         const left = state === "planned" || state === "unverified";
-        if (left) {
-          if (listedItems.length < listedToBuild) listedItems.push(entry.item);
-          toBuild?.({ item: entry.item, group: entry.group, state });
-        }
+        if (left && listedItems.length < listedToBuild)
+          listedItems.push(entry.item);
+        onProgress?.(entry, state);
         states?.update(state + "\n");
         if (page.itemIds) {
           if (!page.itemIds.has(entry.item)) continue;
