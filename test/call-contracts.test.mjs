@@ -613,6 +613,7 @@ test("a failure earlier in the source cannot confirm a different later condition
 test("return guarantee failures are replayed without claiming an unreachable return", () => {
   for (const source of [
     "flow f(x: Int) -> Int requires x > 0 ensures result > 0 { return -1; }",
+    "flow f(result: Nat) -> Nat requires result == 1 ensures result == 3 { return result + 1; }",
     "flow f(b: Bool) -> Int ensures result > 0 { if b { return -1; } return 1; }",
     'flow f() -> String ensures result == "ok" { return "bad"; }',
   ]) {

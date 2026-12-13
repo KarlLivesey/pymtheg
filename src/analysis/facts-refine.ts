@@ -8,6 +8,7 @@ import {
   fieldPathsAsNames,
   joinFacts,
   markInfeasible,
+  mapFactChildren,
   type Facts,
 } from "./facts-core.js";
 import { affine, integerConstant } from "./facts-affine.js";
@@ -22,44 +23,6 @@ export function refineResolved(
   positive: boolean,
 ): void {
   let visits = 0;
-  function map(expr: Expr, visit: (child: Expr) => Expr): Expr {
-    switch (expr.kind) {
-      case "binary":
-        return { ...expr, left: visit(expr.left), right: visit(expr.right) };
-      case "unary":
-        return { ...expr, expr: visit(expr.expr) };
-      case "field":
-        return { ...expr, base: visit(expr.base) };
-      case "call":
-        return {
-          ...expr,
-          args: expr.args.map((a) => ({ ...a, expr: visit(a.expr) })),
-        };
-      case "record":
-        return {
-          ...expr,
-          fields: expr.fields.map((f) => ({ ...f, value: visit(f.value) })),
-          ...(expr.base ? { base: visit(expr.base) } : {}),
-        };
-      case "list":
-        return { ...expr, items: expr.items.map(visit) };
-      case "if":
-        return {
-          ...expr,
-          test: visit(expr.test),
-          yes: visit(expr.yes),
-          no: visit(expr.no),
-        };
-      case "match":
-        return {
-          ...expr,
-          expr: visit(expr.expr),
-          arms: expr.arms.map((a) => ({ ...a, value: visit(a.value) })),
-        };
-      default:
-        return expr;
-    }
-  }
   function expand(expr: Expr, depth = 0): Expr {
     if (++visits > 12000 || depth > 64) return expr;
     if (expr.kind === "name") {
@@ -103,7 +66,7 @@ export function refineResolved(
             if (++visits > 12000) return body;
             return body.kind === "name"
               ? (args.get(body.name) ?? body)
-              : map(body, substitute);
+              : mapFactChildren(body, substitute);
           }
           // Do not project a partially substituted body into the caller scope.
           const body = substitute(d.expr);
@@ -112,7 +75,7 @@ export function refineResolved(
         }
       }
     }
-    return map(expr, (child) => expand(child, depth + 1));
+    return mapFactChildren(expr, (child) => expand(child, depth + 1));
   }
   const resolved = expand(e);
   if (visits <= 12000) refine(env, resolved, positive);
