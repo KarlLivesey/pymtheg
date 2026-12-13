@@ -260,8 +260,8 @@ function Domain({
           ? "Explore these values."
           : source === "supplied"
             ? "Nested examples are set in Advanced scope JSON."
-            : source === "missing"
-              ? "Choose values to explore; this type needs an explicit finite set."
+            : typeof source === "object"
+              ? source.problem
               : "Use every value allowed by the declared finite type."}
       </p>
       <label className="domain-toggle">
