@@ -5,6 +5,7 @@ import { memberType, typeKey, type Type } from "../semantic/core.js";
 import { fieldPathType, inIntegerRange } from "../semantic/core-types.js";
 import { mapOf } from "./map-values.js";
 import { mapInputEntries } from "./map-input.js";
+import { integerDomain } from "./integer-domain.js";
 import { setOf } from "./set-values.js";
 import { valueKey } from "./value-identity.js";
 import {
@@ -228,11 +229,11 @@ export function domain(
     case "primitive":
       if (type.name === "Unit") return [null];
       if (type.name === "Bool") return [false, true];
-      // Every Nat up to the bound, within a ranged type's own range.
-      if (type.name === "Nat" && bound !== undefined && bound <= 1000n)
-        return Array.from({ length: Number(bound) + 1 }, (_, i) =>
-          BigInt(i),
-        ).filter((n) => inIntegerRange(n, type.range));
+      if (type.name === "Int" || type.name === "Nat") {
+        const interval = integerDomain(type.name, type.range, bound);
+        if (interval)
+          return Array.from(interval, (_, i) => interval.min + BigInt(i));
+      }
       throw new FlowUnsupported(
         `Provide an explicit finite domain for ${key} (${type.name})`,
       );

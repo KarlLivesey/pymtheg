@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
+import { integerDomain } from "../../src/behaviour/integer-domain";
 import { object } from "./app-helpers";
 
 type Source = "automatic" | "supplied" | { problem: string };
@@ -33,9 +34,15 @@ export function domainSource(
     case "resource":
       return "automatic";
     case "nat":
+    case "int":
+      if (
+        integerDomain(shape.kind === "nat" ? "Nat" : "Int", shape.range, bound)
+      )
+        return "automatic";
+      break;
     case "list":
       // The engine can construct one list of fresh resources per length.
-      if (shape.kind === "list" && shape.item.kind !== "resource") break;
+      if (shape.item.kind !== "resource") break;
       if (bound !== undefined && BigInt(bound) <= 1000n) return "automatic";
       break;
     case "tagged":
