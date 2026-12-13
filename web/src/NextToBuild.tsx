@@ -104,7 +104,10 @@ export function NextToBuild({
                       {n.waitsFor.map((w, index) => (
                         <span key={w.item}>
                           {index > 0 && ", "}
-                          {recordLink(w.item, w.title)} ({w.because})
+                          {recordLink(w.item, w.title)} ({w.because}
+                          {w.outOfScope &&
+                            ", " + w.outOfScope + " in this version"}
+                          )
                         </span>
                       ))}
                     </>

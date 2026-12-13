@@ -8,7 +8,7 @@ import { keptAnswer, storeStateKey } from "./plan-status-memo.js";
 import { codeItemStatuses, codeKinds, statusKinds } from "./plan-status.js";
 import type { PlanCode } from "./plan-code.js";
 import type { PlanReading } from "./plan-version-shape.js";
-import { buildOrder, type PlanNext, type ToBuild } from "./plan-next.js";
+import { buildOrder, buildScope, type PlanNext } from "./plan-next.js";
 import {
   statusFrom,
   readPlanAt,
@@ -218,12 +218,10 @@ export async function planProgress(
     // The status, the build order, the counts and the revision that labels
     // them, read in one state.
     readPlanAt(store, (plan) => {
-      const order: ToBuild[] = [];
-      const status = statusFrom(store, plan, code, { limit: 1 }, (entry) =>
-        order.push(entry),
-      );
+      const scope = buildScope();
+      const status = statusFrom(store, plan, code, { limit: 1 }, scope.collect);
       const open = status.version?.status === "open" ? status.version.id : null;
-      const next = open ? buildOrder(plan, open, order, 0, listed) : null;
+      const next = open ? buildOrder(plan, open, scope, 0, listed) : null;
       try {
         const stored = storedCounts(root, store, plan);
         return { status, next, records: shownCounts(plan, code, stored) };

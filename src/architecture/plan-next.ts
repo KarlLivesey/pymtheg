@@ -2,16 +2,14 @@
 /** What to build next: the open version's records still to build, in an
  * order where a record comes after the records it waits for.
  *
- * A record waits for another still to build when the plan says it needs it:
- * a code connection to it (depends-on, calls, uses-type, imports, extends,
- * implements, tests), a requirement for the records that satisfy it, and a
- * whole for its parts. Records waiting for nothing are ready. Among records
- * free to come next, the version's own order decides. Records in a cycle of
- * waiting (a strongly connected group) cannot be ordered within it: they
- * come last with the records waiting for them, each group after the groups
- * it waits for, and each member names its cycle; a record that only waits
- * for a cycle is not in it. The cycles are listed, never hidden. Progress is the version's own (as status
- * judges it); the list is paged. */
+ * An explicit depends-on also waits for a prerequisite switched off,
+ * carried or dropped in this version. Other connections order live work:
+ * code connections (calls, uses-type, imports, extends, implements, tests),
+ * a requirement after what satisfies it, and a whole after its parts.
+ * Records waiting for nothing are ready. The version's order breaks ties.
+ * Records blocked by exclusions or cycles come last, each group after
+ * those it waits for. Only members of a cycle name it, never a record
+ * waiting behind it. Progress is judged as in status. The list is paged. */
 import { createHash } from "node:crypto";
 import type { CodeLinkOptions } from "./code-links-types.js";
 import { progressContext } from "./plan-progress.js";
@@ -56,10 +54,14 @@ export interface NextItem {
   kind: string;
   group: string;
   state: EntryProgressState;
-  /** Waits for nothing still to build. */
+  /** No outstanding prerequisites. */
   ready: boolean;
-  /** The records still to build it waits for, and why. */
-  waitsFor: { item: string; title: string; because: string }[];
+  waitsFor: {
+    item: string;
+    title: string;
+    because: string;
+    outOfScope?: ExcludedState;
+  }[];
   location?: PlanLocation;
   parent?: string;
   /** Its planned connections, each saying whether the other record is
@@ -95,7 +97,7 @@ export interface PlanNextInput extends CodeLinkOptions {
  * nodes in `dependents[n]` wait for `n`), the smallest key first among the
  * nodes free to go. The free nodes are kept in a binary heap, so n nodes
  * cost O(n log n) comparisons (`less`, which a test counts). Nodes left
- * unplaced (`waiting` above 0 after) wait in a cycle or for one.
+ * unplaced (`waiting` above 0 after) wait on a cycle or an excluded record.
  */
 export function readyOrder(
   keys: readonly number[],
@@ -159,7 +161,8 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
     readPlanAt(store, (plan) => {
       const db = store.db;
       const open = table.openVersion(db);
-      if (!open) return buildOrder(plan, null, [], offset, limit);
+      const scope = buildScope();
+      if (!open) return buildOrder(plan, null, scope, offset, limit);
       // Entries are judged a chunk at a time, their records, satisfiers,
       // parts and code links read together as a status pass reads them
       // (`batchedReads`); the judge is one for the whole version.
@@ -170,8 +173,6 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
         reads.linksOf,
         (id) => entries.get(id) ?? table.versionEntry(db, open.id, id),
       );
-      // The records still to build, in version order.
-      const order: ToBuild[] = [];
       for (const chunk of chunks(table.versionEntries(db, open.id))) {
         // An entry its own state settles is judged without its
         // satisfiers or parts: they are not read ahead for it.
@@ -182,16 +183,13 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
             .map((entry) => entry.item),
         );
         entries = new Map(chunk.map((entry) => [entry.item, entry]));
-        for (const entry of chunk) {
-          const state = judge.state(entry.item);
-          if (state === "planned" || state === "unverified")
-            order.push({ item: entry.item, group: entry.group, state });
-        }
+        for (const entry of chunk)
+          scope.collect(entry, judge.state(entry.item));
       }
       return buildOrder(
         plan,
         open.id,
-        order,
+        scope,
         offset,
         limit,
         input.includeOrderDigest,
@@ -200,11 +198,24 @@ export async function planBuildOrder(input: PlanNextInput): Promise<PlanNext> {
   );
 }
 
-/** One record of a version still to build, as its judging pass found it. */
-export interface ToBuild {
-  item: string;
-  group: string;
-  state: EntryProgressState;
+type ExcludedState = "disabled" | "carried" | "dropped";
+
+/** Keep explicit exclusions separate from completed work in both the
+ * standalone build order and Overview's single pass over the version. */
+export function buildScope() {
+  const order: { item: string; group: string; state: EntryProgressState }[] =
+    [];
+  const excluded = new Map<string, ExcludedState>();
+  function collect(
+    { item, group }: PlanVersionEntry,
+    state: EntryProgressState,
+  ) {
+    if (state === "planned" || state === "unverified")
+      order.push({ item, group, state });
+    else if (state === "disabled" || state === "carried" || state === "dropped")
+      excluded.set(item, state);
+  }
+  return { order, excluded, collect };
 }
 
 /** The build order of `order`, the open version's records still to build
@@ -214,7 +225,7 @@ export interface ToBuild {
 export function buildOrder(
   plan: PlanReading,
   version: string | null,
-  order: readonly ToBuild[],
+  { order, excluded }: ReturnType<typeof buildScope>,
   offset: number,
   limit: number,
   includeOrderDigest = false,
@@ -233,13 +244,18 @@ export function buildOrder(
   };
   if (version === null) return empty;
   const position = new Map(order.map((o, index) => [o.item, index]));
-  // Who waits for whom (both still to build), and why.
+  // Only an explicit dependency survives taking its target out of scope.
   const waits = new Map<string, Map<string, string>>(
     order.map((o) => [o.item, new Map()]),
   );
   const wait = (who: string, onWhat: string, because: string) => {
-    if (who !== onWhat && position.has(who) && position.has(onWhat))
-      if (!waits.get(who)!.has(onWhat)) waits.get(who)!.set(onWhat, because);
+    const needs = waits.get(who);
+    if (!needs || who === onWhat || needs.has(onWhat)) return;
+    if (
+      position.has(onWhat) ||
+      (because === "depends-on" && excluded.has(onWhat))
+    )
+      needs.set(onWhat, because);
   };
   // Each record's own connections (its links, then its parent) from the
   // definition `record` reads, a chunk of records read together, taken
@@ -258,14 +274,17 @@ export function buildOrder(
   const waiting = order.map((o) => waits.get(o.item)!.size);
   const dependents = order.map((): number[] => []);
   for (const [who, on] of waits)
-    for (const what of on.keys())
-      dependents[position.get(what)!]!.push(position.get(who)!);
+    for (const what of on.keys()) {
+      // An excluded prerequisite cannot be placed or release its dependants.
+      const at = position.get(what);
+      if (at !== undefined) dependents[at]!.push(position.get(who)!);
+    }
   const placed = readyOrder(
     order.map((_, index) => index),
     waiting,
     dependents,
   ).map((index) => order[index]!.item);
-  // What is left waits in a cycle, or for one. The cycles are its
+  // What is left waits on an exclusion or a cycle. The cycles are its
   // strongly connected parts with more than one record (Tarjan, without
   // recursion); a record outside them waits, it is not in a cycle.
   const left = order
@@ -352,6 +371,9 @@ export function buildOrder(
   const digest = includeOrderDigest ? createHash("sha256") : null;
   if (digest) {
     digest.update(JSON.stringify(["next", version, plan.revision]) + "\n");
+    // A carry can become a drop without changing the revision or work list.
+    for (const [item, state] of excluded)
+      digest.update(JSON.stringify([item, state]) + "\n");
     for (const item of sequence) {
       const row = order[position.get(item)!]!;
       digest.update(JSON.stringify([item, row.group, row.state]) + "\n");
@@ -370,11 +392,15 @@ export function buildOrder(
   const items = sequence.slice(offset, offset + limit).map((item) => {
     const record = plan.records.record(item);
     titles.set(item, record?.title ?? "");
-    const waitsFor = [...waits.get(item)!].map(([on, because]) => ({
-      item: on,
-      title: title(on),
-      because,
-    }));
+    const waitsFor = [...waits.get(item)!].map(([on, because]) => {
+      const outOfScope = excluded.get(on);
+      return {
+        item: on,
+        title: title(on),
+        because,
+        ...(outOfScope ? { outOfScope } : {}),
+      };
+    });
     const cycle = cycleOf.get(item);
     const row: NextItem = {
       item,
