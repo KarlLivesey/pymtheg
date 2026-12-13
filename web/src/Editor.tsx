@@ -67,25 +67,27 @@ const selectionField = StateField.define<DecorationSet>({
 });
 const language = StreamLanguage.define({
   token(stream) {
+    if (stream.eatSpace()) return null;
     if (stream.match("//")) {
       stream.skipToEnd();
       return "comment";
     }
-    if (stream.match(/"(?:[^"\\]|\\.)*"/)) return "string";
-    if (stream.match(/\b\d+\b/)) return "number";
+    if (stream.match(/^"(?:[^"\\]|\\.)*"/)) return "string";
+    if (stream.match(/^\d+\b/)) return "number";
     if (
       stream.match(
-        /\b(?:flow|rule|op|type|resource|machine|state|event|invariant|when|return|call|let|match|if|else|for|in|retry|on|cancel|take|borrow|mut|own|move|transition|effects|cost|overhead|budget|bound|requires|ensures|settles|stable|atomic|protocol|submit|outcome|assert|creates|unknown|import|initial|terminal|states)\b/,
+        /^(?:flow|rule|op|type|resource|machine|state|event|invariant|when|return|call|let|match|if|else|for|in|retry|on|cancel|take|borrow|mut|own|move|transition|effects|cost|overhead|budget|bound|requires|ensures|settles|stable|atomic|protocol|submit|outcome|assert|creates|unknown|import|initial|terminal|states)\b/,
       )
     )
       return "keyword";
     if (
       stream.match(
-        /\b(?:Bool|Int|Nat|String|Unit|List|Result|true|false|unit)\b/,
+        /^(?:Bool|Int|Nat|String|Unit|List|Result|true|false|unit)\b/,
       )
     )
       return "typeName";
-    stream.next();
+    // Consume the whole word so a suffix like "in" in "main" stays unstyled.
+    if (!stream.eatWhile(/\w/)) stream.next();
     return null;
   },
 });
