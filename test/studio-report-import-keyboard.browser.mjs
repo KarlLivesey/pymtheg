@@ -33,6 +33,8 @@ try {
   const baseline = await page.locator(".statusbar").getAttribute("data-run-id");
   assert.ok(baseline);
   console.log("Initial source check is ready.");
+  await page.getByLabel("Search findings").fill("previous design");
+  await page.getByRole("button", { name: "Info", exact: true }).click();
   // The project menu opens from the keyboard on its first action; the
   // arrow key moves to report import.
   await page.getByRole("button", { name: "Project", exact: true }).focus();

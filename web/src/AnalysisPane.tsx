@@ -107,10 +107,7 @@ export function AnalysisPane({
   const evidenceSettings = useEvidenceSettings(current?.id);
   const [summaryVisit, setSummaryVisit] = useState(0);
   function showSummary(view: "findings" | "evidence" | "costs") {
-    if (view === "findings") {
-      setQuery("");
-      setFilter("all");
-    }
+    if (view === "findings") selection.resetFindingFilters();
     if (view === "evidence") evidenceSettings.showPending();
     // Start the counted list on page one, even when it is already open.
     // Remounting Work also clears its local search but keeps the baseline.
