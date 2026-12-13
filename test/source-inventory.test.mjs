@@ -14,7 +14,11 @@ test("large source inventories remain usable and defer excess text until a file 
     const big = "//" + "x".repeat(1024 * 1024) + "\nflow main() -> Unit {}";
     for (let i = 0; i < 10; i++)
       await writeFile(join(root, `large${i}.pym`), big);
-    await writeFile(join(root, "broken.pym"), Buffer.from([255, 254]));
+    // The failed read must leave room to preload the seventh large file.
+    await writeFile(
+      join(root, "large5-broken.pym"),
+      Buffer.alloc(1024 * 1024, 255),
+    );
     await mkdir(join(root, "evidence"));
     await writeFile(join(root, "evidence", "old.pym"), "not a source");
     service = studio.createStudioService(root, "file0.pym");
@@ -23,6 +27,7 @@ test("large source inventories remain usable and defer excess text until a file 
     assert.ok(project.inventoryWarnings.some((w) => w.includes("broken.pym")));
     const unloaded = project.files.find((f) => f.loaded === false);
     assert.ok(unloaded);
+    assert.equal(unloaded.path, "large7.pym");
     assert.equal(unloaded.text, "");
     assert.ok(
       project.files.reduce((n, f) => n + Buffer.byteLength(f.text), 0) <=

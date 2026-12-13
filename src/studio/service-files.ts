@@ -226,32 +226,62 @@ export async function inventory(
   const listed: StudioFile[] = [];
   let bytes = 0,
     lazy = false;
-  for (const path of paths) {
+  const preloadLimit = 8 * 1024 * 1024;
+  const batchSize = 8;
+  for (let start = 0; start < paths.length; start += batchSize) {
     signal?.throwIfAborted();
-    const name = relative(project.root, path);
-    try {
-      const size = (await stat(path)).size;
-      if (size > 2 * 1024 * 1024) {
+    const batch = paths.slice(start, start + batchSize);
+    const sizes = await Promise.allSettled(batch.map((path) => stat(path)));
+    signal?.throwIfAborted();
+    // Reserve space in priority order. Only successful reads count towards
+    // the final limit, so a failed read can leave room for a later file.
+    let reserved = bytes;
+    const reads = await Promise.allSettled(
+      batch.map(async (path, i) => {
+        const info = sizes[i]!;
+        if (info.status === "rejected") return;
+        const size = info.value.size;
+        if (
+          size > sourceFileByteLimit ||
+          (reserved + size > preloadLimit && !forced.has(path))
+        )
+          return;
+        reserved += size;
+        return sourceFile(project, relative(project.root, path), signal);
+      }),
+    );
+    for (const [i, path] of batch.entries()) {
+      signal?.throwIfAborted();
+      const name = relative(project.root, path);
+      try {
+        const info = sizes[i]!;
+        if (info.status === "rejected") throw info.reason;
+        const size = info.value.size;
+        if (size > sourceFileByteLimit) {
+          complete = false;
+          warnings.push(name + ": exceeds the 2 MiB per-file limit");
+          continue;
+        }
+        if (bytes + size > preloadLimit && !forced.has(path)) {
+          listed.push({ path: name, text: "", hash: "", loaded: false });
+          lazy = true;
+          continue;
+        }
+        const read = reads[i]!;
+        if (read.status === "rejected") throw read.reason;
+        const file = read.value ?? (await sourceFile(project, name, signal));
+        bytes += Buffer.byteLength(file.text);
+        listed.push(file);
+      } catch (error) {
+        signal?.throwIfAborted();
         complete = false;
-        warnings.push(name + ": exceeds the 2 MiB per-file limit");
-        continue;
+        warnings.push(
+          name +
+            ": could not be loaded (" +
+            (error instanceof Error ? error.message : String(error)) +
+            ")",
+        );
       }
-      if (bytes + size > 8 * 1024 * 1024 && !forced.has(path)) {
-        listed.push({ path: name, text: "", hash: "", loaded: false });
-        lazy = true;
-        continue;
-      }
-      const file = await sourceFile(project, name, signal);
-      bytes += Buffer.byteLength(file.text);
-      listed.push(file);
-    } catch (error) {
-      complete = false;
-      warnings.push(
-        name +
-          ": could not be loaded (" +
-          (error instanceof Error ? error.message : String(error)) +
-          ")",
-      );
     }
   }
   if (lazy)
