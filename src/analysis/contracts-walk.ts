@@ -23,7 +23,7 @@ import {
   type Facts,
   withinType,
 } from "./facts.js";
-import { fieldPathsAsNames } from "./facts-core.js";
+import { fieldPathsAsNames, forgetPaths } from "./facts-core.js";
 import { relateBelow } from "./facts-relations.js";
 import { relateDefinition } from "./facts-affine.js";
 import type { ProjectIR } from "../semantic/core.js";
@@ -141,11 +141,6 @@ function naturalAssignments(ir: ProjectIR, body: Stmt[]): Map<string, boolean> {
   };
   visit(body);
   return natural;
-}
-/** Drop the facts of a value's paths (`xs.count`) when it is rebound. */
-function forgetPaths(env: Facts, name: string): void {
-  for (const key of [...env.keys()])
-    if (key.startsWith(`${name}.`)) env.delete(key);
 }
 /** Check the postconditions at one return or fall-through exit. */
 export function checkReturn(
