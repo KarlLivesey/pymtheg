@@ -60,7 +60,12 @@ try {
       .locator(".evidence-card")
       .filter({ hasText: "Scenario scope entries" }),
   ).toContainText("Unused results scope key need");
-  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await page
+    .getByRole("button", { name: /Open trace for .*Call requirements/ })
+    .press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Trace analysis" }),
+  ).toBeFocused();
   await page.getByRole("button", { name: "Show where it fails" }).click();
   await expect(page.locator(".trace-summary")).toContainText(/precondition/i);
   await expect(

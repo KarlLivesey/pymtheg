@@ -296,6 +296,7 @@ export function AnalysisPane({
         {tab === "evidence" && (
           <EvidenceView
             projectRoot={project?.root ?? ""}
+            onTrace={selection.openTrace}
             report={report}
             symbols={symbols}
             onJump={onJump}

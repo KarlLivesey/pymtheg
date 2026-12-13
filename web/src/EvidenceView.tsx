@@ -6,7 +6,7 @@ import type { Span } from "../../src/shared/identity";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
-import { propertyOwnerId } from "./app-helpers";
+import { hasTraceStates, propertyOwnerId } from "./app-helpers";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
 function firstMatch(items: string[], needle: string) {
@@ -19,17 +19,34 @@ export function EvidenceView({
   report,
   symbols,
   onJump,
+  onTrace,
   projectRoot,
 }: {
   report: Report | null;
   symbols: SymbolView[];
   onJump: (span: Span) => void;
+  onTrace: (propertyId: string) => void;
   projectRoot: string;
 }) {
   const [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all");
   const needle = query.toLowerCase();
   const results = report?.results;
+  const traceable = useMemo(() => {
+    // The Trace selector needs one behaviour result for this ID, even when
+    // the Evidence search has hidden another result with the same ID.
+    const available = new Map<string, boolean>();
+    for (const r of results ?? []) {
+      if (r.analysisKind !== "behaviour") continue;
+      available.set(
+        r.propertyId,
+        !available.has(r.propertyId) &&
+          r.outcome === "counterexample" &&
+          hasTraceStates(r.witnessOrDerivation),
+      );
+    }
+    return available;
+  }, [results]);
   const ordered = useMemo(
     () =>
       [...(results ?? [])].sort(
@@ -127,6 +144,16 @@ export function EvidenceView({
                 {r.exhaustive === false && r.method === "simulation" && (
                   <span className="badge pending">sampled, not exhaustive</span>
                 )}
+                {r.analysisKind === "behaviour" &&
+                  traceable.get(r.propertyId) && (
+                    <button
+                      className="text-link"
+                      aria-label={`Open trace for ${propertyLabel(r)}`}
+                      onClick={() => onTrace(r.propertyId)}
+                    >
+                      Open trace
+                    </button>
+                  )}
               </div>
               {span &&
                 location &&
