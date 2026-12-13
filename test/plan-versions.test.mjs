@@ -119,7 +119,11 @@ import {
   holdFolder,
   setMeta,
 } from "../dist/architecture/design-marks.js";
-import { withDesignLock } from "../dist/architecture/design-lock.js";
+import {
+  withDesignLock,
+  designLockWaited,
+} from "../dist/architecture/design-lock.js";
+import { withRequestScope } from "../dist/architecture/request-scope.js";
 import { AsyncResource } from "node:async_hooks";
 import { errorMessage } from "../dist/shared/error-message.js";
 import {
@@ -3764,6 +3768,37 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       { offset: 0, limit: 10 },
     );
     assert.deepEqual(scoreDetail.points, { C1: 1 });
+    // Change one record after a score reads the gate but before it saves.
+    // Its documents and the other record's review have not changed.
+    await withRequestScope(async () => {
+      await reviewStatus(options);
+      const held = Promise.withResolvers();
+      const edit = withDesignLock(root, async () => {
+        held.resolve();
+        await designLockWaited(root, (w) => w.queued > 0);
+        await changePlanVersion({
+          ...options,
+          action: "plan",
+          items: [{ item: "Q1", acceptance: "Name the first value." }],
+        });
+      });
+      await held.promise;
+      await Promise.all([
+        edit,
+        assert.rejects(score("Q1", "dan", 5), { code: "conflict" }),
+      ]);
+    });
+    const [edited] = (await reviewStatus({ ...options, gate: "design" })).gates;
+    assert.deepEqual(
+      [
+        edited.inputCurrent,
+        edited.changedTargets,
+        edited.accepted,
+        edited.items.map((i) => i.state),
+      ],
+      [true, 1, 0, ["stale", "disputed"]],
+    );
+    assert.equal(edited.items[0].totals.length, 2);
     await design("# Design\n\n## R14 Keep data {#keep-data}\n\nChanged.\n");
     await imported("--allow-broken-links");
     const [after] = (await reviewStatus({ ...options, gate: "design" })).gates;
@@ -3941,11 +3976,20 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         }),
         /owns R3/,
       );
+      // A rename and lifecycle status change leave the approved content alone.
+      await review({
+        op: "score",
+        id: "extra",
+        target: "R3",
+        reviewer: "Bob",
+        points: { C1: 5 },
+        round: 1,
+      });
       const r3 = await studio.architectureRecord(app, await head(), "plan:R3");
       await studio.savePlanItem(
         app,
         await head(),
-        { ...r3.data, id: "R4" },
+        { ...r3.data, id: "R4", status: "implemented" },
         "Rename R3",
         new AbortController().signal,
         { document: "additional-plan.json", originalId: "R3" },
@@ -3953,7 +3997,7 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const [extra] = (await reviewStatus({ ...options, gate: "extra" })).gates;
       assert.deepEqual(
         extra.items.map((i) => [i.target, i.state]),
-        [["R4", "pending"]],
+        [["R4", "accepted"]],
       );
     } finally {
       await studio.close(app);
@@ -3994,17 +4038,33 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const flip = join(notes, "flip");
       await mkdir(flip);
       await writeFile(join(flip, "handoff-notes.md"), "# Handoff\n");
+      await writeFile(
+        join(flip, "extra.json"),
+        JSON.stringify({
+          schema: "pymtheg.plan/v1",
+          items: [{ ...newPlanItem("Handoff"), title: "Handoff" }],
+        }),
+      );
       const into = (...flags) =>
         pym(root, "import-architecture", flip, "--into", ".", ...flags);
-      assert.equal((await into("--name", "flip")).code, 0);
+      const added = await into("--name", "flip");
+      assert.equal(added.code, 0, added.stdout + added.stderr);
       await review({
         op: "define",
         id: "flip",
-        targets: ["R4"],
+        targets: ["R4", "Handoff"],
         criteria: [{ id: "C1", title: "Complete", max: 5 }],
         threshold: 4,
         reviewers: 1,
         inputs: ["handoff-notes.md"],
+      });
+      await review({
+        op: "score",
+        id: "flip",
+        target: "Handoff",
+        reviewer: "Bob",
+        points: { C1: 5 },
+        round: 1,
       });
       await writeFile(join(flip, "handoff-notes.md"), "# Handoff\n\nMore.\n");
       assert.equal((await into("--private")).code, 0);
@@ -4012,8 +4072,13 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       const [flipped] = (await reviewStatus({ ...options, gate: "flip" }))
         .gates;
       assert.deepEqual(
-        [flipped.inputs, flipped.round, flipped.inputCurrent],
-        [["handoff-notes.md"], 2, true],
+        [
+          flipped.inputs,
+          flipped.round,
+          flipped.inputCurrent,
+          flipped.items[1].state,
+        ],
+        [["handoff-notes.md"], 2, true, "missing"],
       );
       // Kept verification runs go with the history: one that read a private
       // source's file stays here, the other is read by its ID in a fresh

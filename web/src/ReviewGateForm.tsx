@@ -153,6 +153,10 @@ export function ReviewGateForm({
       </label>
       <fieldset disabled={busy}>
         <legend>Review targets</legend>
+        <p>
+          Each round freezes the selected records’ content, evidence and links.
+          A change to a listed document affects every target.
+        </p>
         <p>Use double quotes around IDs or document paths containing commas.</p>
         <label>
           Planning records reviewed (IDs, comma-separated){" "}

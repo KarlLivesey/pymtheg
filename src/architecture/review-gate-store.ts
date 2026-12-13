@@ -35,7 +35,9 @@ import {
   reviewGateFolder,
   reviewGatePath,
   reviewerKey,
+  requireFrozenTarget,
   targetStatus,
+  type ReviewTarget,
   type GateDefinition,
   type GateStatus,
   type ReviewGate,
@@ -44,33 +46,11 @@ import type { ArchitectureDocument } from "./schema.js";
 import {
   findStoreDocument,
   readStoreDocument,
-  readStoreRowsView,
   storeActiveRevisionId,
   storeDocumentHashes,
   type ArchitectureStore,
 } from "./store.js";
-import { chunks } from "./view.js";
-
-/** Look up only the targets in this read or write, including records of
- * imported plans. As in index order, skip conflicting definitions. */
-async function reviewOwners(
-  store: ArchitectureStore,
-  revision: string,
-  targets: readonly string[],
-) {
-  const owners = new Map<string, string>();
-  if (!revision || !targets.length) return owners;
-  const view = await readStoreRowsView(store, revision);
-  if (!view) return owners;
-  for (const batch of chunks(targets)) {
-    const records = view.withIdMany(batch.map((target) => `plan:${target}`));
-    for (const [id, entries] of records) {
-      const record = entries.find((entry) => !entry.conflictOf);
-      if (record) owners.set(id.slice(5), record.owner);
-    }
-  }
-  return owners;
-}
+import { reviewTargets } from "./review-targets.js";
 
 /** What the head holds for review: its revision, every gate, the content
  * hash of a set of inputs, and the documents only
@@ -119,7 +99,7 @@ export async function reviewStatus(
     root,
     false,
     input.writer,
-    async (store) => {
+    (store) => {
       if (!store) return { revision: "", gates: [] };
       const head = headReview(store);
       const chosen = input.gate
@@ -130,11 +110,11 @@ export async function reviewStatus(
           "invalid-input",
           `No review gate ${input.gate}. Define it first (review define).`,
         );
-      // Gates can share targets. Read each owner once across all batches.
+      // Gates can share targets. Read each record once across all batches.
       const targets = new Set<string>();
       for (const { gate } of chosen)
         for (const target of gate.targets) targets.add(target);
-      const owners = await reviewOwners(store, head.revision, [...targets]);
+      const records = reviewTargets(store, head.revision, [...targets]);
       return {
         revision: head.revision,
         gates: chosen.map(({ path, gate, gateHash }) => {
@@ -144,8 +124,8 @@ export async function reviewStatus(
             path,
             now.hash,
             now.missing,
-            (t) => owners.get(t),
-            (t) => owners.has(t),
+            records,
+            head.local,
           );
           return { ...status, gateHash };
         }),
@@ -168,7 +148,7 @@ export async function reviewScore(
 ) {
   const { path, target, revision, index } = input;
   const root = await projectRoot(input.root);
-  return withReadStore(root, input, async (store) => {
+  return withReadStore(root, input, (store) => {
     if (!store || storeActiveRevisionId(store) !== revision)
       return { changed: true };
     const document =
@@ -180,12 +160,12 @@ export async function reviewScore(
     const gate = parseGate(path, document.text);
     if (!gate.targets.includes(target))
       throw new PlanVersionError("invalid-input", "No such review target.");
-    const owners = await reviewOwners(store, revision, [target]);
+    const records = reviewTargets(store, revision, [target]);
     const status = targetStatus(
       gate,
       target,
-      owners.get(target),
-      owners.has(target),
+      records.get(target)?.owner,
+      records.has(target),
     );
     const round = gate.rounds.at(-1)!;
     if (index === "decision") {
@@ -360,7 +340,7 @@ function prepare(
   path: string,
 ) {
   const change = input.change;
-  return withStore(root, false, input.writer, async (store) => {
+  return withStore(root, false, input.writer, (store) => {
     if (!store)
       throw new PlanVersionError(
         "no-plan",
@@ -376,11 +356,28 @@ function prepare(
         "invalid-input",
         `No review gate ${change.id}. Define it first (review define).`,
       );
+    const frozenHashes = (
+      ids: string[],
+      records: ReadonlyMap<string, ReviewTarget>,
+    ) =>
+      ids.map((id) => {
+        const record = records.get(id);
+        if (record && head.local.has(record.document)) {
+          // A target can become private after scoring. Freeze it as
+          // missing so the new, unscored round can be redefined.
+          if (change.op === "freeze") return null;
+          throw new PlanVersionError(
+            "invalid-input",
+            "A shared gate cannot freeze a record from a private source.",
+          );
+        }
+        return record?.hash ?? null;
+      });
     let gate: ReviewGate;
     switch (change.op) {
       case "define": {
-        const owners = await reviewOwners(store, head.revision, change.targets);
-        const unknown = change.targets.filter((t) => !owners.has(t));
+        const records = reviewTargets(store, head.revision, change.targets);
+        const unknown = change.targets.filter((t) => !records.has(t));
         if (unknown.length)
           throw new PlanVersionError(
             "item-not-found",
@@ -407,11 +404,18 @@ function prepare(
           change,
           head.input(change.inputs).hash,
           head.revision,
+          frozenHashes(change.targets, records),
         );
         break;
       }
       case "freeze": {
-        gate = freezeRound(before!, head.input(before!.inputs), head.revision);
+        const records = reviewTargets(store, head.revision, before!.targets);
+        gate = freezeRound(
+          before!,
+          head.input(before!.inputs),
+          head.revision,
+          frozenHashes(before!.targets, records),
+        );
         break;
       }
       case "score":
@@ -427,16 +431,20 @@ function prepare(
             "conflict",
             "The design changed. Review the current scores before reconciling.",
           );
-        const owners = await reviewOwners(store, head.revision, [
-          change.target,
-        ]);
-        if (!owners.has(change.target))
+        const records = reviewTargets(store, head.revision, [change.target]);
+        const record = records.get(change.target);
+        if (
+          !record ||
+          (before!.rounds.at(-1)!.targetHashes &&
+            head.local.has(record.document))
+        )
           throw new PlanVersionError(
             "item-not-found",
-            `No planning record ${change.target}; a gate reviews only records the plan holds. Define gate ${change.id} again with the records it reviews.`,
+            `No shared planning record ${change.target}. Define gate ${change.id} again with the records it reviews.`,
             [change.target],
           );
-        const owner = owners.get(change.target);
+        const { owner, hash } = record;
+        requireFrozenTarget(before!, change.target, hash);
         const input = head.input(before!.inputs);
         if (change.op === "reconcile") {
           gate = reconcile(
@@ -493,7 +501,14 @@ async function saveGate(
       label,
       input.signal ?? new AbortController().signal,
       false,
-      undefined,
+      (_db, _recorded, _saved, parent) => {
+        // A target can change without touching the gate document. Retry
+        // from the new head so the freeze and every score use one revision.
+        if ((parent ?? "") !== revision)
+          throw new StaleRevision(
+            "The design changed while saving the review.",
+          );
+      },
       input.source,
       related,
     );

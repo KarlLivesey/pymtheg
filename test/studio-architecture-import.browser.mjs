@@ -268,6 +268,20 @@ try {
     "Design review: 0 of 1 accepted · round 2",
   );
   await expect(gate.getByRole("button", { name: "Score" })).toHaveCount(1);
+  // A target can change before the first score, with no document change.
+  await changePlanVersion({
+    ...options,
+    action: "plan",
+    items: [{ item: "R1", acceptance: "Count from one." }],
+  });
+  await reopen();
+  await expect(gate.getByRole("listitem")).toContainText(
+    "record changed since review freeze",
+  );
+  await expect(gate.getByRole("button", { name: "Score" })).toHaveCount(0);
+  await gate.getByRole("button", { name: "Freeze a new round" }).press("Enter");
+  await expect(gate.getByRole("heading")).toContainText("round 3");
+  await expect(gate.getByRole("button", { name: "Score" })).toHaveCount(1);
   // Removed after a confirmation: gone from Studio, the folder and MCP.
   await gate.getByRole("button", { name: "Remove gate" }).click();
   await gate

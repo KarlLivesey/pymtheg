@@ -557,11 +557,17 @@ dependency need not be a code connection).
 A review gate (MCP `plan_versions` `review`; Studio's Plan versions panel adds,
 edits, scores, freezes and removes it) records whether target records are accepted by independent review of a
 frozen design: criteria with point caps, a threshold, how many reviewers (never
-the record's owner), and the documents whose content each round freezes. A
-change to those documents since the freeze accepts nothing until a new round
-(its scored targets show as stale); earlier rounds keep their scores, and a
-score names the round it was made in (MCP `round`), so one made before a new
-freeze is refused. Records of any plan document can be targets. A gate's
+the record's owner), and the documents whose content each round freezes.
+New rounds also freeze each target's content, evidence and links. Changing
+them invalidates only that target's scores (MCP `targetChanged`). Changing
+its status or renaming the target alone keeps its scores. A target that
+becomes private is missing from the shared plan. Freeze a new round to
+replace it without losing earlier rounds. Older rounds
+with `targetsFrozen: false` check documents only. Freezing starts a new round
+for all targets and keeps previous scores in history. A change to any
+listed document (`inputCurrent: false`) makes all scored targets stale.
+A score names its round (MCP `round`), so one made before a new freeze
+is refused. Records of shared plan documents can be targets. A gate's
 inputs are shared documents: a private source's document is refused, since a
 gate is shared with the design and a fresh clone without that document could
 never accept it again. Acceptance is separate from built.

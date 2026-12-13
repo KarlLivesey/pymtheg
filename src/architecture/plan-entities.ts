@@ -21,6 +21,7 @@ import {
   exactBody,
   factsRule,
   jsonReadable,
+  planRowsById,
   planRowsFresh,
   readFresh,
   type WorkFacts,
@@ -155,10 +156,7 @@ function fromRows(db: Database): PlanningRecords {
   const byTitle = db.prepare(
     `SELECT document, position, ${exactBody("plan_records")} AS body FROM plan_records WHERE title = ? ORDER BY document, position`,
   );
-  // Driven by the IDs asked, each found by its index (`CROSS JOIN`).
-  const byIds = db.prepare(
-    `SELECT plan_records.id, document, position, ${exactBody("plan_records")} AS body FROM (SELECT DISTINCT value FROM json_each(?)) AS asked CROSS JOIN plan_records ON plan_records.id = asked.value ORDER BY document, position`,
-  );
+  const byIds = planRowsById(db);
   // A record's own ID may hold `@` (`R1@v2`); a conflict's adds the last
   // one. `rowsOf` reads the rows declaring a bare ID.
   const found = (
