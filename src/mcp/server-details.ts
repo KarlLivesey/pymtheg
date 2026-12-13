@@ -35,6 +35,16 @@ function encode(
   return json(replayOutput(root, example));
 }
 
+// Copy a bounded window so a sliced string cannot retain the whole item.
+// Buffer.write stops at a UTF-8 character boundary, as does the preceding page.
+function nextWindow(text: string, start: number) {
+  const bytes = Buffer.allocUnsafe(
+    Math.min(agentLimits.detailCacheBytes, (text.length - start) * 3),
+  );
+  const written = bytes.write(text.slice(start));
+  return bytes.toString("utf8", 0, written);
+}
+
 // Keep at most one unfinished item per run. Staleness is read on every page.
 const partial = new WeakMap<
   AgentRun,
@@ -43,6 +53,8 @@ const partial = new WeakMap<
     property: AnalysisResult;
     selection: Selection;
     text: string;
+    start: number;
+    totalCharacters: number;
     totalBytes: number;
     contentHash: string;
   }
@@ -65,7 +77,10 @@ function detailPage(
     item?.root !== root ||
     item.property !== property ||
     item.selection.step !== selection.step ||
-    item.selection.index !== selection.index
+    item.selection.index !== selection.index ||
+    offset < item.start ||
+    item.start + item.text.length <
+      Math.min(offset + limit, item.totalCharacters)
   ) {
     const text = encode(root, run, property, selection);
     item = {
@@ -73,17 +88,23 @@ function detailPage(
       property,
       selection,
       text,
+      start: 0,
+      totalCharacters: text.length,
       totalBytes: Buffer.byteLength(text),
       contentHash: hash(text),
     };
   }
-  const page = textPage(item.text, offset, limit);
-  if (
-    page.nextOffset !== null &&
-    item.totalBytes <= agentLimits.detailCacheBytes
-  )
-    partial.set(run, item);
-  else partial.delete(run);
+  const page = textPage(item.text, offset - item.start, limit);
+  const end = offset + page.text.length;
+  const nextOffset = end < item.totalCharacters ? end : null;
+  if (nextOffset === null) partial.delete(run);
+  else if (item.start === 0 && item.totalBytes > agentLimits.detailCacheBytes)
+    partial.set(run, {
+      ...item,
+      start: nextOffset,
+      text: nextWindow(item.text, nextOffset),
+    });
+  else partial.set(run, item);
   return {
     runId: run.id,
     snapshotId: run.report.snapshot.id,
@@ -91,8 +112,11 @@ function detailPage(
     propertyId: agentSource(root, property.propertyId),
     witnessValidation: property.witnessValidation,
     ...selection,
-    ...page,
-    totalCharacters: item.text.length,
+    text: page.text,
+    offset,
+    nextOffset,
+    offsetUnit: page.offsetUnit,
+    totalCharacters: item.totalCharacters,
     totalBytes: item.totalBytes,
     contentHash: item.contentHash,
   };
