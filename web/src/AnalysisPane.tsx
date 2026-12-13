@@ -269,6 +269,7 @@ export function AnalysisPane({
             query={query}
             onQuery={setQuery}
             onJump={onJump}
+            onTrace={selection.openTrace}
             onCheck={() => void runCheck()}
           />
         )}

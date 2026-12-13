@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The Findings analysis view: caller findings, the severity filter and
 // search, and each finding explained with a link to its source.
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { findingPresenter } from "../../src/reporting/explain";
 import type { Report } from "../../src/reporting/report";
-import type { Span } from "../../src/shared/identity";
+import type { Finding, Span } from "../../src/shared/identity";
 import { basename } from "./app-helpers";
 import { FindingCard } from "./FindingCard";
 import { AnalysisList } from "./AnalysisList";
+import { findingTraces, TraceLink } from "./TraceLink";
 import { snapshotSource } from "./useSnapshotLocation";
 
 const severityOrder = { error: 0, warning: 1, info: 2 };
@@ -16,11 +17,13 @@ function FindingList({
   label,
   findings,
   explain,
+  traceLink,
   onJump,
 }: {
   label: string;
   findings: Report["diagnostics"];
   explain: ReturnType<typeof findingPresenter>;
+  traceLink?: (finding: Finding) => ReactNode;
   onJump: (span: Span) => void;
 }) {
   return (
@@ -29,6 +32,7 @@ function FindingList({
         <FindingCard
           key={`${d.code}-${d.span.start}-${i}`}
           diagnostic={d}
+          traceLink={traceLink?.(d)}
           explain={explain}
           relatedLabel={`Related declarations for ${d.code} in ${label}, item ${i + 1}`}
           onJump={onJump}
@@ -47,6 +51,7 @@ export function FindingsView({
   query,
   onQuery,
   onJump,
+  onTrace,
   onCheck,
 }: {
   root: string | undefined;
@@ -57,9 +62,12 @@ export function FindingsView({
   query: string;
   onQuery: (query: string) => void;
   onJump: (span: Span) => void;
+  onTrace: (propertyId: string) => void;
   onCheck: () => void;
 }) {
   const diagnostics = report?.diagnostics;
+  const results = report?.results;
+  const traceFor = useMemo(() => findingTraces(results), [results]);
   const ordered = useMemo(
     () =>
       [...(diagnostics ?? [])].sort(
@@ -152,6 +160,9 @@ export function FindingsView({
           label="Findings"
           findings={findings}
           explain={explain}
+          traceLink={(d) => (
+            <TraceLink result={traceFor(d)} onTrace={onTrace} />
+          )}
           onJump={onJump}
         />
       )}

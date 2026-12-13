@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useRef } from "react";
+import { useRef, type ReactNode } from "react";
 import type {
   ExplainedFinding,
   SourceLocation,
@@ -18,11 +18,13 @@ export function FindingCard({
   diagnostic,
   explain,
   relatedLabel,
+  traceLink,
   onJump,
 }: {
   diagnostic: Finding;
   explain: (diagnostic: Finding) => ExplainedFinding;
   relatedLabel: string;
+  traceLink: ReactNode;
   onJump: (span: Span) => void;
 }) {
   const related = useRef<HTMLDivElement>(null);
@@ -75,6 +77,7 @@ export function FindingCard({
           </button>
         )}
         <p className="finding-why">{finding.why}</p>
+        {traceLink}
         <details className="finding-details">
           <summary>What to do next &amp; evidence</summary>
           <h4>What to consider</h4>

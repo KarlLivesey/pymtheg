@@ -18,8 +18,10 @@ Studio build work.
    **Add to this design** creates components, external operations, data shapes
    and resource lifecycles. Check with Ctrl/⌘ Enter. Declared network/filesystem
    effects are never executed against production services.
-3. Select a finding to see the relevant source. Open **What to do next &
-   evidence** to page through related declarations. Definition/F12 and
+3. Select a finding to see the relevant source. When a finding identifies
+   a single recorded counterexample, **Open trace** shows its steps.
+   Open **What to do next & evidence** to page through related declarations.
+   Definition/F12 and
    References/Shift-F12 use resolved symbols from the current checked snapshot.
    Search references by file or line (for example, `orders.pym:42`) or page
    through the list.

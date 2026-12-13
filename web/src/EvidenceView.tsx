@@ -6,7 +6,8 @@ import type { Span } from "../../src/shared/identity";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
-import { hasTraceStates, propertyOwnerId } from "./app-helpers";
+import { propertyOwnerId } from "./app-helpers";
+import { TraceLink, traceTargets } from "./TraceLink";
 import type { useEvidenceSettings } from "./useAnalysisSelection";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
@@ -34,21 +35,7 @@ export function EvidenceView({
   const { query, setQuery, filter, setFilter, start, setStart } = settings;
   const needle = query.toLowerCase();
   const results = report?.results;
-  const traceable = useMemo(() => {
-    // The Trace selector needs one behaviour result for this ID, even when
-    // the Evidence search has hidden another result with the same ID.
-    const available = new Map<string, boolean>();
-    for (const r of results ?? []) {
-      if (r.analysisKind !== "behaviour") continue;
-      available.set(
-        r.propertyId,
-        !available.has(r.propertyId) &&
-          r.outcome === "counterexample" &&
-          hasTraceStates(r.witnessOrDerivation),
-      );
-    }
-    return available;
-  }, [results]);
+  const targets = useMemo(() => traceTargets(results), [results]);
   const ordered = useMemo(
     () =>
       [...(results ?? [])].sort(
@@ -151,16 +138,9 @@ export function EvidenceView({
                 {r.exhaustive === false && r.method === "simulation" && (
                   <span className="badge pending">sampled, not exhaustive</span>
                 )}
-                {r.analysisKind === "behaviour" &&
-                  traceable.get(r.propertyId) && (
-                    <button
-                      className="text-link"
-                      aria-label={`Open trace for ${propertyLabel(r)}`}
-                      onClick={() => onTrace(r.propertyId)}
-                    >
-                      Open trace
-                    </button>
-                  )}
+                {targets.get(r.propertyId) === r && (
+                  <TraceLink result={r} onTrace={onTrace} />
+                )}
               </div>
               {span &&
                 location &&
