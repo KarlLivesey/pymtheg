@@ -330,6 +330,28 @@ expect(
 );
 ```
 
+When `try_inputs` returns `requiresPaging: true`, use **read_trial_result**
+on the same connection. It reads the full JSON reply without rerunning the
+trial. The connection keeps the latest eight large replies up to 32 MiB total.
+
+```js
+// verified-mcp
+const largeText = "🌙".repeat(65536);
+const largeTrial = await call("try_inputs", {
+  file: "echo.pym",
+  buffers: { "echo.pym": "flow echo(s: String) -> String { return s; }" },
+  entry: "echo",
+  inputs: { s: largeText },
+});
+let trialText = "";
+for (let offset = 0; offset !== null;) {
+  const part = await call("read_trial_result", { trialId: largeTrial.trialId, offset });
+  trialText += part.text;
+  offset = part.nextOffset;
+}
+expect(JSON.parse(trialText).result.output === largeText);
+```
+
 For **explore_behaviour**, pass a flow or machine name or a project-relative
 ID such as `counter.pym#Counter`. You can reuse the returned `session.entry`.
 With the built-in engines, `verify` searches the finite

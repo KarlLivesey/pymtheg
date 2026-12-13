@@ -24,5 +24,7 @@ export const agentLimits = {
   inventoryBytes: 32 * 1024 * 1024,
   retainedEmissions: 8,
   emissionBytes: 32 * 1024 * 1024,
+  retainedTrialResults: 8,
+  trialResultBytes: 32 * 1024 * 1024,
   textPageCharacters,
 } as const;

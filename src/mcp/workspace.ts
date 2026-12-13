@@ -33,6 +33,7 @@ import type { ProjectTrust } from "../shared/config.js";
 import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
+import type { RetainedTrial } from "./trial-results.js";
 import { runCounts } from "./run-counts.js";
 import { agentEntry, agentSource } from "./identities.js";
 import {
@@ -109,6 +110,7 @@ export interface AgentWorkspace {
   /** Every run, kept in the project (run-history.ts). */
   readonly history: RunHistory;
   readonly emissions: EmissionStore;
+  readonly trialResults: Map<string, RetainedTrial>;
   readonly inventories: ProjectInventories;
   readonly access: StudioService;
   shutdown: AbortController;
@@ -145,6 +147,7 @@ export function createAgentWorkspace(
     runs: new Map<string, AgentRun>(),
     history: runHistory(root),
     emissions: emissionStore.createEmissionStore(),
+    trialResults: new Map(),
     inventories: projectInventories.createProjectInventories(),
     access,
     planningWrites: Promise.resolve(),
@@ -357,6 +360,8 @@ export async function project(
       maximumResponseBytes: agentLimits.responseBytes,
       retainedEmissions: agentLimits.retainedEmissions,
       maximumEmissionBytes: agentLimits.emissionBytes,
+      retainedTrialResults: agentLimits.retainedTrialResults,
+      maximumTrialResultBytes: agentLimits.trialResultBytes,
       retainedInventories: agentLimits.retainedInventories,
     },
     capabilities: {
@@ -823,6 +828,7 @@ export async function close(workspace: AgentWorkspace) {
   } finally {
     closeHistory(workspace.history);
     emissionStore.clear(workspace.emissions);
+    workspace.trialResults.clear();
     projectInventories.clear(workspace.inventories);
   }
 }
