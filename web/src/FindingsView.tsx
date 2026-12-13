@@ -2,7 +2,10 @@
 // The Findings analysis view: caller findings, the severity filter and
 // search, and each finding explained with a link to its source.
 import { useMemo, type ReactNode } from "react";
-import { findingPresenter, missingExamples } from "../../src/reporting/explain";
+import {
+  findingPresenter,
+  scenarioGuidance,
+} from "../../src/reporting/explain";
 import type { Report } from "../../src/reporting/report";
 import type { Finding, Span } from "../../src/shared/identity";
 import { basename } from "./app-helpers";
@@ -172,7 +175,7 @@ export function FindingsView({
           actions={(d) => (
             <>
               <TraceLink result={traceFor(d)} onTrace={onTrace} />
-              {onEditScenario && (d.code === "B014" || missingExamples(d)) && (
+              {onEditScenario && scenarioGuidance(d) && (
                 <button className="text-link" onClick={onEditScenario}>
                   Edit run scenario
                 </button>
