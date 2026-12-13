@@ -41,9 +41,11 @@ export function contractWitnessSearch(ir: ProjectIR) {
       depth = 0,
     ): unknown[] {
       if (!type || depth > 3) return [];
-      const local = env.get(name),
-        original = entry.get(name);
-      const range = local?.bindingId === original?.bindingId ? local : original;
+      // A field's range belongs to the binding of its root parameter.
+      const root = name.split(".", 1)[0]!;
+      const source =
+        env.get(root)?.bindingId === entry.get(root)?.bindingId ? env : entry;
+      const range = source.get(name);
       if (type.kind === "primitive") {
         if (type.name === "Unit") return [null];
         if (type.name === "String")
@@ -57,6 +59,8 @@ export function contractWitnessSearch(ir: ProjectIR) {
           return [
             ...new Set(
               [
+                // Records use one example. Keep zero when the field allows it.
+                depth ? 0n : null,
                 r?.min,
                 r?.max,
                 ...priorities.numbers(name),
@@ -97,7 +101,11 @@ export function contractWitnessSearch(ir: ProjectIR) {
         if (d.fields) {
           const record: Record<string, unknown> = {};
           for (const f of d.fields) {
-            const v = values(memberType(ir, type, f.type), "", depth + 1);
+            const v = values(
+              memberType(ir, type, f.type),
+              name ? `${name}.${f.name}` : "",
+              depth + 1,
+            );
             if (!v.length) return [];
             record[f.name] = v[0];
           }
