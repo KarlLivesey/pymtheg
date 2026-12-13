@@ -3,10 +3,10 @@ import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
 import { object } from "./app-helpers";
 
-type Source = "automatic" | "supplied" | "missing";
+type Source = "automatic" | "supplied" | { problem: string };
 
 function combined(parts: Source[]): Source {
-  if (parts.includes("missing")) return "missing";
+  for (const part of parts) if (typeof part === "object") return part;
   return parts.includes("supplied") ? "supplied" : "automatic";
 }
 
@@ -21,7 +21,11 @@ export function domainSource(
 ): Source {
   if (object(domains) && Object.hasOwn(domains, path)) {
     const values = domains[path];
-    return Array.isArray(values) && values.length ? "supplied" : "missing";
+    if (!Array.isArray(values))
+      return { problem: `Use an array of examples for ${path}.` };
+    return values.length
+      ? "supplied"
+      : { problem: `Choose at least one example for ${path}.` };
   }
   switch (shape.kind) {
     case "bool":
@@ -31,11 +35,9 @@ export function domainSource(
     case "nat":
     case "list":
       // The engine can construct one list of fresh resources per length.
-      if (shape.kind === "list" && shape.item.kind !== "resource")
-        return "missing";
-      return bound !== undefined && BigInt(bound) <= 1000n
-        ? "automatic"
-        : "missing";
+      if (shape.kind === "list" && shape.item.kind !== "resource") break;
+      if (bound !== undefined && BigInt(bound) <= 1000n) return "automatic";
+      break;
     case "tagged":
       return combined(
         shape.variants.map((v) =>
@@ -63,9 +65,8 @@ export function domainSource(
           );
         }),
       );
-    default:
-      return "missing";
   }
+  return { problem: `Choose examples for ${path} (${shape.label}).` };
 }
 
 function overlappingExamples(domains: unknown) {
@@ -111,22 +112,14 @@ export function scopeProblems(
     shape: ValueShape,
     bound?: string,
   ) => {
-    const domains = scope[group];
-    const values = object(domains) ? domains[name] : undefined;
-    if (Array.isArray(values) && values.length === 0)
-      problems.push(`Choose at least one example for ${name}.`);
-    else if (
-      domainSource(
-        domains,
-        name,
-        shape,
-        bound,
-        group === "inputs" ? entry.callable?.fieldBounds : undefined,
-      ) === "missing"
-    )
-      problems.push(
-        `Choose examples for ${name}; ${shape.label} needs an explicit finite set.`,
-      );
+    const source = domainSource(
+      scope[group],
+      name,
+      shape,
+      bound,
+      group === "inputs" ? entry.callable?.fieldBounds : undefined,
+    );
+    if (typeof source === "object") problems.push(source.problem);
   };
   entry.callable.parameters.forEach((p) =>
     check("inputs", p.name, p.shape, p.bound),

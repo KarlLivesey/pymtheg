@@ -32,6 +32,7 @@ try {
   const reader = page
     .locator("fieldset")
     .filter({ has: page.locator("legend").filter({ hasText: "reader" }) });
+  await expect(reader).toContainText("reader.remaining");
   await reader.getByLabel("Choose specific inputs").check();
   await page
     .getByLabel("reader example 1 / suspended", { exact: true })
