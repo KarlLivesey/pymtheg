@@ -1,5 +1,23 @@
 # Changes
 
+## 0.7.1
+
+Studio shows progress while checking saved revisions. You can keep working during the check, retry a failed Overview and switch to Needs attention without repeating unchanged checks (#1825).
+
+### Run history and scenarios
+
+- Compare runs in Studio and follow a finding to its source, trace and evidence. Return to the comparison without losing your place (#1648, #1670, #1698, #1712).
+- Try recorded inputs again, edit examples from a finding and copy a previous run’s settings into a scenario (#1745, #1755, #1814, #1818, #1824).
+- Import a scope from JSON in Studio and run a saved project scenario by name through MCP (#1811, #1822).
+- Browse run comparisons, traces and replay details a page at a time through MCP (#1651, #1690, #1741).
+
+### Fixes and performance
+
+- Studio keeps a scenario on the entry you chose after source edits. If that entry disappears, Studio asks you to choose another before running (#1807, #1808).
+- Studio checks flow scopes and machine domains before applying them. Scope files and Studio requests reject fractional values that would silently round to integers (#1809, #1810, #1812, #1821).
+- Studio accepts the full range of simulation seeds supported by the CLI and preserves leading zeros when replaying a run (#1820).
+- Flow exploration spends less time generating input combinations, comparing states and looking up map keys and set members (#1806, #1815, #1816, #1817).
+
 ## 0.7.0
 
 You can now build a design in Studio’s graph, follow a planned function to its implementation and inspect the evidence behind a review decision. Large plans, code indexes and document collections take less work to browse and refresh.
