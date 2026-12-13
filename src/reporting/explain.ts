@@ -196,6 +196,7 @@ export function uncheckedBehaviourNotice(
   report: Report,
   invocation: {
     file?: string;
+    sourceFile?: string;
     scenario?: string | undefined;
     scenarioEntry?: string | undefined;
   } = {},
@@ -206,32 +207,30 @@ export function uncheckedBehaviourNotice(
       d.kind === "machine" && reported.has(d.id + "/types-effects-outcomes"),
   );
   if (!machines.length) return "";
-  // A saved scenario belongs to one entry of the checked file and carries
-  // that entry's scope, so only that entry's command keeps it. If the entry
-  // is a machine imported into the checked file, verify still runs it from
-  // the checked file, so the command names that file.
-  const closure = new Set<string>();
-  const visit = (file: string) => {
-    if (closure.has(file)) return;
-    closure.add(file);
-    for (const imported of ir.snapshot.sources.find((x) => x.file === file)
-      ?.imports ?? [])
-      visit(imported);
+  // Verify loads only the named file and its imports, even after a project
+  // check. Rules and other declarations cannot make a behaviour name ambiguous.
+  const entries = (file: string, name: string) => {
+    const ids = ir.visibleSymbols.get(file)?.get(name) ?? [];
+    return ids.filter((id) => {
+      const kind = ir.symbols.get(id)?.kind;
+      return kind === "flow" || kind === "machine";
+    });
   };
-  if (invocation.file !== undefined) visit(invocation.file);
-  const scenarioMachine =
-    invocation.scenario !== undefined && invocation.file !== undefined
-      ? ir.declarations.filter(
-          (d) =>
-            d.name === invocation.scenarioEntry && closure.has(d.span.file),
-        )
-      : [];
+  const { file, sourceFile = file, scenario, scenarioEntry } = invocation;
   const shown = machines.slice(0, 5).map((d) => {
     const invariants = d.kind === "machine" ? d.invariants.length : 0;
-    const own = scenarioMachine.length === 1 && scenarioMachine[0] === d;
-    const command = own
-      ? `pymtheg verify ${shellWord(invocation.file!)} --entry ${shellWord(d.name)} --scenario ${shellWord(invocation.scenario!)}`
-      : `pymtheg verify ${shellWord(d.span.file)} --entry ${shellWord(d.name)}`;
+    const visible = sourceFile ? entries(sourceFile, d.name) : [];
+    const own =
+      scenario !== undefined &&
+      file !== undefined &&
+      visible.includes(d.id) &&
+      (scenarioEntry === d.id ||
+        (scenarioEntry === d.name && visible.length === 1));
+    const candidates = own ? visible : entries(d.span.file, d.name);
+    const entry = candidates.length === 1 ? d.name : d.id;
+    const command =
+      `pymtheg verify ${shellWord(own ? file : d.span.file)} --entry ${shellWord(entry)}` +
+      (own ? ` --scenario ${shellWord(scenario)}` : "");
     return `  ${d.name} (${invariants} invariant${invariants === 1 ? "" : "s"}): ${command}`;
   });
   const more = machines.length - shown.length;

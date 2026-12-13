@@ -6,6 +6,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -374,11 +375,15 @@ test("printed verify commands keep --scenario only for the scenario's own machin
       { X: "--entry X --scenario small", Y: "--entry Y" },
     ],
     [
-      twoMachines,
+      'import "lib.pym";\n' + twoMachines,
       xScope,
       ["--entry", "Y"],
-      {},
-      { X: "--entry X --scenario small", Y: "--entry Y" },
+      { "lib.pym": "flow X() -> Unit { return unit; }" },
+      {
+        X: (file) =>
+          `--entry ${shellWord(realpathSync(file) + "#X")} --scenario small`,
+        Y: "--entry Y",
+      },
     ],
     [flowAndCounter, stepScope, [], {}, { Counter: "--entry Counter" }],
     [
@@ -404,12 +409,15 @@ test("printed verify commands keep --scenario only for the scenario's own machin
         assert.deepEqual(
           commands,
           Object.fromEntries(
-            Object.entries(expected).map(([name, args]) => [
-              name,
-              args.startsWith("lib ")
-                ? `verify ${join(root, "lib.pym")} ${args.slice(4)}`
-                : `verify ${file} ${args}`,
-            ]),
+            Object.entries(expected).map(([name, value]) => {
+              const args = typeof value === "function" ? value(file) : value;
+              return [
+                name,
+                args.startsWith("lib ")
+                  ? `verify ${join(root, "lib.pym")} ${args.slice(4)}`
+                  : `verify ${file} ${args}`,
+              ];
+            }),
           ),
         );
       },
