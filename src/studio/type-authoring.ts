@@ -115,6 +115,10 @@ export function typeAuthoring(
               named.name +
               " is not uniquely available in this file. Choose a checked type or add its import first.",
           );
+        if (target.kind === "type" && target.typeParams?.length)
+          throw Error(
+            `${target.name} needs type arguments. Edit it in the source.`,
+          );
         return target.name;
       }
       if (visible?.has(named.name))

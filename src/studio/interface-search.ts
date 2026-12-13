@@ -1,5 +1,16 @@
 // SPDX-License-Identifier: MIT
 import { compareText } from "../shared/order.js";
+import type { Decl, Resource, TypeDecl } from "../language/ast.js";
+
+// The guided editor writes a bare name. Aliases resolve to their targets,
+// and generic declarations need type arguments supplied in source.
+export function isInterfaceTypeChoice(d: Decl): d is TypeDecl | Resource {
+  return (
+    d.kind === "resource" ||
+    (d.kind === "type" && !d.alias && !d.typeParams?.length)
+  );
+}
+
 export function relativeSource(root: string, file: string): string {
   return file.startsWith(root + "/") ? file.slice(root.length + 1) : file;
 }
