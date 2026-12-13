@@ -19,18 +19,30 @@ export function isEvidenceSection(section: string): section is EvidenceSection {
   return evidenceSections.some((name) => name === section);
 }
 
+// Published result lists and property IDs are immutable. Reuse one unique
+// selection across pages without building an index of the whole report.
+const lastSelection = new WeakMap<
+  AnalysisResult[],
+  { root: string; propertyId: string; result: AnalysisResult }
+>();
+
 export function selectProperties(
   root: string,
   results: AnalysisResult[],
   propertyId: string | undefined,
 ) {
   if (propertyId === undefined) return results;
+  const previous = lastSelection.get(results);
+  if (previous?.root === root && previous.propertyId === propertyId)
+    return [previous.result];
   const matches = results.filter(
     (r) =>
       agentSource(root, r.propertyId) === propertyId ||
       r.propertyId === propertyId,
   );
   if (!matches.length) throw Error("Property does not belong to this run");
+  if (matches.length === 1)
+    lastSelection.set(results, { root, propertyId, result: matches[0]! });
   return matches;
 }
 
