@@ -153,7 +153,8 @@ try {
   await filters.press("Enter");
   await expect(filters).toHaveText("Filters (1)");
   await expect(rows).toHaveCount(100);
-  await page.getByRole("button", { name: "Clear filters" }).click();
+  const clear = page.getByRole("button", { name: "Clear filters" });
+  await clear.click();
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   // Narrow the owner choices independently of the record text.
@@ -185,11 +186,42 @@ try {
   );
   await back.click();
   await expect(search).toHaveValue("Payment");
-  await page.getByRole("button", { name: "Clear filters" }).click();
-  await expect(findOwner).toHaveValue("");
+
+  // Clearing a document search must leave the record search and owner intact.
+  const documentsTab = page.getByRole("button", {
+    name: "Documents and decisions",
+    exact: true,
+  });
+  await documentsTab.click();
+  await expect(clear).toHaveCount(0);
+  await search.fill("doc124");
+  await clear.click();
   await page
-    .getByRole("button", { name: "Documents and decisions", exact: true })
+    .getByRole("button", { name: "Design records", exact: true })
     .click();
+  await expect(search).toHaveValue("Payment");
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Team 7");
+  await findOwner.fill("team");
+  await clear.click();
+  await expect(findOwner).toHaveValue("");
+
+  // A shortcut resets its destination, even when opened from another tab.
+  await search.fill("Payment");
+  await documentsTab.click();
+  await search.fill("doc124");
+  await page
+    .getByText("Design counts and imported sections", { exact: true })
+    .click();
+  await page
+    .getByRole("button", { name: "Browse all imported sections" })
+    .click();
+  await expect(search).toHaveValue("");
+  const count = page.locator(".architecture-list").getByRole("status");
+  await expect(count).toHaveText("Showing 100 of 125 records");
+  await documentsTab.click();
+  await expect(search).toHaveValue("doc124");
+  await expect(count).toHaveText("Showing 1 of 1 document");
   const documents = page
     .getByRole("list", { name: "Documents", exact: true })
     .getByRole("button");
@@ -200,7 +232,6 @@ try {
     name: "Show more documents",
     exact: true,
   });
-  const count = page.locator(".architecture-list").getByRole("status");
   await search.fill("Searchneedle");
   await expect(alert).toContainText("Search unavailable.");
   await expect(count).toBeEmpty();
