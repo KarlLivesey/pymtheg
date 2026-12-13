@@ -4,6 +4,7 @@ import { setImmediate as yieldToCoordinator } from "node:timers/promises";
 import { hash } from "../shared/identity.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { blockedSymbols } from "../semantic/core.js";
+import { preludeFile } from "../semantic/prelude.js";
 import type { TypeRef } from "../language/ast.js";
 
 export {
@@ -48,8 +49,12 @@ export function sourceCatalogue(ir: ProjectIR, root: string): SourceCatalogue {
     return path;
   };
   const sources = new Map(ir.snapshot.sources.map((s) => [s.file, s]));
+  // Prelude declarations participate in typing but have no project source.
+  const declarations = ir.declarations.filter(
+    (d) => d.span.file !== preludeFile,
+  );
   const ids = new Map(
-    ir.declarations.map((d) => [
+    declarations.map((d) => [
       d.id,
       `source:${portable(d.span.file)}#${d.name}`,
     ]),
@@ -63,12 +68,11 @@ export function sourceCatalogue(ir: ProjectIR, root: string): SourceCatalogue {
       resolvedDependencies.set(edge.from, list);
     }
   for (const list of resolvedDependencies.values()) list.sort();
-  for (const d of ir.declarations)
-    counts.set(d.id, (counts.get(d.id) ?? 0) + 1);
+  for (const d of declarations) counts.set(d.id, (counts.get(d.id) ?? 0) + 1);
   const blocked = blockedSymbols(ir);
   const type = (t: TypeRef): string =>
     t.name + (t.args.length ? `<${t.args.map(type).join(", ")}>` : "");
-  const entries = ir.declarations.map((d) => {
+  const entries = declarations.map((d) => {
     const source = sources.get(d.span.file)!;
     const normalizedDeclaration = normalized(d) as Record<string, unknown>;
     const declaration = JSON.stringify(normalizedDeclaration);
