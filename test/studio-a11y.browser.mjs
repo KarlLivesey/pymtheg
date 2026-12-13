@@ -11,7 +11,7 @@ import { startStudio } from "../dist/studio/server.js";
 import { writeFile, mkdir } from "node:fs/promises";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-a11y-"));
-let browser, app, typedRoot;
+let browser, context, app, typedRoot;
 try {
   await cp("examples", join(root, "examples"), { recursive: true });
   await mkdir(join(root, ".pymtheg"), { recursive: true });
@@ -21,7 +21,7 @@ try {
     headless: true,
     executablePath: browserExecutable(),
   });
-  const context = await browser.newContext({
+  context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
   const page = await context.newPage();
@@ -176,7 +176,6 @@ try {
     .getByRole("button", { name: "Cancel" })
     .click();
   await expect(recipes).toHaveCount(0);
-  await page.setViewportSize(wide);
   // The summary counts every finding, warnings too, and opens the list of
   // just those.
   const summaryFindings = page
@@ -184,8 +183,16 @@ try {
     .filter({ hasText: "Findings" });
   const counted = Number(await summaryFindings.locator("strong").innerText());
   if (counted < 1) throw Error(`Findings counted ${counted}, with a warning`);
-  await summaryFindings.click();
+  const search = page.getByLabel("Search findings");
+  await search.fill("no matching finding");
+  await expect(page.locator(".finding-card")).toHaveCount(0);
+  await summaryFindings.press("Enter");
+  await expect(
+    page.getByRole("region", { name: "Findings analysis" }),
+  ).toBeFocused();
+  await expect(search).toHaveValue("");
   await expect(page.locator(".finding-card")).toHaveCount(counted);
+  await page.setViewportSize(wide);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 844 });
     await expect(page.locator(".cm-activeLine")).toContainText("Int");
@@ -220,6 +227,7 @@ try {
     `WCAG 2/2.1 A/AA automated scan: ${views.map(([view]) => view).join(", ")} have no violations.`,
   );
 } finally {
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
