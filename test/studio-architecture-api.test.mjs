@@ -2702,7 +2702,7 @@ test("a planning record shows its requirement links to code and their state afte
     );
     assert.equal((await ok("overview/progress")).version.toBuild[0].item, "N2");
     // Progress and what to build next are one reading of the entries: a
-    // dropped entry leaves both together.
+    // dropped entry leaves both together. N1 still needs N2.
     await changePlanVersion({ root, action: "drop", item: "N2" });
     const dropped = (await ok("overview/progress")).version;
     assert.deepEqual(
@@ -2710,9 +2710,26 @@ test("a planning record shows its requirement links to code and their state afte
       [
         1,
         1,
-        [{ item: "N1", title: "first planned", state: "planned", ready: true }],
+        [
+          {
+            item: "N1",
+            title: "first planned",
+            state: "planned",
+            ready: false,
+          },
+        ],
       ],
     );
+    const [waiting] = (await ok("plan-versions/next")).items;
+    assert.equal(waiting.ready, dropped.toBuild[0].ready);
+    assert.deepEqual(waiting.waitsFor, [
+      {
+        item: "N2",
+        title: "second planned",
+        because: "depends-on",
+        outOfScope: "dropped",
+      },
+    ]);
     // Drift is read one page at a time (100 of a kind, a hang backstop):
     // the gaps it lists say how many there are in all. D0 supports 101
     // records, each with its own code, and no code connects them.
