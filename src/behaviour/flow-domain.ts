@@ -2,6 +2,7 @@
 // Finite value domains for flow inputs and abstract operation results,
 // decoded from the user's scope or enumerated from declared types.
 import { memberType, typeKey, type Type } from "../semantic/core.js";
+import { fieldPathType } from "../semantic/core-types.js";
 import { mapOf } from "./map-values.js";
 import { mapInputEntries } from "./map-input.js";
 import { setOf } from "./set-values.js";
@@ -194,34 +195,25 @@ export function domain(
     plan.usedScope.add(origin + ":" + key);
     if (!supplied.length) throw new FlowUnsupported(`Empty domain for ${key}`);
     const values = supplied.map((raw) => decode(plan, raw, type));
-    const boundedValue = (v: Value): Value =>
-      type.kind === "result" &&
-      v &&
-      typeof v === "object" &&
-      "tag" in v &&
-      v.tag === "Ok"
-        ? boundedValue(v.value)
-        : v;
-    if (
-      bound !== undefined &&
-      values.some((v) => exceedsBound(boundedValue(v), bound))
-    )
+    if (bound !== undefined && values.some((v) => exceedsBound(v, bound, type)))
       throw new FlowUnsupported(
         `Scope for ${key} exceeds its declared bound ${bound}`,
       );
     // A supplied record keeps its bounded fields (`bound c.max <= 5`) too.
     if (origin === "inputs")
-      for (const [path, limit] of Object.entries(plan.entry.meta.bounds))
+      for (const [path, limit] of Object.entries(plan.entry.meta.bounds)) {
+        if (!path.startsWith(key + ".")) continue;
+        const fields = path.slice(key.length + 1).split(".");
+        const fieldType = fieldPathType(plan.ir, type, fields);
         if (
-          path.startsWith(key + ".") &&
-          values.some((v) => {
-            const at = fieldValue(v, path.slice(key.length + 1).split("."));
-            return exceedsBound(at, limit);
-          })
+          values.some((v) =>
+            exceedsBound(fieldValue(v, fields), limit, fieldType),
+          )
         )
           throw new FlowUnsupported(
             `Scope for ${path} exceeds its declared bound ${limit}`,
           );
+      }
     return values;
   }
   switch (type.kind) {

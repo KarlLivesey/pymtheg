@@ -9,11 +9,17 @@ import {
   declaredResultBound,
   nodeKey,
   wildcard,
+  type Arg,
   type Callable,
   type Expr,
 } from "../language/ast.js";
-import type { ProjectIR } from "../semantic/core.js";
+import {
+  fieldPathType,
+  type ProjectIR,
+  type Type,
+} from "../semantic/core-types.js";
 import { valueKey } from "./value-identity.js";
+import { FlowUnsupported } from "./flow-program.js";
 import { isMap, mapCall } from "./map-values.js";
 import { isSet, setCall } from "./set-values.js";
 import { OutOfRange, stringCall } from "./string-values.js";
@@ -42,8 +48,27 @@ export function fieldValue(
   return at;
 }
 /** A parameter bound limits an integer itself or a collection's cardinality. */
-export function exceedsBound(value: Value | undefined, limit: bigint): boolean {
+export function exceedsBound(
+  value: Value | undefined,
+  limit: bigint,
+  type: Type | undefined,
+): boolean {
   if (value === undefined) return false;
+  if (
+    value &&
+    typeof value === "object" &&
+    "tag" in value &&
+    value.tag === "Ok"
+  ) {
+    if (type?.kind === "result")
+      return exceedsBound(value.value, limit, type.ok);
+    // A generic caller can forward T without revealing whether Ok belongs
+    // to Result or a user-defined choice. Refuse only if it matters.
+    if (type?.kind === "param" && exceedsBound(value.value, limit, type))
+      throw new FlowUnsupported(
+        `Cannot check bound ${limit} on Ok without the concrete type of ${type.name}`,
+      );
+  }
   if (typeof value === "bigint") return value > limit;
   if (Array.isArray(value)) return value.length > limit;
   if (isMap(value)) return value.map.length > limit;
@@ -52,13 +77,28 @@ export function exceedsBound(value: Value | undefined, limit: bigint): boolean {
 }
 /** Check argument bounds before evaluating a rule or starting a call. */
 export function argumentBoundError(
+  ir: ProjectIR,
   d: Callable,
+  args: readonly Arg[],
   env: Environment,
 ): string | undefined {
   for (const [path, limit] of Object.entries(d.meta.bounds)) {
     if (path === "result" && declaredResultBound(d) !== undefined) continue;
     const [root, ...fields] = path.split(".");
-    if (exceedsBound(fieldValue(env[root!], fields), limit))
+    const value = fieldValue(env[root!], fields);
+    // Only tagged values need the declared type to distinguish Result.Ok.
+    let type: Type | undefined;
+    if (value && typeof value === "object" && "tag" in value) {
+      // The argument can supply the concrete type of a generic parameter.
+      const arg = args[d.params.findIndex((p) => p.name === root)];
+      if (arg)
+        type = fieldPathType(
+          ir,
+          ir.info.get(nodeKey(arg.expr.span))?.type,
+          fields,
+        );
+    }
+    if (exceedsBound(value, limit, type))
       return `Call exceeds ${path} bound ${limit}`;
   }
   return undefined;
@@ -285,7 +325,7 @@ export function expressionValue(
           if (!arg) throw Error("Missing pure argument");
           scope[p.name] = expressionValue(ir, arg.expr, env, depth + 1);
         });
-        const boundError = argumentBoundError(d, scope);
+        const boundError = argumentBoundError(ir, d, e.args, scope);
         if (boundError)
           throw new EvaluationViolation("precondition", boundError, e.span);
         for (const pre of d.meta.requires)

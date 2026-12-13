@@ -657,7 +657,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
       if (container?.kind === "interface")
         env.self = (frame.env[stmt.name.slice(0, stmt.name.indexOf("."))] ??
           someImplementation(container.name)) as (typeof env)[string];
-      const boundError = argumentBoundError(d, env);
+      const boundError = argumentBoundError(plan.ir, d, stmt.args, env);
       if (boundError) {
         fail(next, "precondition", boundError, stmt.span);
         return [edge(next, d.name)];
