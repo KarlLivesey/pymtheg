@@ -49,6 +49,7 @@ export function AnalysisPane({
   symbols,
   selectedEntry,
   scenarioScope,
+  onDraftScenario,
   scenarioOperations,
   tryOpen,
   onTryOpen,
@@ -77,6 +78,7 @@ export function AnalysisPane({
   symbols: SymbolView[];
   selectedEntry: SymbolView | undefined;
   scenarioScope: string;
+  onDraftScenario: (scope: string) => void;
   scenarioOperations: SymbolView[];
   tryOpen: boolean;
   onTryOpen: () => void;
@@ -132,6 +134,14 @@ export function AnalysisPane({
     baseline,
   );
   const report = current?.report ?? null;
+  const trialRunId =
+    current?.status === "completed" &&
+    checkedCurrent &&
+    !historical &&
+    !frozen &&
+    !report?.session.staleFiles.length
+      ? current.id
+      : undefined;
   const locate = useSnapshotLocation(
     project?.root,
     tryOpen || tab === "evidence" ? report : null,
@@ -265,6 +275,7 @@ export function AnalysisPane({
           runId={current.id}
           current={checkedCurrent}
           scenarioScope={scenarioScope}
+          onDraftScenario={trialRunId ? onDraftScenario : undefined}
           sourceLink={sourceLink}
           operations={scenarioOperations}
         />
@@ -329,15 +340,7 @@ export function AnalysisPane({
         {tab === "evidence" && (
           <EvidenceView
             settings={evidenceSettings}
-            trialRunId={
-              current?.status === "completed" &&
-              checkedCurrent &&
-              !historical &&
-              !frozen &&
-              !report?.session.staleFiles.length
-                ? current.id
-                : undefined
-            }
+            trialRunId={trialRunId}
             projectRoot={project?.root ?? ""}
             onTrace={selection.openTrace}
             report={report}

@@ -210,8 +210,7 @@ function App() {
   const selection = useAnalysisSelection(current?.id);
   const { tab, setTab, resetFindingFilters } = selection;
   const scenarioState = useScenarioSettings();
-  const { settings, setSettings, settingsOpen, setSettingsOpen } =
-    scenarioState;
+  const { settings, setSettings, settingsOpen, closeScenario } = scenarioState;
   const drafts = useFormDrafts();
   const {
     newDesign,
@@ -536,7 +535,7 @@ function App() {
     declarationForms.closeDeclaration();
     declarationForms.closeOperation();
     interfaceForm.setInterfaceConflict(null);
-    setSettingsOpen(false);
+    closeScenario();
     setReferenceSymbol(null);
     setDiskConflict(null);
     setRecoveryReview(null);
@@ -773,7 +772,7 @@ function App() {
                 }}
                 tryOpen={tryOpen}
                 onTryToggle={() => setTryOpen((v) => !v)}
-                onScenario={() => setSettingsOpen(true)}
+                onScenario={scenarioState.openScenario}
                 onSave={() => void save()}
                 onRun={(kind) => void runCheck(kind)}
                 connected={connected}
@@ -891,6 +890,7 @@ function App() {
                   symbols={symbols}
                   selectedEntry={selectedEntry}
                   scenarioScope={settings.scope}
+                  onDraftScenario={scenarioState.draftScenario}
                   scenarioOperations={scenarioOperations}
                   tryOpen={tryOpen}
                   onTryOpen={() => setTryOpen(true)}
@@ -975,7 +975,7 @@ function App() {
           onConfigSaved={(config, configHash) =>
             setProject((old) => (old ? { ...old, config, configHash } : old))
           }
-          onClose={() => setSettingsOpen(false)}
+          onClose={closeScenario}
         />
       )}
       {setupOpen && project && (

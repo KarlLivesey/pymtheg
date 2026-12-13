@@ -91,6 +91,13 @@ try {
   await expect(panel.locator(".trial-result")).toHaveCount(0);
   await run.click();
   await expect(panel.locator(".trial-result")).toContainText("true");
+  await panel
+    .getByRole("button", { name: "Create scenario from trial" })
+    .click();
+  await expect(page.getByLabel("age example 1", { exact: true })).toHaveValue(
+    "18",
+  );
+  await page.getByRole("button", { name: "Apply scenario" }).click();
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   const replay = page
     .locator(".evidence-card details")

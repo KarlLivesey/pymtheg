@@ -6,7 +6,7 @@ import type { ScenarioSettings } from "./app-helpers";
 export type ScenarioState = ReturnType<typeof useScenarioSettings>;
 
 export function useScenarioSettings() {
-  const [settingsOpen, setSettingsOpen] = useState(false),
+  const [dialog, setDialog] = useState<ScenarioSettings | null>(null),
     [settings, setSettings] = useState<ScenarioSettings>({
       seed: "42",
       maxSteps: 12,
@@ -16,8 +16,14 @@ export function useScenarioSettings() {
     }),
     [scenarioName, setScenarioName] = useState("");
   return {
-    settingsOpen,
-    setSettingsOpen,
+    settingsOpen: dialog !== null,
+    initialSettings: dialog ?? settings,
+    openScenario: () => setDialog(settings),
+    closeScenario: () => setDialog(null),
+    draftScenario: (scope: string) => {
+      setScenarioName("");
+      setDialog({ ...settings, scope });
+    },
     settings,
     setSettings,
     scenarioName,

@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { SymbolView } from "../../src/studio/protocol";
 import {
+  trialDomains,
   trialSchema,
   trialScopeSchema,
   type TrialResult,
@@ -42,6 +43,7 @@ export function TryInputs({
   current,
   recorded,
   scenarioScope,
+  onDraftScenario,
   operations,
   sourceLink,
 }: {
@@ -50,6 +52,7 @@ export function TryInputs({
   current: boolean;
   recorded?: Record<string, unknown>;
   scenarioScope?: string;
+  onDraftScenario?: ((scope: string) => void) | undefined;
   operations?: SymbolView[];
   sourceLink: SourceLink;
 }) {
@@ -143,6 +146,7 @@ export function TryInputs({
         scope={scope}
         disabled={!current || !inputsAvailable || !outcomesAvailable}
         label="Run these inputs"
+        onDraftScenario={onDraftScenario}
         sourceLink={sourceLink}
       />
     </section>
@@ -157,6 +161,7 @@ export function RunExample({
   scope,
   disabled,
   label,
+  onDraftScenario,
   sourceLink,
 }: {
   runId: string;
@@ -165,6 +170,7 @@ export function RunExample({
   scope?: TrialScope | undefined;
   disabled?: boolean;
   label: string;
+  onDraftScenario?: ((scope: string) => void) | undefined;
   sourceLink: SourceLink;
 }) {
   const [result, setResult] = useState<TrialResult | null>(null),
@@ -276,6 +282,21 @@ export function RunExample({
               )}
             </details>
           )}
+          {onDraftScenario &&
+            (result.completion === "complete" ||
+              result.completion === "violated") && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() =>
+                  onDraftScenario(
+                    JSON.stringify(trialDomains(inputs, scope), null, 2),
+                  )
+                }
+              >
+                Create scenario from trial
+              </button>
+            )}
         </div>
       )}
     </>

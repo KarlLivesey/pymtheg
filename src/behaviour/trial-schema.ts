@@ -8,6 +8,19 @@ export const trialScopeSchema = z
   .strict();
 export type TrialScope = z.infer<typeof trialScopeSchema>;
 
+/** Each trial input represents one whole example, including lists and records. */
+export function trialDomains(
+  inputs: Record<string, unknown>,
+  scope?: TrialScope,
+) {
+  return {
+    inputs: Object.fromEntries(
+      Object.entries(inputs).map(([name, value]) => [name, [value]]),
+    ),
+    ...(scope?.results ? { results: scope.results } : {}),
+  };
+}
+
 const spanSchema = z
   .object({
     file: z.string(),
