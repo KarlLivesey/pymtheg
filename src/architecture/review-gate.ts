@@ -12,8 +12,8 @@
  * records that hash. A target is accepted in the current round when the
  * required number of reviewers (none of them the record's owner) scored it
  * at or above its threshold, or a reconciliation settled their
- * disagreement. A design that changed since the freeze accepts nothing
- * until a new round is frozen; earlier rounds keep their scores.
+ * disagreement. A changed document invalidates the whole round. A changed
+ * target invalidates only that target. Earlier rounds keep their scores.
  *
  * Acceptance is a review decision, separate from built (code links) and
  * from finishing a plan version.
@@ -58,6 +58,12 @@ const roundSchema = z
   .object({
     /** Content hash of the input documents when the round was frozen. */
     input: z.string().length(64),
+    /** In target order. Older rounds froze only documents. A missing
+     * record at freeze has no hash and cannot be scored if it reappears. */
+    targetHashes: z
+      .array(z.string().length(64).nullable())
+      .max(10000)
+      .optional(),
     /** The design revision the round was frozen at. */
     frozenAt: z.string().max(120),
     scores: z.array(scoreSchema),
@@ -117,6 +123,9 @@ function definitionProblem(gate: ReviewGate): string | null {
   if (new Set(ids).size !== ids.length) return "criterion IDs repeat";
   const targets = new Set(gate.targets);
   if (targets.size !== gate.targets.length) return "targets repeat";
+  const hashes = current(gate).targetHashes;
+  if (hashes && hashes.length !== targets.size)
+    return "target hashes do not match the targets";
   const most = gate.criteria.reduce((n, c) => n + c.max, 0);
   for (const [target, need] of [
     ["", gate.threshold] as const,
@@ -219,6 +228,7 @@ export function defineGate(
   definition: GateDefinition,
   input: string,
   revision: string,
+  targetHashes: (string | null)[],
 ): ReviewGate {
   if (before && current(before).scores.length)
     throw new PlanVersionError(
@@ -239,7 +249,13 @@ export function defineGate(
     inputs: definition.inputs,
     rounds: [
       ...(before ? before.rounds.slice(0, -1) : []),
-      { input, frozenAt: revision, scores: [], reconciliations: [] },
+      {
+        input,
+        targetHashes,
+        frozenAt: revision,
+        scores: [],
+        reconciliations: [],
+      },
     ],
   };
   const parsed = gateSchema.safeParse(gate);
@@ -284,9 +300,14 @@ export function freezeRound(
   gate: ReviewGate,
   input: ReviewInput,
   revision: string,
+  targetHashes: (string | null)[],
 ): ReviewGate {
   requireDocuments(gate, input);
-  if (current(gate).input === input.hash)
+  const round = current(gate);
+  if (
+    round.input === input.hash &&
+    round.targetHashes?.every((hash, i) => hash === targetHashes[i])
+  )
     throw new PlanVersionError(
       "invalid-input",
       `The inputs of gate ${gate.id} have not changed since its current round was frozen; nothing to freeze.`,
@@ -297,12 +318,36 @@ export function freezeRound(
       ...gate.rounds,
       {
         input: input.hash,
+        targetHashes,
         frozenAt: revision,
         scores: [],
         reconciliations: [],
       },
     ],
   };
+}
+
+export interface ReviewTarget {
+  owner: string;
+  hash: string;
+  document: string;
+}
+
+/** A score and a reconciliation both require this target as frozen,
+ * independently of changes to other records in the same round. */
+export function requireFrozenTarget(
+  gate: ReviewGate,
+  target: string,
+  hash: string,
+) {
+  const hashes = current(gate).targetHashes;
+  const index = gate.targets.indexOf(target);
+  if (hashes && index >= 0 && hashes[index] !== hash)
+    throw new PlanVersionError(
+      "conflict",
+      `Target ${target} changed since gate ${gate.id} was frozen. Freeze a new round (review freeze) and review the changed record.`,
+      [target],
+    );
 }
 
 /** A reviewer's points for one target in the current round (replacing
@@ -455,6 +500,7 @@ export type TargetState =
 export interface TargetStatus {
   target: string;
   state: TargetState;
+  targetChanged?: true;
   threshold: number;
   /** Each counted reviewer's total, in the current round. */
   totals: { reviewer: string; total: number }[];
@@ -546,9 +592,11 @@ export interface GateStatus {
   /** Rounds so far; the current one is the last. */
   round: number;
   frozenAt: string;
-  /** Whether the inputs still hold the frozen content. While they do not,
+  /** Whether the documents still hold the frozen content. While they do not,
    * nothing is accepted: freeze a new round to review the change. */
   inputCurrent: boolean;
+  targetsFrozen: boolean;
+  changedTargets: number;
   /** Input documents missing from the design now. */
   missingInputs: string[];
   /** What a reviewer scores each target on, each with its most points. */
@@ -584,8 +632,7 @@ export function gateStatus(
   path: string,
   input: string,
   missingInputs: string[],
-  owners: (target: string) => string | undefined,
-  present: (target: string) => boolean = () => true,
+  records: ReadonlyMap<string, ReviewTarget>,
 ): GateStatus {
   const round = current(gate);
   const inputCurrent = round.input === input && !missingInputs.length;
@@ -593,20 +640,32 @@ export function gateStatus(
   const decisions = byTarget(round.reconciliations);
   // Scores of a round whose input changed since its freeze decide nothing:
   // a scored target is stale until a new round is frozen and scored.
-  const items = gate.targets.map((t) => {
+  let changedTargets = 0;
+  const items = gate.targets.map((t, index) => {
+    const record = records.get(t);
     const status = scoredStatus(
       gate,
       t,
-      owners(t),
-      present(t),
+      record?.owner,
+      !!record,
       scores.get(t),
       decisions.get(t)?.[0],
     );
-    return !inputCurrent &&
-      status.state !== "missing" &&
+    if (
+      record &&
+      round.targetHashes &&
+      round.targetHashes[index] !== record.hash
+    ) {
+      status.targetChanged = true;
+      changedTargets++;
+    }
+    if (
+      (!inputCurrent || status.targetChanged) &&
+      record &&
       (status.totals.length || status.reconciled !== undefined)
-      ? { ...status, state: "stale" as const }
-      : status;
+    )
+      status.state = "stale";
+    return status;
   });
   const counts: Record<TargetState, number> = {
     missing: 0,
@@ -626,6 +685,8 @@ export function gateStatus(
     round: gate.rounds.length,
     frozenAt: round.frozenAt,
     inputCurrent,
+    targetsFrozen: !!round.targetHashes,
+    changedTargets,
     missingInputs,
     criteria: gate.criteria,
     threshold: gate.threshold,
@@ -641,12 +702,14 @@ export function gateStatus(
     next: !inputCurrent
       ? (missingInputAdvice(gate, missingInputs) ??
         "The design under review changed since this round was frozen, so nothing in it is accepted. Freeze a new round (review freeze) and review the change; earlier rounds keep their scores.")
-      : counts.missing
-        ? "Some targets are no longer planning records (missing): define the gate again with the records it reviews."
-        : counts.disputed
-          ? "Reviewers disagree on the disputed targets: reconcile each (review reconcile) with the agreed total and reason."
-          : counts.pending
-            ? "Pending targets need more independent reviewers: score them (review score)."
-            : `${accepted} of ${items.length} targets accepted.`,
+      : changedTargets
+        ? "Changed targets no longer count. Freeze a new round (review freeze) to review the gate again."
+        : counts.missing
+          ? "Some targets are no longer planning records (missing): define the gate again with the records it reviews."
+          : counts.disputed
+            ? "Reviewers disagree on the disputed targets: reconcile each (review reconcile) with the agreed total and reason."
+            : counts.pending
+              ? "Pending targets need more independent reviewers: score them (review score)."
+              : `${accepted} of ${items.length} targets accepted.`,
   };
 }

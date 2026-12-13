@@ -20,6 +20,8 @@ export interface Gate {
   round: number;
   frozenAt: string;
   inputCurrent: boolean;
+  targetsFrozen: boolean;
+  changedTargets: number;
   missingInputs: string[];
   criteria: { id: string; title: string; max: number }[];
   threshold: number;
@@ -31,6 +33,7 @@ export interface Gate {
   items: {
     target: string;
     state: State;
+    targetChanged?: true;
     threshold: number;
     totals: { reviewer: string; total: number }[];
     reconciled?: number;
@@ -142,7 +145,9 @@ const Target = memo(function Target({
           {t.target}
         </button>
       )}{" "}
-      {stateText[t.state]}
+      {t.targetChanged
+        ? "record changed since review freeze"
+        : stateText[t.state]}
       <small>
         {" "}
         · needs {t.threshold}
@@ -165,7 +170,7 @@ const Target = memo(function Target({
       <ScoreTarget
         gate={g}
         target={t.target}
-        available={t.state !== "missing" && g.inputCurrent}
+        available={t.state !== "missing" && !t.targetChanged && g.inputCurrent}
         busy={busy}
         onSave={(score, done) => void change(score, done)}
       />

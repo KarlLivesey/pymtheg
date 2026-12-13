@@ -119,7 +119,11 @@ import {
   holdFolder,
   setMeta,
 } from "../dist/architecture/design-marks.js";
-import { withDesignLock } from "../dist/architecture/design-lock.js";
+import {
+  withDesignLock,
+  designLockWaited,
+} from "../dist/architecture/design-lock.js";
+import { withRequestScope } from "../dist/architecture/request-scope.js";
 import { AsyncResource } from "node:async_hooks";
 import { errorMessage } from "../dist/shared/error-message.js";
 import {
@@ -3764,6 +3768,37 @@ test("plan versions: a decision or risk is done when settled; a requirement when
       { offset: 0, limit: 10 },
     );
     assert.deepEqual(scoreDetail.points, { C1: 1 });
+    // Change one record after a score reads the gate but before it saves.
+    // Its documents and the other record's review have not changed.
+    await withRequestScope(async () => {
+      await reviewStatus(options);
+      const held = Promise.withResolvers();
+      const edit = withDesignLock(root, async () => {
+        held.resolve();
+        await designLockWaited(root, (w) => w.queued > 0);
+        await changePlanVersion({
+          ...options,
+          action: "plan",
+          items: [{ item: "Q1", acceptance: "Name the first value." }],
+        });
+      });
+      await held.promise;
+      await Promise.all([
+        edit,
+        assert.rejects(score("Q1", "dan", 5), { code: "conflict" }),
+      ]);
+    });
+    const [edited] = (await reviewStatus({ ...options, gate: "design" })).gates;
+    assert.deepEqual(
+      [
+        edited.inputCurrent,
+        edited.changedTargets,
+        edited.accepted,
+        edited.items.map((i) => i.state),
+      ],
+      [true, 1, 0, ["stale", "disputed"]],
+    );
+    assert.equal(edited.items[0].totals.length, 2);
     await design("# Design\n\n## R14 Keep data {#keep-data}\n\nChanged.\n");
     await imported("--allow-broken-links");
     const [after] = (await reviewStatus({ ...options, gate: "design" })).gates;

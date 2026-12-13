@@ -141,6 +141,24 @@ export function ReviewGates({
             {g.title || g.id}: {g.accepted} of {g.targets} accepted
             <small> · round {g.round}</small>
           </h4>
+          <details>
+            <summary>
+              {g.targetsFrozen
+                ? "Frozen records and documents"
+                : "Frozen documents only"}
+            </summary>
+            {g.targetsFrozen && (
+              <p>Each target includes its fields and planned links.</p>
+            )}
+            <p>These documents apply to every target.</p>
+            <ul>
+              {g.inputs.map((path, i) => (
+                <li key={i}>
+                  <code>{path}</code>
+                </li>
+              ))}
+            </ul>
+          </details>
           {removing?.id === g.id ? (
             <p role="group" aria-label={"Remove review gate " + g.id}>
               Remove gate {g.id}? Its rounds and scores stay in the design
@@ -197,11 +215,14 @@ export function ReviewGates({
                 ))}
               </ul>
             </div>
-          ) : !g.inputCurrent ? (
+          ) : !g.inputCurrent || g.changedTargets > 0 || !g.targetsFrozen ? (
             <p role="status" className="message notice-message">
-              The design under review changed since this round was frozen, so
-              nothing in it counts as accepted until a new round is frozen and
-              reviewed.{" "}
+              {!g.inputCurrent
+                ? "A frozen document changed. No target counts as accepted."
+                : !g.targetsFrozen
+                  ? "This older round checks documents only. Freeze a new round to include the target records."
+                  : "Changed records no longer count as accepted. Other targets keep their results."}{" "}
+              All targets start a new round without scores.{" "}
               <button
                 disabled={busy}
                 onClick={() =>

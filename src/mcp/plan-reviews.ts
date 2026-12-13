@@ -124,7 +124,7 @@ export async function reviewAnswer(
       revision,
       gates: gates.map((g) => paged(g, page.offset, page.limit)),
       next: gates.length
-        ? "Each gate's accepted counts only targets accepted in its current round of a design that has not changed since it was frozen."
+        ? "inputCurrent checks shared documents. When targetsFrozen is true, targetChanged marks individual records that no longer count. Older rounds check documents only."
         : "No review gates yet: define one (review op define) with its targets, criteria, threshold, reviewers and the documents under review.",
     };
   }
