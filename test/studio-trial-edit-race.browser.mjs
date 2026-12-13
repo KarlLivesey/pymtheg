@@ -14,20 +14,26 @@ const release = Promise.withResolvers();
 const responseSettled = Promise.withResolvers();
 let app,
   browser,
+  context,
   intercepted = false;
 try {
   await writeFile(
-    join(root, "main.pym"),
-    "flow eligible(age: Nat) -> Bool { return age >= 18; }",
+    join(root, "other.pym"),
+    "flow eligible(age: Nat) -> Bool { return age < 18; }",
   );
-  app = await startStudio({ path: root });
+  await writeFile(
+    join(root, "main.pym"),
+    'import "other.pym";\nflow eligible(age: Nat) -> Bool { return age >= 18; }',
+  );
+  app = await startStudio({ path: join(root, "main.pym") });
   browser = await browserType().launch({
     headless: true,
     executablePath: browserExecutable(),
   });
-  const page = await browser.newPage({
+  context = await browser.newContext({
     viewport: { width: 1440, height: 1000 },
   });
+  const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.route("**/api/try-inputs", async (route) => {
     if (intercepted) {
@@ -90,6 +96,7 @@ try {
   );
 } finally {
   release.resolve();
+  await context?.close();
   await browser?.close();
   await app?.close();
   await rm(root, { recursive: true, force: true });
