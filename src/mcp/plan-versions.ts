@@ -13,7 +13,8 @@ import { bare } from "../architecture/plan-records-read.js";
 import { readReceipt, saveReceipt, type Receipts } from "./plan-receipts.js";
 import { plannedItemSchema } from "../architecture/plan-item-input.js";
 import { z } from "zod";
-import type { CallToolResult, McpServer } from "@modelcontextprotocol/server";
+import { fitPlanPage, output, oversizedRead } from "./plan-response.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import { agentLimits } from "./limits.js";
 import { refusal } from "./operation-errors.js";
 import type { AgentWorkspace } from "./workspace.js";
@@ -170,16 +171,6 @@ const advice: Record<string, string> = {
   "code-refused":
     "Correct the listed selectors (requirement_links candidates or code_graph search give exact symbol: refs) and repeat the change; nothing was saved.",
 };
-
-function output(value: Record<string, unknown>, isError = false) {
-  const body = { viewSchema: "pymtheg.agent/v1", ...value };
-  const result: CallToolResult = {
-    ...(isError ? { isError: true } : {}),
-    content: [{ type: "text", text: JSON.stringify(body) }],
-    structuredContent: body,
-  };
-  return result;
-}
 
 /** A status page an agent can act on: what is left first, bounded items. */
 function statusView(
@@ -594,21 +585,35 @@ export function registerPlanVersionTools(
             includeSnapshot: true,
           });
           checkPlanPage(a.offset, a.snapshot, status.snapshot);
-          const offset = status.version?.nextOffset;
-          body = {
-            ...statusView(status, update, a.linkIds, a.versionsOffset),
-            snapshot: status.snapshot,
-            nextPage:
-              offset == null
-                ? null
-                : {
-                    action: "status",
-                    ...selection,
-                    linkIds: a.linkIds,
-                    offset,
-                    snapshot: status.snapshot,
-                  },
-          };
+          const v = status.version;
+          return fitPlanPage(
+            v?.items ?? [],
+            a.offset,
+            v?.itemsTotal ?? 0,
+            (items, nextOffset) => {
+              // Rebuild proposals too. Accepting a page must never link
+              // records omitted from that page to make it fit.
+              const pageStatus = {
+                ...status,
+                version: v && { ...v, items, nextOffset },
+              };
+              return output({
+                ...statusView(pageStatus, update, a.linkIds, a.versionsOffset),
+                snapshot: status.snapshot,
+                nextPage:
+                  nextOffset === null
+                    ? null
+                    : {
+                        action: "status",
+                        ...selection,
+                        linkIds: a.linkIds,
+                        offset: nextOffset,
+                        snapshot: status.snapshot,
+                      },
+              });
+            },
+            () => oversizedRead("status"),
+          );
         } else if (a.action === "next") {
           const order = await planBuildOrder({
             ...options,
@@ -648,11 +653,18 @@ export function registerPlanVersionTools(
             item: need(a.item, "item") as string,
             ...(a.version ? { version: a.version } : {}),
           });
-          body = {
+          const result = output({
             graphUpdate: update,
             ...detail,
             graph: graphNote(detail.graph),
-          };
+          });
+          return Buffer.byteLength(JSON.stringify(result)) <=
+            agentLimits.linkResponseBytes
+            ? result
+            : oversizedRead("item", {
+                id: detail.record,
+                revision: detail.revision,
+              });
         } else if (a.action === "checkpoints") {
           body = await checkpointPage(options, a.offset, a.limit);
         } else if (a.action === "restore") {
@@ -828,10 +840,12 @@ export function registerPlanVersionTools(
         if (
           Buffer.byteLength(JSON.stringify(result)) >
           agentLimits.linkResponseBytes
-        )
+        ) {
+          if (!writes) return oversizedRead(a.action);
           throw Error(
-            "Plan version response exceeds 64 KiB; request fewer items with limit. A change may have committed; read status before retrying.",
+            "Plan version response exceeds 64 KiB. A change may have committed. Read status before retrying.",
           );
+        }
         return result;
       } catch (error) {
         const e = error as { items?: unknown; jobId?: unknown };

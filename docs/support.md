@@ -602,8 +602,11 @@ the target and a zero-based index in its totals (or `decision` for the agreed
 total). For longer evidence or reasons, pass `nextOffset` as the next `offset`.
 MCP `plan_versions`, CLI `pymtheg plan` (`finish` exits 1 while items remain),
 and Studio's Architecture → Plan versions.
-Over MCP, follow `nextPage` for `status` and `next`. Later item pages need the
-list's `snapshot`. A changed list requires a restart from the first page.
+Over MCP, follow `nextPage` for `status` and `next`. Pages can be shorter than
+`limit` to fit the reply. Later pages need the list's `snapshot`. If the list
+changes, restart from the first page. If a read returns `response-too-large`
+with `recordRead`, pass `recordRead` to `read_architecture` for the saved
+record at that revision.
 
 `pymtheg plan status` shows 100 items by default. Use `--limit 1` through
 `--limit 1000` or follow the printed next command. With `--json`, pass
