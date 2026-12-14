@@ -17,20 +17,23 @@ function entryCheck(
   return match;
 }
 
-export function reportEvents(report: Report) {
+export function searchDomain(report: Report) {
   const { requested } = report.session;
   if (requested !== "verify" && requested !== "simulate") return;
   const domain = entryCheck(report, "/state-domains");
-  const events = domain && recordedEvents(domain);
-  if (events && events.sampled === (requested === "simulate")) return events;
+  const method = requested === "simulate" ? "simulation" : "finite_model_check";
+  if (domain?.analysisKind === "behaviour" && domain.method === method)
+    return domain;
+}
+
+export function reportEvents(report: Report) {
+  const domain = searchDomain(report);
+  return domain && recordedEvents(domain);
 }
 
 // The sampler hashes the original digits, including any leading zeroes.
-export function importedSeed(report: Report) {
-  if (report.session.requested !== "simulate") return;
-  const domain = entryCheck(report, "/state-domains");
-  if (domain?.analysisKind !== "behaviour" || domain.method !== "simulation")
-    return;
+export function recordedSeed(report: Report, domain = searchDomain(report)) {
+  if (domain?.method !== "simulation") return;
   const seed = domain.scope.seed;
   if (!seed || !/^\d+$/.test(seed)) return;
   for (const result of report.results) {
