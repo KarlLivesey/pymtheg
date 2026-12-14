@@ -346,6 +346,8 @@ to see how often each event ran. **Unobserved only** shows events the samples
 missed. In **Sampled events** or **Event coverage** for the current machine,
 choose **Verify event** to require that event in a new search with the
 currently selected scope. This applies to one run only.
+In long event lists in Evidence and Compare, select **Exact name** to match
+the full declared name, including case and any machine prefix.
 
 Evidence shows whether the required event ran, including for reports imported
 from `verify --cover EVENT`. Open **Shortest path** to see the steps that

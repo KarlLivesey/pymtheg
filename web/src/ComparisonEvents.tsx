@@ -6,6 +6,7 @@ import type { StudioRun } from "../../src/studio/protocol";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import { AnalysisList } from "./AnalysisList";
 import { ShortestPath } from "./EventCoverage";
+import { EventNameFilter, useEventMatch } from "./EventSearch";
 import {
   compareEvents,
   eventDiffers,
@@ -66,18 +67,18 @@ export function ComparisonEvents({
   );
   const locateCurrent = useSnapshotLocation(root, comparison ? a : null);
   const locatePrevious = useSnapshotLocation(root, comparison ? b : null);
-  const { eventQuery, setEventQuery, eventDifferences, setEventDifferences } =
+  const { eventFilter, setEventFilter, eventDifferences, setEventDifferences } =
     settings;
-  const needle = eventQuery.trim().toLowerCase();
+  const matchesName = useEventMatch(eventFilter.query, eventFilter.exact);
   const comparable = comparison?.comparable;
   const differencesOnly = comparable && eventDifferences;
   const rows = useMemo(() => {
     if (!comparison) return;
     const events = differencesOnly ? changedRows(comparison) : comparison.rows;
-    return needle
-      ? events.filter((pair) => pair.name.toLowerCase().includes(needle))
+    return matchesName
+      ? events.filter((pair) => matchesName(pair.name))
       : events;
-  }, [comparison, needle, differencesOnly]);
+  }, [comparison, matchesName, differencesOnly]);
   if (!comparison || !rows) return null;
   return (
     <section aria-label="Event comparison">
@@ -89,13 +90,10 @@ export function ComparisonEvents({
         </p>
       )}
       {comparison.rows.length > 10 && (
-        <input
-          className="search"
-          type="search"
-          aria-label="Search compared events"
-          placeholder="Search events…"
-          value={eventQuery}
-          onChange={(event) => setEventQuery(event.target.value)}
+        <EventNameFilter
+          label="Search compared events"
+          filter={eventFilter}
+          onChange={setEventFilter}
         />
       )}
       {comparable && (
@@ -110,7 +108,7 @@ export function ComparisonEvents({
       )}
       {!rows.length && (
         <p role="status">
-          {differencesOnly && !needle
+          {differencesOnly && !matchesName
             ? "No event differences"
             : "No matching events"}
         </p>

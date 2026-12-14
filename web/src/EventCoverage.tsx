@@ -11,7 +11,7 @@ import { useChanged } from "./useChanged";
 import type { Span } from "../../src/shared/identity";
 import type { SourceLink, useSnapshotLocation } from "./useSnapshotLocation";
 import { usePathSettings, type PathSettings } from "./useAnalysisSelection";
-import { EventSearch } from "./EventSearch";
+import { EventNameFilter, EventSearch, useEventMatch } from "./EventSearch";
 
 const pageSize = 10;
 
@@ -195,23 +195,23 @@ function EventList({
   sourceLink: SourceLink;
   onVerifyEvent: ((name: string) => void) | undefined;
 }) {
-  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState({ query: "", exact: false });
   const [onlyMissing, setOnlyMissing] = useState(false);
   if (useChanged([rows])) {
-    setQuery("");
+    setFilter({ query: "", exact: false });
     setOnlyMissing(false);
   }
-  const needle = query.trim().toLowerCase();
+  const matchesName = useEventMatch(filter.query, filter.exact);
   const matches = useMemo(
     () =>
-      !needle && !onlyMissing
+      !matchesName && !onlyMissing
         ? rows
         : rows.filter(
             (row) =>
               (!onlyMissing || !row.transitionsTaken) &&
-              row.name.toLowerCase().includes(needle),
+              (!matchesName || matchesName(row.name)),
           ),
-    [rows, needle, onlyMissing],
+    [rows, matchesName, onlyMissing],
   );
   const { page, pager, start } = useAnalysisPage({
     rows: matches,
@@ -226,13 +226,10 @@ function EventList({
           : "Counts cover the reachable states of this verified model. Transitions include self-loops and separate event bindings."}
       </p>
       {rows.length > pageSize && (
-        <input
-          className="search"
-          type="search"
-          aria-label="Search events"
-          placeholder="Search events…"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
+        <EventNameFilter
+          label="Search events"
+          filter={filter}
+          onChange={setFilter}
         />
       )}
       {missing > 0 && missing < rows.length && (
