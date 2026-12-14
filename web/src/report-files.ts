@@ -36,17 +36,22 @@ export function exportReport(
   link.click();
   URL.revokeObjectURL(url);
 }
-export function parseReportUpload(
+export async function parseReportUpload(
   bytes: ArrayBuffer,
   name: string,
   relative: (name: string) => string,
-): StudioRun {
+  progress: (stage: string) => Promise<boolean>,
+): Promise<StudioRun | undefined> {
+  const large = bytes.byteLength >= 1024 * 1024;
+  if (large && !(await progress("Parsing"))) return;
   const raw: unknown = JSON.parse(
     decodeUtf8(bytes, name).replace(/^\uFEFF/, ""),
   );
   const envelope =
     object(raw) && raw.format === "pymtheg.export/v1" ? raw : null;
+  if (large && !(await progress("Validating"))) return;
   const report = readReport(envelope ? envelope.report : raw);
+  if (large && !(await progress("Preparing"))) return;
   const imported =
     envelope?.sourcePaths === "relative"
       ? mapReportPaths(report, importedFiles(report.snapshot.files))
