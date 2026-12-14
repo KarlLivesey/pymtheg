@@ -2,9 +2,57 @@
 import { compareText } from "../shared/order.js";
 import { hash } from "../shared/identity.js";
 import type { ArchitectureDocument } from "./schema.js";
-export function documentSetHash(
-  items: readonly { path: string; hash: string }[],
-): string {
+
+type DocumentHash = { path: string; hash: string };
+
+/** Validated history manifests have unique paths in compareText order. */
+export function compareManifests(
+  before: readonly DocumentHash[],
+  after: readonly DocumentHash[],
+) {
+  const changes: {
+    path: string;
+    change: "added" | "removed" | "changed";
+    before: string | null;
+    after: string | null;
+  }[] = [];
+  let i = 0,
+    j = 0;
+  while (i < before.length || j < after.length) {
+    const left = before[i],
+      right = after[j];
+    if (left && (!right || compareText(left.path, right.path) < 0)) {
+      changes.push({
+        path: left.path,
+        change: "removed",
+        before: left.hash,
+        after: null,
+      });
+      i++;
+    } else if (right && (!left || compareText(left.path, right.path) > 0)) {
+      changes.push({
+        path: right.path,
+        change: "added",
+        before: null,
+        after: right.hash,
+      });
+      j++;
+    } else if (left && right) {
+      if (left.hash !== right.hash)
+        changes.push({
+          path: left.path,
+          change: "changed",
+          before: left.hash,
+          after: right.hash,
+        });
+      i++;
+      j++;
+    }
+  }
+  return changes;
+}
+
+export function documentSetHash(items: readonly DocumentHash[]): string {
   return hash(
     JSON.stringify(
       [...items]

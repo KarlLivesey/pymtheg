@@ -1922,6 +1922,29 @@ test("plan versions: built comes from code links; finish needs every item built,
       );
       assert.equal(preview.code, 0, preview.stdout + preview.stderr);
       const inspected = JSON.parse(preview.stdout);
+      // Compare a different active checkpoint in the same history before import.
+      const earlier = JSON.parse(await readFile(archive, "utf8"));
+      const prior = earlier.snapshots.find(
+        (s) => s.contentHash !== inspected.contentHash,
+      );
+      earlier.active = earlier.revisions.find(
+        (r) => r.snapshot === prior.id,
+      ).id;
+      const baseline = join(moved, "earlier.json");
+      await writeFile(baseline, JSON.stringify(earlier));
+      const compared = await pym(
+        target,
+        "history",
+        "compare",
+        baseline,
+        archive,
+        "--json",
+      );
+      assert.equal(compared.code, 1, compared.stdout + compared.stderr);
+      const diff = JSON.parse(compared.stdout);
+      assert.equal(diff.before.contentHash, prior.contentHash);
+      assert.equal(diff.after.contentHash, inspected.contentHash);
+      assert.ok(diff.changes.length > 0);
       assert.deepEqual(await readdir(target), []);
       const into = await pym(target, "history", "import", archive, "--json");
       assert.equal(into.code, 0, into.stdout + into.stderr);
