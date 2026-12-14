@@ -745,9 +745,13 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
     findings: {
       errors: counts.errors,
       warnings: counts.warnings,
+      info: counts.info,
     },
     results: {
       total: r.results.length,
+      byMethod: counts.byMethod,
+      behaviour: counts.behaviour,
+      workEstimates: counts.workEstimates,
       /**
        * true when every behaviour result came from a completed exhaustive
        * search; false when any was sampled or stopped early; null without

@@ -261,6 +261,10 @@ test("one MCP session: source targets before an architecture store; discovery an
       });
       assert.equal(verified.exitStatus, 0);
       assert.equal(verified.coverage.feasibleInputTuples, 2);
+      assert.equal(verified.results.behaviour.modelsExplored, 1);
+      assert.equal(verified.results.behaviour.assertionGroups, 1);
+      assert.equal(verified.results.behaviour.otherFlowChecks, 1);
+      assert.equal(verified.results.behaviour.stateDomainChecks, 1);
       const retained = await call(client, "read_run", {
         runId: verified.runId,
         section: "properties",
@@ -269,6 +273,10 @@ test("one MCP session: source targets before an architecture store; discovery an
         (p) => p.analysisKind === "behaviour",
       );
       assert.ok(behaviour.length > 0);
+      assert.equal(
+        verified.results.byMethod.finite_model_check,
+        behaviour.length,
+      );
       const { coverage } = verified;
       assert.equal(coverage.method, "finite_model_check");
       assert.equal(
@@ -300,6 +308,8 @@ test("one MCP session: source targets before an architecture store; discovery an
       });
       assert.equal(unsupported.exitStatus, 2);
       assert.equal(unsupported.coverage.distinctStates, null);
+      assert.equal(unsupported.results.behaviour.modelsExplored, 0);
+      assert.equal(unsupported.results.behaviour.backendIssues, 1);
       assert.ok(unsupported.results.unresolved > 0);
     }
     // Replayed failures count as counterexamples and use project-relative locations.
