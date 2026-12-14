@@ -97,6 +97,16 @@ try {
   await page
     .getByRole("menuitem", { name: "Export all history", exact: true })
     .click();
+  const preview = page.getByRole("dialog", { name: "Review history export" });
+  await expect(preview).toContainText("Named revisions: 2");
+  await page.keyboard.press("Escape");
+  await expect(preview).toHaveCount(0);
+  await expect(more).toBeFocused();
+  await more.click();
+  await page
+    .getByRole("menuitem", { name: "Export all history", exact: true })
+    .click();
+  await preview.getByRole("button", { name: "Download history" }).click();
   const download = await downloaded,
     path = join(root, "history.json");
   await download.saveAs(path);

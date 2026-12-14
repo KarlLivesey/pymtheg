@@ -2382,6 +2382,18 @@ select {
   overflow: auto;
   overscroll-behavior: contain;
 }
+.modal.history-export {
+  position: fixed;
+  max-width: calc(100vw - 24px);
+  color: var(--ink);
+  border: 0;
+  overflow-wrap: anywhere;
+}
+.history-export summary {
+  padding: 6px 0;
+  cursor: pointer;
+}
+.history-export::backdrop,
 .block-picker::backdrop {
   background: var(--scrim);
 }

@@ -3,8 +3,10 @@ import type {
   ArchitectureIndex,
   PlanItem,
 } from "../../src/architecture/schema";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { downloadJson } from "./app-helpers";
+import { HistoryExportDialog } from "./HistoryExportDialog";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
 import { ActionMenu, type MenuAction } from "./ActionMenu";
@@ -76,37 +78,12 @@ export function ArchitectureViewHeader({
       scroller.style.removeProperty("--architecture-heading-height");
     };
   }, []);
-  async function exportHistory() {
-    try {
-      const archive = await api("architecture/history"),
-        url = URL.createObjectURL(
-          new Blob([JSON.stringify(archive, null, 2)], {
-            type: "application/json",
-          }),
-        ),
-        link = document.createElement("a");
-      link.href = url;
-      link.download = "pymtheg-architecture-history.json";
-      link.click();
-      URL.revokeObjectURL(url);
-    } catch (error) {
-      setError(String(error));
-    }
-  }
+  const [reviewHistory, setReviewHistory] = useState(false);
   async function exportBundle() {
     if (!index) return;
     try {
-      const bundle = await api("architecture/export?revision=" + index.id),
-        url = URL.createObjectURL(
-          new Blob([JSON.stringify(bundle, null, 2)], {
-            type: "application/json",
-          }),
-        ),
-        link = document.createElement("a");
-      link.href = url;
-      link.download = "architecture-" + index.id.slice(0, 8) + ".json";
-      link.click();
-      URL.revokeObjectURL(url);
+      const bundle = await api("architecture/export?revision=" + index.id);
+      downloadJson(bundle, "architecture-" + index.id.slice(0, 8) + ".json");
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;
       setError(String(e));
@@ -195,12 +172,15 @@ export function ArchitectureViewHeader({
               },
               {
                 label: "Export all history",
-                onSelect: () => void exportHistory(),
+                onSelect: () => setReviewHistory(true),
               },
             ]}
           />
         )}
       </div>
+      {reviewHistory && (
+        <HistoryExportDialog close={() => setReviewHistory(false)} />
+      )}
     </header>
   );
 }
