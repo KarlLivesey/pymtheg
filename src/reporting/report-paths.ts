@@ -194,7 +194,12 @@ export function mapReportPaths(
   };
 }
 
-// Studio can omit text before copying a report to its export worker.
+// Imported files may carry additional metadata allowed by the report schema.
+export function fileWithoutText(file: Files[number]) {
+  return { ...file, text: "" };
+}
+
+// Studio omits text before copying each batch to its export worker.
 // Recheck at serialization without rebuilding an already stripped snapshot.
 export function withoutSourceText(report: Report): Report {
   const { snapshot } = report;
@@ -203,7 +208,7 @@ export function withoutSourceText(report: Report): Report {
     ...report,
     snapshot: {
       ...snapshot,
-      files: snapshot.files.map((file) => ({ ...file, text: "" })),
+      files: snapshot.files.map(fileWithoutText),
     },
   };
 }

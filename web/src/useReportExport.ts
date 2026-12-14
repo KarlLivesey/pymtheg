@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef, useState } from "react";
-import {
-  type relativeFiles,
-  withoutSourceText,
-} from "../../src/reporting/report-paths";
+import type { relativeFiles } from "../../src/reporting/report-paths";
 import type { StudioRun } from "../../src/studio/protocol";
 import { reportBatches, withRows } from "./report-batches";
 import { runKind } from "./app-helpers";
@@ -61,9 +58,7 @@ export function useReportExport(
     const failed = () =>
       finish("Could not prepare the report. Try exporting again.");
     try {
-      const batches = reportBatches(
-        includeSource ? report : withoutSourceText(report),
-      );
+      const batches = reportBatches(report, includeSource);
       const worker = new Worker(
         new URL("./report-export-worker.ts", import.meta.url),
         { type: "module" },

@@ -22,7 +22,7 @@ self.onmessage = ({
   // Each worker imports one report. Wait for the page to append each batch
   // before copying another. Only the final message publishes the run.
   const report = result.run.report;
-  const batches = reportBatches(report);
+  const batches = reportBatches(report, true);
   const next = () => {
     const batch = batches.next();
     if (batch.done) {
