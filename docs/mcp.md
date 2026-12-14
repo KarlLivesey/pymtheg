@@ -462,6 +462,12 @@ On a `read_run` trace page, an event with recorded source gives its one-based
 `span.line` and `span.column` (UTF-16). Pass `span.file` and `span.line` as
 `file` and `startLine` to `read_source` with the same `runId`.
 
+To find recorded events without reading every state, use `section: "trace_events"`
+with a `propertyId`. Optionally give an exact `eventName`. Each step gives its
+original index, operation and source span. Initial states and stutters are
+skipped. `total` counts all trace steps. Follow `nextOffset` to the next match,
+or use a match's index as the `trace` offset to inspect its state.
+
 To follow one value, use `section: "trace_changes"` with a `propertyId` and
 an exact `stateName`. Each matching step shows its original index, operation,
 source span and the value before and after. An absent side is omitted, while
@@ -567,6 +573,15 @@ const violation = recorded.items.find(
   (item) => item.propertyId === failing.deadlockCheck.propertyId,
 );
 expect(violation.trace.stops === true);
+const traceEvents = await call("read_run", {
+  runId: failing.runId,
+  section: "trace_events",
+  propertyId: violation.propertyId,
+  eventName: "add",
+  limit: 1,
+});
+expect(traceEvents.steps[0].index === 1 && traceEvents.nextOffset === 2);
+expect(traceEvents.steps[0].operation === "add" && !("values" in traceEvents.steps[0]));
 const traceChanges = await call("read_run", {
   runId: failing.runId,
   section: "trace_changes",

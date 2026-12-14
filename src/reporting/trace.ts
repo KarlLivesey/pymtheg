@@ -118,12 +118,17 @@ export function traceSummary(result: AnalysisResult) {
 // stutter. Keep only that boundary, never the decoded steps or their values.
 const firstStutter = new WeakMap<AnalysisResult, number>();
 
+// An event page can list all real transitions or just one exact operation.
+export type TraceFilter =
+  | { stateName: string }
+  | { eventName: string | undefined };
+
 /** Validate the entire witness once for immutable results, on every read otherwise. */
 export function tracePage(
   result: AnalysisResult,
   offset: number,
   limit: number,
-  options?: { immutable: true; stateName?: string },
+  options?: { immutable: true; filter?: TraceFilter },
 ) {
   const witness = result.witnessOrDerivation;
   const steps: TraceStep[] = [];
@@ -134,9 +139,9 @@ export function tracePage(
   // so only real transitions advance the source event cursor.
   const start =
     boundary === undefined ? 0 : Math.max(0, Math.min(offset - 1, boundary));
-  const stateName = options?.stateName;
+  const filter = options?.filter;
   const end =
-    boundary === undefined || stateName !== undefined
+    boundary === undefined || filter
       ? states.length
       : Math.min(states.length, offset + limit);
   let eventIndex = Math.max(0, start - 1);
@@ -167,9 +172,18 @@ export function tracePage(
       continue;
     }
     const changes: TraceStep["changes"] = [];
-    if (stateName !== undefined) {
+    if (filter && "eventName" in filter) {
+      // Initial states and stutters have no source event. Skip value
+      // comparisons entirely when the caller only needs event locations.
+      if (!object(event)) continue;
+      if (
+        filter.eventName !== undefined &&
+        event.operation !== filter.eventName
+      )
+        continue;
+    } else if (filter) {
       if (index === 0) continue;
-      const change = traceChange(previous, values, stateName);
+      const change = traceChange(previous, values, filter.stateName);
       if (!change) continue;
       changes.push(change);
     } else {

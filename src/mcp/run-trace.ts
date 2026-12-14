@@ -9,6 +9,7 @@ import {
   traceEnding,
   tracePage,
   traceSummary,
+  type TraceFilter,
   type TraceStep,
 } from "../reporting/trace.js";
 import { json, type Finding } from "../shared/identity.js";
@@ -67,17 +68,16 @@ export function traceResult(
   property: AnalysisResult,
   offset: number,
   limit: number,
-  stateName?: string,
+  filter?: TraceFilter,
 ) {
-  // Look ahead one match so a sparse page can resume at the next change.
-  const filtered = stateName !== undefined;
-  const { total, steps: requested } = filtered
-    ? tracePage(property, offset, limit + 1, { immutable: true, stateName })
+  // Look ahead one match so a sparse page can resume at that trace step.
+  const { total, steps: requested } = filter
+    ? tracePage(property, offset, limit + 1, { immutable: true, filter })
     : tracePage(property, offset, limit, { immutable: true });
   const present = presentStep(root, run);
   const header = {
     summary,
-    ...(filtered ? { stateName } : {}),
+    ...filter,
     propertyId: agentSource(root, property.propertyId),
     witnessValidation: property.witnessValidation,
     ...traceEnding(property.witnessOrDerivation, total),
@@ -85,7 +85,7 @@ export function traceResult(
     offset,
   };
   function resume(count: number) {
-    if (filtered) return requested[count]?.index ?? null;
+    if (filter) return requested[count]?.index ?? null;
     return offset + count < total ? offset + count : null;
   }
   const steps = [];
@@ -93,12 +93,12 @@ export function traceResult(
   for (const step of requested) {
     if (steps.length === limit) break;
     const full = present(step);
-    const item = filtered
+    const item = filter
       ? {
           index: full.index,
           operation: full.operation,
           span: full.span,
-          ...full.changes[0],
+          ...("stateName" in filter ? full.changes[0] : {}),
         }
       : full;
     if (!steps.length) {
