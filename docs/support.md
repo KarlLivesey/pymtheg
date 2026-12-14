@@ -145,10 +145,13 @@ deliberately faulty copy, or use `--scenario NAME` in place of the file and
 entry. It runs `verify` and prints a summary (`--format json` gives `status`
 and the recorded `replay` when available). A complete search exits 0
 (`caught`) for a source-replayed violation of that invariant alone. Exit 1
-means it held (`survived`) or the exact event was absent from the recorded
-shortest replay (`wrong_replay`). Other paths are never tried to match the
-event. Incomplete or stale checks exit 2, other errors including another
-violation exit 3, and cancellation exits 130.
+means it held (`survived`) or the requested event was absent from the recorded
+shortest replay (`wrong_replay`). Use `--event start` for any instance of
+that declaration or `--event 'start(0)'` for an exact replay label. Qualify
+events from composed machines, for example `--event Pool.start`. Only the
+recorded replay is checked. Incomplete or stale checks exit 2 (`unresolved`),
+other errors including another violation exit 3 (`invalid`), and cancellation
+exits 130 (`cancelled`).
 
 For a supported machine, `check` flags invariants of the form `x == x`,
 `x || !x` or `!x || x` for a single name. This informational finding

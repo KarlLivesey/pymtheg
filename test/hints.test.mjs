@@ -34,7 +34,7 @@ const run = (...args) =>
 const broken = `rule twice(a: Nat) -> Nat = a + a;
 machine Dedup {
   state executions: Nat in 0..2 = 0;
-  event admit when executions < 2 { executions = executions + 1; }
+  event admit(i in 2) when executions == i { executions = executions + 1; }
   invariant singleExecution = executions <= 1;
 }
 `;
@@ -80,7 +80,10 @@ test("check on a behaviourally broken machine says behaviour was not checked and
       "json",
     );
     assert.equal(control.status, 0, control.stderr);
-    assert.deepEqual(JSON.parse(control.stdout).replay, ["admit", "admit"]);
+    assert.deepEqual(JSON.parse(control.stdout).replay, [
+      "admit(0)",
+      "admit(1)",
+    ]);
   }));
 
 test("no behaviour notice when there is no machine to check", () =>
