@@ -317,7 +317,9 @@ knowledge remain separate. No eventual-completion/fairness claim is made.
 ## Evidence and sharing
 
 In History, **Preview snapshot paths** shows the file names to be exported.
-**Search snapshot paths** filters the preview. The export includes every path.
+Use **Show only files with source text** to find files with recorded source.
+This filter and **Search snapshot paths** affect only the preview. The export
+includes every path.
 By default Studio uses paths relative to the common source folder and omits
 source text and local output paths. Recipients can read the evidence but need
 **Include source text** to inspect the code. For an archive of the recorded

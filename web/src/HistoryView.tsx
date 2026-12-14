@@ -129,6 +129,7 @@ export function HistoryView({
               key={`${current?.id}:${original}`}
               files={files}
               paths={paths}
+              hasSource={hasSource}
               original={original}
               includeSource={includeSource}
             />
@@ -196,16 +197,21 @@ export function HistoryView({
 function SnapshotPaths({
   files,
   paths,
+  hasSource,
   original,
   includeSource,
 }: {
   files: SnapshotFiles;
   paths: ExportInfo["paths"];
+  hasSource: boolean;
   original: boolean;
   includeSource: boolean;
 }) {
   const [query, setQuery] = useState("");
-  const needle = query.trim().toLowerCase();
+  const [sourceOnly, setSourceOnly] = useState(false);
+  const searchable = files.length > 1 && (original || !!paths);
+  const needle = searchable ? query.trim().toLowerCase() : "";
+  const requireSource = searchable && hasSource && sourceOnly;
   const displayName = useCallback(
     (name: string) =>
       original ? name : (paths?.names.get(name) ?? "Unavailable"),
@@ -213,16 +219,18 @@ function SnapshotPaths({
   );
   const matches = useMemo(
     () =>
-      needle
-        ? files.filter(({ file }) =>
-            displayName(file).toLowerCase().includes(needle),
+      needle || requireSource
+        ? files.filter(
+            (row) =>
+              (!requireSource || row.text.length > 0) &&
+              (!needle || displayName(row.file).toLowerCase().includes(needle)),
           )
         : files,
-    [files, displayName, needle],
+    [files, displayName, needle, requireSource],
   );
   return (
     <>
-      {files.length > 1 && (original || paths) && (
+      {searchable && (
         <input
           type="search"
           className="search"
@@ -232,8 +240,18 @@ function SnapshotPaths({
           onChange={(event) => setQuery(event.target.value)}
         />
       )}
+      {searchable && hasSource && (
+        <label>
+          <input
+            type="checkbox"
+            checked={sourceOnly}
+            onChange={(event) => setSourceOnly(event.target.checked)}
+          />
+          Show only files with source text
+        </label>
+      )}
       <div role="status">
-        {needle && (
+        {(needle || requireSource) && (
           <>
             {matches.length
               ? `Matching paths · ${matches.length} of ${files.length}.`
