@@ -3,7 +3,7 @@
 // the analysis pane, the notices and the dialogs, and wires their actions;
 // each responsibility lives in its own component or hook.
 import "./schema-config";
-import React, {
+import {
   useCallback,
   useEffect,
   useEffectEvent,
@@ -54,7 +54,7 @@ import { Overview, type OverviewTarget } from "./Overview";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
 import type { RecipeDraft } from "./RecipeForm";
-import { readReportUpload } from "./report-files";
+import { useReportImport } from "./useReportImport";
 import { runContext } from "./run-context";
 import { runNavigation, type SourceRange } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
@@ -517,24 +517,16 @@ function App() {
     const timer = setTimeout(() => checkAfterEdit(), 300);
     return () => clearTimeout(timer);
   }, [revision, auto]);
-  async function importReport(event: React.ChangeEvent<HTMLInputElement>) {
-    const upload = event.target.files?.[0];
-    if (!upload) return;
-    try {
-      const r = await readReportUpload(upload, relative);
-      setRuns((old) => [r, ...old].slice(0, 10));
-      setSelectedRun(r.id);
-      setFrozen(true);
-      source.navigateToFile(r.request.file);
-      setRange(null);
-      setError("");
-      resetFindingFilters();
-      setTab("findings");
-    } catch (e) {
-      setError(String(e));
-    }
-    event.target.value = "";
-  }
+  const reportImport = useReportImport(relative, (run) => {
+    setRuns((old) => [run, ...old].slice(0, 10));
+    setSelectedRun(run.id);
+    setFrozen(true);
+    source.navigateToFile(run.request.file);
+    setRange(null);
+    setError("");
+    resetFindingFilters();
+    setTab("findings");
+  });
   async function createRecipe(draft: RecipeDraft) {
     const path = sourceFileName(draft.path);
     draft = {
@@ -627,7 +619,7 @@ function App() {
         designGraphOpen={designGraphOpen}
         modalOpen={modalOpen}
         onSetup={() => setSetupOpen(true)}
-        onImport={(e) => void importReport(e)}
+        onImport={reportImport.onImport}
         onConnect={() => setConnectHelp(true)}
         onOverview={() => {
           workspaceViewChosen.current = true;
@@ -668,6 +660,7 @@ function App() {
         onOpen={(path) => void openFile(path)}
       />
       <main className="main-workspace" inert={modalOpen}>
+        {reportImport.message}
         {connectionMessage && (
           <div className="message notice-message" role="status">
             <span>{connectionMessage}</span>
