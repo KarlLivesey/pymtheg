@@ -666,6 +666,16 @@ select {
   align-items: center;
   margin-bottom: 14px;
 }
+.evidence-filters {
+  flex-wrap: wrap;
+}
+.evidence-filters .search {
+  flex: 1 1 15rem;
+}
+.evidence-filters select {
+  flex: 1 1 auto;
+  max-width: 100%;
+}
 .segments {
   display: flex;
   background: var(--surface-raised);

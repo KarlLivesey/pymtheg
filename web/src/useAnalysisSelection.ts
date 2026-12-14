@@ -14,6 +14,7 @@ export function useResultListSettings(runId: string | undefined) {
     runId,
     query: "",
     filter: "all",
+    method: "all",
     start: 0,
     includeScope: false,
   };
@@ -24,6 +25,8 @@ export function useResultListSettings(runId: string | undefined) {
     setQuery: (query: string) => setSettings({ ...settings, query, start: 0 }),
     setIncludeScope: (includeScope: boolean) =>
       setSettings({ ...settings, includeScope, start: 0 }),
+    setMethod: (method: string) =>
+      setSettings({ ...settings, method, start: 0 }),
     setFilter: (filter: string) =>
       setSettings({ ...settings, filter, start: 0 }),
     setStart: (start: number) => setSettings({ ...settings, start }),
