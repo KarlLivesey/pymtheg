@@ -144,6 +144,10 @@ try {
   ).toHaveText("3");
   await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
   await expect(search).toHaveValue("t002");
+  await page.getByRole("button", { name: "Swap runs" }).press("Enter");
+  await expect(
+    page.getByRole("button", { name: /T002.*View previous source/ }),
+  ).toBeVisible();
   console.log(
     "At 390px, Tab reaches report import, Enter opens the chooser, and a real report imports as historical evidence.",
   );

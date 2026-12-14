@@ -2045,6 +2045,13 @@ select {
   overflow-x: auto;
   flex-shrink: 0;
 }
+.comparison-current {
+  overflow-wrap: anywhere;
+}
+.comparison-swap {
+  display: block;
+  margin-top: 8px;
+}
 .comparison-summary {
   display: flex;
   gap: 12px;

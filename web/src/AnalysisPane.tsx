@@ -435,6 +435,7 @@ export function AnalysisPane({
             runs={runs}
             baseline={baseline}
             onBaseline={setBaseline}
+            onSelectRun={onHistoryInspect}
             onInspect={onCompareInspect}
           />
         )}
