@@ -132,15 +132,18 @@ try {
       let reconnect;
       if (mode === "edit-before-save") {
         await replace(B, source + "// B pending\n");
-        // Hold the next subscription until A has saved during the gap.
+        await expect(B.locator(".cm-content")).toContainText("B pending");
+        // Wait for the automatic retry before switching to A. Keep B offline
+        // until the new contents are on disk.
         const next = Promise.withResolvers();
         await B.route("**/api/events", next.resolve, { times: 1 });
-        reconnect = next.promise;
         await B.evaluate(() => window.dispatchEvent(new Event("drop-stream")));
         await expect(B.locator(".connection")).toHaveText("Offline");
         await expect(
           B.getByRole("button", { name: "Retry now" }),
         ).toBeVisible();
+        reconnect = await next.promise;
+        console.log(mode + ": B draft ready, reconnect held");
       }
       const aText =
         mode === "operation-form"
@@ -151,8 +154,9 @@ try {
       console.log(mode + ": A saved");
       assert.equal(await readFile(join(root, "main.pym"), "utf8"), aText);
       if (reconnect) {
-        await (await reconnect).continue();
+        await reconnect.continue();
         await expect(B.locator(".connection")).toHaveText("Connected");
+        console.log(mode + ": B reconnected");
         await expect(B.locator(".cm-content")).toContainText("B pending");
       }
       if (mode === "edit-after-save") {
