@@ -93,6 +93,12 @@ try {
   await page
     .getByRole("menuitem", { name: "Export all history", exact: true })
     .click();
+  const preview = page.getByRole("dialog", { name: "Review history export" });
+  await expect(preview).toContainText("Named revisions: 2");
+  await expect(preview).toContainText("Recovery draft: included");
+  await preview.getByText("Document paths (1)", { exact: true }).click();
+  await expect(preview.getByText("règles.md", { exact: true })).toBeVisible();
+  await preview.getByRole("button", { name: "Download history" }).click();
   const download = await downloaded;
   const file = join(root, "download.json");
   await download.saveAs(file);
