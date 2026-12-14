@@ -11,6 +11,7 @@ import { result, type AnalysisResult } from "../reporting/report.js";
 import {
   displayTrace,
   entryDeclaration,
+  fairEventNames,
   type GeneratedModel,
   replay,
   sourceMappingValid,
@@ -347,6 +348,9 @@ export async function runBackend(
       },
     );
   });
+  const fairEvents = search.liveness?.length
+    ? fairEventNames(model.machine)
+    : [];
   const liveness = (search.liveness ?? []).map((verdict) => {
     const rule = model.machine.liveness!.find(
       (l) => l.name === verdict.property,
@@ -387,6 +391,7 @@ export async function runBackend(
       witnessValidation: violation ? "source_replayed" : "not_applicable",
       witnessOrDerivation: {
         engine,
+        fairEvents,
         verdict: verdict.verdict,
         searchCompletion: search.completion,
         distinctStates: search.measurements?.statesVisited ?? null,

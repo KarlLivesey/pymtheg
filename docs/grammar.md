@@ -85,7 +85,7 @@ interface = 'interface' name '{' { 'op' name params '->' typeRef metadata ';' } 
 impl = 'impl' name 'for' name '{' { 'op' name params '->' typeRef metadata ';' } '}' ;
 (* call recv.m(args): dispatch through recv's interface, or Type.m for a value of an implementing type *)
 machine = 'machine' name [ '(' name ':' 'Nat' '=' integer { ',' ... } ')' ]
-          '{' { state | event | invariant } '}' ;
+          '{' { state | clock | timer | event | invariant | eventually } '}' ;
 state = 'state' name [ '[' size ']' ] ':'
         ('Bool'|'Int'|'Nat'|'Duration'|enum|record)
         ['in' bound '..' bound] '=' expr ';' ;  bound = integer | duration ;
