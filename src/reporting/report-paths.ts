@@ -199,6 +199,9 @@ export function reportExportJson(
   report: Report,
   includeSource: boolean,
   paths: ReturnType<typeof relativeFiles>,
+  // Native witnesses can contain bigints. A report read from JSON already
+  // has decimal strings, so it needs no per-value conversion on export.
+  values: "native" | "json" = "native",
 ) {
   const exported = includeSource
     ? report
@@ -216,8 +219,10 @@ export function reportExportJson(
       ...(paths ? { sourcePaths: "relative" } : {}),
       report: paths ? mapReportPaths(exported, paths.names) : exported,
     },
-    (_, value: unknown) =>
-      typeof value === "bigint" ? value.toString() : value,
+    values === "json"
+      ? undefined
+      : (_, value: unknown) =>
+          typeof value === "bigint" ? value.toString() : value,
     paths ? undefined : 2,
   );
   // Diagnostics and open-ended witness data can mention a local directory.
