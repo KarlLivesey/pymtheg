@@ -15,6 +15,20 @@ import { EventSearch } from "./EventSearch";
 
 const pageSize = 10;
 
+// Switching tabs unmounts Evidence. Validate each immutable result once,
+// including malformed coverage that must stay hidden.
+const coverageByResult = new WeakMap<
+  AnalysisResult,
+  ReturnType<typeof recordedEvents>
+>();
+
+function coverageFor(result: AnalysisResult) {
+  if (result.analysisKind !== "behaviour") return;
+  if (!coverageByResult.has(result))
+    coverageByResult.set(result, recordedEvents(result));
+  return coverageByResult.get(result);
+}
+
 export type PathSource = {
   locate: ReturnType<typeof useSnapshotLocation>;
   onOpen: (span: Span) => void;
@@ -33,7 +47,7 @@ export function EventCoverage({
   onVerifyEvent: ((name: string) => void) | undefined;
   relatedSource: ReactNode;
 }) {
-  const coverage = useMemo(() => recordedEvents(result), [result]);
+  const coverage = coverageFor(result);
   const [open, setOpen] = useState(false);
   const path = usePathSettings(true, result);
   if (!coverage) return relatedSource;
