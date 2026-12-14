@@ -18,6 +18,7 @@ export function TopBar({
   designGraphOpen,
   modalOpen,
   onSetup,
+  projectButton,
   onImport,
   onConnect,
   onOverview,
@@ -35,6 +36,7 @@ export function TopBar({
   designGraphOpen: boolean;
   modalOpen: boolean;
   onSetup: () => void;
+  projectButton: React.RefObject<HTMLButtonElement | null>;
   onImport: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onConnect: () => void;
   onOverview: () => void;
@@ -131,6 +133,7 @@ export function TopBar({
         )}
         <ActionMenu
           label="Project"
+          buttonRef={projectButton}
           className="quiet-action"
           items={[
             ...(project ? [{ label: "Project setup", onSelect: onSetup }] : []),

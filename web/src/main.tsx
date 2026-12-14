@@ -619,6 +619,7 @@ function App() {
         designGraphOpen={designGraphOpen}
         modalOpen={modalOpen}
         onSetup={() => setSetupOpen(true)}
+        projectButton={reportImport.projectButton}
         onImport={reportImport.onImport}
         onConnect={() => setConnectHelp(true)}
         onOverview={() => {
