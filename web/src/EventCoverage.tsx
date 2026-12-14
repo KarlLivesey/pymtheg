@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import type { ExploreResult } from "../../src/behaviour/explore";
 import type { AnalysisResult } from "../../src/reporting/report";
 import { useAnalysisPage } from "./AnalysisList";
@@ -10,6 +10,7 @@ import type { SourceLink } from "./useSnapshotLocation";
 
 type EventRow = NonNullable<ExploreResult["sampledEvents"]>[number] & {
   enabledStates?: number;
+  shortestPath?: unknown;
 };
 const pageSize = 10;
 
@@ -19,11 +20,9 @@ function count(value: unknown): value is number {
 
 // Only one event can be required. Keep the counts usable even if the
 // optional path in an imported report is ambiguous or inconsistent.
-function requiredEvent(row: Record<string, unknown>) {
+function requiredEvent(row: EventRow) {
   const path = row.shortestPath;
-  if (typeof row.name !== "string" || !row.name.trim()) return;
-  if (path === null && row.transitionsTaken === 0)
-    return { name: row.name, path: null };
+  if (path === null && row.transitionsTaken === 0) return { row, path };
   if (
     row.transitionsTaken !== 0 &&
     Array.isArray(path) &&
@@ -32,7 +31,7 @@ function requiredEvent(row: Record<string, unknown>) {
       (step): step is string => typeof step === "string" && !!step.trim(),
     )
   )
-    return { name: row.name, path };
+    return { row, path };
 }
 
 // Imported reports have an open-ended witness. Never present a partial list
@@ -80,7 +79,7 @@ function recordedEvents(result: AnalysisResult) {
       return;
     if (row.shortestPath !== undefined) {
       targets++;
-      target = row;
+      target = row as EventRow;
     }
   }
   // Stuttering and generated clock ticks can leave some steps unaccounted for.
@@ -97,21 +96,36 @@ function recordedEvents(result: AnalysisResult) {
 export function EventCoverage({
   result,
   sourceLink,
+  relatedSource,
 }: {
   result: AnalysisResult;
   sourceLink: SourceLink;
+  relatedSource: ReactNode;
 }) {
   const coverage = useMemo(() => recordedEvents(result), [result]);
   const [open, setOpen] = useState(false);
-  if (!coverage) return null;
+  if (!coverage) return relatedSource;
   const { rows, sampled, missing, required } = coverage;
   return (
     <>
-      {required && (
-        <p>
-          <strong>Required event</strong> · <code>{required.name}</code> ·{" "}
-          {required.path ? "Reached" : "Never enabled"}
-        </p>
+      {required ? (
+        <>
+          {required.path ? (
+            <p>
+              <strong>Required event</strong> · <code>{required.row.name}</code>{" "}
+              · Reached
+            </p>
+          ) : (
+            <p className="coverage-failure">
+              <strong>Coverage failed.</strong> Required event{" "}
+              <code>{required.row.name}</code> was never enabled in any
+              reachable state.
+            </p>
+          )}
+          {sourceLink(required.row.span, "Open required event")}
+        </>
+      ) : (
+        relatedSource
       )}
       {required?.path && <ShortestPath steps={required.path} />}
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>

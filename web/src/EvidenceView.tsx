@@ -221,9 +221,12 @@ export function EvidenceView({
                   <TraceLink result={r} onTrace={onTrace} />
                 )}
               </div>
-              {span && sourceLink(span, "Open related source")}
+              <EventCoverage
+                result={r}
+                sourceLink={sourceLink}
+                relatedSource={span && sourceLink(span, "Open related source")}
+              />
               <ProgressAssumptions result={r} />
-              <EventCoverage result={r} sourceLink={sourceLink} />
               <ReplayInputs
                 result={r}
                 trial={trial && { ...trial, owners }}
