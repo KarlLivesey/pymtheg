@@ -1,5 +1,22 @@
 # Changes
 
+## 0.7.12
+
+**Can the machine get stuck?** Run `pymtheg verify FILE --entry MACHINE --deadlock-free` or choose **Check for deadlocks** in Studio. A reachable state with no enabled event gives B021 and a shortest replay. Choose **Run stops** in Trace to see the final state. An enabled self-loop counts as a way to continue. Omit this check when stopping is intentional (#1964, #1967).
+
+- You can ask for deadlock freedom or require an event with `--cover` before writing an invariant or an `eventually` rule. The selected machine still needs a state (#1965).
+- In MCP, use `cover` and `deadlockFree` with `method: "verify"` in `explore_behaviour`. Read long event paths a page at a time with the `event_path` section of `read_run` (#1956, #1966).
+
+### Follow a verification in Studio
+
+- Choose **Verify event** in Evidence to check whether a machine event can run. Open its declaration or inspect a shortest path. Compare event counts between runs. A zero count in a simulation means the sample missed that event (#1958, #1959, #1962).
+- Imported verification reports identify required events and deadlock checks. History, Compare and Work show which entry and checks a run used. Copy a Studio run’s settings to include its checks in the generated Verify command (#1961, #1970, #1973, #1974).
+- In long traces, use **Find event** to jump forward or backward. Filter large state tables by name to follow the same variable across steps (#1969, #1972).
+
+### Performance
+
+Simulation reuses compiled updates and skips repeated work after a deadlock. Machine searches look up simple equality guards by value. MCP skips repeated work when paging through validated traces, and Studio and MCP spend less time comparing changed state values (#1957, #1960, #1963, #1968, #1971).
+
 ## 0.7.11
 
 **Rerun checks on composed machines that use `min` or `max`.** If a component and its parent declared a state with the same name, a call in the component could read the parent's value. This could hide a violation or report a false one. Calls now use the correct state and also handle indexed values and record fields (#1954).
