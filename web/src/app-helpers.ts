@@ -42,10 +42,25 @@ export function runKind(run: StudioRun) {
     ? (studioKind(run.report?.session.requested) ?? "report")
     : run.request.kind;
 }
+export function machineCheckLabels({ request }: StudioRun) {
+  const labels: string[] = [];
+  if (request.cover) labels.push(`required event ${request.cover}`);
+  if (request.deadlockFree) labels.push("deadlock check");
+  return labels;
+}
 export function runDescription(run: StudioRun, separator = " · ") {
-  return run.request.clientId === "imported"
-    ? `imported ${runKind(run)}`
-    : `${run.request.kind}${separator}revision ${run.request.revision}`;
+  const { request } = run;
+  const imported = request.clientId === "imported";
+  const kind = runKind(run);
+  const parts = [imported ? `imported ${kind}` : kind];
+  if (kind === "verify" || kind === "simulate") {
+    const entry = run.report?.session.entry ?? request.entry;
+    if (entry) parts.push(short(entry));
+    if (kind === "verify") parts.push(...machineCheckLabels(run));
+    else if (!imported) parts.push(`seed ${request.seed}`);
+  }
+  if (!imported) parts.push(`revision ${request.revision}`);
+  return parts.join(separator);
 }
 export function comparisonLabel(runs: readonly StudioRun[], run: StudioRun) {
   return [

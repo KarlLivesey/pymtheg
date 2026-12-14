@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
-import { runPosition } from "./app-helpers";
-import { machineCheckLabels } from "./run-context";
+import { machineCheckLabels, runPosition } from "./app-helpers";
 import { canCopyScenario } from "./useScenarioSettings";
 
 export function ScenarioRunPicker({

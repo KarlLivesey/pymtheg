@@ -4,7 +4,7 @@
 import { isBehaviourSearch } from "../../src/reporting/status";
 import type { AnalysisResult } from "../../src/reporting/report";
 import type { StudioRun } from "../../src/studio/protocol";
-import { relativePath, runKind } from "./app-helpers";
+import { machineCheckLabels, relativePath, runKind } from "./app-helpers";
 
 // Read the selected report, even when the user has picked a different
 // scope for the next run. Older reports may lack individual measurements.
@@ -20,13 +20,6 @@ function searchCounts(result: AnalysisResult | undefined) {
     result.method === "simulation" && count(samples, "sample"),
     count(distinctStates, "distinct state"),
   ];
-}
-
-export function machineCheckLabels({ request }: StudioRun) {
-  return [
-    request.cover && `required event ${request.cover}`,
-    request.deadlockFree && "deadlock check",
-  ].filter(Boolean);
 }
 
 export function runContext(
