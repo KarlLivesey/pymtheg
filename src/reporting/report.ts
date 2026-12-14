@@ -300,6 +300,7 @@ function machineFindings(ir: ProjectIR, d: Machine): Finding[] {
     const key = `${r.span.file}:${r.span.start}:${r.reason}`;
     if (seen.has(key)) return [];
     seen.add(key);
-    return [finding("B017", r.reason, r.span, "error", [d.span], [d.name])];
+    const related = r.ruleSpan ? [d.span, r.ruleSpan] : [d.span];
+    return [finding("B017", r.reason, r.span, "error", related, [d.name])];
   });
 }

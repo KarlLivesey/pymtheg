@@ -250,6 +250,12 @@ export const guidance: Record<
     nextStep:
       "Check the trigger expression and the events that should reach it.",
   },
+  B017: {
+    title: "This machine cannot be checked yet",
+    why: "Verify and Simulate need a finite model that preserves the meaning of the machine.",
+    nextStep:
+      "Review the highlighted source and related declarations. Resolve the reported restriction, then check the machine again.",
+  },
   B019: {
     title: "This event was never enabled",
     why: "The search reached every state in the finite model without finding one where this event could run. The checked properties say nothing about its effects.",
