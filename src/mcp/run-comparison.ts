@@ -8,6 +8,7 @@ import {
   matchCosts,
   unmatchedFindingIndices,
 } from "../reporting/compare.js";
+import { eventDifferences } from "../reporting/event-comparison.js";
 import { searchDifferences } from "../reporting/search-comparison.js";
 import { json } from "../shared/identity.js";
 import { agentLimits } from "./limits.js";
@@ -23,6 +24,7 @@ export const comparisonSections = [
   "unmatched_costs",
   "file_comparison",
   "search_comparison",
+  "event_comparison",
 ] as const;
 type ComparisonSection = (typeof comparisonSections)[number];
 
@@ -115,10 +117,10 @@ export function compareRuns(
       now.entry !== before.entry ||
       now.checkScope !== before.checkScope,
   };
-  if (section === "search_comparison")
+  if (section === "search_comparison" || section === "event_comparison")
     return {
       ...header,
-      ...searchPage(previous, current, header, offset, limit),
+      ...differencePage(section, previous, current, header, offset, limit),
     };
   const result = files
     ? fileChanges(root, files, offset, limit)
@@ -135,20 +137,27 @@ export function compareRuns(
   };
 }
 
-function searchPage(
+function differencePage(
+  section: "search_comparison" | "event_comparison",
   previous: AgentRun,
   current: AgentRun,
   header: Record<string, unknown>,
   offset: number,
   limit: number,
 ) {
-  const changes = searchDifferences(previous.report, current.report);
+  const events = section === "event_comparison";
+  const changes = events
+    ? eventDifferences(previous.report, current.report)
+    : searchDifferences(previous.report, current.report);
   if (!changes)
     throw Error(
-      "Use two completed simulate or verify runs with a state-domain result for the same entry.",
+      events
+        ? "Use two completed runs of the same method and entry with unique recorded event names."
+        : "Use two completed simulate or verify runs with a state-domain result for the same entry.",
     );
-  const meaning =
-    "Changed recorded bounds, tool versions and unambiguous simulation seeds. Null means not recorded. Check settingsDigestsMatch and completion separately.";
+  const meaning = events
+    ? "Changed event counts and requirements by name. A null side means no count was recorded. Simulation counts executions, not reachability."
+    : "Changed recorded bounds, tool versions and unambiguous simulation seeds. Null means not recorded. Check settingsDigestsMatch and completion separately.";
   const items = [];
   let total = 0;
   // Reserve space for the metadata and both counters. Wrapping each row
@@ -169,7 +178,7 @@ function searchPage(
     if (remaining < 0) {
       if (!items.length)
         throw Error(
-          `Search difference at offset ${offset} exceeds the 256 KiB response limit. Use offset ${offset + 1} to skip it.`,
+          `${events ? "Event" : "Search"} difference at offset ${offset} exceeds the 256 KiB response limit. Use offset ${offset + 1} to skip it.`,
         );
       continue;
     }
