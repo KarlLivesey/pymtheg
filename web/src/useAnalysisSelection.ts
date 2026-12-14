@@ -10,12 +10,20 @@ export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
 // Work and Evidence each keep their own search and page for the current run.
 export function useResultListSettings(runId: string | undefined) {
-  const defaults = { runId, query: "", filter: "all", start: 0 };
+  const defaults = {
+    runId,
+    query: "",
+    filter: "all",
+    start: 0,
+    includeScope: false,
+  };
   const [settings, setSettings] = useState(defaults);
   if (settings.runId !== runId) setSettings(defaults);
   return {
     ...settings,
     setQuery: (query: string) => setSettings({ ...settings, query, start: 0 }),
+    setIncludeScope: (includeScope: boolean) =>
+      setSettings({ ...settings, includeScope, start: 0 }),
     setFilter: (filter: string) =>
       setSettings({ ...settings, filter, start: 0 }),
     setStart: (start: number) => setSettings({ ...settings, start }),

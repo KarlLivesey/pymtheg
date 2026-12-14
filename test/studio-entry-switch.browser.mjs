@@ -146,6 +146,9 @@ try {
   await expect(page.locator(".evidence-card pre")).toContainText(
     '"done": "Bool"',
   );
+  await search.fill("done");
+  await page.getByLabel("Include bounds, seeds and tool versions").check();
+  await expect(page.locator(".evidence-card details[open] pre")).toHaveCount(2);
   await search.fill("");
   await page
     .getByText("Event coverage · 1 event · 0 never enabled")

@@ -22,6 +22,17 @@ function firstMatch(items: string[], needle: string) {
     : -1;
 }
 
+// Search the recorded fields directly, without formatting every bounds panel.
+function matchesScope({ scope, toolVersions }: AnalysisResult, needle: string) {
+  const matches = (value: string) => value.toLowerCase().includes(needle);
+  if (scope.seed && matches(`Seed: ${scope.seed}`)) return true;
+  for (const name in scope.bounds)
+    if (matches(name) || matches(scope.bounds[name]!)) return true;
+  return Object.entries(toolVersions).some(([name, version]) =>
+    matches(`${name} ${version}`),
+  );
+}
+
 function breakdown(results: Report["results"]) {
   const counts = evidenceCounts();
   for (const result of results) countEvidence(counts, result);
@@ -96,6 +107,11 @@ export function EvidenceView({
       ),
     [results],
   );
+  const { includeScope, setIncludeScope } = settings;
+  const scopeMatches = useMemo(() => {
+    if (!includeScope || !needle) return null;
+    return new Set(ordered.filter((r) => matchesScope(r, needle)));
+  }, [includeScope, needle, ordered]);
   const rows = useMemo(() => {
     if (filter === "all" && !needle) return ordered;
     return ordered.filter(
@@ -105,11 +121,12 @@ export function EvidenceView({
           (filter === "problems" && r.outcome === "counterexample") ||
           (filter === "finished" && r.completion === "complete")) &&
         (!needle ||
+          scopeMatches?.has(r) ||
           `${r.propertyId} ${r.analysisKind} ${r.outstandingObligations.join(" ")} ${r.assumptions.join(" ")}`
             .toLowerCase()
             .includes(needle)),
     );
-  }, [ordered, needle, filter]);
+  }, [ordered, needle, filter, scopeMatches]);
   const owners = useMemo(() => {
     const byId = new Map<string, SymbolView | null>();
     for (const symbol of symbols)
@@ -161,6 +178,14 @@ export function EvidenceView({
           <option value="finished">Finished checks</option>
         </select>
       </div>
+      <label className="compare-toggle">
+        <input
+          type="checkbox"
+          checked={includeScope}
+          onChange={(e) => setIncludeScope(e.target.checked)}
+        />
+        Include bounds, seeds and tool versions in search
+      </label>
       {(filter !== "all" || needle) && (
         <p className="muted" role="status">
           {rows.length} matching {rows.length === 1 ? "check" : "checks"}
@@ -177,6 +202,7 @@ export function EvidenceView({
             r.diagnostics[0]?.span ??
             owners.get(propertyOwnerId(r.propertyId))?.span;
           const assumption = firstMatch(r.assumptions, needle);
+          const matched = assumption >= 0 || !!scopeMatches?.has(r);
           return (
             <article className="evidence-card" key={r.propertyId}>
               <h3>{propertyLabel(r)}</h3>
@@ -216,7 +242,8 @@ export function EvidenceView({
                 </>
               )}
               <ScopeDetails
-                key={assumption >= 0 ? needle : ""}
+                key={matched ? needle : ""}
+                matched={matched}
                 result={r}
                 assumption={assumption}
                 projectRoot={projectRoot}
@@ -239,17 +266,19 @@ export function EvidenceView({
 // then retain the assumptions page when the reader closes and reopens it.
 const ScopeDetails = memo(function ScopeDetails({
   result,
+  matched,
   assumption,
   projectRoot,
 }: {
   result: AnalysisResult;
+  matched: boolean;
   assumption: number;
   projectRoot: string;
 }) {
-  const [shown, setShown] = useState(assumption >= 0);
+  const [shown, setShown] = useState(matched);
   return (
     <details
-      open={assumption >= 0}
+      open={matched}
       onToggle={(event) => {
         if (event.currentTarget.open) setShown(true);
       }}
