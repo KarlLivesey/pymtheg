@@ -141,6 +141,15 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
           ]),
           [["add", "counter.pym", 1]],
         );
+        const absent = await s.call("read_run", {
+          runId: run.runId,
+          section: "event_path",
+          eventName: "ad",
+        });
+        assert.deepEqual(
+          [absent.total, absent.items, absent.nextOffset],
+          [1, [], null],
+        );
       } else {
         const sampled = await s.call("read_run", {
           runId: run.runId,

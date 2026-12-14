@@ -286,6 +286,7 @@ function* entriesFrom(
   section: EvidenceSection,
   offset: number,
   filter?: PropertyFilter,
+  search?: { name: string; position: number },
 ) {
   if (section === "property_index" && filter) {
     const last = filter.position;
@@ -310,6 +311,7 @@ function* entriesFrom(
     return;
   }
   let skip = offset;
+  let position = offset;
   const locate =
     section === "event_path" ? eventLocation(root, run) : undefined;
   for (const result of results) {
@@ -324,6 +326,10 @@ function* entriesFrom(
       if (section === "replay_examples")
         yield { propertyId, index, example: replayOutput(root, entry) };
       else if (section === "event_path") {
+        if (search) {
+          search.position = position++;
+          if (entry !== search.name) continue;
+        }
         const span = spanAt?.(index);
         yield {
           propertyId,
@@ -357,6 +363,7 @@ export function evidencePage(
   limit: number,
   analysisMethod?: AnalysisResult["method"],
   traceOnly = false,
+  eventName?: string,
 ) {
   const results = selectProperties(root, run.report.results, propertyId);
   let filter: PropertyFilter | undefined;
@@ -375,15 +382,34 @@ export function evidencePage(
   // Leave room for the fixed-size run and paging metadata. Counting each
   // item in its own array also covers indentation in the final response.
   let remaining = agentLimits.responseBytes - 1024;
+  // A filtered page resumes at the next matching step, even across properties.
+  const search =
+    section === "event_path" && eventName !== undefined
+      ? { name: eventName, position: offset }
+      : undefined;
+  let nextOffset: number | null = null;
   const entries =
     offset < total
-      ? entriesFrom(root, run, results, section, offset, filter)
+      ? entriesFrom(root, run, results, section, offset, filter, search)
       : [];
   for (const item of entries) {
+    if (search && items.length === limit) {
+      nextOffset = search.position;
+      break;
+    }
     remaining -= Buffer.byteLength(json({ items: [item] }));
-    if (remaining < 0 && items.length) break;
+    if (remaining < 0 && items.length) {
+      nextOffset = search?.position ?? offset + items.length;
+      break;
+    }
     items.push(item);
-    if (items.length === limit || offset + items.length === total) break;
+    if (
+      !search &&
+      (items.length === limit || offset + items.length === total)
+    ) {
+      if (offset + items.length < total) nextOffset = offset + items.length;
+      break;
+    }
   }
   return {
     runId: run.id,
@@ -393,6 +419,6 @@ export function evidencePage(
     total,
     offset,
     items,
-    nextOffset: offset + items.length < total ? offset + items.length : null,
+    nextOffset,
   };
 }
