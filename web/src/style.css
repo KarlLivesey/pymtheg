@@ -967,6 +967,12 @@ select {
 .evidence-card > p {
   overflow-wrap: anywhere;
 }
+.evidence-card .coverage-failure {
+  padding: 8px 12px;
+  border-left: 3px solid var(--danger);
+  background: var(--danger-bg);
+  color: var(--danger);
+}
 .evidence-card h3 {
   font-size: 14px;
   font-weight: 600;
