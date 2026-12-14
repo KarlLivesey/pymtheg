@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
+import { declaredEvents } from "../behaviour/machine-compose.js";
+import { nodeKey } from "../language/ast.js";
+import type { ProjectIR } from "../semantic/core.js";
 import { exitStatus } from "../reporting/report.js";
-import { json } from "../shared/identity.js";
+import { json, type Finding } from "../shared/identity.js";
 import { invocationMessage } from "./errors.js";
 import type { CliRun } from "./main-run.js";
 
@@ -13,12 +16,30 @@ const codes = {
   cancelled: 130,
 };
 
+// Keep exact instance labels. Expanded bindings and guard branches also
+// share the source span of their declaration, as in event coverage.
+function replayIncludes(
+  violation: Finding,
+  expected: string,
+  ir: ProjectIR | null | undefined,
+  entry: string | undefined,
+): boolean {
+  if (violation.path.includes(expected)) return true;
+  const machine = entry && ir?.symbols.get(entry);
+  if (!ir || !machine || machine.kind !== "machine") return false;
+  const event = declaredEvents(ir, machine).find((e) => e.name === expected);
+  if (!event) return false;
+  const key = nodeKey(event.span);
+  return violation.related.some((span) => nodeKey(span) === key);
+}
+
 /** Judge the named invariant against the verifier's own source replay.
  * A design error or a different counterexample cannot satisfy a control. */
 export function writeControl(
   run: CliRun,
   invariant?: string,
   expectedEvent?: string,
+  ir?: ProjectIR | null,
 ): void {
   const { report } = run;
   const { entry, staleFiles } = report.session;
@@ -92,7 +113,7 @@ export function writeControl(
     !violation
   )
     return finish("unresolved", `No confirmed source replay for ${invariant}.`);
-  if (expectedEvent && !violation.path.includes(expectedEvent))
+  if (expectedEvent && !replayIncludes(violation, expectedEvent, ir, entry))
     return finish(
       "wrong_replay",
       `${invariant} failed, but its recorded replay did not include ${expectedEvent}.`,

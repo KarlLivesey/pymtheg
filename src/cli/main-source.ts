@@ -311,7 +311,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   }
   if (signal.aborted) report.session.state = "Cancelled";
   report.measurements.coordinatorMs = performance.now() - started;
-  if (control) return writeControl(run, invariant, event);
+  if (control) return writeControl(run, invariant, event, ir);
   let portableJson: string | undefined;
   if (portable) {
     if (report.session.state === "Failed" && !report.snapshot.files.length) {
