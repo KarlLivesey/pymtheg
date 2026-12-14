@@ -14,8 +14,15 @@ const root = await mkdtemp(join(tmpdir(), "pym-keyboard-import-"));
 let app, browser, context;
 try {
   const file = join(root, "main.pym");
-  await writeFile(file, "flow main() -> Bool {\r\n  return 3;\r\n}");
+  await writeFile(
+    file,
+    "flow main() -> Bool {\r\n  return 3;\r\n}\r\n" +
+      "op ping() -> Unit; op need(v: Int) -> Unit requires v > 0;\r\n" +
+      "flow f(x: Int) -> Unit { call ping(); call need(x); return unit; }",
+  );
   const report = analyseFile(file).report;
+  // The counterexample records the earlier operation in its own assumptions.
+  assert.ok(report.diagnostics.some((finding) => finding.code === "C004"));
   await writeFile(file, "flow main() -> Bool { return true; }");
   app = await startStudio({ path: root });
   browser = await browserType().launch({

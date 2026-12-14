@@ -118,8 +118,14 @@ export function mapReportPaths(
       result[key] = rows.map((row: unknown) => {
         if (!object(row)) return row;
         const item = { ...row };
-        if (key === "examples" && typeof item.entry === "string")
-          item.entry = reference(item.entry);
+        if (key === "examples") {
+          if (typeof item.entry === "string")
+            item.entry = reference(item.entry);
+          if (Array.isArray(item.assumptions))
+            item.assumptions = item.assumptions.map((text: unknown) =>
+              typeof text === "string" ? assumption(text) : text,
+            );
+        }
         for (const field of fields) {
           const location = item[field];
           if (isSpan(location)) item[field] = span(location);
