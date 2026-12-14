@@ -120,25 +120,29 @@ export function EvidenceView({
     [results, priorityId],
   );
   const { includeScope, setIncludeScope } = settings;
-  const scopeMatches = useMemo(() => {
-    if (!includeScope || !needle) return null;
-    return new Set(ordered.filter((r) => matchesScope(r, needle)));
-  }, [includeScope, needle, ordered]);
-  const rows = useMemo(() => {
-    if (filter === "all" && !needle) return ordered;
+  const eligible = useMemo(() => {
+    if (filter === "all") return ordered;
     return ordered.filter(
       (r) =>
-        (filter === "all" ||
-          (filter === "unresolved" && r.completion !== "complete") ||
-          (filter === "problems" && r.outcome === "counterexample") ||
-          (filter === "finished" && r.completion === "complete")) &&
-        (!needle ||
-          scopeMatches?.has(r) ||
-          `${r.propertyId} ${r.analysisKind} ${r.outstandingObligations.join(" ")} ${r.assumptions.join(" ")}`
-            .toLowerCase()
-            .includes(needle)),
+        (filter === "unresolved" && r.completion !== "complete") ||
+        (filter === "problems" && r.outcome === "counterexample") ||
+        (filter === "finished" && r.completion === "complete"),
     );
-  }, [ordered, needle, filter, scopeMatches]);
+  }, [ordered, filter]);
+  const { rows, scopeMatches } = useMemo(() => {
+    if (!needle) return { rows: eligible, scopeMatches: null };
+    const scopeMatches = includeScope ? new Set<AnalysisResult>() : null;
+    const rows = eligible.filter((r) => {
+      if (scopeMatches && matchesScope(r, needle)) {
+        scopeMatches.add(r);
+        return true;
+      }
+      return `${r.propertyId} ${r.analysisKind} ${r.outstandingObligations.join(" ")} ${r.assumptions.join(" ")}`
+        .toLowerCase()
+        .includes(needle);
+    });
+    return { rows, scopeMatches };
+  }, [eligible, needle, includeScope]);
   const owners = useMemo(() => {
     const byId = new Map<string, SymbolView | null>();
     for (const symbol of symbols)
