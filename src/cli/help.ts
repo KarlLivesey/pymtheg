@@ -70,6 +70,10 @@ const commands = [
     "Check each imported catalogue's call edges against the signatures they call. Exit 0 when every argument agrees, 1 on a disagreement, 2 when some are unresolved.",
   ],
   [
+    "handoff compare BEFORE AFTER [--json]",
+    "Compare selected models, saved scenarios and shared design files in two folders offline.",
+  ],
+  [
     "history export FILE [--include-private] [--root DIRECTORY] | import FILE [--root DIRECTORY] | inspect FILE | compare BEFORE AFTER [--json]",
     "Export or import a design's history, inspect an archive, or compare two archives' active documents offline.",
   ],

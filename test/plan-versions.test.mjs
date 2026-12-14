@@ -1945,6 +1945,22 @@ test("plan versions: built comes from code links; finish needs every item built,
       assert.equal(diff.before.contentHash, prior.contentHash);
       assert.equal(diff.after.contentHash, inspected.contentHash);
       assert.ok(diff.changes.length > 0);
+      const handoff = await pym(
+        target,
+        "handoff",
+        "compare",
+        root,
+        ".",
+        "--json",
+      );
+      assert.equal(handoff.code, 1, handoff.stdout + handoff.stderr);
+      assert.ok(
+        JSON.parse(handoff.stdout).designFiles.changes.some(
+          (c) =>
+            c.change === "removed" &&
+            c.path === ".pymtheg/design/plan/records/R1.json",
+        ),
+      );
       assert.deepEqual(await readdir(target), []);
       const into = await pym(target, "history", "import", archive, "--json");
       assert.equal(into.code, 0, into.stdout + into.stderr);

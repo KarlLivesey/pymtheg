@@ -185,6 +185,14 @@ matched, it is refused and nothing changes. A file still holding Git's
 conflict markers is reported by name and nothing is loaded until it is
 resolved.
 
+- **Offline handoff.** `pymtheg handoff compare BEFORE AFTER [--json]` reads
+  two directories without opening a database or running project code. It lists
+  added, removed and changed models selected by each folder’s source policy,
+  saved scenarios by name (with defaults applied) and shared design files by
+  path. JSON gives before and after hashes. A scenario’s `path` is its name.
+  Exit 0 means these inputs match,
+  1 means differences and 3 means an error. This does not validate a design
+  or compare local databases, external attachments or verification results.
 - **Plan size.** Native planning records can grow past 64 MiB across pages.
   Other documents still share a 64 MiB allowance. The 16 MiB limit per
   document and 512 MiB retained storage limit still apply.
