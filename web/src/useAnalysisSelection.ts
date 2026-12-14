@@ -64,6 +64,25 @@ export function useResultListSettings(runId: string | undefined) {
   };
 }
 
+// Each run has at most one required path. Changing the baseline should
+// leave the current path open at the same step.
+function useComparisonPath(active: boolean, runId: string | undefined) {
+  const defaults = { runId, open: false, start: 0 };
+  const [path, setPath] = useState(defaults);
+  if (active && runId !== path.runId) setPath(defaults);
+  return {
+    open: path.open,
+    setOpen: (open: boolean) =>
+      setPath((p) => (p.open === open ? p : { ...p, open })),
+    paging: {
+      initialRow: path.start,
+      onMove: (start: number) => setPath((p) => ({ ...p, start })),
+    },
+  };
+}
+
+export type ComparisonPath = ReturnType<typeof useComparisonPath>;
+
 // Inspecting a previous snapshot temporarily selects that run. Reset the
 // controls only when Compare itself displays a different pair.
 export function useComparisonSettings(
@@ -100,8 +119,12 @@ export function useComparisonSettings(
   )
     setSettings(defaults);
   const { starts } = settings;
+  const currentPath = useComparisonPath(active, current);
+  const previousPath = useComparisonPath(active, baseline);
   return {
     ...settings,
+    currentPath,
+    previousPath,
     paging: (list: keyof typeof starts) => ({
       initialRow: starts[list],
       onMove: (start: number) =>

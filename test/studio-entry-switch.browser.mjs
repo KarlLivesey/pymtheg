@@ -191,6 +191,7 @@ try {
   );
   await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
   await expect(previousSource).toBeFocused();
+  await expect(comparison.getByRole("listitem")).toHaveText(["finish"]);
   await expect(
     comparison.getByLabel("Show event differences only"),
   ).toBeChecked();

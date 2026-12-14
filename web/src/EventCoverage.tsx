@@ -9,6 +9,7 @@ import {
 } from "../../src/reporting/recorded-events";
 import { useChanged } from "./useChanged";
 import type { SourceLink } from "./useSnapshotLocation";
+import type { ComparisonPath } from "./useAnalysisSelection";
 
 const pageSize = 10;
 
@@ -72,11 +73,14 @@ export function EventCoverage({
 export function ShortestPath({
   steps,
   side,
+  path,
 }: {
   steps: string[];
   side?: string;
+  path?: ComparisonPath;
 }) {
   const { page, pager, start } = useAnalysisPage({
+    ...path?.paging,
     rows: steps,
     label: side ? `${side} shortest path pages` : "Shortest path pages",
     pageSize,
@@ -84,7 +88,11 @@ export function ShortestPath({
   const length = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`;
   const title = `${side ? "Required event · " : ""}Shortest path · ${length}`;
   return (
-    <details className="evidence-items">
+    <details
+      className="evidence-items"
+      open={path?.open}
+      onToggle={(e) => path?.setOpen(e.currentTarget.open)}
+    >
       <summary aria-label={side && `${title} · ${side}`}>{title}</summary>
       {pager}
       <ol start={start + 1}>

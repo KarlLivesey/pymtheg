@@ -14,7 +14,10 @@ import {
   eventCounts,
   type EventRow,
 } from "../../src/reporting/recorded-events";
-import type { useComparisonSettings } from "./useAnalysisSelection";
+import type {
+  ComparisonPath,
+  useComparisonSettings,
+} from "./useAnalysisSelection";
 
 type Inspect = (run: StudioRun, span: Span) => void;
 
@@ -101,6 +104,7 @@ export function ComparisonEvents({
               <EventResult
                 key={previous.id}
                 label="Previous"
+                path={settings.previousPath}
                 locate={locatePrevious}
                 onOpen={(span) => onInspect(previous, span)}
                 events={comparison.previous}
@@ -109,6 +113,7 @@ export function ComparisonEvents({
               <EventResult
                 key={current.id}
                 label="Current"
+                path={settings.currentPath}
                 locate={locateCurrent}
                 onOpen={(span) => onInspect(current, span)}
                 events={comparison.current}
@@ -124,12 +129,14 @@ export function ComparisonEvents({
 
 function EventResult({
   label,
+  path,
   locate,
   onOpen,
   events,
   row,
 }: {
   label: string;
+  path: ComparisonPath;
   locate: ReturnType<typeof useSnapshotLocation>;
   onOpen: (span: Span) => void;
   events: Events;
@@ -148,7 +155,7 @@ function EventResult({
       {required &&
         required.row === row &&
         (required.path ? (
-          <ShortestPath steps={required.path} side={label} />
+          <ShortestPath steps={required.path} side={label} path={path} />
         ) : (
           <p>Required event · Coverage failed</p>
         ))}
