@@ -66,7 +66,6 @@ export function AnalysisPane({
   onHistoryInspect,
   onCompareInspect,
   backToComparison,
-  onExportReport,
 }: {
   project: ProjectView | null;
   file: string;
@@ -97,7 +96,6 @@ export function AnalysisPane({
   onHistoryInspect: (run: StudioRun) => void;
   onCompareInspect: (run: StudioRun, span: Span) => void;
   backToComparison: (() => void) | undefined;
-  onExportReport: () => void;
 }) {
   const {
     contentRef,
@@ -387,13 +385,15 @@ export function AnalysisPane({
         )}
         {tab === "history" && (
           <HistoryView
+            key={current?.id}
             runs={runs}
             current={current}
             onInspect={onHistoryInspect}
             onCompare={selection.compareWith}
+            original={selection.originalPaths}
+            onOriginal={selection.setOriginalPaths}
             includeSource={includeSource}
             onIncludeSource={setIncludeSource}
-            onExport={onExportReport}
           />
         )}
       </div>

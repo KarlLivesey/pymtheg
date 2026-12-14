@@ -2,7 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
@@ -37,6 +37,7 @@ try {
   const includeSource = page.getByLabel("Include source text");
   await history.click();
   await includeSource.check();
+  await page.getByLabel("Keep original paths").check();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page.getByLabel("Search findings").fill("previous design");
   await page.getByRole("button", { name: "Info", exact: true }).click();
@@ -85,6 +86,21 @@ try {
   });
   await history.click();
   await expect(includeSource).not.toBeChecked();
+  const paths = page.getByLabel("Keep original paths");
+  await expect(paths).not.toBeChecked();
+  async function download() {
+    const pending = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Export report/ }).press("Enter");
+    return JSON.parse(await readFile(await (await pending).path(), "utf8"));
+  }
+  const portable = await download();
+  assert.equal(portable.sourcePaths, "relative");
+  assert.equal(JSON.stringify(portable).includes(root), false);
+  assert.equal(portable.report.snapshot.files[0].text, "");
+  assert.equal(portable.report.diagnostics[0].span.file, "main.pym");
+  await paths.check();
+  await includeSource.check();
+  assert.deepEqual((await download()).report, report);
   await expect(page.locator(".history-card.selected")).toContainText(
     "imported check",
   );
