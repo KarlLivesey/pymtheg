@@ -333,6 +333,11 @@ test("CLI and MCP report the same located design errors and pending obligations;
     assert.equal(named.session.entry, "main.pym#main");
     assert.match(named.sourceDigest, /^[0-9a-f]{64}$/);
     assert.equal(named.sourceDigest, savedReport.snapshot.sourceDigest);
+    const settings = (report) =>
+      report.results.find((r) => r.analysisKind === "behaviour").scope
+        .settingsDigest;
+    assert.match(named.coverage.settingsDigest, /^[0-9a-f]{64}$/);
+    assert.equal(named.coverage.settingsDigest, settings(savedReport));
     assert.equal(named.exitStatus, saved.status);
     assert.equal(named.scenario.name, "local");
     const read = () => call("read_run", { runId: named.runId });
@@ -348,10 +353,9 @@ test("CLI and MCP report the same located design errors and pending obligations;
       cwd: root,
     });
     assert.equal(imported.status, 0, imported.stdout + imported.stderr);
-    assert.equal(
-      JSON.parse(imported.stdout).session.entry,
-      realpathSync(library) + "#main",
-    );
+    const importedReport = JSON.parse(imported.stdout);
+    assert.notEqual(settings(importedReport), settings(savedReport));
+    assert.equal(importedReport.session.entry, realpathSync(library) + "#main");
   } finally {
     await client?.close();
     rmSync(root, { recursive: true, force: true });

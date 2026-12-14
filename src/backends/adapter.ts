@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { searchSettingsDigest } from "./search-settings.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
 import { hash, finding, json } from "../shared/identity.js";
@@ -18,6 +19,7 @@ import {
 } from "../behaviour/model.js";
 import {
   runExplore,
+  type ExploreRequest,
   type RunExploreOptions,
 } from "../behaviour/explore-runner.js";
 import { lowerInWorker } from "../behaviour/runner.js";
@@ -126,7 +128,7 @@ export async function runBackend(
   if (!sourceMappingValid(model, ir))
     return failed("B106", "Snapshot/model/source-map identity mismatch");
   const method = options.method ?? "exhaustive";
-  const { result: search, elapsedMs } = await runExplore(
+  const request: ExploreRequest =
     method === "sample"
       ? {
           model,
@@ -143,14 +145,20 @@ export async function runBackend(
           ir,
           method,
           options: { stateBudget: options.stateBudget ?? 1_000_000 },
-        },
-    {
-      ...exploreOptions,
-      signal,
-      ...(options.timeoutMs === undefined
-        ? {}
-        : { timeoutMs: options.timeoutMs }),
-    },
+        };
+  const limits = {
+    ...exploreOptions,
+    signal,
+    ...(options.timeoutMs === undefined
+      ? {}
+      : { timeoutMs: options.timeoutMs }),
+  };
+  const { result: search, elapsedMs } = await runExplore(request, limits);
+  const settingsDigest = searchSettingsDigest(
+    ir,
+    id,
+    request,
+    limits.timeoutMs,
   );
   const scopeIssue = scopeIssueResult(ir, model);
   const reason =
@@ -166,6 +174,7 @@ export async function runBackend(
   const scope = {
     snapshotHash: ir.snapshot.id,
     modelHash: model.hash,
+    ...(settingsDigest ? { settingsDigest } : {}),
     configurationHash: hash(json({ options, scope: scopeData })),
     bounds: {
       ...model.bounds,

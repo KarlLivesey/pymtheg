@@ -15,6 +15,7 @@
 // The run reads nothing of what is held: the other branches' places and
 // locals, or the block's channels. It is explored once with those left out,
 // and each end gets them back.
+import { flowStateLimit } from "./flow-scope.js";
 import { valueKey } from "./value-identity.js";
 import {
   FlowUnsupported,
@@ -114,7 +115,7 @@ function runEnds(
   successors: Successors,
   stuck: (state: FlowState) => boolean,
 ): FlowEdge[] {
-  const limit = plan.scope.maxStates ?? 5000,
+  const limit = flowStateLimit(plan.scope),
     seen = new Set<string>(),
     ends = new Map<string, FlowEdge>(),
     queue: [FlowState, boolean][] = [[entry.state, false]];

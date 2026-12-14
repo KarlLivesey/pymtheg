@@ -162,6 +162,12 @@ version, file bytes, paths relative to the files' common directory and resolved
 imports. The same sources can have different run settings and results.
 Keep using the local snapshot ID for replay. Older reports can omit the digest.
 
+For `verify` and `simulate`, compare the source digest together with
+`scope.settingsDigest` on a behaviour result or `coverage.settingsDigest` in
+MCP. It covers the resolved entry, method, scope, limits and sampling seed
+when used. Object key order is ignored and array order is preserved. A refusal
+before search has no settings digest. Check completion and outcomes separately.
+
 ## Project storage
 
 Everything Pymtheg stores for a project is under `.pymtheg/`
