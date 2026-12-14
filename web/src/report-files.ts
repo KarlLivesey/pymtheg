@@ -38,24 +38,38 @@ export function exportReport(
 }
 export async function parseReportUpload(
   bytes: ArrayBuffer,
-  name: string,
   relative: (name: string) => string,
   progress: (stage: string) => Promise<boolean>,
 ): Promise<StudioRun | undefined> {
   const large = bytes.byteLength >= 1024 * 1024;
   if (large && !(await progress("Parsing"))) return;
-  const raw: unknown = JSON.parse(
-    decodeUtf8(bytes, name).replace(/^\uFEFF/, ""),
-  );
+  const text = decodeUtf8(bytes, "The file").replace(/^\uFEFF/, "");
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    // A parser error can quote the contents of a file picked by mistake.
+    throw Error(
+      (text.trim() ? "Invalid JSON." : "The file is empty.") +
+        " Choose a JSON report exported by Studio or the CLI.",
+    );
+  }
   const envelope =
     object(raw) && raw.format === "pymtheg.export/v1" ? raw : null;
   if (large && !(await progress("Validating"))) return;
   const report = readReport(envelope ? envelope.report : raw);
   if (large && !(await progress("Preparing"))) return;
-  const imported =
-    envelope?.sourcePaths === "relative"
-      ? mapReportPaths(report, importedFiles(report.snapshot.files))
-      : report;
+  let imported = report;
+  if (envelope?.sourcePaths === "relative") {
+    const names = importedFiles(report.snapshot.files);
+    try {
+      imported = mapReportPaths(report, names);
+    } catch {
+      throw Error(
+        "A portable report location could not be matched to the snapshot. Export the report again and retry.",
+      );
+    }
+  }
   const r: StudioRun = {
     sequence: 1,
     id: crypto.randomUUID(),

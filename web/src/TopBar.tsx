@@ -3,7 +3,6 @@
 // architecture, code graph), the trust question, one menu of project actions
 // (setup, report import, agent connection), the guide and connection state.
 import type React from "react";
-import { useRef } from "react";
 import { ActionMenu } from "./ActionMenu";
 import { ThemePicker } from "./ThemePicker";
 import type { ProjectView } from "../../src/studio/protocol";
@@ -19,6 +18,7 @@ export function TopBar({
   modalOpen,
   onSetup,
   projectButton,
+  reportInput,
   onImport,
   onConnect,
   onOverview,
@@ -37,6 +37,7 @@ export function TopBar({
   modalOpen: boolean;
   onSetup: () => void;
   projectButton: React.RefObject<HTMLButtonElement | null>;
+  reportInput: React.RefObject<HTMLInputElement | null>;
   onImport: (event: React.ChangeEvent<HTMLInputElement>) => void;
   onConnect: () => void;
   onOverview: () => void;
@@ -46,7 +47,6 @@ export function TopBar({
   onDesignGraph: () => void;
   onGuide: () => void;
 }) {
-  const reportInput = useRef<HTMLInputElement>(null);
   return (
     <header className="topbar" inert={modalOpen}>
       {/* The brand opens the Overview, Studio's home screen. */}

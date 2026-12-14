@@ -620,6 +620,7 @@ function App() {
         modalOpen={modalOpen}
         onSetup={() => setSetupOpen(true)}
         projectButton={reportImport.projectButton}
+        reportInput={reportImport.reportInput}
         onImport={reportImport.onImport}
         onConnect={() => setConnectHelp(true)}
         onOverview={() => {
