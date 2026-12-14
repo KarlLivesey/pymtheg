@@ -8,6 +8,10 @@ import {
   matchCosts,
   unmatchedFindingIndices,
 } from "../reporting/compare.js";
+import { searchDifferences } from "../reporting/search-comparison.js";
+import { json } from "../shared/identity.js";
+import { agentLimits } from "./limits.js";
+import { responseBytes } from "./server-shared.js";
 import { findingPresenter } from "../reporting/explain.js";
 import { agentSource, interfaceOutput } from "./identities.js";
 import type { AgentRun } from "./workspace.js";
@@ -18,6 +22,7 @@ export const comparisonSections = [
   "cost_comparison",
   "unmatched_costs",
   "file_comparison",
+  "search_comparison",
 ] as const;
 type ComparisonSection = (typeof comparisonSections)[number];
 
@@ -100,14 +105,7 @@ export function compareRuns(
   // Staleness reflects the disk at the time each page is requested.
   const now = facts(root, current);
   const before = facts(root, previous);
-  const result = files
-    ? fileChanges(root, files, offset, limit)
-    : section === "comparison" || section === "comparison_index"
-      ? findingChanges(root, current, previous, section, offset, limit)
-      : section === "unmatched_costs"
-        ? unmatchedCosts(root, current, previous, offset, limit)
-        : workEstimates(root, current, previous, offset, limit);
-  return {
+  const header = {
     current: now,
     previous: before,
     ...flags,
@@ -116,9 +114,74 @@ export function compareRuns(
       now.file !== before.file ||
       now.entry !== before.entry ||
       now.checkScope !== before.checkScope,
+  };
+  if (section === "search_comparison")
+    return {
+      ...header,
+      ...searchPage(previous, current, header, offset, limit),
+    };
+  const result = files
+    ? fileChanges(root, files, offset, limit)
+    : section === "comparison" || section === "comparison_index"
+      ? findingChanges(root, current, previous, section, offset, limit)
+      : section === "unmatched_costs"
+        ? unmatchedCosts(root, current, previous, offset, limit)
+        : workEstimates(root, current, previous, offset, limit);
+  return {
+    ...header,
     ...result,
     offset,
     nextOffset: offset + limit < result.total ? offset + limit : null,
+  };
+}
+
+function searchPage(
+  previous: AgentRun,
+  current: AgentRun,
+  header: Record<string, unknown>,
+  offset: number,
+  limit: number,
+) {
+  const changes = searchDifferences(previous.report, current.report);
+  if (!changes)
+    throw Error(
+      "Use two completed simulate or verify runs with a state-domain result for the same entry.",
+    );
+  const meaning =
+    "Changed recorded bounds, tool versions and unambiguous simulation seeds. Null means not recorded. Check settingsDigestsMatch and completion separately.";
+  const items = [];
+  let total = 0;
+  // Reserve space for the metadata and both counters. Wrapping each row
+  // separately covers the indentation and separators of the final array.
+  let remaining =
+    agentLimits.responseBytes -
+    responseBytes({
+      ...header,
+      offset,
+      meaning,
+      items: [],
+      total: Number.MAX_SAFE_INTEGER,
+      nextOffset: Number.MAX_SAFE_INTEGER,
+    });
+  for (const change of changes) {
+    if (total++ < offset || items.length === limit || remaining < 0) continue;
+    remaining -= Buffer.byteLength(json({ items: [change] }));
+    if (remaining < 0) {
+      if (!items.length)
+        throw Error(
+          `Search difference at offset ${offset} exceeds the 256 KiB response limit. Use offset ${offset + 1} to skip it.`,
+        );
+      continue;
+    }
+    items.push(change);
+  }
+  const end = offset + items.length;
+  return {
+    offset,
+    meaning,
+    total,
+    items,
+    nextOffset: end < total ? end : null,
   };
 }
 

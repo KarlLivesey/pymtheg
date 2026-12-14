@@ -11,7 +11,8 @@ import {
   type relativeFiles,
 } from "../../src/reporting/report-paths";
 import { object, runKind, studioKind } from "./app-helpers";
-import { importedChecks, recordedSeed } from "./report-checks";
+import { recordedSeed } from "../../src/reporting/search-comparison";
+import { importedChecks } from "./report-checks";
 
 const sessionStatus = {
   Completed: "completed",
