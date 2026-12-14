@@ -4,7 +4,7 @@ import { hash } from "../shared/identity.js";
 import type { ArchitectureDocument } from "./schema.js";
 
 type DocumentHash = { path: string; hash: string };
-type Manifest = Iterable<DocumentHash> | AsyncIterable<DocumentHash>;
+export type Manifest = Iterable<DocumentHash> | AsyncIterable<DocumentHash>;
 
 function entries(manifest: Manifest) {
   return Symbol.asyncIterator in manifest
