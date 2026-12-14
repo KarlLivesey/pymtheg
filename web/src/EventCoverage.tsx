@@ -8,7 +8,9 @@ import { object } from "./app-helpers";
 import { useChanged } from "./useChanged";
 import type { SourceLink } from "./useSnapshotLocation";
 
-type Events = NonNullable<ExploreResult["eventCoverage"]>;
+type EventRow = NonNullable<ExploreResult["sampledEvents"]>[number] & {
+  enabledStates?: number;
+};
 const pageSize = 10;
 
 function count(value: unknown): value is number {
@@ -37,39 +39,59 @@ function requiredEvent(row: Record<string, unknown>) {
 // as complete coverage if any of its rows is malformed.
 function recordedEvents(result: AnalysisResult) {
   const witness = result.witnessOrDerivation;
+  const sampled = result.method === "simulation" && result.exhaustive === false;
+  const verified =
+    result.method === "finite_model_check" && result.exhaustive === true;
   if (
-    result.method !== "finite_model_check" ||
+    (!sampled && !verified) ||
+    result.analysisKind !== "behaviour" ||
     !result.propertyId.endsWith("/state-domains") ||
     result.completion !== "complete" ||
-    !result.exhaustive ||
     !object(witness)
   )
     return;
-  const rows: unknown = witness.eventCoverage;
+  const rows: unknown = sampled ? witness.sampledEvents : witness.eventCoverage;
   if (!Array.isArray(rows) || !rows.length) return;
-  let never = 0;
+  let missing = 0;
+  let executions = 0;
   let targets = 0;
   let target;
   for (const row of rows) {
     if (
       !object(row) ||
       typeof row.name !== "string" ||
-      !row.name ||
+      !row.name.trim() ||
       !isSpan(row.span) ||
+      !count(row.transitionsTaken)
+    )
+      return;
+    if (row.transitionsTaken === 0) missing++;
+    if (sampled) {
+      if (row.enabledStates !== undefined || row.shortestPath !== undefined)
+        return;
+      executions += row.transitionsTaken;
+      continue;
+    }
+    if (
       !count(row.enabledStates) ||
-      !count(row.transitionsTaken) ||
       row.transitionsTaken < row.enabledStates ||
       (row.enabledStates === 0) !== (row.transitionsTaken === 0)
     )
       return;
-    if (row.enabledStates === 0) never++;
     if (row.shortestPath !== undefined) {
       targets++;
       target = row;
     }
   }
+  // Stuttering and generated clock ticks can leave some steps unaccounted for.
+  if (
+    sampled &&
+    (!count(result.measurements.transitionsTaken) ||
+      executions > result.measurements.transitionsTaken)
+  )
+    return;
   const required = targets === 1 && target ? requiredEvent(target) : undefined;
-  return { rows: rows as Events, never, required };
+  return { rows: rows as EventRow[], sampled, missing, required };
 }
 
 export function EventCoverage({
@@ -82,7 +104,7 @@ export function EventCoverage({
   const coverage = useMemo(() => recordedEvents(result), [result]);
   const [open, setOpen] = useState(false);
   if (!coverage) return null;
-  const { rows, never, required } = coverage;
+  const { rows, sampled, missing, required } = coverage;
   return (
     <>
       {required && (
@@ -94,11 +116,17 @@ export function EventCoverage({
       {required?.path && <ShortestPath steps={required.path} />}
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
-          Event coverage · {rows.length}{" "}
-          {rows.length === 1 ? "event" : "events"} · {never} never enabled
+          {sampled ? "Sampled events" : "Event coverage"} · {rows.length}{" "}
+          {rows.length === 1 ? "event" : "events"} · {missing}{" "}
+          {sampled ? "unobserved" : "never enabled"}
         </summary>
         {open && (
-          <EventList rows={rows} never={never} sourceLink={sourceLink} />
+          <EventList
+            rows={rows}
+            missing={missing}
+            sampled={sampled}
+            sourceLink={sourceLink}
+          />
         )}
       </details>
     </>
@@ -130,41 +158,44 @@ function ShortestPath({ steps }: { steps: string[] }) {
 
 function EventList({
   rows,
-  never,
+  missing,
+  sampled,
   sourceLink,
 }: {
-  rows: Events;
-  never: number;
+  rows: EventRow[];
+  missing: number;
+  sampled: boolean;
   sourceLink: SourceLink;
 }) {
   const [query, setQuery] = useState("");
-  const [onlyNever, setOnlyNever] = useState(false);
+  const [onlyMissing, setOnlyMissing] = useState(false);
   if (useChanged([rows])) {
     setQuery("");
-    setOnlyNever(false);
+    setOnlyMissing(false);
   }
   const needle = query.trim().toLowerCase();
   const matches = useMemo(
     () =>
-      !needle && !onlyNever
+      !needle && !onlyMissing
         ? rows
         : rows.filter(
             (row) =>
-              (!onlyNever || !row.enabledStates) &&
+              (!onlyMissing || !row.transitionsTaken) &&
               row.name.toLowerCase().includes(needle),
           ),
-    [rows, needle, onlyNever],
+    [rows, needle, onlyMissing],
   );
   const { page, pager, start } = useAnalysisPage({
     rows: matches,
-    label: "Event coverage pages",
+    label: sampled ? "Sampled event pages" : "Event coverage pages",
     pageSize,
   });
   return (
     <div className="evidence-items">
       <p>
-        Counts cover the reachable states of this verified model. Transitions
-        include self-loops and separate event bindings.
+        {sampled
+          ? "Counts include all sampled runs and event bindings. An unobserved event may still be reachable."
+          : "Counts cover the reachable states of this verified model. Transitions include self-loops and separate event bindings."}
       </p>
       {rows.length > pageSize && (
         <input
@@ -176,14 +207,14 @@ function EventList({
           onChange={(e) => setQuery(e.target.value)}
         />
       )}
-      {never > 0 && never < rows.length && (
+      {missing > 0 && missing < rows.length && (
         <label>
           <input
             type="checkbox"
-            checked={onlyNever}
-            onChange={(e) => setOnlyNever(e.target.checked)}
+            checked={onlyMissing}
+            onChange={(e) => setOnlyMissing(e.target.checked)}
           />{" "}
-          Never enabled only
+          {sampled ? "Unobserved only" : "Never enabled only"}
         </label>
       )}
       {pager}
@@ -192,11 +223,7 @@ function EventList({
         {page.map(({ name, enabledStates, transitionsTaken, span }, i) => (
           <li key={start + i}>
             <strong>{name}</strong> ·{" "}
-            {enabledStates
-              ? `Enabled in ${enabledStates} ${enabledStates === 1 ? "state" : "states"}`
-              : "Never enabled"}{" "}
-            · {transitionsTaken}{" "}
-            {transitionsTaken === 1 ? "transition" : "transitions"}
+            {eventCounts(enabledStates, transitionsTaken)}
             <br />
             {sourceLink(span, `Open event ${name}`)}
           </li>
@@ -204,4 +231,15 @@ function EventList({
       </ul>
     </div>
   );
+}
+
+function eventCounts(states: number | undefined, transitions: number) {
+  if (states === undefined)
+    return transitions
+      ? `${transitions} ${transitions === 1 ? "execution" : "executions"}`
+      : "Unobserved";
+  const enabled = states
+    ? `Enabled in ${states} ${states === 1 ? "state" : "states"}`
+    : "Never enabled";
+  return `${enabled} · ${transitions} ${transitions === 1 ? "transition" : "transitions"}`;
 }

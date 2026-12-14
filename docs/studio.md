@@ -309,6 +309,10 @@ rerun or authenticated them. Invalid report schemas are rejected.
 History shows the recorded session state and identifies imported checks,
 simulations and verification runs.
 
+After a completed machine simulation, open **Sampled events** in Evidence
+to see how often each event ran. **Unobserved only** shows events the samples
+missed. Use Verify to check whether they can run.
+
 For a completed machine search imported from `verify --cover EVENT`, Evidence
 shows whether the required event ran. Open **Shortest path** to see the steps
 that reached it. **Event coverage** shows counts for all declared events.
