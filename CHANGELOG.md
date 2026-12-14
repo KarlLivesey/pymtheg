@@ -1,5 +1,11 @@
 # Changes
 
+## 0.7.10
+
+In Studio 0.7.9, importing a report with relative paths could stop local draft recovery and leave **Back to editing** showing an empty buffer. Studio now keeps the project file selected for recovery while you inspect the report. **Back to editing** returns to your unsaved work (#1932).
+
+Use `--format portable` with `check`, `verify` or `simulate` to share a report with Studio. The export uses relative snapshot paths and omits source text and local output paths. Review filenames, findings, assumptions and trace values before sharing. Keep `--format json` if you need the recorded source (#1932).
+
 ## 0.7.9
 
 Check a project handoff offline with `pymtheg handoff compare BEFORE AFTER`. It lists added, removed and changed models, saved scenarios and shared design files. To check a copy on another machine, run `pymtheg handoff manifest BEFORE handoff.jsonl` and send the manifest with the project. The recipient can run `pymtheg handoff check handoff.jsonl AFTER`. Review paths and scenario names before sharing. The hashes detect differences but cannot authenticate the sender (#1925, #1926, #1927).
