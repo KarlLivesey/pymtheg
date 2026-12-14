@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
-import type { Report } from "../../src/reporting/report";
+import type { Span } from "../../src/shared/identity";
+import type { StudioRun } from "../../src/studio/protocol";
+import { useSnapshotLocation } from "./useSnapshotLocation";
 import { AnalysisList } from "./AnalysisList";
 import {
   compareEvents,
@@ -13,19 +15,29 @@ import {
 } from "../../src/reporting/recorded-events";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
+type Inspect = (run: StudioRun, span: Span) => void;
+
 export function ComparisonEvents({
+  root,
   current,
   previous,
   settings,
+  onInspect,
 }: {
-  current: Report;
-  previous: Report;
+  root: string | undefined;
+  current: StudioRun;
+  previous: StudioRun;
+  onInspect: Inspect;
   settings: ReturnType<typeof useComparisonSettings>;
 }) {
+  const a = current.report;
+  const b = previous.report;
   const comparison = useMemo(
-    () => compareEvents(current, previous),
-    [current, previous],
+    () => (a && b ? compareEvents(a, b) : null),
+    [a, b],
   );
+  const locateCurrent = useSnapshotLocation(root, comparison ? a : null);
+  const locatePrevious = useSnapshotLocation(root, comparison ? b : null);
   const { eventQuery, setEventQuery, eventDifferences, setEventDifferences } =
     settings;
   const needle = eventQuery.trim().toLowerCase();
@@ -87,11 +99,15 @@ export function ComparisonEvents({
             <div className="compare-progress">
               <EventResult
                 label="Previous"
+                locate={locatePrevious}
+                onOpen={(span) => onInspect(previous, span)}
                 events={comparison.previous}
                 row={pair.previous}
               />
               <EventResult
                 label="Current"
+                locate={locateCurrent}
+                onOpen={(span) => onInspect(current, span)}
                 events={comparison.current}
                 row={pair.current}
               />
@@ -105,14 +121,19 @@ export function ComparisonEvents({
 
 function EventResult({
   label,
+  locate,
+  onOpen,
   events,
   row,
 }: {
   label: string;
+  locate: ReturnType<typeof useSnapshotLocation>;
+  onOpen: (span: Span) => void;
   events: Events;
   row: EventRow | undefined;
 }) {
   const required = events.required;
+  const location = row && row.span.start < row.span.end && locate(row.span);
   return (
     <div>
       <strong>{label}</strong> · {events.sampled ? "Simulate" : "Verify"}
@@ -128,6 +149,15 @@ function EventResult({
             ? `Shortest path · ${required.path.length} ${required.path.length === 1 ? "step" : "steps"}`
             : "Coverage failed"}
         </p>
+      )}
+      {row && location && location.available && (
+        <button
+          className="text-link"
+          aria-label={`${label} source for ${row.name} · ${location.label}`}
+          onClick={() => onOpen(row.span)}
+        >
+          {label} source ↗
+        </button>
       )}
     </div>
   );

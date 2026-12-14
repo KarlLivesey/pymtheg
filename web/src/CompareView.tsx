@@ -160,8 +160,14 @@ export function CompareView({
               )}
             </>
           )}
-          {a && b && (
-            <ComparisonEvents current={a} previous={b} settings={settings} />
+          {current && previous && (
+            <ComparisonEvents
+              root={root}
+              current={current}
+              previous={previous}
+              settings={settings}
+              onInspect={onInspect}
+            />
           )}
           {a && b && (
             <ComparisonProgress
