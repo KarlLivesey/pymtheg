@@ -39,6 +39,8 @@ interface EventCoverage {
   span: Span;
   /** Requested declaration only. Null means unreachable after a full search. */
   shortestPath?: string[] | null;
+  /** Coverage row for each step, or null for a generated operation. */
+  shortestPathRows?: (number | null)[];
   enabledStates: number;
   transitionsTaken: number;
 }
@@ -288,7 +290,10 @@ function eventCounters(model: GeneratedModel, ir?: ProjectIR) {
     transitionsTaken: 0,
   }));
   const bySpan = new Map(
-    rows.map((row) => [nodeKey(row.span), { row, lastState: -1 }]),
+    rows.map((row, index) => [
+      nodeKey(row.span),
+      { row, index, lastState: -1 },
+    ]),
   );
   const byOrder = model.events.map((e) => bySpan.get(nodeKey(e.span)));
   return { rows, byOrder };
@@ -345,14 +350,19 @@ export function explore(
       for (const event of events) {
         const next = event.apply(node.values);
         const counter = coverage?.byOrder[event.order];
-        if (counter) {
+        if (coverage && counter) {
           // BFS reaches a shortest enabling prefix first. Include the final
           // event even when it loops back to an already visited state.
           if (counter.row === required && !required.transitionsTaken) {
             const path = [event.name];
-            for (let i = head; i > 0; i = nodes[i]!.parent)
-              path.push(model.events[nodes[i]!.event]!.source);
+            const rows: (number | null)[] = [counter.index];
+            for (let i = head; i > 0; i = nodes[i]!.parent) {
+              const step = nodes[i]!.event;
+              path.push(model.events[step]!.source);
+              rows.push(coverage.byOrder[step]?.index ?? null);
+            }
             required.shortestPath = path.reverse();
+            required.shortestPathRows = rows.reverse();
           }
           counter.row.transitionsTaken++;
           if (counter.lastState !== head) {

@@ -178,7 +178,9 @@ sample. Use `verify --cover EVENT` to check whether the event can run.
 Use `verify FILE --entry MACHINE --cover EVENT` to require one declared event.
 Use its qualified name for a composed machine, such as `Pool.start`. A complete
 search prints a shortest path ending in any instance of that event and records
-it as `shortestPath` on its coverage row. If the event was never enabled,
+it as `shortestPath` on its coverage row. Each entry in `shortestPathRows`
+gives the zero-based coverage row of the corresponding step, or `null` for
+a generated operation. If the event was never enabled,
 the path is `null` and its `B019` becomes an error (exit 1). An incomplete
 search gives no coverage verdict. Other checks and their exit codes still apply.
 
