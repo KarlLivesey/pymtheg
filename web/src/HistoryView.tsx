@@ -8,6 +8,28 @@ import { AnalysisList } from "./AnalysisList";
 import type { StudioRun } from "../../src/studio/protocol";
 import { basename, runDescription, runPosition } from "./app-helpers";
 
+type SnapshotFiles = Parameters<typeof relativeFiles>[0];
+type ExportInfo = {
+  paths: ReturnType<typeof relativeFiles>;
+  hasSource: boolean;
+};
+
+// History unmounts on tab changes. Keep only the last immutable file list's
+// derived information, with sharing choices still local to the selected run.
+let recent = new WeakMap<SnapshotFiles, ExportInfo>();
+
+function exportInfo(files: SnapshotFiles | undefined): ExportInfo {
+  if (!files) return { paths: undefined, hasSource: false };
+  const known = recent.get(files);
+  if (known) return known;
+  const info = {
+    paths: relativeFiles(files),
+    hasSource: files.some((file) => file.text.length > 0),
+  };
+  recent = new WeakMap([[files, info]]);
+  return info;
+}
+
 export function HistoryView({
   runs,
   exporting,
@@ -33,8 +55,7 @@ export function HistoryView({
   const report = current?.report ?? null;
   const files = report?.snapshot.files;
   const { progress, notice, start, cancel } = exporting;
-  const paths = useMemo(() => files && relativeFiles(files), [files]);
-  const hasSource = files?.some((file) => file.text.length > 0);
+  const { paths, hasSource } = exportInfo(files);
   return (
     <>
       <div className="view-intro">
@@ -178,8 +199,8 @@ function SnapshotPaths({
   original,
   includeSource,
 }: {
-  files: Parameters<typeof relativeFiles>[0];
-  paths: ReturnType<typeof relativeFiles>;
+  files: SnapshotFiles;
+  paths: ExportInfo["paths"];
   original: boolean;
   includeSource: boolean;
 }) {
