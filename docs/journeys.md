@@ -1,4 +1,4 @@
-# Five complete modelling journeys
+# Worked design examples
 
 All commands run locally after `npm run build`. Use the same files in Studio;
 check, inspect the cited view, edit a buffer, rerun, then save. Deliberately bad
@@ -15,3 +15,54 @@ useful output, not an installation failure.
 
 `verify` and `simulate` use the built-in engines in the CLI, Studio and MCP.
 No downloads happen implicitly.
+
+## Can a queue poll forever?
+
+Save this as `queue.pym`. While a job is pending, the worker can poll or
+finish it. The `drained` rule asks whether the job eventually finishes.
+
+```pym
+machine Queue {
+  state pending: Bool = true;
+  event poll when pending {}
+  event finish when pending { pending = false; }
+  eventually drained = !pending;
+}
+```
+
+Run both commands in the folder containing the file. From a source build,
+use `./pymtheg` in place of `pymtheg` at the repository root.
+
+```sh
+pymtheg verify queue.pym --entry Queue
+pymtheg simulate queue.pym --entry Queue
+```
+
+Verify reports **B015** (exit 1). Replay shows a single step, `poll`.
+It leaves the state unchanged, so the worker can repeat it forever.
+Each poll satisfies the assumption that some enabled event runs.
+
+Replace the contents of the same file with this version and run both
+commands again. The only change is adding `fair` to `finish`.
+
+```pym
+machine Queue {
+  state pending: Bool = true;
+  event poll when pending {}
+  fair event finish when pending { pending = false; }
+  eventually drained = !pending;
+}
+```
+
+Verify now exits 0. Under **weak fairness**, `finish` must eventually run
+if it stays enabled. It stays enabled through every poll, so the infinite
+loop is excluded. What prevents the real worker from always choosing
+to poll? If nothing does, keep the first model.
+
+Simulate reports **B108** (exit 2) for both versions. A finite sample
+cannot establish that every run eventually finishes.
+
+In [Studio](studio.md), run **Verify** on each version of `queue.pym`.
+Open **Compare** on the second run and select the first Verify run under
+**Previous run**. **Eventually rules** shows the counterexample alongside
+the result that depends on weak fairness for `finish`.
