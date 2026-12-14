@@ -65,12 +65,28 @@ try {
   await conflict.getByText("Incoming version", { exact: true }).click();
   await expect(conflict).toContainText("Local decision");
   await expect(conflict).toContainText("Upstream decision");
-  await conflict
-    .getByLabel("Keep which version of design.md?")
-    .selectOption("keep-both");
-  await conflict
-    .getByRole("button", { name: "Review resolved import", exact: true })
-    .click();
+  const choice = conflict.getByLabel("Keep which version of design.md?");
+  await choice.selectOption("keep-both");
+  // Keep the submitted choice visible until the review returns.
+  const held = Promise.withResolvers();
+  await page.route(
+    "**/api/architecture/import-preview",
+    async (route) => {
+      await held.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  try {
+    const request = page.waitForRequest("**/api/architecture/import-preview");
+    await conflict
+      .getByRole("button", { name: "Review resolved import", exact: true })
+      .click();
+    await request;
+    assert.ok(await choice.isDisabled());
+  } finally {
+    held.resolve();
+  }
   await expect(conflict).toHaveCount(0);
   await page
     .getByRole("button", { name: "Save reviewed import", exact: true })
