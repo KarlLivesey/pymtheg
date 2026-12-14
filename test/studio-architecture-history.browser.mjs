@@ -77,10 +77,36 @@ try {
     mimeType: "application/json",
     buffer: Buffer.from(JSON.stringify(archive)),
   });
-  await page
-    .getByRole("button", { name: "Preview import", exact: true })
-    .click();
+  const start = page.getByRole("button", {
+    name: "Preview import",
+    exact: true,
+  });
   const incoming = page.getByRole("region", { name: "History import preview" });
+  // Hold one request so cancellation never races the server.
+  const arrived = Promise.withResolvers();
+  const held = Promise.withResolvers();
+  await page.route(
+    "**/api/architecture/history-preview",
+    async (route) => {
+      arrived.resolve();
+      await held.promise;
+      await route.abort();
+    },
+    { times: 1 },
+  );
+  try {
+    await start.click();
+    await arrived.promise;
+    await expect(
+      page.getByRole("button", { name: "Checking history archive…" }),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Cancel preview" }).click();
+    await expect(start).toBeEnabled();
+    await expect(incoming).toHaveCount(0);
+  } finally {
+    held.resolve();
+  }
+  await start.click();
   await expect(incoming).toContainText("2 named revisions · 1 active document");
   await incoming.getByText("Archive checkpoint and document hash").click();
   await expect(incoming).toContainText(second.id);

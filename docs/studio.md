@@ -512,8 +512,8 @@ Saving the import keeps the filters for future refreshes.
 Studio selects **Choose a folder** automatically for sources with saved include,
 exclude or attachment patterns. On folder refresh, attachments stay in the
 source folder. The browser sends only their paths, sizes and SHA-256 hashes.
-While Studio checks attachments, **Cancel preview** stops the reads before
-submission. Your file selection and conflict choices stay in place.
+**Cancel preview** stops file reads, attachment checks or a pending document
+or history preview. You can retry with the same files and conflict choices.
 
 Needs attention shows **Your planning work** first. Imported records and mapping
 gaps are expandable separately. You can cancel and resume either check.
