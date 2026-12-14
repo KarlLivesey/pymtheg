@@ -21,6 +21,7 @@ try {
       "flow f(x: Int) -> Unit { call ping(); call need(x); return unit; }",
   );
   const report = analyseFile(file).report;
+  const uploaded = json(report);
   // The counterexample records the earlier operation in its own assumptions.
   assert.ok(report.diagnostics.some((finding) => finding.code === "C004"));
   await writeFile(file, "flow main() -> Bool { return true; }");
@@ -68,7 +69,7 @@ try {
   ).setFiles({
     name: "report.json",
     mimeType: "application/json",
-    buffer: Buffer.from(json(report)),
+    buffer: Buffer.from(uploaded),
   });
   console.log("Report file selected through the keyboard-opened chooser.");
   await page.waitForFunction(
@@ -107,7 +108,8 @@ try {
   assert.equal(portable.report.diagnostics[0].span.file, "main.pym");
   await paths.check();
   await includeSource.check();
-  assert.deepEqual((await download()).report, report);
+  // The report format serializes bigint witnesses as decimal strings.
+  assert.deepEqual((await download()).report, JSON.parse(uploaded));
   await expect(page.locator(".history-card.selected")).toContainText(
     "imported check",
   );
