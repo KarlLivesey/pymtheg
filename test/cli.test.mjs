@@ -46,8 +46,12 @@ const run = (args, options = {}) =>
 const missing = "/tmp/does-not-exist-pymtheg-error-test.pym";
 
 test("invocation failures explain the action on stderr without raw errors", async () => {
-  for (const command of ["check", "scaffold"]) {
-    const result = await run([command, missing]);
+  for (const args of [
+    ["check", missing],
+    ["check", missing, "--format", "portable"],
+    ["scaffold", missing],
+  ]) {
+    const result = await run(args);
     assert.equal(result.status, 3, result.stdout + result.stderr);
     assert.equal(result.stdout, "");
     assert.match(
