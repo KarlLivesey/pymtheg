@@ -140,6 +140,13 @@ unviolated property inconclusive with the limit named (exit 2); violations
 already replayed stand. A worker or engine error is a failure (`B104`, exit 3),
 never a verdict. Options that belong to another command are rejected.
 
+After a complete machine `verify`, the `state-domains` result records
+`witnessOrDerivation.eventCoverage` for each declared event. `enabledStates`
+counts distinct reachable states where any instance could run.
+`transitionsTaken` counts all explored instances, including self-loops.
+`B019` points to never-enabled events without changing the verdict or exit
+code. Sampling and incomplete searches omit this evidence.
+
 When the checked declarations include a machine, `check`'s text output ends
 with `BEHAVIOUR NOT CHECKED` and `pymtheg verify` commands for up to five
 machines. Add `--verbose` to list the command for every checked machine.

@@ -30,6 +30,17 @@ function partPrefixes(entry: Machine, parts: Machine[]): Map<string, string> {
     );
   return prefixes;
 }
+/** Names before expansion, qualified exactly as in the composed machine. */
+export function declaredEvents(ir: ProjectIR, entry: Machine) {
+  const parts = composedParts(ir, entry);
+  const prefixes = partPrefixes(entry, parts);
+  return parts.flatMap((part) =>
+    part.events.map(({ name, span }) => ({
+      name: prefixes.get(part.id)! + name,
+      span,
+    })),
+  );
+}
 /** The prefixes `m` sees: each machine it names, by the declaration that
  * name resolves to in `m`'s own scope. */
 function visiblePrefixes(

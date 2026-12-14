@@ -250,6 +250,12 @@ export const guidance: Record<
     nextStep:
       "Check the trigger expression and the events that should reach it.",
   },
+  B019: {
+    title: "This event was never enabled",
+    why: "The search reached every state in the finite model without finding one where this event could run. The checked properties say nothing about its effects.",
+    nextStep:
+      "If the event should run, check its guard, the initial state and the updates that should enable it.",
+  },
   B101: {
     title: "The checker could not be prepared",
     why: "The scope file could not be read or parsed.",

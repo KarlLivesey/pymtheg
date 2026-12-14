@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { Expr, Machine } from "../language/ast.js";
+import { nodeKey, type Expr, type Machine } from "../language/ast.js";
+import { declaredEvents } from "./machine-compose.js";
+import type { Span } from "../shared/identity.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { compileScalar } from "../shared/scalar-expression.js";
 import {
@@ -31,6 +33,12 @@ export interface PropertyVerdict {
   /** Present only after successful source replay. Includes the initial state. */
   trace?: TraceState[];
 }
+interface EventCoverage {
+  name: string;
+  span: Span;
+  enabledStates: number;
+  transitionsTaken: number;
+}
 export interface ExploreResult {
   method: "exhaustive" | "sample";
   completion: Completion;
@@ -38,6 +46,8 @@ export interface ExploreResult {
   /** Eventually rules; judged only by a complete exhaustive search. */
   liveness?: LivenessVerdict[];
   domain: PropertyVerdict;
+  /** One row per declared event after a complete source machine search. */
+  eventCoverage?: EventCoverage[];
   /** Null when the coordinator terminates a worker before receiving a result. */
   measurements: {
     statesVisited: number;
@@ -273,6 +283,24 @@ function finish(result: ExploreResult): ExploreResult {
   return result;
 }
 
+// Expanded bindings and guard branches share their declaration's span.
+// Count each transition but only one enabling state per declaration, even
+// if several bindings fire there. Generated clock ticks have no declaration.
+function eventCounters(model: GeneratedModel, ir?: ProjectIR) {
+  const source = ir?.symbols.get(model.machine.id);
+  if (!ir || model.flow || source?.kind !== "machine") return;
+  const rows = declaredEvents(ir, source).map((event) => ({
+    ...event,
+    enabledStates: 0,
+    transitionsTaken: 0,
+  }));
+  const bySpan = new Map(
+    rows.map((row) => [nodeKey(row.span), { row, lastState: -1 }]),
+  );
+  const byOrder = model.events.map((e) => bySpan.get(nodeKey(e.span)));
+  return { rows, byOrder };
+}
+
 export function explore(
   model: GeneratedModel,
   options: ExploreOptions = {},
@@ -291,6 +319,7 @@ export function explore(
     const enabled = eventPlans(model),
       inspect = inspector(model, result, ir);
     const first = initial(model.machine);
+    const coverage = eventCounters(model, ir);
     const nodes: Node[] = [{ values: first, event: -2, parent: -1, depth: 0 }];
     const keyOf = stateKeyer(model);
     const seen = new Map([[keyOf(first), 0]]);
@@ -309,6 +338,14 @@ export function explore(
       if (!events.length) result.measurements.transitionsTaken++;
       for (const event of events) {
         const next = event.apply(node.values);
+        const counter = coverage?.byOrder[event.order];
+        if (counter) {
+          counter.row.transitionsTaken++;
+          if (counter.lastState !== head) {
+            counter.lastState = head;
+            counter.row.enabledStates++;
+          }
+        }
         result.measurements.transitionsTaken++;
         const key = keyOf(next),
           known = seen.get(key);
@@ -336,8 +373,10 @@ export function explore(
         if (!valid[index]) result.completion = "domain_boundary";
       }
     }
-    if (edges && result.completion === "complete")
-      result.liveness = livenessVerdicts(model, { nodes, edges });
+    if (result.completion === "complete") {
+      if (edges) result.liveness = livenessVerdicts(model, { nodes, edges });
+      if (coverage) result.eventCoverage = coverage.rows;
+    }
     return finish(result);
   } catch (error) {
     // An engine failure invalidates all verdicts, including any earlier witnesses.

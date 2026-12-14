@@ -53,7 +53,7 @@ export function replayOutput(root: string, example: unknown) {
 }
 
 /** Translate one location without descending into arguments or event values. */
-function withLocation(
+export function withLocation(
   root: string,
   item: unknown,
   key: "span" | "precondition",
@@ -67,6 +67,7 @@ function withLocation(
 export function propertyOutput(root: string, result: AnalysisResult) {
   const witness = result.witnessOrDerivation;
   let translated = witness;
+  let diagnostics = result.diagnostics;
   if (witness && typeof witness === "object" && !Array.isArray(witness)) {
     const data = witness as Record<string, unknown>;
     if (
@@ -95,7 +96,20 @@ export function propertyOutput(root: string, result: AnalysisResult) {
           withLocation(root, candidate, "precondition"),
         ),
       };
-    if (Array.isArray(data.events))
+    // Both lists can exceed a whole response. read_run pages them through
+    // event_coverage and findings, translating source spans as it goes.
+    if (
+      result.analysisKind === "behaviour" &&
+      Array.isArray(data.eventCoverage)
+    ) {
+      const { eventCoverage, ...rest } = data;
+      diagnostics = diagnostics.filter((d) => d.code !== "B019");
+      translated = {
+        ...rest,
+        eventCoverageCount: eventCoverage.length,
+        neverEnabledCount: result.diagnostics.length - diagnostics.length,
+      };
+    } else if (Array.isArray(data.events))
       translated = {
         ...data,
         events: data.events.map((event: unknown) =>
@@ -106,7 +120,7 @@ export function propertyOutput(root: string, result: AnalysisResult) {
   return {
     ...result,
     propertyId: agentSource(root, result.propertyId),
-    diagnostics: result.diagnostics.map((d) => interfaceOutput(root, { ...d })),
+    diagnostics: diagnostics.map((d) => interfaceOutput(root, { ...d })),
     witnessOrDerivation: translated,
   };
 }
