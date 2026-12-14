@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
+import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { useSnapshotLocation } from "./useSnapshotLocation";
@@ -21,6 +22,29 @@ import type {
 
 type Inspect = (run: StudioRun, span: Span) => void;
 
+type Comparison = NonNullable<ReturnType<typeof compareEvents>>;
+
+// Inspecting source unmounts Compare. Keep only the last ordered pair of
+// immutable reports and let eviction of either report release its rows.
+let recent = new WeakMap<Report, WeakMap<Report, Comparison | null>>();
+const differences = new WeakMap<Comparison, Comparison["rows"]>();
+
+function comparisonFor(current: Report, previous: Report) {
+  const known = recent.get(current)?.get(previous);
+  if (known !== undefined) return known;
+  const comparison = compareEvents(current, previous) ?? null;
+  recent = new WeakMap([[current, new WeakMap([[previous, comparison]])]]);
+  return comparison;
+}
+
+function changedRows(comparison: Comparison) {
+  const known = differences.get(comparison);
+  if (known) return known;
+  const rows = comparison.rows.filter((pair) => eventDiffers(pair, comparison));
+  differences.set(comparison, rows);
+  return rows;
+}
+
 export function ComparisonEvents({
   root,
   current,
@@ -37,7 +61,7 @@ export function ComparisonEvents({
   const a = current.report;
   const b = previous.report;
   const comparison = useMemo(
-    () => (a && b ? compareEvents(a, b) : null),
+    () => (a && b ? comparisonFor(a, b) : null),
     [a, b],
   );
   const locateCurrent = useSnapshotLocation(root, comparison ? a : null);
@@ -48,12 +72,11 @@ export function ComparisonEvents({
   const comparable = comparison?.comparable;
   const differencesOnly = comparable && eventDifferences;
   const rows = useMemo(() => {
-    if (!comparison || (!needle && !differencesOnly)) return comparison?.rows;
-    return comparison.rows.filter(
-      (pair) =>
-        (!needle || pair.name.toLowerCase().includes(needle)) &&
-        (!differencesOnly || eventDiffers(pair, comparison)),
-    );
+    if (!comparison) return;
+    const events = differencesOnly ? changedRows(comparison) : comparison.rows;
+    return needle
+      ? events.filter((pair) => pair.name.toLowerCase().includes(needle))
+      : events;
   }, [comparison, needle, differencesOnly]);
   if (!comparison || !rows) return null;
   return (
