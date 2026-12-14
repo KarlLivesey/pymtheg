@@ -20,6 +20,7 @@ import { CompareView } from "./CompareView";
 import { CostsView } from "./CostsView";
 import { EvidenceView } from "./EvidenceView";
 import { FindingsView } from "./FindingsView";
+import { useReportExport } from "./useReportExport";
 import { HistoryView } from "./HistoryView";
 import type { RunContext } from "./run-context";
 import { RecipeCoach } from "./RecipeCoach";
@@ -117,6 +118,11 @@ export function AnalysisPane({
     includeSource,
     setIncludeSource,
   } = selection;
+  const exporting = useReportExport(
+    current,
+    selection.originalPaths,
+    includeSource,
+  );
   const traceSettings = useTraceSettings(current?.id, selectedResult);
   const evidenceSettings = useResultListSettings(current?.id);
   const workSettings = useResultListSettings(current?.id);
@@ -210,6 +216,27 @@ export function AnalysisPane({
             : (status ?? current?.status ?? "Ready")}
         </span>
       </div>
+      {tab !== "history" && exporting.progress && (
+        <div className="snapshot-banner">
+          <span role="status">{exporting.progress}</span>{" "}
+          <button
+            onClick={() => {
+              exporting.cancel();
+              contentRef.current?.focus();
+            }}
+          >
+            Cancel export
+          </button>
+        </div>
+      )}
+      {tab !== "history" && exporting.notice && (
+        <div className="snapshot-banner" role="alert">
+          {exporting.notice}{" "}
+          <button onClick={() => selection.selectTab("history")}>
+            Open History
+          </button>
+        </div>
+      )}
       {current?.error && (
         <div className="message error-message" role="alert">
           Run failed: {current.error}
@@ -406,6 +433,7 @@ export function AnalysisPane({
         )}
         {tab === "history" && (
           <HistoryView
+            exporting={exporting}
             key={current?.id}
             runs={runs}
             current={current}
