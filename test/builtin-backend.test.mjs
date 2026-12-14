@@ -48,6 +48,7 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
   assert.equal(settles.outcome, "no_counterexample");
   assert.equal(settles.completion, "complete");
   assert.match(settles.assumptions[1], /assume progress/);
+  assert.deepEqual(settles.witnessOrDerivation.fairEvents, []);
 });
 test("state budget is named and unresolved, not a safety pass", async () => {
   const { ir } = analyseFile(file);

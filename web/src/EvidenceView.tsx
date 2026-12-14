@@ -10,6 +10,7 @@ import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
 import { EventCoverage } from "./EventCoverage";
+import { ProgressAssumptions } from "./ProgressAssumptions";
 import { ReplayInputs, type ReplayRun } from "./ReplayInputs";
 import { propertyOwnerId } from "./app-helpers";
 import { TraceLink, traceTargets } from "./TraceLink";
@@ -221,6 +222,7 @@ export function EvidenceView({
                 )}
               </div>
               {span && sourceLink(span, "Open related source")}
+              <ProgressAssumptions result={r} />
               <EventCoverage result={r} sourceLink={sourceLink} />
               <ReplayInputs
                 result={r}

@@ -294,13 +294,18 @@ function lowerMachine(
     },
   };
 }
-/** The fairness that eventually rules rely on, stated with every result. */
-function fairness(source: Machine, d: Machine): string {
-  const fair = [
+/** Group expanded event instances by the name used in the assumptions. */
+export function fairEventNames(d: Machine): string[] {
+  return [
     ...new Set(
       d.events.filter((e) => e.fair).map((e) => e.name.replace(/\(.*$/, "")),
     ),
   ];
+}
+
+/** The fairness that eventually rules rely on, stated with every result. */
+function fairness(source: Machine, d: Machine): string {
+  const fair = fairEventNames(d);
   return `Eventually rules assume progress: while some event is enabled, one of them happens; a state with no enabled event stays as it is. ${
     fair.length
       ? `Weak fairness for ${fair.join(", ")}: one that stays enabled happens eventually`
