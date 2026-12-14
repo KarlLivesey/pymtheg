@@ -30,29 +30,50 @@ export function useReportImport(
       return;
     }
     setError("");
-    setReading(file.name);
+    setReading("Reading report " + file.name);
     const reader = new FileReader();
     active.current = reader;
     reader.onprogress = ({ loaded }) => {
       if (active.current === reader && file.size)
         setReading(
-          file.name + " · " + Math.floor((loaded * 100) / file.size) + "%",
+          "Reading report " +
+            file.name +
+            " · " +
+            Math.floor((loaded * 100) / file.size) +
+            "%",
         );
     };
-    reader.onloadend = () => {
+    reader.onloadend = async () => {
       if (active.current !== reader) return;
-      active.current = null;
-      setReading("");
       if (!(reader.result instanceof ArrayBuffer)) {
+        active.current = null;
+        setReading("");
         setError(
           "Could not read " + file.name + ". Check the file and try again.",
         );
         return;
       }
       try {
-        onReady(parseReportUpload(reader.result, file.name, relative));
+        const run = await parseReportUpload(
+          reader.result,
+          file.name,
+          relative,
+          async (stage) => {
+            setReading(stage + " report " + file.name);
+            // Give the browser a turn to paint and handle cancellation.
+            await new Promise<void>((resolve) => setTimeout(resolve, 0));
+            return active.current === reader;
+          },
+        );
+        if (run && active.current === reader) onReady(run);
       } catch (e) {
-        setError("Could not import " + file.name + ". " + String(e));
+        if (active.current === reader)
+          setError("Could not import " + file.name + ". " + String(e));
+      } finally {
+        if (active.current === reader) {
+          active.current = null;
+          setReading("");
+        }
       }
     };
     reader.readAsArrayBuffer(file);
@@ -60,7 +81,7 @@ export function useReportImport(
 
   const message = reading ? (
     <div className="message notice-message" role="status">
-      <span>Reading report {reading}</span>
+      <span>{reading}</span>
       <button
         onClick={() => {
           stop();
