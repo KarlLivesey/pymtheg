@@ -193,9 +193,9 @@ Each item has a `propertyId`, a zero-based `index` within that property's list
 and the recorded `text`. Supply `propertyId` to restrict the list. Follow
 `nextOffset` until it is null. An empty list does not establish a property.
 
-For a complete machine verification, `property_index` shows `eventCoverageCount`
-on `state-domains`. Use `read_run` with `section: "event_coverage"` to page
-through the recorded events. Each `event` gives its name, source span,
+After complete machine verification, the `property_index` section of `read_run`
+shows `eventCoverageCount` on `state-domains`. Use `section: "event_coverage"`
+to page through the recorded events. Each `event` gives its name, source span,
 `enabledStates` and `transitionsTaken`. Read `B019` in `findings` for each
 never-enabled event. To keep the property small, its derivation gives
 `eventCoverageCount` and `neverEnabledCount` in place of those two lists.
