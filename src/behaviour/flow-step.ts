@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One ordinary execution step of the top flow frame.
+import { flowStateLimit } from "./flow-scope.js";
 import type { Expr } from "../language/ast.js";
 import { declaredResultBound, nodeKey, wildcard } from "../language/ast.js";
 import { callable, resourceResult, variants } from "../semantic/core.js";
@@ -228,7 +229,7 @@ function ordinaryStep(plan: FlowProgram, state: FlowState): FlowEdge[] {
     // Every waiting call may start next, each a state of its own: more
     // than the state budget can never be explored, so stop before
     // building them.
-    const budget = BigInt(plan.scope.maxStates ?? 5000);
+    const budget = BigInt(flowStateLimit(plan.scope));
     if (waiting > budget)
       throw new FlowUnsupported(
         `parallel for over ${run.count} elements: exploring every order needs more than maxStates=${budget} states; no truncated check was performed`,

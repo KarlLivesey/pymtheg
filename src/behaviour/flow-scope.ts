@@ -5,6 +5,10 @@ export interface FlowScope {
   maxStates?: number;
 }
 
+export function flowStateLimit(scope: FlowScope) {
+  return scope.maxStates ?? 5000;
+}
+
 /** Check the shape of a scope. The flow engine decodes each value against its type. */
 export function parseFlowScope(rawScope: unknown): FlowScope | string {
   if (

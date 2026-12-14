@@ -53,6 +53,7 @@ export interface AnalysisResult {
   scope: {
     snapshotHash: string;
     configurationHash: string;
+    settingsDigest?: string;
     modelHash?: string;
     bounds?: Record<string, string>;
     seed?: string;

@@ -3,6 +3,7 @@
 // environment's protocol events and cancellation, and the bounded graph.
 // Compilation, value domains, state helpers, one execution step and the
 // machine rendering live beside this file in flow-*.ts.
+import { flowStateLimit } from "./flow-scope.js";
 import { valueKey } from "./value-identity.js";
 import { EvaluationViolation, expressionValue } from "./values.js";
 import {
@@ -208,7 +209,7 @@ export function flowGraph(
   const states: FlowState[] = [],
     ids = new Map<string, number>(),
     edges: FlowGraph["edges"] = [],
-    limit = plan.scope.maxStates ?? 5000;
+    limit = flowStateLimit(plan.scope);
   let held = 0;
   const put = (s: FlowState): number => {
     const key = valueKey(s),

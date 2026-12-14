@@ -64,6 +64,7 @@ export function coverage(root: string, search: AnalysisResult) {
   return {
     method,
     configurationHash: scope.configurationHash,
+    settingsDigest: scope.settingsDigest,
     feasibleInputTuples: measurements.feasibleInputTuples ?? null,
     distinctStates: measurements.distinctStates ?? null,
     ...(method === "simulation"
