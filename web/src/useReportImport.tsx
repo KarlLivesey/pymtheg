@@ -1,24 +1,29 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { StudioRun } from "../../src/studio/protocol";
-import { parseReportUpload } from "./report-files";
+import type { Report } from "../../src/reporting/report";
+import { importReport, type ImportResult } from "./report-files";
+import type { ImportMessage } from "./report-worker";
+
+type ImportJob = { reader: FileReader; worker?: Worker };
 
 export function useReportImport(
-  relative: (name: string) => string,
+  root: string | undefined,
   onReady: (run: StudioRun) => void,
 ) {
   const projectButton = useRef<HTMLButtonElement>(null);
   const reportInput = useRef<HTMLInputElement>(null);
   const notice = useRef<HTMLDivElement>(null);
-  const active = useRef<FileReader | null>(null);
+  const active = useRef<ImportJob | null>(null);
   const [reading, setReading] = useState("");
   const [error, setError] = useState("");
 
   // abort() can dispatch loadend immediately. Retire the reader first.
   function stop() {
-    const reader = active.current;
+    const job = active.current;
     active.current = null;
-    reader?.abort();
+    job?.reader.abort();
+    job?.worker?.terminate();
   }
   useEffect(() => stop, []);
 
@@ -48,9 +53,10 @@ export function useReportImport(
     setError("");
     setReading("Reading report " + file.name);
     const reader = new FileReader();
-    active.current = reader;
+    const job: ImportJob = { reader };
+    active.current = job;
     reader.onprogress = ({ loaded }) => {
-      if (active.current === reader && file.size)
+      if (active.current === job && file.size)
         setReading(
           "Reading report " +
             file.name +
@@ -59,42 +65,57 @@ export function useReportImport(
             "%",
         );
     };
-    reader.onloadend = async () => {
-      if (active.current !== reader) return;
-      if (!(reader.result instanceof ArrayBuffer)) {
-        active.current = null;
-        setReading("");
-        setError(
-          "Could not read " + file.name + ". Check the file and try again.",
-        );
+    const finish = (result: ImportResult) => {
+      if (active.current !== job) return;
+      stop();
+      setReading("");
+      if ("error" in result) {
+        setError("Could not import " + file.name + ". " + result.error);
+      } else {
+        restoreFocus();
+        onReady(result.run);
+      }
+    };
+    reader.onloadend = () => {
+      if (active.current !== job) return;
+      const bytes = reader.result;
+      if (!(bytes instanceof ArrayBuffer)) {
+        finish({ error: "Could not read the file. Check it and try again." });
         return;
       }
+      if (bytes.byteLength < 1024 * 1024) {
+        finish(importReport(bytes, root));
+        return;
+      }
+      const failed = () =>
+        finish({ error: "Report processing failed. Reload Studio and retry." });
       try {
-        const run = await parseReportUpload(
-          reader.result,
-          relative,
-          async (stage) => {
-            setReading(stage + " report " + file.name);
-            // Give the browser a turn to paint and handle cancellation.
-            await new Promise<void>((resolve) => setTimeout(resolve, 0));
-            return active.current === reader;
-          },
+        const worker = new Worker(
+          new URL("./report-worker.ts", import.meta.url),
+          { type: "module" },
         );
-        if (run && active.current === reader) {
-          restoreFocus();
-          onReady(run);
-        }
-      } catch (e) {
-        if (active.current === reader) {
-          const reason =
-            e instanceof Error ? e.message : "Try a different report.";
-          setError("Could not import " + file.name + ". " + reason);
-        }
-      } finally {
-        if (active.current === reader) {
-          active.current = null;
-          setReading("");
-        }
+        const results: Report["results"] = [];
+        const diagnostics: Report["diagnostics"] = [];
+        job.worker = worker;
+        worker.onmessage = ({ data }: MessageEvent<ImportMessage>) => {
+          if (active.current !== job) return;
+          if ("stage" in data) setReading(data.stage + " report " + file.name);
+          else if ("results" in data) {
+            results.push(...data.results);
+            diagnostics.push(...data.diagnostics);
+          } else {
+            if ("run" in data && data.run.report) {
+              data.run.report.results = results;
+              data.run.report.diagnostics = diagnostics;
+            }
+            finish(data);
+          }
+        };
+        worker.onerror = failed;
+        worker.onmessageerror = failed;
+        worker.postMessage({ bytes, root }, [bytes]);
+      } catch {
+        failed();
       }
     };
     reader.readAsArrayBuffer(file);

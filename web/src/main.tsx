@@ -517,7 +517,7 @@ function App() {
     const timer = setTimeout(() => checkAfterEdit(), 300);
     return () => clearTimeout(timer);
   }, [revision, auto]);
-  const reportImport = useReportImport(relative, (run) => {
+  const reportImport = useReportImport(root, (run) => {
     setRuns((old) => [run, ...old].slice(0, 10));
     setSelectedRun(run.id);
     setFrozen(true);

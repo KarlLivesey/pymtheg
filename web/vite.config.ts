@@ -2,6 +2,7 @@
 import { defineConfig } from "vite";
 export default defineConfig({
   root: "web",
+  worker: { format: "es" },
   resolve: { dedupe: ["react", "react-dom"] },
   build: {
     outDir: "../dist-web",
