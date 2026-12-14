@@ -1,0 +1,84 @@
+// SPDX-License-Identifier: MIT
+import type { Report } from "./report.js";
+import { recordedEvents, type EventRow } from "./recorded-events.js";
+import { searchDomain } from "./search-comparison.js";
+
+export function reportEvents(report: Report) {
+  const domain = searchDomain(report);
+  return domain && recordedEvents(domain);
+}
+
+type EventPair = { name: string; previous?: EventRow; current?: EventRow };
+export type Events = NonNullable<ReturnType<typeof reportEvents>>;
+
+// A failed requirement (null) differs from an event that wasn't required.
+function requiredLength(events: Events, row: EventRow) {
+  const required = events.required;
+  if (required?.row === row) return required.path?.length ?? null;
+}
+
+export function eventDiffers(
+  pair: EventPair,
+  { current, previous }: NonNullable<ReturnType<typeof compareEvents>>,
+) {
+  const a = pair.current;
+  const b = pair.previous;
+  return (
+    !a ||
+    !b ||
+    a.enabledStates !== b.enabledStates ||
+    a.transitionsTaken !== b.transitionsTaken ||
+    requiredLength(current, a) !== requiredLength(previous, b)
+  );
+}
+
+export function compareEvents(current: Report, previous: Report) {
+  if (current.session.entry !== previous.session.entry) return;
+  const a = reportEvents(current);
+  const b = reportEvents(previous);
+  if (!a || !b) return;
+  const pairs = new Map<string, EventPair>();
+  for (const [side, events] of [
+    ["current", a],
+    ["previous", b],
+  ] as const) {
+    for (const row of events.rows) {
+      const pair: EventPair = pairs.get(row.name) ?? { name: row.name };
+      // Duplicate names in an import would make the pairing ambiguous.
+      if (pair[side]) return;
+      pair[side] = row;
+      pairs.set(row.name, pair);
+    }
+  }
+  return {
+    current: a,
+    previous: b,
+    comparable: a.sampled === b.sampled,
+    rows: [...pairs.values()],
+  };
+}
+
+function counts(events: Events, row: EventRow | undefined) {
+  if (!row) return null;
+  return {
+    enabledStates: row.enabledStates,
+    transitionsTaken: row.transitionsTaken,
+    shortestPathLength: requiredLength(events, row),
+  };
+}
+
+// Simulate counts executions. Only Verify counts explored transitions.
+export function eventDifferences(previous: Report, current: Report) {
+  const comparison = compareEvents(current, previous);
+  if (!comparison?.comparable) return;
+  return (function* () {
+    for (const pair of comparison.rows) {
+      if (!eventDiffers(pair, comparison)) continue;
+      yield {
+        name: pair.name,
+        previous: counts(comparison.previous, pair.previous),
+        current: counts(comparison.current, pair.current),
+      };
+    }
+  })();
+}

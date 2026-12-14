@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { ExploreResult } from "../../src/behaviour/explore";
-import type { AnalysisResult } from "../../src/reporting/report";
-import { isSpan, object } from "../../src/shared/guards";
+import type { ExploreResult } from "../behaviour/explore.js";
+import type { AnalysisResult } from "./report.js";
+import { isSpan, object } from "../shared/guards.js";
 
 export type EventRow = NonNullable<ExploreResult["sampledEvents"]>[number] & {
   enabledStates?: number;

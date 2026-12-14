@@ -1,15 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { Report } from "../../src/reporting/report";
-import {
-  entryCheck,
-  searchDomain,
-} from "../../src/reporting/search-comparison";
-import { recordedEvents } from "./recorded-events";
-
-export function reportEvents(report: Report) {
-  const domain = searchDomain(report);
-  return domain && recordedEvents(domain);
-}
+import { reportEvents } from "../../src/reporting/event-comparison";
+import { entryCheck } from "../../src/reporting/search-comparison";
 
 // An export has no Studio request. Recover the check labels, even when
 // deadlock freedom is unresolved. Only the report supplies the verdict.

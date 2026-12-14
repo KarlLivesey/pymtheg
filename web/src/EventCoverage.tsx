@@ -2,7 +2,11 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { AnalysisResult } from "../../src/reporting/report";
 import { useAnalysisPage } from "./AnalysisList";
-import { eventCounts, recordedEvents, type EventRow } from "./recorded-events";
+import {
+  eventCounts,
+  recordedEvents,
+  type EventRow,
+} from "../../src/reporting/recorded-events";
 import { useChanged } from "./useChanged";
 import type { SourceLink } from "./useSnapshotLocation";
 

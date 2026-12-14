@@ -2,54 +2,16 @@
 import { useMemo } from "react";
 import type { Report } from "../../src/reporting/report";
 import { AnalysisList } from "./AnalysisList";
-import { eventCounts, type EventRow } from "./recorded-events";
-import { reportEvents } from "./report-checks";
+import {
+  compareEvents,
+  eventDiffers,
+  type Events,
+} from "../../src/reporting/event-comparison";
+import {
+  eventCounts,
+  type EventRow,
+} from "../../src/reporting/recorded-events";
 import type { useComparisonSettings } from "./useAnalysisSelection";
-
-type EventPair = { name: string; previous?: EventRow; current?: EventRow };
-type Events = NonNullable<ReturnType<typeof reportEvents>>;
-
-// A failed requirement (null) differs from an event that wasn't required.
-function requiredLength(events: Events, row: EventRow) {
-  const required = events.required;
-  if (required?.row === row) return required.path?.length ?? null;
-}
-
-function differs(
-  pair: EventPair,
-  { current, previous }: NonNullable<ReturnType<typeof compareEvents>>,
-) {
-  const a = pair.current;
-  const b = pair.previous;
-  return (
-    !a ||
-    !b ||
-    a.enabledStates !== b.enabledStates ||
-    a.transitionsTaken !== b.transitionsTaken ||
-    requiredLength(current, a) !== requiredLength(previous, b)
-  );
-}
-
-function compareEvents(current: Report, previous: Report) {
-  if (current.session.entry !== previous.session.entry) return;
-  const a = reportEvents(current);
-  const b = reportEvents(previous);
-  if (!a || !b) return;
-  const pairs = new Map<string, EventPair>();
-  for (const [side, events] of [
-    ["current", a],
-    ["previous", b],
-  ] as const) {
-    for (const row of events.rows) {
-      const pair: EventPair = pairs.get(row.name) ?? { name: row.name };
-      // Duplicate names in an import would make the pairing ambiguous.
-      if (pair[side]) return;
-      pair[side] = row;
-      pairs.set(row.name, pair);
-    }
-  }
-  return { current: a, previous: b, rows: [...pairs.values()] };
-}
 
 export function ComparisonEvents({
   current,
@@ -67,16 +29,14 @@ export function ComparisonEvents({
   const { eventQuery, setEventQuery, eventDifferences, setEventDifferences } =
     settings;
   const needle = eventQuery.trim().toLowerCase();
-  // Sample executions and verified transitions count different things.
-  const comparable =
-    comparison && comparison.current.sampled === comparison.previous.sampled;
+  const comparable = comparison?.comparable;
   const differencesOnly = comparable && eventDifferences;
   const rows = useMemo(() => {
     if (!comparison || (!needle && !differencesOnly)) return comparison?.rows;
     return comparison.rows.filter(
       (pair) =>
         (!needle || pair.name.toLowerCase().includes(needle)) &&
-        (!differencesOnly || differs(pair, comparison)),
+        (!differencesOnly || eventDiffers(pair, comparison)),
     );
   }, [comparison, needle, differencesOnly]);
   if (!comparison || !rows) return null;

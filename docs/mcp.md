@@ -76,6 +76,13 @@ Each item has a `kind` (`bound`, `toolVersion` or `seed`), a `name` for bounds
 and tools, and `previous` and `current` values. Null means the value was
 absent. Follow `nextOffset`. An empty list does not establish identical settings.
 
+Use `section: "event_comparison"` with both run IDs for two completed Verify
+runs or two completed Simulate runs with recorded events for the same entry.
+Each changed `name` has `previous` and `current` counts. A null side means
+the event was absent. Verify records `enabledStates` and `transitionsTaken`.
+Simulate counts executions in `transitionsTaken`. Only required events have
+a `shortestPathLength`, null if unreachable. Follow `nextOffset`.
+
 For large findings, use `section: "comparison_index"` with both run IDs.
 It lists the same changes without the explanations or related locations.
 Pass an item's `runId` and `findingIndex` to `section: "findings"` to read
@@ -553,9 +560,18 @@ const failing = await call("explore_behaviour", {
   entry: "Counter",
   method: "verify",
   deadlockFree: true,
+  cover: "add",
 });
 expect(failing.deadlockCheck.status === "deadlock");
 expect(failing.deadlockCheck.shortestPathLength === 2);
+const eventChanges = await call("read_run", {
+  runId: failing.runId,
+  previousRunId: verified.runId,
+  section: "event_comparison",
+});
+expect(eventChanges.total === 1 && eventChanges.items[0].name === "add");
+expect(eventChanges.items[0].current.shortestPathLength === 1);
+expect(!("shortestPathLength" in eventChanges.items[0].previous));
 const claims = await call("read_run", {
   runId: failing.runId,
   section: "property_index",
