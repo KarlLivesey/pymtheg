@@ -145,7 +145,8 @@ After a complete machine `verify`, the `state-domains` result records
 counts distinct reachable states where any instance could run.
 `transitionsTaken` counts all explored instances, including self-loops.
 `B019` points to never-enabled events without changing the verdict or exit
-code. Sampling and incomplete searches omit this evidence.
+code. In Studio, open Event coverage under Evidence to inspect the counts
+and jump to a declaration. Sampling and incomplete searches omit this evidence.
 
 When the checked declarations include a machine, `check`'s text output ends
 with `BEHAVIOUR NOT CHECKED` and `pymtheg verify` commands for up to five

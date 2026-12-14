@@ -5,6 +5,7 @@ import type { SymbolView } from "../../src/studio/protocol";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
+import { EventCoverage } from "./EventCoverage";
 import { ReplayInputs, type ReplayRun } from "./ReplayInputs";
 import { propertyOwnerId } from "./app-helpers";
 import { TraceLink, traceTargets } from "./TraceLink";
@@ -144,6 +145,7 @@ export function EvidenceView({
                 )}
               </div>
               {span && sourceLink(span, "Open related source")}
+              <EventCoverage result={r} sourceLink={sourceLink} />
               <ReplayInputs
                 result={r}
                 trial={trial && { ...trial, owners }}
