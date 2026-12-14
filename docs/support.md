@@ -210,7 +210,10 @@ resolved.
   draft, plan versions, code links and their history (format v4), up to
   64 MiB. Import adds what the project lacks and refuses, changing nothing,
   where both sides changed the same version or link. Older archive versions
-  remain importable.
+  remain importable. `pymtheg history inspect FILE` checks the archive and
+  shows its active checkpoint, document-set hash and counts without opening a
+  project. `--json` includes active document paths and hashes. Inspection
+  does not compare local files, predict merge conflicts or replay saved runs.
 - **Storage format v8.** A document over 64 KiB is stored as chunks of whole
   lines, so editing one planning record stores tens of kilobytes, not the
   whole plan (about 37 KB per edit at 10,000 records). Older stores migrate on

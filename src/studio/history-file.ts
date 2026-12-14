@@ -10,6 +10,8 @@ import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import { architectureLimits } from "../architecture/limits.js";
+import type { ArchitectureHistory } from "../architecture/history.js";
+import { historyInWorker } from "../architecture/runner.js";
 import {
   sourceRegistry,
   sourceRegistryPath,
@@ -20,6 +22,16 @@ import { exportRuns } from "../mcp/run-history.js";
 import { externalSourceLabel } from "../storage/paths.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
 import * as studio from "./service.js";
+
+function historyCounts(archive: ArchitectureHistory) {
+  return {
+    checkpoints: archive.revisions.length,
+    planVersions: archive.design.planVersions.length,
+    codeLinks: archive.design.codeLinks.length,
+    recordedChanges: archive.design.changes.length,
+    verificationRuns: archive.verification?.runs.length ?? 0,
+  };
+}
 
 /** Writes the archive to `file`, which must not exist yet; `shown` is the
  * path as the caller names it in messages. */
@@ -48,11 +60,7 @@ export async function exportHistoryFile(
   return {
     file: shown,
     bytes: Buffer.byteLength(text),
-    checkpoints: archive.revisions.length,
-    planVersions: archive.design.planVersions.length,
-    codeLinks: archive.design.codeLinks.length,
-    recordedChanges: archive.design.changes.length,
-    verificationRuns: runs.kept,
+    ...historyCounts(archive),
     ...(runs.leftOut ? { verificationRunsLeftOut: runs.leftOut } : {}),
     ...(includePrivate
       ? {
@@ -67,11 +75,8 @@ export async function exportHistoryFile(
   };
 }
 
-/** Reads the archive in `file` (a regular file, bounded before it is
- * parsed) and merges it: what the project lacks is added; a version, link
- * or checkpoint changed on both sides is refused and nothing changes. */
-export async function importHistoryFile(
-  service: studio.StudioService,
+/** Read a regular file, bounded before parsing for both inspection and import. */
+async function readHistoryFile(
   file: string,
   shown: string,
   signal: AbortSignal,
@@ -91,9 +96,8 @@ export async function importHistoryFile(
       );
     throw error;
   }
-  let raw: unknown;
   try {
-    raw = JSON.parse(bytes.toString("utf8"));
+    return JSON.parse(bytes.toString("utf8")) as unknown;
   } catch (error) {
     throw Object.assign(
       Error(
@@ -103,6 +107,37 @@ export async function importHistoryFile(
       { code: "invalid-input" },
     );
   }
+}
+
+/** Check the archive on its own, without opening a destination project. */
+export async function inspectHistoryFile(
+  file: string,
+  shown: string,
+  signal: AbortSignal,
+) {
+  const raw = await readHistoryFile(file, shown, signal);
+  const archive = await historyInWorker(raw, signal);
+  // Validation guarantees that the active revision and its snapshot exist.
+  const active = archive.revisions.find((r) => r.id === archive.active)!;
+  const snapshot = archive.snapshots.find((s) => s.id === active.snapshot)!;
+  return {
+    file: shown,
+    ...historyCounts(archive),
+    active: archive.active,
+    contentHash: snapshot.contentHash,
+    documents: snapshot.documents,
+    hasDraft: archive.draft !== null,
+  };
+}
+
+/** Merge what the project lacks, refusing conflicting changes on both sides. */
+export async function importHistoryFile(
+  service: studio.StudioService,
+  file: string,
+  shown: string,
+  signal: AbortSignal,
+) {
+  const raw = await readHistoryFile(file, shown, signal);
   return {
     file: shown,
     ...(await studio.importArchitectureHistory(service, raw, signal)),
