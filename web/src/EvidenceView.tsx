@@ -34,9 +34,34 @@ function matchesScope({ scope, toolVersions }: AnalysisResult, needle: string) {
   );
 }
 
-function breakdown(results: Report["results"]) {
+// A tab switch unmounts Evidence. Keep one order per immutable result list
+// and let it go with the report when the run leaves History.
+const prepared = new WeakMap<
+  Report["results"],
+  ReturnType<typeof prepareEvidence>
+>();
+
+function prepareEvidence(results: Report["results"], priorityId?: string) {
   const counts = evidenceCounts();
   for (const result of results) countEvidence(counts, result);
+  const ordered = [...results].sort(
+    (a, b) =>
+      Number(b.propertyId === priorityId) -
+        Number(a.propertyId === priorityId) ||
+      Number(b.outcome === "counterexample") -
+        Number(a.outcome === "counterexample") ||
+      Number(a.completion === "complete") -
+        Number(b.completion === "complete") ||
+      a.propertyId.localeCompare(b.propertyId),
+  );
+  return {
+    priorityId,
+    ordered,
+    counts: { ...counts, models: counts.models.size },
+  };
+}
+
+function breakdown({ counts, ordered }: ReturnType<typeof prepareEvidence>) {
   const { byMethod, models, checks } = counts;
   function amount(n: number, name: string) {
     return n ? n + " " + name + (n === 1 ? "" : "s") : null;
@@ -49,7 +74,7 @@ function breakdown(results: Report["results"]) {
     amount(byMethod.simulation, "simulation result"),
   ].filter(Boolean);
   const behaviour = [
-    models.size > 0 && amount(models.size, "model") + " explored",
+    models > 0 && amount(models, "model") + " explored",
     amount(checks.assertionGroups, "assertion group"),
     amount(checks.otherFlowChecks, "flow check"),
     amount(checks.machineInvariants, "machine invariant"),
@@ -60,7 +85,7 @@ function breakdown(results: Report["results"]) {
   ].filter(Boolean);
   const summary = (
     <p className="evidence-summary">
-      <strong>{amount(results.length, "result")} in this run</strong> ·{" "}
+      <strong>{amount(ordered.length, "result")} in this run</strong> ·{" "}
       {methods.join(" · ")}
       {behaviour.length > 0 && (
         <>
@@ -100,29 +125,20 @@ export function EvidenceView({
   const { query, setQuery, filter, setFilter, start, setStart } = settings;
   const needle = query.toLowerCase();
   const results = report?.results;
-  const breakdownByRun = useMemo(
-    () => (results?.length ? breakdown(results) : null),
-    [results],
-  );
   const traces = traceTargets(results);
   const priorityId =
     priorityCheck && report?.session.entry
       ? report.session.entry + "/" + priorityCheck
       : undefined;
-  const ordered = useMemo(
-    () =>
-      [...(results ?? [])].sort(
-        (a, b) =>
-          Number(b.propertyId === priorityId) -
-            Number(a.propertyId === priorityId) ||
-          Number(b.outcome === "counterexample") -
-            Number(a.outcome === "counterexample") ||
-          Number(a.completion === "complete") -
-            Number(b.completion === "complete") ||
-          a.propertyId.localeCompare(b.propertyId),
-      ),
-    [results, priorityId],
-  );
+  const { ordered, breakdownByRun } = useMemo(() => {
+    if (!results?.length) return { ordered: [], breakdownByRun: null };
+    let entry = prepared.get(results);
+    if (!entry || entry.priorityId !== priorityId) {
+      entry = prepareEvidence(results, priorityId);
+      prepared.set(results, entry);
+    }
+    return { ordered: entry.ordered, breakdownByRun: breakdown(entry) };
+  }, [results, priorityId]);
   const { includeScope, setIncludeScope, method, setMethod } = settings;
   const eligible = useMemo(() => {
     if (filter === "all" && method === "all") return ordered;
