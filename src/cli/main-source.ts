@@ -11,9 +11,9 @@ import {
 import {
   entryDeclaration,
   modelDocument,
+  requireMachineEntry,
   unresolvedEntry,
 } from "../behaviour/model.js";
-import { declaredEvents } from "../behaviour/machine-compose.js";
 import { lowerInWorker } from "../behaviour/runner.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { findConfig } from "../project/config.js";
@@ -300,24 +300,13 @@ export async function sourceCommand(run: CliRun): Promise<void> {
           }),
         );
     } else if (command === "simulate" || command === "verify") {
-      if (control || cover) {
-        const entry = entryDeclaration(project, backendOptions.entry);
-        if (!entry)
-          throw Error(
-            `Unknown or ambiguous machine ${backendOptions.entry}. Available entries: ${entryChoices(project).join(", ") || "none"}.`,
-          );
-        if (entry.kind !== "machine")
-          throw Error(
-            `${control ? "control" : "--cover"} requires a machine entry.`,
-          );
-        if (
-          cover &&
-          !declaredEvents(project, entry).some((e) => e.name === cover)
-        )
-          throw Error(
-            `Unknown event ${cover} on ${entry.name}. Use a declared event name, qualified for a composed machine.`,
-          );
-      }
+      if (control || cover)
+        requireMachineEntry(
+          project,
+          backendOptions.entry,
+          control ? "control" : "--cover",
+          cover,
+        );
       const backend = await runBackend(project, backendOptions, signal);
       report.results.push(...backend);
       report.diagnostics.push(...backend.flatMap((x) => x.diagnostics));

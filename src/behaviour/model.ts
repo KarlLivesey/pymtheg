@@ -21,7 +21,7 @@ import {
 } from "./flow.js";
 import { hash, hashPartsOf, type Span, json } from "../shared/identity.js";
 import { checkedMachine } from "./machine-data.js";
-import { composeMachine } from "./machine-compose.js";
+import { composeMachine, declaredEvents } from "./machine-compose.js";
 import {
   machinePreflight,
   type MachinePreflight,
@@ -148,6 +148,28 @@ export function entryDeclaration(
       (d.id === entry || d.name === entry),
   );
   return matches.length === 1 ? matches[0] : undefined;
+}
+/** Validate the source declaration before a control or coverage search. */
+export function requireMachineEntry(
+  ir: ProjectIR,
+  name: string,
+  action: string,
+  cover?: string,
+): void {
+  const entry = entryDeclaration(ir, name);
+  if (!entry)
+    throw Error(
+      `Unknown or ambiguous machine ${name}. Available entries: ${entryChoices(ir).join(", ") || "none"}.`,
+    );
+  if (entry.kind !== "machine")
+    throw Error(`${action} requires a machine entry.`);
+  if (
+    cover !== undefined &&
+    !declaredEvents(ir, entry).some((e) => e.name === cover)
+  )
+    throw Error(
+      `Unknown event ${cover} on ${entry.name}. Use a declared event name, qualified for a composed machine.`,
+    );
 }
 export function unresolvedEntry(ir: ProjectIR, entry: string): Preflight {
   return {

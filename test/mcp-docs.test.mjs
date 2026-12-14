@@ -89,6 +89,7 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
         file: "counter.pym",
         entry: "Counter",
         method,
+        ...(method === "verify" ? { cover: "add" } : {}),
         maxSteps: 4,
         maxSamples: 10,
         seed: "42",
@@ -114,7 +115,21 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
         [domain.eventCoverageCount, domain.neverEnabledCount],
         method === "verify" ? [1, 0] : [undefined, undefined],
       );
-      if (method === "simulate") {
+      if (method === "verify") {
+        assert.deepEqual(run.requiredEvent, {
+          name: "add",
+          status: "reached",
+          shortestPathLength: 1,
+        });
+        const path = await s.call("read_run", {
+          runId: run.runId,
+          section: "event_path",
+        });
+        assert.deepEqual(
+          path.items.map((step) => step.operation),
+          ["add"],
+        );
+      } else {
         const sampled = await s.call("read_run", {
           runId: run.runId,
           section: "sampled_events",

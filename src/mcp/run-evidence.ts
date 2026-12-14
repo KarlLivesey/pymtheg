@@ -19,6 +19,7 @@ export const evidenceSections = [
   "obligations",
   "budget_checks",
   "event_coverage",
+  "event_path",
   "sampled_events",
   "replay_examples",
 ] as const;
@@ -104,6 +105,38 @@ function recordedEvents(
     : undefined;
 }
 
+// Only the required declaration has a path. A complete search records null
+// for an unreachable event. Missing evidence cannot establish either result.
+function eventPath(
+  result: AnalysisResult,
+): readonly unknown[] | null | undefined {
+  if (result.completion !== "complete" || !result.exhaustive) return;
+  const event = recordedEvents(result, "eventCoverage")?.find(
+    (row) => object(row) && "shortestPath" in row,
+  );
+  if (!object(event)) return;
+  const path = event.shortestPath;
+  if (path === null || Array.isArray(path)) return path;
+}
+
+export function requiredEvent(results: AnalysisResult[], name: string) {
+  for (const result of results) {
+    const path = eventPath(result);
+    if (path === null) return { name, status: "never_enabled" };
+    if (path)
+      return { name, status: "reached", shortestPathLength: path.length };
+  }
+  return { name, status: "unresolved" };
+}
+
+function eventOutput(root: string, entry: unknown) {
+  if (!object(entry) || !("shortestPath" in entry))
+    return withLocation(root, entry, "span");
+  const event = { ...entry };
+  delete event.shortestPath;
+  return withLocation(root, event, "span");
+}
+
 function propertySummary(root: string, r: AnalysisResult) {
   const work = r.witnessOrDerivation;
   const events = recordedEvents(r, "eventCoverage");
@@ -149,6 +182,8 @@ function entriesFor(
       return replayExamples(result);
     case "event_coverage":
       return recordedEvents(result, "eventCoverage") ?? [];
+    case "event_path":
+      return eventPath(result) ?? [];
     case "sampled_events":
       return recordedEvents(result, "sampledEvents") ?? [];
     case "budget_checks":
@@ -183,8 +218,10 @@ function* entriesFrom(
       const entry = entries[index];
       if (section === "replay_examples")
         yield { propertyId, index, example: replayOutput(root, entry) };
+      else if (section === "event_path")
+        yield { propertyId, index, operation: entry };
       else if (section === "event_coverage" || section === "sampled_events")
-        yield { propertyId, index, event: withLocation(root, entry, "span") };
+        yield { propertyId, index, event: eventOutput(root, entry) };
       else if (section === "budget_checks")
         yield {
           propertyId,
