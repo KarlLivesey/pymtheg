@@ -4,12 +4,17 @@ import {
   reportExportJson,
   type relativeFiles,
 } from "../../src/reporting/report-paths";
+import {
+  appendRows,
+  reportRows,
+  withRows,
+  type ReportRows,
+} from "./report-batches";
 
-type Rows = Pick<Report, "results" | "diagnostics" | "dependencies">;
 export type ExportRequest =
-  | Rows
+  | ReportRows
   | {
-      report: Omit<Report, keyof Rows>;
+      report: Report;
       paths: ReturnType<typeof relativeFiles>;
       includeSource: boolean;
     };
@@ -17,21 +22,19 @@ export type ExportResponse = "next" | { file: Blob } | { error: string };
 
 // One worker builds one file. Acknowledge each batch before the page
 // copies the next one, keeping the queue bounded during cancellation.
-const rows: Rows = { results: [], diagnostics: [], dependencies: [] };
+const rows = reportRows();
 function send(response: ExportResponse) {
   self.postMessage(response);
 }
 
 self.onmessage = ({ data }: MessageEvent<ExportRequest>) => {
   if (!("report" in data)) {
-    rows.results.push(...data.results);
-    rows.diagnostics.push(...data.diagnostics);
-    rows.dependencies.push(...data.dependencies);
+    appendRows(rows, data);
     return send("next");
   }
   try {
     const json = reportExportJson(
-      { ...data.report, ...rows },
+      withRows(data.report, rows),
       data.includeSource,
       data.paths,
       "json",

@@ -2,6 +2,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { relativeFiles } from "../../src/reporting/report-paths";
 import type { StudioRun } from "../../src/studio/protocol";
+import { batchSize, reportRows, rowCount, withRows } from "./report-batches";
 import { runKind } from "./app-helpers";
 import type { ExportRequest, ExportResponse } from "./report-export-worker";
 import { reportImportLimit } from "./report-files";
@@ -49,12 +50,8 @@ export function useReportExport(
 
   function start(paths: ReturnType<typeof relativeFiles>) {
     if (!current?.report || (!original && !paths) || active.current) return;
-    const { results, diagnostics, dependencies, ...report } = current.report;
-    const total = Math.max(
-      results.length,
-      diagnostics.length,
-      dependencies.length,
-    );
+    const report = current.report;
+    const total = rowCount(report);
     const name = `pymtheg-${runKind(current)}-${report.snapshot.id.slice(0, 8)}.json`;
     let offset = 0;
     setNotice("");
@@ -69,20 +66,15 @@ export function useReportExport(
       function next() {
         let request: ExportRequest;
         if (offset < total) {
-          const end = Math.min(offset + 128, total);
           setProgress(
             `Preparing report · ${Math.floor((offset / total) * 10) * 10}%`,
           );
-          request = {
-            results: results.slice(offset, end),
-            diagnostics: diagnostics.slice(offset, end),
-            dependencies: dependencies.slice(offset, end),
-          };
-          offset = end;
+          request = reportRows(report, offset);
+          offset += batchSize;
         } else {
           setProgress("Writing report…");
           request = {
-            report,
+            report: withRows(report),
             includeSource,
             paths: original ? undefined : paths,
           };

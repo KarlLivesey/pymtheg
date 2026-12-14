@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
-import type { Report } from "../../src/reporting/report";
+import {
+  batchSize,
+  reportRows,
+  rowCount,
+  withRows,
+  type ReportRows,
+} from "./report-batches";
 import { importReport, type ImportResult } from "./report-files";
 
-export type ImportMessage =
-  | ImportResult
-  | { stage: string }
-  | { results: Report["results"]; diagnostics: Report["diagnostics"] };
+export type ImportMessage = ImportResult | { stage: string } | ReportRows;
 
 function send(message: ImportMessage) {
   self.postMessage(message);
@@ -21,18 +24,8 @@ self.onmessage = ({
 
   // Deliver large lists in separate tasks so deserializing the report does
   // not monopolize the UI thread. Only the last message publishes the run.
-  const { results, diagnostics } = result.run.report;
-  const batch = 128;
-  const count = Math.max(results.length, diagnostics.length);
-  for (let i = 0; i < count; i += batch)
-    send({
-      results: results.slice(i, i + batch),
-      diagnostics: diagnostics.slice(i, i + batch),
-    });
-  send({
-    run: {
-      ...result.run,
-      report: { ...result.run.report, results: [], diagnostics: [] },
-    },
-  });
+  const report = result.run.report;
+  const count = rowCount(report);
+  for (let i = 0; i < count; i += batchSize) send(reportRows(report, i));
+  send({ run: { ...result.run, report: withRows(report) } });
 };
