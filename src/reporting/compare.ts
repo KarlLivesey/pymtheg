@@ -157,7 +157,17 @@ function sameAssumptions(a: string[], b: string[]) {
   return [...a].sort().every((value, i) => value === sorted[i]);
 }
 
-function scopesChanged(current: Report, previous: Report) {
+function sharedResults(current: Report, previous: Report) {
+  // Repeated runs often have the same properties in the same order.
+  // Sorting both lists would preserve these pairs, including duplicates.
+  const now = current.results;
+  const before = previous.results;
+  if (
+    now.length === before.length &&
+    now.every((result, i) => result.propertyId === before[i]!.propertyId)
+  )
+    return { now, before };
+
   const previousIds = new Set(previous.results.map((r) => r.propertyId));
   const common = new Set(
     current.results
@@ -168,8 +178,11 @@ function scopesChanged(current: Report, previous: Report) {
     report.results
       .filter((r) => common.has(r.propertyId))
       .sort((a, b) => a.propertyId.localeCompare(b.propertyId));
-  const now = shared(current);
-  const before = shared(previous);
+  return { now: shared(current), before: shared(previous) };
+}
+
+function scopesChanged(current: Report, previous: Report) {
+  const { now, before } = sharedResults(current, previous);
   if (now.length !== before.length) return true;
   return now.some((result, i) => {
     const prior = before[i]!;
