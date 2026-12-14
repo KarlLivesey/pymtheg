@@ -30,6 +30,7 @@ export interface SymbolView {
 }
 export interface RunRequest {
   cover?: string;
+  deadlockFree?: boolean;
   scope?: Record<string, unknown>;
   timeoutMs?: number;
   clientId: string;

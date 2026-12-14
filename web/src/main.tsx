@@ -16,7 +16,11 @@ import { createRoot } from "react-dom/client";
 import { scenario } from "../../src/shared/config";
 import { parseIntegerJson } from "../../src/shared/integer-json";
 import { sourceFileName } from "../../src/shared/identity-values";
-import type { StudioRun, SymbolView } from "../../src/studio/protocol";
+import type {
+  RunRequest,
+  StudioRun,
+  SymbolView,
+} from "../../src/studio/protocol";
 import type { RecoveryView } from "../../src/studio/recovery";
 import { unsavedBuffers } from "../../src/studio/unsaved-buffers";
 import { mergeRun } from "../../src/studio/state";
@@ -380,7 +384,7 @@ function App() {
   async function runCheck(
     kind: "check" | "simulate" | "verify" = "check",
     target = fileRef.current,
-    cover?: string,
+    checks?: Pick<RunRequest, "cover" | "deadlockFree">,
   ) {
     setError("");
     setNotice("");
@@ -400,7 +404,7 @@ function App() {
             source.sourceFilesRef.current,
           ),
           kind,
-          ...(cover === undefined ? {} : { cover }),
+          ...checks,
           ...scenario({
             file: target,
             entry: entry || "local",
@@ -851,6 +855,11 @@ function App() {
                 }}
                 onSave={() => void save()}
                 onRun={(kind) => void runCheck(kind)}
+                onCheckDeadlocks={() =>
+                  void runCheck("verify", fileRef.current, {
+                    deadlockFree: true,
+                  })
+                }
                 connected={connected}
                 active={active}
                 onCancel={(run) =>
@@ -978,7 +987,7 @@ function App() {
                   runCheck={runCheck}
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope
-                      ? (name) => void runCheck("verify", file, name)
+                      ? (name) => void runCheck("verify", file, { cover: name })
                       : undefined
                   }
                   edit={edit}

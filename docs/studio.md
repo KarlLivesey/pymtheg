@@ -80,6 +80,10 @@ problems of their own.
    enter a step number and press Enter to jump there. Step 0 is the initial
    state. The state table opens on the page with the first change. Select
    **Show changes only** to follow changed values as you step through a trace.
+   For a machine, choose **Check for deadlocks** to verify that every
+   reachable state enables an event. In Evidence, open the **Deadlock freedom**
+   trace and choose **Run stops** to inspect where the machine got stuck.
+   Use ordinary **Verify** when stopping is intentional.
    For an `eventually` rule, Evidence shows which events Verify assumes will
    run if they stay enabled. Simulation leaves the rule unresolved.
    For a failed `eventually` rule, jump between **Loop start** and

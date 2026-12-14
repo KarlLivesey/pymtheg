@@ -118,7 +118,12 @@ test("history is bounded and interrupted runs are never restored as passes", asy
         id: String(i),
         request:
           i === 3
-            ? { ...request, kind: "verify", cover: "Pool.start" }
+            ? {
+                ...request,
+                kind: "verify",
+                cover: "Pool.start",
+                deadlockFree: true,
+              }
             : request,
         status: "running",
         phase: "loading",
@@ -132,7 +137,9 @@ test("history is bounded and interrupted runs are never restored as passes", asy
       const runs = recoveryStore.runs(restored);
       assert.equal(runs.length, 3);
       assert.equal(runs[0].request.cover, "Pool.start");
+      assert.equal(runs[0].request.deadlockFree, true);
       assert.equal(runs[1].request.cover, undefined);
+      assert.equal(runs[1].request.deadlockFree, undefined);
       assert.ok(
         runs.every(
           (r) => r.status === "cancelled" && r.error.includes("not a pass"),

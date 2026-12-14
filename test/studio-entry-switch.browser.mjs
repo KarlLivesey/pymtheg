@@ -53,6 +53,8 @@ try {
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
   const scope = page.getByLabel("Run scope", { exact: true });
   const verify = page.getByRole("button", { name: "Verify", exact: true });
+  const deadlocks = page.getByRole("button", { name: "Check for deadlocks" });
+  await expect(deadlocks).toHaveCount(0);
   await expect(scope.locator("option")).toHaveText([
     "Choose scope · 2 saved",
     "Small · 1 input combination",
@@ -125,6 +127,7 @@ try {
     }),
   );
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("Worker");
+  await expect(deadlocks).toBeEnabled();
   // A clean check of a machine does not claim its behaviour was checked.
   await expect(page.locator(".run-state")).toHaveText("Behaviour not checked");
   await expect(page.locator(".snapshot-banner")).toContainText(

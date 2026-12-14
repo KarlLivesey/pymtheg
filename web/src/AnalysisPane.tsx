@@ -355,7 +355,13 @@ export function AnalysisPane({
         {tab === "evidence" && (
           <EvidenceView
             settings={evidenceSettings}
-            coverageFirst={!!current?.request.cover}
+            priorityCheck={
+              current?.request.deadlockFree
+                ? "deadlock-free"
+                : current?.request.cover
+                  ? "state-domains"
+                  : undefined
+            }
             onVerifyEvent={
               currentScenario && selectedEntry?.kind === "machine"
                 ? onVerifyEvent
