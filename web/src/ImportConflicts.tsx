@@ -118,6 +118,7 @@ export function ImportConflicts({
           <label>
             Keep which version of {conflict.path}?
             <select
+              disabled={busy}
               ref={conflict === remaining[0] ? first : null}
               value={choices[conflict.path] ?? ""}
               onChange={(e) =>
