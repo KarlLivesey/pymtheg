@@ -715,6 +715,7 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
       ),
     },
     snapshotId: r.snapshot.id,
+    sourceDigest: r.snapshot.sourceDigest,
     consumers: r.consumers
       ? {
           symbolCount: r.consumers.symbolIds.length,

@@ -156,6 +156,12 @@ caused by a subtraction explains why and suggests a fix. `n - k` with a literal
 `k` stays `Nat` where a guard gives `n >= k`; `n` may be a name, a field path
 (`Jobs.queued`) or an element (`pending[w]`).
 
+To compare captured sources after moving a design, use `snapshot.sourceDigest`
+in JSON reports or `sourceDigest` in MCP run summaries. It covers the Pymtheg
+version, file bytes, paths relative to the files' common directory and resolved
+imports. The same sources can have different run settings and results.
+Keep using the local snapshot ID for replay. Older reports can omit the digest.
+
 ## Project storage
 
 Everything Pymtheg stores for a project is under `.pymtheg/`

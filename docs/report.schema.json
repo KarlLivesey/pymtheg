@@ -29,6 +29,10 @@
         "id": {
           "type": "string"
         },
+        "sourceDigest": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
         "files": {
           "type": "array",
           "items": {
