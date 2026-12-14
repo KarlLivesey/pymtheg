@@ -46,7 +46,14 @@ export function useComparisonSettings(
     fileQuery: "",
     workQuery: "",
     findingQuery: "",
-    starts: { files: 0, paired: 0, unpaired: 0, current: 0, previous: 0 },
+    starts: {
+      files: 0,
+      progress: 0,
+      paired: 0,
+      unpaired: 0,
+      current: 0,
+      previous: 0,
+    },
   };
   const [settings, setSettings] = useState(defaults);
   if (
