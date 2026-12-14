@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { analyseFile } from "../dist/analysis/index.js";
 import { lower, replay } from "../dist/behaviour/model.js";
-import { canonicalState, explore, sample } from "../dist/behaviour/explore.js";
+import { explore, sample, stateKeyer } from "../dist/behaviour/explore.js";
 import { runExplore } from "../dist/behaviour/explore-runner.js";
 import { replayLiveness } from "../dist/behaviour/explore-liveness.js";
 function fixture(source) {
@@ -620,11 +620,9 @@ test("indexed equality guards preserve event order, reversed guards and simultan
   assert.equal(result.measurements.statesVisited, 3);
   assert.deepEqual(result.properties[0].trace.at(-1).values, { x: 1n, y: 0n });
   assert.equal(replay(model, result.properties[0].trace).valid, true);
-  assert.equal(
-    canonicalState({ b: true, a: 1n }),
-    canonicalState({ a: 1n, b: true }),
-  );
-  assert.notEqual(canonicalState({ a: 1n }), canonicalState({ a: "1" }));
+  const key = stateKeyer(model);
+  assert.equal(key({ y: 0n, x: 1n }), key({ x: 1n, y: 0n }));
+  assert.notEqual(key({ x: 1n, y: 0n }), key({ x: "1", y: 0n }));
 });
 test("failed replay is an engine error, never a counterexample", () => {
   const { model } = fixture(branching);
