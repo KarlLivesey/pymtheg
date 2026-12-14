@@ -93,7 +93,18 @@ export function ShortestPath({
       open={path?.open}
       onToggle={(e) => path?.setOpen(e.currentTarget.open)}
     >
-      <summary aria-label={side && `${title} · ${side}`}>{title}</summary>
+      <summary
+        aria-label={side && `${title} · ${side}`}
+        onClick={(event) => {
+          if (!path) return;
+          // Source inspection can unmount Compare before the browser
+          // delivers the asynchronous toggle event.
+          event.preventDefault();
+          path.setOpen(!path.open);
+        }}
+      >
+        {title}
+      </summary>
       {pager}
       <ol start={start + 1}>
         {page.map((step, i) => (
