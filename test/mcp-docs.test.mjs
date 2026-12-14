@@ -134,8 +134,12 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
           section: "event_path",
         });
         assert.deepEqual(
-          path.items.map((step) => step.operation),
-          ["add"],
+          path.items.map(({ operation, span }) => [
+            operation,
+            span.file,
+            span.line,
+          ]),
+          [["add", "counter.pym", 1]],
         );
       } else {
         const sampled = await s.call("read_run", {

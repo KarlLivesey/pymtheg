@@ -2,8 +2,8 @@
 import { costMaximum } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
 import { traceSummary } from "../reporting/trace.js";
-import { object } from "../shared/guards.js";
-import { json } from "../shared/identity.js";
+import { isSpan, object } from "../shared/guards.js";
+import { json, type Span } from "../shared/identity.js";
 import {
   agentSource,
   replayOutput,
@@ -12,6 +12,7 @@ import {
 } from "./identities.js";
 import { agentLimits } from "./limits.js";
 import { runCounts } from "./run-counts.js";
+import { eventLocation } from "./run-source.js";
 import type { AgentRun } from "./workspace.js";
 
 export const evidenceSections = [
@@ -108,16 +109,24 @@ function recordedEvents(
 
 // Only the required declaration has a path. A complete search records null
 // for an unreachable event. Missing evidence cannot establish either result.
-function eventPath(
-  result: AnalysisResult,
-): readonly unknown[] | null | undefined {
+function eventPath(result: AnalysisResult) {
   if (result.completion !== "complete" || !result.exhaustive) return;
-  const event = recordedEvents(result, "eventCoverage")?.find(
-    (row) => object(row) && "shortestPath" in row,
-  );
+  const rows = recordedEvents(result, "eventCoverage");
+  if (!rows) return;
+  const event = rows.find((row) => object(row) && "shortestPath" in row);
   if (!object(event)) return;
-  const path = event.shortestPath;
-  if (path === null || Array.isArray(path)) return path;
+  const { shortestPath: steps, shortestPathRows: indices } = event;
+  if (steps === null) return null;
+  if (!Array.isArray(steps)) return;
+  const spanAt = (index: number) => {
+    if (!Array.isArray(indices) || indices.length !== steps.length) return;
+    const at: unknown = indices[index];
+    if (typeof at !== "number" || !Number.isSafeInteger(at)) return;
+    const row = rows[at];
+    if (index === steps.length - 1 && row !== event) return;
+    if (object(row) && isSpan(row.span)) return row.span;
+  };
+  return { entries: steps, spanAt };
 }
 
 export function requiredEvent(results: AnalysisResult[], name: string) {
@@ -125,7 +134,11 @@ export function requiredEvent(results: AnalysisResult[], name: string) {
     const path = eventPath(result);
     if (path === null) return { name, status: "never_enabled" };
     if (path)
-      return { name, status: "reached", shortestPathLength: path.length };
+      return {
+        name,
+        status: "reached",
+        shortestPathLength: path.entries.length,
+      };
   }
   return { name, status: "unresolved" };
 }
@@ -156,10 +169,14 @@ export function deadlockCheck(
 }
 
 function eventOutput(root: string, entry: unknown) {
-  if (!object(entry) || !("shortestPath" in entry))
+  if (
+    !object(entry) ||
+    !("shortestPath" in entry || "shortestPathRows" in entry)
+  )
     return withLocation(root, entry, "span");
   const event = { ...entry };
   delete event.shortestPath;
+  delete event.shortestPathRows;
   return withLocation(root, event, "span");
 }
 
@@ -202,14 +219,23 @@ function propertySummary(root: string, r: AnalysisResult) {
 function entriesFor(
   result: AnalysisResult,
   section: Exclude<EvidenceSection, "property_index">,
+): {
+  entries: readonly unknown[];
+  spanAt?: (index: number) => Span | undefined;
+} {
+  if (section === "event_path") return eventPath(result) ?? { entries: [] };
+  return { entries: recordedEntries(result, section) };
+}
+
+function recordedEntries(
+  result: AnalysisResult,
+  section: Exclude<EvidenceSection, "property_index" | "event_path">,
 ) {
   switch (section) {
     case "replay_examples":
       return replayExamples(result);
     case "event_coverage":
       return recordedEvents(result, "eventCoverage") ?? [];
-    case "event_path":
-      return eventPath(result) ?? [];
     case "sampled_events":
       return recordedEvents(result, "sampledEvents") ?? [];
     case "budget_checks":
@@ -262,6 +288,7 @@ function propertyFilter(
 
 function* entriesFrom(
   root: string,
+  run: AgentRun,
   results: AnalysisResult[],
   section: EvidenceSection,
   offset: number,
@@ -290,8 +317,10 @@ function* entriesFrom(
     return;
   }
   let skip = offset;
+  const locate =
+    section === "event_path" ? eventLocation(root, run) : undefined;
   for (const result of results) {
-    const entries = entriesFor(result, section);
+    const { entries, spanAt } = entriesFor(result, section);
     if (skip >= entries.length) {
       skip -= entries.length;
       continue;
@@ -301,9 +330,15 @@ function* entriesFrom(
       const entry = entries[index];
       if (section === "replay_examples")
         yield { propertyId, index, example: replayOutput(root, entry) };
-      else if (section === "event_path")
-        yield { propertyId, index, operation: entry };
-      else if (section === "event_coverage" || section === "sampled_events")
+      else if (section === "event_path") {
+        const span = spanAt?.(index);
+        yield {
+          propertyId,
+          index,
+          operation: entry,
+          span: span && locate?.(span),
+        };
+      } else if (section === "event_coverage" || section === "sampled_events")
         yield { propertyId, index, event: eventOutput(root, entry) };
       else if (section === "budget_checks")
         yield {
@@ -335,7 +370,7 @@ export function evidencePage(
   let total = results.length;
   if (section !== "property_index")
     total = results.reduce(
-      (count, r) => count + entriesFor(r, section).length,
+      (count, r) => count + entriesFor(r, section).entries.length,
       0,
     );
   else if (analysisMethod || traceOnly) {
@@ -348,7 +383,9 @@ export function evidencePage(
   // item in its own array also covers indentation in the final response.
   let remaining = agentLimits.responseBytes - 1024;
   const entries =
-    offset < total ? entriesFrom(root, results, section, offset, filter) : [];
+    offset < total
+      ? entriesFrom(root, run, results, section, offset, filter)
+      : [];
   for (const item of entries) {
     remaining -= Buffer.byteLength(json({ items: [item] }));
     if (remaining < 0 && items.length) break;

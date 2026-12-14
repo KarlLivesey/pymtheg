@@ -85,6 +85,7 @@ a `shortestPathLength`, null if unreachable. Follow `nextOffset`.
 When both runs reach the same required event by different recorded paths,
 pass the row's zero-based `firstPathDifferenceIndex` as the `offset` for
 `section: "event_path"` on each run to read the first differing step.
+An empty page at that offset means the shorter path ended.
 When a side has a recorded source location, pass its `span.file` and
 `span.line` as `file` and `startLine` to `read_source` with that side’s
 `runId` from the comparison header.
@@ -247,6 +248,9 @@ The summary's `requiredEvent.status` is `"reached"`, `"never_enabled"` (B019
 error) or `"unresolved"`. When reached, `requiredEvent.shortestPathLength`
 counts the steps. Use `read_run` with `section: "event_path"` and follow
 `nextOffset` for each zero-based `index` and expanded `operation` name.
+When a step has a `span`, pass `span.file` and `span.line` as `file` and
+`startLine` to `read_source` with the same `runId` to read its declaration.
+Generated clock ticks and older reports can omit the span.
 
 To check for deadlocks, add `deadlockFree: true` to a machine verification
 or saved machine scenario. You can combine it with `cover`. The summary's
