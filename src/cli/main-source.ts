@@ -25,6 +25,7 @@ import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { finding, identity, json } from "../shared/identity.js";
 import { sharedProjectPath } from "../storage/paths.js";
 import { analyseInWorker } from "./coordinator.js";
+import { renderInvocationFailure } from "./errors.js";
 import { commandNames, graphActionNames } from "./help.js";
 import { writeReport, type CliRun } from "./main-run.js";
 export async function sourceCommand(run: CliRun): Promise<void> {
@@ -286,6 +287,11 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   report.measurements.coordinatorMs = performance.now() - started;
   let portableJson: string | undefined;
   if (portable) {
+    if (report.session.state === "Failed" && !report.snapshot.files.length) {
+      process.stderr.write(renderInvocationFailure(report));
+      process.exitCode = exitStatus(report);
+      return;
+    }
     const paths = relativeFiles(report.snapshot.files);
     if (!paths)
       throw Error(
