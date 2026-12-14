@@ -81,15 +81,10 @@ export function useEvidenceSettings(
 ) {
   const settings = useResultListSettings(runId);
   const [lists, setLists] = useState(
-    () => new Map<AnalysisResult, EventListSettings>(),
+    () => new WeakMap<AnalysisResult, EventListSettings>(),
   );
-  if (useChanged([runId, results])) setLists(new Map());
-  return {
-    ...settings,
-    lists,
-    setList: (result: AnalysisResult, next: EventListSettings) =>
-      setLists((current) => new Map(current).set(result, next)),
-  };
+  if (useChanged([runId, results])) setLists(new WeakMap());
+  return { ...settings, lists };
 }
 
 // Each run has at most one required path. Changing the baseline should
