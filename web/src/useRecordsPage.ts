@@ -18,6 +18,12 @@ export interface RecordFilters {
 
 const PAGE = 100;
 
+interface Listing {
+  page: Omit<RecordsPage, "owners"> | null;
+  owners: RecordsPage["owners"];
+  error: string;
+}
+
 function pagePath(
   revision: string,
   filters: RecordFilters,
@@ -45,31 +51,27 @@ export function useRecordsPage(
   /** Bumped when the planning store changes, so code statuses are read again. */
   changes: number,
 ) {
-  const [page, setPage] = useState<Omit<RecordsPage, "owners"> | null>(null);
+  const [listing, setListing] = useState<Listing>({
+    page: null,
+    owners: [],
+    error: "",
+  });
+  const { page, owners, error } = listing;
   // Owner totals cover the entire revision. Keep the picker and its focus
   // stable while a different filter or a later page is in flight.
-  const [owners, setOwners] = useState<RecordsPage["owners"]>([]);
-  if (useChanged([revision, active, changes])) setOwners([]);
-  const [error, setError] = useState("");
+  const revisionChanged = useChanged([revision, active, changes]);
   // Enter can arrive before the first page. Never carry it over to a
   // different search, revision or retry.
   const [submitted, setSubmitted] = useState(false);
   const { owner, kind, state, conflicts, query } = filters;
-  if (
-    useChanged([
-      active,
-      revision,
-      changes,
-      owner,
-      kind,
-      state,
-      conflicts,
-      query,
-    ])
-  ) {
+  const filtersChanged = useChanged([owner, kind, state, conflicts, query]);
+  if (revisionChanged || filtersChanged) {
     setSubmitted(false);
-    setPage(null);
-    setError("");
+    setListing({
+      page: null,
+      owners: revisionChanged ? [] : owners,
+      error: "",
+    });
   }
 
   // Stop at the failed page until retry. A new search starts with no rows.
@@ -89,32 +91,42 @@ export function useRecordsPage(
         if (next.revision !== revision || next.offset !== offset)
           throw Error("The records do not match this page.");
         const { owners: totals, ...rows } = next;
-        setOwners((known) =>
-          known.length
-            ? known
-            : totals.toSorted(([a], [b]) => a.localeCompare(b)),
-        );
-        setPage((previous) =>
-          previous
-            ? { ...rows, items: [...previous.items, ...rows.items] }
-            : rows,
-        );
+        // A response can arrive after a new revision renders but before
+        // effect cleanup aborts it. Only extend the listing we read for.
+        setListing((current) => {
+          if (current !== listing) return current;
+          return {
+            owners: current.owners.length
+              ? current.owners
+              : totals.toSorted(([a], [b]) => a.localeCompare(b)),
+            page: current.page
+              ? { ...rows, items: [...current.page.items, ...rows.items] }
+              : rows,
+            error: "",
+          };
+        });
       })
       .catch((reason: unknown) => {
         if (request.signal.aborted) return;
         const message =
           reason instanceof Error ? reason.message : String(reason);
-        setSubmitted(false);
-        setError(message || "The request failed.");
+        setListing((current) =>
+          current === listing
+            ? { ...current, error: message || "The request failed." }
+            : current,
+        );
       });
     return () => request.abort();
-  }, [path, revision, offset, changes]);
+  }, [path, revision, offset, listing]);
   return {
     page,
     owners,
     error,
     pending: !!path,
-    retry: () => setError(""),
+    retry: () => {
+      setSubmitted(false);
+      setListing({ ...listing, error: "" });
+    },
     submitted,
     setSubmitted,
   };
