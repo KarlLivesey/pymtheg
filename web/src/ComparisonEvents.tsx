@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
-import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { useSnapshotLocation } from "./useSnapshotLocation";
@@ -8,7 +7,7 @@ import { AnalysisList } from "./AnalysisList";
 import { ShortestPath } from "./EventCoverage";
 import { EventNameFilter, useEventMatch } from "./EventSearch";
 import {
-  compareEvents,
+  type compareEvents,
   eventDiffers,
   type Events,
 } from "../../src/reporting/event-comparison";
@@ -25,18 +24,7 @@ type Inspect = (run: StudioRun, span: Span) => void;
 
 type Comparison = NonNullable<ReturnType<typeof compareEvents>>;
 
-// Inspecting source unmounts Compare. Keep only the last ordered pair of
-// immutable reports and let eviction of either report release its rows.
-let recent = new WeakMap<Report, WeakMap<Report, Comparison | null>>();
 const differences = new WeakMap<Comparison, Comparison["rows"]>();
-
-function comparisonFor(current: Report, previous: Report) {
-  const known = recent.get(current)?.get(previous);
-  if (known !== undefined) return known;
-  const comparison = compareEvents(current, previous) ?? null;
-  recent = new WeakMap([[current, new WeakMap([[previous, comparison]])]]);
-  return comparison;
-}
 
 function changedRows(comparison: Comparison) {
   const known = differences.get(comparison);
@@ -47,39 +35,33 @@ function changedRows(comparison: Comparison) {
 }
 
 export function ComparisonEvents({
+  comparison,
   root,
   current,
   previous,
   settings,
   onInspect,
 }: {
+  comparison: Comparison;
   root: string | undefined;
   current: StudioRun;
   previous: StudioRun;
   onInspect: Inspect;
   settings: ReturnType<typeof useComparisonSettings>;
 }) {
-  const a = current.report;
-  const b = previous.report;
-  const comparison = useMemo(
-    () => (a && b ? comparisonFor(a, b) : null),
-    [a, b],
-  );
-  const locateCurrent = useSnapshotLocation(root, comparison ? a : null);
-  const locatePrevious = useSnapshotLocation(root, comparison ? b : null);
+  const locateCurrent = useSnapshotLocation(root, current.report);
+  const locatePrevious = useSnapshotLocation(root, previous.report);
   const { eventFilter, setEventFilter, eventDifferences, setEventDifferences } =
     settings;
   const matchesName = useEventMatch(eventFilter.query, eventFilter.exact);
-  const comparable = comparison?.comparable;
+  const comparable = comparison.comparable;
   const differencesOnly = comparable && eventDifferences;
   const rows = useMemo(() => {
-    if (!comparison) return;
     const events = differencesOnly ? changedRows(comparison) : comparison.rows;
     return matchesName
       ? events.filter((pair) => matchesName(pair.name))
       : events;
   }, [comparison, matchesName, differencesOnly]);
-  if (!comparison || !rows) return null;
   return (
     <section aria-label="Event comparison">
       <h3>Event comparison</h3>
