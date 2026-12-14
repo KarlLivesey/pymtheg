@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import type { z } from "zod";
 import { ReadStatus } from "./ReadStatus";
+import { AnalysisList } from "./AnalysisList";
 import { useChanged } from "./useChanged";
 import { api, ApiError } from "./api";
 import {
@@ -306,6 +307,23 @@ export function ArchitectureViewWork({
                     {byId.get(issue.id)?.name ?? issue.id}
                   </button>
                   {!shared && <p>{issue.message}</p>}
+                  {issue.missingRevisions && (
+                    <details>
+                      <summary>
+                        Missing revisions ({issue.missingRevisions.length})
+                      </summary>
+                      <AnalysisList
+                        label="Missing revisions"
+                        rows={issue.missingRevisions}
+                      >
+                        {(revision) => (
+                          <div key={revision}>
+                            <code>{revision}</code>
+                          </div>
+                        )}
+                      </AnalysisList>
+                    </details>
+                  )}
                   {issue.kind === "diverged-target" &&
                     issue.target &&
                     byId.has(issue.target) && (

@@ -404,6 +404,7 @@ export function* workIssues(
       const { revision, state } = linkComparisonBase(plan, to);
       return revision
         ? {
+            revision,
             reviewed: previousEntities.get(revision),
             linkReview:
               state === "reviewed"
@@ -462,23 +463,35 @@ export function* workIssues(
         !compared.has(link.to) &&
         !!compared.add(link.to),
     );
-    const unknownReported = new Set<string>();
+    // Keep one issue per review state, even when several links need
+    // different revisions. Retain the first issue's position in the list.
+    const missing = new Map<
+      string,
+      { issue: WorkIssue; revisions: Set<string> }
+    >();
     for (const link of documentLinks) {
       const reference = referenceFor(link.to);
       if (!reference) continue;
       const { reviewed, linkReview } = reference;
       if (!reviewed) {
-        if (!unknownReported.has(linkReview)) {
-          unknownReported.add(linkReview);
-          issues.push({
+        const known = missing.get(linkReview);
+        if (known) known.revisions.add(reference.revision);
+        else {
+          const issue: WorkIssue = {
             id: entity.id,
             kind: "unknown-link-review",
             origin,
             message:
-              linkReview === "reviewed"
-                ? "The revision used to review these links is unavailable; review their current targets."
-                : "The revision recorded when these links were added is unavailable, and they were never reviewed; review their current targets.",
+              (linkReview === "reviewed"
+                ? "The revision used to review these links is missing."
+                : "These links were never reviewed. Their original comparison history is missing.") +
+              " Import a history archive containing the missing revisions to compare changes, or review the current targets.",
             linkReview,
+          };
+          issues.push(issue);
+          missing.set(linkReview, {
+            issue,
+            revisions: new Set([reference.revision]),
           });
         }
         continue;
@@ -522,6 +535,8 @@ export function* workIssues(
           linkReview,
         );
     }
+    for (const { issue, revisions } of missing.values())
+      issue.missingRevisions = [...revisions];
     if (!plan.hasEvidence) return issues;
     const previous = history.get(plan.evidenceRevision);
     if (!plan.evidenceRevision || !previous) {

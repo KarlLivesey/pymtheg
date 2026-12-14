@@ -518,6 +518,9 @@ or history preview. You can retry with the same files and conflict choices.
 Needs attention shows **Your planning work** first. Imported records and mapping
 gaps are expandable separately. You can cancel and resume either check.
 If a page fails, **Retry** keeps earlier findings and requests that page again.
+After a transfer, expand **Missing revisions** to see which checkpoints a
+link comparison needs. Use **Import documents** to bring in a history archive
+with those revisions, then reopen **Needs attention**.
 
 Import preview highlights newly broken native
 links in addition to overall mapping counts. Unresolved imported types are

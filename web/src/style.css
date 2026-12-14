@@ -2940,6 +2940,7 @@ select {
 /* Needs attention: the records with one kind of gap. */
 .attention-items {
   list-style: none;
+  overflow-wrap: anywhere;
   padding: 0;
   margin: 0 0 16px;
   display: grid;
