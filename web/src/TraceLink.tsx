@@ -5,11 +5,25 @@ import { behaviourForFinding } from "../../src/reporting/finding-traces";
 import type { Finding } from "../../src/shared/identity";
 import { hasTraceStates } from "./app-helpers";
 
+// Recorded results are immutable. Share only the usable traces across
+// views, and let the cache entry go when the report leaves history.
+const tracesByResults = new WeakMap<
+  AnalysisResult[],
+  ReadonlySet<AnalysisResult>
+>();
+const noTraces: ReadonlySet<AnalysisResult> = new Set();
+
 // Trace selects by property ID. Check the whole run, including results
 // hidden by a search and properties without a recorded counterexample.
-export function traceTargets(results: AnalysisResult[] | undefined) {
+export function traceTargets(
+  results: AnalysisResult[] | undefined,
+): ReadonlySet<AnalysisResult> {
+  if (!results) return noTraces;
+  const cached = tracesByResults.get(results);
+  if (cached) return cached;
+
   const targets = new Map<string, AnalysisResult | null>();
-  for (const r of results ?? []) {
+  for (const r of results) {
     if (r.analysisKind !== "behaviour") continue;
     targets.set(
       r.propertyId,
@@ -20,15 +34,20 @@ export function traceTargets(results: AnalysisResult[] | undefined) {
         : null,
     );
   }
-  return (r: AnalysisResult) => targets.get(r.propertyId) === r;
+  const traces = new Set<AnalysisResult>();
+  for (const result of targets.values()) {
+    if (result) traces.add(result);
+  }
+  tracesByResults.set(results, traces);
+  return traces;
 }
 
 export function findingTraces(results: AnalysisResult[] | undefined) {
-  const hasTrace = traceTargets(results);
+  const traces = traceTargets(results);
   const match = behaviourForFinding(results);
   return (d: Finding) => {
     const result = match(d);
-    return result && hasTrace(result) ? result : null;
+    return result && traces.has(result) ? result : null;
   };
 }
 
