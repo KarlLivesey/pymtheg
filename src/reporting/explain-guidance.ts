@@ -256,6 +256,12 @@ export const guidance: Record<
     nextStep:
       "If the event should run, check its guard, the initial state and the updates that should enable it.",
   },
+  B020: {
+    title: "This invariant cannot catch an incorrect update",
+    why: "The expression is true for every value of the name it checks. Even a wrong update will satisfy it.",
+    nextStep:
+      "Compare the output with an independent input or observation. Try a deliberately wrong update and verify that this rule catches it.",
+  },
   B101: {
     title: "The checker could not be prepared",
     why: "The scope file could not be read or parsed.",

@@ -435,6 +435,10 @@ test("more than five machines: the remainder is counted, singular for one", () =
     ).join("");
   withModel("six.pym", machines(6), (file) => {
     const { stdout } = run("check", file);
+    assert.equal(
+      stdout.match(/info B020: Invariant ok is always true/g)?.length,
+      6,
+    );
     assert.match(stdout, /^ {2}and 1 more machine$/m);
     assert.doesNotMatch(stdout, /M5 \(/);
     assert.match(stdout, /--verbose/);
