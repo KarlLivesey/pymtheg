@@ -11,11 +11,13 @@ export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 // Keep the current trace's controls when a different analysis tab is open.
 export function useTraceSettings(runId: string | undefined, property: string) {
   const [eventQuery, setEventQuery] = useState("");
+  const [exactEvent, setExactEvent] = useState(false);
   const [query, setQuery] = useState("");
   const [onlyChanges, setOnlyChanges] = useState(false);
   const [follow, setFollow] = useState<string | null>(null);
   if (useChanged([runId, property])) {
     setEventQuery("");
+    setExactEvent(false);
     setQuery("");
     setOnlyChanges(false);
     setFollow(null);
@@ -23,6 +25,8 @@ export function useTraceSettings(runId: string | undefined, property: string) {
   return {
     eventQuery,
     setEventQuery,
+    exactEvent,
+    setExactEvent,
     query,
     setQuery,
     onlyChanges,

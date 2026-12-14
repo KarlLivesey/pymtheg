@@ -83,8 +83,9 @@ problems of their own.
    counterexamples that offer **Open trace** in Evidence.
    For long traces, enter a step number and press Enter to jump there.
    Step 0 is the initial state. In **Find event**, type part of a recorded
-   event name. Press Enter for the next match or Shift+Enter for the
-   previous one. Both wrap around. Switching tabs keeps your event search,
+   event name. Select **Exact name** to match the full name, including case.
+   Press Enter for the next match or Shift+Enter for the previous one.
+   Both wrap around. Switching tabs keeps your event search,
    state filters and followed name. Switching properties or runs clears them.
    In a long trace, select a state name in the table to follow it. **Next change**
    and **Previous change** wrap around and include steps where the value enters
