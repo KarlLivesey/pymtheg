@@ -130,6 +130,11 @@ try {
       .getByRole("cell")
       .last(),
   ).toHaveText("2");
+  const changes = page.getByRole("checkbox", { name: /Show changes only/ });
+  await changes.check();
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page.getByRole("button", { name: "Trace", exact: true }).click();
+  await expect(changes).toBeChecked();
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   await page.getByLabel("Seed", { exact: true }).fill("73");
   await page.getByLabel("Maximum steps", { exact: true }).fill("20");

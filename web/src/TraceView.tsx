@@ -11,6 +11,7 @@ import { displayValue } from "./display";
 import { TraceEventSearch } from "./TraceEventSearch";
 import { traceTargets } from "./TraceLink";
 import { TraceValues } from "./TraceValues";
+import type { TraceSettings } from "./useAnalysisSelection";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
 const visibleSteps = 11;
@@ -33,6 +34,7 @@ function indexTrace(witness: unknown) {
 export function TraceView({
   report,
   root,
+  settings,
   selectedResult,
   onSelectResult,
   traceIndex,
@@ -41,6 +43,7 @@ export function TraceView({
 }: {
   report: Report | null;
   root: string | undefined;
+  settings: TraceSettings;
   selectedResult: string;
   onSelectResult: (propertyId: string) => void;
   traceIndex: number;
@@ -210,6 +213,8 @@ export function TraceView({
           )}
           {states.length > visibleSteps && (
             <TraceEventSearch
+              query={settings.eventQuery}
+              onQuery={settings.setEventQuery}
               byStep={byStep}
               index={index}
               onStep={traceStep}
@@ -263,6 +268,7 @@ export function TraceView({
             )}
           </div>
           <TraceValues
+            settings={settings}
             states={states}
             index={index}
             onStep={states.length > visibleSteps ? traceStep : undefined}

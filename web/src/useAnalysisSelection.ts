@@ -8,6 +8,32 @@ import { useChanged } from "./useChanged";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
+// Keep the current trace's controls when a different analysis tab is open.
+export function useTraceSettings(runId: string | undefined, property: string) {
+  const [eventQuery, setEventQuery] = useState("");
+  const [query, setQuery] = useState("");
+  const [onlyChanges, setOnlyChanges] = useState(false);
+  const [follow, setFollow] = useState<string | null>(null);
+  if (useChanged([runId, property])) {
+    setEventQuery("");
+    setQuery("");
+    setOnlyChanges(false);
+    setFollow(null);
+  }
+  return {
+    eventQuery,
+    setEventQuery,
+    query,
+    setQuery,
+    onlyChanges,
+    setOnlyChanges,
+    follow,
+    setFollow,
+  };
+}
+
+export type TraceSettings = ReturnType<typeof useTraceSettings>;
+
 // Work and Evidence each keep their own search and page for the current run.
 export function useResultListSettings(runId: string | undefined) {
   const defaults = {

@@ -7,12 +7,14 @@ export function TraceChanges({
   states,
   index,
   name,
+  focusNext,
   onStep,
   onClose,
 }: {
   states: Record<string, unknown>[];
   index: number;
   name: string;
+  focusNext: boolean;
   onStep: (step: number) => void;
   onClose: () => void;
 }) {
@@ -41,7 +43,11 @@ export function TraceChanges({
       <button className="button secondary" onClick={() => jump(-1)}>
         Previous change
       </button>
-      <button className="button secondary" autoFocus onClick={() => jump(1)}>
+      <button
+        className="button secondary"
+        autoFocus={focusNext}
+        onClick={() => jump(1)}
+      >
         Next change
       </button>
       <button className="text-link" onClick={onClose}>
