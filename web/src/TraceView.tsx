@@ -16,9 +16,19 @@ import { useSnapshotLocation } from "./useSnapshotLocation";
 
 const visibleSteps = 11;
 
+// A recorded witness is immutable. Reuse its event alignment when Trace
+// remounts, without keeping the witness alive after it leaves history.
+const eventsByWitness = new WeakMap<
+  object,
+  (Record<string, unknown> | undefined)[]
+>();
+
 function indexTrace(witness: unknown) {
   if (!hasTraceStates(witness)) return { states: [], byStep: [] };
   const states = witness.states;
+  const cached = eventsByWitness.get(witness);
+  if (cached) return { states, byStep: cached };
+
   const events: unknown[] = Array.isArray(witness.events) ? witness.events : [];
   // Only real transitions consume entries in the replay's source event list.
   let next = 0;
@@ -28,7 +38,9 @@ function indexTrace(witness: unknown) {
     return object(event) ? event : undefined;
   });
   // An incomplete imported list cannot be aligned reliably.
-  return { states, byStep: next === events.length ? byStep : [] };
+  const aligned = next === events.length ? byStep : [];
+  eventsByWitness.set(witness, aligned);
+  return { states, byStep: aligned };
 }
 
 export function TraceView({
