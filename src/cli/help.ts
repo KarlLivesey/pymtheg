@@ -70,8 +70,8 @@ const commands = [
     "Check each imported catalogue's call edges against the signatures they call. Exit 0 when every argument agrees, 1 on a disagreement, 2 when some are unresolved.",
   ],
   [
-    "history export|import FILE [--include-private] [--root DIRECTORY] [--json]",
-    "Write a design's full history (checkpoints, plan versions, code links) to a file, or merge one in, to move it between checkouts.",
+    "history export|import|inspect FILE [--include-private] [--root DIRECTORY] [--json]",
+    "Export or import a design's full history, or inspect an archive without opening a project.",
   ],
   [
     `fmt FILE${identity.extension} [--check|--write]`,

@@ -1913,6 +1913,16 @@ test("plan versions: built comes from code links; finish needs every item built,
       const again = await pym(root, "history", "export", archive);
       assert.equal(again.code, 3);
       assert.match(again.stderr, /already exists; choose a new file/);
+      const preview = await pym(
+        target,
+        "history",
+        "inspect",
+        archive,
+        "--json",
+      );
+      assert.equal(preview.code, 0, preview.stdout + preview.stderr);
+      const inspected = JSON.parse(preview.stdout);
+      assert.deepEqual(await readdir(target), []);
       const into = await pym(target, "history", "import", archive, "--json");
       assert.equal(into.code, 0, into.stdout + into.stderr);
       assert.deepEqual(JSON.parse(into.stdout).design, {
@@ -1941,7 +1951,13 @@ test("plan versions: built comes from code links; finish needs every item built,
           closeArchitectureStore(store);
         }
       };
-      assert.deepEqual(await designOf(target), await designOf(root));
+      const restored = await designOf(target);
+      assert.deepEqual(restored, await designOf(root));
+      assert.equal(inspected.active, restored.checkpoint);
+      assert.deepEqual(
+        inspected.documents.map((d) => [d.path, d.hash]).sort(),
+        restored.documents,
+      );
       const filesOf = async (at) => {
         const top = join(at, ".pymtheg/design");
         const paths = (
