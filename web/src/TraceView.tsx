@@ -9,6 +9,7 @@ import type { Span } from "../../src/shared/identity";
 import { hasTraceStates, object, short } from "./app-helpers";
 import { displayValue } from "./display";
 import { TraceEventSearch } from "./TraceEventSearch";
+import { traceTargets } from "./TraceLink";
 import { TraceValues } from "./TraceValues";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
@@ -47,20 +48,15 @@ export function TraceView({
   onJump: (span: Span) => void;
 }) {
   const results = report?.results;
-  const behaviour = useMemo(
-    () => results?.filter((r) => r.analysisKind === "behaviour") ?? [],
+  const traces = useMemo(
+    () => results?.filter(traceTargets(results)) ?? [],
     [results],
   );
   const { traceResult, states, byStep } = useMemo(() => {
     const traceResult =
-      behaviour.find((r) => r.propertyId === selectedResult) ??
-      behaviour.find(
-        (r) =>
-          object(r.witnessOrDerivation) &&
-          Array.isArray(r.witnessOrDerivation.states),
-      );
+      traces.find((r) => r.propertyId === selectedResult) ?? traces[0];
     return { traceResult, ...indexTrace(traceResult?.witnessOrDerivation) };
-  }, [behaviour, selectedResult]);
+  }, [traces, selectedResult]);
   const { loopsTo, stops } = traceEnding(
     traceResult?.witnessOrDerivation,
     states.length,
@@ -103,7 +99,7 @@ export function TraceView({
       <div className="view-intro">
         <h2>Counterexample trace</h2>
       </div>
-      {behaviour.length > 0 && (
+      {traces.length > 0 && (
         <select
           aria-label="Trace property"
           value={traceResult?.propertyId ?? ""}
@@ -112,7 +108,7 @@ export function TraceView({
             onTraceIndex(0);
           }}
         >
-          {behaviour.map((r) => (
+          {traces.map((r) => (
             <option value={r.propertyId} key={r.propertyId}>
               {short(r.propertyId)} · {r.outcome}
             </option>
@@ -278,7 +274,7 @@ export function TraceView({
       ) : (
         <div className="empty-state">
           <span className="empty-symbol">↝</span>
-          <h2>No counterexample selected</h2>
+          <h2>No counterexample trace available</h2>
           <p>
             Choose an entry, then Simulate or Verify; results cover the explored
             scope.

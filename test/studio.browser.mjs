@@ -114,6 +114,9 @@ try {
     .getByRole("button", { name: /Open trace for TaskRunner · singleDelivery/ })
     .press("Enter");
   await expect(page.locator(".trace-controls")).toBeVisible();
+  await expect(page.getByLabel("Trace property").locator("option")).toHaveText([
+    /singleDelivery/,
+  ]);
   await page.getByRole("button", { name: "Show where it fails" }).click();
   await expect(
     page.getByRole("button", {

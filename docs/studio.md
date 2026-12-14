@@ -78,10 +78,13 @@ problems of their own.
    returns to your own settings. Open **Scenario** to edit finite inputs,
    results, seed, steps and sample count. Simulate uses the built-in
    seeded sampler. Verify uses the built-in exhaustive search on the same
-   source-derived model. Explore a counterexample in Trace. For long traces,
-   enter a step number and press Enter to jump there. Step 0 is the initial
-   state. In **Find event**, type part of a recorded event name. Press Enter
-   for the next match or Shift+Enter for the previous one. Both wrap around.
+   source-derived model. By default, **Trace** opens the first available
+   counterexample trace. Use **Trace property** to switch between the
+   counterexamples that offer **Open trace** in Evidence.
+   For long traces, enter a step number and press Enter to jump there.
+   Step 0 is the initial state. In **Find event**, type part of a recorded
+   event name. Press Enter for the next match or Shift+Enter for the
+   previous one. Both wrap around.
    In a long trace, select a state name in the table to follow it. **Next change**
    and **Previous change** wrap around and include steps where the value enters
    or leaves scope. **Stop following** restores the table filters.
