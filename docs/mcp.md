@@ -63,6 +63,12 @@ selected file, behaviour entry and check scope. Compare `current` and
 `previous` to see which changed, even when both runs read the same files.
 A missing finding alone cannot prove a fix.
 
+Every comparison page includes `sourceDigestsMatch`. For two `verify` or
+`simulate` runs, `settingsDigestsMatch` also compares the entry, method,
+scope, limits and sampling seed when used. A null value means a digest is
+missing or inconsistent. A timeout setting can change even when
+`scopeChanged` is false. Compare completion and outcomes separately.
+
 For large findings, use `section: "comparison_index"` with both run IDs.
 It lists the same changes without the explanations or related locations.
 Pass an item's `runId` and `findingIndex` to `section: "findings"` to read
@@ -136,6 +142,8 @@ const changes = await call("read_run", {
   previousRunId: bad.runId,
 });
 expect(changes.changedFiles === 1 && changes.previous.stale);
+expect(changes.sourceDigestsMatch === false);
+expect(changes.settingsDigestsMatch === undefined);
 const changeIndex = await call("read_run", {
   section: "comparison_index",
   runId: checked.runId,
@@ -458,6 +466,13 @@ const simulated = await call("explore_behaviour", {
   maxSteps: 4,
   maxSamples: 10,
 });
+const comparison = await call("read_run", {
+  runId: simulated.runId,
+  previousRunId: verified.runId,
+  section: "comparison_index",
+});
+expect(comparison.sourceDigestsMatch === true);
+expect(comparison.settingsDigestsMatch === false);
 const samples = await call("read_run", {
   runId: simulated.runId,
   section: "properties",
