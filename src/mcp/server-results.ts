@@ -271,6 +271,12 @@ export function registerResultTools(
             ),
           stateName: z.string().min(1).optional(),
           eventName: z.string().min(1).optional(),
+          zeroTransitionsOnly: z
+            .boolean()
+            .optional()
+            .describe(
+              "For event_coverage or sampled_events only, return events with zero recorded transitions. A sample can miss reachable events.",
+            ),
           previousRunId: z.string().min(1).optional(),
           findingIndex: z
             .number()
@@ -295,6 +301,14 @@ export function registerResultTools(
         throw Error("Use analysisMethod only with property_index.");
       if (a.traceOnly !== undefined && a.section !== "property_index")
         throw Error("Use traceOnly only with property_index.");
+      if (
+        a.zeroTransitionsOnly !== undefined &&
+        a.section !== "event_coverage" &&
+        a.section !== "sampled_events"
+      )
+        throw Error(
+          "Use zeroTransitionsOnly only with event_coverage or sampled_events.",
+        );
       if (a.section === "trace_events") {
         if (!a.propertyId) throw Error("Supply propertyId for trace_events.");
       } else if (
@@ -345,17 +359,7 @@ export function registerResultTools(
           `Use previousRunId only with these sections: ${comparisonSections.join(", ")}.`,
         );
       if (isEvidenceSection(a.section)) {
-        const result = evidencePage(
-          workspace.root,
-          run,
-          a.section,
-          a.propertyId,
-          a.offset,
-          a.limit,
-          a.analysisMethod,
-          a.traceOnly,
-          a.eventName,
-        );
+        const result = evidencePage(workspace.root, run, a.section, a);
         const first = result.items[0];
         return output(
           result,
