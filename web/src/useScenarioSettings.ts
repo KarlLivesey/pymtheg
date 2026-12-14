@@ -41,7 +41,10 @@ export function settingsOf(
 export type ScenarioState = ReturnType<typeof useScenarioSettings>;
 
 export function useScenarioSettings() {
-  const [dialog, setDialog] = useState<ScenarioSettings | null>(null),
+  const [dialog, setDialog] = useState<{
+      settings: ScenarioSettings;
+      runId?: string;
+    } | null>(null),
     [settings, setSettings] = useState<ScenarioSettings>({
       seed: "42",
       maxSteps: 12,
@@ -82,16 +85,17 @@ export function useScenarioSettings() {
     customSettings,
     applyScenario,
     settingsOpen: dialog !== null,
-    initialSettings: dialog ?? settings,
-    openScenario: () => setDialog(settings),
+    initialSettings: dialog?.settings ?? settings,
+    initialRunId: dialog?.runId,
+    openScenario: () => setDialog({ settings }),
     draftFromRun: (run: StudioRun) => {
       setScenarioName("");
-      setDialog(settingsOf(run.request));
+      setDialog({ settings: settingsOf(run.request), runId: run.id });
     },
     closeScenario: () => setDialog(null),
     draftScenario: (scope: string) => {
       setScenarioName("");
-      setDialog({ ...settings, scope });
+      setDialog({ settings: { ...settings, scope } });
     },
     settings,
     setSettings,

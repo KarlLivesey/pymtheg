@@ -4,7 +4,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
 import { exactInteger } from "../../src/shared/integer-json";
-import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type {
   ProjectView,
   StudioRun,
@@ -16,7 +15,12 @@ import { ScopeEditor } from "./ScopeEditor";
 import { readScope, scopeDraft, scopeProblems } from "./scenario-domains";
 import { decodeUtf8 } from "../../src/shared/text";
 import { ScenarioRunPicker } from "./ScenarioRunPicker";
-import { settingsOf, type ScenarioState } from "./useScenarioSettings";
+import { scenarioCommands } from "./scenario-commands";
+import {
+  canCopyScenario,
+  settingsOf,
+  type ScenarioState,
+} from "./useScenarioSettings";
 
 // Keep invalid input in the draft. scenario() reports the offending limit.
 function limit(text: string) {
@@ -82,10 +86,18 @@ export function ScenarioDialog({
   const selection = useRef<AbortController | null>(null);
   const [loading, setLoading] = useState<{ path: string; name?: string }>();
   const [imported, setImported] = useState("");
-  const [copied, setCopied] = useState<{
-    draft: typeof draft;
-    runId: string;
-  }>();
+  const [copied, setCopied] = useState({
+    draft,
+    runId: scenarioState.initialRunId,
+  });
+  const copiedRun =
+    copied.draft === draft && copied.runId && selectedEntry
+      ? runs.find(
+          (run) =>
+            run.id === copied.runId &&
+            canCopyScenario(run, file, selectedEntry),
+        )
+      : undefined;
   const scopeInput = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => () => selection.current?.abort(), []);
   const [savedDraft, setSavedDraft] = useState<
@@ -202,8 +214,6 @@ export function ScenarioDialog({
       setSettingsError(String(e));
     }
   }
-  const shellQuote = (text: string) =>
-    "'" + text.replaceAll("'", "'\"'\"'") + "'";
   const saved =
     savedDraft?.draft === draft && savedDraft.configHash === configHash
       ? savedDraft
@@ -216,18 +226,6 @@ export function ScenarioDialog({
     scenarios[saved.name]?.entry === entry
       ? saved.name
       : undefined;
-  function command(method: "simulate" | "verify") {
-    const path = file.startsWith("--") ? "./" + file : file;
-    const run = `${publicIdentity.cli} ${method} ${shellQuote(path)}`;
-    if (replayName) return `${run} --scenario ${shellQuote(replayName)}`;
-    const sampling =
-      method === "simulate"
-        ? ` --seed ${settings.seed} --max-steps ${settings.maxSteps} --max-samples ${settings.maxSamples}`
-        : "";
-    const timeout =
-      settings.timeoutMs === null ? "" : ` --timeout ${settings.timeoutMs}ms`;
-    return `${run} --entry ${shellQuote(path + "#" + entry)}${sampling}${timeout} --scope scenario.json`;
-  }
   function replayCommands() {
     if (unavailable || invalid) return null;
     if (!entry) return <p>Select a flow or machine to see the commands.</p>;
@@ -238,6 +236,13 @@ export function ScenarioDialog({
         <p className="settings-error">{String(error)}</p>
       );
     }
+    const commands = scenarioCommands(
+      file,
+      entry,
+      settings,
+      replayName,
+      copiedRun?.request,
+    );
     return (
       <>
         <p>
@@ -247,9 +252,9 @@ export function ScenarioDialog({
             : "Download scenario.json into the project folder and run either command there."}
         </p>
         <h3>Simulate sampled traces</h3>
-        <pre>{command("simulate")}</pre>
+        <pre>{commands.simulate}</pre>
         <h3>Verify the finite model</h3>
-        <pre>{command("verify")}</pre>
+        <pre>{commands.verify}</pre>
       </>
     );
   }
@@ -333,7 +338,7 @@ export function ScenarioDialog({
                 runs={runs}
                 file={file}
                 entry={selectedEntry}
-                value={copied?.draft === draft ? copied.runId : ""}
+                value={copiedRun?.id ?? ""}
                 onCopy={(run) => {
                   const next = draftOf(settingsOf(run.request));
                   setDraft(next);

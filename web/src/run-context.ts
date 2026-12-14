@@ -22,6 +22,13 @@ function searchCounts(result: AnalysisResult | undefined) {
   ];
 }
 
+export function machineCheckLabels({ request }: StudioRun) {
+  return [
+    request.cover && `required event ${request.cover}`,
+    request.deadlockFree && "deadlock check",
+  ].filter(Boolean);
+}
+
 export function runContext(
   run: StudioRun | null,
   root: string | undefined,
@@ -43,8 +50,7 @@ export function runContext(
   const scope = [
     kind,
     target,
-    run.request.cover && `required event ${run.request.cover}`,
-    run.request.deadlockFree && "deadlock check",
+    ...machineCheckLabels(run),
     ...(kind === "verify" || kind === "simulate"
       ? searchCounts(run.report.results.find(isBehaviourSearch))
       : []),
