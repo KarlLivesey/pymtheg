@@ -488,10 +488,11 @@ Choose **Link** on the matching declaration to add it.
 
 Needs attention lists missing acceptance checks, broken targets and evidence
 whose linked records changed. **Export all history** previews document paths,
-recorded authors, actor and machine IDs, and counts of included revisions and
-verification runs. Check for a recovery draft and saved runs before sharing.
-They can include unfinished work and source text. **Download history** saves
-the archive you reviewed. Bring it back through **Import documents**.
+recorded authors, branch reviewers (including withdrawals), actor and machine IDs,
+and counts of included revisions and verification runs. Check for unfinished work
+in recovery drafts and source text in code links and saved runs before sharing.
+**Download history** saves the archive you reviewed. Bring it back through
+**Import documents**.
 A 64 MiB transfer limit is explicit; stored history is never evicted automatically.
 
 Source refresh conflicts show your current text and incoming text for each affected

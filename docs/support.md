@@ -226,7 +226,7 @@ resolved.
 `init --import-docs` and `pymtheg import-architecture FILE|FOLDER --into
 PROJECT` read Markdown, text, reStructuredText headings (as linkable sections)
 and supported architecture JSON. `--preview --format text` shows a readable
-summary. A design exported from Studio (Export this revision) imports as the
+summary. A Studio export (**Export documents and records**) imports as the
 design it holds. Unknown fields stay in the original documents. Imports do not turn
 prose into a checked model and do not establish correctness. Refreshes offer
 per-document conflict review (keep current, use incoming, keep both); there is
