@@ -80,9 +80,10 @@ try {
   await page
     .getByRole("button", { name: "Preview import", exact: true })
     .click();
-  await expect(
-    page.getByRole("region", { name: "History import preview" }),
-  ).toContainText("2 named revisions");
+  const incoming = page.getByRole("region", { name: "History import preview" });
+  await expect(incoming).toContainText("2 named revisions · 1 active document");
+  await incoming.getByText("Archive checkpoint and document hash").click();
+  await expect(incoming).toContainText(second.id);
   assert.equal((await studio.architectureOverview(app.service)).index, null);
   await page
     .getByRole("button", { name: "Import reviewed history", exact: true })

@@ -14,7 +14,10 @@ import {
   type ImportSource,
 } from "../architecture/import-merge.js";
 import { removedRecordsInUse } from "../architecture/planning-integrity.js";
-import type { validateHistory } from "../architecture/history.js";
+import {
+  historySummary,
+  type validateHistory,
+} from "../architecture/history.js";
 import type { ArchitectureView } from "../architecture/view.js";
 import { newlyBrokenAuthoredLinks } from "../architecture/work.js";
 import { historyInWorker } from "../architecture/runner.js";
@@ -370,15 +373,21 @@ export async function previewArchitectureHistory(
         throw new StudioError(409, "History preview cancelled");
       const token = randomUUID();
       imports.preparedHistory = { token, archive, head };
+      const summary = historySummary(archive);
       return {
         token,
-        revisions: archive.revisions.length,
+        revisions: summary.checkpoints,
+        // Older clients receive the distinct texts across all revisions here.
         documents: archive.blobs.length,
-        // What else the archive restores: plan versions and active code links.
-        versions: archive.design.planVersions.length,
+        activeDocuments: summary.documents.length,
+        active: summary.active,
+        contentHash: summary.contentHash,
+        verificationRuns: summary.verificationRuns,
+        versions: summary.planVersions,
+        // The import preview counts only active links.
         codeLinks: archive.design.codeLinks.filter((link) => !link.removed)
           .length,
-        hasDraft: !!archive.draft,
+        hasDraft: summary.hasDraft,
         keepsCurrent: head !== null,
       };
     },

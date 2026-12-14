@@ -11,6 +11,10 @@ import { ImportConflicts } from "./ImportConflicts";
 import { ImportPaths } from "./ImportPaths";
 import type { ArchitectureImport } from "./ArchitectureViewImportData";
 
+function count(value: number, label: string) {
+  return `${value} ${label}${value === 1 ? "" : "s"}`;
+}
+
 const skipLabels: Record<SkipReason, string> = {
   "unsupported-type": "Hidden file or unsupported format",
   excluded: "Excluded by a pattern",
@@ -290,16 +294,24 @@ export function ArchitectureViewImport({
         <section aria-label="History import preview">
           <h3>Review history archive</h3>
           <p>
-            {historyPreview.revisions} named revisions ·{" "}
-            {historyPreview.documents} unique documents ·{" "}
-            {historyPreview.versions} plan version
-            {historyPreview.versions === 1 ? "" : "s"} ·{" "}
-            {historyPreview.codeLinks} code link
-            {historyPreview.codeLinks === 1 ? "" : "s"} ·{" "}
+            {count(historyPreview.revisions, "named revision")} ·{" "}
+            {count(historyPreview.activeDocuments, "active document")} ·{" "}
+            {count(historyPreview.versions, "plan version")} ·{" "}
+            {count(historyPreview.codeLinks, "active code link")} ·{" "}
+            {count(historyPreview.verificationRuns, "saved verification run")} ·{" "}
             {historyPreview.hasDraft
               ? "unfinished draft included"
               : "no unfinished draft"}
           </p>
+          <details>
+            <summary>Archive checkpoint and document hash</summary>
+            <p>
+              Active checkpoint <code>{historyPreview.active}</code>
+            </p>
+            <p>
+              Document set hash <code>{historyPreview.contentHash}</code>
+            </p>
+          </details>
           <p>
             {historyPreview.keepsCurrent
               ? "Your current architecture stays active. Archived revisions become available in history."

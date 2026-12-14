@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useMemo, useState } from "react";
+import { z } from "zod";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
 import {
@@ -15,6 +16,21 @@ import { object } from "./ArchitectureViewData";
 import { importAttachments } from "./importAttachments";
 
 const emptyFilters = { include: "", exclude: "" };
+
+const count = z.number().int().nonnegative();
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const historyPreviewSchema = z.object({
+  token: z.string(),
+  revisions: count,
+  activeDocuments: count,
+  active: digest,
+  contentHash: digest,
+  verificationRuns: count,
+  versions: count,
+  codeLinks: count,
+  hasDraft: z.boolean(),
+  keepsCurrent: z.boolean(),
+});
 
 function newFolderPatterns(filters: typeof emptyFilters) {
   const lines = (text: string) =>
@@ -64,15 +80,9 @@ export function useArchitectureImport({
   const [refreshSource, setRefreshSource] = useState("");
   const [sourceName, setSourceName] = useState("");
   const [uploadId, setUploadId] = useState(() => crypto.randomUUID());
-  const [historyPreview, setHistoryPreview] = useState<{
-    token: string;
-    revisions: number;
-    documents: number;
-    versions: number;
-    codeLinks: number;
-    hasDraft: boolean;
-    keepsCurrent: boolean;
-  } | null>(null);
+  const [historyPreview, setHistoryPreview] = useState<z.infer<
+    typeof historyPreviewSchema
+  > | null>(null);
   const [importPreview, setImportPreview] = useState<
     import("zod").infer<typeof importPreviewSchema> | null
   >(null);
@@ -242,24 +252,9 @@ export function useArchitectureImport({
       }
       if (history) {
         const raw = await api("architecture/history-preview", history);
-        if (
-          !object(raw) ||
-          typeof raw.token !== "string" ||
-          typeof raw.revisions !== "number" ||
-          typeof raw.documents !== "number" ||
-          typeof raw.hasDraft !== "boolean" ||
-          typeof raw.keepsCurrent !== "boolean"
-        )
-          throw Error("Invalid history preview");
-        setHistoryPreview({
-          token: raw.token,
-          revisions: raw.revisions,
-          documents: raw.documents,
-          versions: typeof raw.versions === "number" ? raw.versions : 0,
-          codeLinks: typeof raw.codeLinks === "number" ? raw.codeLinks : 0,
-          hasDraft: raw.hasDraft,
-          keepsCurrent: raw.keepsCurrent,
-        });
+        const preview = historyPreviewSchema.safeParse(raw);
+        if (!preview.success) throw Error("Invalid history preview");
+        setHistoryPreview(preview.data);
         return;
       }
       // On refresh the registry keeps its patterns. Only new folders send them.

@@ -492,7 +492,10 @@ recorded authors, branch reviewers (including withdrawals), actor and machine ID
 and counts of included revisions and verification runs. Check for unfinished work
 in recovery drafts and source text in code links and saved runs before sharing.
 **Download history** saves the archive you reviewed. Bring it back through
-**Import documents**.
+**Import documents**. The preview counts document paths in the archive's
+active checkpoint and shows how many verification runs it carries. Expand
+**Archive checkpoint and document hash** to compare with the sender's
+`pymtheg history inspect` output before importing.
 A 64 MiB transfer limit is explicit; stored history is never evicted automatically.
 
 Source refresh conflicts show your current text and incoming text for each affected
