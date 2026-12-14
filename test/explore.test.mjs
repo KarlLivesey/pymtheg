@@ -211,7 +211,7 @@ machine M {
       ["rs.pym", "machine Shared { state x: Bool = true; }"],
       [
         "l.pym",
-        'import "ls.pym"; machine L { state y: Bool = false; invariant l = Shared.x == false; }',
+        'import "ls.pym"; machine L { state y: Nat in 0..1 = 0; invariant l = Shared.x == false && max(y, 0) == 0; }',
       ],
       [
         "r.pym",
@@ -219,7 +219,7 @@ machine M {
       ],
       [
         "main.pym",
-        'import "l.pym"; import "r.pym"; machine M { state y: Bool = false; invariant m = !L.y && !R.y; }',
+        'import "l.pym"; import "r.pym"; machine M { state y: Nat in 0..1 = 1; invariant m = L.y == 0 && !R.y; }',
       ],
     ])
       writeFileSync(join(sameName, file), text);
@@ -316,7 +316,7 @@ machine M(clients: Nat = 2) {
   state slot[clients]: Slot in 0..1 = Slot { phase: Idle, uses: 0 };
   state last: Phase = Idle;
   event acquire(c in clients) when slot[c].phase == Idle${guard} { slot[c] = Slot { phase: Held, uses: 1 }; last = Held; }
-  fair event release(c in clients) when slot[c].phase == Held { slot[c] = Slot { phase: Idle, uses: slot[c].uses }; last = Idle; }
+  fair event release(c in clients) when slot[c].phase == Held { slot[c] = Slot { phase: Idle, uses: min(slot[c].uses, 1) }; last = Idle; }
   invariant mutex(a in clients, b in clients) = a == b || slot[a].phase != Held || slot[b].phase != Held;
   eventually freed(c in clients) after slot[c].phase == Held = slot[c].phase == Idle;
 }`).model;

@@ -8,6 +8,7 @@ import type { Expr, Machine } from "../language/ast.js";
 import { exprChildren, nodeKey } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import type { Span } from "../shared/identity.js";
+import { isScalarCall } from "../shared/scalar-expression.js";
 import { scalarBinaryOperators } from "../shared/operators.js";
 import { clockStepRefusal } from "./machine-compose.js";
 import { checkedMachine } from "./machine-data.js";
@@ -97,10 +98,7 @@ export function machinePreflight(
         "Behavioural literals support Bool, Int/Nat and enum variants only",
         e.span,
       );
-    if (
-      e.kind === "call" &&
-      !(["min", "max"].includes(e.name) && e.args.length === 2)
-    ) {
+    if (e.kind === "call" && !isScalarCall(e)) {
       const target = ir.info.get(nodeKey(e.span))?.target;
       const rule = target && ir.symbols.get(target);
       if (rule && rule.kind === "rule") {

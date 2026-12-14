@@ -3,6 +3,7 @@
 // check: an enum state holds its variant name (a string, with `values` as
 // its domain); a record state becomes one scalar per field, `r.a`. Runs after
 // composition and index expansion, so names are already resolved.
+import { mapScalarCall } from "../shared/scalar-expression.js";
 import type { Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import {
@@ -108,6 +109,8 @@ export function lowerMachineData(ir: ProjectIR, m: Machine): Machine {
           "Only a field of record state is read in a machine",
           e.span,
         );
+      case "call":
+        return mapScalarCall(e, expr);
       case "unary":
         return { ...e, expr: expr(e.expr) };
       case "binary":

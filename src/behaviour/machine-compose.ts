@@ -3,6 +3,7 @@
 // together with M (and everything M reaches). The parts are merged into one
 // machine whose events interleave; another machine's members are renamed
 // `M.s`, `M.e`, `M.rule`. Expansion (machine-expand.ts) then runs once.
+import { mapScalarCall } from "../shared/scalar-expression.js";
 import type { Expr, Machine, MachineIndex } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { formatDuration } from "../language/lexer.js";
@@ -120,6 +121,8 @@ function rename(
           ...e,
           fields: e.fields.map((f) => ({ ...f, value: expr(f.value) })),
         };
+      case "call":
+        return mapScalarCall(e, expr);
       case "unary":
         return { ...e, expr: expr(e.expr) };
       case "binary":
