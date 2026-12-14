@@ -219,8 +219,8 @@ Sampled and incomplete runs omit both counts.
 To require an event, add `cover: "add"` to an `explore_behaviour` request
 with `method: "verify"` and a machine entry or saved machine scenario.
 Use a declared name such as `Pool.start` for a composed machine.
-The summary's `requiredEvent.status` is `reached`, `never_enabled` (B019
-error) or `unresolved`. When reached, `requiredEvent.shortestPathLength`
+The summary's `requiredEvent.status` is `"reached"`, `"never_enabled"` (B019
+error) or `"unresolved"`. When reached, `requiredEvent.shortestPathLength`
 counts the steps. Use `read_run` with `section: "event_path"` and follow
 `nextOffset` for each zero-based `index` and expanded `operation` name.
 
