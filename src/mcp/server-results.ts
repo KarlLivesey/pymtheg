@@ -235,7 +235,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. Use trace_changes with propertyId and an exact stateName for changes after step zero. Follow nextOffset by trace step. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Use event_coverage for enabled state and transition counts per declared event after complete machine verification. Use event_path for the shortest sequence of operations reaching the required event. Find neverEnabledCount in property_index and each B019 notice in findings. Use sampled_events for execution counts per declared event after simulation. Zero means unobserved in these samples. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, search_comparison for changed bounds, seeds and tool versions on the same behaviour entry, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. Use trace_events with propertyId and an optional exact eventName for recorded operations without state values. Use trace_changes with propertyId and an exact stateName for changes after step zero. Follow nextOffset by trace step. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Use event_coverage for enabled state and transition counts per declared event after complete machine verification. Use event_path for the shortest sequence of operations reaching the required event. Find neverEnabledCount in property_index and each B019 notice in findings. Use sampled_events for execution counts per declared event after simulation. Zero means unobserved in these samples. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, search_comparison for changed bounds, seeds and tool versions on the same behaviour entry, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -248,6 +248,7 @@ export function registerResultTools(
               "costs",
               "trace",
               "trace_changes",
+              "trace_events",
               "consumer_findings",
               "consumer_properties",
               ...comparisonSections,
@@ -268,6 +269,7 @@ export function registerResultTools(
               "For property_index only, return just rows with a recorded trace. Can be combined with analysisMethod.",
             ),
           stateName: z.string().min(1).optional(),
+          eventName: z.string().min(1).optional(),
           previousRunId: z.string().min(1).optional(),
           findingIndex: z
             .number()
@@ -292,6 +294,11 @@ export function registerResultTools(
         throw Error("Use analysisMethod only with property_index.");
       if (a.traceOnly !== undefined && a.section !== "property_index")
         throw Error("Use traceOnly only with property_index.");
+      if (a.section === "trace_events") {
+        if (!a.propertyId) throw Error("Supply propertyId for trace_events.");
+      } else if (a.eventName !== undefined) {
+        throw Error("Use eventName only with trace_events.");
+      }
       if (a.section === "trace_changes") {
         if (!a.stateName || !a.propertyId)
           throw Error(
@@ -393,7 +400,11 @@ export function registerResultTools(
         allProperties,
         a.propertyId || undefined,
       );
-      if (a.section === "trace" || a.section === "trace_changes") {
+      if (
+        a.section === "trace" ||
+        a.section === "trace_changes" ||
+        a.section === "trace_events"
+      ) {
         const property = properties.find(
           (r) =>
             r.witnessOrDerivation &&
@@ -401,7 +412,7 @@ export function registerResultTools(
             "states" in r.witnessOrDerivation,
         );
         if (
-          a.section === "trace_changes" &&
+          a.section !== "trace" &&
           (properties.length !== 1 || !property || !traceSummary(property))
         )
           throw Error(
@@ -419,7 +430,11 @@ export function registerResultTools(
             property,
             a.offset,
             a.limit,
-            a.stateName,
+            a.section === "trace_events"
+              ? { eventName: a.eventName }
+              : a.stateName !== undefined
+                ? { stateName: a.stateName }
+                : undefined,
           ),
         );
       }
