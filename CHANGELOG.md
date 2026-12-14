@@ -1,5 +1,24 @@
 # Changes
 
+## 0.7.15
+
+**Find where two event paths diverge.** In Studio Compare, open the shortest paths to a required event and jump to the first differing step, even when both paths have the same length. Inspect the recorded source on either side and return to the same page (#2019, #2021, #2022, #2025).
+
+### Find events in Studio and MCP
+
+- In Studio Evidence and Compare, search for an event within a long shortest path. Use **Exact name** for a specific operation including bindings, or search the event lists by declared name (#2028, #2035).
+- In MCP, use the `event_comparison` section of `read_run` and pass `firstPathDifferenceIndex` as the `event_path` offset on each run. Search paths by exact operation with `eventName`. Use the step’s recorded file and line with `read_source` when available (#2024, #2027).
+- Use an exact declared `eventName` without bindings in the `event_coverage`, `sampled_events` and `event_comparison` sections. Coverage and sampled rows now include source locations when the recorded snapshot can resolve them (#2033, #2036).
+
+### Import and export reports
+
+- In History, search the snapshot paths shown in the export preview. Filtering the preview leaves the download unchanged (#2030).
+- Studio shows progress as it receives large reports and transfers snapshot files in batches. Exports without source text now prepare file metadata one batch at a time (#2031, #2032, #2037).
+
+### Performance
+
+Studio loads Architecture on first use and reuses event coverage and comparison results when you return to a view (#2018, #2026, #2034). MCP reuses finding positions, source evidence and event path lookups across pages (#2020, #2023, #2029).
+
 ## 0.7.14
 
 **Compare recorded events.** In Studio Compare, choose **Show event differences only** for two Verify runs or two Simulate runs of the same machine. See which events appeared on just one side, changed counts or required status, or had different shortest path lengths. Open either run’s recorded source when available. Returning to the comparison restores keyboard focus to the matching source button (#2003, #2006, #2009).
