@@ -129,12 +129,14 @@ export async function withVerificationRuns<T extends object>(
     isPrivate: (file) =>
       places.some((place) => file === place || file.startsWith(place + sep)),
   });
+  // Only serialize the archive for sizing when there are runs to fit.
+  let room = found.runs.length
+    ? architectureLimits.archiveBytes -
+      Buffer.byteLength(JSON.stringify(archive, null, 2)) -
+      64 * 1024
+    : 0;
   // Newest first, while they fit (each run's own text, and its place in the
   // indented archive); an older run is left out once one does not.
-  let room =
-    architectureLimits.archiveBytes -
-    Buffer.byteLength(JSON.stringify(archive, null, 2)) -
-    64 * 1024;
   const kept: typeof found.runs = [];
   for (const run of [...found.runs].reverse()) {
     const size = Buffer.byteLength(JSON.stringify(run, null, 2)) + 64;
