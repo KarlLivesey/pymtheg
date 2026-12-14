@@ -10,8 +10,8 @@ import { writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join, sep } from "node:path";
 import { architectureLimits } from "../architecture/limits.js";
-import type { ArchitectureHistory } from "../architecture/history.js";
-import { historyInWorker } from "../architecture/runner.js";
+import { historyCounts } from "../architecture/history.js";
+import { inspectHistoryInWorker } from "../architecture/runner.js";
 import {
   sourceRegistry,
   sourceRegistryPath,
@@ -22,16 +22,6 @@ import { exportRuns } from "../mcp/run-history.js";
 import { externalSourceLabel } from "../storage/paths.js";
 import { readSourceBytes, SourceReadError } from "../shared/source-read.js";
 import * as studio from "./service.js";
-
-function historyCounts(archive: ArchitectureHistory) {
-  return {
-    checkpoints: archive.revisions.length,
-    planVersions: archive.design.planVersions.length,
-    codeLinks: archive.design.codeLinks.length,
-    recordedChanges: archive.design.changes.length,
-    verificationRuns: archive.verification?.runs.length ?? 0,
-  };
-}
 
 /** Writes the archive to `file`, which must not exist yet; `shown` is the
  * path as the caller names it in messages. */
@@ -116,18 +106,7 @@ export async function inspectHistoryFile(
   signal: AbortSignal,
 ) {
   const raw = await readHistoryFile(file, shown, signal);
-  const archive = await historyInWorker(raw, signal);
-  // Validation guarantees that the active revision and its snapshot exist.
-  const active = archive.revisions.find((r) => r.id === archive.active)!;
-  const snapshot = archive.snapshots.find((s) => s.id === active.snapshot)!;
-  return {
-    file: shown,
-    ...historyCounts(archive),
-    active: archive.active,
-    contentHash: snapshot.contentHash,
-    documents: snapshot.documents,
-    hasDraft: archive.draft !== null,
-  };
+  return { file: shown, ...(await inspectHistoryInWorker(raw, signal)) };
 }
 
 /** Merge what the project lacks, refusing conflicting changes on both sides. */
