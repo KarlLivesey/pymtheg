@@ -49,6 +49,15 @@ export function exitStatus(r: Report): number {
   return 0;
 }
 
+/** One search supplies measurements for several properties. An invariant
+ * may have a separate abstract proof, so use the first search result. */
+export function isBehaviourSearch(result: AnalysisResult) {
+  return (
+    result.analysisKind === "behaviour" &&
+    (result.method === "simulation" || result.method === "finite_model_check")
+  );
+}
+
 /**
  * The machines (by declaration id) a check-only report covered without
  * running their events or testing their invariants.

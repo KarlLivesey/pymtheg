@@ -73,6 +73,10 @@ try {
   assert.deepEqual(verified().request.scope, full.scope);
   assert.equal(verified().request.seed, full.seed);
   assert.deepEqual(verified().report.diagnostics, []);
+  const summary = page.locator(".analysis-pane .run-scope");
+  await expect(summary).toContainText("2 feasible input combinations");
+  await scope.selectOption({ label: "Small · 1 input combination" });
+  await expect(summary).toContainText("2 feasible input combinations");
   await page.getByLabel("Behaviour entry point").selectOption("beta");
   await expect(scope).toHaveCount(0);
   await expect(verify).toBeEnabled();

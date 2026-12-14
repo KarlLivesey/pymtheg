@@ -124,6 +124,9 @@ try {
   if ("timeoutMs" in request)
     throw Error("A run with default settings set a time budget");
   await expect(page.locator(".statusbar")).toContainText("completed");
+  await expect(page.locator(".analysis-pane .run-scope")).toContainText(
+    /1 feasible input combination · [0-9]+ samples · [0-9]+ distinct states/,
+  );
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
   await expect(
     page
