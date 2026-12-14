@@ -2,15 +2,18 @@
 import { useMemo, useState } from "react";
 
 export function TraceEventSearch({
+  query,
+  onQuery,
   byStep,
   index,
   onStep,
 }: {
+  query: string;
+  onQuery: (query: string) => void;
   byStep: (Record<string, unknown> | undefined)[];
   index: number;
   onStep: (step: number) => void;
 }) {
-  const [query, setQuery] = useState("");
   const [message, setMessage] = useState("");
   const searchable = useMemo(
     () =>
@@ -54,7 +57,7 @@ export function TraceEventSearch({
           type="search"
           value={query}
           onChange={(event) => {
-            setQuery(event.target.value);
+            onQuery(event.target.value);
             setMessage("");
           }}
           onKeyDown={(event) => {

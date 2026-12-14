@@ -31,6 +31,7 @@ import { TryInputs } from "./TryInputs";
 import {
   useComparisonSettings,
   useResultListSettings,
+  useTraceSettings,
   type AnalysisSelection,
 } from "./useAnalysisSelection";
 import type { Scaffold } from "./useScaffold";
@@ -116,6 +117,7 @@ export function AnalysisPane({
     includeSource,
     setIncludeSource,
   } = selection;
+  const traceSettings = useTraceSettings(current?.id, selectedResult);
   const evidenceSettings = useResultListSettings(current?.id);
   const workSettings = useResultListSettings(current?.id);
   const [findingStart, setFindingStart] = useState(0);
@@ -342,6 +344,7 @@ export function AnalysisPane({
             key={current?.id}
             report={report}
             root={project?.root}
+            settings={traceSettings}
             selectedResult={selectedResult}
             onSelectResult={setSelectedResult}
             traceIndex={traceIndex}

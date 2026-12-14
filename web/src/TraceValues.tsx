@@ -4,6 +4,7 @@ import { traceValues } from "../../src/reporting/trace";
 import { useAnalysisPage } from "./AnalysisList";
 import { object } from "./app-helpers";
 import { TraceChanges } from "./TraceChanges";
+import type { TraceSettings } from "./useAnalysisSelection";
 import { displayValue } from "./display";
 
 const pageSize = 25;
@@ -16,20 +17,23 @@ function selectedValues(values: Record<string, unknown>, name: string | null) {
 }
 
 export function TraceValues({
+  settings,
   states,
   index,
   onStep,
 }: {
+  settings: TraceSettings;
   states: Record<string, unknown>[];
   index: number;
   onStep: ((step: number) => void) | undefined;
 }) {
   const previous = states[index - 1]?.values;
   const current = states[index]?.values;
-  const [follow, setFollow] = useState<string | null>(null);
+  const { follow, setFollow, query, setQuery, onlyChanges, setOnlyChanges } =
+    settings;
   const prior = object(previous) ? previous : null;
-  const [query, setQuery] = useState("");
-  const [onlyChanges, setOnlyChanges] = useState(false);
+  // Only a new follow action moves focus, never a return to this tab.
+  const [focusNext, setFocusNext] = useState(false);
   const list = useRef<HTMLDivElement>(null);
   const all = useMemo(() => {
     if (!object(current)) return [];
@@ -70,6 +74,7 @@ export function TraceValues({
           states={states}
           index={index}
           name={follow}
+          focusNext={focusNext}
           onStep={onStep}
           onClose={() => {
             setFollow(null);
@@ -140,7 +145,10 @@ export function TraceValues({
                         className="text-link"
                         aria-label={`${name} — follow changes`}
                         title="Follow changes"
-                        onClick={() => setFollow(name)}
+                        onClick={() => {
+                          setFocusNext(true);
+                          setFollow(name);
+                        }}
                       >
                         {name}
                       </button>
