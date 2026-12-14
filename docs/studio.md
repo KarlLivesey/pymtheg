@@ -348,6 +348,8 @@ choose **Verify event** to require that event in a new search with the
 currently selected scope. This applies to one run only.
 In long event lists in Evidence and Compare, select **Exact name** to match
 the full declared name, including case and any machine prefix.
+In Evidence, folding an event list or switching tabs keeps its filters and
+page for the same result.
 
 Evidence shows whether the required event ran, including for reports imported
 from `verify --cover EVENT`. Open **Shortest path** to see the steps that

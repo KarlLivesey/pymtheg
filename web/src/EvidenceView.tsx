@@ -14,7 +14,7 @@ import { ProgressAssumptions } from "./ProgressAssumptions";
 import { ReplayInputs, type ReplayRun } from "./ReplayInputs";
 import { propertyOwnerId } from "./app-helpers";
 import { TraceLink, traceTargets } from "./TraceLink";
-import type { useResultListSettings } from "./useAnalysisSelection";
+import type { useEvidenceSettings } from "./useAnalysisSelection";
 import type { SourceLink } from "./useSnapshotLocation";
 
 function firstMatch(items: string[], needle: string) {
@@ -113,7 +113,7 @@ export function EvidenceView({
   onTrace,
   projectRoot,
 }: {
-  settings: ReturnType<typeof useResultListSettings>;
+  settings: ReturnType<typeof useEvidenceSettings>;
   trial: ReplayRun | undefined;
   report: Report | null;
   symbols: SymbolView[];
@@ -275,6 +275,8 @@ export function EvidenceView({
                 {traces.has(r) && <TraceLink result={r} onTrace={onTrace} />}
               </div>
               <EventCoverage
+                list={settings.lists.get(r)}
+                setList={(next) => settings.setList(r, next)}
                 pathSource={pathSource}
                 result={r}
                 sourceLink={sourceLink}
