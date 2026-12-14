@@ -25,7 +25,7 @@ export function exportReport(
 ) {
   if (!run?.report) return;
   const report = run.report;
-  const json = reportExportJson(report, includeSource, paths);
+  const json = reportExportJson(report, includeSource, paths, "json");
   const blob = new Blob([json], { type: "application/json" }),
     url = URL.createObjectURL(blob),
     link = document.createElement("a");
