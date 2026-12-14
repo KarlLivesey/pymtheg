@@ -78,7 +78,9 @@ problems of their own.
    seeded sampler. Verify uses the built-in exhaustive search on the same
    source-derived model. Explore a counterexample in Trace. For long traces,
    enter a step number and press Enter to jump there. Step 0 is the initial
-   state. The state table opens on the page with the first change. Select
+   state. In **Find event**, type part of a recorded event name. Press Enter
+   for the next match or Shift+Enter for the previous one. Both wrap around.
+   The state table opens on the page with the first change. Select
    **Show changes only** to follow changed values as you step through a trace.
    For a machine, choose **Check for deadlocks** to verify that every
    reachable state enables an event. In Evidence, open the **Deadlock freedom**
