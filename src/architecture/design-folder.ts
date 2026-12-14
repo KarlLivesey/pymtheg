@@ -26,6 +26,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { sameStatKey, settledKey, statKey } from "../shared/file-stat.js";
 import { hash, hashPairsOf, hashPartsOf } from "../shared/identity.js";
 import { compareText } from "../shared/order.js";
+import { decodeUtf8 } from "../shared/text.js";
 import {
   designFolder,
   designFolderFiles,
@@ -128,12 +129,13 @@ export function scanDesignFolder(
  * (`compareText`, as `folderDigest` orders them), or null when there is no
  * folder. `known` gives the manifest's entry for a path. Only one
  * directory's names are held at a time, so a check of a large folder keeps
- * no entry per file (`streamedDigest`).
+ * no entry per file (`streamedDigest`). Use "strict" for a handoff so invalid
+ * UTF-8 cannot hide a difference behind replacement characters.
  */
 export function designFiles(
   root: string,
   known: (path: string) => { digest: string; stat: string } | undefined,
-  withText: boolean,
+  withText: boolean | "strict",
 ): Iterable<[string, FolderFile]> | null {
   const top = join(root, designFolder);
   try {
@@ -148,7 +150,7 @@ function* walkFolder(
   root: string,
   top: string,
   known: (path: string) => { digest: string; stat: string } | undefined,
-  withText: boolean,
+  withText: boolean | "strict",
 ): Generator<[string, FolderFile]> {
   let total = 0;
   // Synchronous calls: a walk of thousands of files costs a few
@@ -201,7 +203,12 @@ function* walkFolder(
           // lookup instead of two. Its entry's type is checked first, so
           // nothing but a regular file is opened.
           if (!entry.isFile()) throw notRegular();
-          const { file, text } = readOpened(path, checked, notRegular);
+          const { file, text } = readOpened(
+            path,
+            checked,
+            notRegular,
+            withText === "strict",
+          );
           yield [
             name,
             {
@@ -262,6 +269,7 @@ function readOpened(
   path: string,
   checked: (file: BigIntStats) => BigIntStats,
   notRegular: () => Error,
+  strict = false,
 ): { file: BigIntStats; text: string } {
   let fd: number;
   try {
@@ -274,7 +282,10 @@ function readOpened(
   }
   try {
     const file = checked(fstatSync(fd, { bigint: true }));
-    return { file, text: readFileSync(fd, "utf8") };
+    const text = strict
+      ? decodeUtf8(readFileSync(fd), path)
+      : readFileSync(fd, "utf8");
+    return { file, text };
   } finally {
     closeSync(fd);
   }

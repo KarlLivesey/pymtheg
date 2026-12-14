@@ -5,10 +5,11 @@ import type { ArchitectureDocument } from "./schema.js";
 
 type DocumentHash = { path: string; hash: string };
 
-/** Validated history manifests have unique paths in compareText order. */
+/** Both inputs have unique paths in compareText order. Walk them in step
+ * so large design folders can yield one file at a time. */
 export function compareManifests(
-  before: readonly DocumentHash[],
-  after: readonly DocumentHash[],
+  before: Iterable<DocumentHash>,
+  after: Iterable<DocumentHash>,
 ) {
   const changes: {
     path: string;
@@ -16,40 +17,38 @@ export function compareManifests(
     before: string | null;
     after: string | null;
   }[] = [];
-  let i = 0,
-    j = 0;
-  while (i < before.length || j < after.length) {
-    const left = before[i],
-      right = after[j];
-    if (left && (!right || compareText(left.path, right.path) < 0)) {
+  const a = before[Symbol.iterator](),
+    b = after[Symbol.iterator]();
+  let left = a.next(),
+    right = b.next();
+  let beforeCount = 0,
+    afterCount = 0;
+  while (!left.done || !right.done) {
+    const order = left.done
+      ? 1
+      : right.done
+        ? -1
+        : compareText(left.value.path, right.value.path);
+    const old = !left.done && order <= 0 ? left.value : undefined;
+    const next = !right.done && order >= 0 ? right.value : undefined;
+    if (old?.hash !== next?.hash) {
       changes.push({
-        path: left.path,
-        change: "removed",
-        before: left.hash,
-        after: null,
+        path: old?.path ?? next!.path,
+        change: !old ? "added" : !next ? "removed" : "changed",
+        before: old?.hash ?? null,
+        after: next?.hash ?? null,
       });
-      i++;
-    } else if (right && (!left || compareText(left.path, right.path) > 0)) {
-      changes.push({
-        path: right.path,
-        change: "added",
-        before: null,
-        after: right.hash,
-      });
-      j++;
-    } else if (left && right) {
-      if (left.hash !== right.hash)
-        changes.push({
-          path: left.path,
-          change: "changed",
-          before: left.hash,
-          after: right.hash,
-        });
-      i++;
-      j++;
+    }
+    if (old) {
+      beforeCount++;
+      left = a.next();
+    }
+    if (next) {
+      afterCount++;
+      right = b.next();
     }
   }
-  return changes;
+  return { before: beforeCount, after: afterCount, changes };
 }
 
 export function documentSetHash(items: readonly DocumentHash[]): string {
