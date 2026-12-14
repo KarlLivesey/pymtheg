@@ -8,6 +8,49 @@ function operation(step: Step) {
   return typeof step === "string" ? step : step?.operation;
 }
 
+export function useEventMatch(query: string, exact: boolean) {
+  const term = exact ? query : query.trim().toLowerCase();
+  return useMemo(() => {
+    if (!term) return;
+    return (name: string) =>
+      exact ? name === term : name.toLowerCase().includes(term);
+  }, [term, exact]);
+}
+
+export type EventFilter = { query: string; exact: boolean };
+
+export function EventNameFilter({
+  label,
+  filter,
+  onChange,
+}: {
+  label: string;
+  filter: EventFilter;
+  onChange: (filter: EventFilter) => void;
+}) {
+  return (
+    <>
+      <input
+        className="search"
+        type="search"
+        aria-label={label}
+        placeholder="Search events…"
+        value={filter.query}
+        onChange={(e) => onChange({ ...filter, query: e.target.value })}
+      />
+      <label className="compare-toggle">
+        <input
+          type="checkbox"
+          aria-label={`Exact name · ${label}`}
+          checked={filter.exact}
+          onChange={(e) => onChange({ ...filter, exact: e.target.checked })}
+        />
+        Exact name
+      </label>
+    </>
+  );
+}
+
 export function EventSearch({
   settings,
   byStep,
@@ -38,12 +81,12 @@ export function EventSearch({
       }),
     [byStep],
   );
+  const { eventQuery, setEventQuery, exactEvent, setExactEvent } = settings;
+  const matches = useEventMatch(eventQuery, exactEvent);
   if (!searchable) return null;
 
-  const { eventQuery, setEventQuery, exactEvent, setExactEvent } = settings;
-  const term = exactEvent ? eventQuery : eventQuery.trim().toLowerCase();
   function find(direction: 1 | -1) {
-    if (!term) return;
+    if (!matches) return;
     // With no selection, start at the page boundary. Otherwise wrap once.
     const from = index ?? (direction === 1 ? start - 1 : start);
     for (let distance = 1; distance <= byStep.length; distance++) {
@@ -51,7 +94,7 @@ export function EventSearch({
         (from + direction * distance + byStep.length) % byStep.length;
       const name = operation(byStep[step]);
       if (typeof name !== "string") continue;
-      if (exactEvent ? name === term : name.toLowerCase().includes(term)) {
+      if (matches(name)) {
         setMessage(
           step === index
             ? `Only match at step ${pathLabel ? step + 1 : step}`
@@ -110,12 +153,12 @@ export function EventSearch({
       <button
         className="button secondary"
         type="button"
-        disabled={!term}
+        disabled={!matches}
         onClick={() => find(-1)}
       >
         Previous match
       </button>
-      <button className="button secondary" type="submit" disabled={!term}>
+      <button className="button secondary" type="submit" disabled={!matches}>
         Next match
       </button>
       <output>

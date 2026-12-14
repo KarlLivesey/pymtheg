@@ -5,6 +5,7 @@
 // narrow screens a chosen view is scrolled into sight and focused.
 import { useLayoutEffect, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
+import type { EventFilter } from "./EventSearch";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
@@ -119,7 +120,7 @@ export function useComparisonSettings(
     showScope: false,
     fileQuery: "",
     workQuery: "",
-    eventQuery: "",
+    eventFilter: { query: "", exact: false },
     eventDifferences: false,
     findingQuery: "",
     starts: {
@@ -169,10 +170,10 @@ export function useComparisonSettings(
         eventDifferences,
         starts: { ...starts, events: 0 },
       }),
-    setEventQuery: (eventQuery: string) =>
+    setEventFilter: (eventFilter: EventFilter) =>
       setSettings({
         ...settings,
-        eventQuery,
+        eventFilter,
         starts: { ...starts, events: 0 },
       }),
     setWorkQuery: (workQuery: string) =>
