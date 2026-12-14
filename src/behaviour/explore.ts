@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { nodeKey, type Expr, type Machine } from "../language/ast.js";
+import { nodeKey, type Machine } from "../language/ast.js";
 import { declaredEvents } from "./machine-compose.js";
+import type { Scalar } from "../shared/operators.js";
 import type { Span } from "../shared/identity.js";
 import type { ProjectIR } from "../semantic/core.js";
 import { compileScalar } from "../shared/scalar-expression.js";
@@ -138,17 +139,6 @@ export function stateKeyer(model: GeneratedModel): (state: State) => string {
     return key;
   };
 }
-/** Type-tagged, length-delimited encoding, independent of object insertion order. */
-export function canonicalState(state: State): string {
-  return JSON.stringify(
-    Object.keys(state)
-      .sort()
-      .map((key) => {
-        const value = state[key]!;
-        return [key, typeof value, String(value)];
-      }),
-  );
-}
 
 interface EventPlan {
   index: number;
@@ -169,7 +159,8 @@ function eventPlans(model: GeneratedModel): (state: State) => EventPlan[] {
     declarations.set(e.name, e);
   }
   const fallback: EventPlan[] = [];
-  const indexes = new Map<string, Map<string, EventPlan[]>>();
+  // Map keys compare every supported scalar the same way as ==.
+  const indexes = new Map<string, Map<Scalar, EventPlan[]>>();
   for (const [order, mapping] of model.events.entries()) {
     const event = declarations.get(mapping.source);
     if (!event) throw Error(`Missing event ${mapping.source}`);
@@ -182,31 +173,28 @@ function eventPlans(model: GeneratedModel): (state: State) => EventPlan[] {
     };
     const guard = event.guard;
     let name: string | undefined;
-    let literal: Expr | undefined;
+    let value: Scalar | undefined;
     if (guard.kind === "binary" && guard.op === "==") {
       if (guard.left.kind === "name" && guard.right.kind === "literal") {
         name = guard.left.name;
-        literal = guard.right;
+        value = guard.right.value;
       } else if (guard.right.kind === "name" && guard.left.kind === "literal") {
         name = guard.right.name;
-        literal = guard.left;
+        value = guard.left.value;
       }
     }
-    if (name !== undefined && literal?.kind === "literal") {
+    if (name !== undefined && value !== undefined) {
       let index = indexes.get(name);
-      if (!index) indexes.set(name, (index = new Map<string, EventPlan[]>()));
-      const key = canonicalState({ value: literal.value });
-      const bucket = index.get(key) ?? [];
+      if (!index) indexes.set(name, (index = new Map<Scalar, EventPlan[]>()));
+      const bucket = index.get(value) ?? [];
       bucket.push(plan);
-      index.set(key, bucket);
+      index.set(value, bucket);
     } else fallback.push(plan);
   }
   return (state) => {
     const candidates = [...fallback];
     for (const [name, index] of indexes)
-      candidates.push(
-        ...(index.get(canonicalState({ value: state[name]! })) ?? []),
-      );
+      candidates.push(...(index.get(state[name]!) ?? []));
     candidates.sort((a, b) => a.order - b.order);
     return candidates.filter((p) => p.enabled(state) === true);
   };
