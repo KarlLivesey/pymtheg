@@ -15,6 +15,24 @@ function count(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+// Only one event can be required. Keep the counts usable even if the
+// optional path in an imported report is ambiguous or inconsistent.
+function requiredEvent(row: Record<string, unknown>) {
+  const path = row.shortestPath;
+  if (typeof row.name !== "string" || !row.name.trim()) return;
+  if (path === null && row.transitionsTaken === 0)
+    return { name: row.name, path: null };
+  if (
+    row.transitionsTaken !== 0 &&
+    Array.isArray(path) &&
+    path.length &&
+    path.every(
+      (step): step is string => typeof step === "string" && !!step.trim(),
+    )
+  )
+    return { name: row.name, path };
+}
+
 // Imported reports have an open-ended witness. Never present a partial list
 // as complete coverage if any of its rows is malformed.
 function recordedEvents(result: AnalysisResult) {
@@ -30,6 +48,8 @@ function recordedEvents(result: AnalysisResult) {
   const rows: unknown = witness.eventCoverage;
   if (!Array.isArray(rows) || !rows.length) return;
   let never = 0;
+  let targets = 0;
+  let target;
   for (const row of rows) {
     if (
       !object(row) ||
@@ -43,8 +63,13 @@ function recordedEvents(result: AnalysisResult) {
     )
       return;
     if (row.enabledStates === 0) never++;
+    if (row.shortestPath !== undefined) {
+      targets++;
+      target = row;
+    }
   }
-  return { rows: rows as Events, never };
+  const required = targets === 1 && target ? requiredEvent(target) : undefined;
+  return { rows: rows as Events, never, required };
 }
 
 export function EventCoverage({
@@ -57,14 +82,48 @@ export function EventCoverage({
   const coverage = useMemo(() => recordedEvents(result), [result]);
   const [open, setOpen] = useState(false);
   if (!coverage) return null;
-  const { rows, never } = coverage;
+  const { rows, never, required } = coverage;
   return (
-    <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+    <>
+      {required && (
+        <p>
+          <strong>Required event</strong> · <code>{required.name}</code> ·{" "}
+          {required.path ? "Reached" : "Never enabled"}
+        </p>
+      )}
+      {required?.path && <ShortestPath steps={required.path} />}
+      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary>
+          Event coverage · {rows.length}{" "}
+          {rows.length === 1 ? "event" : "events"} · {never} never enabled
+        </summary>
+        {open && (
+          <EventList rows={rows} never={never} sourceLink={sourceLink} />
+        )}
+      </details>
+    </>
+  );
+}
+
+function ShortestPath({ steps }: { steps: string[] }) {
+  const { page, pager, start } = useAnalysisPage({
+    rows: steps,
+    label: "Shortest path pages",
+    pageSize,
+  });
+  return (
+    <details className="evidence-items">
       <summary>
-        Event coverage · {rows.length} {rows.length === 1 ? "event" : "events"}{" "}
-        · {never} never enabled
+        Shortest path · {steps.length} {steps.length === 1 ? "step" : "steps"}
       </summary>
-      {open && <EventList rows={rows} never={never} sourceLink={sourceLink} />}
+      {pager}
+      <ol start={start + 1}>
+        {page.map((step, i) => (
+          <li key={start + i}>
+            <code>{step}</code>
+          </li>
+        ))}
+      </ol>
     </details>
   );
 }
