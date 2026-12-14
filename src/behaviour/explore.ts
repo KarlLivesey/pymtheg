@@ -435,13 +435,14 @@ export function sample(
     };
     const enabled = eventPlans(model),
       inspect = inspector(model, result, ir);
+    const keyOf = stateKeyer(model);
     const seen = new Set<string>();
     for (let n = 0; n < options.maxSamples; n++) {
       result.measurements.samples++;
       let state = initial(model.machine);
       const trace: TraceState[] = [{ values: state, event: -2 }];
       fingerprint = Math.imul(fingerprint ^ 0xfffffffe, 16777619) >>> 0;
-      seen.add(canonicalState(state));
+      seen.add(keyOf(state));
       if (!inspect(state, () => [...trace])) {
         result.completion = "domain_boundary";
         continue;
@@ -462,7 +463,7 @@ export function sample(
           result.measurements.depthReached,
           depth,
         );
-        seen.add(canonicalState(state));
+        seen.add(keyOf(state));
         if (!inspect(state, () => [...trace])) {
           result.completion = "domain_boundary";
           break;

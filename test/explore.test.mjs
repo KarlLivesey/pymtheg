@@ -590,6 +590,7 @@ test("sampler fixed seed fixes walks; samples never claim exhaustive pass", () =
     result.sampling.fingerprint,
   );
   assert.equal(result.measurements.samples, 40);
+  assert.equal(result.measurements.statesVisited, 5);
   assert.equal(
     result.properties.find((p) => p.property === "safe").verdict,
     "violated",
