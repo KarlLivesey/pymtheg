@@ -45,10 +45,12 @@ export function useComparisonSettings(
     showFiles: false,
     fileQuery: "",
     workQuery: "",
+    eventQuery: "",
     findingQuery: "",
     starts: {
       files: 0,
       progress: 0,
+      events: 0,
       paired: 0,
       unpaired: 0,
       current: 0,
@@ -79,6 +81,12 @@ export function useComparisonSettings(
       setSettings({ ...settings, showFiles }),
     setFileQuery: (fileQuery: string) =>
       setSettings({ ...settings, fileQuery, starts: { ...starts, files: 0 } }),
+    setEventQuery: (eventQuery: string) =>
+      setSettings({
+        ...settings,
+        eventQuery,
+        starts: { ...starts, events: 0 },
+      }),
     setWorkQuery: (workQuery: string) =>
       setSettings({
         ...settings,

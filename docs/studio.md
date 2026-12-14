@@ -375,6 +375,9 @@ ones. In Compare, use **Browse changed files** to search by path and open
 either run’s recorded source when available. A file in only one run can reflect
 different check coverage. Identical findings are counted individually.
 Search new and no longer reported findings by file, code or message.
+**Event comparison** matches event names across two completed searches of
+the same machine. A sample can miss a reachable event. Only Verify shows
+how many states enabled it and the shortest path length for a required event.
 Under **Eventually rules**, compare outcomes and fair events for the same
 file, machine and rule name. If a list is unavailable, check the original
 assumptions in Evidence.

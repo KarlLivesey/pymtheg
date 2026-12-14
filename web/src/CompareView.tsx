@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
 import { compareReports } from "../../src/reporting/compare";
+import { ComparisonEvents } from "./ComparisonEvents";
 import { ComparisonProgress } from "./ComparisonProgress";
 import { ComparisonWork } from "./ComparisonWork";
 import type { StudioRun } from "../../src/studio/protocol";
@@ -154,6 +155,9 @@ export function CompareView({
                 />
               )}
             </>
+          )}
+          {a && b && (
+            <ComparisonEvents current={a} previous={b} settings={settings} />
           )}
           {a && b && (
             <ComparisonProgress

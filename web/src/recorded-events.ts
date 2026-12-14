@@ -87,11 +87,21 @@ export function recordedEvents(result: AnalysisResult) {
   return { rows: rows as EventRow[], sampled, missing, required };
 }
 
-// An exported report has no Studio request. Only infer its target from
-// the completed search for the entry named by the report itself.
-export function importedCover({ session, results }: Report) {
+export function eventCounts(states: number | undefined, transitions: number) {
+  if (states === undefined)
+    return transitions
+      ? `${transitions} ${transitions === 1 ? "execution" : "executions"}`
+      : "Unobserved";
+  const enabled = states
+    ? `Enabled in ${states} ${states === 1 ? "state" : "states"}`
+    : "Never enabled";
+  return `${enabled} · ${transitions} ${transitions === 1 ? "transition" : "transitions"}`;
+}
+
+// Use only a complete search for the entry named by the report itself.
+export function reportEvents({ session, results }: Report) {
   if (
-    session.requested !== "verify" ||
+    (session.requested !== "verify" && session.requested !== "simulate") ||
     session.state !== "Completed" ||
     !session.entry
   )
@@ -103,5 +113,13 @@ export function importedCover({ session, results }: Report) {
       return;
     domain = result;
   }
-  return domain && recordedEvents(domain)?.required?.row.name;
+  const events = domain && recordedEvents(domain);
+  if (events && events.sampled === (session.requested === "simulate"))
+    return events;
+}
+
+// An exported report has no Studio request.
+export function importedCover(report: Report) {
+  if (report.session.requested === "verify")
+    return reportEvents(report)?.required?.row.name;
 }

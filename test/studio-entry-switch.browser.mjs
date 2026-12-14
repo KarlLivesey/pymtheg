@@ -158,6 +158,9 @@ try {
   await expect(
     event.getByRole("button", { name: /Open event finish/ }),
   ).toBeVisible();
+  const bar = page.locator(".statusbar");
+  const plain = await bar.getAttribute("data-run-id");
+  assert.ok(plain);
   await event
     .getByRole("button", { name: "Verify event finish" })
     .press("Enter");
@@ -165,6 +168,14 @@ try {
     .getByText("Shortest path · 1 step", { exact: true })
     .press("Enter");
   await expect(page.locator(".evidence-card ol li")).toHaveText(["finish"]);
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  await page.getByLabel("Previous run").selectOption(plain);
+  const comparison = page.getByRole("region", { name: "Event comparison" });
+  await expect(comparison.getByRole("paragraph")).toHaveText([
+    "Enabled in 1 state · 1 transition",
+    "Enabled in 1 state · 1 transition",
+    "Required event · Shortest path · 1 step",
+  ]);
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Design files" })
@@ -173,7 +184,6 @@ try {
   await expect(page.getByLabel("Behaviour entry point")).toHaveValue("alpha");
   await expect(verify).toBeDisabled();
   // Reopening restores the last selected result, even after its input changes.
-  const bar = page.locator(".statusbar");
   await expect(bar).toContainText("completed");
   const selected = await bar.getAttribute("data-run-id");
   assert.ok(selected);

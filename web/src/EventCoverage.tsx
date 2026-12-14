@@ -2,7 +2,7 @@
 import { useMemo, useState, type ReactNode } from "react";
 import type { AnalysisResult } from "../../src/reporting/report";
 import { useAnalysisPage } from "./AnalysisList";
-import { recordedEvents, type EventRow } from "./recorded-events";
+import { eventCounts, recordedEvents, type EventRow } from "./recorded-events";
 import { useChanged } from "./useChanged";
 import type { SourceLink } from "./useSnapshotLocation";
 
@@ -177,15 +177,4 @@ function EventList({
       </ul>
     </div>
   );
-}
-
-function eventCounts(states: number | undefined, transitions: number) {
-  if (states === undefined)
-    return transitions
-      ? `${transitions} ${transitions === 1 ? "execution" : "executions"}`
-      : "Unobserved";
-  const enabled = states
-    ? `Enabled in ${states} ${states === 1 ? "state" : "states"}`
-    : "Never enabled";
-  return `${enabled} · ${transitions} ${transitions === 1 ? "transition" : "transitions"}`;
 }
