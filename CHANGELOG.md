@@ -1,5 +1,21 @@
 # Changes
 
+## 0.7.9
+
+Check a project handoff offline with `pymtheg handoff compare BEFORE AFTER`. It lists added, removed and changed models, saved scenarios and shared design files. To check a copy on another machine, run `pymtheg handoff manifest BEFORE handoff.jsonl` and send the manifest with the project. The recipient can run `pymtheg handoff check handoff.jsonl AFTER`. Review paths and scenario names before sharing. The hashes detect differences but cannot authenticate the sender (#1925, #1926, #1927).
+
+### Moving designs between projects
+
+- Use `pymtheg history inspect FILE` to validate an archive without importing it. MCP’s `design_history` now supports `inspect` with paged document paths and hashes. Use `pymtheg history compare BEFORE AFTER` to compare active documents. Matching documents can still have different histories (#1917, #1918, #1919, #1920).
+- In Studio, preview the selected revision’s document paths, planning record count and reviewers before downloading. Switch to **Review full history** to include earlier revisions, plan versions and code links. Check recorded names, identifiers, drafts and saved runs before sharing (#1914, #1915, #1916, #1930).
+- Check the active document count, checkpoint and document hash before importing history. Cancel a preview and retry with the same files and conflict choices. Studio locks those choices while it checks them (#1921, #1922, #1923, #1924).
+- In **Needs attention**, expand **Missing revisions** to see which checkpoints to bring back for link comparisons. Studio reads only the historical targets needed for each revision (#1928, #1929).
+
+### Sharing and comparing reports
+
+- Studio now exports relative snapshot paths by default and leaves out source text and local output paths. Review names, findings and trace values before sharing. **Keep original paths** and **Include source text** reset when you switch runs (#1913).
+- MCP report comparisons show whether recorded source and search settings digests match. Comparing large scopes avoids serialising every property (#1911, #1912).
+
 ## 0.7.8
 
 Studio now clears **Include source text** when you switch runs. Previously, opting in for one report could include source in the next report you exported. In History, open **Preview snapshot paths** to check which files and source text the export will contain. Review the file before sharing it. Full local paths, findings, assumptions and trace values can remain even with source text off (#1909).
