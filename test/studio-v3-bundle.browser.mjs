@@ -74,7 +74,9 @@ try {
       .text,
     original,
   );
-  const downloading = page.waitForEvent("download");
+  const preparing = page.waitForResponse((response) =>
+    response.url().includes("/api/architecture/export?revision="),
+  );
   await page.getByRole("button", { name: "More", exact: true }).click();
   await page
     .getByRole("menuitem", {
@@ -82,10 +84,17 @@ try {
       exact: true,
     })
     .click();
+  const review = page.getByRole("dialog", { name: "Review revision export" });
+  await expect(review).toContainText("Earlier revisions");
+  await review.getByText(/^Document paths/).click();
+  await expect(review.getByText("règles.md", { exact: true })).toBeVisible();
+  const downloading = page.waitForEvent("download");
+  await review.getByRole("button", { name: "Download revision" }).click();
   const download = await downloading;
   const output = join(root, "download.json");
   await download.saveAs(output);
   const exported = JSON.parse(await readFile(output, "utf8"));
+  assert.deepEqual(exported, await (await preparing).json());
   assert.equal(exported.schema, "pymtheg.architecture-bundle/v3");
   assert.match(exported.contentHash, /^[a-f0-9]{64}$/);
   assert.equal(
