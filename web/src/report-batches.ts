@@ -3,11 +3,13 @@
 // many more checks in dependent files than in the selected files.
 import type { Report } from "../../src/reporting/report";
 
-export const batchSize = 128;
+const batchSize = 128;
+const sourceCharacters = 256 * 1024;
 
-export function rowCount(report: Report) {
+function rowCount(report: Report) {
   const { consumers } = report;
   return Math.max(
+    report.snapshot.files.length,
     report.results.length,
     report.diagnostics.length,
     report.dependencies.length,
@@ -17,10 +19,35 @@ export function rowCount(report: Report) {
   );
 }
 
-export function reportRows(report?: Report, start = 0) {
-  const end = start + batchSize;
+// Advance every list by the same range. Keep an oversized file intact
+// and send it alone so even a single large file always makes progress.
+export function* reportBatches(report: Report) {
+  const total = rowCount(report);
+  const { files } = report.snapshot;
+  let start = 0;
+  while (start < total) {
+    let end = Math.min(start + batchSize, total);
+    let characters = 0;
+    for (let i = start; i < end && i < files.length; i++) {
+      characters += files[i]!.text.length;
+      if (characters > sourceCharacters) {
+        end = Math.max(start + 1, i);
+        break;
+      }
+    }
+    yield { rows: reportRows(report, start, end), progress: start / total };
+    start = end;
+  }
+}
+
+export function reportRows(
+  report?: Report,
+  start = 0,
+  end = start + batchSize,
+) {
   const consumers = report?.consumers;
   return {
+    files: report?.snapshot.files.slice(start, end) ?? [],
     results: report?.results.slice(start, end) ?? [],
     diagnostics: report?.diagnostics.slice(start, end) ?? [],
     dependencies: report?.dependencies.slice(start, end) ?? [],
@@ -33,6 +60,7 @@ export function reportRows(report?: Report, start = 0) {
 export type ReportRows = ReturnType<typeof reportRows>;
 
 export function appendRows(rows: ReportRows, batch: ReportRows) {
+  rows.files.push(...batch.files);
   rows.results.push(...batch.results);
   rows.diagnostics.push(...batch.diagnostics);
   rows.dependencies.push(...batch.dependencies);
@@ -44,8 +72,13 @@ export function appendRows(rows: ReportRows, batch: ReportRows) {
 // Send just the metadata with empty lists, then attach the completed
 // lists at the destination. Preserve reports without a consumer section.
 export function withRows(report: Report, rows = reportRows()): Report {
-  const { consumerResults, consumerDiagnostics, symbolIds, ...primary } = rows;
-  const copy = { ...report, ...primary };
+  const { files, consumerResults, consumerDiagnostics, symbolIds, ...primary } =
+    rows;
+  const copy = {
+    ...report,
+    ...primary,
+    snapshot: { ...report.snapshot, files },
+  };
   if (report.consumers)
     copy.consumers = {
       ...report.consumers,

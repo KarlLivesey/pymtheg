@@ -5,7 +5,7 @@ import {
   withoutSourceText,
 } from "../../src/reporting/report-paths";
 import type { StudioRun } from "../../src/studio/protocol";
-import { batchSize, reportRows, rowCount, withRows } from "./report-batches";
+import { reportBatches, withRows } from "./report-batches";
 import { runKind } from "./app-helpers";
 import type { ExportRequest, ExportResponse } from "./report-export-worker";
 import { reportImportLimit } from "./report-files";
@@ -56,13 +56,14 @@ export function useReportExport(
   function start(paths: ReturnType<typeof relativeFiles>) {
     if (!current?.report || (!original && !paths) || active.current) return;
     const report = current.report;
-    const total = rowCount(report);
     const name = `pymtheg-${runKind(current)}-${report.snapshot.id.slice(0, 8)}.json`;
-    let offset = 0;
     setNotice("");
     const failed = () =>
       finish("Could not prepare the report. Try exporting again.");
     try {
+      const batches = reportBatches(
+        includeSource ? report : withoutSourceText(report),
+      );
       const worker = new Worker(
         new URL("./report-export-worker.ts", import.meta.url),
         { type: "module" },
@@ -70,18 +71,16 @@ export function useReportExport(
       active.current = worker;
       function next() {
         let request: ExportRequest;
-        if (offset < total) {
+        const batch = batches.next();
+        if (!batch.done) {
           setProgress(
-            `Preparing report · ${Math.floor((offset / total) * 10) * 10}%`,
+            `Preparing report · ${Math.floor(batch.value.progress * 10) * 10}%`,
           );
-          request = reportRows(report, offset);
-          offset += batchSize;
+          request = batch.value.rows;
         } else {
           setProgress("Writing report…");
           request = {
-            report: withRows(
-              includeSource ? report : withoutSourceText(report),
-            ),
+            report: withRows(report),
             includeSource,
             paths: original ? undefined : paths,
           };
