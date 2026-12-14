@@ -69,8 +69,7 @@ export function TraceView({
   const lastStateValues = states.at(-1)?.values;
   const lastValues = object(lastStateValues) ? lastStateValues : null;
   const index = Math.min(traceIndex, Math.max(0, states.length - 1)),
-    state = states[index],
-    previous = states[index - 1];
+    state = states[index];
   const first = Math.max(
     0,
     Math.min(
@@ -270,7 +269,11 @@ export function TraceView({
               )
             )}
           </div>
-          <TraceValues previous={previous?.values} current={state?.values} />
+          <TraceValues
+            states={states}
+            index={index}
+            onStep={states.length > visibleSteps ? traceStep : undefined}
+          />
         </Fragment>
       ) : (
         <div className="empty-state">

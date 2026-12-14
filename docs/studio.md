@@ -80,6 +80,9 @@ problems of their own.
    enter a step number and press Enter to jump there. Step 0 is the initial
    state. In **Find event**, type part of a recorded event name. Press Enter
    for the next match or Shift+Enter for the previous one. Both wrap around.
+   In a long trace, select a state name in the table to follow it. **Next change**
+   and **Previous change** wrap around and include steps where the value enters
+   or leaves scope. **Stop following** restores the table filters.
    The state table opens on the page with the first change. For tables with
    more than 25 rows, use **Filter state names** to follow a variable across
    steps. The filter resets when you switch properties. Select

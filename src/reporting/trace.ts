@@ -39,7 +39,7 @@ function encoded(value: unknown) {
   );
 }
 
-function traceValueChanged(before: unknown, after: unknown) {
+export function traceValueChanged(before: unknown, after: unknown) {
   if (before === after) return false;
   // Within each of these types, distinct values have distinct encodings.
   // Across types a bigint and its decimal string can still match.
