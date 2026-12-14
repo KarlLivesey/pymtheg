@@ -20,6 +20,11 @@ function download(file: Blob, name: string) {
   }
 }
 
+type ExportNotice = {
+  message: string;
+  retrySequence?: number | null;
+};
+
 export function useReportExport(
   current: StudioRun | null,
   original: boolean,
@@ -28,7 +33,7 @@ export function useReportExport(
 ) {
   const active = useRef<Worker | null>(null);
   const [progress, setProgress] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<ExportNotice>();
   const runId = current?.id;
 
   function stop() {
@@ -40,25 +45,27 @@ export function useReportExport(
   useLayoutEffect(() => stop, [runId, original, includeSource]);
   if (useChanged([runId, original, includeSource])) {
     setProgress("");
-    setNotice("");
+    setNotice(undefined);
   }
 
-  function finish(message = "") {
+  function finish(result?: ExportNotice) {
     onFinish();
     stop();
     setProgress("");
-    setNotice(message);
+    setNotice(result);
   }
 
-  function start(paths: ReturnType<typeof relativeFiles>) {
+  function start(paths: ReturnType<typeof relativeFiles>, omitSource = false) {
     if (!current?.report || (!original && !paths) || active.current) return;
     const report = current.report;
-    const name = `pymtheg-${runKind(current)}-${report.snapshot.id.slice(0, 8)}.json`;
-    setNotice("");
+    const withSource = includeSource && !omitSource;
+    const suffix = omitSource ? "-no-source" : "";
+    const name = `pymtheg-${runKind(current)}-${report.snapshot.id.slice(0, 8)}${suffix}.json`;
+    setNotice(undefined);
     const failed = () =>
-      finish("Could not prepare the report. Try exporting again.");
+      finish({ message: "Could not prepare the report. Try exporting again." });
     try {
-      const batches = reportBatches(report, includeSource);
+      const batches = reportBatches(report, withSource);
       const worker = new Worker(
         new URL("./report-export-worker.ts", import.meta.url),
         { type: "module" },
@@ -77,7 +84,7 @@ export function useReportExport(
           setProgress("Writing report…");
           request = {
             report: withRows(report),
-            includeSource,
+            includeSource: withSource,
             paths: original ? undefined : paths,
           };
         }
@@ -90,14 +97,13 @@ export function useReportExport(
         if (active.current !== worker) return;
         try {
           if (data === "next") return next();
-          if ("error" in data) return finish(data.error);
+          if ("error" in data) return finish({ message: data.error });
           download(data.file, name);
-          finish(
-            data.file.size > reportImportLimit
-              ? "This export exceeds 8 MiB. Studio cannot reopen it." +
-                  (includeSource ? " Try exporting without source text." : "")
-              : "",
-          );
+          if (data.file.size <= reportImportLimit) return finish();
+          finish({
+            message: "This export exceeds 8 MiB. Studio cannot reopen it.",
+            retrySequence: withSource ? current.sequence : null,
+          });
         } catch {
           failed();
         }
@@ -110,9 +116,10 @@ export function useReportExport(
 
   return {
     progress,
-    notice,
+    notice: notice?.message,
+    canOmitSource: !!current && notice?.retrySequence === current.sequence,
     start,
     cancel: () => finish(),
-    dismiss: () => setNotice(""),
+    dismiss: () => setNotice(undefined),
   };
 }

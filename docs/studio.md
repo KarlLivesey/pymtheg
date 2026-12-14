@@ -329,6 +329,8 @@ Use **Project → Import check report** to open a report up to 8 MiB.
 You can switch analysis tabs while Studio prepares the download.
 Use **Cancel export** or select another run to stop it.
 History warns when an exported file is too large to reopen in Studio.
+If it includes source text, **Download without source text** saves a separate
+copy with the same path settings. The export checkboxes stay as you set them.
 If an import fails, **Choose another report** retries from the alert.
 Use **Cancel import** or choose another report to stop a pending import.
 For reports of 1 MiB or more, Studio parses and validates the report in the
