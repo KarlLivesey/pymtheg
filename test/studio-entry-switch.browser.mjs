@@ -174,6 +174,7 @@ try {
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await page.getByLabel("Previous run").selectOption(plain);
   const comparison = page.getByRole("region", { name: "Event comparison" });
+  await comparison.getByLabel("Show event differences only").check();
   await expect(comparison.getByRole("paragraph")).toHaveText([
     "Enabled in 1 state · 1 transition",
     "Enabled in 1 state · 1 transition",

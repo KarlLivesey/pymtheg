@@ -80,6 +80,7 @@ export function useComparisonSettings(
     fileQuery: "",
     workQuery: "",
     eventQuery: "",
+    eventDifferences: false,
     findingQuery: "",
     starts: {
       files: 0,
@@ -118,6 +119,12 @@ export function useComparisonSettings(
       setSettings({ ...settings, showScope }),
     setFileQuery: (fileQuery: string) =>
       setSettings({ ...settings, fileQuery, starts: { ...starts, files: 0 } }),
+    setEventDifferences: (eventDifferences: boolean) =>
+      setSettings({
+        ...settings,
+        eventDifferences,
+        starts: { ...starts, events: 0 },
+      }),
     setEventQuery: (eventQuery: string) =>
       setSettings({
         ...settings,

@@ -410,6 +410,9 @@ seeds when both simulations record an unambiguous seed.
 **Event comparison** matches event names across two completed searches of
 the same machine. A sample can miss a reachable event. Only Verify shows
 how many states enabled it and the shortest path length for a required event.
+For two runs of the same method, **Show event differences only** keeps events
+recorded on just one side or with different counts, required status or shortest
+path lengths.
 Under **Eventually rules**, compare outcomes and fair events for the same
 file, machine and rule name. If a list is unavailable, check the original
 assumptions in Evidence.
