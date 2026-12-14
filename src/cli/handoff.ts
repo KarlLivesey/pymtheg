@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: MIT
-import { compareHandoff } from "../project/handoff.js";
+import { compareHandoff, inventory } from "../project/handoff.js";
+import { checkHandoff, writeHandoff } from "../project/handoff-file.js";
 import { identity } from "../shared/identity.js";
 
 export const handoffUsage = `${identity.cli} handoff compare BEFORE AFTER [--json]
-  Compare two directories by selected model path, saved scenario name and
-  shared design file path. Reads files only. Exit 0 for a match, 1 for
-  differences or 3 on error.
+${identity.cli} handoff manifest DIRECTORY FILE [--json]
+${identity.cli} handoff check FILE DIRECTORY [--json]
+  Compare two directories or write a new manifest and check a copy offline.
+  The manifest shares selected model paths, saved scenario names, shared
+  design file paths and their hashes. Review these before sharing.
+  Exit 0 for a match or successful write, 1 for differences or 3 on error.
 `;
 
 export async function handoffCommand(args: string[], signal: AbortSignal) {
   const json = args.includes("--json");
+  const [action, before, after, ...extra] = args.filter(
+    (arg) => arg !== "--json",
+  );
   try {
-    const [action, before, after, ...extra] = args.filter(
-      (arg) => arg !== "--json",
-    );
     if (
-      action !== "compare" ||
+      (action !== "compare" && action !== "manifest" && action !== "check") ||
       !before ||
       !after ||
       before.startsWith("--") ||
@@ -23,7 +27,26 @@ export async function handoffCommand(args: string[], signal: AbortSignal) {
       extra.length
     )
       throw Error("Use: " + handoffUsage);
-    const result = await compareHandoff(before, after, signal);
+    if (action === "manifest") {
+      const counts = await writeHandoff(before, after, signal);
+      const disclosure =
+        "Review file paths, scenario names and hashes before sharing.";
+      process.stdout.write(
+        json
+          ? JSON.stringify({
+              command: action,
+              exitCode: 0,
+              ...counts,
+              disclosure,
+            }) + "\n"
+          : `Wrote ${JSON.stringify(after)} with ${counts.models} selected models, ${counts.scenarios} saved scenarios and ${counts.designFiles} shared design files.\n${disclosure}\n`,
+      );
+      return 0;
+    }
+    const result =
+      action === "check"
+        ? await checkHandoff(before, after, signal)
+        : await compareHandoff(await inventory(before, signal), after, signal);
     const exitCode = Object.values(result).some((group) => group.changes.length)
       ? 1
       : 0;
@@ -54,7 +77,7 @@ export async function handoffCommand(args: string[], signal: AbortSignal) {
     if (json)
       process.stdout.write(
         JSON.stringify({
-          command: args[0] ?? null,
+          command: action ?? null,
           status: "error",
           exitCode,
           error: { message },

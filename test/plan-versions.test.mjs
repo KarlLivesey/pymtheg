@@ -1961,6 +1961,22 @@ test("plan versions: built comes from code links; finish needs every item built,
             c.path === ".pymtheg/design/plan/records/R1.json",
         ),
       );
+      const manifest = join(moved, "handoff.jsonl");
+      const written = await pym(root, "handoff", "manifest", ".", manifest);
+      assert.equal(written.code, 0, written.stderr);
+      const checked = await pym(
+        target,
+        "handoff",
+        "check",
+        manifest,
+        ".",
+        "--json",
+      );
+      assert.equal(checked.code, 1, checked.stdout + checked.stderr);
+      assert.deepEqual(JSON.parse(checked.stdout), {
+        ...JSON.parse(handoff.stdout),
+        command: "check",
+      });
       assert.deepEqual(await readdir(target), []);
       const into = await pym(target, "history", "import", archive, "--json");
       assert.equal(into.code, 0, into.stdout + into.stderr);

@@ -101,6 +101,20 @@ export async function readSourceChunks(
   limit: number,
   consume: (bytes: Buffer) => void,
 ): Promise<number> {
+  let size = 0;
+  for await (const bytes of sourceChunks(path, signal, limit)) {
+    consume(bytes);
+    size += bytes.length;
+  }
+  return size;
+}
+
+/** Stream a bounded regular file, closing it even if the reader stops early. */
+export async function* sourceChunks(
+  path: string,
+  signal: AbortSignal,
+  limit: number,
+) {
   signal.throwIfAborted();
   const handle = await open(path, flags);
   try {
@@ -112,10 +126,10 @@ export async function readSourceChunks(
       const buffer = chunk(size, limit),
         { bytesRead } = await handle.read(buffer, 0, buffer.length, size);
       signal.throwIfAborted();
-      if (!bytesRead) return size;
+      if (!bytesRead) return;
       size += bytesRead;
       if (size > limit) tooLarge(limit);
-      consume(buffer.subarray(0, bytesRead));
+      yield buffer.subarray(0, bytesRead);
     }
   } finally {
     await handle.close();

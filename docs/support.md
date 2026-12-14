@@ -193,6 +193,11 @@ resolved.
   Exit 0 means these inputs match,
   1 means differences and 3 means an error. This does not validate a design
   or compare local databases, external attachments or verification results.
+  To check a copy without the original folder, run `pymtheg handoff manifest
+  BEFORE handoff.jsonl`, then `pymtheg handoff check handoff.jsonl AFTER`
+  on the receiving machine. Both accept `--json`. The new file contains
+  paths, scenario names and hashes. Review them before sharing. The check
+  detects differences but cannot authenticate the sender.
 - **Plan size.** Native planning records can grow past 64 MiB across pages.
   Other documents still share a 64 MiB allowance. The 16 MiB limit per
   document and 512 MiB retained storage limit still apply.

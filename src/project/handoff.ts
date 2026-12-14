@@ -3,7 +3,7 @@ import type { Dirent } from "node:fs";
 import { readdir, realpath } from "node:fs/promises";
 import { extname, join } from "node:path";
 import { designFiles } from "../architecture/design-folder.js";
-import { compareManifests } from "../architecture/manifest.js";
+import { compareManifests, type Manifest } from "../architecture/manifest.js";
 import { sourceIncluded } from "../language/source-selection.js";
 import { hash, identity } from "../shared/identity.js";
 import { compareText, sortedJson } from "../shared/order.js";
@@ -17,7 +17,7 @@ import { designFolder, designFolderFiles } from "../storage/layout.js";
 import { loadConfig } from "./config.js";
 
 /** Compare the files a recipient has, without opening or reconciling a store. */
-async function inventory(directory: string, signal: AbortSignal) {
+export async function inventory(directory: string, signal: AbortSignal) {
   const root = await realpath(directory);
   const { config } = await loadConfig(root).catch((error: unknown) => {
     throw Error(
@@ -34,7 +34,7 @@ async function inventory(directory: string, signal: AbortSignal) {
   return {
     models: modelFiles(root, config.sources, signal),
     scenarios,
-    design: sharedDesign(root, signal),
+    designFiles: sharedDesign(root, signal),
   };
 }
 
@@ -90,16 +90,24 @@ function* sharedDesign(root: string, signal: AbortSignal) {
   }
 }
 
+export type HandoffInventory = Record<
+  "models" | "scenarios" | "designFiles",
+  Manifest
+>;
+
 export async function compareHandoff(
-  before: string,
+  left: HandoffInventory,
   after: string,
   signal: AbortSignal,
 ) {
-  const left = await inventory(before, signal);
   const right = await inventory(after, signal);
   return {
     models: await compareManifests(left.models, right.models, signal),
-    scenarios: await compareManifests(left.scenarios, right.scenarios),
-    designFiles: await compareManifests(left.design, right.design, signal),
+    scenarios: await compareManifests(left.scenarios, right.scenarios, signal),
+    designFiles: await compareManifests(
+      left.designFiles,
+      right.designFiles,
+      signal,
+    ),
   };
 }
