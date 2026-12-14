@@ -16,6 +16,7 @@ import {
 import { lowerInWorker } from "../behaviour/runner.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { findConfig } from "../project/config.js";
+import { relativeFiles, reportExportJson } from "../reporting/report-paths.js";
 import { uncheckedBehaviourNotice } from "../reporting/explain.js";
 import { entryChoices } from "../reporting/entry-choices.js";
 import { atomicWrite, refuseSourceDestination } from "../reporting/publish.js";
@@ -105,11 +106,12 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     scenarioEntry = selected.entry;
   }
   if (!file) throw Error(missingFile + " or --scenario NAME");
-  if (
-    options.has("--format") &&
-    !["json", "text"].includes(options.get("--format")!)
-  )
-    throw Error("Format must be text or json");
+  const format = options.get("--format") ?? "text";
+  const portable = format === "portable";
+  if (portable && command === "emit")
+    throw Error("Use --format portable with check, verify or simulate.");
+  if (!portable && format !== "text" && format !== "json")
+    throw Error("Format must be text, json or portable");
   if (command !== "check" && !options.get("--entry")) {
     const available = await analyseInWorker({
       file: resolve(file),
@@ -282,6 +284,15 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   }
   if (signal.aborted) report.session.state = "Cancelled";
   report.measurements.coordinatorMs = performance.now() - started;
+  let portableJson: string | undefined;
+  if (portable) {
+    const paths = relativeFiles(report.snapshot.files);
+    if (!paths)
+      throw Error(
+        "Cannot export a portable report without a snapshot and a shared source directory. Check the input files.",
+      );
+    portableJson = reportExportJson(report, false, paths) + "\n";
+  }
   let published = false;
   if (options.has("--out") && command !== "emit") {
     try {
@@ -291,10 +302,11 @@ export async function sourceCommand(run: CliRun): Promise<void> {
         run.snapshot.sources.map((s) => s.file),
         "Refusing to overwrite a source file",
       );
-      await atomicWrite(destination, json(report), signal);
+      await atomicWrite(destination, portableJson ?? json(report), signal);
       report.artifacts.push(destination);
       published = true;
     } catch (e) {
+      if (portable) throw e;
       report.session.state = signal.aborted ? "Cancelled" : "Failed";
       report.diagnostics.push(
         finding("PUBLISH", String(e), {
@@ -306,8 +318,10 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     }
   }
   // A JSON report written to --out is not printed again; text findings are.
-  if (!(wantsJson && published)) writeReport(run);
-  if (command === "check" && ir && !wantsJson && !signal.aborted)
+  if (portableJson !== undefined) {
+    if (!published) process.stdout.write(portableJson);
+  } else if (!(wantsJson && published)) writeReport(run);
+  if (command === "check" && ir && !wantsJson && !portable && !signal.aborted)
     process.stdout.write(
       uncheckedBehaviourNotice(ir, report, {
         file: resolve(file),

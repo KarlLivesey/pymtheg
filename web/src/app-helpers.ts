@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Small shared helpers for the Studio shell: value guards, display names,
 // source paths and the call graph used to scope behaviour checks.
+import { object } from "../../src/shared/guards";
 import type { Report } from "../../src/reporting/report";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 
-export const object = (x: unknown): x is Record<string, unknown> =>
-  typeof x === "object" && x !== null && !Array.isArray(x);
+export { object } from "../../src/shared/guards";
 export function hasTraceStates(
   witness: unknown,
 ): witness is { states: Record<string, unknown>[]; events?: unknown } {

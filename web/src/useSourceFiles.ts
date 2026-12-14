@@ -54,6 +54,7 @@ export function useSourceFiles({
   const [project, setProject] = useState<ProjectView | null>(null),
     [buffers, setBuffers] = useState<Record<string, string>>({}),
     [file, setFile] = useState(""),
+    [externalSnapshot, setExternalSnapshot] = useState<string | null>(null),
     [revision, setRevision] = useState(0),
     [lastSave, setLastSave] = useState<{ path: string; newer: boolean } | null>(
       null,
@@ -196,10 +197,18 @@ export function useSourceFiles({
   // selects the same file with a different entry or scope.
   function selectFile(path: string) {
     sourceOpenRequest.current++;
+    setExternalSnapshot(null);
     setFile(path);
     fileRef.current = path;
   }
   function navigateToFile(path: string) {
+    // An imported snapshot can name a file outside this project. Show it
+    // while frozen, keeping the editor and recovery on the local buffer.
+    if (!sourceByPath.has(path)) {
+      sourceOpenRequest.current++;
+      setExternalSnapshot(path);
+      return;
+    }
     // Even a same-named entry in another file can have different inputs.
     if (path !== fileRef.current)
       setSettings((old) => ({ ...old, scope: "{}" }));
@@ -406,7 +415,8 @@ export function useSourceFiles({
     setProject,
     buffers,
     setBuffers,
-    file,
+    file: frozen && externalSnapshot !== null ? externalSnapshot : file,
+    recoveryFile: file,
     setFile,
     revision,
     setRevision,

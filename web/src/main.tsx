@@ -317,7 +317,7 @@ function App() {
   const recoveryPayload = {
     drafts: source.unsavedDrafts,
     context: {
-      file,
+      file: source.recoveryFile,
       entry,
       tab,
       editorMode,
