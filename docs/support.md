@@ -160,6 +160,9 @@ To compare captured sources after moving a design, use `snapshot.sourceDigest`
 in JSON reports or `sourceDigest` in MCP run summaries. It covers the Pymtheg
 version, file bytes, paths relative to the files' common directory and resolved
 imports. The same sources can have different run settings and results.
+Studio compares the recorded source digests and, for two search runs, the
+settings digests. Files, findings and work estimates still use recorded paths,
+so moving a design can change which rows match.
 Keep using the local snapshot ID for replay. Older reports can omit the digest.
 
 For `verify` and `simulate`, compare the source digest together with
