@@ -2089,6 +2089,7 @@ select {
   gap: 16px;
 }
 .compare-progress,
+.comparison-cost p,
 .comparison-cost h4 {
   overflow-wrap: anywhere;
 }

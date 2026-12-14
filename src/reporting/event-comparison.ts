@@ -9,7 +9,12 @@ export function reportEvents(report: Report) {
   return domain && recordedEvents(domain);
 }
 
-type EventPair = { name: string; previous?: EventRow; current?: EventRow };
+type EventPair = {
+  name: string;
+  previous?: EventRow;
+  current?: EventRow;
+  pathDifference?: { index: number; previous: string[]; current: string[] };
+};
 export type Events = NonNullable<ReturnType<typeof reportEvents>>;
 
 // A failed requirement (null) differs from an event that wasn't required.
@@ -27,6 +32,7 @@ export function eventDiffers(
   return (
     !a ||
     !b ||
+    pair.pathDifference !== undefined ||
     a.enabledStates !== b.enabledStates ||
     a.transitionsTaken !== b.transitionsTaken ||
     requiredLength(current, a) !== requiredLength(previous, b)
@@ -49,6 +55,23 @@ export function compareEvents(current: Report, previous: Report) {
       if (pair[side]) return;
       pair[side] = row;
       pairs.set(row.name, pair);
+    }
+  }
+  // Compare the recorded operations, including bindings. Equal lengths
+  // alone can hide a different route to the same required event.
+  const now = a.required;
+  const before = b.required;
+  if (now?.path && before?.path && now.row.name === before.row.name) {
+    const length = Math.max(now.path.length, before.path.length);
+    for (let i = 0; i < length; i++) {
+      if (now.path[i] !== before.path[i]) {
+        pairs.get(now.row.name)!.pathDifference = {
+          index: i,
+          previous: before.path,
+          current: now.path,
+        };
+        break;
+      }
     }
   }
   return {
@@ -93,6 +116,7 @@ export function* eventDifferencePage(
     const pair = differences.rows[index]!;
     yield {
       name: pair.name,
+      firstPathDifferenceIndex: pair.pathDifference?.index,
       previous: counts(differences.previous, pair.previous, locations.previous),
       current: counts(differences.current, pair.current, locations.current),
     };

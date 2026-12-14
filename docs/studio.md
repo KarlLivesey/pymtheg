@@ -417,7 +417,9 @@ how many states enabled it. Expand **Shortest path** on either side to see
 the steps that reached a required event, even in a report without source text.
 For two runs of the same method, **Show event differences only** keeps events
 recorded on just one side or with different counts, required status or shortest
-path lengths. Use **Previous source** or **Current source** to open the event
+paths. **Show first path difference** opens both recorded paths at the first
+different step, even when their lengths match.
+Use **Previous source** or **Current source** to open the event
 in that run’s recorded source when available.
 Under **Eventually rules**, compare outcomes and fair events for the same
 file, machine and rule name. If a list is unavailable, check the original

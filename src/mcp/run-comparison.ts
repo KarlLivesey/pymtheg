@@ -195,7 +195,7 @@ function differencePage(
         : "Use two completed simulate or verify runs with a state-domain result for the same entry.",
     );
   const meaning = events
-    ? "Changed event counts and requirements by name. A null side means no count was recorded. Simulation counts executions, not reachability."
+    ? "Changed event counts, requirements and recorded paths by name. Use firstPathDifferenceIndex as the event_path offset in each run. A null side means no count was recorded. Simulation counts executions, not reachability."
     : "Changed recorded bounds, tool versions and unambiguous simulation seeds. Null means not recorded. Check settingsDigestsMatch and completion separately.";
   const items = [];
   let seen = 0;
