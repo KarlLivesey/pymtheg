@@ -9,14 +9,17 @@ import { tracePage } from "../reporting/trace.js";
 
 const unresolvedClaimPreview = 5;
 
-// The adapter groups a flow's assertions into one invariant. A machine can
-// have a user-named invariant with the same name, but has no flow input count.
+// Older flows recorded the input scope as a JSON object before they counted
+// feasible inputs. A machine state named inputScope has a domain instead.
 function behaviourCheck({ propertyId, measurements, scope }: AnalysisResult) {
   if (!scope.modelHash && propertyId.endsWith("/backend"))
     return "backendIssues";
   if (propertyId.endsWith("/state-domains")) return "stateDomainChecks";
   if (/\/eventually\/[^/]+$/.test(propertyId)) return "eventuallyRules";
-  if (measurements.feasibleInputTuples !== undefined)
+  if (
+    measurements.feasibleInputTuples !== undefined ||
+    scope.bounds?.inputScope?.startsWith("{")
+  )
     return propertyId.endsWith("/invariant/assertionsHold")
       ? "assertionGroups"
       : "otherFlowChecks";
