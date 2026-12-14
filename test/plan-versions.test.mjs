@@ -2887,6 +2887,26 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         ],
       ],
     );
+    // The CLI pages the filtered order and keeps waits outside that list.
+    const nextPage = async (...args) =>
+      JSON.parse(
+        (await pym(root, "plan", "next", "v1", "--json", "--no-sync", ...args))
+          .stdout,
+      );
+    const waiting = await nextPage("--waiting", "--limit", "1");
+    assert.deepEqual(
+      [waiting.total, waiting.items[0], waiting.nextOffset],
+      [3, order.items[1], 1],
+    );
+    const later = ["--offset", "1", "--snapshot", waiting.snapshot];
+    assert.deepEqual(
+      (await nextPage("--waiting", ...later)).items,
+      order.items.slice(-2),
+    );
+    assert.equal(
+      (await nextPage("--ready", ...later)).error.code,
+      "version-changed",
+    );
     const q1 = async () => {
       const d = await planItemDetail({ ...options, item: "Q1" });
       return [d.status, d.answeredBy];

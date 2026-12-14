@@ -12,7 +12,7 @@ import {
 import { userCacheDirectory } from "../project/local-trust.js";
 import { join } from "node:path";
 import { checkPlanPage } from "../architecture/plan-versions.js";
-import { identity } from "../shared/identity.js";
+import { pageOptions, pageText } from "./plan-page.js";
 import {
   PlanVersionError,
   planVersionStatus,
@@ -83,35 +83,6 @@ export function statusText(s: PlanVersionStatus): string[] {
   ];
 }
 
-function pageNumber(
-  values: Map<string, string>,
-  flag: string,
-  fallback: number,
-  minimum: number,
-  maximum: number,
-) {
-  const raw = values.get(flag);
-  if (raw === undefined) return fallback;
-  const n = Number(raw);
-  if (
-    !/^\d+$/.test(raw) ||
-    !Number.isSafeInteger(n) ||
-    n < minimum ||
-    n > maximum
-  )
-    throw new PlanVersionError(
-      "invalid-input",
-      `${flag} must be a whole number from ${minimum} to ${maximum}.`,
-    );
-  return n;
-}
-
-// Quote path and version arguments in a copyable shell command.
-const quote = (arg: string) =>
-  /^[a-zA-Z0-9_./:-]+$/.test(arg)
-    ? arg
-    : "'" + arg.replaceAll("'", "'\\''") + "'";
-
 function report(
   status: PlanVersionStatus,
   offset: number,
@@ -141,8 +112,7 @@ export async function printPlanStatus(
     );
   const options = { ...input, includeSnapshot: true };
   if (all) return printAll(options, expected, json);
-  const offset = pageNumber(values, "--offset", 0, 0, Number.MAX_SAFE_INTEGER);
-  const limit = pageNumber(values, "--limit", 100, 1, 1000);
+  const { offset, limit } = pageOptions(values);
   const status = await planVersionStatus({ ...options, offset, limit });
   const result = report(status, offset, expected);
   if (json) {
@@ -151,30 +121,26 @@ export async function printPlanStatus(
   }
   const lines = statusText(status);
   const v = status.version;
-  if (v) {
-    const range = v.items.length
-      ? `${offset + 1}–${offset + v.items.length}`
-      : "0";
-    lines.push(`Showing ${range} of ${v.itemsTotal} items.`);
-    if (v.nextOffset !== null) {
-      const next = [
-        identity.cli,
-        "plan",
-        "status",
-        ...(input.version ? [input.version] : []),
-        ...(input.root ? ["--root", input.root] : []),
-        ...(input.noSync ? ["--no-sync"] : []),
-        ...(input.toBuildOnly ? ["--to-build"] : []),
-        "--limit",
-        String(limit),
-        "--offset",
-        String(v.nextOffset),
-        "--snapshot",
-        result.snapshot!,
-      ];
-      lines.push("Next page: " + next.map(quote).join(" "));
-    }
-  }
+  if (v)
+    lines.push(
+      ...pageText(
+        [
+          "status",
+          ...(input.version ? [input.version] : []),
+          ...(input.root ? ["--root", input.root] : []),
+          ...(input.noSync ? ["--no-sync"] : []),
+          ...(input.toBuildOnly ? ["--to-build"] : []),
+        ],
+        {
+          offset,
+          limit,
+          count: v.items.length,
+          total: v.itemsTotal,
+          nextOffset: v.nextOffset,
+          snapshot: result.snapshot!,
+        },
+      ),
+    );
   process.stdout.write(lines.join("\n") + "\n");
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** `pymtheg plan …`: plan versions. Formatting only; logic is in
  * src/architecture/plan-versions-store.ts and plan-drift.ts. */
+import { nextUsage, planNext } from "./plan-next.js";
 import { printPlanStatus, statusText } from "./plan-status.js";
 import { identity } from "../shared/identity.js";
 import { readFile } from "node:fs/promises";
@@ -41,6 +42,7 @@ export const planUsage = `pymtheg plan SUBCOMMAND [--root DIRECTORY] [--json] [-
                                          1–1000 items (default 100), offset starts at 0
                                          later pages require the first page’s snapshot
       [--all]                            stream all matching items in one read instead of paging
+${nextUsage}
   versions                               every version, newest first, with its item count
   item RECORD [VERSION]                  one record's note, connections, code links and versions;
                                          VERSION reads the record as that version shaped it
@@ -217,33 +219,44 @@ export async function planCommand(
     const flags = new Set<string>();
     const values = new Map<string, string>();
     const lists = new Map<string, string[]>();
-    const valueOptions = [
-      "--root",
-      "--title",
-      "--note",
-      "--group",
-      "--reason",
-      "--file",
-      "--from-document",
-      "--limit",
-      ...(sub === "add" ? ["--expected-hash"] : []),
-      ...(sub === "status" ? ["--offset", "--snapshot"] : []),
-      "--rest",
-      ...recordOptions,
-    ];
+    const next = sub === "next";
+    const valueOptions = next
+      ? ["--root", "--limit", "--offset", "--snapshot", "--work", "--owner"]
+      : [
+          "--root",
+          "--title",
+          "--note",
+          "--group",
+          "--reason",
+          "--file",
+          "--from-document",
+          "--limit",
+          ...(sub === "add" ? ["--expected-hash"] : []),
+          ...(sub === "status" ? ["--offset", "--snapshot"] : []),
+          "--rest",
+          ...recordOptions,
+        ];
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
-      if (arg === "--json" || arg === "--no-sync") continue;
-      if (sub === "status" && (arg === "--all" || arg === "--to-build")) {
+      if (!next && (arg === "--json" || arg === "--no-sync")) continue;
+      if (
+        (sub === "status" && (arg === "--all" || arg === "--to-build")) ||
+        (next && ["--ready", "--waiting", "--json", "--no-sync"].includes(arg))
+      ) {
         if (flags.has(arg)) throw usage("Duplicate " + arg);
         flags.add(arg);
-      } else if (listOptions.includes(arg)) {
+      } else if (!next && listOptions.includes(arg)) {
         if (args[i + 1] === undefined) throw usage("Missing " + arg);
         lists.set(arg, [...(lists.get(arg) ?? []), args[++i]!]);
       } else if (valueOptions.includes(arg)) {
-        if (values.has(arg) || args[i + 1] === undefined)
+        const value = args[++i];
+        if (
+          values.has(arg) ||
+          value === undefined ||
+          (next && (!value || value.startsWith("--")))
+        )
           throw usage("Missing or duplicate " + arg);
-        values.set(arg, args[++i]!);
+        values.set(arg, value);
       } else if (arg.startsWith("--"))
         throw usage("Unknown plan option " + arg);
       else positional.push(arg);
@@ -275,6 +288,9 @@ export async function planCommand(
         json,
       );
       return 0;
+    } else if (next) {
+      if (positional.length > 1) throw usage("plan next takes [VERSION]");
+      ({ data, lines } = await planNext(common, positional[0], flags, values));
     } else if (sub === "item") {
       if (positional.length < 1 || positional.length > 2)
         throw usage("plan item takes RECORD [VERSION]");
