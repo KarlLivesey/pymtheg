@@ -5,7 +5,7 @@ import {
   costMaximum,
   matchCosts,
 } from "../../src/reporting/compare";
-import type { AnalysisResult } from "../../src/reporting/report";
+import type { AnalysisResult, Report } from "../../src/reporting/report";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { AnalysisList } from "./AnalysisList";
@@ -14,13 +14,32 @@ import { useWorkSource } from "./useWorkSource";
 import { WorkDerivation } from "./WorkDerivation";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
+export function workComparison(current: Report, previous: Report) {
+  const work: {
+    r: AnalysisResult;
+    prior: AnalysisResult;
+    c: ReturnType<typeof compareCost>;
+  }[] = [];
+  const singles: { result: AnalysisResult; side: "current" | "previous" }[] =
+    [];
+  matchCosts(
+    current,
+    previous,
+    (r, prior) => work.push({ r, prior, c: compareCost(r, prior) }),
+    (result, side) => singles.push({ result, side }),
+  );
+  return { work, singles };
+}
+
 export function ComparisonWork({
+  estimates,
   root,
   current,
   previous,
   settings,
   onInspect,
 }: {
+  estimates: ReturnType<typeof workComparison>;
   root: string | undefined;
   current: StudioRun;
   previous: StudioRun;
@@ -28,41 +47,22 @@ export function ComparisonWork({
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
   const { showUnchanged, setShowUnchanged, workQuery, setWorkQuery } = settings;
-  const a = current.report,
-    b = previous.report;
-  const all = useMemo(() => {
-    const work: {
-      r: AnalysisResult;
-      prior: AnalysisResult;
-      c: ReturnType<typeof compareCost>;
-    }[] = [];
-    const singles: { result: AnalysisResult; side: "current" | "previous" }[] =
-      [];
-    if (a && b)
-      matchCosts(
-        a,
-        b,
-        (r, prior) => work.push({ r, prior, c: compareCost(r, prior) }),
-        (result, side) => singles.push({ result, side }),
-      );
-    return { work, singles };
-  }, [a, b]);
   const needle = workQuery.trim().toLowerCase();
   const { work, singles } = useMemo(() => {
-    if (!needle) return all;
+    if (!needle) return estimates;
     const matches = (result: AnalysisResult) =>
       workLabel(root, result).toLowerCase().includes(needle);
     return {
-      work: all.work.filter(({ r }) => matches(r)),
-      singles: all.singles.filter(({ result }) => matches(result)),
+      work: estimates.work.filter(({ r }) => matches(r)),
+      singles: estimates.singles.filter(({ result }) => matches(result)),
     };
-  }, [all, root, needle]);
+  }, [estimates, root, needle]);
   const changes = useMemo(
     () => work.filter(({ c }) => !c.comparable || c.difference !== "0"),
     [work],
   );
   const shown = showUnchanged ? work : changes;
-  const hasWork = all.work.length > 0 || all.singles.length > 0;
+  const hasWork = estimates.work.length > 0 || estimates.singles.length > 0;
   const currentSource = useWorkSource(
     root,
     hasWork ? current : null,
