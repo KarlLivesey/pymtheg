@@ -434,15 +434,22 @@ export function sample(
       }
       for (let depth = 1; depth <= options.maxSteps; depth++) {
         const events = enabled(state);
-        const event = events.length
-          ? events[Math.floor(random() * events.length)]!
-          : null;
-        state = event ? event.apply(state) : step(model.machine, state, null);
-        const counter = event && counters?.byOrder[event.order];
+        if (!events.length) {
+          // Check the deadlock against the source once. Stuttering leaves
+          // this inspected state unchanged for the rest of the walk.
+          step(model.machine, state, null);
+          result.measurements.transitionsTaken += options.maxSteps - depth + 1;
+          result.measurements.depthReached = options.maxSteps;
+          for (let i = depth; i <= options.maxSteps; i++)
+            fingerprint = Math.imul(fingerprint ^ -1, 16777619) >>> 0;
+          break;
+        }
+        const event = events[Math.floor(random() * events.length)]!;
+        state = event.apply(state);
+        const counter = counters?.byOrder[event.order];
         if (counter) counter.row.transitionsTaken++;
-        trace.push({ values: state, event: event?.index ?? -1 });
-        fingerprint =
-          Math.imul(fingerprint ^ (event?.index ?? -1), 16777619) >>> 0;
+        trace.push({ values: state, event: event.index });
+        fingerprint = Math.imul(fingerprint ^ event.index, 16777619) >>> 0;
         result.measurements.transitionsTaken++;
         result.measurements.depthReached = Math.max(
           result.measurements.depthReached,
