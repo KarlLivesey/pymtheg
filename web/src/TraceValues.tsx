@@ -5,6 +5,8 @@ import { useAnalysisPage } from "./AnalysisList";
 import { object } from "./app-helpers";
 import { displayValue } from "./display";
 
+const pageSize = 25;
+
 export function TraceValues({
   previous,
   current,
@@ -13,30 +15,47 @@ export function TraceValues({
   current: unknown;
 }) {
   const prior = object(previous) ? previous : null;
+  const [query, setQuery] = useState("");
   const [onlyChanges, setOnlyChanges] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const { all, changes, firstChange } = useMemo(() => {
-    const all = object(current)
-      ? Array.from(traceValues(prior ?? {}, current))
-      : [];
-    const changes = prior ? all.filter((row) => row.changed) : [];
+  const all = useMemo(
+    () =>
+      object(current) ? Array.from(traceValues(prior ?? {}, current)) : [],
+    [prior, current],
+  );
+  const needle = query.trim().toLowerCase();
+  const { matches, changes, firstChange } = useMemo(() => {
+    const matches = needle
+      ? all.filter((row) => row.name.toLowerCase().includes(needle))
+      : all;
+    const changes = prior ? matches.filter((row) => row.changed) : [];
     return {
-      all,
+      matches,
       changes,
-      firstChange: changes[0] ? all.indexOf(changes[0]) : 0,
+      firstChange: changes[0] ? matches.indexOf(changes[0]) : 0,
     };
-  }, [prior, current]);
+  }, [all, needle, prior]);
   const filtered = prior !== null && onlyChanges;
   const { page, pager } = useAnalysisPage({
     label: "Trace state values",
-    rows: filtered ? changes : all,
+    rows: filtered ? changes : matches,
     initialRow: filtered ? 0 : firstChange,
-    pageSize: 25,
+    pageSize,
     onMove: () => list.current?.scrollIntoView({ block: "start" }),
   });
   if (!object(current)) return <p>State values unavailable.</p>;
   return (
     <div ref={list}>
+      {(all.length > pageSize || query.length > 0) && (
+        <input
+          className="search"
+          type="search"
+          aria-label="Filter state names"
+          placeholder="Filter state names…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
       {prior && (
         <label className="compare-toggle">
           <input
@@ -48,8 +67,14 @@ export function TraceValues({
         </label>
       )}
       {pager}
-      {filtered && !page.length ? (
-        <p role="status">No state values changed at this step.</p>
+      {needle && !matches.length ? (
+        <p role="status">No matching state names at this step.</p>
+      ) : filtered && !page.length ? (
+        <p role="status">
+          {needle
+            ? "No matching state values changed at this step."
+            : "No state values changed at this step."}
+        </p>
       ) : (
         <table className="data-table">
           <thead>
