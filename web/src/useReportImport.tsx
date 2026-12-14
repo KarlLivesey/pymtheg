@@ -7,6 +7,8 @@ export function useReportImport(
   relative: (name: string) => string,
   onReady: (run: StudioRun) => void,
 ) {
+  const projectButton = useRef<HTMLButtonElement>(null);
+  const noticeButton = useRef<HTMLButtonElement>(null);
   const active = useRef<FileReader | null>(null);
   const [reading, setReading] = useState("");
   const [error, setError] = useState("");
@@ -18,6 +20,18 @@ export function useReportImport(
     reader?.abort();
   }
   useEffect(() => stop, []);
+
+  function restoreFocus() {
+    if (noticeButton.current === document.activeElement)
+      projectButton.current?.focus();
+  }
+
+  function dismiss() {
+    restoreFocus();
+    stop();
+    setReading("");
+    setError("");
+  }
 
   function onImport(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -65,7 +79,10 @@ export function useReportImport(
             return active.current === reader;
           },
         );
-        if (run && active.current === reader) onReady(run);
+        if (run && active.current === reader) {
+          restoreFocus();
+          onReady(run);
+        }
       } catch (e) {
         if (active.current === reader)
           setError("Could not import " + file.name + ". " + String(e));
@@ -82,20 +99,17 @@ export function useReportImport(
   const message = reading ? (
     <div className="message notice-message" role="status">
       <span>{reading}</span>
-      <button
-        onClick={() => {
-          stop();
-          setReading("");
-        }}
-      >
+      <button ref={noticeButton} onClick={dismiss}>
         Cancel import
       </button>
     </div>
   ) : error ? (
     <div className="message error-message" role="alert">
       <span>{error}</span>
-      <button onClick={() => setError("")}>Dismiss</button>
+      <button ref={noticeButton} onClick={dismiss}>
+        Dismiss
+      </button>
     </div>
   ) : null;
-  return { onImport, message };
+  return { projectButton, onImport, message };
 }
