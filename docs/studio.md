@@ -350,8 +350,10 @@ Evidence shows whether the required event ran, including for reports imported
 from `verify --cover EVENT`. Open **Shortest path** to see the steps that
 reached it. In Evidence and Compare, select a linked step to open its
 declaration in that run’s recorded source. Steps without a recorded location
-or source text remain readable. **Event coverage** shows counts for all
-declared events.
+or source text remain readable. On longer paths, use **Find event** to
+highlight a step. Enter finds the next match and Shift+Enter the previous
+one. **Exact name** includes bindings and case. Each side of Compare has
+its own search. **Event coverage** shows counts for all declared events.
 When you import a completed `verify --deadlock-free` report, Evidence shows
 the selected machine’s **Deadlock freedom** result first.
 

@@ -10,7 +10,8 @@ import {
 import { useChanged } from "./useChanged";
 import type { Span } from "../../src/shared/identity";
 import type { SourceLink, useSnapshotLocation } from "./useSnapshotLocation";
-import type { ComparisonPath } from "./useAnalysisSelection";
+import { usePathSettings, type PathSettings } from "./useAnalysisSelection";
+import { EventSearch } from "./EventSearch";
 
 const pageSize = 10;
 
@@ -34,6 +35,7 @@ export function EventCoverage({
 }) {
   const coverage = useMemo(() => recordedEvents(result), [result]);
   const [open, setOpen] = useState(false);
+  const path = usePathSettings(true, result);
   if (!coverage) return relatedSource;
   const { rows, sampled, missing, required } = coverage;
   return (
@@ -62,6 +64,7 @@ export function EventCoverage({
           steps={required.path}
           spanAt={required.spanAt}
           source={pathSource}
+          path={path}
         />
       )}
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
@@ -95,10 +98,10 @@ export function ShortestPath({
   spanAt: (index: number) => Span | undefined;
   source: PathSource;
   side?: string;
-  path?: ComparisonPath;
+  path: PathSettings;
 }) {
   const { page, pager, start } = useAnalysisPage({
-    ...path?.paging,
+    ...path.paging,
     rows: steps,
     label: side ? `${side} shortest path pages` : "Shortest path pages",
     pageSize,
@@ -108,13 +111,12 @@ export function ShortestPath({
   return (
     <details
       className="evidence-items"
-      open={path?.open}
-      onToggle={(e) => path?.setOpen(e.currentTarget.open)}
+      open={path.open}
+      onToggle={(e) => path.setOpen(e.currentTarget.open)}
     >
       <summary
         aria-label={side && `${title} · ${side}`}
         onClick={(event) => {
-          if (!path) return;
           // Source inspection can unmount Compare before the browser
           // delivers the asynchronous toggle event.
           event.preventDefault();
@@ -123,6 +125,16 @@ export function ShortestPath({
       >
         {title}
       </summary>
+      {steps.length > pageSize && (
+        <EventSearch
+          settings={path}
+          pathLabel={side ? `${side} shortest path` : "Shortest path"}
+          byStep={steps}
+          index={path.match}
+          start={start}
+          onStep={path.showMatch}
+        />
+      )}
       {pager}
       <ol start={start + 1}>
         {page.map((step, i) => {
@@ -131,7 +143,10 @@ export function ShortestPath({
           const location = span && source.locate(span);
           const label = <code>{step}</code>;
           return (
-            <li key={index}>
+            <li
+              key={index}
+              aria-current={index === path.match ? "step" : undefined}
+            >
               {span && location?.available ? (
                 <button
                   className="text-link"

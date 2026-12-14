@@ -16,7 +16,7 @@ import {
   type EventRow,
 } from "../../src/reporting/recorded-events";
 import type {
-  ComparisonPath,
+  PathSettings,
   useComparisonSettings,
 } from "./useAnalysisSelection";
 
@@ -190,7 +190,7 @@ function EventResult({
   row,
 }: {
   label: string;
-  path: ComparisonPath;
+  path: PathSettings;
   locate: ReturnType<typeof useSnapshotLocation>;
   onOpen: (span: Span) => void;
   events: Events;

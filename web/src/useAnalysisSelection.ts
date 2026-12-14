@@ -66,23 +66,43 @@ export function useResultListSettings(runId: string | undefined) {
 
 // Each run has at most one required path. Changing the baseline should
 // leave the current path open at the same step.
-function useComparisonPath(active: boolean, runId: string | undefined) {
-  const defaults = { runId, open: false, start: 0 };
+export function usePathSettings(
+  active: boolean,
+  owner: string | object | undefined,
+) {
+  const defaults = {
+    owner,
+    open: false,
+    start: 0,
+    eventQuery: "",
+    exactEvent: false,
+    match: null as number | null,
+  };
   const [path, setPath] = useState(defaults);
-  if (active && runId !== path.runId) setPath(defaults);
+  if (active && owner !== path.owner) setPath(defaults);
   return {
     open: path.open,
-    showStep: (index: number) => setPath({ runId, open: true, start: index }),
+    eventQuery: path.eventQuery,
+    exactEvent: path.exactEvent,
+    match: path.match,
+    setEventQuery: (eventQuery: string) =>
+      setPath({ ...path, eventQuery, match: null }),
+    setExactEvent: (exactEvent: boolean) =>
+      setPath({ ...path, exactEvent, match: null }),
+    showMatch: (index: number) =>
+      setPath({ ...path, start: index, match: index }),
+    showStep: (index: number) =>
+      setPath({ ...path, open: true, start: index, match: null }),
     setOpen: (open: boolean) =>
       setPath((p) => (p.open === open ? p : { ...p, open })),
     paging: {
       initialRow: path.start,
-      onMove: (start: number) => setPath((p) => ({ ...p, start })),
+      onMove: (start: number) => setPath((p) => ({ ...p, start, match: null })),
     },
   };
 }
 
-export type ComparisonPath = ReturnType<typeof useComparisonPath>;
+export type PathSettings = ReturnType<typeof usePathSettings>;
 
 // Inspecting a previous snapshot temporarily selects that run. Reset the
 // controls only when Compare itself displays a different pair.
@@ -120,8 +140,8 @@ export function useComparisonSettings(
   )
     setSettings(defaults);
   const { starts } = settings;
-  const currentPath = useComparisonPath(active, current);
-  const previousPath = useComparisonPath(active, baseline);
+  const currentPath = usePathSettings(active, current);
+  const previousPath = usePathSettings(active, baseline);
   return {
     ...settings,
     currentPath,
