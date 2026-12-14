@@ -183,12 +183,44 @@ function scopesChanged(current: Report, previous: Report) {
   });
 }
 
+// A search shares its settings across properties. An imported report may
+// have missing or conflicting digests, so don't pick one arbitrarily.
+function settingsDigest(report: Report) {
+  let digest: string | undefined;
+  for (const result of report.results) {
+    if (result.analysisKind !== "behaviour") continue;
+    const value = result.scope.settingsDigest;
+    if (!value || (digest && digest !== value)) return undefined;
+    digest = value;
+  }
+  return digest;
+}
+
+function searchRun(report: Report) {
+  return (
+    report.session.requested === "verify" ||
+    report.session.requested === "simulate"
+  );
+}
+
+function digestsMatch(a: string | undefined, b: string | undefined) {
+  return a && b ? a === b : null;
+}
+
 export function compareReportContext(
   current: Report,
   previous: Report,
   { changedFiles } = compareSourceFiles(current, previous),
 ) {
   return {
+    sourceDigestsMatch: digestsMatch(
+      current.snapshot.sourceDigest,
+      previous.snapshot.sourceDigest,
+    ),
+    settingsDigestsMatch:
+      searchRun(current) && searchRun(previous)
+        ? digestsMatch(settingsDigest(current), settingsDigest(previous))
+        : undefined,
     scopeChanged: scopesChanged(current, previous),
     changedFiles,
     hasIncomplete:

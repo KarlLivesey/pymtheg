@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
 import { compareReports } from "../../src/reporting/compare";
-import type { Report } from "../../src/reporting/report";
 import { ComparisonWork } from "./ComparisonWork";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
@@ -10,29 +9,9 @@ import { ComparisonFiles } from "./ComparisonFiles";
 import { comparisonLabel } from "./app-helpers";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
-// A search shares its settings across properties. An imported report may
-// have missing or conflicting digests, so don't pick one arbitrarily.
-function settingsDigest(report: Report) {
-  let digest: string | undefined;
-  for (const result of report.results) {
-    if (result.analysisKind !== "behaviour") continue;
-    const value = result.scope.settingsDigest;
-    if (!value || (digest && digest !== value)) return undefined;
-    digest = value;
-  }
-  return digest;
-}
-
-function compareDigests(a: string | undefined, b: string | undefined) {
-  if (!a || !b) return "digest unavailable";
-  return a === b ? "digests match" : "digests differ";
-}
-
-function searchRun(report: Report) {
-  return (
-    report.session.requested === "verify" ||
-    report.session.requested === "simulate"
-  );
+function digestText(match: boolean | null) {
+  if (match === null) return "digest unavailable";
+  return match ? "digests match" : "digests differ";
 }
 
 export function CompareView({
@@ -56,17 +35,10 @@ export function CompareView({
   const previous = runs.find((r) => r.id === baseline && r.id !== current?.id),
     a = current?.report,
     b = previous?.report;
-  const comparison = useMemo(() => {
-    if (!a || !b) return null;
-    return {
-      ...compareReports(a, b),
-      source: compareDigests(a.snapshot.sourceDigest, b.snapshot.sourceDigest),
-      settings:
-        searchRun(a) && searchRun(b)
-          ? compareDigests(settingsDigest(a), settingsDigest(b))
-          : null,
-    };
-  }, [a, b]);
+  const comparison = useMemo(
+    () => (a && b ? compareReports(a, b) : null),
+    [a, b],
+  );
   const unfinished =
     !!a &&
     !!b &&
@@ -111,8 +83,9 @@ export function CompareView({
       ) : (
         <>
           <p className="comparison-digests">
-            Source {comparison.source}.
-            {comparison.settings && ` Search settings ${comparison.settings}.`}
+            Source {digestText(comparison.sourceDigestsMatch)}.
+            {comparison.settingsDigestsMatch !== undefined &&
+              ` Search settings ${digestText(comparison.settingsDigestsMatch)}.`}
           </p>
           <div className="comparison-summary">
             <span>
