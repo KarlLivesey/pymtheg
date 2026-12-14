@@ -11,6 +11,7 @@ import {
   type relativeFiles,
 } from "../../src/reporting/report-paths";
 import { object, runKind, studioKind } from "./app-helpers";
+import { importedCover } from "./recorded-events";
 
 const sessionStatus = {
   Completed: "completed",
@@ -49,6 +50,7 @@ export async function readReportUpload(
     envelope?.sourcePaths === "relative"
       ? mapReportPaths(report, importedFiles(report.snapshot.files))
       : report;
+  const cover = importedCover(imported);
   const r: StudioRun = {
     sequence: 1,
     id: crypto.randomUUID(),
@@ -59,6 +61,7 @@ export async function readReportUpload(
       buffers: {},
       // The synthetic request is never executed. Labels use the report.
       kind: studioKind(imported.session.requested) ?? "check",
+      ...(cover ? { cover } : {}),
       entry: "",
       seed: "",
       maxSteps: 1,
