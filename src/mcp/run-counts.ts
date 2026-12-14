@@ -5,27 +5,10 @@ import {
   type Report,
 } from "../reporting/report.js";
 import { isBehaviourSearch } from "../reporting/status.js";
+import { countEvidence, evidenceCounts } from "../reporting/evidence-counts.js";
 import { tracePage } from "../reporting/trace.js";
 
 const unresolvedClaimPreview = 5;
-
-// Older flows recorded the input scope as a JSON object before they counted
-// feasible inputs. A machine state named inputScope has a domain instead.
-function behaviourCheck({ propertyId, measurements, scope }: AnalysisResult) {
-  if (!scope.modelHash && propertyId.endsWith("/backend"))
-    return "backendIssues";
-  if (propertyId.endsWith("/state-domains")) return "stateDomainChecks";
-  if (/\/eventually\/[^/]+$/.test(propertyId)) return "eventuallyRules";
-  if (
-    measurements.feasibleInputTuples !== undefined ||
-    scope.bounds?.inputScope?.startsWith("{")
-  )
-    return propertyId.endsWith("/invariant/assertionsHold")
-      ? "assertionGroups"
-      : "otherFlowChecks";
-  if (/\/invariant\/[^/]+$/.test(propertyId)) return "machineInvariants";
-  return "backendIssues";
-}
 
 function countReport(report: Report, stale: boolean) {
   const status = exitStatus(report);
@@ -43,45 +26,20 @@ function countReport(report: Report, stale: boolean) {
 
   let complete = 0,
     counterexamples = 0,
-    structuralFindings = 0,
-    workEstimates = 0;
-  const byMethod: Record<AnalysisResult["method"], number> = {
-    structural: 0,
-    abstract_interpretation: 0,
-    heuristic: 0,
-    finite_model_check: 0,
-    simulation: 0,
-  };
-  const checks = {
-    assertionGroups: 0,
-    otherFlowChecks: 0,
-    machineInvariants: 0,
-    eventuallyRules: 0,
-    stateDomainChecks: 0,
-    backendIssues: 0,
-  };
-  const models = new Set<string>();
+    structuralFindings = 0;
+  const evidence = evidenceCounts();
   // No behaviour checks means no claim about exhaustiveness.
   let exhaustive: boolean | null = null;
   let search: AnalysisResult | undefined;
   const unresolvedClaims: AnalysisResult[] = [];
   for (const result of report.results) {
-    byMethod[result.method]++;
-    if (result.analysisKind === "cost") workEstimates++;
+    countEvidence(evidence, result);
     if (result.completion === "complete") complete++;
     else if (unresolvedClaims.length < unresolvedClaimPreview)
       unresolvedClaims.push(result);
 
     const behaviour = result.analysisKind === "behaviour";
     if (behaviour) {
-      checks[behaviourCheck(result)]++;
-      // One measured search supplies many results. A method on its own can
-      // also describe an unsupported request that never visited a state.
-      if (
-        result.scope.modelHash &&
-        (result.measurements.distinctStates ?? 0) > 0
-      )
-        models.add(result.scope.modelHash);
       exhaustive = exhaustive !== false && result.exhaustive === true;
       if (!search && isBehaviourSearch(result)) search = result;
     }
@@ -97,9 +55,9 @@ function countReport(report: Report, stale: boolean) {
     warnings,
     info,
     consumerErrors,
-    byMethod,
-    workEstimates,
-    behaviour: { modelsExplored: models.size, ...checks },
+    byMethod: evidence.byMethod,
+    workEstimates: evidence.workEstimates,
+    behaviour: { modelsExplored: evidence.models.size, ...evidence.checks },
     exhaustive,
     search,
     complete,

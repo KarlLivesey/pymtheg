@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
+import {
+  countEvidence,
+  evidenceCounts,
+} from "../../src/reporting/evidence-counts";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
@@ -16,6 +20,43 @@ function firstMatch(items: string[], needle: string) {
   return needle
     ? items.findIndex((item) => item.toLowerCase().includes(needle))
     : -1;
+}
+
+function breakdown(results: Report["results"]) {
+  const counts = evidenceCounts();
+  for (const result of results) countEvidence(counts, result);
+  const { byMethod, models, checks } = counts;
+  function amount(n: number, name: string) {
+    return n ? n + " " + name + (n === 1 ? "" : "s") : null;
+  }
+  const methods = [
+    amount(byMethod.structural, "structural check"),
+    amount(byMethod.abstract_interpretation, "abstract analysis result"),
+    amount(byMethod.heuristic, "heuristic result"),
+    amount(byMethod.finite_model_check, "verification result"),
+    amount(byMethod.simulation, "simulation result"),
+  ].filter(Boolean);
+  const behaviour = [
+    models.size > 0 && amount(models.size, "model") + " explored",
+    amount(checks.assertionGroups, "assertion group"),
+    amount(checks.otherFlowChecks, "flow check"),
+    amount(checks.machineInvariants, "machine invariant"),
+    amount(checks.eventuallyRules, "eventually rule"),
+    amount(checks.stateDomainChecks, "state-domain check"),
+    amount(checks.backendIssues, "backend issue"),
+  ].filter(Boolean);
+  return (
+    <p className="evidence-summary">
+      <strong>{amount(results.length, "result")} in this run</strong> ·{" "}
+      {methods.join(" · ")}
+      {behaviour.length > 0 && (
+        <>
+          <br />
+          {behaviour.join(" · ")}
+        </>
+      )}
+    </p>
+  );
 }
 
 export function EvidenceView({
@@ -38,6 +79,10 @@ export function EvidenceView({
   const { query, setQuery, filter, setFilter, start, setStart } = settings;
   const needle = query.toLowerCase();
   const results = report?.results;
+  const summary = useMemo(
+    () => (results?.length ? breakdown(results) : null),
+    [results],
+  );
   const targets = useMemo(() => traceTargets(results), [results]);
   const ordered = useMemo(
     () =>
@@ -77,6 +122,7 @@ export function EvidenceView({
         <h2 title="Each claim keeps its method, scope, assumptions and unresolved work; a finished check is not a proof of the whole program.">
           Evidence
         </h2>
+        {summary}
         <details>
           <summary>What do the methods mean?</summary>
           <ul>
@@ -115,7 +161,11 @@ export function EvidenceView({
           <option value="finished">Finished checks</option>
         </select>
       </div>
-      <p className="muted">{rows.length} matching checks</p>
+      {(filter !== "all" || needle) && (
+        <p className="muted" role="status">
+          {rows.length} matching {rows.length === 1 ? "check" : "checks"}
+        </p>
+      )}
       <AnalysisList
         label="Evidence pages"
         rows={rows}
