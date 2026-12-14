@@ -37,10 +37,12 @@ export function useWorkSource(
       absolutePath(root, relativePath(root, span.file)) !== span.file
     )
       return null;
+    const path = relativePath(root, propertyId);
     return (
       <button
         className="text-link"
-        aria-label={`${label} declaration: ${relativePath(root, propertyId)}`}
+        data-comparison-source={`work:${label}:${path}`}
+        aria-label={`${label} declaration: ${path}`}
         onClick={() => onInspect(run, span)}
       >
         {label} declaration ↗

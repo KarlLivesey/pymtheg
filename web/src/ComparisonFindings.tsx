@@ -129,6 +129,7 @@ function FindingRows({
           <button
             className="comparison-finding"
             key={i}
+            data-comparison-source={`finding:${side}:${i}:${code}:${location.label}`}
             onClick={() => onInspect(run, span)}
           >
             {code}: {message}

@@ -149,6 +149,7 @@ export function useComparisonSettings(
 export function useAnalysisSelection(runId: string | undefined) {
   const contentRef = useRef<HTMLDivElement>(null);
   const revealAnalysis = useRef(false);
+  const returnSource = useRef<string | undefined>(undefined);
   function focusAnalysis() {
     contentRef.current?.focus({ preventScroll: true });
     contentRef.current?.scrollIntoView({ block: "start" });
@@ -172,6 +173,21 @@ export function useAnalysisSelection(runId: string | undefined) {
   useLayoutEffect(() => {
     if (!revealAnalysis.current) return;
     revealAnalysis.current = false;
+    const source = returnSource.current;
+    returnSource.current = undefined;
+    if (tab === "compare" && source) {
+      const buttons = contentRef.current?.querySelectorAll<HTMLButtonElement>(
+        "[data-comparison-source]",
+      );
+      const matches = Array.from(buttons ?? []).filter(
+        (button) => button.dataset.comparisonSource === source,
+      );
+      if (matches.length === 1) {
+        matches[0]!.focus({ preventScroll: true });
+        matches[0]!.scrollIntoView({ block: "center" });
+        return;
+      }
+    }
     focusAnalysis();
   }, [tab]);
   function selectTab(id: string) {
@@ -191,7 +207,8 @@ export function useAnalysisSelection(runId: string | undefined) {
     revealAnalysis.current = true;
     setTab("trace");
   }
-  function compareWith(runId: string) {
+  function compareWith(runId: string, source?: string) {
+    returnSource.current = source;
     setBaseline(runId);
     // The History action disappears on navigation, so move focus on desktop too.
     revealAnalysis.current = true;

@@ -153,6 +153,7 @@ function EventResult({
       {row && location && location.available && (
         <button
           className="text-link"
+          data-comparison-source={`event:${label}:${row.name}`}
           aria-label={`${label} source for ${row.name} · ${location.label}`}
           onClick={() => onOpen(row.span)}
         >
