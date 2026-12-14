@@ -219,6 +219,13 @@ properties it has not violated by then are inconclusive (exit 2), never passed.
 `exhaustive`, which is `true` only for a search that covered every reachable
 state.
 
+**Would your invariant catch a known fault?** Verify the correct machine first.
+In a separate copy, introduce the fault and run
+`pymtheg control faulty.pym --entry Switch --invariant light --event press`.
+[Control](docs/support.md#behaviour-engines) exits 0 only when the named
+invariant catches the fault on the expected replay and the search completes
+without other errors.
+
 **Options for `check`, `verify` and `simulate`.** `--out report.json` also
 writes the JSON report to a file, atomically, and still prints the text
 findings. With `--format json` or `--format portable`, the report goes only to

@@ -140,6 +140,16 @@ unviolated property inconclusive with the limit named (exit 2); violations
 already replayed stand. A worker or engine error is a failure (`B104`, exit 3),
 never a verdict. Options that belong to another command are rejected.
 
+Run `control FILE --entry MACHINE --invariant NAME [--event EVENT]` on a
+deliberately faulty copy, or use `--scenario NAME` in place of the file and
+entry. It runs `verify` and prints a summary (`--format json` gives `status`
+and the recorded `replay` when available). A complete search exits 0
+(`caught`) for a source-replayed violation of that invariant alone. Exit 1
+means it held (`survived`) or the exact event was absent from the recorded
+shortest replay (`wrong_replay`). Other paths are never tried to match the
+event. Incomplete or stale checks exit 2, other errors including another
+violation exit 3, and cancellation exits 130.
+
 For a supported machine, `check` flags invariants of the form `x == x`,
 `x || !x` or `!x || x` for a single name. This informational finding
 (`B020`) leaves verification results and exit codes unchanged.

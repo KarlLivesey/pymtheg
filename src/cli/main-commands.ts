@@ -19,6 +19,7 @@ import { trustCommand } from "./main-trust.js";
 import { initCommand } from "./main-init.js";
 import { importArchitectureCommand } from "./main-import.js";
 import { scaffoldCommand } from "./main-scaffold.js";
+import { writeControl } from "./control.js";
 import { sourceCommand } from "./main-source.js";
 import { studioStartup } from "./studio-startup.js";
 import { cancel, commandFinished, stopListening } from "./signals.js";
@@ -270,7 +271,8 @@ try {
         end: 0,
       }),
     );
-  if (e instanceof FormatSyntaxError && !cancel.signal.aborted) {
+  if (args[0] === "control") writeControl(run);
+  else if (e instanceof FormatSyntaxError && !cancel.signal.aborted) {
     process.stderr.write(e.message + "\n");
     process.exitCode = 1;
   } else {

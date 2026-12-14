@@ -55,7 +55,7 @@ test("options for another command and unknown options are refused by name with e
     ],
     [
       ["simulate", counter, "--entry", "Counter", "--state-budget", "10"],
-      /--state-budget is available for verify only/,
+      /--state-budget is available for verify and control only/,
     ],
     [
       ["check", counter, "--target", "json"],
