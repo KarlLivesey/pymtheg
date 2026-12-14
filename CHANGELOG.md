@@ -1,5 +1,23 @@
 # Changes
 
+## 0.7.13
+
+**Follow one value through a counterexample.** In a long Studio trace, select a state name and use **Next change** or **Previous change**. Both wrap around and include steps where the value enters or leaves scope. In MCP, use `read_run` with `section: "trace_changes"`, a `propertyId` and an exact `stateName` (#1977, #1978).
+
+### Find recorded traces
+
+- In Studio Evidence, filter by analysis method or choose **With a trace**. Trace opens the first available counterexample by default and skips missing or ambiguous traces (#1988, #1991, #1992).
+- In MCP, pass `analysisMethod` or `traceOnly: true` to the `property_index` section of `read_run`. Combine them to find traces from a particular method (#1989, #1994).
+
+### Import and compare reports
+
+- Studio shows progress during large imports. Cancel an import or choose a replacement. If the import fails, retry from the alert without losing your current run. Keyboard focus returns to Project when a focused import action closes (#1984, #1985, #1986, #1995).
+- History and Compare show the recorded seed for imported simulations when the evidence agrees. Compare search bounds, seeds and tool versions in Studio or use the MCP `search_comparison` section (#1980, #1982, #1983).
+
+### Performance
+
+Studio and MCP do less work when comparing wide trace states and matching report properties. Studio skips unrelated values while following a name, reuses trace validation across views and narrows Evidence before searching scope. MCP resumes filtered property pages without scanning each page from the beginning (#1976, #1979, #1981, #1987, #1990, #1993).
+
 ## 0.7.12
 
 **Can the machine get stuck?** Run `pymtheg verify FILE --entry MACHINE --deadlock-free` or choose **Check for deadlocks** in Studio. A reachable state with no enabled event gives B021 and a shortest replay. Choose **Run stops** in Trace to see the final state. An enabled self-loop counts as a way to continue. Omit this check when stopping is intentional (#1964, #1967).
