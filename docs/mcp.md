@@ -198,10 +198,12 @@ previous-only estimates. Pass an item's `runId` and `propertyId` to
 `section: "costs"` for its evidence.
 
 Use `read_run` with `section: "property_index"` to browse primary properties in
-report order without loading their derivations. Each row gives the property ID,
-method, outcome, completion, witness validation, exhaustiveness when recorded,
-and counts of assumptions and outstanding obligations. Work estimates include
-the metric, `budgetCheckCount` and a maximum as an integer string or `null`
+report order without loading their derivations. To select a recorded method,
+pass `analysisMethod` with a key from `results.byMethod`, such as `simulation`
+or `finite_model_check`. The total and offsets count matching rows only.
+Each row gives the property ID, method, outcome, completion, witness validation,
+exhaustiveness when recorded, and counts of assumptions and outstanding
+obligations. Work estimates include the metric, `budgetCheckCount` and a maximum as an integer string or `null`
 if unavailable.
 Recorded counterexamples include `trace.total` and, where applicable,
 `trace.loopsTo` or `trace.stops`. To read the final step, request the `trace`
@@ -549,7 +551,10 @@ expect(failing.deadlockCheck.shortestPathLength === 2);
 const claims = await call("read_run", {
   runId: failing.runId,
   section: "property_index",
+  analysisMethod: "finite_model_check",
 });
+expect(claims.total === failing.results.byMethod.finite_model_check);
+expect(claims.items.every((item) => item.method === "finite_model_check"));
 const violation = claims.items.find(
   (item) => item.propertyId === failing.deadlockCheck.propertyId,
 );

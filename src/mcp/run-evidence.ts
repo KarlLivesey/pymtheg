@@ -11,6 +11,7 @@ import {
   withLocation,
 } from "./identities.js";
 import { agentLimits } from "./limits.js";
+import { runCounts } from "./run-counts.js";
 import type { AgentRun } from "./workspace.js";
 
 export const evidenceSections = [
@@ -225,7 +226,16 @@ function* entriesFrom(
   results: AnalysisResult[],
   section: EvidenceSection,
   offset: number,
+  method?: AnalysisResult["method"],
 ) {
+  if (section === "property_index" && method) {
+    for (const result of results) {
+      if (result.method !== method) continue;
+      if (offset > 0) offset--;
+      else yield propertySummary(root, result);
+    }
+    return;
+  }
   if (section === "property_index") {
     for (let i = offset; i < results.length; i++)
       yield propertySummary(root, results[i]!);
@@ -269,17 +279,29 @@ export function evidencePage(
   propertyId: string | undefined,
   offset: number,
   limit: number,
+  analysisMethod?: AnalysisResult["method"],
 ) {
   const results = selectProperties(root, run.report.results, propertyId);
-  const total =
-    section === "property_index"
-      ? results.length
-      : results.reduce((count, r) => count + entriesFor(r, section).length, 0);
+  let total = results.length;
+  if (section !== "property_index")
+    total = results.reduce(
+      (count, r) => count + entriesFor(r, section).length,
+      0,
+    );
+  else if (analysisMethod)
+    total =
+      propertyId === undefined
+        ? runCounts(run.report).byMethod[analysisMethod]
+        : results.reduce((n, r) => n + Number(r.method === analysisMethod), 0);
   const items = [];
   // Leave room for the fixed-size run and paging metadata. Counting each
   // item in its own array also covers indentation in the final response.
   let remaining = agentLimits.responseBytes - 1024;
-  for (const item of entriesFrom(root, results, section, offset)) {
+  // Keep direct indexing when every result matches, and skip empty pages.
+  const method = total === results.length ? undefined : analysisMethod;
+  const entries =
+    offset < total ? entriesFrom(root, results, section, offset, method) : [];
+  for (const item of entries) {
     remaining -= Buffer.byteLength(json({ items: [item] }));
     if (remaining < 0 && items.length) break;
     items.push(item);
