@@ -68,6 +68,7 @@ export function ComparisonFiles({
             return (
               <button
                 className="text-link"
+                data-comparison-source={`file:${label}:${path}`}
                 aria-label={`${label} source: ${path}`}
                 onClick={() => onInspect(run, { file, start: 0, end: 0 })}
               >

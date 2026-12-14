@@ -10,7 +10,12 @@ type RunView = { runId: string; file: string; frozen: boolean };
 export type SourceRange = {
   start: number;
   end: number;
-  comparison?: { inspected: string; baseline: string; origin: RunView };
+  comparison?: {
+    inspected: string;
+    baseline: string;
+    origin: RunView;
+    source: string | undefined;
+  };
 };
 
 export function runNavigation(
@@ -35,6 +40,9 @@ export function runNavigation(
           inspected: run.id,
           baseline: selection.baseline,
           origin: view,
+          source: selection.contentRef.current?.querySelector<HTMLElement>(
+            "[data-comparison-source]:focus",
+          )?.dataset.comparisonSource,
         },
       },
     );
@@ -53,7 +61,7 @@ export function runNavigation(
     retained(comparison.baseline)
       ? () => {
           show(comparison.origin, null);
-          selection.compareWith(comparison.baseline);
+          selection.compareWith(comparison.baseline, comparison.source);
         }
       : undefined;
   return { onHistoryInspect, onCompareInspect, backToComparison };
