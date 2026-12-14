@@ -59,6 +59,12 @@ function derivation(r: AnalysisResult): string {
   if (r.analysisKind === "cost")
     return `${v.classification}: ${v.expression} ${v.metric}${v.maximum === null ? "" : `; upper value ${v.maximum}`}${Array.isArray(v.contributors) ? "\n  contributors: " + v.contributors.join(", ") : ""}`;
   if (r.analysisKind === "behaviour") {
+    if (
+      Array.isArray(v.events) &&
+      !v.events.length &&
+      r.propertyId.endsWith("/deadlock-free")
+    )
+      return "source replay: initial state";
     if (Array.isArray(v.events))
       return (
         "source replay: " +

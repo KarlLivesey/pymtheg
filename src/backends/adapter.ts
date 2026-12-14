@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { PropertyVerdict } from "../behaviour/explore.js";
 import { searchSettingsDigest } from "./search-settings.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { readFile, stat } from "node:fs/promises";
@@ -54,6 +55,7 @@ export interface BackendOptions {
   method?: "exhaustive" | "sample";
   stateBudget?: number;
   cover?: string;
+  deadlockFree?: boolean;
   seed: string;
   maxSteps: number;
   maxSamples: number;
@@ -139,6 +141,8 @@ export async function runBackend(
   if (!sourceMappingValid(model, ir))
     return failed("B106", "Snapshot/model/source-map identity mismatch");
   const method = options.method ?? "exhaustive";
+  if (options.deadlockFree && (model.flow || method !== "exhaustive"))
+    return failed("B001", "Deadlock checking requires machine verification.");
   const request: ExploreRequest =
     method === "sample"
       ? {
@@ -158,6 +162,7 @@ export async function runBackend(
           options: {
             stateBudget: options.stateBudget ?? 1_000_000,
             ...(options.cover ? { cover: options.cover } : {}),
+            ...(options.deadlockFree ? { deadlockFree: true } : {}),
           },
         };
   const limits = {
@@ -253,11 +258,23 @@ export async function runBackend(
     return recorded;
   }
   const invariants = rulesByName(model.machine.invariants);
-  const records = [...search.properties, search.domain].map((verdict) => {
+  const checks = [...search.properties, search.domain];
+  const deadlock: PropertyVerdict = {
+    property: "deadlock-free",
+    ...(search.deadlock
+      ? { verdict: "violated", trace: search.deadlock.trace }
+      : {
+          verdict: search.completion === "complete" ? "passed" : "incomplete",
+        }),
+  };
+  if (options.deadlockFree) checks.push(deadlock);
+  const records = checks.map((verdict) => {
     const domain = verdict === search.domain;
+    const isDeadlockCheck = verdict === deadlock;
     // Record search-wide evidence once, alongside the state-domain check.
     const eventCoverage = domain ? search.eventCoverage : undefined;
-    const invariant = domain ? undefined : invariants.get(verdict.property);
+    const invariant =
+      domain || isDeadlockCheck ? undefined : invariants.get(verdict.property);
     const violation = verdict.verdict === "violated";
     // Shown before the search to hold in every reachable state: established
     // whatever the search reached (a counterexample still wins).
@@ -266,7 +283,12 @@ export async function runBackend(
     const unresolved =
       !proved &&
       (verdict.verdict === "incomplete" || (!!scopeIssue && !violation));
-    const validation = verdict.trace ? replayEvidence(verdict.trace) : null;
+    const validation =
+      isDeadlockCheck && search.deadlock
+        ? { events: search.deadlock.events, domainViolations: [] }
+        : verdict.trace
+          ? replayEvidence(verdict.trace)
+          : null;
     const completion: AnalysisResult["completion"] = !unresolved
       ? "complete"
       : unresolvedCompletion();
@@ -276,10 +298,12 @@ export async function runBackend(
         : "Resolve the unused scope entries before treating this property as checked";
     return result(
       ir,
-      id + (domain ? "/" : "/invariant/") + verdict.property,
+      id + (domain || isDeadlockCheck ? "/" : "/invariant/") + verdict.property,
       "behaviour",
       {
-        propertyHash: hash(json(domain ? model.machine.states : invariant)),
+        propertyHash: isDeadlockCheck
+          ? hash(model.hash + "/deadlock-free")
+          : hash(json(domain ? model.machine.states : invariant)),
         outcome: violation
           ? "counterexample"
           : proved
@@ -314,6 +338,7 @@ export async function runBackend(
                 events: validation!.events,
                 states: displayTrace(model, verdict.trace!),
                 sourceReplay: true,
+                ...(isDeadlockCheck ? { stops: true } : {}),
                 ...(domain
                   ? { domainViolations: validation!.domainViolations }
                   : {}),
@@ -334,9 +359,13 @@ export async function runBackend(
               )
             : [
                 finding(
-                  "B010",
-                  `Invariant ${verdict.property} violated${blockedReason(model, verdict) ?? ""}${validation!.domainViolations.length ? " in a state outside its declared range. Fix the event's range violation first; do not weaken the invariant to hide it." : ""}`,
-                  invariant!.span,
+                  isDeadlockCheck ? "B021" : "B010",
+                  isDeadlockCheck
+                    ? validation!.events.length
+                      ? "Deadlock reached. No event is enabled in the final state."
+                      : "Deadlock in the initial state. No event is enabled."
+                    : `Invariant ${verdict.property} violated${blockedReason(model, verdict) ?? ""}${validation!.domainViolations.length ? " in a state outside its declared range. Fix the event's range violation first; do not weaken the invariant to hide it." : ""}`,
+                  isDeadlockCheck ? model.machine.span : invariant!.span,
                   "error",
                   validation!.events.map((e) => e.span),
                   validation!.events.map((e) => e.operation),

@@ -182,6 +182,12 @@ it as `shortestPath` on its coverage row. If the event was never enabled,
 the path is `null` and its `B019` becomes an error (exit 1). An incomplete
 search gives no coverage verdict. Other checks and their exit codes still apply.
 
+Use `verify FILE --entry MACHINE --deadlock-free` to check that every
+reachable state enables an event. An enabled self-loop counts. A deadlock,
+even in the initial state, gives `B021` and a shortest source-replayed trace
+(exit 1). A search that stops early without a witness leaves this check
+unresolved. You can combine it with `--cover`.
+
 When the checked declarations include a machine, `check`'s text output ends
 with `BEHAVIOUR NOT CHECKED` and `pymtheg verify` commands for up to five
 machines. Add `--verbose` to list the command for every checked machine.

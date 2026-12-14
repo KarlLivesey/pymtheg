@@ -55,6 +55,7 @@ function breakdown(results: Report["results"]) {
     amount(checks.machineInvariants, "machine invariant"),
     amount(checks.eventuallyRules, "eventually rule"),
     amount(checks.stateDomainChecks, "state-domain check"),
+    amount(checks.deadlockChecks, "deadlock check"),
     amount(checks.backendIssues, "backend issue"),
   ].filter(Boolean);
   return (

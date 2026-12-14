@@ -49,6 +49,11 @@ export interface ExploreResult {
   /** Eventually rules; judged only by a complete exhaustive search. */
   liveness?: LivenessVerdict[];
   domain: PropertyVerdict;
+  /** First reachable deadlock, replayed only when requested. */
+  deadlock?: {
+    trace: TraceState[];
+    events: ReturnType<typeof replay>["events"];
+  };
   /** One row per declared event after a complete source machine search. */
   eventCoverage?: EventCoverage[];
   /** Executions across completed sample walks, with no reachability claim. */
@@ -71,6 +76,7 @@ export interface ExploreResult {
 }
 export interface ExploreOptions {
   cover?: string;
+  deadlockFree?: boolean;
   stateBudget?: number;
 }
 export interface SampleOptions {
@@ -326,7 +332,16 @@ export function explore(
       const node = nodes[head]!;
       const events = enabled(node.values);
       // Deadlocks have one implicit stuttering transition; no new state.
-      if (!events.length) result.measurements.transitionsTaken++;
+      if (!events.length) {
+        result.measurements.transitionsTaken++;
+        if (options.deadlockFree && !result.deadlock) {
+          const trace = traceTo(nodes, head);
+          const check = replay(model, trace, ir, "deadlock");
+          if (!check.valid)
+            throw Error(`Deadlock replay failed: ${check.reason}`);
+          result.deadlock = { trace, events: check.events };
+        }
+      }
       for (const event of events) {
         const next = event.apply(node.values);
         const counter = coverage?.byOrder[event.order];

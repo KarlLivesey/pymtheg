@@ -268,6 +268,12 @@ export const guidance: Record<
     nextStep:
       "Compare the output with an independent input or observation. Try a deliberately wrong update and verify that this rule catches it.",
   },
+  B021: {
+    title: "The machine can stop",
+    why: "A reachable state has no enabled event. The machine stays in that state.",
+    nextStep:
+      "Inspect the final state and the guards of the events that should still run. If stopping is intentional, omit --deadlock-free.",
+  },
   B101: {
     title: "The checker could not be prepared",
     why: "The scope file could not be read or parsed.",

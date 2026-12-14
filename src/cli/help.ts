@@ -34,8 +34,8 @@ const commands = [
     "Explore bounded event sequences with the built-in seeded sampler; a sampled run never proves a property.",
   ],
   [
-    `verify (FILE${identity.extension} --entry NAME | --scenario NAME) [--cover EVENT] [--state-budget 1000000] [--format text|json|portable] [--out REPORT.json]`,
-    "Check all reachable states with the built-in breadth-first search. Use --cover to require a machine event and show a shortest path to it.",
+    `verify (FILE${identity.extension} --entry NAME | --scenario NAME) [--cover EVENT] [--deadlock-free] [--state-budget 1000000] [--format text|json|portable] [--out REPORT.json]`,
+    "Check all reachable states with the built-in breadth-first search. Use --cover to require a machine event and show a shortest path to it. Use --deadlock-free to require an enabled event in every reachable state.",
   ],
   [
     `control (FILE${identity.extension} --entry MACHINE | --scenario NAME) --invariant NAME [--event EVENT] [--state-budget N] [--format text|json]`,
