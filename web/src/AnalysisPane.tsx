@@ -393,6 +393,7 @@ export function AnalysisPane({
         )}
         {tab === "evidence" && (
           <EvidenceView
+            pathSource={{ locate, onOpen: onJump }}
             settings={evidenceSettings}
             priorityCheck={
               current?.request.deadlockFree

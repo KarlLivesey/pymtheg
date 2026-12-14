@@ -6,15 +6,46 @@ import { isSpan, object } from "../shared/guards.js";
 export type EventRow = NonNullable<ExploreResult["sampledEvents"]>[number] & {
   enabledStates?: number;
   shortestPath?: unknown;
+  shortestPathRows?: unknown;
 };
 
 function count(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
+// Resolve only recorded row references. Bindings and guard conditions extend
+// the declaration name, so reject an inconsistent link without guessing one.
+export function pathLocations(rows: readonly unknown[], target: unknown) {
+  return (index: number) => {
+    if (!object(target)) return;
+    const { shortestPath: steps, shortestPathRows: indices } = target;
+    if (
+      !Array.isArray(steps) ||
+      !Array.isArray(indices) ||
+      steps.length !== indices.length
+    )
+      return;
+    const at: unknown = indices[index];
+    if (!count(at)) return;
+    const row = rows[at];
+    if (index === steps.length - 1 && row !== target) return;
+    if (!object(row) || !isSpan(row.span) || row.span.start === row.span.end)
+      return;
+    const step: unknown = steps[index];
+    const name = row.name;
+    if (typeof name !== "string" || !name || typeof step !== "string") return;
+    if (
+      step === name ||
+      step.startsWith(name + "(") ||
+      step.startsWith(name + " when ")
+    )
+      return row.span;
+  };
+}
+
 // Only one event can be required. Keep the counts usable even if the
 // optional path in an imported report is ambiguous or inconsistent.
-function requiredEvent(row: EventRow) {
+function requiredEvent(rows: unknown[], row: EventRow) {
   const path = row.shortestPath;
   if (path === null && row.transitionsTaken === 0) return { row, path };
   if (
@@ -25,7 +56,7 @@ function requiredEvent(row: EventRow) {
       (step): step is string => typeof step === "string" && !!step.trim(),
     )
   )
-    return { row, path };
+    return { row, path, spanAt: pathLocations(rows, row) };
 }
 
 // Imported reports have an open-ended witness. Never present a partial list
@@ -83,7 +114,8 @@ export function recordedEvents(result: AnalysisResult) {
       executions > result.measurements.transitionsTaken)
   )
     return;
-  const required = targets === 1 && target ? requiredEvent(target) : undefined;
+  const required =
+    targets === 1 && target ? requiredEvent(rows, target) : undefined;
   return { rows: rows as EventRow[], sampled, missing, required };
 }
 
