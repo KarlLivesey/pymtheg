@@ -2,7 +2,11 @@
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Report } from "../../src/reporting/report";
-import { importReport, type ImportResult } from "./report-files";
+import {
+  importReport,
+  reportImportLimit,
+  type ImportResult,
+} from "./report-files";
 import type { ImportMessage } from "./report-worker";
 
 type ImportJob = { reader: FileReader; worker?: Worker };
@@ -46,7 +50,7 @@ export function useReportImport(
     restoreFocus();
     stop();
     setReading("");
-    if (file.size > 8 * 1024 * 1024) {
+    if (file.size > reportImportLimit) {
       setError("Report exceeds 8 MiB. Choose a smaller report.");
       return;
     }

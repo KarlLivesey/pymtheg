@@ -2,7 +2,7 @@
 // The History analysis view: earlier runs with their own snapshots, and the
 // shareable evidence report export.
 import { useMemo, useState } from "react";
-import { exportReport } from "./report-files";
+import { exportReport, reportImportLimit } from "./report-files";
 import { relativeFiles } from "../../src/reporting/report-paths";
 import { AnalysisList } from "./AnalysisList";
 import type { StudioRun } from "../../src/studio/protocol";
@@ -29,15 +29,24 @@ export function HistoryView({
 }) {
   const report = current?.report ?? null;
   const files = report?.snapshot.files;
-  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const paths = useMemo(() => files && relativeFiles(files), [files]);
   function download() {
     if (!original && !paths) return;
     try {
-      exportReport(current, includeSource, original ? undefined : paths);
-      setError("");
+      const bytes = exportReport(
+        current,
+        includeSource,
+        original ? undefined : paths,
+      );
+      setNotice(
+        bytes > reportImportLimit
+          ? "This export exceeds 8 MiB. Studio cannot reopen it." +
+              (includeSource ? " Try exporting without source text." : "")
+          : "",
+      );
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setNotice(e instanceof Error ? e.message : String(e));
     }
   }
   const hasSource = files?.some((file) => file.text.length > 0);
@@ -97,7 +106,7 @@ export function HistoryView({
               checked={original}
               onChange={(e) => {
                 onOriginal(e.target.checked);
-                setError("");
+                setNotice("");
               }}
             />{" "}
             Keep original paths
@@ -138,7 +147,7 @@ export function HistoryView({
             checked={includeSource}
             onChange={(e) => {
               onIncludeSource(e.target.checked);
-              setError("");
+              setNotice("");
             }}
           />{" "}
           Include source text
@@ -156,7 +165,7 @@ export function HistoryView({
         >
           ↓ Export report
         </button>
-        {error && <p role="alert">{error}</p>}
+        {notice && <p role="alert">{notice}</p>}
       </div>
     </>
   );

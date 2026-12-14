@@ -224,7 +224,6 @@ export function reportExportJson(
       ? undefined
       : (_, value: unknown) =>
           typeof value === "bigint" ? value.toString() : value,
-    paths ? undefined : 2,
   );
   // Diagnostics and open-ended witness data can mention a local directory.
   // Refuse the export instead of silently altering that evidence.
