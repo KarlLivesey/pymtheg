@@ -266,6 +266,14 @@ After a completed machine simulation, `sampledEventCount` gives the number
 of declared events. Page through `section: "sampled_events"` for each event's
 name, span and `transitionsTaken`. Zero means the samples missed that event.
 
+In the `event_coverage` and `sampled_events` sections of `read_run`, pass
+`eventName` to match an exact declared name such as `choose` or `Pool.start`
+without bindings. Each match keeps its index within the property. `total`
+counts all selected rows and `nextOffset` points to the next match or is null.
+When `event.span.line` is present, pass `event.span.file` and `event.span.line`
+as `file` and `startLine` to `read_source` with the same `runId` to read the
+declaration.
+
 The `budget_checks` section pages work budgets the same way. Each item gives
 the recorded `check` (expression, status, reason and any inputs) alongside
 the property's `outcome` and `witnessValidation`. An exceeded upper bound

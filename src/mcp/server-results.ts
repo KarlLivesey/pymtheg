@@ -5,6 +5,7 @@ import {
   evidencePage,
   evidenceSections,
   isEvidenceSection,
+  isEventEvidence,
   selectProperties,
 } from "./run-evidence.js";
 import {
@@ -235,7 +236,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. Use trace_events with propertyId and an optional exact eventName for recorded operations without state values. Use trace_changes with propertyId and an exact stateName for changes after step zero. Follow nextOffset by trace step. To read the source of a trace event or event_path step with a span, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Use event_coverage for enabled state and transition counts per declared event after complete machine verification. Use event_path for the shortest sequence reaching the required event. Optionally filter by exact eventName including bindings. Follow nextOffset by path step. Find neverEnabledCount in property_index and each B019 notice in findings. Use sampled_events for execution counts per declared event after simulation. Zero means unobserved in these samples. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, search_comparison for changed bounds, seeds and tool versions on the same behaviour entry, event_comparison for changed event counts, requirements and shortest paths on the same entry and method, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. Use trace_events with propertyId and an optional exact eventName for recorded operations without state values. Use trace_changes with propertyId and an exact stateName for changes after step zero. Follow nextOffset by trace step. To read the source of a trace event or event_path step with a span, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Use event_coverage for enabled state and transition counts per declared event after complete machine verification. Use event_path for the shortest sequence reaching the required event. Optionally filter by exact eventName including bindings. Follow nextOffset by path step. Find neverEnabledCount in property_index and each B019 notice in findings. Use sampled_events for execution counts per declared event after simulation. Zero means unobserved in these samples. For event_coverage and sampled_events, filter by exact declared eventName without bindings. When event.span.line is present, use event.span.file and event.span.line with read_source on that run. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, search_comparison for changed bounds, seeds and tool versions on the same behaviour entry, event_comparison for changed event counts, requirements and shortest paths on the same entry and method, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -296,8 +297,10 @@ export function registerResultTools(
         throw Error("Use traceOnly only with property_index.");
       if (a.section === "trace_events") {
         if (!a.propertyId) throw Error("Supply propertyId for trace_events.");
-      } else if (a.eventName !== undefined && a.section !== "event_path") {
-        throw Error("Use eventName only with trace_events or event_path.");
+      } else if (a.eventName !== undefined && !isEventEvidence(a.section)) {
+        throw Error(
+          "Use eventName only with trace_events, event_path, event_coverage or sampled_events.",
+        );
       }
       if (a.section === "trace_changes") {
         if (!a.stateName || !a.propertyId)
