@@ -997,6 +997,14 @@ select {
 .evidence-items .analysis-pager {
   position: static;
 }
+.evidence-items li[aria-current="step"] {
+  background: var(--selection);
+  box-shadow: -3px 0 var(--accent);
+  padding-left: 6px;
+}
+.evidence-items .trace-jump {
+  margin-top: 8px;
+}
 .evidence-items ol .text-link {
   text-align: left;
   text-decoration: underline;

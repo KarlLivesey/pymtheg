@@ -8,7 +8,7 @@ import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { hasTraceStates, object, short } from "./app-helpers";
 import { displayValue } from "./display";
-import { TraceEventSearch } from "./TraceEventSearch";
+import { EventSearch } from "./EventSearch";
 import { traceTargets } from "./TraceLink";
 import { TraceValues } from "./TraceValues";
 import type { TraceSettings } from "./useAnalysisSelection";
@@ -224,7 +224,7 @@ export function TraceView({
             </form>
           )}
           {states.length > visibleSteps && (
-            <TraceEventSearch
+            <EventSearch
               settings={settings}
               byStep={byStep}
               index={index}

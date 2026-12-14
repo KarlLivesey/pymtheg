@@ -1,25 +1,41 @@
 // SPDX-License-Identifier: MIT
 import { useMemo, useState } from "react";
-import type { TraceSettings } from "./useAnalysisSelection";
+import { useChanged } from "./useChanged";
 
-export function TraceEventSearch({
+type Step = string | Record<string, unknown> | undefined;
+
+function operation(step: Step) {
+  return typeof step === "string" ? step : step?.operation;
+}
+
+export function EventSearch({
   settings,
   byStep,
   index,
+  pathLabel,
+  start = 0,
   onStep,
 }: {
-  settings: TraceSettings;
-  byStep: (Record<string, unknown> | undefined)[];
-  index: number;
+  settings: {
+    eventQuery: string;
+    exactEvent: boolean;
+    setEventQuery: (query: string) => void;
+    setExactEvent: (exact: boolean) => void;
+  };
+  byStep: readonly Step[];
+  index: number | null;
+  pathLabel?: string;
+  start?: number;
   onStep: (step: number) => void;
 }) {
   const [message, setMessage] = useState("");
+  if (useChanged([byStep, start, index])) setMessage("");
   const searchable = useMemo(
     () =>
-      byStep.some(
-        (event) =>
-          typeof event?.operation === "string" && event.operation.trim(),
-      ),
+      byStep.some((step) => {
+        const name = operation(step);
+        return typeof name === "string" && name.trim();
+      }),
     [byStep],
   );
   if (!searchable) return null;
@@ -28,14 +44,19 @@ export function TraceEventSearch({
   const term = exactEvent ? eventQuery : eventQuery.trim().toLowerCase();
   function find(direction: 1 | -1) {
     if (!term) return;
-    // Search once per jump, including the current step only after wrapping.
+    // With no selection, start at the page boundary. Otherwise wrap once.
+    const from = index ?? (direction === 1 ? start - 1 : start);
     for (let distance = 1; distance <= byStep.length; distance++) {
       const step =
-        (index + direction * distance + byStep.length) % byStep.length;
-      const name = byStep[step]?.operation;
+        (from + direction * distance + byStep.length) % byStep.length;
+      const name = operation(byStep[step]);
       if (typeof name !== "string") continue;
       if (exactEvent ? name === term : name.toLowerCase().includes(term)) {
-        setMessage(step === index ? `Only match at step ${step}` : "");
+        setMessage(
+          step === index
+            ? `Only match at step ${pathLabel ? step + 1 : step}`
+            : "",
+        );
         onStep(step);
         return;
       }
@@ -46,6 +67,7 @@ export function TraceEventSearch({
   return (
     <form
       className="trace-jump"
+      aria-label={pathLabel}
       onSubmit={(event) => {
         event.preventDefault();
         find(1);
@@ -56,6 +78,7 @@ export function TraceEventSearch({
         <input
           className="text-input"
           type="search"
+          aria-label={pathLabel && `Find event · ${pathLabel}`}
           value={eventQuery}
           onChange={(event) => {
             setEventQuery(event.target.value);
@@ -95,7 +118,9 @@ export function TraceEventSearch({
       <button className="button secondary" type="submit" disabled={!term}>
         Next match
       </button>
-      <output>{message}</output>
+      <output>
+        {message || (pathLabel && index !== null ? `Step ${index + 1}` : "")}
+      </output>
     </form>
   );
 }
