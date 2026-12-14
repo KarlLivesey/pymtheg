@@ -5,7 +5,7 @@
 // exactly. Lowering refuses a machine for any of these; `check` reports the
 // same refusals as located findings.
 import type { Expr, Machine } from "../language/ast.js";
-import { exprChildren } from "../language/ast.js";
+import { exprChildren, nodeKey } from "../language/ast.js";
 import type { ProjectIR } from "../semantic/core.js";
 import type { Span } from "../shared/identity.js";
 import { scalarBinaryOperators } from "../shared/operators.js";
@@ -17,6 +17,7 @@ export interface MachineRefusal {
   /** The refusal without its source offset, for a located finding. */
   reason: string;
   span: Span;
+  ruleSpan?: Span;
   /** The refusal as lowering states it. */
   message: string;
 }
@@ -99,8 +100,25 @@ export function machinePreflight(
     if (
       e.kind === "call" &&
       !(["min", "max"].includes(e.name) && e.args.length === 2)
-    )
+    ) {
+      const target = ir.info.get(nodeKey(e.span))?.target;
+      const rule = target && ir.symbols.get(target);
+      if (rule && rule.kind === "rule") {
+        const problem = `Machine expressions cannot call rule ${rule.name}`;
+        const hint =
+          "Write the expression directly using machine state and operators.";
+        refusals.push({
+          reason: `${problem}. ${hint}`,
+          message: `${problem} at ${e.span.start}. ${hint}`,
+          span: e.span,
+          ruleSpan: rule.span,
+        });
+        // Rule arguments still use source names and binders. Checking them
+        // against expanded state names would report valid names as unknown.
+        return;
+      }
       located(`Unsupported call ${e.name}`, e.span);
+    }
     if (!["literal", "name", "unary", "binary", "call"].includes(e.kind))
       located(`Unsupported expression ${e.kind}`, e.span);
     if (

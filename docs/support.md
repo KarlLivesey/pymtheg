@@ -19,7 +19,7 @@ program.
 | Bool, mathematical Int/Nat, String, Unit                               | implemented                                  | implemented                                                                                                                     | flows: explicit finite domains; machines: Bool/Int/Nat                                         |
 | Nominal records, tagged unions/payloads, List<T>, Result<T,E>          | implemented                                  | field/tag/signature/outcome checks                                                                                              | finite flow values supported; explicit lists/scalar domains required                           |
 | Imports, duplicate/ambiguous names, cycles                             | implemented; cycles diagnosed unsupported    | deterministic single parse/file                                                                                                 | selected explicit machine only                                                                 |
-| Pure typed rules/calls                                                 | implemented; rule recursion rejected         | exact alpha copies, effects, explicit cost overhead                                                                             | flow evaluation with pre/postconditions; machine expressions exclude calls                     |
+| Pure typed rules/calls                                                 | implemented; rule recursion rejected         | exact alpha copies, effects, explicit cost overhead                                                                             | flow evaluation with pre/postconditions; machines exclude user-defined rule calls              |
 | Abstract op signatures/effects/cost/settles/stable                     | implemented                                  | contracts are visible assumptions                                                                                               | finite contract results or linked explicit provider protocol                                   |
 | Structured flow call/let/if/match/return/propagate/assert              | implemented                                  | types, effects, costs, ownership                                                                                                | finite source graph; built-in search/sampler; replay                                           |
 | Cardinality and List iteration, bounded retry                          | implemented                                  | work upper bounds; ownership by loop fixpoint                                                                                   | bounded loops/retry execute; initial attempt included                                          |
@@ -152,6 +152,11 @@ events from composed machines, for example `--event Pool.start`. Only the
 recorded replay is checked. Incomplete or stale checks exit 2 (`unresolved`),
 other errors including another violation exit 3 (`invalid`), and cancellation
 exits 130 (`cancelled`).
+
+Machine expressions cannot call user-defined rules. For example, if a flow
+uses `rule inRange(n: Nat) -> Bool = n < 3;`, a machine can write
+`invariant safe = n < 3;` directly. Keep the expected condition independent
+of the update it checks. `B017` links the call to the rule definition.
 
 For a supported machine, `check` flags invariants of the form `x == x`,
 `x || !x` or `!x || x` for a single name. This informational finding
