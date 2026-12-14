@@ -313,10 +313,8 @@ test("CLI and MCP report the same located design errors and pending obligations;
     const replay = ["verify", file, "--scenario", "local", "--format", "json"];
     const saved = await run(replay);
     assert.equal(saved.status, 0, saved.stdout + saved.stderr);
-    assert.equal(
-      JSON.parse(saved.stdout).session.entry,
-      realpathSync(file) + "#main",
-    );
+    const savedReport = JSON.parse(saved.stdout);
+    assert.equal(savedReport.session.entry, realpathSync(file) + "#main");
     const subfolder = join(root, "subfolder");
     mkdirSync(subfolder);
     const byName = await run(
@@ -333,6 +331,8 @@ test("CLI and MCP report the same located design errors and pending obligations;
       method: "verify",
     });
     assert.equal(named.session.entry, "main.pym#main");
+    assert.match(named.sourceDigest, /^[0-9a-f]{64}$/);
+    assert.equal(named.sourceDigest, savedReport.snapshot.sourceDigest);
     assert.equal(named.exitStatus, saved.status);
     assert.equal(named.scenario.name, "local");
     const read = () => call("read_run", { runId: named.runId });

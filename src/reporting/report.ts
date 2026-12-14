@@ -20,6 +20,7 @@ import {
 import { mayReportEstablished } from "../shared/judgements.js";
 import { identity, hash, finding, type Finding } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
+import { sourceDigest } from "./source-digest.js";
 export interface AnalysisResult {
   propertyId: string;
   propertyHash: string;
@@ -80,6 +81,7 @@ export interface Report {
   semanticVersion: string;
   snapshot: {
     id: string;
+    sourceDigest?: string;
     files: { file: string; hash: string; text: string }[];
   };
   session: {
@@ -175,11 +177,13 @@ export function localReport(
       .flatMap((r) => r.diagnostics)
       .filter((d) => !ir.diagnostics.includes(d)),
   ];
+  const digest = sourceDigest(ir.snapshot.sources);
   return {
     schemaVersion: identity.schema,
     semanticVersion: identity.semantics,
     snapshot: {
       id: ir.snapshot.id,
+      ...(digest ? { sourceDigest: digest } : {}),
       files: ir.snapshot.sources.map((s) => ({
         file: s.file,
         hash: s.hash,
