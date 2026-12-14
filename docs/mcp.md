@@ -200,7 +200,9 @@ previous-only estimates. Pass an item's `runId` and `propertyId` to
 Use `read_run` with `section: "property_index"` to browse primary properties in
 report order without loading their derivations. To select a recorded method,
 pass `analysisMethod` with a key from `results.byMethod`, such as `simulation`
-or `finite_model_check`. The total and offsets count matching rows only.
+or `finite_model_check`. Pass `traceOnly: true` to list just the properties
+with recorded traces, with or without a method filter. The total and offsets
+count matching rows only.
 Each row gives the property ID, method, outcome, completion, witness validation,
 exhaustiveness when recorded, and counts of assumptions and outstanding
 obligations. Work estimates include the metric, `budgetCheckCount` and a maximum as an integer string or `null`
@@ -555,7 +557,13 @@ const claims = await call("read_run", {
 });
 expect(claims.total === failing.results.byMethod.finite_model_check);
 expect(claims.items.every((item) => item.method === "finite_model_check"));
-const violation = claims.items.find(
+const recorded = await call("read_run", {
+  runId: failing.runId,
+  section: "property_index",
+  traceOnly: true,
+});
+expect(recorded.total === 2 && recorded.items.every((item) => item.trace));
+const violation = recorded.items.find(
   (item) => item.propertyId === failing.deadlockCheck.propertyId,
 );
 expect(violation.trace.stops === true);

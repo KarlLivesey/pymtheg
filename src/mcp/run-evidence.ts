@@ -221,36 +221,63 @@ function entriesFor(
   }
 }
 
-// Published result lists are immutable. Keep one position per method so
-// following nextOffset does not scan the same prefix on every page.
-const methodPositions = new WeakMap<
+type PropertyFilter = {
+  matches: (result: AnalysisResult) => boolean;
+  total: number;
+  position?: { index: number; offset: number };
+};
+
+// Published lists are immutable. Keep a count and one position per filter
+// combination so following nextOffset never needs a list of matching rows.
+const propertyFilters = new WeakMap<
   AnalysisResult[],
-  Map<AnalysisResult["method"], { index: number; offset: number }>
+  Map<string, PropertyFilter>
 >();
+
+function propertyFilter(
+  run: AgentRun,
+  results: AnalysisResult[],
+  method: AnalysisResult["method"] | undefined,
+  traceOnly: boolean,
+) {
+  let filters = propertyFilters.get(results);
+  if (!filters) {
+    filters = new Map();
+    propertyFilters.set(results, filters);
+  }
+  const key = `${method ?? ""}${traceOnly ? ":trace" : ""}`;
+  const known = filters.get(key);
+  if (known) return known;
+
+  const matches = (r: AnalysisResult) =>
+    (!method || r.method === method) && (!traceOnly || !!traceSummary(r));
+  const total =
+    method && !traceOnly && results === run.report.results
+      ? runCounts(run.report).byMethod[method]
+      : results.reduce((n, r) => n + Number(matches(r)), 0);
+  const filter = { matches, total };
+  filters.set(key, filter);
+  return filter;
+}
 
 function* entriesFrom(
   root: string,
   results: AnalysisResult[],
   section: EvidenceSection,
   offset: number,
-  method?: AnalysisResult["method"],
+  filter?: PropertyFilter,
 ) {
-  if (section === "property_index" && method) {
-    let positions = methodPositions.get(results);
-    if (!positions) {
-      positions = new Map();
-      methodPositions.set(results, positions);
-    }
-    const last = positions.get(method);
+  if (section === "property_index" && filter) {
+    const last = filter.position;
     const start =
       last && last.offset <= offset ? last : { index: 0, offset: 0 };
     let matched = start.offset;
     for (let index = start.index; index < results.length; index++) {
       const result = results[index]!;
-      if (result.method !== method) continue;
+      if (!filter.matches(result)) continue;
       if (matched >= offset) {
         // A byte-limited page can stop before accepting this very row.
-        positions.set(method, { index, offset: matched });
+        filter.position = { index, offset: matched };
         yield propertySummary(root, result);
       }
       matched++;
@@ -301,27 +328,27 @@ export function evidencePage(
   offset: number,
   limit: number,
   analysisMethod?: AnalysisResult["method"],
+  traceOnly = false,
 ) {
   const results = selectProperties(root, run.report.results, propertyId);
+  let filter: PropertyFilter | undefined;
   let total = results.length;
   if (section !== "property_index")
     total = results.reduce(
       (count, r) => count + entriesFor(r, section).length,
       0,
     );
-  else if (analysisMethod)
-    total =
-      propertyId === undefined
-        ? runCounts(run.report).byMethod[analysisMethod]
-        : results.reduce((n, r) => n + Number(r.method === analysisMethod), 0);
+  else if (analysisMethod || traceOnly) {
+    filter = propertyFilter(run, results, analysisMethod, traceOnly);
+    total = filter.total;
+    if (total === results.length) filter = undefined;
+  }
   const items = [];
   // Leave room for the fixed-size run and paging metadata. Counting each
   // item in its own array also covers indentation in the final response.
   let remaining = agentLimits.responseBytes - 1024;
-  // Keep direct indexing when every result matches, and skip empty pages.
-  const method = total === results.length ? undefined : analysisMethod;
   const entries =
-    offset < total ? entriesFrom(root, results, section, offset, method) : [];
+    offset < total ? entriesFrom(root, results, section, offset, filter) : [];
   for (const item of entries) {
     remaining -= Buffer.byteLength(json({ items: [item] }));
     if (remaining < 0 && items.length) break;

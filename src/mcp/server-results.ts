@@ -261,6 +261,12 @@ export function registerResultTools(
             .describe(
               "For property_index only, page results with this recorded method.",
             ),
+          traceOnly: z
+            .boolean()
+            .optional()
+            .describe(
+              "For property_index only, return just rows with a recorded trace. Can be combined with analysisMethod.",
+            ),
           stateName: z.string().min(1).optional(),
           previousRunId: z.string().min(1).optional(),
           findingIndex: z
@@ -284,6 +290,8 @@ export function registerResultTools(
       );
       if (a.analysisMethod !== undefined && a.section !== "property_index")
         throw Error("Use analysisMethod only with property_index.");
+      if (a.traceOnly !== undefined && a.section !== "property_index")
+        throw Error("Use traceOnly only with property_index.");
       if (a.section === "trace_changes") {
         if (!a.stateName || !a.propertyId)
           throw Error(
@@ -338,6 +346,7 @@ export function registerResultTools(
           a.offset,
           a.limit,
           a.analysisMethod,
+          a.traceOnly,
         );
         const first = result.items[0];
         return output(
