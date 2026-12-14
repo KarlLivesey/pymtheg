@@ -13,6 +13,7 @@ import {
   eventDifferences,
 } from "../reporting/event-comparison.js";
 import { searchDifferences } from "../reporting/search-comparison.js";
+import type { Report } from "../reporting/report.js";
 import { json } from "../shared/identity.js";
 import { eventLocation } from "./run-source.js";
 import { agentLimits } from "./limits.js";
@@ -149,20 +150,25 @@ export function compareRuns(
   };
 }
 
-// Recorded event rows are immutable. Keep only the last baseline per current
-// run and let either run's eviction release the paired rows.
-const eventIndexes = new WeakMap<
-  AgentRun,
-  WeakMap<AgentRun, NonNullable<ReturnType<typeof eventDifferences>>>
->();
-
-function eventIndex(previous: AgentRun, current: AgentRun) {
-  const cached = eventIndexes.get(current)?.get(previous);
-  if (cached) return cached;
-  const index = eventDifferences(previous.report, current.report);
-  if (index) eventIndexes.set(current, new WeakMap([[previous, index]]));
-  return index;
+// Captured rows stay fixed. Keep only the last baseline per current run
+// for each index and let either run's eviction release it.
+function comparisonIndex<T>(build: (previous: Report, current: Report) => T) {
+  const indexes = new WeakMap<AgentRun, WeakMap<AgentRun, T>>();
+  return (previous: AgentRun, current: AgentRun) => {
+    const cached = indexes.get(current)?.get(previous);
+    if (cached !== undefined) return cached;
+    const index = build(previous.report, current.report);
+    if (index !== undefined)
+      indexes.set(current, new WeakMap([[previous, index]]));
+    return index;
+  };
 }
+
+const eventIndex = comparisonIndex(eventDifferences);
+const findingIndices = comparisonIndex((previous, current) => ({
+  added: Array.from(unmatchedFindingIndices(current, previous)),
+  notReported: Array.from(unmatchedFindingIndices(previous, current)),
+}));
 
 function differencePage(
   root: string,
@@ -330,20 +336,16 @@ function findingChanges(
   offset: number,
   limit: number,
 ) {
-  let total = 0;
-  function page(
-    run: AgentRun,
-    other: AgentRun,
-    change: "added" | "notReported",
-  ) {
+  const changes = findingIndices(previous, current);
+  const added = changes.added.length;
+  const notReported = changes.notReported.length;
+  function page(run: AgentRun, change: "added" | "notReported", start: number) {
     const items = [];
     let explain: ReturnType<typeof findingPresenter> | undefined;
-    for (const findingIndex of unmatchedFindingIndices(
-      run.report,
-      other.report,
-    )) {
-      const index = total++;
-      if (index < offset || index >= offset + limit) continue;
+    const indices = changes[change];
+    const end = Math.min(indices.length, offset + limit - start);
+    for (let i = Math.max(0, offset - start); i < end; i++) {
+      const findingIndex = indices[i]!;
       const d = run.report.diagnostics[findingIndex]!;
       if (section === "comparison_index") {
         items.push({
@@ -366,13 +368,12 @@ function findingChanges(
     }
     return items;
   }
-  const items = page(current, previous, "added");
-  const added = total;
-  items.push(...page(previous, current, "notReported"));
+  const items = page(current, "added", 0);
+  items.push(...page(previous, "notReported", added));
   return {
     added,
-    notReported: total - added,
-    total,
+    notReported,
+    total: added + notReported,
     items,
     meaning:
       "Compares the two captured reports. A finding can disappear when checks, scope or coverage change. Its absence alone does not prove a fix.",
