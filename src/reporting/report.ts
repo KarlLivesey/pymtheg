@@ -6,7 +6,7 @@ import {
   diagnosticsBySymbol,
 } from "../semantic/core.js";
 import { feasibility, guaranteeCheck } from "../analysis/feasibility.js";
-import type { Callable, Machine, Stmt } from "../language/ast.js";
+import type { Callable, Expr, Machine, Stmt } from "../language/ast.js";
 import { blocks } from "../language/ast.js";
 import {
   flowLoweringRefusal,
@@ -144,13 +144,8 @@ export function localReport(
   for (const d of ir.declarations)
     if (callable(d) || d.kind === "machine") {
       const ds = [...(bySymbol.get(d.id) ?? [])];
-      // A machine the checker would refuse to lower (parts with different
-      // clock steps, a value outside the exact range, a timer compared past
-      // its bound, a duration that is not whole clock steps, an index chosen
-      // by state, an oversized expansion) is a static fact, reported here.
-      if (d.kind === "machine" && !blocked.has(d.id)) {
-        ds.push(...machineRefusals(ir, d));
-      }
+      if (d.kind === "machine" && !blocked.has(d.id))
+        ds.push(...machineFindings(ir, d));
       if (d.kind === "flow" && !blocked.has(d.id))
         ds.push(...flowLoweringNotes(ir, d, protocols));
       results.push(
@@ -259,16 +254,47 @@ function flowLoweringNotes(
   visit(d.cancel ?? []);
   return notes;
 }
-/** Every reason lowering would refuse the machine, each as a located
- * finding on the machine. An internal fault is not a design finding. */
-function machineRefusals(ir: ProjectIR, d: Machine): Finding[] {
+// Only compare plain names. A repeated calculation can itself fail, for
+// example when a divisor is zero.
+function invariantIdentity(expr: Expr): boolean {
+  if (expr.kind !== "binary") return false;
+  const { left, right, op } = expr;
+  if (op === "==")
+    return (
+      left.kind === "name" && right.kind === "name" && left.name === right.name
+    );
+  if (op !== "||") return false;
+  const negates = (a: Expr, b: Expr) =>
+    a.kind === "unary" &&
+    a.op === "!" &&
+    a.expr.kind === "name" &&
+    b.kind === "name" &&
+    a.expr.name === b.name;
+  return negates(left, right) || negates(right, left);
+}
+
+/** Report lowering refusals or hints on the original rules, before any
+ * expansion into multiple instances. An internal fault adds nothing. */
+function machineFindings(ir: ProjectIR, d: Machine): Finding[] {
   let preflight: MachinePreflight;
   try {
     preflight = machinePreflight(ir, d);
   } catch {
     return [];
   }
-  if (preflight.kind === "checked") return [];
+  if (preflight.kind === "checked")
+    return d.invariants
+      .filter((rule) => invariantIdentity(rule.expr))
+      .map((rule) =>
+        finding(
+          "B020",
+          `Invariant ${rule.name} is always true. Compare the result with an independent observation, such as the original request.`,
+          rule.expr.span,
+          "info",
+          [],
+          [d.name],
+        ),
+      );
   const seen = new Set<string>();
   return preflight.refusals.flatMap((r) => {
     const key = `${r.span.file}:${r.span.start}:${r.reason}`;

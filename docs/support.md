@@ -140,6 +140,10 @@ unviolated property inconclusive with the limit named (exit 2); violations
 already replayed stand. A worker or engine error is a failure (`B104`, exit 3),
 never a verdict. Options that belong to another command are rejected.
 
+For a supported machine, `check` flags invariants of the form `x == x`,
+`x || !x` or `!x || x` for a single name. This informational finding
+(`B020`) leaves verification results and exit codes unchanged.
+
 After a complete machine `verify`, the `state-domains` result records
 `witnessOrDerivation.eventCoverage` for each declared event. `enabledStates`
 counts distinct reachable states where any instance could run.
