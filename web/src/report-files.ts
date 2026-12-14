@@ -36,13 +36,13 @@ export function exportReport(
   link.click();
   URL.revokeObjectURL(url);
 }
-export async function readReportUpload(
-  upload: File,
+export function parseReportUpload(
+  bytes: ArrayBuffer,
+  name: string,
   relative: (name: string) => string,
-): Promise<StudioRun> {
-  if (upload.size > 8 * 1024 * 1024) throw Error("Report exceeds 8 MiB.");
+): StudioRun {
   const raw: unknown = JSON.parse(
-    decodeUtf8(await upload.arrayBuffer(), upload.name).replace(/^\uFEFF/, ""),
+    decodeUtf8(bytes, name).replace(/^\uFEFF/, ""),
   );
   const envelope =
     object(raw) && raw.format === "pymtheg.export/v1" ? raw : null;

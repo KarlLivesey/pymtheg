@@ -317,6 +317,9 @@ report, select both **Keep original paths** and **Include source text**.
 Both options reset when you switch runs. Review names, findings, assumptions
 and trace values before sharing. They can still contain private information.
 If Studio cannot make paths relative, it stops the export and explains why.
+Use **Project → Import check report** to open a report up to 8 MiB.
+While Studio reads the file, **Cancel import** stops the read. Choosing
+another report also cancels the pending read.
 Imported reports are labelled historical/imported. This workspace has not
 rerun or authenticated them. Invalid report schemas are rejected.
 History shows the recorded session state and identifies imported checks,
