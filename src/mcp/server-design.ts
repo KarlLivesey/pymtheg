@@ -408,7 +408,7 @@ export function registerDesignTools(
     "explore_behaviour",
     {
       description: `Verify a saved scenario {"method":"verify","scenario":"small"}
-Use a name from project_info (section scenario_names). For a seeded simulation use method simulate. A saved scenario supplies all settings. Otherwise give method, file and entry (flow or machine name or project-relative ID such as main.pym#start) with finite scope where needed. Both forms accept unsaved buffers. For verify, pass cover with a declared machine event name to require a reachable event. Read requiredEvent in the summary and event_path in read_run. Unknowns, budget limits and timeouts never count as a passed check.`,
+Use a name from project_info (section scenario_names). For a seeded simulation use method simulate. A saved scenario supplies all settings. Otherwise give method, file and entry (flow or machine name or project-relative ID such as main.pym#start) with finite scope where needed. Both forms accept unsaved buffers. For verify, pass cover with a declared machine event name to require a reachable event. Read requiredEvent in the summary and event_path in read_run. For machine verification, deadlockFree: true requires an enabled event in every reachable state. Read deadlockCheck in the summary and use its propertyId for the trace in read_run. Unknowns, budget limits and timeouts never count as a passed check.`,
       inputSchema: z
         .object({
           scenario: z.string().optional(),
@@ -417,6 +417,7 @@ Use a name from project_info (section scenario_names). For a seeded simulation u
           entry: z.string().min(1).optional(),
           method: z.enum(["simulate", "verify"]),
           cover: z.string().optional(),
+          deadlockFree: z.boolean().optional(),
           scope: z.record(z.string(), z.unknown()).optional(),
           seed: z
             .string()
@@ -433,7 +434,16 @@ Use a name from project_info (section scenario_names). For a seeded simulation u
         .strict(),
       annotations,
     },
-    async ({ scenario: name, method, buffers, cover, ...settings }, ctx) => {
+    async (
+      { scenario: name, method, buffers, cover, deadlockFree, ...settings },
+      ctx,
+    ) => {
+      if (deadlockFree && method !== "verify")
+        return scenarioRefusal(
+          ["deadlockFree"],
+          "Deadlock checking requires machine verification.",
+          "Use method verify with a machine entry or omit deadlockFree.",
+        );
       if (cover !== undefined && (method !== "verify" || !cover.trim()))
         return scenarioRefusal(
           ["cover"],
@@ -445,7 +455,7 @@ Use a name from project_info (section scenario_names). For a seeded simulation u
         if (overrides.length)
           return scenarioRefusal(
             overrides,
-            "A saved scenario takes method, optional buffers and an optional cover objective for verify.",
+            "A saved scenario takes method, optional buffers and, for verify, optional cover and deadlockFree checks.",
             "Remove the listed fields to use the saved scenario, or omit scenario and supply file and entry.",
           );
       } else if (!settings.file || !settings.entry) {
@@ -464,6 +474,7 @@ Use a name from project_info (section scenario_names). For a seeded simulation u
             buffers: buffers ?? {},
             kind: method,
             ...(cover ? { cover } : {}),
+            ...(deadlockFree ? { deadlockFree } : {}),
           },
           ctx.mcpReq.signal,
           progress(ctx),

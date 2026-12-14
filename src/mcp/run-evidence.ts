@@ -129,6 +129,31 @@ export function requiredEvent(results: AnalysisResult[], name: string) {
   return { name, status: "unresolved" };
 }
 
+// A replayed deadlock remains evidence if a later branch hits a search limit.
+// Only an exhaustive search can establish freedom from deadlock.
+export function deadlockCheck(
+  root: string,
+  result: AnalysisResult | undefined,
+) {
+  if (!result) return { status: "unresolved" };
+  const propertyId = agentSource(root, result.propertyId);
+  if (
+    result.method === "finite_model_check" &&
+    result.completion === "complete"
+  ) {
+    const trace = traceSummary(result);
+    if (trace?.stops && result.witnessValidation === "source_replayed")
+      return {
+        propertyId,
+        status: "deadlock",
+        shortestPathLength: trace.total - 1,
+      };
+    if (result.exhaustive && result.outcome === "no_counterexample")
+      return { propertyId, status: "passed" };
+  }
+  return { propertyId, status: "unresolved" };
+}
+
 function eventOutput(root: string, entry: unknown) {
   if (!object(entry) || !("shortestPath" in entry))
     return withLocation(root, entry, "span");
