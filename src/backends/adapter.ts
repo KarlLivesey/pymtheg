@@ -234,6 +234,20 @@ export async function runBackend(
         : search.completion === "engine_error"
           ? "B104"
           : "B108";
+  // Rules that fail together share a trace. Replay it once per run and
+  // keep only the evidence used below, not the list of all failing rules.
+  const evidence = new Map<
+    TraceState[],
+    Pick<ReturnType<typeof replay>, "events" | "domainViolations">
+  >();
+  function replayEvidence(trace: TraceState[]) {
+    const known = evidence.get(trace);
+    if (known) return known;
+    const { events, domainViolations } = replay(model, trace, ir);
+    const recorded = { events, domainViolations };
+    evidence.set(trace, recorded);
+    return recorded;
+  }
   const invariants = rulesByName(model.machine.invariants);
   const records = [...search.properties, search.domain].map((verdict) => {
     const domain = verdict === search.domain;
@@ -248,7 +262,7 @@ export async function runBackend(
     const unresolved =
       !proved &&
       (verdict.verdict === "incomplete" || (!!scopeIssue && !violation));
-    const validation = verdict.trace ? replay(model, verdict.trace, ir) : null;
+    const validation = verdict.trace ? replayEvidence(verdict.trace) : null;
     const completion: AnalysisResult["completion"] = !unresolved
       ? "complete"
       : unresolvedCompletion();
