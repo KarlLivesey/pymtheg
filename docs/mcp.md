@@ -83,6 +83,12 @@ of one finding. The reply gives the explanation in `finding`. Use
 In the `findings` section, a finding that identifies one recorded counterexample
 includes `trace.propertyId` and `trace.total`. Pass that property ID to the
 `trace` section with the same run ID to read its steps.
+`results.byMethod` splits the total by the method recorded on each result.
+`results.behaviour` breaks down behaviour checks. One flow assertion group
+and one state-domain check can share a single search. `modelsExplored` counts
+distinct models with at least one recorded state, including partial searches.
+`results.workEstimates` counts cost results already included in the total.
+`findings.info` counts informational findings separately from warnings.
 `results.unresolvedClaims` names the first five unresolved claims and why.
 Check scope defaults to entry/imports
 and related callers; `entry`/`project` are explicit
