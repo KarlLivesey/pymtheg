@@ -2,7 +2,7 @@
 // Read-only architecture queries for Studio: revisions and versions, records
 // and documents, search, open work, planning impact, exports and comparison.
 import { createHash } from "node:crypto";
-import { evidenceHistory } from "./evidence-history.js";
+import { evidenceHistory, evidenceTargets } from "./evidence-history.js";
 import { keptCodeAttention } from "./code-attention.js";
 import {
   designBoundary,
@@ -29,7 +29,6 @@ import {
   type WorkIssue,
   type WorkItem,
   authoredDocuments,
-  forkReviewTargets,
 } from "../architecture/work.js";
 import {
   architectureDetail,
@@ -44,7 +43,6 @@ import {
 } from "../architecture/schema.js";
 import {
   entitiesInIndexOrder,
-  namedRevisions,
   planningRecordsFor,
   type PlanningRecords,
 } from "../architecture/plan-entities.js";
@@ -60,7 +58,7 @@ import type { SourceCatalogues } from "./service-source-catalogue.js";
 import { sourceAttention } from "./service-source-attention.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import { keptView, overviewSummary } from "./service-revision-index.js";
-import { chunks, type ArchitectureView } from "../architecture/view.js";
+import type { ArchitectureView } from "../architecture/view.js";
 import {
   exportStoreBundle,
   exportStoreHistoryReport,
@@ -492,32 +490,15 @@ export async function architectureWorkIssues(
   signal.throwIfAborted();
   report?.("Finding evidence and links to check…");
   const records = planningRecordsFor(store, index);
-  // The earlier revisions each planning record's evidence and links name.
-  const plans = new Map<string, string[]>();
-  for (const e of records.naming()) plans.set(e.id, namedRevisions(e));
-  const needed = new Map<string, Set<string>>();
   const provenance = index.documents.some((d) => d.path === sourceRegistryPath)
     ? [readStoreDocument(store, index.id, sourceRegistryPath)]
     : [];
-  const forks = forkReviewTargets(index, provenance);
-  for (const revisions of plans.values())
-    for (const revision of revisions) needed.set(revision, new Set());
-  // The edges from the records that name a revision, a chunk of them
-  // read together: no other record's edges are made.
-  for (const chunk of chunks(plans.keys()))
-    for (const [from, edges] of index.edgesFromMany(chunk))
-      for (const edge of edges)
-        for (const revision of plans.get(from)!) {
-          needed.get(revision)!.add(edge.to);
-          for (const fork of forks.get(edge.to) ?? [])
-            if (fork.target) needed.get(revision)!.add(fork.target);
-        }
   // Each earlier revision as a side of it: only the target records are
   // kept, and nothing of the revision whole.
   const history = await evidenceHistory(
     store,
     architecture,
-    needed,
+    evidenceTargets(index, records, provenance),
     signal,
     report,
   );

@@ -7,6 +7,15 @@ import {
   settleIndexCache,
 } from "../architecture/index-cache.js";
 import { documentSetHash } from "../architecture/manifest.js";
+import {
+  namedRevisions,
+  type PlanningRecords,
+} from "../architecture/plan-entities.js";
+import {
+  linkComparisonBase,
+  type ArchitectureDocument,
+} from "../architecture/schema.js";
+import { chunks, type ArchitectureView } from "../architecture/view.js";
 import { hash } from "../shared/identity.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import { stateOf } from "../architecture/native-rows.js";
@@ -16,9 +25,44 @@ import {
   type ArchitectureStore,
 } from "../architecture/store.js";
 import {
+  forkReviewTargets,
   projectEvidenceSnapshot,
   type EvidenceSnapshot,
 } from "../architecture/work.js";
+
+/** Keep every named revision for the work page's availability check.
+ * Evidence compares all linked targets, but a link and its upstream copies
+ * are reviewed only against that link's own comparison base. */
+export function evidenceTargets(
+  index: ArchitectureView,
+  records: PlanningRecords,
+  provenance: readonly ArchitectureDocument[],
+) {
+  const needed = new Map<string, Set<string>>();
+  const forks = forkReviewTargets(index, provenance);
+  for (const batch of chunks(records.naming())) {
+    const edges = index.edgesFromMany(batch.map((record) => record.id));
+    for (const record of batch) {
+      for (const id of namedRevisions(record))
+        if (!needed.has(id)) needed.set(id, new Set());
+      const plan = record.planning!;
+      const evidence =
+        plan.hasEvidence && plan.evidenceRevision
+          ? needed.get(plan.evidenceRevision)
+          : undefined;
+      for (const { to } of edges.get(record.id)!) {
+        evidence?.add(to);
+        const { revision } = linkComparisonBase(plan, to);
+        if (!revision) continue;
+        const targets = needed.get(revision)!;
+        targets.add(to);
+        for (const fork of forks.get(to) ?? [])
+          if (fork.target) targets.add(fork.target);
+      }
+    }
+  }
+  return needed;
+}
 
 type History = Map<string, EvidenceSnapshot>;
 const maxBytes = 8 * 1024 * 1024;
