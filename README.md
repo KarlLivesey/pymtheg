@@ -199,7 +199,7 @@ are walked through in [docs/journeys.md](docs/journeys.md).
 - [docs/project-init.md](docs/project-init.md): `init`, importing documents, local state and sharing.
 - [docs/studio.md](docs/studio.md): the Studio workspace.
 - [docs/grammar.md](docs/grammar.md): the `.pym` language.
-- [docs/journeys.md](docs/journeys.md): five worked design examples.
+- [Worked design examples](docs/journeys.md) include [a queue that can poll forever](docs/journeys.md#can-a-queue-poll-forever).
 - [docs/output-plugins.md](docs/output-plugins.md): scaffolds, contracts and adding output languages.
 - [docs/support.md](docs/support.md): what is supported, and the exact meaning of each result.
 - [docs/licences.md](docs/licences.md): licences of everything the package ships.
