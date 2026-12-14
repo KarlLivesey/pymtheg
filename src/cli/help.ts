@@ -26,8 +26,8 @@ const commands = [
     "Open the local design and architecture workspace.",
   ],
   [
-    `check FILE${identity.extension} [--check-scope entry|related|project] [--format text|json] [--out REPORT.json]`,
-    "Check types, outcomes, resources and work offline.",
+    `check FILE${identity.extension} [--check-scope entry|related|project] [--verbose] [--format text|json] [--out REPORT.json]`,
+    "Check types, outcomes, resources and work offline. Use --verbose to see progress and verify commands for all checked machines.",
   ],
   [
     `simulate (FILE${identity.extension} --entry NAME | --scenario NAME) [--seed 42 --max-steps 6 --max-samples 1000]`,

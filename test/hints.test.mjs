@@ -437,6 +437,12 @@ test("more than five machines: the remainder is counted, singular for one", () =
     const { stdout } = run("check", file);
     assert.match(stdout, /^ {2}and 1 more machine$/m);
     assert.doesNotMatch(stdout, /M5 \(/);
+    assert.match(stdout, /--verbose/);
+    const verbose = run("check", file, "--verbose");
+    assert.equal(verbose.status, 0, verbose.stderr);
+    assert.equal(verbose.stdout.match(/pymtheg verify /g)?.length, 6);
+    assert.ok(verbose.stdout.includes(`pymtheg verify ${file} --entry M5`));
+    assert.doesNotMatch(verbose.stdout, /more machine/);
   });
   withModel("seven.pym", machines(7), (file) => {
     const { stdout } = run("check", file);

@@ -236,6 +236,7 @@ export function uncheckedBehaviourNotice(
   invocation: {
     file?: string;
     sourceFile?: string;
+    verbose?: boolean;
     scenario?: string | undefined;
     scenarioEntry?: string | undefined;
   } = {},
@@ -256,7 +257,8 @@ export function uncheckedBehaviourNotice(
     });
   };
   const { file, sourceFile = file, scenario, scenarioEntry } = invocation;
-  const shown = machines.slice(0, 5).map((d) => {
+  const selected = invocation.verbose ? machines : machines.slice(0, 5);
+  const shown = selected.map((d) => {
     const invariants = d.kind === "machine" ? d.invariants.length : 0;
     const visible = sourceFile ? entries(sourceFile, d.name) : [];
     const own =
@@ -274,7 +276,10 @@ export function uncheckedBehaviourNotice(
   });
   const more = machines.length - shown.length;
   if (more > 0)
-    shown.push(`  and ${more} more machine${more === 1 ? "" : "s"}`);
+    shown.push(
+      `  and ${more} more machine${more === 1 ? "" : "s"}`,
+      "  Run check again with --verbose to see every verify command.",
+    );
   const errors = report.diagnostics.some((d) => d.severity === "error");
   return (
     [
