@@ -365,6 +365,11 @@ To run a saved project scenario, call **explore_behaviour** with
 `{ scenario: "small", method: "verify" }` or use `"simulate"`. List names with
 `project_info` and `section: "scenario_names"`. The current project settings
 supply the file, entry, scope, seed and limits. You can pass unsaved `buffers`.
+If you mix a saved scenario with overrides or omit part of the file and entry
+pair, `isError` is true and `structuredContent.error` gives `code: "invalid-input"`,
+`fields` to correct, an `action` and `committed: false`. No run started.
+The MCP SDK can reject schema errors before the tool runs with only text.
+For a completed call, inspect `exitStatus` and `results` for unresolved checks.
 
 The summary's `coverage` shows the search method, configuration hash, distinct
 states visited and a preview of the assumptions. For flows, `feasibleInputTuples`

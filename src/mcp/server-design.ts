@@ -33,6 +33,23 @@ import {
 import * as agentWorkspace from "./workspace.js";
 import * as studio from "../studio/service.js";
 
+/** Only used before a run starts. An unresolved run keeps its evidence. */
+function scenarioRefusal(fields: string[], message: string, action: string) {
+  return output(
+    {
+      error: {
+        code: "invalid-input",
+        fields,
+        message,
+        action,
+        retryable: false,
+        committed: false,
+      },
+    },
+    true,
+  );
+}
+
 const recordedTrial = z.object({
   sourceReplay: z.literal(true),
   entry: z.string().min(1),
@@ -416,10 +433,21 @@ export function registerDesignTools(
       annotations,
     },
     async ({ scenario: name, method, buffers, ...settings }, ctx) => {
-      if (name !== undefined && Object.keys(settings).length)
-        throw Error("A saved scenario takes only method and optional buffers.");
-      if (name === undefined && (!settings.file || !settings.entry))
-        throw Error("Give a saved scenario name or both file and entry.");
+      if (name !== undefined) {
+        const overrides = Object.keys(settings);
+        if (overrides.length)
+          return scenarioRefusal(
+            overrides,
+            "A saved scenario takes only method and optional buffers.",
+            "Remove the listed fields to use the saved scenario, or omit scenario and supply file and entry.",
+          );
+      } else if (!settings.file || !settings.entry) {
+        return scenarioRefusal(
+          ["file", "entry"].filter((field) => !Object.hasOwn(settings, field)),
+          "Give a saved scenario name or both file and entry.",
+          "Supply the missing fields, or choose a scenario from project_info with section scenario_names.",
+        );
+      }
       const summary = agentWorkspace.summary(
         workspace,
         await agentWorkspace.run(
