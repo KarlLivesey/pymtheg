@@ -2,6 +2,33 @@
 import type { Report } from "../reporting/report.js";
 import { findingPresenter, type SourceLocation } from "../reporting/explain.js";
 import { agentSource } from "./identities.js";
+import { findingTraceLinks } from "./run-trace.js";
+
+interface FindingIndex {
+  present: ReturnType<typeof findingPresenter>;
+  traceFor?: ReturnType<typeof findingTraceLinks>;
+}
+
+// A completed report's findings and captured sources stay fixed. Reuse their
+// indexes for just the last paged report on this connection. A weak key lets
+// eviction release even that report. Staleness is read afresh by read_run.
+export function findingPages(root: string) {
+  let last = new WeakMap<Report, FindingIndex>();
+  return (report: Report, withTraces: boolean) => {
+    let index = last.get(report);
+    if (!index) {
+      index = { present: findingPresenter(report) };
+      last = new WeakMap([[report, index]]);
+    }
+    if (withTraces && !("traceFor" in index))
+      index.traceFor = findingTraceLinks(root, report.results);
+    return {
+      present: index.present,
+      traceFor: withTraces ? index.traceFor : undefined,
+    };
+  };
+}
+
 /** First-page presentation only. The immutable full diagnostics remain in read_run. */
 export function firstFindings(root: string, report: Report) {
   let clipped = false;

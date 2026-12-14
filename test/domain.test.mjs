@@ -83,6 +83,14 @@ test("MCP preserves a source-mapped range counterexample and its trace after a c
     });
     assert.deepEqual(retained.steps, trace.steps);
     assert.equal(await readFile(join(root, "counter.pym"), "utf8"), source);
+    // A new disk position changes staleness, never the recorded line or trace.
+    await writeFile(join(root, "counter.pym"), "\n" + source);
+    const stale = await call("read_run", {
+      runId: run.runId,
+      section: "findings",
+    });
+    assert.deepEqual(stale.summary.session.staleFiles, ["counter.pym"]);
+    assert.deepEqual(stale.items, findings.items);
   } finally {
     await client?.close();
     await rm(root, { recursive: true, force: true });

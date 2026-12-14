@@ -27,8 +27,8 @@ import {
 } from "../shared/outputs.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { findingTraceLinks, traceResult } from "./run-trace.js";
-import { findingPresenter } from "../reporting/explain.js";
+import { traceResult } from "./run-trace.js";
+import { findingPages } from "./check-findings.js";
 import type { AgentWorkspace } from "./workspace.js";
 import { registerDetailTools } from "./server-details.js";
 import {
@@ -46,6 +46,7 @@ export function registerResultTools(
   server: McpServer,
   workspace: AgentWorkspace,
 ) {
+  const findingsFor = findingPages(workspace.root);
   server.registerTool(
     "emit_implementation_check",
     {
@@ -393,20 +394,15 @@ export function registerResultTools(
           a.section === "findings"
             ? run.report.diagnostics
             : (run.report.consumers?.diagnostics ?? []);
-        const traceFor =
-          a.section === "findings" &&
-          summary.results.counterexamples > 0 &&
-          (a.findingIndex ?? a.offset) < diagnostics.length
-            ? findingTraceLinks(workspace.root, run.report.results)
-            : undefined;
+        const withTraces =
+          a.section === "findings" && summary.results.counterexamples > 0;
         if (a.findingIndex !== undefined) {
           const diagnostic = diagnostics[a.findingIndex];
           if (!diagnostic)
             throw Error(`Finding index is outside ${a.section}.`);
           total = diagnostic.related.length;
-          const { related, relatedLocations, ...finding } = findingPresenter(
-            run.report,
-          )({
+          const { present, traceFor } = findingsFor(run.report, withTraces);
+          const { related, relatedLocations, ...finding } = present({
             ...diagnostic,
             related: diagnostic.related.slice(a.offset, end),
           });
@@ -427,16 +423,16 @@ export function registerResultTools(
         }
         total = diagnostics.length;
         overflowHint = `request a smaller page. For one large finding, use section ${a.section} with findingIndex=${a.offset} and offset=0 to page its related locations.`;
-        // Index the snapshot and its evidence once per nonempty page.
-        const present = a.offset < total ? findingPresenter(run.report) : null;
-        items = present
-          ? diagnostics.slice(a.offset, end).map((d) =>
-              interfaceOutput(workspace.root, {
-                ...present(d),
-                trace: traceFor?.(d),
-              }),
-            )
-          : [];
+        items = [];
+        if (a.offset < total) {
+          const { present, traceFor } = findingsFor(run.report, withTraces);
+          items = diagnostics.slice(a.offset, end).map((d) =>
+            interfaceOutput(workspace.root, {
+              ...present(d),
+              trace: traceFor?.(d),
+            }),
+          );
+        }
       } else {
         if (a.section === "costs")
           overflowHint =
