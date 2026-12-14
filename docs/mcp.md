@@ -248,6 +248,9 @@ The summary's `requiredEvent.status` is `"reached"`, `"never_enabled"` (B019
 error) or `"unresolved"`. When reached, `requiredEvent.shortestPathLength`
 counts the steps. Use `read_run` with `section: "event_path"` and follow
 `nextOffset` for each zero-based `index` and expanded `operation` name.
+To find an exact operation, supply `eventName` including any bindings, such
+as `"choose(1)"`. The `total` still counts all steps. Each match keeps its
+original index and `nextOffset` points to the next match or is null.
 When a step has a `span`, pass `span.file` and `span.line` as `file` and
 `startLine` to `read_source` with the same `runId` to read its declaration.
 Generated clock ticks and older reports can omit the span.
