@@ -308,6 +308,11 @@ Imported reports are labelled historical/imported. This workspace has not
 rerun or authenticated them. Invalid report schemas are rejected.
 History shows the recorded session state and identifies imported checks,
 simulations and verification runs.
+
+For a completed machine search imported from `verify --cover EVENT`, Evidence
+shows whether the required event ran. Open **Shortest path** to see the steps
+that reached it. **Event coverage** shows counts for all declared events.
+
 Findings, Evidence and Trace links show the file, line and column. If a recorded
 location cannot be opened, these views show the file and offset with
 “source unavailable”.
