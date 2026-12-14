@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The analysis pane beside the source: run state and summary, the recipe
 // coach, input trials and the selected analysis view; and the view tabs.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { reportStatus, uncheckedMachines } from "../../src/reporting/status";
 import type { Span } from "../../src/shared/identity";
 import type {
@@ -118,10 +118,16 @@ export function AnalysisPane({
     includeSource,
     setIncludeSource,
   } = selection;
+  const cancelExport = useRef<HTMLButtonElement>(null);
   const exporting = useReportExport(
     current,
     selection.originalPaths,
     includeSource,
+    () => {
+      // Only the banner loses its button. History keeps the same control.
+      if (cancelExport.current === document.activeElement)
+        contentRef.current?.focus();
+    },
   );
   const traceSettings = useTraceSettings(current?.id, selectedResult);
   const evidenceSettings = useResultListSettings(current?.id);
@@ -219,12 +225,7 @@ export function AnalysisPane({
       {tab !== "history" && exporting.progress && (
         <div className="snapshot-banner">
           <span role="status">{exporting.progress}</span>{" "}
-          <button
-            onClick={() => {
-              exporting.cancel();
-              contentRef.current?.focus();
-            }}
-          >
+          <button ref={cancelExport} onClick={exporting.cancel}>
             Cancel export
           </button>
         </div>
@@ -232,8 +233,16 @@ export function AnalysisPane({
       {tab !== "history" && exporting.notice && (
         <div className="snapshot-banner" role="alert">
           {exporting.notice}{" "}
-          <button onClick={() => selection.selectTab("history")}>
+          <button onClick={() => selection.selectTab("history", true)}>
             Open History
+          </button>{" "}
+          <button
+            onClick={() => {
+              exporting.dismiss();
+              contentRef.current?.focus();
+            }}
+          >
+            Dismiss
           </button>
         </div>
       )}

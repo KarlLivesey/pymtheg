@@ -24,6 +24,7 @@ export function useReportExport(
   current: StudioRun | null,
   original: boolean,
   includeSource: boolean,
+  onFinish: () => void,
 ) {
   const active = useRef<Worker | null>(null);
   const [progress, setProgress] = useState("");
@@ -43,6 +44,7 @@ export function useReportExport(
   }
 
   function finish(message = "") {
+    onFinish();
     stop();
     setProgress("");
     setNotice(message);
@@ -106,5 +108,11 @@ export function useReportExport(
     }
   }
 
-  return { progress, notice, start, cancel: () => finish() };
+  return {
+    progress,
+    notice,
+    start,
+    cancel: () => finish(),
+    dismiss: () => setNotice(""),
+  };
 }

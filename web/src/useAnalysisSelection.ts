@@ -190,8 +190,8 @@ export function useAnalysisSelection(runId: string | undefined) {
     }
     focusAnalysis();
   }, [tab]);
-  function selectTab(id: string) {
-    if (window.matchMedia("(max-width: 920px)").matches) {
+  function selectTab(id: string, focusContent = false) {
+    if (focusContent || window.matchMedia("(max-width: 920px)").matches) {
       if (tab === id) focusAnalysis();
       else revealAnalysis.current = true;
     }
