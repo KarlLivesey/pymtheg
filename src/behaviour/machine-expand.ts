@@ -13,7 +13,7 @@
 // index also gets an invariant that it is in range wherever it is read.
 import type { Expr, Machine, MachineIndex } from "../language/ast.js";
 import { exprChildren, machineExpressions } from "../language/ast.js";
-import { evaluateScalar } from "../shared/scalar-expression.js";
+import { evaluateScalar, mapScalarCall } from "../shared/scalar-expression.js";
 import {
   inRange,
   keyOf,
@@ -192,6 +192,8 @@ export function expandMachine(source: Machine): Machine {
             value: substitute(f.value, bound, choices),
           })),
         };
+      case "call":
+        return mapScalarCall(e, (arg) => substitute(arg, bound, choices));
       case "unary":
         return { ...e, expr: substitute(e.expr, bound, choices) };
       case "binary":

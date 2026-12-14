@@ -2,6 +2,22 @@
 import type { Expr } from "../language/ast.js";
 import { unary, binary, type Scalar } from "./operators.js";
 
+type Call = Extract<Expr, { kind: "call" }>;
+
+export function isScalarCall(e: Call): boolean {
+  return (e.name === "min" || e.name === "max") && e.args.length === 2;
+}
+
+/** Lower built-in arguments in the same scope as the surrounding expression.
+ * Leave unsupported calls intact for the source diagnostic in preflight. */
+export function mapScalarCall(e: Call, transform: (arg: Expr) => Expr): Call {
+  if (!isScalarCall(e)) return e;
+  return {
+    ...e,
+    args: e.args.map((arg) => ({ ...arg, expr: transform(arg.expr) })),
+  };
+}
+
 /** Shared exact scalar expression semantics for constant checks and source
  * replay. One implementation: it runs the compiled form. */
 export function evaluateScalar(e: Expr, state: Record<string, Scalar>): Scalar {
@@ -51,16 +67,11 @@ export function compileScalar(
     case "call": {
       // Machine built-ins `min(a, b)` and `max(a, b)`.
       const name = e.name,
-        count = e.args.length,
+        supported = isScalarCall(e),
         args = e.args.map((x) => compileScalar(x.expr));
       return (state) => {
         const [a, b] = args.map((arg) => arg(state));
-        if (
-          (name === "min" || name === "max") &&
-          count === 2 &&
-          typeof a === "bigint" &&
-          typeof b === "bigint"
-        )
+        if (supported && typeof a === "bigint" && typeof b === "bigint")
           return (name === "min") === a < b ? a : b;
         throw Error(`Unsupported behavioural call ${name}`);
       };
