@@ -19,6 +19,27 @@ export function location(snapshot: Snapshot, s: Span): string {
   }
   return `${s.file}:${lo + 1}:${s.start - src.lines[lo]! + 1}`;
 }
+type SampledEvent = { name: string; transitionsTaken: number };
+
+function sampledEventSummary(events: SampledEvent[]): string {
+  const limit = 5;
+  const label = (e: SampledEvent) =>
+    `${e.name} (${e.transitionsTaken || "unobserved"})`;
+  if (events.length <= limit) return events.map(label).join(", ");
+
+  // Count the whole list, but only keep enough names to fill the preview.
+  const missed: SampledEvent[] = [];
+  const seen: SampledEvent[] = [];
+  let unobserved = 0;
+  for (const event of events) {
+    if (!event.transitionsTaken) unobserved++;
+    const group = event.transitionsTaken ? seen : missed;
+    if (group.length < limit) group.push(event);
+  }
+  const preview = missed.concat(seen).slice(0, limit).map(label).join(", ");
+  return `${unobserved} of ${events.length} unobserved · ${preview} and ${events.length - limit} more in JSON`;
+}
+
 function derivation(r: AnalysisResult): string {
   const w = r.witnessOrDerivation;
   if (typeof w !== "object" || w === null) return "";
@@ -31,7 +52,7 @@ function derivation(r: AnalysisResult): string {
     contributors?: unknown;
     events?: unknown;
     eventCoverage?: { name: string; shortestPath?: string[] | null }[];
-    sampledEvents?: { name: string; transitionsTaken: number }[];
+    sampledEvents?: SampledEvent[];
     engine?: string;
     distinctStates?: number | null;
   };
@@ -57,12 +78,7 @@ function derivation(r: AnalysisResult): string {
         ? `; ${v.distinctStates} distinct state${v.distinctStates === 1 ? "" : "s"}`
         : "") +
       (sampled?.length
-        ? "\n  Sampled events · " +
-          sampled
-            .slice(0, 5)
-            .map((e) => `${e.name} (${e.transitionsTaken || "unobserved"})`)
-            .join(", ") +
-          (sampled.length > 5 ? ` and ${sampled.length - 5} more in JSON` : "")
+        ? "\n  Sampled events · " + sampledEventSummary(sampled)
         : "") +
       (covered?.shortestPath
         ? "\n  Shortest path to " +
