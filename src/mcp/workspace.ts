@@ -32,7 +32,7 @@ import {
 import type { ProjectConfig, ProjectTrust } from "../shared/config.js";
 import { loadConfig } from "../project/config.js";
 import { entryDeclaration, requireMachineEntry } from "../behaviour/model.js";
-import { requiredEvent } from "./run-evidence.js";
+import { deadlockCheck, requiredEvent } from "./run-evidence.js";
 import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
@@ -76,7 +76,12 @@ import {
   saveRun,
   type RunHistory,
 } from "./run-history.js";
-export interface AgentRun {
+interface MachineChecks {
+  cover?: string;
+  deadlockFree?: boolean;
+}
+
+export interface AgentRun extends MachineChecks {
   id: string;
   file: string;
   kind: string;
@@ -84,7 +89,6 @@ export interface AgentRun {
   ir: ProjectIR | null;
   overlays: string[];
   scenario?: ReturnType<typeof savedScenario>;
-  cover?: string;
   inputBuffers?: Record<string, string>;
   /** What the run analysed, so an evicted typed model can be derived again. */
   analysed?: { kind: string; checkScope?: AgentRequest["checkScope"] };
@@ -94,8 +98,7 @@ export interface AgentRun {
    * declarations its completed results are about. */
   records?: string[];
 }
-export interface AgentRequest {
-  cover?: string;
+export interface AgentRequest extends MachineChecks {
   file: string;
   checkScope?: "project" | "entry" | "related";
   buffers?: Record<string, string>;
@@ -379,8 +382,7 @@ export async function project(
   };
 }
 
-type SavedRequest = {
-  cover?: string;
+type SavedRequest = MachineChecks & {
   scenario: string;
   kind: "simulate" | "verify";
   buffers: Record<string, string>;
@@ -463,6 +465,11 @@ async function execute(
     ? candidate
     : await studio.path(workspace.access, request.file);
   const kind = request.kind ?? "check";
+  const checks: MachineChecks = {
+    ...(input.cover ? { cover: input.cover } : {}),
+    ...(input.deadlockFree ? { deadlockFree: true } : {}),
+  };
+  const checkMachine = checks.cover || checks.deadlockFree;
   // Prefer a saved scenario's own file or a project-relative declaration ID.
   const preferredId = request.entry?.includes("#")
     ? workspace.root + "/" + request.entry
@@ -479,7 +486,7 @@ async function execute(
       kind,
       request.checkScope,
       buffers,
-      input.cover && request.entry
+      checkMachine && request.entry
         ? { entry: request.entry, preferredId }
         : undefined,
     ),
@@ -490,7 +497,13 @@ async function execute(
       ? preferredId
       : request.entry;
   if (ir && !signal.aborted && kind !== "check") {
-    if (input.cover) requireMachineEntry(ir, entry ?? "", "cover", input.cover);
+    if (checkMachine)
+      requireMachineEntry(
+        ir,
+        entry ?? "",
+        checks.cover ? "cover" : "deadlockFree",
+        checks.cover,
+      );
     const results = await runBackend(
       ir,
       {
@@ -504,7 +517,7 @@ async function execute(
           : { timeoutMs: request.timeoutMs }),
         scopeFile: null,
         scope: request.scope ?? {},
-        ...(input.cover ? { cover: input.cover } : {}),
+        ...checks,
       },
       signal,
       { spares: workspace.spares },
@@ -536,7 +549,7 @@ async function execute(
     report,
     ir,
     overlays: Object.keys(buffers),
-    ...(input.cover ? { cover: input.cover } : {}),
+    ...checks,
     ...("scenario" in input
       ? {
           scenario: savedScenario(
@@ -666,7 +679,7 @@ export async function typedModel(
         analysed.kind,
         analysed.checkScope,
         inputBuffers,
-        run.cover && run.report.session.entry
+        (run.cover || run.deadlockFree) && run.report.session.entry
           ? { entry: run.report.session.entry }
           : undefined,
       ),
@@ -717,6 +730,9 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
     exitStatus: counts.status,
     ...(run.cover
       ? { requiredEvent: requiredEvent(run.report.results, run.cover) }
+      : {}),
+    ...(run.deadlockFree
+      ? { deadlockCheck: deadlockCheck(workspace.root, counts.deadlock) }
       : {}),
     ...(run.scenario ? { scenario: scenarioSummary(run.scenario) } : {}),
     ...(counts.search

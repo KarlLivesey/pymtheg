@@ -31,6 +31,9 @@ function countReport(report: Report, stale: boolean) {
   // No behaviour checks means no claim about exhaustiveness.
   let exhaustive: boolean | null = null;
   let search: AnalysisResult | undefined;
+  const deadlockId =
+    report.session.entry && report.session.entry + "/deadlock-free";
+  let deadlock: AnalysisResult | undefined;
   const unresolvedClaims: AnalysisResult[] = [];
   for (const result of report.results) {
     countEvidence(evidence, result);
@@ -42,6 +45,7 @@ function countReport(report: Report, stale: boolean) {
     if (behaviour) {
       exhaustive = exhaustive !== false && result.exhaustive === true;
       if (!search && isBehaviourSearch(result)) search = result;
+      if (result.propertyId === deadlockId) deadlock = result;
     }
     if (result.outcome !== "counterexample") continue;
     if (result.witnessValidation === "source_replayed") counterexamples++;
@@ -60,6 +64,7 @@ function countReport(report: Report, stale: boolean) {
     behaviour: { modelsExplored: evidence.models.size, ...evidence.checks },
     exhaustive,
     search,
+    deadlock,
     complete,
     unresolvedClaims,
     counterexamples,

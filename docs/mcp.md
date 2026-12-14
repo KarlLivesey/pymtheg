@@ -224,6 +224,13 @@ error) or `"unresolved"`. When reached, `requiredEvent.shortestPathLength`
 counts the steps. Use `read_run` with `section: "event_path"` and follow
 `nextOffset` for each zero-based `index` and expanded `operation` name.
 
+To check for deadlocks, add `deadlockFree: true` to a machine verification
+or saved machine scenario. You can combine it with `cover`. The summary's
+`deadlockCheck.status` is `"passed"`, `"deadlock"` (B021) or `"unresolved"`.
+For a deadlock, pass `deadlockCheck.propertyId` to `read_run` with
+`section: "trace"`. The shortest path has `shortestPathLength` events,
+zero if the machine starts stuck.
+
 After a completed machine simulation, `sampledEventCount` gives the number
 of declared events. Page through `section: "sampled_events"` for each event's
 name, span and `transitionsTaken`. Zero means the samples missed that event.
@@ -507,12 +514,18 @@ const failing = await call("explore_behaviour", {
   buffers: { "counter.pym": counter.replace("n <= 2", "n < 2") },
   entry: "Counter",
   method: "verify",
+  deadlockFree: true,
 });
+expect(failing.deadlockCheck.status === "deadlock");
+expect(failing.deadlockCheck.shortestPathLength === 2);
 const claims = await call("read_run", {
   runId: failing.runId,
   section: "property_index",
 });
-const violation = claims.items.find((item) => item.trace);
+const violation = claims.items.find(
+  (item) => item.propertyId === failing.deadlockCheck.propertyId,
+);
+expect(violation.trace.stops === true);
 let stepText = "",
   stepOffset = 0;
 do {
