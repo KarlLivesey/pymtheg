@@ -135,6 +135,7 @@ export function mapReportPaths(
     if (analysisKind === "behaviour") {
       locations("events", ["span"]);
       locations("eventCoverage", ["span"]);
+      locations("sampledEvents", ["span"]);
       locations("domainViolations", ["span", "declarationSpan"]);
     }
     if (

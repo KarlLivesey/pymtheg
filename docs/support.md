@@ -165,6 +165,11 @@ By default, `B019` reports never-enabled events without changing the exit
 code. In Studio, open Event coverage under Evidence to inspect the counts
 and jump to a declaration. Sampling and incomplete searches omit this evidence.
 
+After a complete machine `simulate`, `state-domains` records
+`witnessOrDerivation.sampledEvents`. Each event's `transitionsTaken` counts
+executions across all walks and bindings. Zero means unobserved in this
+sample. Use `verify --cover EVENT` to check whether the event can run.
+
 Use `verify FILE --entry MACHINE --cover EVENT` to require one declared event.
 Use its qualified name for a composed machine, such as `Pool.start`. A complete
 search prints a shortest path ending in any instance of that event and records

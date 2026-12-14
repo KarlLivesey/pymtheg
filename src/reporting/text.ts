@@ -31,6 +31,7 @@ function derivation(r: AnalysisResult): string {
     contributors?: unknown;
     events?: unknown;
     eventCoverage?: { name: string; shortestPath?: string[] | null }[];
+    sampledEvents?: { name: string; transitionsTaken: number }[];
     engine?: string;
     distinctStates?: number | null;
   };
@@ -49,10 +50,19 @@ function derivation(r: AnalysisResult): string {
           .join(" -> ")
       );
     const covered = v.eventCoverage?.find((e) => e.shortestPath);
+    const sampled = v.sampledEvents;
     return (
       (v.engine ?? "") +
       (v.distinctStates
         ? `; ${v.distinctStates} distinct state${v.distinctStates === 1 ? "" : "s"}`
+        : "") +
+      (sampled?.length
+        ? "\n  Sampled events · " +
+          sampled
+            .slice(0, 5)
+            .map((e) => `${e.name} (${e.transitionsTaken || "unobserved"})`)
+            .join(", ") +
+          (sampled.length > 5 ? ` and ${sampled.length - 5} more in JSON` : "")
         : "") +
       (covered?.shortestPath
         ? "\n  Shortest path to " +

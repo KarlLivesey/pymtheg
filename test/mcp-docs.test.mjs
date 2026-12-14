@@ -114,6 +114,21 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
         [domain.eventCoverageCount, domain.neverEnabledCount],
         method === "verify" ? [1, 0] : [undefined, undefined],
       );
+      if (method === "simulate") {
+        const sampled = await s.call("read_run", {
+          runId: run.runId,
+          section: "sampled_events",
+        });
+        assert.equal(domain.sampledEventCount, 1);
+        assert.deepEqual(
+          sampled.items.map(({ event }) => [
+            event.name,
+            event.span.file,
+            event.transitionsTaken,
+          ]),
+          [["add", "counter.pym", 20]],
+        );
+      }
       const events = await s.call("read_run", {
         runId: run.runId,
         section: "event_coverage",

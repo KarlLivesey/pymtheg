@@ -301,6 +301,9 @@ export async function runBackend(
         witnessOrDerivation: {
           ...(proved ? { proof } : {}),
           ...(eventCoverage ? { eventCoverage } : {}),
+          ...(domain && search.sampledEvents
+            ? { sampledEvents: search.sampledEvents }
+            : {}),
           engine,
           verdict: verdict.verdict,
           searchCompletion: search.completion,

@@ -50,6 +50,8 @@ export interface ExploreResult {
   domain: PropertyVerdict;
   /** One row per declared event after a complete source machine search. */
   eventCoverage?: EventCoverage[];
+  /** Executions across completed sample walks, with no reachability claim. */
+  sampledEvents?: Pick<EventCoverage, "name" | "span" | "transitionsTaken">[];
   /** Null when the coordinator terminates a worker before receiving a result. */
   measurements: {
     statesVisited: number;
@@ -436,6 +438,7 @@ export function sample(
     const enabled = eventPlans(model),
       inspect = inspector(model, result, ir);
     const keyOf = stateKeyer(model);
+    const counters = eventCounters(model, ir);
     const seen = new Set<string>();
     for (let n = 0; n < options.maxSamples; n++) {
       result.measurements.samples++;
@@ -455,6 +458,8 @@ export function sample(
         state = event
           ? step(event.machine, state, event.name)
           : step(model.machine, state, null);
+        const counter = event && counters?.byOrder[event.order];
+        if (counter) counter.row.transitionsTaken++;
         trace.push({ values: state, event: event?.index ?? -1 });
         fingerprint =
           Math.imul(fingerprint ^ (event?.index ?? -1), 16777619) >>> 0;
@@ -471,6 +476,14 @@ export function sample(
       }
     }
     result.measurements.statesVisited = seen.size;
+    if (counters && result.completion === "complete")
+      result.sampledEvents = counters.rows.map(
+        ({ name, span, transitionsTaken }) => ({
+          name,
+          span,
+          transitionsTaken,
+        }),
+      );
     result.sampling = {
       ...options,
       fingerprint: fingerprint.toString(16).padStart(8, "0"),

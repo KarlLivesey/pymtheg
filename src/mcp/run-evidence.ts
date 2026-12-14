@@ -2,6 +2,7 @@
 import { costMaximum } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
 import { traceSummary } from "../reporting/trace.js";
+import { object } from "../shared/guards.js";
 import { json } from "../shared/identity.js";
 import {
   agentSource,
@@ -18,6 +19,7 @@ export const evidenceSections = [
   "obligations",
   "budget_checks",
   "event_coverage",
+  "sampled_events",
   "replay_examples",
 ] as const;
 type EvidenceSection = (typeof evidenceSections)[number];
@@ -90,20 +92,21 @@ export function replayExample(property: AnalysisResult, index: number) {
   return example;
 }
 
-function eventCoverage(result: AnalysisResult): readonly unknown[] | undefined {
+function recordedEvents(
+  result: AnalysisResult,
+  key: "eventCoverage" | "sampledEvents",
+): readonly unknown[] | undefined {
   const data = result.witnessOrDerivation;
   return result.analysisKind === "behaviour" &&
-    data &&
-    typeof data === "object" &&
-    "eventCoverage" in data &&
-    Array.isArray(data.eventCoverage)
-    ? data.eventCoverage
+    object(data) &&
+    Array.isArray(data[key])
+    ? data[key]
     : undefined;
 }
 
 function propertySummary(root: string, r: AnalysisResult) {
   const work = r.witnessOrDerivation;
-  const events = eventCoverage(r);
+  const events = recordedEvents(r, "eventCoverage");
   return {
     propertyId: agentSource(root, r.propertyId),
     analysisKind: r.analysisKind,
@@ -115,6 +118,7 @@ function propertySummary(root: string, r: AnalysisResult) {
     trace: traceSummary(r),
     replayExampleCount: replayExamples(r).length || undefined,
     eventCoverageCount: events?.length,
+    sampledEventCount: recordedEvents(r, "sampledEvents")?.length,
     neverEnabledCount: events
       ? r.diagnostics.reduce((n, d) => n + Number(d.code === "B019"), 0)
       : undefined,
@@ -144,7 +148,9 @@ function entriesFor(
     case "replay_examples":
       return replayExamples(result);
     case "event_coverage":
-      return eventCoverage(result) ?? [];
+      return recordedEvents(result, "eventCoverage") ?? [];
+    case "sampled_events":
+      return recordedEvents(result, "sampledEvents") ?? [];
     case "budget_checks":
       return budgetChecks(result);
     case "assumptions":
@@ -177,7 +183,7 @@ function* entriesFrom(
       const entry = entries[index];
       if (section === "replay_examples")
         yield { propertyId, index, example: replayOutput(root, entry) };
-      else if (section === "event_coverage")
+      else if (section === "event_coverage" || section === "sampled_events")
         yield { propertyId, index, event: withLocation(root, entry, "span") };
       else if (section === "budget_checks")
         yield {
