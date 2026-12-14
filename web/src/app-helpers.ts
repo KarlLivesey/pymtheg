@@ -57,7 +57,7 @@ export function runDescription(run: StudioRun, separator = " · ") {
     const entry = run.report?.session.entry ?? request.entry;
     if (entry) parts.push(short(entry));
     if (kind === "verify") parts.push(...machineCheckLabels(run));
-    else if (!imported) parts.push(`seed ${request.seed}`);
+    else if (request.seed) parts.push(`seed ${request.seed}`);
   }
   if (!imported) parts.push(`revision ${request.revision}`);
   return parts.join(separator);
