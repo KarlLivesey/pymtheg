@@ -180,6 +180,16 @@ try {
     "Enabled in 1 state · 1 transition",
     "Required event · Shortest path · 1 step",
   ]);
+  await comparison
+    .getByRole("button", { name: /Previous source for finish/ })
+    .press("Enter");
+  await expect(page.getByLabel("Run source snapshot")).toContainText(
+    "event finish",
+  );
+  await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
+  await expect(
+    comparison.getByLabel("Show event differences only"),
+  ).toBeChecked();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Design files" })
