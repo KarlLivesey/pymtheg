@@ -14,6 +14,7 @@ import {
 } from "../reporting/event-comparison.js";
 import { searchDifferences } from "../reporting/search-comparison.js";
 import { json } from "../shared/identity.js";
+import { eventLocation } from "./run-source.js";
 import { agentLimits } from "./limits.js";
 import { responseBytes } from "./server-shared.js";
 import { findingPresenter } from "../reporting/explain.js";
@@ -123,7 +124,15 @@ export function compareRuns(
   if (section === "search_comparison" || section === "event_comparison")
     return {
       ...header,
-      ...differencePage(section, previous, current, header, offset, limit),
+      ...differencePage(
+        root,
+        section,
+        previous,
+        current,
+        header,
+        offset,
+        limit,
+      ),
     };
   const result = files
     ? fileChanges(root, files, offset, limit)
@@ -156,6 +165,7 @@ function eventIndex(previous: AgentRun, current: AgentRun) {
 }
 
 function differencePage(
+  root: string,
   section: "search_comparison" | "event_comparison",
   previous: AgentRun,
   current: AgentRun,
@@ -166,7 +176,11 @@ function differencePage(
   const events = section === "event_comparison";
   const index = events ? eventIndex(previous, current) : undefined;
   const changes = events
-    ? index && eventDifferencePage(index, offset, limit)
+    ? index &&
+      eventDifferencePage(index, offset, limit, {
+        previous: eventLocation(root, previous),
+        current: eventLocation(root, current),
+      })
     : searchDifferences(previous.report, current.report);
   if (!changes)
     throw Error(
@@ -201,6 +215,7 @@ function differencePage(
         throw Error(
           `${events ? "Event" : "Search"} difference at offset ${offset} exceeds the 256 KiB response limit. Use offset ${offset + 1} to skip it.`,
         );
+      if (index) break;
       continue;
     }
     items.push(change);
