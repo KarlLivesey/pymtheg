@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-import type { AnalysisResult, Report } from "../../src/reporting/report";
-import type { Finding, Span } from "../../src/shared/identity";
-import { isSpan } from "./api";
-import { object } from "./app-helpers";
+import type { AnalysisResult, Report } from "./report.js";
+import type { Finding, Span } from "../shared/identity.js";
+import { isSpan, object } from "../shared/guards.js";
 
 type Files = Report["snapshot"]["files"];
 const mount = "//snapshot/";
@@ -192,4 +191,44 @@ export function mapReportPaths(
       : {}),
     artifacts: [],
   };
+}
+
+// The CLI and Studio share the same export envelope. Only the explicit
+// archival choices in Studio can retain original paths or source text.
+export function reportExportJson(
+  report: Report,
+  includeSource: boolean,
+  paths: ReturnType<typeof relativeFiles>,
+) {
+  const exported = includeSource
+    ? report
+    : {
+        ...report,
+        snapshot: {
+          ...report.snapshot,
+          files: report.snapshot.files.map((file) => ({ ...file, text: "" })),
+        },
+      };
+  const json = JSON.stringify(
+    {
+      format: "pymtheg.export/v1",
+      containsSource: includeSource,
+      ...(paths ? { sourcePaths: "relative" } : {}),
+      report: paths ? mapReportPaths(exported, paths.names) : exported,
+    },
+    (_, value: unknown) =>
+      typeof value === "bigint" ? value.toString() : value,
+    paths ? undefined : 2,
+  );
+  // Diagnostics and open-ended witness data can mention a local directory.
+  // Refuse the export instead of silently altering that evidence.
+  if (
+    paths &&
+    paths.prefix.length > 1 &&
+    json.includes(JSON.stringify(paths.prefix).slice(1, -1))
+  )
+    throw Error(
+      "The source directory still appears in the report. Review the evidence before exporting with original paths.",
+    );
+  return json;
 }

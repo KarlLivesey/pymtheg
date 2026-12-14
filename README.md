@@ -221,7 +221,11 @@ state.
 
 **Options for `check`, `verify` and `simulate`.** `--out report.json` also
 writes the JSON report to a file, atomically, and still prints the text
-findings; with `--format json` the report goes only to the file.
+findings. With `--format json` or `--format portable`, the report goes only to
+the file. Use `--format portable` to share a report with Studio. It uses
+relative snapshot paths and omits source text and local output paths.
+Review filenames, findings, assumptions and trace values before sharing.
+Keep the full JSON report if you need to inspect the recorded source.
 `--verbose` prints progress phases on stderr, so stdout stays clean. For
 `verify` and `simulate` only, `--timeout 500ms` or `45s` sets a time budget for
 the behavioural exploration (1ms to 120s); running out leaves the result

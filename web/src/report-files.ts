@@ -5,10 +5,11 @@ import { decodeUtf8 } from "../../src/shared/text";
 import type { StudioRun } from "../../src/studio/protocol";
 import { report as readReport } from "./api";
 import {
+  reportExportJson,
   importedFiles,
   mapReportPaths,
   type relativeFiles,
-} from "./report-paths";
+} from "../../src/reporting/report-paths";
 import { object, runKind, studioKind } from "./app-helpers";
 
 const sessionStatus = {
@@ -24,35 +25,7 @@ export function exportReport(
 ) {
   if (!run?.report) return;
   const report = run.report;
-  const exported = includeSource
-    ? report
-    : {
-        ...report,
-        snapshot: {
-          ...report.snapshot,
-          files: report.snapshot.files.map((file) => ({ ...file, text: "" })),
-        },
-      };
-  const json = JSON.stringify(
-    {
-      format: "pymtheg.export/v1",
-      containsSource: includeSource,
-      ...(paths ? { sourcePaths: "relative" } : {}),
-      report: paths ? mapReportPaths(exported, paths.names) : exported,
-    },
-    null,
-    paths ? undefined : 2,
-  );
-  // Diagnostics and open-ended witness data can mention a local directory.
-  // Refuse the export instead of silently altering that evidence.
-  if (
-    paths &&
-    paths.prefix.length > 1 &&
-    json.includes(JSON.stringify(paths.prefix).slice(1, -1))
-  )
-    throw Error(
-      "The source directory still appears in the report. Review the evidence before exporting with original paths.",
-    );
+  const json = reportExportJson(report, includeSource, paths);
   const blob = new Blob([json], { type: "application/json" }),
     url = URL.createObjectURL(blob),
     link = document.createElement("a");

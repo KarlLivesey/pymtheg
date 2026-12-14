@@ -18,7 +18,7 @@ async function fixture(run) {
     await rm(dir, { recursive: true, force: true });
   }
 }
-function invoke(file, extra = []) {
+function invoke(file, extra = [], format = "json") {
   const p = spawnSync(
     process.execPath,
     [
@@ -30,7 +30,7 @@ function invoke(file, extra = []) {
       "--timeout",
       "120s",
       "--format",
-      "json",
+      format,
       ...extra,
     ],
     { encoding: "utf8" },
@@ -40,6 +40,13 @@ function invoke(file, extra = []) {
 test("simulation writes one JSON report to stdout", async () =>
   await fixture(async (file) => {
     const x = invoke(file);
+    const shared = invoke(file, [], "portable");
+    assert.equal(shared.code, x.code);
+    assert.equal(shared.r.sourcePaths, "relative");
+    assert.equal(shared.r.containsSource, false);
+    assert.equal(shared.r.report.snapshot.files[0].file, "model.pym");
+    assert.equal(shared.r.report.snapshot.files[0].text, "");
+    assert.equal(shared.r.report.snapshot.id, x.r.snapshot.id);
     assert.equal(x.code, 1, x.err);
     assert.equal(
       x.r.results.find((r) => r.propertyId.endsWith("/invariant/once")).method,

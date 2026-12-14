@@ -3,7 +3,7 @@
 // shareable evidence report export.
 import { useMemo, useState } from "react";
 import { exportReport } from "./report-files";
-import { relativeFiles } from "./report-paths";
+import { relativeFiles } from "../../src/reporting/report-paths";
 import { AnalysisList } from "./AnalysisList";
 import type { StudioRun } from "../../src/studio/protocol";
 import { basename, runDescription, runPosition } from "./app-helpers";

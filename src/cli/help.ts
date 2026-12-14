@@ -26,15 +26,15 @@ const commands = [
     "Open the local design and architecture workspace.",
   ],
   [
-    `check FILE${identity.extension} [--check-scope entry|related|project] [--verbose] [--format text|json] [--out REPORT.json]`,
+    `check FILE${identity.extension} [--check-scope entry|related|project] [--verbose] [--format text|json|portable] [--out REPORT.json]`,
     "Check types, outcomes, resources and work offline. Use --verbose to see progress and verify commands for all checked machines.",
   ],
   [
-    `simulate (FILE${identity.extension} --entry NAME | --scenario NAME) [--seed 42 --max-steps 6 --max-samples 1000]`,
+    `simulate (FILE${identity.extension} --entry NAME | --scenario NAME) [--seed 42 --max-steps 6 --max-samples 1000] [--format text|json|portable] [--out REPORT.json]`,
     "Explore bounded event sequences with the built-in seeded sampler; a sampled run never proves a property.",
   ],
   [
-    `verify (FILE${identity.extension} --entry NAME | --scenario NAME) [--state-budget 1000000]`,
+    `verify (FILE${identity.extension} --entry NAME | --scenario NAME) [--state-budget 1000000] [--format text|json|portable] [--out REPORT.json]`,
     "Check all reachable states with the built-in breadth-first search.",
   ],
   [

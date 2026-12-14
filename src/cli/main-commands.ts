@@ -274,7 +274,11 @@ try {
     process.stderr.write(e.message + "\n");
     process.exitCode = 1;
   } else {
-    if (["mcp", "install", "uninstall", "upgrade"].includes(args[0]!))
+    // A failed portable export must never fall back to the full report.
+    if (
+      ["mcp", "install", "uninstall", "upgrade"].includes(args[0]!) ||
+      args.some((arg, i) => arg === "--format" && args[i + 1] === "portable")
+    )
       process.stderr.write(identity.cli + ": " + invocationMessage(e) + "\n");
     else writeReport(run);
     process.exitCode = exitStatus(run.report);
