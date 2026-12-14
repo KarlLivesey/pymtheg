@@ -48,10 +48,7 @@ export function TraceView({
   onJump: (span: Span) => void;
 }) {
   const results = report?.results;
-  const traces = useMemo(
-    () => results?.filter(traceTargets(results)) ?? [],
-    [results],
-  );
+  const traces = useMemo(() => Array.from(traceTargets(results)), [results]);
   const { traceResult, states, byStep } = useMemo(() => {
     const traceResult =
       traces.find((r) => r.propertyId === selectedResult) ?? traces[0];
