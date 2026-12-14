@@ -1,15 +1,19 @@
 // SPDX-License-Identifier: MIT
-/** `pymtheg history export|import|inspect FILE`: a design's full history archive
+/** `pymtheg history`: a design's full history archive
  * (every checkpoint, plan versions, code links and their recorded history)
  * to or from a file, to move it between checkouts. The MCP `design_history`
  * tool and Studio write and merge the same archive (studio/history-file.ts);
  * an import holds the design lock, as every design write does. */
 import { resolve } from "node:path";
+import { compareManifests } from "../architecture/manifest.js";
 import { identity } from "../shared/identity.js";
 import { initialiseForCliWrite } from "./main-trust.js";
 
 export const historyUsage = `${identity.cli} history export|import FILE [--root DIRECTORY] [--json]
 ${identity.cli} history inspect FILE [--json]
+${identity.cli} history compare BEFORE AFTER [--json]
+  compare BEFORE AFTER              compare active document paths and hashes. Exit 0 if
+                                    they match, 1 if different, 3 on error.
   inspect FILE                      validate the archive and show its active checkpoint
                                     without opening a project. JSON includes document paths and hashes.
   export FILE [--include-private]   write the design's full history to FILE (must not exist);
@@ -40,16 +44,21 @@ export async function historyCommand(
 ): Promise<number> {
   const json = args.includes("--json");
   const action = args[0] ?? "";
-  function report(data: Record<string, unknown>, lines: string[]) {
+  function report(
+    data: Record<string, unknown>,
+    lines: string[],
+    exitCode = 0,
+  ) {
     process.stdout.write(
       json
-        ? JSON.stringify({ ...data, command: action, exitCode: 0 }) + "\n"
+        ? JSON.stringify({ ...data, command: action, exitCode }) + "\n"
         : lines.join("\n") + "\n",
     );
-    return 0;
+    return exitCode;
   }
   try {
     let root: string | undefined, file: string | undefined;
+    let second: string | undefined;
     let includePrivate = false;
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
@@ -58,23 +67,52 @@ export async function historyCommand(
         includePrivate = true;
       else if (
         arg === "--root" &&
-        action !== "inspect" &&
+        (action === "import" || action === "export") &&
         root === undefined &&
         args[i + 1]
       )
         root = args[++i]!;
       else if (!arg.startsWith("--") && file === undefined) file = arg;
+      else if (
+        action === "compare" &&
+        !arg.startsWith("--") &&
+        second === undefined
+      )
+        second = arg;
       else throw Error(`Unknown or repeated history option ${arg}`);
     }
-    if (!file) throw Error(`Use: ${historyUsage}`);
-    const path = resolve(file);
+    if (!file || (action === "compare" && !second))
+      throw Error(`Use: ${historyUsage}`);
     const history = await import("../studio/history-file.js");
-    if (action === "inspect") {
-      const info = await history
-        .inspectHistoryFile(path, file, signal)
-        .catch((error: unknown) => {
-          throw fileError(error, file);
-        });
+    if (action === "inspect" || action === "compare") {
+      const inspect = (name: string) =>
+        history
+          .inspectHistoryFile(resolve(name), name, signal)
+          .catch((error: unknown) => {
+            const reason = fileError(error, name);
+            if (action !== "compare") throw reason;
+            throw Error(
+              `Cannot compare ${JSON.stringify(name)}. ${reason.message}`,
+              { cause: reason },
+            );
+          });
+      const info = await inspect(file);
+      if (second) {
+        const { documents: left, ...before } = info;
+        const { documents: right, ...after } = await inspect(second);
+        const changes = compareManifests(left, right);
+        const documentsMatch = changes.length === 0;
+        return report(
+          { before, after, documentsMatch, changes },
+          [
+            documentsMatch
+              ? "Active documents match."
+              : "Active documents differ.",
+            ...changes.map((c) => `${c.change} ${JSON.stringify(c.path)}`),
+          ],
+          documentsMatch ? 0 : 1,
+        );
+      }
       return report(info, [
         `Active checkpoint: ${info.active}`,
         `Active documents: ${info.documents.length}`,
@@ -89,6 +127,7 @@ export async function historyCommand(
     }
     if (action !== "export" && action !== "import")
       throw Error(`Use: ${historyUsage}`);
+    const path = resolve(file);
     // D22: an import into a project never set up gets its trust answer.
     if (action === "import") await initialiseForCliWrite(root, signal);
     const { projectRoot } = await import("../architecture/code-links-store.js");

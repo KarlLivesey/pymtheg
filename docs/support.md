@@ -214,6 +214,11 @@ resolved.
   shows its active checkpoint, document-set hash and counts without opening a
   project. `--json` includes active document paths and hashes. Inspection
   does not compare local files, predict merge conflicts or replay saved runs.
+  `pymtheg history compare BEFORE AFTER` validates both archives and lists
+  added, removed and changed active documents. It exits 0 for matching paths
+  and hashes, 1 for differences and 3 on error. `--json` gives the before
+  and after hashes, with `null` for a missing path. Matching documents can
+  have different histories, drafts, plan versions, code links and saved runs.
 - **Storage format v8.** A document over 64 KiB is stored as chunks of whole
   lines, so editing one planning record stores tens of kilobytes, not the
   whole plan (about 37 KB per edit at 10,000 records). Older stores migrate on
