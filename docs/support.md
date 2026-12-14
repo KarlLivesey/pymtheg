@@ -161,9 +161,16 @@ After a complete machine `verify`, the `state-domains` result records
 `witnessOrDerivation.eventCoverage` for each declared event. `enabledStates`
 counts distinct reachable states where any instance could run.
 `transitionsTaken` counts all explored instances, including self-loops.
-`B019` points to never-enabled events without changing the verdict or exit
+By default, `B019` reports never-enabled events without changing the exit
 code. In Studio, open Event coverage under Evidence to inspect the counts
 and jump to a declaration. Sampling and incomplete searches omit this evidence.
+
+Use `verify FILE --entry MACHINE --cover EVENT` to require one declared event.
+Use its qualified name for a composed machine, such as `Pool.start`. A complete
+search prints a shortest path ending in any instance of that event and records
+it as `shortestPath` on its coverage row. If the event was never enabled,
+the path is `null` and its `B019` becomes an error (exit 1). An incomplete
+search gives no coverage verdict. Other checks and their exit codes still apply.
 
 When the checked declarations include a machine, `check`'s text output ends
 with `BEHAVIOUR NOT CHECKED` and `pymtheg verify` commands for up to five

@@ -113,8 +113,8 @@ test("state budget is named and unresolved, not a safety pass", async () => {
 }`,
     );
     const divided = analyseFile(queue).ir;
-    const stopped = await run(divided, { stateBudget: 1 });
-    const complete = await run(divided, { stateBudget: 10 });
+    const stopped = await run(divided, { stateBudget: 1, cover: "idle" });
+    const complete = await run(divided, { stateBudget: 10, cover: "idle" });
     assert.deepEqual(
       [stopped, complete].map(
         (rows) => property(rows, "w not empty (serve)").outcome,
@@ -136,6 +136,10 @@ test("state budget is named and unresolved, not a safety pass", async () => {
         ["idle", 1, 2],
         ["serve", 0, 0],
       ],
+    );
+    assert.deepEqual(
+      domain(complete).witnessOrDerivation.eventCoverage[1].shortestPath,
+      ["idle(0)"],
     );
     const [notice] = domain(complete).diagnostics;
     assert.equal(notice.code, "B019");

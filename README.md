@@ -219,6 +219,10 @@ properties it has not violated by then are inconclusive (exit 2), never passed.
 `exhaustive`, which is `true` only for a search that covered every reachable
 state.
 
+**Can the event run?** Use `pymtheg verify switch.pym --entry Switch --cover press`
+to require a reachable press and see a shortest path to it. An unreachable
+required event makes verification exit 1.
+
 **Would your invariant catch a known fault?** Verify the correct machine first.
 In a separate copy, introduce the fault and run
 `pymtheg control faulty.pym --entry Switch --invariant light --event press`.
