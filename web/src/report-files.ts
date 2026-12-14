@@ -4,6 +4,11 @@
 import { decodeUtf8 } from "../../src/shared/text";
 import type { StudioRun } from "../../src/studio/protocol";
 import { report as readReport } from "./api";
+import {
+  importedFiles,
+  mapReportPaths,
+  type relativeFiles,
+} from "./report-paths";
 import { object, runKind, studioKind } from "./app-helpers";
 
 const sessionStatus = {
@@ -12,7 +17,11 @@ const sessionStatus = {
   Failed: "failed",
 } as const;
 
-export function exportReport(run: StudioRun | null, includeSource: boolean) {
+export function exportReport(
+  run: StudioRun | null,
+  includeSource: boolean,
+  paths: ReturnType<typeof relativeFiles>,
+) {
   if (!run?.report) return;
   const report = run.report;
   const exported = includeSource
@@ -24,20 +33,27 @@ export function exportReport(run: StudioRun | null, includeSource: boolean) {
           files: report.snapshot.files.map((file) => ({ ...file, text: "" })),
         },
       };
-  const blob = new Blob(
-      [
-        JSON.stringify(
-          {
-            format: "pymtheg.export/v1",
-            containsSource: includeSource,
-            report: exported,
-          },
-          null,
-          2,
-        ),
-      ],
-      { type: "application/json" },
-    ),
+  const json = JSON.stringify(
+    {
+      format: "pymtheg.export/v1",
+      containsSource: includeSource,
+      ...(paths ? { sourcePaths: "relative" } : {}),
+      report: paths ? mapReportPaths(exported, paths.names) : exported,
+    },
+    null,
+    paths ? undefined : 2,
+  );
+  // Diagnostics and open-ended witness data can mention a local directory.
+  // Refuse the export instead of silently altering that evidence.
+  if (
+    paths &&
+    paths.prefix.length > 1 &&
+    json.includes(JSON.stringify(paths.prefix).slice(1, -1))
+  )
+    throw Error(
+      "The source directory still appears in the report. Review the evidence before exporting with original paths.",
+    );
+  const blob = new Blob([json], { type: "application/json" }),
     url = URL.createObjectURL(blob),
     link = document.createElement("a");
   link.href = url;
@@ -53,9 +69,13 @@ export async function readReportUpload(
   const raw: unknown = JSON.parse(
     decodeUtf8(await upload.arrayBuffer(), upload.name).replace(/^\uFEFF/, ""),
   );
-  const imported = readReport(
-    object(raw) && raw.format === "pymtheg.export/v1" ? raw.report : raw,
-  );
+  const envelope =
+    object(raw) && raw.format === "pymtheg.export/v1" ? raw : null;
+  const report = readReport(envelope ? envelope.report : raw);
+  const imported =
+    envelope?.sourcePaths === "relative"
+      ? mapReportPaths(report, importedFiles(report.snapshot.files))
+      : report;
   const r: StudioRun = {
     sequence: 1,
     id: crypto.randomUUID(),

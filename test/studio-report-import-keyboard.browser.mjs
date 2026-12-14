@@ -2,7 +2,7 @@
 import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
-import { mkdtemp, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
@@ -14,8 +14,16 @@ const root = await mkdtemp(join(tmpdir(), "pym-keyboard-import-"));
 let app, browser, context;
 try {
   const file = join(root, "main.pym");
-  await writeFile(file, "flow main() -> Bool {\r\n  return 3;\r\n}");
+  await writeFile(
+    file,
+    "flow main() -> Bool {\r\n  return 3;\r\n}\r\n" +
+      "op ping() -> Unit; op need(v: Int) -> Unit requires v > 0;\r\n" +
+      "flow f(x: Int) -> Unit { call ping(); call need(x); return unit; }",
+  );
   const report = analyseFile(file).report;
+  const uploaded = json(report);
+  // The counterexample records the earlier operation in its own assumptions.
+  assert.ok(report.diagnostics.some((finding) => finding.code === "C004"));
   await writeFile(file, "flow main() -> Bool { return true; }");
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -37,6 +45,7 @@ try {
   const includeSource = page.getByLabel("Include source text");
   await history.click();
   await includeSource.check();
+  await page.getByLabel("Keep original paths").check();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page.getByLabel("Search findings").fill("previous design");
   await page.getByRole("button", { name: "Info", exact: true }).click();
@@ -60,7 +69,7 @@ try {
   ).setFiles({
     name: "report.json",
     mimeType: "application/json",
-    buffer: Buffer.from(json(report)),
+    buffer: Buffer.from(uploaded),
   });
   console.log("Report file selected through the keyboard-opened chooser.");
   await page.waitForFunction(
@@ -85,6 +94,22 @@ try {
   });
   await history.click();
   await expect(includeSource).not.toBeChecked();
+  const paths = page.getByLabel("Keep original paths");
+  await expect(paths).not.toBeChecked();
+  async function download() {
+    const pending = page.waitForEvent("download");
+    await page.getByRole("button", { name: /Export report/ }).press("Enter");
+    return JSON.parse(await readFile(await (await pending).path(), "utf8"));
+  }
+  const portable = await download();
+  assert.equal(portable.sourcePaths, "relative");
+  assert.equal(JSON.stringify(portable).includes(root), false);
+  assert.equal(portable.report.snapshot.files[0].text, "");
+  assert.equal(portable.report.diagnostics[0].span.file, "main.pym");
+  await paths.check();
+  await includeSource.check();
+  // The report format serializes bigint witnesses as decimal strings.
+  assert.deepEqual((await download()).report, JSON.parse(uploaded));
   await expect(page.locator(".history-card.selected")).toContainText(
     "imported check",
   );

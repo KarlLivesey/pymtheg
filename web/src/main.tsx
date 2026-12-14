@@ -50,7 +50,7 @@ import { Overview, type OverviewTarget } from "./Overview";
 import { FormDialogs } from "./FormDialogs";
 import { ProjectSetup } from "./ProjectSetup";
 import type { RecipeDraft } from "./RecipeForm";
-import { exportReport, readReportUpload } from "./report-files";
+import { readReportUpload } from "./report-files";
 import { runContext } from "./run-context";
 import { runNavigation, type SourceRange } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
@@ -965,9 +965,6 @@ function App() {
                   edit={edit}
                   onJump={jump}
                   {...navigation}
-                  onExportReport={() =>
-                    exportReport(current, selection.includeSource)
-                  }
                 />
               </div>
             )}

@@ -56,7 +56,10 @@ export function runContext(
       scope,
       warning: "Previous run",
       detail:
-        "Imported report. Its recorded evidence has not been rerun in this session.",
+        "Imported report. Its recorded evidence has not been rerun in this session." +
+        (snapshot.files.some((file) => file.text)
+          ? ""
+          : " No source text is available to inspect."),
     };
 
   // A restored draft is the source a recheck would use. Ignore files

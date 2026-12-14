@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The History analysis view: earlier runs with their own snapshots, and the
 // shareable evidence report export.
+import { useMemo, useState } from "react";
+import { exportReport } from "./report-files";
+import { relativeFiles } from "./report-paths";
 import { AnalysisList } from "./AnalysisList";
 import type { StudioRun } from "../../src/studio/protocol";
 import { basename, runDescription, runPosition } from "./app-helpers";
@@ -10,20 +13,33 @@ export function HistoryView({
   current,
   onInspect,
   onCompare,
+  original,
+  onOriginal,
   includeSource,
   onIncludeSource,
-  onExport,
 }: {
   runs: StudioRun[];
   current: StudioRun | null;
   onInspect: (run: StudioRun) => void;
   onCompare: (runId: string) => void;
+  original: boolean;
+  onOriginal: (include: boolean) => void;
   includeSource: boolean;
   onIncludeSource: (include: boolean) => void;
-  onExport: () => void;
 }) {
   const report = current?.report ?? null;
   const files = report?.snapshot.files;
+  const [error, setError] = useState("");
+  const paths = useMemo(() => files && relativeFiles(files), [files]);
+  function download() {
+    if (!original && !paths) return;
+    try {
+      exportReport(current, includeSource, original ? undefined : paths);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
   const hasSource = files?.some((file) => file.text.length > 0);
   return (
     <>
@@ -68,16 +84,43 @@ export function HistoryView({
       <div className="export-box">
         <h3>Share an evidence report</h3>
         <p>
-          Even without source text, reports can include full local paths,
-          findings, assumptions and trace values. Review them before sharing.
+          {original
+            ? "The report keeps the recorded paths, which can identify your computer or account."
+            : "Paths are relative to the common source folder. Local output paths are omitted."}{" "}
+          Review file names, findings, assumptions and trace values before
+          sharing.
         </p>
+        {!paths?.mounted && (
+          <label>
+            <input
+              type="checkbox"
+              checked={original}
+              onChange={(e) => {
+                onOriginal(e.target.checked);
+                setError("");
+              }}
+            />{" "}
+            Keep original paths
+          </label>
+        )}
+        {report && !original && !paths && (
+          <p role="alert">
+            No common source folder is available. Review the original paths
+            before exporting.
+          </p>
+        )}
         {files && files.length > 0 && (
-          <details key={current?.id}>
+          <details>
             <summary>Preview snapshot paths ({files.length})</summary>
             <AnalysisList label="Snapshot path pages" rows={files}>
               {(file, index) => (
                 <p key={index}>
-                  <code>{file.file}</code> ·{" "}
+                  <code>
+                    {original
+                      ? file.file
+                      : (paths?.names.get(file.file) ?? "Unavailable")}
+                  </code>{" "}
+                  ·{" "}
                   {!file.text
                     ? "No source text available"
                     : includeSource
@@ -93,17 +136,27 @@ export function HistoryView({
             type="checkbox"
             disabled={!hasSource}
             checked={includeSource}
-            onChange={(e) => onIncludeSource(e.target.checked)}
+            onChange={(e) => {
+              onIncludeSource(e.target.checked);
+              setError("");
+            }}
           />{" "}
           Include source text
         </label>
+        {!includeSource && (
+          <p>
+            Without source text, recipients cannot inspect the code in this
+            report.
+          </p>
+        )}
         <button
           className="button secondary"
-          disabled={!report}
-          onClick={onExport}
+          disabled={!report || (!original && !paths)}
+          onClick={download}
         >
           ↓ Export report
         </button>
+        {error && <p role="alert">{error}</p>}
       </div>
     </>
   );

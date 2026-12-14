@@ -100,10 +100,12 @@ export function useAnalysisSelection(runId: string | undefined) {
     [selectedResult, setSelectedResult] = useState(""),
     [traceIndex, setTraceIndex] = useState(0),
     [baseline, setBaseline] = useState(""),
+    [originalPaths, setOriginalPaths] = useState(false),
     [includeSource, setIncludeSource] = useState(false);
   // The same property can pass in the new run while another one fails.
   if (useChanged([runId])) {
-    // Permission to include source applies only to the selected run.
+    // Permission to include source or local paths applies only to the selected run.
+    setOriginalPaths(false);
     setIncludeSource(false);
     setSelectedResult("");
     setTraceIndex(0);
@@ -154,6 +156,8 @@ export function useAnalysisSelection(runId: string | undefined) {
     setTraceIndex,
     baseline,
     setBaseline,
+    originalPaths,
+    setOriginalPaths,
     includeSource,
     setIncludeSource,
   };
