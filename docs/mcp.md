@@ -216,6 +216,10 @@ never-enabled event. To keep the property small, its derivation gives
 `eventCoverageCount` and `neverEnabledCount` in place of those two lists.
 Sampled and incomplete runs omit both counts.
 
+After a completed machine simulation, `sampledEventCount` gives the number
+of declared events. Page through `section: "sampled_events"` for each event's
+name, span and `transitionsTaken`. Zero means the samples missed that event.
+
 The `budget_checks` section pages work budgets the same way. Each item gives
 the recorded `check` (expression, status, reason and any inputs) alongside
 the property's `outcome` and `witnessValidation`. An exceeded upper bound

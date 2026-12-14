@@ -96,8 +96,7 @@ export function propertyOutput(root: string, result: AnalysisResult) {
           withLocation(root, candidate, "precondition"),
         ),
       };
-    // Both lists can exceed a whole response. read_run pages them through
-    // event_coverage and findings, translating source spans as it goes.
+    // read_run pages event lists and findings, translating spans as it goes.
     if (
       result.analysisKind === "behaviour" &&
       Array.isArray(data.eventCoverage)
@@ -109,6 +108,12 @@ export function propertyOutput(root: string, result: AnalysisResult) {
         eventCoverageCount: eventCoverage.length,
         neverEnabledCount: result.diagnostics.length - diagnostics.length,
       };
+    } else if (
+      result.analysisKind === "behaviour" &&
+      Array.isArray(data.sampledEvents)
+    ) {
+      const { sampledEvents, ...rest } = data;
+      translated = { ...rest, sampledEventCount: sampledEvents.length };
     } else if (Array.isArray(data.events))
       translated = {
         ...data,
