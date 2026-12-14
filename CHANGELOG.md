@@ -1,5 +1,23 @@
 # Changes
 
+## 0.7.11
+
+**Rerun checks on composed machines that use `min` or `max`.** If a component and its parent declared a state with the same name, a call in the component could read the parent's value. This could hide a violation or report a false one. Calls now use the correct state and also handle indexed values and record fields (#1954).
+
+Try a known fault on a copy of your machine. Run `pymtheg control FILE --entry MACHINE --invariant NAME` to check that the named invariant alone catches it in a complete search. Add `--event EVENT` to require that event in the recorded replay. The switch walkthrough shows how a faulty update can fool a weak invariant (#1943, #1944, #1945).
+
+### Which events can run?
+
+- Use `pymtheg verify FILE --entry MACHINE --cover EVENT` to require a reachable event. A complete search shows a shortest path to the event or reports an error if it was never enabled. Import the report in Studio to step through the path in Evidence (#1947, #1948).
+- Completed simulations show how often each event ran in the CLI, Studio and MCP. Long CLI summaries put unobserved events first. A zero count only means the sample missed the event (#1950, #1951, #1952).
+- In Studio, compare `eventually` outcomes and the fair events each run recorded. The queue walkthrough shows how assuming that a continuously enabled event eventually runs can change the result (#1938, #1939, #1940).
+
+### Diagnostics and performance
+
+- `check` flags simple invariants that always hold, such as `x == x`. When a machine calls a user-defined rule, B017 links to its definition and suggests writing the condition directly (#1942, #1953).
+- Studio keeps your local entry and cursor while you read an external report. Late responses no longer replace the current records page. Portable exports without a source snapshot now report the underlying input error (#1934, #1936, #1937).
+- Studio exports reports faster. Verification reuses replay evidence when several invariants fail together, and simulation spends less time counting distinct states (#1935, #1941, #1946, #1949).
+
 ## 0.7.10
 
 In Studio 0.7.9, importing a report with relative paths could stop local draft recovery and leave **Back to editing** showing an empty buffer. Studio now keeps the project file selected for recovery while you inspect the report. **Back to editing** returns to your unsaved work (#1932).
