@@ -80,6 +80,30 @@ export function WorkspaceToolbar({
   active: StudioRun | undefined;
   onCancel: (run: StudioRun) => void;
 }) {
+  // Reuse the whole select so cursor moves do not make React scan every
+  // option to restore the same controlled value.
+  const entryPicker = useMemo(
+    () => (
+      <select
+        aria-label="Behaviour entry point"
+        value={entry}
+        onChange={(e) => onEntry(e.target.value)}
+      >
+        <option value="">Select entry</option>
+        {entry && !selectedEntry && (
+          <option value={entry} disabled>
+            {entry} · unavailable
+          </option>
+        )}
+        {entries.map((s) => (
+          <option key={s.id} value={s.name}>
+            {s.name} · {s.kind}
+          </option>
+        ))}
+      </select>
+    ),
+    [entry, entries, selectedEntry, onEntry],
+  );
   const saved = useMemo(
     () =>
       selectedEntry
@@ -144,23 +168,7 @@ export function WorkspaceToolbar({
           Check design
         </button>
         <div className="behaviour-controls" role="group" aria-label="Behaviour">
-          <select
-            aria-label="Behaviour entry point"
-            value={entry}
-            onChange={(e) => onEntry(e.target.value)}
-          >
-            <option value="">Select entry</option>
-            {entry && !selectedEntry && (
-              <option value={entry} disabled>
-                {entry} · unavailable
-              </option>
-            )}
-            {entries.map((s) => (
-              <option key={s.id} value={s.name}>
-                {s.name} · {s.kind}
-              </option>
-            ))}
-          </select>
+          {entryPicker}
           {selectedEntry?.kind === "flow" && (
             <button
               className="button secondary"

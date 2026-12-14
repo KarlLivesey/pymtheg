@@ -4,6 +4,7 @@
 // each responsibility lives in its own component or hook.
 import "./schema-config";
 import React, {
+  useCallback,
   useEffect,
   useEffectEvent,
   useLayoutEffect,
@@ -227,9 +228,9 @@ function App() {
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
   const lastLocalRequest = useRef("");
-  function setEntry(name: string, file = "") {
+  const setEntry = useCallback((name: string, file = "") => {
     setPreferred({ file, name });
-  }
+  }, []);
   const source = useSourceFiles({
     frozen,
     setFrozen,
@@ -279,21 +280,35 @@ function App() {
     },
   );
   const symbols = useMemo(() => current?.symbols ?? [], [current?.symbols]);
-  const entries = symbols.filter(
-    (s) =>
-      (s.kind === "machine" || s.kind === "flow") &&
-      s.span.file === absolute(file),
+  const sourcePath = absolute(file);
+  const entries = useMemo(
+    () =>
+      symbols.filter(
+        (s) =>
+          (s.kind === "machine" || s.kind === "flow") &&
+          s.span.file === sourcePath,
+      ),
+    [symbols, sourcePath],
   );
   // Never transfer an explicit choice's scope to a different entry if the
   // declaration disappears. A jump to another file already clears the scope.
-  const entry =
-    preferred.name &&
-    (preferred.file === file || entries.some((e) => e.name === preferred.name))
-      ? preferred.name
-      : (entries[0]?.name ?? "");
-  const snapshot = report?.snapshot.files.find(
-    (s) => s.file === absolute(file),
+  const { entry, selectedEntry } = useMemo(() => {
+    const entry =
+      preferred.name &&
+      (preferred.file === file ||
+        entries.some((e) => e.name === preferred.name))
+        ? preferred.name
+        : (entries[0]?.name ?? "");
+    return { entry, selectedEntry: entries.find((s) => s.name === entry) };
+  }, [entries, preferred, file]);
+  const chooseEntry = useCallback(
+    (name: string) => {
+      setEntry(name, file);
+      setSettings((old) => ({ ...old, scope: "{}" }));
+    },
+    [file, setEntry, setSettings],
   );
+  const snapshot = report?.snapshot.files.find((s) => s.file === sourcePath);
   const value = frozen
     ? (snapshot?.text ?? "")
     : (buffers[file] ??
@@ -329,20 +344,18 @@ function App() {
     [current, root, buffers, clientId, historical],
   );
   const active = runs.find((r) => r.status === "running");
-  const selectedEntry = entries.find((s) => s.name === entry);
   const outgoingCalls = useMemo(() => callGraph(report), [report]);
-  const scenarioOperations = reachableOperations(
-    symbols,
-    outgoingCalls,
-    selectedEntry?.id,
+  const scenarioOperations = useMemo(
+    () => reachableOperations(symbols, outgoingCalls, selectedEntry?.id),
+    [symbols, outgoingCalls, selectedEntry?.id],
   );
   // The checked snapshot holds the open buffer as it is now.
   const checkedCurrent = !!report?.snapshot.files.some(
-    (s) => s.file === absolute(file) && s.text === value,
+    (s) => s.file === sourcePath && s.text === value,
   );
   const { authoringSymbol, symbolAt, navigate } = useSymbolNavigation({
     symbols,
-    path: absolute(file),
+    path: sourcePath,
     value,
     cursor,
     selectedEntry,
@@ -577,7 +590,7 @@ function App() {
     setAppliedFocus,
     modalOpen,
     file,
-    path: absolute(file),
+    path: sourcePath,
     value,
     editorMode,
     current,
@@ -797,10 +810,7 @@ function App() {
                 entry={entry}
                 entries={entries}
                 selectedEntry={selectedEntry}
-                onEntry={(name) => {
-                  setEntry(name, file);
-                  setSettings((old) => ({ ...old, scope: "{}" }));
-                }}
+                onEntry={chooseEntry}
                 tryOpen={tryOpen}
                 onTryToggle={() => setTryOpen((v) => !v)}
                 onScenario={scenarioState.openScenario}
@@ -880,7 +890,7 @@ function App() {
               <div className="work-area">
                 <SourcePane
                   file={file}
-                  path={absolute(file)}
+                  path={sourcePath}
                   project={project}
                   current={current}
                   clientId={clientId}
@@ -901,7 +911,7 @@ function App() {
                     setRange(null);
                   }}
                   completions={(site) =>
-                    editorCompletions(symbols, absolute(file), site)
+                    editorCompletions(symbols, sourcePath, site)
                   }
                   hover={(offset) => symbolAt(offset)?.signature ?? null}
                   onChange={edit}
