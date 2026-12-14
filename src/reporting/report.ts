@@ -21,6 +21,15 @@ import { mayReportEstablished } from "../shared/judgements.js";
 import { identity, hash, finding, type Finding } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { sourceDigest } from "./source-digest.js";
+
+export const analysisMethods = [
+  "structural",
+  "abstract_interpretation",
+  "simulation",
+  "finite_model_check",
+  "heuristic",
+] as const;
+
 export interface AnalysisResult {
   propertyId: string;
   propertyHash: string;
@@ -31,12 +40,7 @@ export interface AnalysisResult {
     | "established"
     | "inconclusive"
     | "not_run";
-  method:
-    | "structural"
-    | "abstract_interpretation"
-    | "simulation"
-    | "finite_model_check"
-    | "heuristic";
+  method: (typeof analysisMethods)[number];
   /**
    * Behaviour results only: true when every reachable state was searched (a
    * completed `verify`); false for every `simulate` result and every search

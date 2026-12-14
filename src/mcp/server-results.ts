@@ -27,6 +27,7 @@ import {
 } from "../shared/outputs.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { analysisMethods } from "../reporting/report.js";
 import { traceSummary } from "../reporting/trace.js";
 import { traceResult } from "./run-trace.js";
 import { findingPages } from "./check-findings.js";
@@ -254,6 +255,12 @@ export function registerResultTools(
             ])
             .default("summary"),
           propertyId: z.string().optional(),
+          analysisMethod: z
+            .enum(analysisMethods)
+            .optional()
+            .describe(
+              "For property_index only, page results with this recorded method.",
+            ),
           stateName: z.string().min(1).optional(),
           previousRunId: z.string().min(1).optional(),
           findingIndex: z
@@ -275,6 +282,8 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
+      if (a.analysisMethod !== undefined && a.section !== "property_index")
+        throw Error("Use analysisMethod only with property_index.");
       if (a.section === "trace_changes") {
         if (!a.stateName || !a.propertyId)
           throw Error(
@@ -328,6 +337,7 @@ export function registerResultTools(
           a.propertyId,
           a.offset,
           a.limit,
+          a.analysisMethod,
         );
         const first = result.items[0];
         return output(
