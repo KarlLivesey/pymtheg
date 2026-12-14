@@ -4,12 +4,20 @@ import { hash } from "../shared/identity.js";
 import type { ArchitectureDocument } from "./schema.js";
 
 type DocumentHash = { path: string; hash: string };
+type Manifest = Iterable<DocumentHash> | AsyncIterable<DocumentHash>;
+
+function entries(manifest: Manifest) {
+  return Symbol.asyncIterator in manifest
+    ? manifest[Symbol.asyncIterator]()
+    : manifest[Symbol.iterator]();
+}
 
 /** Both inputs have unique paths in compareText order. Walk them in step
  * so large design folders can yield one file at a time. */
-export function compareManifests(
-  before: Iterable<DocumentHash>,
-  after: Iterable<DocumentHash>,
+export async function compareManifests(
+  before: Manifest,
+  after: Manifest,
+  signal?: AbortSignal,
 ) {
   const changes: {
     path: string;
@@ -17,13 +25,20 @@ export function compareManifests(
     before: string | null;
     after: string | null;
   }[] = [];
-  const a = before[Symbol.iterator](),
-    b = after[Symbol.iterator]();
-  let left = a.next(),
-    right = b.next();
+  const a = entries(before),
+    b = entries(after);
+  let left = await a.next(),
+    right = await b.next();
   let beforeCount = 0,
     afterCount = 0;
+  let steps = 0;
   while (!left.done || !right.done) {
+    // File-backed iterators use synchronous reads. Let the CLI handle
+    // cancellation between batches, even on a long run of matches.
+    if (signal && ++steps % 64 === 0) {
+      await new Promise<void>((resume) => setImmediate(resume));
+      signal.throwIfAborted();
+    }
     const order = left.done
       ? 1
       : right.done
@@ -41,11 +56,11 @@ export function compareManifests(
     }
     if (old) {
       beforeCount++;
-      left = a.next();
+      left = await a.next();
     }
     if (next) {
       afterCount++;
-      right = b.next();
+      right = await b.next();
     }
   }
   return { before: beforeCount, after: afterCount, changes };

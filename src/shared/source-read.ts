@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { createHash } from "node:crypto";
 import { constants, openSync, closeSync, fstatSync, readSync } from "node:fs";
 import { open } from "node:fs/promises";
 import { sourceFileByteLimit } from "./source-limits.js";
@@ -33,18 +34,44 @@ function chunk(size: number, limit = sourceFileByteLimit) {
 
 /** Worker-side source reads enforce the limit during reading, not only at stat. */
 export function readSourceBytesSync(path: string): Buffer {
+  const chunks: Buffer[] = [];
+  const size = readChunksSync(path, (part) => chunks.push(part));
+  return Buffer.concat(chunks, size);
+}
+
+/** Reuse one chunk when hashing a run of files. The hash consumes each
+ * chunk before the next read, unlike callers retaining the source bytes. */
+export function sourceFileHasher() {
+  const scratch = chunk(0);
+  return (path: string) => {
+    const digest = createHash("sha256");
+    readChunksSync(path, (part) => digest.update(part), scratch);
+    return digest.digest("hex");
+  };
+}
+
+function readChunksSync(
+  path: string,
+  consume: (part: Buffer) => void,
+  scratch?: Buffer,
+) {
   const fd = openSync(path, flags);
   try {
     check(fstatSync(fd));
-    const chunks: Buffer[] = [];
     let size = 0;
     for (;;) {
-      const buffer = chunk(size),
-        bytes = readSync(fd, buffer, 0, buffer.length, size);
-      if (!bytes) return Buffer.concat(chunks, size);
+      const buffer = scratch ?? chunk(size);
+      const bytes = readSync(
+        fd,
+        buffer,
+        0,
+        Math.min(buffer.length, sourceFileByteLimit + 1 - size),
+        size,
+      );
+      if (!bytes) return size;
       size += bytes;
       if (size > sourceFileByteLimit) tooLarge();
-      chunks.push(buffer.subarray(0, bytes));
+      consume(buffer.subarray(0, bytes));
     }
   } finally {
     closeSync(fd);

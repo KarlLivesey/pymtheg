@@ -100,7 +100,7 @@ export async function historyCommand(
       if (second) {
         const { documents: left, ...before } = info;
         const { documents: right, ...after } = await inspect(second);
-        const { changes } = compareManifests(left, right);
+        const { changes } = await compareManifests(left, right);
         const documentsMatch = changes.length === 0;
         return report(
           { before, after, documentsMatch, changes },
