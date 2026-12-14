@@ -60,8 +60,8 @@ problems of their own.
    or your copy and choose **Create scenario from trial** to reuse its inputs.
    **Discard copy** returns to the recorded example. Moving to another
    example or closing the panel also discards your changes.
-   Choose **Open trace** on a counterexample
-   to inspect that property's recorded steps. Returning to Evidence in the
+   Choose **With a trace** to show only checks with an **Open trace** button.
+   Open the trace to inspect the property's recorded steps. Returning to Evidence in the
    same run keeps your search, filters and page. When a run uses multiple
    methods, use **All methods** to narrow the list by method alongside status.
    **Pending checks** clears the search and method filter and shows unresolved
