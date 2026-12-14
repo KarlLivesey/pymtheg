@@ -1,8 +1,26 @@
 // SPDX-License-Identifier: MIT
 // Describe the selected evidence, which can be an older run even when a
 // newer one exists. Never treat a file outside the snapshot as checked.
+import { isBehaviourSearch } from "../../src/reporting/status";
+import type { AnalysisResult } from "../../src/reporting/report";
 import type { StudioRun } from "../../src/studio/protocol";
 import { relativePath, runKind } from "./app-helpers";
+
+// Read the selected report, even when the user has picked a different
+// scope for the next run. Older reports may lack individual measurements.
+function searchCounts(result: AnalysisResult | undefined) {
+  if (!result) return [];
+  const { feasibleInputTuples, samples, distinctStates } = result.measurements;
+  function count(n: number | undefined, unit: string) {
+    if (n === undefined || !Number.isSafeInteger(n) || n < 0) return;
+    return n + " " + unit + (n === 1 ? "" : "s");
+  }
+  return [
+    count(feasibleInputTuples, "feasible input combination"),
+    result.method === "simulation" && count(samples, "sample"),
+    count(distinctStates, "distinct state"),
+  ];
+}
 
 export function runContext(
   run: StudioRun | null,
@@ -21,9 +39,13 @@ export function runContext(
     : imported
       ? ""
       : run.request.file;
+  const kind = runKind(run);
   const scope = [
-    runKind(run),
+    kind,
     target,
+    ...(kind === "verify" || kind === "simulate"
+      ? searchCounts(run.report.results.find(isBehaviourSearch))
+      : []),
     count + (count === 1 ? " file" : " files") + " in snapshot",
   ]
     .filter(Boolean)
