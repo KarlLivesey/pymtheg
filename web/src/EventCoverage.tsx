@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
+import { useChanged } from "./useChanged";
 import type { AnalysisResult } from "../../src/reporting/report";
 import { useAnalysisPage } from "./AnalysisList";
 import {
@@ -50,22 +51,28 @@ const closedList: EventListSettings = {
 };
 
 export function EventCoverage({
-  list = closedList,
-  setList,
+  lists,
   result,
   pathSource,
   sourceLink,
   onVerifyEvent,
   relatedSource,
 }: {
-  list: EventListSettings | undefined;
-  setList: (next: EventListSettings) => void;
+  lists: WeakMap<AnalysisResult, EventListSettings>;
   result: AnalysisResult;
   pathSource: PathSource;
   sourceLink: SourceLink;
   onVerifyEvent: ((name: string) => void) | undefined;
   relatedSource: ReactNode;
 }) {
+  // Keep keystrokes local to this card. Save committed controls for when
+  // switching tabs or paging through Evidence unmounts the card.
+  const [list, setList] = useState(() => lists.get(result) ?? closedList);
+  if (useChanged([lists, result])) setList(lists.get(result) ?? closedList);
+  useLayoutEffect(() => {
+    if (list !== closedList) lists.set(result, list);
+  }, [lists, result, list]);
+
   const coverage = coverageFor(result);
   const path = usePathSettings(true, result);
   if (!coverage) return relatedSource;
