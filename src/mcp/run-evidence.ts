@@ -103,6 +103,7 @@ function eventCoverage(result: AnalysisResult): readonly unknown[] | undefined {
 
 function propertySummary(root: string, r: AnalysisResult) {
   const work = r.witnessOrDerivation;
+  const events = eventCoverage(r);
   return {
     propertyId: agentSource(root, r.propertyId),
     analysisKind: r.analysisKind,
@@ -113,7 +114,10 @@ function propertySummary(root: string, r: AnalysisResult) {
     witnessValidation: r.witnessValidation,
     trace: traceSummary(r),
     replayExampleCount: replayExamples(r).length || undefined,
-    eventCoverageCount: eventCoverage(r)?.length,
+    eventCoverageCount: events?.length,
+    neverEnabledCount: events
+      ? r.diagnostics.reduce((n, d) => n + Number(d.code === "B019"), 0)
+      : undefined,
     assumptionCount: r.assumptions.length,
     obligationCount: r.outstandingObligations.length,
     ...(r.analysisKind === "cost"
