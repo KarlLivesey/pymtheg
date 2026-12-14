@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The Trace analysis view: steps through the witness of a behaviour result
 // and jumps to the source event of each step.
-import { useMemo } from "react";
+import { Fragment, useMemo } from "react";
 import { outcomeLabel } from "../../src/reporting/status";
 import { traceEnding } from "../../src/reporting/trace";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { hasTraceStates, object, short } from "./app-helpers";
 import { displayValue } from "./display";
+import { TraceEventSearch } from "./TraceEventSearch";
 import { TraceValues } from "./TraceValues";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
@@ -159,7 +160,7 @@ export function TraceView({
         </section>
       )}
       {states.length > 0 ? (
-        <>
+        <Fragment key={traceResult?.propertyId}>
           <div className="trace-controls">
             <button
               className="button secondary"
@@ -184,7 +185,6 @@ export function TraceView({
           {states.length > visibleSteps && (
             <form
               className="trace-jump"
-              key={traceResult?.propertyId}
               onSubmit={(event) => {
                 event.preventDefault();
                 const form = event.currentTarget;
@@ -215,6 +215,13 @@ export function TraceView({
                 Go to step
               </button>
             </form>
+          )}
+          {states.length > visibleSteps && (
+            <TraceEventSearch
+              byStep={byStep}
+              index={index}
+              onStep={traceStep}
+            />
           )}
           <div className="trace-timeline">
             {states.slice(first, first + visibleSteps).map((_, offset) => {
@@ -263,12 +270,8 @@ export function TraceView({
               )
             )}
           </div>
-          <TraceValues
-            key={traceResult?.propertyId}
-            previous={previous?.values}
-            current={state?.values}
-          />
-        </>
+          <TraceValues previous={previous?.values} current={state?.values} />
+        </Fragment>
       ) : (
         <div className="empty-state">
           <span className="empty-symbol">↝</span>
