@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { Span } from "../shared/identity.js";
 import type { Report } from "./report.js";
 import { recordedEvents, type EventRow } from "./recorded-events.js";
 import { searchDomain } from "./search-comparison.js";
@@ -58,12 +59,17 @@ export function compareEvents(current: Report, previous: Report) {
   };
 }
 
-function counts(events: Events, row: EventRow | undefined) {
+type Locate = (
+  span: Span,
+) => (Span & { line: number; column: number }) | undefined;
+
+function counts(events: Events, row: EventRow | undefined, locate: Locate) {
   if (!row) return null;
   return {
     enabledStates: row.enabledStates,
     transitionsTaken: row.transitionsTaken,
     shortestPathLength: requiredLength(events, row),
+    span: locate(row.span),
   };
 }
 
@@ -80,14 +86,15 @@ export function* eventDifferencePage(
   differences: NonNullable<ReturnType<typeof eventDifferences>>,
   offset: number,
   limit: number,
+  locations: { previous: Locate; current: Locate },
 ) {
   const end = Math.min(differences.rows.length, offset + limit);
   for (let index = offset; index < end; index++) {
     const pair = differences.rows[index]!;
     yield {
       name: pair.name,
-      previous: counts(differences.previous, pair.previous),
-      current: counts(differences.current, pair.current),
+      previous: counts(differences.previous, pair.previous, locations.previous),
+      current: counts(differences.current, pair.current, locations.current),
     };
   }
 }

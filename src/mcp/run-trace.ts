@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { AnalysisResult } from "../reporting/report.js";
 import { behaviourForFinding } from "../reporting/finding-traces.js";
-import {
-  snapshotPosition,
-  snapshotSources,
-} from "../reporting/snapshot-source.js";
+import { runPosition } from "./run-source.js";
 import {
   traceEnding,
   tracePage,
@@ -46,29 +43,14 @@ export function findingTraceLinks(root: string, results: AnalysisResult[]) {
   };
 }
 
-// Recorded files are immutable. Share the file lookup and lazy line indexes
-// across trace pages and individual steps until the snapshot is released.
-const traceSources = new WeakMap<
-  AgentRun["report"]["snapshot"]["files"],
-  ReturnType<typeof snapshotSources>
->();
-
 export function presentStep(root: string, run: AgentRun) {
-  const files = run.report.snapshot.files;
-  let sourceAt = traceSources.get(files);
-  function sources() {
-    if (!sourceAt) {
-      sourceAt = snapshotSources(files);
-      traceSources.set(files, sourceAt);
-    }
-    return sourceAt;
-  }
+  const locate = runPosition(run);
   return (step: TraceStep) => ({
     ...step,
     span: step.span
       ? {
           ...step.span,
-          ...snapshotPosition(sources(), step.span),
+          ...locate(step.span),
           file: agentSource(root, step.span.file),
         }
       : null,

@@ -82,6 +82,9 @@ Each changed `name` has `previous` and `current` counts. A null side means
 the event was absent. Verify records `enabledStates` and `transitionsTaken`.
 Simulate counts executions in `transitionsTaken`. Only required events have
 a `shortestPathLength`, null if unreachable. Follow `nextOffset`.
+When a side has a recorded source location, pass its `span.file` and
+`span.line` as `file` and `startLine` to `read_source` with that side’s
+`runId` from the comparison header.
 
 For large findings, use `section: "comparison_index"` with both run IDs.
 It lists the same changes without the explanations or related locations.
@@ -572,6 +575,14 @@ const eventChanges = await call("read_run", {
 expect(eventChanges.total === 1 && eventChanges.items[0].name === "add");
 expect(eventChanges.items[0].current.shortestPathLength === 1);
 expect(!("shortestPathLength" in eventChanges.items[0].previous));
+const eventSpan = eventChanges.items[0].current.span;
+const eventSource = await call("read_source", {
+  runId: eventChanges.current.runId,
+  file: eventSpan.file,
+  startLine: eventSpan.line,
+  limit: 1,
+});
+expect(eventSource.fromBuffer && eventSource.lines[0].includes("event add"));
 const claims = await call("read_run", {
   runId: failing.runId,
   section: "property_index",
