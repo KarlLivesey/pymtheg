@@ -132,6 +132,17 @@ try {
   );
   await verify.press("Enter");
   await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  const evidence = page.locator(".evidence-summary");
+  await expect(evidence).toContainText(
+    "1 model explored · 1 machine invariant · 1 state-domain check",
+  );
+  const search = page.getByLabel("Search evidence");
+  await search.fill("state-domains");
+  await expect(
+    page.getByText("1 matching check", { exact: true }),
+  ).toBeVisible();
+  await expect(evidence).toContainText("1 machine invariant");
+  await search.fill("");
   await page
     .getByText("Event coverage · 1 event · 0 never enabled")
     .press("Enter");
