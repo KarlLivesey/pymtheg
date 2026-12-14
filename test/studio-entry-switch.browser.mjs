@@ -130,6 +130,17 @@ try {
   await expect(page.locator(".snapshot-banner")).toContainText(
     "Use Verify on Worker",
   );
+  await verify.press("Enter");
+  await page.getByRole("button", { name: "Evidence", exact: true }).click();
+  await page
+    .getByText("Event coverage · 1 event · 0 never enabled")
+    .press("Enter");
+  const event = page.getByRole("listitem").filter({ hasText: "finish" });
+  await expect(event).toContainText("Enabled in 1 state · 1 transition");
+  await expect(
+    event.getByRole("button", { name: /Open event finish/ }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Design files" })
     .getByRole("button", { name: /a.pym/ })
