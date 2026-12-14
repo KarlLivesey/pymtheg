@@ -145,6 +145,17 @@ export function HistoryView({
         {notice && (
           <p role="alert">
             {notice}{" "}
+            {exporting.canOmitSource && hasSource && (
+              <button
+                className="text-link"
+                onClick={() => {
+                  start(paths, true);
+                  exportButton.current?.focus();
+                }}
+              >
+                Download without source text
+              </button>
+            )}{" "}
             <button
               className="text-link"
               onClick={() => {
