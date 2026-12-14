@@ -72,6 +72,7 @@ function useComparisonPath(active: boolean, runId: string | undefined) {
   if (active && runId !== path.runId) setPath(defaults);
   return {
     open: path.open,
+    showStep: (index: number) => setPath({ runId, open: true, start: index }),
     setOpen: (open: boolean) =>
       setPath((p) => (p.open === open ? p : { ...p, open })),
     paging: {

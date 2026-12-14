@@ -82,6 +82,9 @@ Each changed `name` has `previous` and `current` counts. A null side means
 the event was absent. Verify records `enabledStates` and `transitionsTaken`.
 Simulate counts executions in `transitionsTaken`. Only required events have
 a `shortestPathLength`, null if unreachable. Follow `nextOffset`.
+When both runs reach the same required event by different recorded paths,
+pass the row's zero-based `firstPathDifferenceIndex` as the `offset` for
+`section: "event_path"` on each run to read the first differing step.
 When a side has a recorded source location, pass its `span.file` and
 `span.line` as `file` and `startLine` to `read_source` with that side’s
 `runId` from the comparison header.

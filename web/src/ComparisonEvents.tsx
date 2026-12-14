@@ -100,6 +100,9 @@ export function ComparisonEvents({
         {(pair) => (
           <article className="comparison-cost" key={pair.name}>
             <h4>{pair.name}</h4>
+            {pair.pathDifference && (
+              <PathDifference {...pair.pathDifference} settings={settings} />
+            )}
             <div className="compare-progress">
               <EventResult
                 key={previous.id}
@@ -124,6 +127,34 @@ export function ComparisonEvents({
         )}
       </AnalysisList>
     </section>
+  );
+}
+
+function PathDifference({
+  index,
+  previous,
+  current,
+  settings,
+}: {
+  index: number;
+  previous: string[];
+  current: string[];
+  settings: ReturnType<typeof useComparisonSettings>;
+}) {
+  return (
+    <p>
+      <button
+        className="text-link"
+        onClick={() => {
+          settings.previousPath.showStep(Math.min(index, previous.length - 1));
+          settings.currentPath.showStep(Math.min(index, current.length - 1));
+        }}
+      >
+        Show first path difference at step {index + 1}
+      </button>{" "}
+      · Previous <code>{previous[index] ?? "Path ended"}</code> · Current{" "}
+      <code>{current[index] ?? "Path ended"}</code>
+    </p>
   );
 }
 
