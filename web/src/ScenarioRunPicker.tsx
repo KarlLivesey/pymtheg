@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { runPosition } from "./app-helpers";
+import { machineCheckLabels } from "./run-context";
 import { canCopyScenario } from "./useScenarioSettings";
 
 export function ScenarioRunPicker({
@@ -34,8 +35,12 @@ export function ScenarioRunPicker({
         </option>
         {matching.map((run) => (
           <option key={run.id} value={run.id}>
-            {runPosition(runs, run)} · {run.request.kind} · seed{" "}
-            {run.request.seed}
+            {[
+              runPosition(runs, run),
+              run.request.kind,
+              ...machineCheckLabels(run),
+              `seed ${run.request.seed}`,
+            ].join(" · ")}
           </option>
         ))}
       </select>

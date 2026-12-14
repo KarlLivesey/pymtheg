@@ -255,6 +255,8 @@ Review the draft before applying it or saving it to the project.
 **Copy settings from a run** restores the scope, seed and limits from a
 completed Studio simulation or verification of the same file and entry.
 It edits the draft and leaves your source and applied settings unchanged.
+Until you edit the draft, the Verify command includes the copied run’s
+`--cover` and `--deadlock-free` options. These checks stay out of saved scenarios.
 For a current run with missing, invalid or unused examples,
 choose **Edit run scenario** in Findings to open that run’s settings
 as a draft. Apply your changes and run again.
