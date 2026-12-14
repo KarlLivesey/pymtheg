@@ -320,7 +320,9 @@ If Studio cannot make paths relative, it stops the export and explains why.
 Imported reports are labelled historical/imported. This workspace has not
 rerun or authenticated them. Invalid report schemas are rejected.
 History shows the recorded session state and identifies imported checks,
-simulations and verification runs.
+simulations and verification runs. History and Compare show the recorded
+seed when an imported simulation has a matching state-domain result and
+the simulation results agree on the seed.
 
 After a completed machine simulation, open **Sampled events** in Evidence
 to see how often each event ran. **Unobserved only** shows events the samples

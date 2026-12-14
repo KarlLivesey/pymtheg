@@ -25,6 +25,20 @@ export function reportEvents(report: Report) {
   if (events && events.sampled === (requested === "simulate")) return events;
 }
 
+// The sampler hashes the original digits, including any leading zeroes.
+export function importedSeed(report: Report) {
+  if (report.session.requested !== "simulate") return;
+  const domain = entryCheck(report, "/state-domains");
+  if (domain?.analysisKind !== "behaviour" || domain.method !== "simulation")
+    return;
+  const seed = domain.scope.seed;
+  if (!seed || !/^\d+$/.test(seed)) return;
+  for (const result of report.results) {
+    if (result.method === "simulation" && result.scope.seed !== seed) return;
+  }
+  return seed;
+}
+
 // An export has no Studio request. Recover the check labels, even when
 // deadlock freedom is unresolved. Only the report supplies the verdict.
 export function importedChecks(report: Report) {
