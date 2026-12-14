@@ -126,7 +126,7 @@ try {
   // The report format serializes bigint witnesses as decimal strings.
   assert.deepEqual((await download()).report, JSON.parse(uploaded));
   await expect(page.locator(".history-card.selected")).toContainText(
-    "imported check",
+    "imported check · report.json",
   );
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await page.getByLabel("Previous run").selectOption(baseline);

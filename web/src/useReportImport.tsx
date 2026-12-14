@@ -77,7 +77,7 @@ export function useReportImport(
         setError("Could not import " + file.name + ". " + result.error);
       } else {
         restoreFocus();
-        onReady(result.run);
+        onReady({ ...result.run, importName: file.name });
       }
     };
     reader.onloadend = () => {

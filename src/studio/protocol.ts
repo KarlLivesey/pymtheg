@@ -53,6 +53,8 @@ export interface StudioRun {
   symbols: SymbolView[];
   error: string | null;
   persistenceError?: string;
+  /** Local file name for a report opened in this browser session. */
+  importName?: string;
 }
 export interface ProjectView {
   workspace?: import("../shared/workspace.js").WorkspaceIdentity | null;
