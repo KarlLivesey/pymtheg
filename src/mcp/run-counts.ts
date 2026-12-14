@@ -50,7 +50,8 @@ function countReport(report: Report, stale: boolean) {
     if (result.outcome !== "counterexample") continue;
     if (result.witnessValidation === "source_replayed") counterexamples++;
     else if (!behaviour) structuralFindings++;
-    else if (tracePage(result, 0, 0).total > 0) counterexamples++;
+    else if (tracePage(result, 0, 0, { immutable: true }).total > 0)
+      counterexamples++;
   }
   return {
     stale,

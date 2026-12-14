@@ -25,7 +25,8 @@ function encode(
   if (selection.step !== undefined) {
     if (!traceSummary(property))
       throw Error("Choose a unique property with a trace from property_index.");
-    const recorded = tracePage(property, selection.step, 1).steps[0];
+    const recorded = tracePage(property, selection.step, 1, { immutable: true })
+      .steps[0];
     if (!recorded) throw Error("Step is outside the recorded trace.");
     return json(presentStep(root, run)(recorded));
   }
