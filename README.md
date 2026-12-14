@@ -224,7 +224,7 @@ In a separate copy, introduce the fault and run
 `pymtheg control faulty.pym --entry Switch --invariant light --event press`.
 [Control](docs/support.md#behaviour-engines) exits 0 only when the named
 invariant catches the fault on the expected replay and the search completes
-without other errors.
+without other errors. Try the [switch walkthrough](docs/journeys.md#would-the-invariant-catch-a-broken-switch).
 
 **Options for `check`, `verify` and `simulate`.** `--out report.json` also
 writes the JSON report to a file, atomically, and still prints the text
@@ -234,7 +234,7 @@ relative snapshot paths and omits source text and local output paths.
 Review filenames, findings, assumptions and trace values before sharing.
 Keep the full JSON report if you need to inspect the recorded source.
 `--verbose` prints progress phases on stderr, so stdout stays clean. For
-`verify` and `simulate` only, `--timeout 500ms` or `45s` sets a time budget for
+`verify`, `simulate` and `control`, `--timeout 500ms` or `45s` sets a time budget for
 the behavioural exploration (1ms to 120s); running out leaves the result
 incomplete (exit 2). There is none by default: the state budget and sample
 limits bound the work, so the result does not depend on machine speed.
