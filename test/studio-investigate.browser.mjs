@@ -102,6 +102,9 @@ try {
     .getByRole("button", { name: /Compare with current: quote\.pym/ })
     .click();
   await expect(page.getByLabel("Previous run")).toHaveValue(baseline);
+  await expect(page.locator(".comparison-digests")).toHaveText(
+    "Source digests differ.",
+  );
   await page.getByRole("button", { name: "Browse changed files" }).click();
   await expect(
     page.getByRole("button", { name: "Previous source: quote.pym" }),

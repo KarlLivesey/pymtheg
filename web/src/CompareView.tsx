@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useMemo } from "react";
 import { compareReports } from "../../src/reporting/compare";
+import type { Report } from "../../src/reporting/report";
 import { ComparisonWork } from "./ComparisonWork";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
@@ -8,6 +9,32 @@ import { ComparisonFindings } from "./ComparisonFindings";
 import { ComparisonFiles } from "./ComparisonFiles";
 import { comparisonLabel } from "./app-helpers";
 import type { useComparisonSettings } from "./useAnalysisSelection";
+
+// A search shares its settings across properties. An imported report may
+// have missing or conflicting digests, so don't pick one arbitrarily.
+function settingsDigest(report: Report) {
+  let digest: string | undefined;
+  for (const result of report.results) {
+    if (result.analysisKind !== "behaviour") continue;
+    const value = result.scope.settingsDigest;
+    if (!value || (digest && digest !== value)) return undefined;
+    digest = value;
+  }
+  return digest;
+}
+
+function compareDigests(a: string | undefined, b: string | undefined) {
+  if (!a || !b) return "digest unavailable";
+  return a === b ? "digests match" : "digests differ";
+}
+
+function searchRun(report: Report) {
+  return (
+    report.session.requested === "verify" ||
+    report.session.requested === "simulate"
+  );
+}
+
 export function CompareView({
   root,
   current,
@@ -29,10 +56,17 @@ export function CompareView({
   const previous = runs.find((r) => r.id === baseline && r.id !== current?.id),
     a = current?.report,
     b = previous?.report;
-  const comparison = useMemo(
-    () => (a && b ? compareReports(a, b) : null),
-    [a, b],
-  );
+  const comparison = useMemo(() => {
+    if (!a || !b) return null;
+    return {
+      ...compareReports(a, b),
+      source: compareDigests(a.snapshot.sourceDigest, b.snapshot.sourceDigest),
+      settings:
+        searchRun(a) && searchRun(b)
+          ? compareDigests(settingsDigest(a), settingsDigest(b))
+          : null,
+    };
+  }, [a, b]);
   const unfinished =
     !!a &&
     !!b &&
@@ -76,10 +110,16 @@ export function CompareView({
         </div>
       ) : (
         <>
+          <p className="comparison-digests">
+            Source {comparison.source}.
+            {comparison.settings && ` Search settings ${comparison.settings}.`}
+          </p>
           <div className="comparison-summary">
             <span>
-              <strong>{comparison.changedFiles.length}</strong> changed source
-              files
+              <strong>{comparison.changedFiles.length}</strong>
+              {comparison.coverageChanged
+                ? "file or path changes"
+                : "changed source files"}
             </span>
             <span>
               <strong>{comparison.added.length}</strong> newly reported findings
@@ -107,10 +147,10 @@ export function CompareView({
                 ? "The runs selected different design files. "
                 : ""}
               {differentEntry
-                ? "The runs checked different behaviour entry points. "
+                ? "The recorded entry paths or names differ. "
                 : ""}
               {comparison.coverageChanged
-                ? "Different design files were checked. "
+                ? "Source paths differ. Files, findings and work estimates are matched by recorded paths, so moving a design can affect the lists below. "
                 : ""}
               {comparison.scopeChanged
                 ? "Scopes, seeds, tool versions or assumptions differ. "
