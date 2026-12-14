@@ -108,12 +108,24 @@ function recordedEvents(
     : undefined;
 }
 
-// Only the required declaration has a path. A complete search records null
-// for an unreachable event. Missing evidence cannot establish either result.
+// Published coverage rows are immutable. Share the lookup across summaries,
+// page totals and individual steps, including when no path was recorded.
+const eventPaths = new WeakMap<
+  readonly unknown[],
+  ReturnType<typeof recordedPath>
+>();
+
 function eventPath(result: AnalysisResult) {
   if (result.completion !== "complete" || !result.exhaustive) return;
   const rows = recordedEvents(result, "eventCoverage");
   if (!rows) return;
+  if (!eventPaths.has(rows)) eventPaths.set(rows, recordedPath(rows));
+  return eventPaths.get(rows);
+}
+
+// Only the required declaration has a path. A complete search records null
+// for an unreachable event. Missing evidence cannot establish either result.
+function recordedPath(rows: readonly unknown[]) {
   const event = rows.find((row) => object(row) && "shortestPath" in row);
   if (!object(event)) return;
   const steps = event.shortestPath;
