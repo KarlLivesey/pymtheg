@@ -35,7 +35,7 @@ import {
   relativePath,
   scenarioLimits,
 } from "./app-helpers";
-import { ArchitectureView } from "./ArchitectureView";
+import { ArchitectureWorkspace } from "./ArchitectureWorkspace";
 import type { RecordAction, RecordRequest } from "./useGraphEditor";
 import { CodeGraphView } from "./CodeGraphView";
 import type { GraphStart } from "./code-graph-history";
@@ -772,7 +772,7 @@ function App() {
         )}
         {(architectureVisited || architectureOpen) && (
           <div hidden={!architectureOpen || graphOpen}>
-            <ArchitectureView
+            <ArchitectureWorkspace
               onGraphEditorClosed={(request, id) => {
                 if (graphEditor.current !== request) return;
                 if (id)
