@@ -5,7 +5,7 @@ import { compareReports } from "../../src/reporting/compare";
 import { ComparisonEvents } from "./ComparisonEvents";
 import { ComparisonProgress } from "./ComparisonProgress";
 import { ComparisonScope } from "./ComparisonScope";
-import { ComparisonWork } from "./ComparisonWork";
+import { ComparisonWork, workComparison } from "./ComparisonWork";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { ComparisonFindings } from "./ComparisonFindings";
@@ -15,6 +15,7 @@ import type { useComparisonSettings } from "./useAnalysisSelection";
 
 type Comparison = ReturnType<typeof compareReports> & {
   events: ReturnType<typeof compareEvents>;
+  work: ReturnType<typeof workComparison>;
 };
 
 // Inspecting source unmounts Compare. Keep only the last ordered pair of
@@ -27,6 +28,7 @@ function comparisonFor(current: Report, previous: Report) {
   const comparison = {
     ...compareReports(current, previous),
     events: compareEvents(current, previous),
+    work: workComparison(current, previous),
   };
   recent = new WeakMap([[current, new WeakMap([[previous, comparison]])]]);
   return comparison;
@@ -215,6 +217,7 @@ export function CompareView({
           )}
           {current && previous && (
             <ComparisonWork
+              estimates={comparison.work}
               root={root}
               current={current}
               previous={previous}
