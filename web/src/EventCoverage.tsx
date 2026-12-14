@@ -11,7 +11,9 @@ import {
 import type { Span } from "../../src/shared/identity";
 import type { SourceLink, useSnapshotLocation } from "./useSnapshotLocation";
 import {
-  usePathSettings,
+  closedPath,
+  pathControls,
+  type EventControls,
   type PathSettings,
   type EventListSettings,
 } from "./useAnalysisSelection";
@@ -51,14 +53,14 @@ const closedList: EventListSettings = {
 };
 
 export function EventCoverage({
-  lists,
+  events,
   result,
   pathSource,
   sourceLink,
   onVerifyEvent,
   relatedSource,
 }: {
-  lists: WeakMap<AnalysisResult, EventListSettings>;
+  events: WeakMap<AnalysisResult, EventControls>;
   result: AnalysisResult;
   pathSource: PathSource;
   sourceLink: SourceLink;
@@ -67,14 +69,23 @@ export function EventCoverage({
 }) {
   // Keep keystrokes local to this card. Save committed controls for when
   // switching tabs or paging through Evidence unmounts the card.
-  const [list, setList] = useState(() => lists.get(result) ?? closedList);
-  if (useChanged([lists, result])) setList(lists.get(result) ?? closedList);
+  const [list, setList] = useState(
+    () => events.get(result)?.list ?? closedList,
+  );
+  const [position, setPosition] = useState(
+    () => events.get(result)?.path ?? closedPath,
+  );
+  if (useChanged([events, result])) {
+    const saved = events.get(result);
+    setList(saved?.list ?? closedList);
+    setPosition(saved?.path ?? closedPath);
+  }
   useLayoutEffect(() => {
-    if (list !== closedList) lists.set(result, list);
-  }, [lists, result, list]);
+    if (list !== closedList || position !== closedPath)
+      events.set(result, { list, path: position });
+  }, [events, result, list, position]);
 
   const coverage = coverageFor(result);
-  const path = usePathSettings(true, result);
   if (!coverage) return relatedSource;
   const { rows, sampled, missing, required } = coverage;
   return (
@@ -103,7 +114,7 @@ export function EventCoverage({
           steps={required.path}
           spanAt={required.spanAt}
           source={pathSource}
-          path={path}
+          path={pathControls(position, setPosition)}
         />
       )}
       <details

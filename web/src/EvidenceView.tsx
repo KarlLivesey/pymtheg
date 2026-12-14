@@ -275,7 +275,7 @@ export function EvidenceView({
                 {traces.has(r) && <TraceLink result={r} onTrace={onTrace} />}
               </div>
               <EventCoverage
-                lists={settings.lists}
+                events={settings.events}
                 pathSource={pathSource}
                 result={r}
                 sourceLink={sourceLink}

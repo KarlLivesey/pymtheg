@@ -3,7 +3,13 @@
 // filter and search, compared run, trace property and step, and whether an
 // exported report includes source text. Kept while the views switch. On
 // narrow screens a chosen view is scrolled into sight and focused.
-import { useLayoutEffect, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { useChanged } from "./useChanged";
 import type { AnalysisResult } from "../../src/reporting/report";
 import type { EventFilter } from "./EventSearch";
@@ -73,36 +79,46 @@ export type EventListSettings = {
   start: number;
 };
 
-// Multiple results in an imported report can have their own event lists.
-// Keep only the lists the user opened, for the current result set.
+export const closedPath = {
+  open: false,
+  start: 0,
+  eventQuery: "",
+  exactEvent: false,
+  match: null as number | null,
+};
+
+export type EventControls = {
+  list: EventListSettings;
+  path: typeof closedPath;
+};
+
+// Imported results can have separate lists and paths. Keep their controls
+// only for the current run and result set.
 export function useEvidenceSettings(
   runId: string | undefined,
   results: AnalysisResult[] | undefined,
 ) {
   const settings = useResultListSettings(runId);
-  const [lists, setLists] = useState(
-    () => new WeakMap<AnalysisResult, EventListSettings>(),
+  const [events, setEvents] = useState(
+    () => new WeakMap<AnalysisResult, EventControls>(),
   );
-  if (useChanged([runId, results])) setLists(new WeakMap());
-  return { ...settings, lists };
+  if (useChanged([runId, results])) setEvents(new WeakMap());
+  return { ...settings, events };
 }
 
 // Each run has at most one required path. Changing the baseline should
 // leave the current path open at the same step.
-export function usePathSettings(
-  active: boolean,
-  owner: string | object | undefined,
-) {
-  const defaults = {
-    owner,
-    open: false,
-    start: 0,
-    eventQuery: "",
-    exactEvent: false,
-    match: null as number | null,
-  };
+function usePathSettings(active: boolean, owner: string | undefined) {
+  const defaults = { ...closedPath, owner };
   const [path, setPath] = useState(defaults);
   if (active && owner !== path.owner) setPath(defaults);
+  return pathControls(path, setPath);
+}
+
+export function pathControls<T extends typeof closedPath>(
+  path: T,
+  setPath: Dispatch<SetStateAction<T>>,
+) {
   return {
     open: path.open,
     eventQuery: path.eventQuery,
