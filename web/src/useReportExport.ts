@@ -73,10 +73,11 @@ export function useReportExport(
         let request: ExportRequest;
         const batch = batches.next();
         if (!batch.done) {
+          const { rows, start, total } = batch.value;
           setProgress(
-            `Preparing report · ${Math.floor(batch.value.progress * 10) * 10}%`,
+            `Preparing report · ${Math.floor((start / total) * 10) * 10}%`,
           );
-          request = batch.value.rows;
+          request = rows;
         } else {
           setProgress("Writing report…");
           request = {
