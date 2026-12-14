@@ -39,6 +39,20 @@ function encoded(value: unknown) {
   );
 }
 
+function traceValueChanged(before: unknown, after: unknown) {
+  if (before === after) return false;
+  // Within each of these types, distinct values have distinct encodings.
+  // Across types a bigint and its decimal string can still match.
+  if (
+    typeof before === typeof after &&
+    (typeof before === "bigint" ||
+      typeof before === "string" ||
+      typeof before === "boolean")
+  )
+    return true;
+  return encoded(before) !== encoded(after);
+}
+
 /** Include values that left scope as well as those present in the new state. */
 export function* traceValues(
   previous: Record<string, unknown>,
@@ -47,7 +61,7 @@ export function* traceValues(
   for (const name of Object.keys({ ...previous, ...current })) {
     const before = Object.hasOwn(previous, name) ? previous[name] : undefined;
     const after = Object.hasOwn(current, name) ? current[name] : undefined;
-    const changed = before !== after && encoded(before) !== encoded(after);
+    const changed = traceValueChanged(before, after);
     yield { name, before, after, changed };
   }
 }
