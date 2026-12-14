@@ -12,7 +12,7 @@
  * piece is sent again with every text. A prepared document whose text is
  * the one it was given for its path comes back by reference. */
 import type { ArchitectureDocument } from "./schema.js";
-import type { ArchitectureWorkerInput } from "./runner.js";
+import type { ArchitectureWorkerInput, HistoryWork } from "./runner.js";
 
 /** A document as sent: its text, or the text held for its path. */
 export type DocumentRef =
@@ -29,7 +29,7 @@ export type PostedInput =
       save?: true;
       linked?: string[];
     }
-  | { archive: unknown };
+  | HistoryWork;
 
 /** The documents one side holds: those of the answered piece `piece`. */
 export interface HeldDocuments {

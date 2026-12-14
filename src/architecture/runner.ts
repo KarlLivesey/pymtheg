@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { documentSchema } from "./schema.js";
 import { maxStoredDocuments, documentCountsWithinLimits } from "./limits.js";
-import { historySchema } from "./history.js";
+import { historySchema, historySummarySchema } from "./history.js";
 import { Worker } from "node:worker_threads";
 import { architectureWork } from "./worker-work.js";
 import {
@@ -14,6 +14,7 @@ import {
   type HeldDocuments,
 } from "./worker-documents.js";
 import { indexSchema, type ArchitectureDocument } from "./model.js";
+export type HistoryWork = { archive: unknown; inspect?: true };
 /** Work posted to the architecture worker thread. */
 export type ArchitectureWorkerInput =
   | ArchitectureDocument[]
@@ -27,7 +28,7 @@ export type ArchitectureWorkerInput =
        * caller (`prepareHeadingIdentities`). */
       linked?: string[];
     }
-  | { archive: unknown };
+  | HistoryWork;
 /** Messages posted back by the architecture worker thread. */
 export type ArchitectureWorkerMessage =
   | { id: number; kind: "indexed"; value: unknown }
@@ -89,6 +90,13 @@ export function prepareSaveInWorker(
 }
 export function historyInWorker(archive: unknown, signal: AbortSignal) {
   return runArchitectureWorker({ archive }, signal, historySchema);
+}
+export function inspectHistoryInWorker(archive: unknown, signal: AbortSignal) {
+  return runArchitectureWorker(
+    { archive, inspect: true },
+    signal,
+    historySummarySchema,
+  );
 }
 /** Below this much document text (in characters), indexing in-process costs less than
  * starting a worker thread; larger work keeps the thread (and its memory

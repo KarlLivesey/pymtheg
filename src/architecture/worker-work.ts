@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** The architecture indexing work, run in the worker thread or, when small, in-process. */
 import { prepareHeadingIdentities } from "./heading-identities.js";
-import { validateHistory } from "./history.js";
+import { historySummary, validateHistory } from "./history.js";
 import { settleIndexCache, threadIndexCache } from "./index-cache.js";
 import { indexArchitecture } from "./model.js";
 import type { ArchitectureWorkerInput } from "./runner.js";
@@ -23,7 +23,8 @@ export function architectureWork(input: ArchitectureWorkerInput): unknown {
       if (input.save) return { documents };
       return { documents, index: indexArchitecture(documents, {}, cache) };
     }
-    return validateHistory(input.archive);
+    const archive = validateHistory(input.archive);
+    return input.inspect ? historySummary(archive) : archive;
   } finally {
     settleIndexCache(cache);
   }

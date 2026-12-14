@@ -159,6 +159,48 @@ export const historySchema = historyV3Schema.extend({
   verification: verificationSchema.optional(),
 });
 export type ArchitectureHistory = z.infer<typeof historySchema>;
+
+export function historyCounts(archive: ArchitectureHistory) {
+  return {
+    checkpoints: archive.revisions.length,
+    planVersions: archive.design.planVersions.length,
+    codeLinks: archive.design.codeLinks.length,
+    recordedChanges: archive.design.changes.length,
+    verificationRuns: archive.verification?.runs.length ?? 0,
+  };
+}
+
+const count = z.number().int().nonnegative();
+export const historySummarySchema = z
+  .object({
+    checkpoints: count,
+    planVersions: count,
+    codeLinks: count,
+    recordedChanges: count,
+    verificationRuns: count,
+    active: digest,
+    contentHash: digest,
+    documents,
+    hasDraft: z.boolean(),
+  })
+  .strict();
+
+/** Only the active manifest and counts need to leave the worker for inspection. */
+export function historySummary(
+  archive: ArchitectureHistory,
+): z.infer<typeof historySummarySchema> {
+  // Validation guarantees that the active revision and its snapshot exist.
+  const active = archive.revisions.find((r) => r.id === archive.active)!;
+  const snapshot = archive.snapshots.find((s) => s.id === active.snapshot)!;
+  return {
+    ...historyCounts(archive),
+    active: archive.active,
+    contentHash: snapshot.contentHash,
+    documents: snapshot.documents,
+    hasDraft: archive.draft !== null,
+  };
+}
+
 /** Normalize old archives before validating content. Checkpoints and content identity are distinct. */
 export function validateHistory(raw: unknown): ArchitectureHistory {
   const source = raw as { schema?: unknown } | null;
