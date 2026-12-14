@@ -18,7 +18,7 @@ import { json } from "../shared/identity.js";
 import { eventLocation } from "./run-source.js";
 import { agentLimits } from "./limits.js";
 import { responseBytes } from "./server-shared.js";
-import { findingPresenter } from "../reporting/explain.js";
+import type { findingPages } from "./check-findings.js";
 import { agentSource, interfaceOutput } from "./identities.js";
 import type { AgentRun } from "./workspace.js";
 
@@ -32,6 +32,7 @@ export const comparisonSections = [
   "event_comparison",
 ] as const;
 type ComparisonSection = (typeof comparisonSections)[number];
+type FindingsFor = ReturnType<typeof findingPages>;
 
 export function isComparisonSection(
   section: string,
@@ -103,6 +104,7 @@ export function compareRuns(
   section: ComparisonSection,
   offset: number,
   limit: number,
+  findingsFor: FindingsFor,
 ) {
   const files =
     section === "file_comparison"
@@ -138,7 +140,15 @@ export function compareRuns(
   const result = files
     ? fileChanges(root, files, offset, limit)
     : section === "comparison" || section === "comparison_index"
-      ? findingChanges(root, current, previous, section, offset, limit)
+      ? findingChanges(
+          root,
+          current,
+          previous,
+          section,
+          offset,
+          limit,
+          findingsFor,
+        )
       : section === "unmatched_costs"
         ? unmatchedCosts(root, current, previous, offset, limit)
         : workEstimates(root, current, previous, offset, limit);
@@ -335,19 +345,24 @@ function findingChanges(
   section: "comparison" | "comparison_index",
   offset: number,
   limit: number,
+  findingsFor: FindingsFor,
 ) {
   const changes = findingIndices(previous, current);
   const added = changes.added.length;
   const notReported = changes.notReported.length;
   function page(run: AgentRun, change: "added" | "notReported", start: number) {
     const items = [];
-    let explain: ReturnType<typeof findingPresenter> | undefined;
     const indices = changes[change];
     const end = Math.min(indices.length, offset + limit - start);
-    for (let i = Math.max(0, offset - start); i < end; i++) {
+    const first = Math.max(0, offset - start);
+    const explain =
+      section === "comparison" && first < end
+        ? findingsFor(run.report, false).present
+        : undefined;
+    for (let i = first; i < end; i++) {
       const findingIndex = indices[i]!;
       const d = run.report.diagnostics[findingIndex]!;
-      if (section === "comparison_index") {
+      if (!explain) {
         items.push({
           change,
           runId: run.id,
@@ -358,7 +373,6 @@ function findingChanges(
           relatedLocationCount: d.related.length,
         });
       } else {
-        explain ??= findingPresenter(run.report);
         items.push({
           change,
           runId: run.id,

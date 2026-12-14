@@ -333,6 +333,7 @@ export function registerResultTools(
             a.section,
             a.offset,
             a.limit,
+            findingsFor,
           ),
           false,
           a.section === "comparison"
