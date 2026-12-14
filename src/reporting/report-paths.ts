@@ -194,6 +194,20 @@ export function mapReportPaths(
   };
 }
 
+// Studio can omit text before copying a report to its export worker.
+// Recheck at serialization without rebuilding an already stripped snapshot.
+export function withoutSourceText(report: Report): Report {
+  const { snapshot } = report;
+  if (snapshot.files.every((file) => file.text === "")) return report;
+  return {
+    ...report,
+    snapshot: {
+      ...snapshot,
+      files: snapshot.files.map((file) => ({ ...file, text: "" })),
+    },
+  };
+}
+
 // The CLI and Studio share the same export envelope. Only the explicit
 // archival choices in Studio can retain original paths or source text.
 export function reportExportJson(
@@ -204,15 +218,7 @@ export function reportExportJson(
   // has decimal strings, so it needs no per-value conversion on export.
   values: "native" | "json" = "native",
 ) {
-  const exported = includeSource
-    ? report
-    : {
-        ...report,
-        snapshot: {
-          ...report.snapshot,
-          files: report.snapshot.files.map((file) => ({ ...file, text: "" })),
-        },
-      };
+  const exported = includeSource ? report : withoutSourceText(report);
   const json = JSON.stringify(
     {
       format: "pymtheg.export/v1",

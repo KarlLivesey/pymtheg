@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { useLayoutEffect, useRef, useState } from "react";
-import type { relativeFiles } from "../../src/reporting/report-paths";
+import {
+  type relativeFiles,
+  withoutSourceText,
+} from "../../src/reporting/report-paths";
 import type { StudioRun } from "../../src/studio/protocol";
 import { batchSize, reportRows, rowCount, withRows } from "./report-batches";
 import { runKind } from "./app-helpers";
@@ -76,7 +79,9 @@ export function useReportExport(
         } else {
           setProgress("Writing report…");
           request = {
-            report: withRows(report),
+            report: withRows(
+              includeSource ? report : withoutSourceText(report),
+            ),
             includeSource,
             paths: original ? undefined : paths,
           };
