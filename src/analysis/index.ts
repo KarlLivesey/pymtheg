@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { partitionSelection } from "../reporting/selection.js";
 import { loadProject, type SourceOptions } from "../language/project.js";
-import { typecheck } from "../semantic/core.js";
+import { typecheck, type MachineCheck } from "../semantic/core.js";
 import { analyseContracts } from "./contracts.js";
 import { analyseCosts } from "./cost.js";
 import { guaranteeCheck } from "./feasibility.js";
@@ -13,7 +13,7 @@ import type { AnalysisProgress } from "../shared/protocol.js";
 export function analyseFile(
   file: string,
   notify: (message: AnalysisProgress) => void = () => {},
-  options: SourceOptions = {},
+  options: SourceOptions & { machineCheck?: MachineCheck } = {},
 ): {
   ir: ReturnType<typeof typecheck>;
   report: ReturnType<typeof localReport>;
@@ -22,7 +22,7 @@ export function analyseFile(
   const snapshot = loadProject(file, options);
   notify({ kind: "snapshot", value: snapshot });
   const parsed = performance.now();
-  const ir = typecheck(snapshot);
+  const ir = typecheck(snapshot, options.machineCheck);
   const guaranteesPossible = guaranteeCheck(ir);
   const report = localReport(ir, guaranteesPossible);
   notify({

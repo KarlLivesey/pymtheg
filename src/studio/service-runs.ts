@@ -145,6 +145,9 @@ async function execute(
       workerData: {
         buffers,
         root: runner.root,
+        ...(run.request.cover
+          ? { machineCheck: { entry: run.request.entry } }
+          : {}),
         related: run.request.kind === "check",
         sourcePolicy: (await loadConfig(runner.root)).config.sources ?? {},
       },

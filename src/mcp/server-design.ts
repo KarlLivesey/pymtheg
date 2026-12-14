@@ -7,7 +7,7 @@ import { replayExample, uniqueProperty } from "./run-evidence.js";
 import {
   interfaceInput,
   interfaceOutput,
-  agentEntry,
+  trialEntry,
   agentSource,
 } from "./identities.js";
 import { describeInterfaceTypes } from "../studio/signature.js";
@@ -287,7 +287,7 @@ export function registerDesignTools(
         );
       const trial = await tryFlowInWorker(
         ir,
-        recorded?.entry ?? agentEntry(workspace.root, ir, a.entry!, "trial"),
+        recorded?.entry ?? trialEntry(workspace.root, ir, a.entry!),
         recorded && replacements
           ? { ...recorded.inputs, ...replacements }
           : (recorded?.inputs ?? a.inputs!),

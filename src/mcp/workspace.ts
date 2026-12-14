@@ -39,7 +39,7 @@ import { EmissionStore } from "./emissions.js";
 import type { RetainedTrial } from "./trial-results.js";
 import { coverage, scenarioSummary, savedScenario } from "./run-coverage.js";
 import { runCounts } from "./run-counts.js";
-import { agentEntry, agentSource } from "./identities.js";
+import { agentSource } from "./identities.js";
 import {
   closeOutputRegistry,
   emptyOutputRegistry,
@@ -463,6 +463,12 @@ async function execute(
     ? candidate
     : await studio.path(workspace.access, request.file);
   const kind = request.kind ?? "check";
+  // Prefer a saved scenario's own file or a project-relative declaration ID.
+  const preferredId = request.entry?.includes("#")
+    ? workspace.root + "/" + request.entry
+    : "scenario" in input
+      ? file + "#" + request.entry
+      : undefined;
   const { ir, report, sourceCatalogue } = await workspace.analyse({
     file,
     signal,
@@ -473,20 +479,16 @@ async function execute(
       kind,
       request.checkScope,
       buffers,
+      input.cover && request.entry
+        ? { entry: request.entry, preferredId }
+        : undefined,
     ),
     onProgress: (event) => onProgress?.(event.kind),
   });
-  // Like the CLI, prefer the saved file's own declaration over a namesake
-  // in an import. An explicit bare name still needs to be unambiguous.
-  const local =
-    ir && "scenario" in input
-      ? entryDeclaration(ir, file + "#" + request.entry)
-      : undefined;
   const entry =
-    local?.id ??
-    (ir && request.entry
-      ? agentEntry(workspace.root, ir, request.entry, "behaviour")
-      : request.entry);
+    ir && preferredId && entryDeclaration(ir, preferredId)
+      ? preferredId
+      : request.entry;
   if (ir && !signal.aborted && kind !== "check") {
     if (input.cover) requireMachineEntry(ir, entry ?? "", "cover", input.cover);
     const results = await runBackend(
@@ -609,8 +611,10 @@ function analysisSettings(
   kind: string,
   checkScope: AgentRequest["checkScope"],
   buffers: Record<string, string>,
+  machineCheck?: import("../semantic/core.js").MachineCheck,
 ) {
   return {
+    ...(machineCheck ? { machineCheck } : {}),
     root: workspace.root,
     sourceContracts: kind === "check",
     buffers,
@@ -662,6 +666,9 @@ export async function typedModel(
         analysed.kind,
         analysed.checkScope,
         inputBuffers,
+        run.cover && run.report.session.entry
+          ? { entry: run.report.session.entry }
+          : undefined,
       ),
     }),
   );

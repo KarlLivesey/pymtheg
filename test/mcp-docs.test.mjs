@@ -89,7 +89,14 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
         file: "counter.pym",
         entry: "Counter",
         method,
-        ...(method === "verify" ? { cover: "add" } : {}),
+        ...(method === "verify"
+          ? {
+              cover: "add",
+              buffers: {
+                "counter.pym": good.replace("invariant bounded = n <= 2;", ""),
+              },
+            }
+          : {}),
         maxSteps: 4,
         maxSamples: 10,
         seed: "42",
@@ -116,6 +123,7 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
         method === "verify" ? [1, 0] : [undefined, undefined],
       );
       if (method === "verify") {
+        assert.equal(run.exitStatus, 0);
         assert.deepEqual(run.requiredEvent, {
           name: "add",
           status: "reached",

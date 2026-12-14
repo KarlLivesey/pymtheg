@@ -83,6 +83,8 @@ export interface ProjectIR {
   schemaVersion: "1";
   snapshot: Snapshot;
   declarations: Decl[];
+  /** The machine with an explicit verification rule supplied by this run. */
+  machineCheckEntry?: string;
   symbols: Map<string, Decl>;
   visibleSymbols: Map<string, Map<string, string[]>>;
   info: Map<string, ExprInfo>;
