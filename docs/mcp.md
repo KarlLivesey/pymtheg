@@ -69,6 +69,13 @@ scope, limits and sampling seed when used. A null value means a digest is
 missing or inconsistent. A timeout setting can change even when
 `scopeChanged` is false. Compare completion and outcomes separately.
 
+Use `section: "search_comparison"` with both run IDs to page through
+changed bounds, tool versions and unambiguous simulation seeds. Both runs
+must have completed sessions with a state-domain result for the same entry.
+Each item has a `kind` (`bound`, `toolVersion` or `seed`), a `name` for bounds
+and tools, and `previous` and `current` values. Null means the value was
+absent. Follow `nextOffset`. An empty list does not establish identical settings.
+
 For large findings, use `section: "comparison_index"` with both run IDs.
 It lists the same changes without the explanations or related locations.
 Pass an item's `runId` and `findingIndex` to `section: "findings"` to read
@@ -499,6 +506,20 @@ const comparison = await call("read_run", {
 });
 expect(comparison.sourceDigestsMatch === true);
 expect(comparison.settingsDigestsMatch === false);
+const searchChanges = await call("read_run", {
+  runId: simulated.runId,
+  previousRunId: verified.runId,
+  section: "search_comparison",
+});
+expect(
+  searchChanges.items.some(
+    (row) =>
+      row.kind === "bound" &&
+      row.name === "maxSteps" &&
+      row.previous === null &&
+      row.current === "4",
+  ),
+);
 const samples = await call("read_run", {
   runId: simulated.runId,
   section: "properties",
