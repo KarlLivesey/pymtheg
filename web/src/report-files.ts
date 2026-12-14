@@ -11,7 +11,7 @@ import {
   type relativeFiles,
 } from "../../src/reporting/report-paths";
 import { object, runKind, studioKind } from "./app-helpers";
-import { importedChecks, importedSeed } from "./report-checks";
+import { importedChecks, recordedSeed } from "./report-checks";
 
 const sessionStatus = {
   Completed: "completed",
@@ -62,7 +62,7 @@ export async function readReportUpload(
       kind: studioKind(imported.session.requested) ?? "check",
       ...importedChecks(imported),
       entry: "",
-      seed: importedSeed(imported) ?? "",
+      seed: recordedSeed(imported) ?? "",
       maxSteps: 1,
       maxSamples: 1,
     },

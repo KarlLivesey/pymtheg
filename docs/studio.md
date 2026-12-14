@@ -392,6 +392,9 @@ ones. In Compare, use **Browse changed files** to search by path and open
 either run’s recorded source when available. A file in only one run can reflect
 different check coverage. Identical findings are counted individually.
 Search new and no longer reported findings by file, code or message.
+For two searches of the same entry, **Show search differences** lists changed
+bounds and tool versions from the state-domain results. It also compares
+seeds when both simulations record an unambiguous seed.
 **Event comparison** matches event names across two completed searches of
 the same machine. A sample can miss a reachable event. Only Verify shows
 how many states enabled it and the shortest path length for a required event.

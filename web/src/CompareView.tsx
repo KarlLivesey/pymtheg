@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import { compareReports } from "../../src/reporting/compare";
 import { ComparisonEvents } from "./ComparisonEvents";
 import { ComparisonProgress } from "./ComparisonProgress";
+import { ComparisonScope } from "./ComparisonScope";
 import { ComparisonWork } from "./ComparisonWork";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
@@ -133,6 +134,9 @@ export function CompareView({
               Treat this as a comparison of reports, not proof that every
               missing finding was fixed.
             </p>
+          )}
+          {comparison.scopeChanged && a && b && (
+            <ComparisonScope current={a} previous={b} settings={settings} />
           )}
           {comparison.changedFiles.length > 0 && current && previous && (
             <>
