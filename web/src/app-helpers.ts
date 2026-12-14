@@ -6,15 +6,22 @@ import type { Report } from "../../src/reporting/report";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 
 export { object } from "../../src/shared/guards";
+
+// Recorded states are immutable. Share the check across tabs without keeping
+// an old run alive when its report leaves history.
+const validTraceStates = new WeakMap<unknown[], boolean>();
+
 export function hasTraceStates(
   witness: unknown,
 ): witness is { states: Record<string, unknown>[]; events?: unknown } {
-  return (
-    object(witness) &&
-    Array.isArray(witness.states) &&
-    witness.states.length > 0 &&
-    witness.states.every(object)
-  );
+  if (!object(witness)) return false;
+  const states = witness.states;
+  if (!Array.isArray(states) || !states.length) return false;
+  const known = validTraceStates.get(states);
+  if (known !== undefined) return known;
+  const valid = states.every(object);
+  validTraceStates.set(states, valid);
+  return valid;
 }
 export const short = (id: string) => id.split("#").at(-1) ?? id;
 export const basename = (path: string) => path.split("/").at(-1) ?? path;
