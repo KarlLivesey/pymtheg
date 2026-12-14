@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The History analysis view: earlier runs with their own snapshots, and the
 // shareable evidence report export.
-import { useMemo, useRef } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 import type { useReportExport } from "./useReportExport";
 import { relativeFiles } from "../../src/reporting/report-paths";
 import { AnalysisList } from "./AnalysisList";
@@ -104,23 +104,13 @@ export function HistoryView({
         {files && files.length > 0 && (
           <details>
             <summary>Preview snapshot paths ({files.length})</summary>
-            <AnalysisList label="Snapshot path pages" rows={files}>
-              {(file, index) => (
-                <p key={index}>
-                  <code>
-                    {original
-                      ? file.file
-                      : (paths?.names.get(file.file) ?? "Unavailable")}
-                  </code>{" "}
-                  ·{" "}
-                  {!file.text
-                    ? "No source text available"
-                    : includeSource
-                      ? "Source text included"
-                      : "Source text omitted"}
-                </p>
-              )}
-            </AnalysisList>
+            <SnapshotPaths
+              key={`${current?.id}:${original}`}
+              files={files}
+              paths={paths}
+              original={original}
+              includeSource={includeSource}
+            />
           </details>
         )}
         <label>
@@ -167,6 +157,71 @@ export function HistoryView({
           </p>
         )}
       </div>
+    </>
+  );
+}
+
+function SnapshotPaths({
+  files,
+  paths,
+  original,
+  includeSource,
+}: {
+  files: Parameters<typeof relativeFiles>[0];
+  paths: ReturnType<typeof relativeFiles>;
+  original: boolean;
+  includeSource: boolean;
+}) {
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const displayName = useCallback(
+    (name: string) =>
+      original ? name : (paths?.names.get(name) ?? "Unavailable"),
+    [original, paths],
+  );
+  const matches = useMemo(
+    () =>
+      needle
+        ? files.filter(({ file }) =>
+            displayName(file).toLowerCase().includes(needle),
+          )
+        : files,
+    [files, displayName, needle],
+  );
+  return (
+    <>
+      {files.length > 1 && (original || paths) && (
+        <input
+          type="search"
+          className="search"
+          aria-label="Search snapshot paths"
+          placeholder="Search snapshot paths…"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      )}
+      <div role="status">
+        {needle && (
+          <>
+            {matches.length
+              ? `Matching paths · ${matches.length} of ${files.length}.`
+              : "No matching paths."}{" "}
+            Export includes all {files.length} paths.
+          </>
+        )}
+      </div>
+      <AnalysisList label="Snapshot path pages" rows={matches}>
+        {(file, index) => (
+          <p key={index}>
+            <code>{displayName(file.file)}</code> ·{" "}
+            {!file.text
+              ? "No source text available"
+              : includeSource
+                ? "Source text included"
+                : "Source text omitted"}
+          </p>
+        )}
+      </AnalysisList>
     </>
   );
 }
