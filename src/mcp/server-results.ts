@@ -27,6 +27,7 @@ import {
 } from "../shared/outputs.js";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { traceSummary } from "../reporting/trace.js";
 import { traceResult } from "./run-trace.js";
 import { findingPages } from "./check-findings.js";
 import type { AgentWorkspace } from "./workspace.js";
@@ -233,7 +234,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Use event_coverage for enabled state and transition counts per declared event after complete machine verification. Use event_path for the shortest sequence of operations reaching the required event. Find neverEnabledCount in property_index and each B019 notice in findings. Use sampled_events for execution counts per declared event after simulation. Zero means unobserved in these samples. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. Use trace_changes with propertyId and an exact stateName for changes after step zero. Follow nextOffset by trace step. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Use event_coverage for enabled state and transition counts per declared event after complete machine verification. Use event_path for the shortest sequence of operations reaching the required event. Find neverEnabledCount in property_index and each B019 notice in findings. Use sampled_events for execution counts per declared event after simulation. Zero means unobserved in these samples. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -245,6 +246,7 @@ export function registerResultTools(
               ...evidenceSections,
               "costs",
               "trace",
+              "trace_changes",
               "consumer_findings",
               "consumer_properties",
               ...comparisonSections,
@@ -252,6 +254,7 @@ export function registerResultTools(
             ])
             .default("summary"),
           propertyId: z.string().optional(),
+          stateName: z.string().min(1).optional(),
           previousRunId: z.string().min(1).optional(),
           findingIndex: z
             .number()
@@ -272,6 +275,14 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
+      if (a.section === "trace_changes") {
+        if (!a.stateName || !a.propertyId)
+          throw Error(
+            "Supply propertyId and an exact stateName for trace_changes.",
+          );
+      } else if (a.stateName !== undefined) {
+        throw Error("Use stateName only with trace_changes.");
+      }
       if (
         a.findingIndex !== undefined &&
         ((a.section !== "findings" && a.section !== "consumer_findings") ||
@@ -363,13 +374,20 @@ export function registerResultTools(
         allProperties,
         a.propertyId || undefined,
       );
-      if (a.section === "trace") {
+      if (a.section === "trace" || a.section === "trace_changes") {
         const property = properties.find(
           (r) =>
             r.witnessOrDerivation &&
             typeof r.witnessOrDerivation === "object" &&
             "states" in r.witnessOrDerivation,
         );
+        if (
+          a.section === "trace_changes" &&
+          (properties.length !== 1 || !property || !traceSummary(property))
+        )
+          throw Error(
+            "Choose a unique property with a trace from property_index.",
+          );
         if (!property)
           throw Error(
             "No counterexample trace is available for this selection",
@@ -382,6 +400,7 @@ export function registerResultTools(
             property,
             a.offset,
             a.limit,
+            a.stateName,
           ),
         );
       }

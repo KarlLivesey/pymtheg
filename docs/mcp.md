@@ -451,6 +451,13 @@ On a `read_run` trace page, an event with recorded source gives its one-based
 `span.line` and `span.column` (UTF-16). Pass `span.file` and `span.line` as
 `file` and `startLine` to `read_source` with the same `runId`.
 
+To follow one value, use `section: "trace_changes"` with a `propertyId` and
+an exact `stateName`. Each matching step shows its original index, operation,
+source span and the value before and after. An absent side is omitted, while
+a recorded null stays null. Step 0 is the initial state and never a change.
+`total` counts all trace steps. Start at `offset: 0` and follow `nextOffset`
+to the next matching step. An empty page can also mean the name was absent.
+
 For a failed `eventually` rule, each `read_run` page with `section: "trace"`
 includes the recorded ending. `stops: true` means no event is enabled at the
 end. `loopsTo` gives the zero-based step the final state returns to. Pass that
@@ -526,6 +533,15 @@ const violation = claims.items.find(
   (item) => item.propertyId === failing.deadlockCheck.propertyId,
 );
 expect(violation.trace.stops === true);
+const traceChanges = await call("read_run", {
+  runId: failing.runId,
+  section: "trace_changes",
+  propertyId: violation.propertyId,
+  stateName: "n",
+  limit: 1,
+});
+expect(traceChanges.steps[0].index === 1 && traceChanges.steps[0].after === "1");
+expect(traceChanges.nextOffset === 2);
 let stepText = "",
   stepOffset = 0;
 do {

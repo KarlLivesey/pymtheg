@@ -67,29 +67,46 @@ export function traceResult(
   property: AnalysisResult,
   offset: number,
   limit: number,
+  stateName?: string,
 ) {
-  const { total, steps: requested } = tracePage(property, offset, limit, {
-    immutable: true,
-  });
+  // Look ahead one match so a sparse page can resume at the next change.
+  const filtered = stateName !== undefined;
+  const { total, steps: requested } = filtered
+    ? tracePage(property, offset, limit + 1, { immutable: true, stateName })
+    : tracePage(property, offset, limit, { immutable: true });
   const present = presentStep(root, run);
   const header = {
     summary,
+    ...(filtered ? { stateName } : {}),
     propertyId: agentSource(root, property.propertyId),
     witnessValidation: property.witnessValidation,
     ...traceEnding(property.witnessOrDerivation, total),
     total,
     offset,
   };
+  function resume(count: number) {
+    if (filtered) return requested[count]?.index ?? null;
+    return offset + count < total ? offset + count : null;
+  }
   const steps = [];
   let remaining = agentLimits.responseBytes;
   for (const step of requested) {
-    const item = present(step);
+    if (steps.length === limit) break;
+    const full = present(step);
+    const item = filtered
+      ? {
+          index: full.index,
+          operation: full.operation,
+          span: full.span,
+          ...full.changes[0],
+        }
+      : full;
     if (!steps.length) {
-      const nextOffset = offset + 1 < total ? offset + 1 : null;
+      const nextOffset = resume(1);
       remaining -= responseBytes({ ...header, steps: [item], nextOffset });
       if (remaining < 0)
         throw Error(
-          `Trace step ${offset} and the run summary exceed the 256 KiB response limit. Use read_trace_step with the runId, propertyId and step ${offset}.`,
+          `Trace step ${step.index} and the run summary exceed the 256 KiB response limit. Use read_trace_step with the runId, propertyId and step ${step.index}.`,
         );
     } else {
       // A one-step wrapper covers indentation, separators and a longer nextOffset.
@@ -98,6 +115,5 @@ export function traceResult(
     }
     steps.push(item);
   }
-  const end = offset + steps.length;
-  return { ...header, steps, nextOffset: end < total ? end : null };
+  return { ...header, steps, nextOffset: resume(steps.length) };
 }

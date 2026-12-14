@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useState } from "react";
-import { traceValueChanged } from "../../src/reporting/trace";
+import { traceChange } from "../../src/reporting/trace";
 import { object } from "./app-helpers";
 
 export function TraceChanges({
@@ -27,9 +27,7 @@ export function TraceChanges({
       const previous = states[step - 1]?.values;
       const current = states[step]?.values;
       if (!object(previous) || !object(current)) continue;
-      const before = Object.hasOwn(previous, name) ? previous[name] : undefined;
-      const after = Object.hasOwn(current, name) ? current[name] : undefined;
-      if (traceValueChanged(before, after)) {
+      if (traceChange(previous, current, name)) {
         setMessage(step === index ? `Only change at step ${step}` : "");
         onStep(step);
         return;

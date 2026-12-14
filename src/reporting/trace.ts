@@ -39,7 +39,7 @@ function encoded(value: unknown) {
   );
 }
 
-export function traceValueChanged(before: unknown, after: unknown) {
+function traceValueChanged(before: unknown, after: unknown) {
   if (before === after) return false;
   // Within each of these types, distinct values have distinct encodings.
   // Across types a bigint and its decimal string can still match.
@@ -51,6 +51,17 @@ export function traceValueChanged(before: unknown, after: unknown) {
   )
     return true;
   return encoded(before) !== encoded(after);
+}
+
+/** Preserve absent sides as undefined so a recorded null stays distinct. */
+export function traceChange(
+  previous: Record<string, unknown>,
+  current: Record<string, unknown>,
+  name: string,
+) {
+  const before = Object.hasOwn(previous, name) ? previous[name] : undefined;
+  const after = Object.hasOwn(current, name) ? current[name] : undefined;
+  return traceValueChanged(before, after) ? { name, before, after } : undefined;
 }
 
 /** Include values that left scope as well as those present in the new state. */
@@ -112,7 +123,7 @@ export function tracePage(
   result: AnalysisResult,
   offset: number,
   limit: number,
-  options?: { immutable: true },
+  options?: { immutable: true; stateName?: string },
 ) {
   const witness = result.witnessOrDerivation;
   const steps: TraceStep[] = [];
@@ -123,8 +134,9 @@ export function tracePage(
   // so only real transitions advance the source event cursor.
   const start =
     boundary === undefined ? 0 : Math.max(0, Math.min(offset - 1, boundary));
+  const stateName = options?.stateName;
   const end =
-    boundary === undefined
+    boundary === undefined || stateName !== undefined
       ? states.length
       : Math.min(states.length, offset + limit);
   let eventIndex = Math.max(0, start - 1);
@@ -147,14 +159,27 @@ export function tracePage(
     // The first step on a page still compares against its actual predecessor.
     const previous = values;
     values = raw.values;
-    if (index < offset || index >= offset + limit) continue;
+    if (index < offset) continue;
+    // A filtered page counts matches, but offsets always refer to trace steps.
+    // On the first read we must still validate the tail before caching it.
+    if (steps.length >= limit) {
+      if (boundary !== undefined) break;
+      continue;
+    }
     const changes: TraceStep["changes"] = [];
-    for (const { name, before, after, changed } of traceValues(
-      previous,
-      values,
-    )) {
-      if (changed)
-        changes.push({ name, before: before ?? null, after: after ?? null });
+    if (stateName !== undefined) {
+      if (index === 0) continue;
+      const change = traceChange(previous, values, stateName);
+      if (!change) continue;
+      changes.push(change);
+    } else {
+      for (const { name, before, after, changed } of traceValues(
+        previous,
+        values,
+      )) {
+        if (changed)
+          changes.push({ name, before: before ?? null, after: after ?? null });
+      }
     }
     steps.push({
       index,
