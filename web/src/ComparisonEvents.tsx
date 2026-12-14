@@ -2,7 +2,8 @@
 import { useMemo } from "react";
 import type { Report } from "../../src/reporting/report";
 import { AnalysisList } from "./AnalysisList";
-import { eventCounts, reportEvents, type EventRow } from "./recorded-events";
+import { eventCounts, type EventRow } from "./recorded-events";
+import { reportEvents } from "./report-checks";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
 type EventPair = { name: string; previous?: EventRow; current?: EventRow };

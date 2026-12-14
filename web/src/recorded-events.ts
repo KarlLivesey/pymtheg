@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { ExploreResult } from "../../src/behaviour/explore";
-import type { AnalysisResult, Report } from "../../src/reporting/report";
+import type { AnalysisResult } from "../../src/reporting/report";
 import { isSpan, object } from "../../src/shared/guards";
 
 export type EventRow = NonNullable<ExploreResult["sampledEvents"]>[number] & {
@@ -96,30 +96,4 @@ export function eventCounts(states: number | undefined, transitions: number) {
     ? `Enabled in ${states} ${states === 1 ? "state" : "states"}`
     : "Never enabled";
   return `${enabled} · ${transitions} ${transitions === 1 ? "transition" : "transitions"}`;
-}
-
-// Use only a complete search for the entry named by the report itself.
-export function reportEvents({ session, results }: Report) {
-  if (
-    (session.requested !== "verify" && session.requested !== "simulate") ||
-    session.state !== "Completed" ||
-    !session.entry
-  )
-    return;
-  let domain;
-  for (const result of results) {
-    if (!result.propertyId.endsWith("/state-domains")) continue;
-    if (domain || result.propertyId !== session.entry + "/state-domains")
-      return;
-    domain = result;
-  }
-  const events = domain && recordedEvents(domain);
-  if (events && events.sampled === (session.requested === "simulate"))
-    return events;
-}
-
-// An exported report has no Studio request.
-export function importedCover(report: Report) {
-  if (report.session.requested === "verify")
-    return reportEvents(report)?.required?.row.name;
 }
