@@ -1,5 +1,21 @@
 # Changes
 
+## 0.7.8
+
+Studio now clears **Include source text** when you switch runs. Previously, opting in for one report could include source in the next report you exported. In History, open **Preview snapshot paths** to check which files and source text the export will contain. Review the file before sharing it. Full local paths, findings, assumptions and trace values can remain even with source text off (#1909).
+
+### Checking designs
+
+- After a complete machine verification, see which events were never enabled. Studio Evidence and MCP’s `read_run` show how many states enabled each event and how many transitions it took. Sampling and incomplete searches omit these counts (#1898, #1899, #1903).
+- Studio shows the selected run’s feasible inputs, samples and distinct states. Studio and MCP distinguish explored models from individual checks, including when the evidence list is filtered (#1894, #1901, #1902).
+- Compare reports from different folders using the recorded source and search settings digests in JSON, MCP and Studio. The source digest includes the Pymtheg version. Keep the local snapshot ID for replay (#1904, #1905, #1908).
+- CLI reports group repeated search warnings and settings. Use `pymtheg check FILE --verbose` to see verification commands for every checked machine (#1895, #1896).
+
+### Planning and navigation
+
+- Use `pymtheg plan next` to see ready and waiting work in dependency order. Filter by owner or work kind. MCP clients can read the planning guide at `pymtheg://plan/guide` and get more specific feedback on scenario settings (#1891, #1892, #1893).
+- Studio reuses the entry picker as the cursor moves and loads scope details when opened. In Evidence, opt into searching bounds, seeds and tool versions. MCP reuses finding lookups between pages of the same report (#1897, #1900, #1906, #1907).
+
 ## 0.7.7
 
 MCP now confirms which item was saved even when the full status reply is too large. Previously, a successful change could return an error. For `drop`, `carry`, `replan`, `disable` and `select`, use `receipt.items[0]` to check the saved state and pass its `entry` as `expectedEntry` on the next change (#1888). When a large version rolls over, `finish` confirms the new version, its progress and any outstanding work (#1889).
