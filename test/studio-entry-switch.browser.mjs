@@ -142,6 +142,10 @@ try {
     page.getByText("1 matching check", { exact: true }),
   ).toBeVisible();
   await expect(evidence).toContainText("1 machine invariant");
+  await page.getByText("Scope, assumptions and provenance").press("Enter");
+  await expect(page.locator(".evidence-card pre")).toContainText(
+    '"done": "Bool"',
+  );
   await search.fill("");
   await page
     .getByText("Event coverage · 1 event · 0 never enabled")

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useMemo } from "react";
+import { memo, useMemo, useState } from "react";
 import {
   countEvidence,
   evidenceCounts,
 } from "../../src/reporting/evidence-counts";
-import type { Report } from "../../src/reporting/report";
+import type { AnalysisResult, Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
@@ -215,32 +215,12 @@ export function EvidenceView({
                   />
                 </>
               )}
-              <details
+              <ScopeDetails
                 key={assumption >= 0 ? needle : ""}
-                open={assumption >= 0}
-              >
-                <summary>Scope, assumptions and provenance</summary>
-                <p>
-                  Snapshot <code>{r.scope.snapshotHash.slice(0, 12)}</code>
-                </p>
-                <pre>{JSON.stringify(r.scope.bounds ?? {}, null, 2)}</pre>
-                {r.scope.seed && <p>Seed: {r.scope.seed}</p>}
-                {r.assumptions.length > 0 && (
-                  <EvidenceItems
-                    key={needle}
-                    kind="Assumptions"
-                    rows={r.assumptions}
-                    propertyId={r.propertyId}
-                    projectRoot={projectRoot}
-                    initialRow={assumption}
-                  />
-                )}
-                <p>
-                  {Object.entries(r.toolVersions)
-                    .map(([k, v]) => `${k} ${v}`)
-                    .join(" · ")}
-                </p>
-              </details>
+                result={r}
+                assumption={assumption}
+                projectRoot={projectRoot}
+              />
             </article>
           );
         }}
@@ -254,3 +234,50 @@ export function EvidenceView({
     </>
   );
 }
+
+// A page can repeat large bounds on every card. Wait for the first expansion,
+// then retain the assumptions page when the reader closes and reopens it.
+const ScopeDetails = memo(function ScopeDetails({
+  result,
+  assumption,
+  projectRoot,
+}: {
+  result: AnalysisResult;
+  assumption: number;
+  projectRoot: string;
+}) {
+  const [shown, setShown] = useState(assumption >= 0);
+  return (
+    <details
+      open={assumption >= 0}
+      onToggle={(event) => {
+        if (event.currentTarget.open) setShown(true);
+      }}
+    >
+      <summary>Scope, assumptions and provenance</summary>
+      {shown && (
+        <>
+          <p>
+            Snapshot <code>{result.scope.snapshotHash.slice(0, 12)}</code>
+          </p>
+          <pre>{JSON.stringify(result.scope.bounds ?? {}, null, 2)}</pre>
+          {result.scope.seed && <p>Seed: {result.scope.seed}</p>}
+          {result.assumptions.length > 0 && (
+            <EvidenceItems
+              kind="Assumptions"
+              rows={result.assumptions}
+              propertyId={result.propertyId}
+              projectRoot={projectRoot}
+              initialRow={assumption}
+            />
+          )}
+          <p>
+            {Object.entries(result.toolVersions)
+              .map(([k, v]) => `${k} ${v}`)
+              .join(" · ")}
+          </p>
+        </>
+      )}
+    </details>
+  );
+});
