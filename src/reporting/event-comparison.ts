@@ -71,14 +71,23 @@ function counts(events: Events, row: EventRow | undefined) {
 export function eventDifferences(previous: Report, current: Report) {
   const comparison = compareEvents(current, previous);
   if (!comparison?.comparable) return;
-  return (function* () {
-    for (const pair of comparison.rows) {
-      if (!eventDiffers(pair, comparison)) continue;
-      yield {
-        name: pair.name,
-        previous: counts(comparison.previous, pair.previous),
-        current: counts(comparison.current, pair.current),
-      };
-    }
-  })();
+  const rows = comparison.rows.filter((pair) => eventDiffers(pair, comparison));
+  return { ...comparison, rows };
+}
+
+// Only format rows requested by this page, keeping the recorded pair order.
+export function* eventDifferencePage(
+  differences: NonNullable<ReturnType<typeof eventDifferences>>,
+  offset: number,
+  limit: number,
+) {
+  const end = Math.min(differences.rows.length, offset + limit);
+  for (let index = offset; index < end; index++) {
+    const pair = differences.rows[index]!;
+    yield {
+      name: pair.name,
+      previous: counts(differences.previous, pair.previous),
+      current: counts(differences.current, pair.current),
+    };
+  }
 }

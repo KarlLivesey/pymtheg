@@ -8,7 +8,10 @@ import {
   matchCosts,
   unmatchedFindingIndices,
 } from "../reporting/compare.js";
-import { eventDifferences } from "../reporting/event-comparison.js";
+import {
+  eventDifferencePage,
+  eventDifferences,
+} from "../reporting/event-comparison.js";
 import { searchDifferences } from "../reporting/search-comparison.js";
 import { json } from "../shared/identity.js";
 import { agentLimits } from "./limits.js";
@@ -137,6 +140,21 @@ export function compareRuns(
   };
 }
 
+// Recorded event rows are immutable. Keep only the last baseline per current
+// run and let either run's eviction release the paired rows.
+const eventIndexes = new WeakMap<
+  AgentRun,
+  WeakMap<AgentRun, NonNullable<ReturnType<typeof eventDifferences>>>
+>();
+
+function eventIndex(previous: AgentRun, current: AgentRun) {
+  const cached = eventIndexes.get(current)?.get(previous);
+  if (cached) return cached;
+  const index = eventDifferences(previous.report, current.report);
+  if (index) eventIndexes.set(current, new WeakMap([[previous, index]]));
+  return index;
+}
+
 function differencePage(
   section: "search_comparison" | "event_comparison",
   previous: AgentRun,
@@ -146,8 +164,9 @@ function differencePage(
   limit: number,
 ) {
   const events = section === "event_comparison";
+  const index = events ? eventIndex(previous, current) : undefined;
   const changes = events
-    ? eventDifferences(previous.report, current.report)
+    ? index && eventDifferencePage(index, offset, limit)
     : searchDifferences(previous.report, current.report);
   if (!changes)
     throw Error(
@@ -159,7 +178,7 @@ function differencePage(
     ? "Changed event counts and requirements by name. A null side means no count was recorded. Simulation counts executions, not reachability."
     : "Changed recorded bounds, tool versions and unambiguous simulation seeds. Null means not recorded. Check settingsDigestsMatch and completion separately.";
   const items = [];
-  let total = 0;
+  let seen = 0;
   // Reserve space for the metadata and both counters. Wrapping each row
   // separately covers the indentation and separators of the final array.
   let remaining =
@@ -173,7 +192,9 @@ function differencePage(
       nextOffset: Number.MAX_SAFE_INTEGER,
     });
   for (const change of changes) {
-    if (total++ < offset || items.length === limit || remaining < 0) continue;
+    // Search differences stream from the start and must be counted to the end.
+    if (!index && seen++ < offset) continue;
+    if (items.length === limit || remaining < 0) continue;
     remaining -= Buffer.byteLength(json({ items: [change] }));
     if (remaining < 0) {
       if (!items.length)
@@ -184,6 +205,7 @@ function differencePage(
     }
     items.push(change);
   }
+  const total = index?.rows.length ?? seen;
   const end = offset + items.length;
   return {
     offset,
