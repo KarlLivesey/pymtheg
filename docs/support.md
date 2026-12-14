@@ -614,6 +614,12 @@ changes, restart from the first page. If a read returns `response-too-large`
 with `recordRead`, pass `recordRead` to `read_architecture` for the saved
 record at that revision.
 
+`pymtheg plan next [VERSION]` shows outstanding work in the open version in
+dependency order. Filter by `--ready` or `--waiting`, `--work KIND` and
+`--owner NAME`. Waits still show prerequisites outside the filter. Follow
+the printed command or use the same filters with the JSON `nextOffset` and
+`snapshot` as `--offset` and `--snapshot` until the offset is null.
+
 `pymtheg plan status` shows 100 items by default. Use `--limit 1` through
 `--limit 1000` or follow the printed next command. With `--json`, pass
 `version.nextOffset` as `--offset` and `snapshot` as `--snapshot` until
