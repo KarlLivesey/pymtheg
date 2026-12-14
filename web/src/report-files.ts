@@ -14,6 +14,8 @@ import { object, relativePath, runKind, studioKind } from "./app-helpers";
 import { recordedSeed } from "../../src/reporting/search-comparison";
 import { importedChecks } from "./report-checks";
 
+export const reportImportLimit = 8 * 1024 * 1024;
+
 const sessionStatus = {
   Completed: "completed",
   Cancelled: "cancelled",
@@ -25,7 +27,7 @@ export function exportReport(
   includeSource: boolean,
   paths: ReturnType<typeof relativeFiles>,
 ) {
-  if (!run?.report) return;
+  if (!run?.report) return 0;
   const report = run.report;
   const json = reportExportJson(report, includeSource, paths, "json");
   const blob = new Blob([json], { type: "application/json" }),
@@ -35,6 +37,7 @@ export function exportReport(
   link.download = `pymtheg-${runKind(run)}-${report.snapshot.id.slice(0, 8)}.json`;
   link.click();
   URL.revokeObjectURL(url);
+  return blob.size;
 }
 
 export type ImportResult = { run: StudioRun } | { error: string };

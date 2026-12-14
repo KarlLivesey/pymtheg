@@ -325,6 +325,7 @@ Both options reset when you switch runs. Review names, findings, assumptions
 and trace values before sharing. They can still contain private information.
 If Studio cannot make paths relative, it stops the export and explains why.
 Use **Project → Import check report** to open a report up to 8 MiB.
+History warns when an exported file is too large to reopen in Studio.
 If an import fails, **Choose another report** retries from the alert.
 Use **Cancel import** or choose another report to stop a pending import.
 For reports of 1 MiB or more, Studio parses and validates the report in the
