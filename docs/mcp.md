@@ -193,6 +193,14 @@ Each item has a `propertyId`, a zero-based `index` within that property's list
 and the recorded `text`. Supply `propertyId` to restrict the list. Follow
 `nextOffset` until it is null. An empty list does not establish a property.
 
+For a complete machine verification, `property_index` shows `eventCoverageCount`
+on `state-domains`. Use `read_run` with `section: "event_coverage"` to page
+through the recorded events. Each `event` gives its name, source span,
+`enabledStates` and `transitionsTaken`. Read `B019` in `findings` for each
+never-enabled event. To keep the property small, its derivation gives
+`eventCoverageCount` and `neverEnabledCount` in place of those two lists.
+Sampled and incomplete runs omit both counts.
+
 The `budget_checks` section pages work budgets the same way. Each item gives
 the recorded `check` (expression, status, reason and any inputs) alongside
 the property's `outcome` and `witnessValidation`. An exceeded upper bound

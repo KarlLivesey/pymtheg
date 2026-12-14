@@ -217,6 +217,8 @@ export async function runBackend(
           : "B108";
   const records = [...search.properties, search.domain].map((verdict) => {
     const domain = verdict === search.domain;
+    // Record search-wide evidence once, alongside the state-domain check.
+    const eventCoverage = domain ? search.eventCoverage : undefined;
     const property = model.properties.find(
       (p) => p.source === verdict.property,
     );
@@ -273,6 +275,7 @@ export async function runBackend(
         witnessValidation: violation ? "source_replayed" : "not_applicable",
         witnessOrDerivation: {
           ...(proved ? { proof } : {}),
+          ...(eventCoverage ? { eventCoverage } : {}),
           engine,
           verdict: verdict.verdict,
           searchCompletion: search.completion,
@@ -320,7 +323,16 @@ export async function runBackend(
                   search.completion === "engine_error" ? "error" : "warning",
                 ),
               ]
-            : [],
+            : (eventCoverage ?? [])
+                .filter((event) => event.enabledStates === 0)
+                .map((event) =>
+                  finding(
+                    "B019",
+                    `Event ${event.name} was never enabled in any reachable state of this finite model.`,
+                    event.span,
+                    "info",
+                  ),
+                ),
         toolVersions,
         measurements,
       },

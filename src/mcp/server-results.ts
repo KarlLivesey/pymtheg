@@ -232,7 +232,7 @@ export function registerResultTools(
     "read_run",
     {
       description:
-        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
+        "Read the summary or a bounded page of findings, costs, property evidence or source-mapped counterexample steps from a prior run. Includes snapshot and current staleness. Use property_index to discover property IDs, outcomes, evidence counts and trace lengths (trace.total) without full derivations. When a finding includes trace.propertyId, use that propertyId in the trace section. To read a trace event's source, pass span.file and span.line as file and startLine to read_source with the same runId. For an eventually counterexample, each trace page includes the zero-based loop start (loopsTo) or stops:true when recorded. Use event_coverage for enabled state and transition counts per declared event after complete machine verification. For neverEnabledCount, see B019 in findings. Sections assumptions, obligations, budget_checks and replay_examples page individual entries even when a full property is too large. For replayExampleCount, call try_inputs with this runId and example {propertyId, index} to rerun a recorded example directly. Use a zero-based index within that property. Supply previousRunId with section comparison for findings added or no longer reported, comparison_index for their runId and findingIndex without full details, cost_comparison for matching work estimates, unmatched_costs for estimates in only one run, or file_comparison for changed paths and hashes to inspect with read_source.",
       inputSchema: z
         .object({
           runId: z.string(),
@@ -443,7 +443,7 @@ export function registerResultTools(
             "request a smaller page or a specific property. For individual checks, use section budget_checks.";
         if (a.section === "properties")
           overflowHint =
-            "use property_index to find a property, then read individual entries with assumptions, obligations, budget_checks or replay_examples.";
+            "use property_index to find a property, then read individual entries with findings, assumptions, obligations, budget_checks, event_coverage or replay_examples.";
         const results =
           a.section === "costs"
             ? properties.filter((r) => r.analysisKind === "cost")

@@ -103,6 +103,19 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
         (p) => p.analysisKind === "behaviour",
       );
       assert.ok(evidence.length);
+      const events = await s.call("read_run", {
+        runId: run.runId,
+        section: "event_coverage",
+      });
+      assert.deepEqual(
+        events.items.map(({ event }) => [
+          event.name,
+          event.span.file,
+          event.enabledStates,
+          event.transitionsTaken,
+        ]),
+        method === "verify" ? [["add", "counter.pym", 2, 2]] : [],
+      );
       assert.ok(evidence.every((p) => p.exhaustive === (method === "verify")));
       assert.ok(
         evidence.every(
