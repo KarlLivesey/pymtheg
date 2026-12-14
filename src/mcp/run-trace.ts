@@ -46,14 +46,29 @@ export function findingTraceLinks(root: string, results: AnalysisResult[]) {
   };
 }
 
+// Recorded files are immutable. Share the file lookup and lazy line indexes
+// across trace pages and individual steps until the snapshot is released.
+const traceSources = new WeakMap<
+  AgentRun["report"]["snapshot"]["files"],
+  ReturnType<typeof snapshotSources>
+>();
+
 export function presentStep(root: string, run: AgentRun) {
-  const sourceAt = snapshotSources(run.report.snapshot.files);
+  const files = run.report.snapshot.files;
+  let sourceAt = traceSources.get(files);
+  function sources() {
+    if (!sourceAt) {
+      sourceAt = snapshotSources(files);
+      traceSources.set(files, sourceAt);
+    }
+    return sourceAt;
+  }
   return (step: TraceStep) => ({
     ...step,
     span: step.span
       ? {
           ...step.span,
-          ...snapshotPosition(sourceAt, step.span),
+          ...snapshotPosition(sources(), step.span),
           file: agentSource(root, step.span.file),
         }
       : null,
