@@ -77,6 +77,7 @@ function segments(mappings: string): [number, number][][] {
  * comes from; `test/licences.test.mjs` requires that project in the inventory.
  */
 const id = "[\\w$]+";
+const asset = '"assets/[\\w.-]+\\.(?:js|css)"';
 export const injectedSignatures = [
   {
     origin: "rollup",
@@ -91,6 +92,14 @@ export const injectedSignatures = [
     what: "module preload polyfill",
     pattern: new RegExp(
       `\\(function\\(\\)\\{const ${id}=document\\.createElement\\("link"\\)\\.relList;[\\s\\S]*?fetch\\(${id}\\.href,${id}\\)\\}\\}\\)\\(\\);`,
+      "g",
+    ),
+  },
+  {
+    origin: "vite",
+    what: "module preload dependency map",
+    pattern: new RegExp(
+      String.raw`const (${id})=\(i,m=\1,d=\(m\.f\|\|\(m\.f=\[${asset}(?:,${asset})*\]\)\)\)=>i\.map\(i=>d\[i\]\);`,
       "g",
     ),
   },
