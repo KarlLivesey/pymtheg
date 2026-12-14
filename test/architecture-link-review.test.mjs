@@ -270,6 +270,15 @@ test("link baselines and reviews must name a retained version that holds the tar
     ]);
     assert.match(missing[0].message, /^Comparison unavailable/);
     assert.match(missing[0].message, /never reviewed/);
+    assert.equal(missing[0].missingRevisions, undefined);
+    // A copy without the earlier revision can recover the comparison from history.
+    const transferred = openArchitectureWork(index, new Map()).filter(
+      (i) => i.id === "plan:req",
+    );
+    assert.deepEqual(summary(transferred), [
+      ["unknown-link-review", "never-reviewed", undefined],
+    ]);
+    assert.deepEqual(transferred[0].missingRevisions, ["older"]);
   }));
 
 test("the editor names the version each link is compared with", () => {
