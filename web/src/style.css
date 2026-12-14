@@ -935,6 +935,7 @@ select {
   border-left: 2px solid var(--accent-border);
   padding: 9px;
 }
+.export-box details,
 .work-derivation,
 .evidence-card details {
   border-top: 1px solid var(--divider);
@@ -945,6 +946,7 @@ select {
   color: var(--ink-muted);
   overflow-wrap: anywhere;
 }
+.export-box summary,
 .work-derivation summary,
 .evidence-card summary {
   cursor: pointer;

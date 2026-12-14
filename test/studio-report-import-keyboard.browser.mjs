@@ -33,6 +33,11 @@ try {
   const baseline = await page.locator(".statusbar").getAttribute("data-run-id");
   assert.ok(baseline);
   console.log("Initial source check is ready.");
+  const history = page.getByRole("button", { name: "History", exact: true });
+  const includeSource = page.getByLabel("Include source text");
+  await history.click();
+  await includeSource.check();
+  await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page.getByLabel("Search findings").fill("previous design");
   await page.getByRole("button", { name: "Info", exact: true }).click();
   // The project menu opens from the keyboard on its first action; the
@@ -78,7 +83,8 @@ try {
     path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,
   });
-  await page.getByRole("button", { name: "History", exact: true }).click();
+  await history.click();
+  await expect(includeSource).not.toBeChecked();
   await expect(page.locator(".history-card.selected")).toContainText(
     "imported check",
   );

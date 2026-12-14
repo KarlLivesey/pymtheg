@@ -294,10 +294,12 @@ knowledge remain separate. No eventual-completion/fairness claim is made.
 
 ## Evidence and sharing
 
-History exports a versioned report, optionally including source text. Paths,
-assumptions and trace values remain in source-free exports; review them before
-sharing. Imported reports are labelled historical/imported; they have not been
-rerun or authenticated by this workspace. Invalid report schemas are rejected.
+In History, open **Preview snapshot paths** to check the recorded files before
+exporting a report. **Include source text** resets when you switch runs.
+Full local paths, findings, assumptions and trace values can still appear in
+the export with source text off. Review the report before sharing.
+Imported reports are labelled historical/imported. This workspace has not
+rerun or authenticated them. Invalid report schemas are rejected.
 History shows the recorded session state and identifies imported checks,
 simulations and verification runs.
 Findings, Evidence and Trace links show the file, line and column. If a recorded

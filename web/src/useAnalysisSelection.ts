@@ -103,6 +103,8 @@ export function useAnalysisSelection(runId: string | undefined) {
     [includeSource, setIncludeSource] = useState(false);
   // The same property can pass in the new run while another one fails.
   if (useChanged([runId])) {
+    // Permission to include source applies only to the selected run.
+    setIncludeSource(false);
     setSelectedResult("");
     setTraceIndex(0);
   }
