@@ -221,6 +221,13 @@ function entriesFor(
   }
 }
 
+// Published result lists are immutable. Keep one position per method so
+// following nextOffset does not scan the same prefix on every page.
+const methodPositions = new WeakMap<
+  AnalysisResult[],
+  Map<AnalysisResult["method"], { index: number; offset: number }>
+>();
+
 function* entriesFrom(
   root: string,
   results: AnalysisResult[],
@@ -229,10 +236,24 @@ function* entriesFrom(
   method?: AnalysisResult["method"],
 ) {
   if (section === "property_index" && method) {
-    for (const result of results) {
+    let positions = methodPositions.get(results);
+    if (!positions) {
+      positions = new Map();
+      methodPositions.set(results, positions);
+    }
+    const last = positions.get(method);
+    const start =
+      last && last.offset <= offset ? last : { index: 0, offset: 0 };
+    let matched = start.offset;
+    for (let index = start.index; index < results.length; index++) {
+      const result = results[index]!;
       if (result.method !== method) continue;
-      if (offset > 0) offset--;
-      else yield propertySummary(root, result);
+      if (matched >= offset) {
+        // A byte-limited page can stop before accepting this very row.
+        positions.set(method, { index, offset: matched });
+        yield propertySummary(root, result);
+      }
+      matched++;
     }
     return;
   }
@@ -305,7 +326,7 @@ export function evidencePage(
     remaining -= Buffer.byteLength(json({ items: [item] }));
     if (remaining < 0 && items.length) break;
     items.push(item);
-    if (items.length === limit) break;
+    if (items.length === limit || offset + items.length === total) break;
   }
   return {
     runId: run.id,
