@@ -53,6 +53,7 @@ export interface BackendOptions {
   entry: string;
   method?: "exhaustive" | "sample";
   stateBudget?: number;
+  cover?: string;
   seed: string;
   maxSteps: number;
   maxSamples: number;
@@ -154,7 +155,10 @@ export async function runBackend(
           model,
           ir,
           method,
-          options: { stateBudget: options.stateBudget ?? 1_000_000 },
+          options: {
+            stateBudget: options.stateBudget ?? 1_000_000,
+            ...(options.cover ? { cover: options.cover } : {}),
+          },
         };
   const limits = {
     ...exploreOptions,
@@ -349,9 +353,9 @@ export async function runBackend(
                 .map((event) =>
                   finding(
                     "B019",
-                    `Event ${event.name} was never enabled in any reachable state of this finite model.`,
+                    `${event.shortestPath === null ? "Required event" : "Event"} ${event.name} was never enabled in any reachable state of this finite model.`,
                     event.span,
-                    "info",
+                    event.shortestPath === null ? "error" : "info",
                   ),
                 ),
         toolVersions,

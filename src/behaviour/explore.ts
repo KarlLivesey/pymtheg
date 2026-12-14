@@ -36,6 +36,8 @@ export interface PropertyVerdict {
 interface EventCoverage {
   name: string;
   span: Span;
+  /** Requested declaration only. Null means unreachable after a full search. */
+  shortestPath?: string[] | null;
   enabledStates: number;
   transitionsTaken: number;
 }
@@ -65,6 +67,7 @@ export interface ExploreResult {
   error?: string;
 }
 export interface ExploreOptions {
+  cover?: string;
   stateBudget?: number;
 }
 export interface SampleOptions {
@@ -289,7 +292,7 @@ function finish(result: ExploreResult): ExploreResult {
 function eventCounters(model: GeneratedModel, ir?: ProjectIR) {
   const source = ir?.symbols.get(model.machine.id);
   if (!ir || model.flow || source?.kind !== "machine") return;
-  const rows = declaredEvents(ir, source).map((event) => ({
+  const rows: EventCoverage[] = declaredEvents(ir, source).map((event) => ({
     ...event,
     enabledStates: 0,
     transitionsTaken: 0,
@@ -320,6 +323,10 @@ export function explore(
       inspect = inspector(model, result, ir);
     const first = initial(model.machine);
     const coverage = eventCounters(model, ir);
+    const required = options.cover
+      ? coverage?.rows.find((row) => row.name === options.cover)
+      : undefined;
+    if (required) required.shortestPath = null;
     const nodes: Node[] = [{ values: first, event: -2, parent: -1, depth: 0 }];
     const keyOf = stateKeyer(model);
     const seen = new Map([[keyOf(first), 0]]);
@@ -340,6 +347,14 @@ export function explore(
         const next = event.apply(node.values);
         const counter = coverage?.byOrder[event.order];
         if (counter) {
+          // BFS reaches a shortest enabling prefix first. Include the final
+          // event even when it loops back to an already visited state.
+          if (counter.row === required && !required.transitionsTaken) {
+            const path = [event.name];
+            for (let i = head; i > 0; i = nodes[i]!.parent)
+              path.push(model.events[nodes[i]!.event]!.source);
+            required.shortestPath = path.reverse();
+          }
           counter.row.transitionsTaken++;
           if (counter.lastState !== head) {
             counter.lastState = head;

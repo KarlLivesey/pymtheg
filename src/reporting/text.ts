@@ -30,6 +30,7 @@ function derivation(r: AnalysisResult): string {
     maximum?: string | null;
     contributors?: unknown;
     events?: unknown;
+    eventCoverage?: { name: string; shortestPath?: string[] | null }[];
     engine?: string;
     distinctStates?: number | null;
   };
@@ -47,10 +48,17 @@ function derivation(r: AnalysisResult): string {
           )
           .join(" -> ")
       );
+    const covered = v.eventCoverage?.find((e) => e.shortestPath);
     return (
       (v.engine ?? "") +
       (v.distinctStates
         ? `; ${v.distinctStates} distinct state${v.distinctStates === 1 ? "" : "s"}`
+        : "") +
+      (covered?.shortestPath
+        ? "\n  Shortest path to " +
+          covered.name +
+          ": " +
+          covered.shortestPath.join(" -> ")
         : "")
     );
   }

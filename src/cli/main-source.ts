@@ -13,6 +13,7 @@ import {
   modelDocument,
   unresolvedEntry,
 } from "../behaviour/model.js";
+import { declaredEvents } from "../behaviour/machine-compose.js";
 import { lowerInWorker } from "../behaviour/runner.js";
 import { staleSourcesAsync } from "../language/project.js";
 import { findConfig } from "../project/config.js";
@@ -65,6 +66,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
         "--max-samples",
         "--timeout",
         "--state-budget",
+        "--cover",
         "--scope",
         "--check-scope",
       ].includes(key)
@@ -75,6 +77,12 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     if (value === undefined || value.startsWith("--"))
       throw Error(`Missing value for ${key}`);
     options.set(key, value);
+  }
+  const cover = options.get("--cover");
+  if (cover !== undefined) {
+    if (args[0] !== "verify")
+      throw Error("--cover is available for verify only");
+    if (!cover.trim()) throw Error("Choose --cover EVENT");
   }
   const invariant = options.get("--invariant");
   const event = options.get("--event");
@@ -181,6 +189,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   const backendOptions: BackendOptions = {
     entry: options.get("--entry") ?? "",
     method: command === "simulate" ? "sample" : "exhaustive",
+    ...(cover ? { cover } : {}),
     stateBudget: intOption(
       "--state-budget",
       1_000_000,
@@ -291,14 +300,23 @@ export async function sourceCommand(run: CliRun): Promise<void> {
           }),
         );
     } else if (command === "simulate" || command === "verify") {
-      if (control) {
+      if (control || cover) {
         const entry = entryDeclaration(project, backendOptions.entry);
         if (!entry)
           throw Error(
             `Unknown or ambiguous machine ${backendOptions.entry}. Available entries: ${entryChoices(project).join(", ") || "none"}.`,
           );
         if (entry.kind !== "machine")
-          throw Error("control requires a machine entry.");
+          throw Error(
+            `${control ? "control" : "--cover"} requires a machine entry.`,
+          );
+        if (
+          cover &&
+          !declaredEvents(project, entry).some((e) => e.name === cover)
+        )
+          throw Error(
+            `Unknown event ${cover} on ${entry.name}. Use a declared event name, qualified for a composed machine.`,
+          );
       }
       const backend = await runBackend(project, backendOptions, signal);
       report.results.push(...backend);
