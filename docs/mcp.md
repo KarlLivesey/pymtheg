@@ -82,6 +82,9 @@ Each changed `name` has `previous` and `current` counts. A null side means
 the event was absent. Verify records `enabledStates` and `transitionsTaken`.
 Simulate counts executions in `transitionsTaken`. Only required events have
 a `shortestPathLength`, null if unreachable. Follow `nextOffset`.
+To check one declaration, pass its exact `eventName` without bindings.
+The filter returns at most one change at or after `offset`. A missing or
+unchanged name gives an empty page. `total` still counts all changed events.
 When both runs reach the same required event by different recorded paths,
 pass the row's zero-based `firstPathDifferenceIndex` as the `offset` for
 `section: "event_path"` on each run to read the first differing step.
@@ -589,6 +592,7 @@ const eventChanges = await call("read_run", {
   runId: failing.runId,
   previousRunId: verified.runId,
   section: "event_comparison",
+  eventName: "add",
 });
 expect(eventChanges.total === 1 && eventChanges.items[0].name === "add");
 expect(eventChanges.items[0].current.shortestPathLength === 1);
