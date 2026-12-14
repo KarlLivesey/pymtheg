@@ -141,15 +141,6 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
           ]),
           [["add", "counter.pym", 1]],
         );
-        const absent = await s.call("read_run", {
-          runId: run.runId,
-          section: "event_path",
-          eventName: "ad",
-        });
-        assert.deepEqual(
-          [absent.total, absent.items, absent.nextOffset],
-          [1, [], null],
-        );
       } else {
         const sampled = await s.call("read_run", {
           runId: run.runId,
@@ -163,6 +154,26 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
             event.transitionsTaken,
           ]),
           [["add", "counter.pym", 20]],
+        );
+      }
+      const sections =
+        method === "verify"
+          ? ["event_path", "event_coverage"]
+          : ["sampled_events"];
+      for (const section of sections) {
+        const query = { runId: run.runId, section };
+        const found = await s.call("read_run", { ...query, eventName: "add" });
+        assert.deepEqual(
+          found.items.map((item) => [
+            item.index,
+            (item.event ?? item).span.line,
+          ]),
+          [[0, 1]],
+        );
+        const absent = await s.call("read_run", { ...query, eventName: "ad" });
+        assert.deepEqual(
+          [absent.total, absent.items, absent.nextOffset],
+          [1, [], null],
         );
       }
       const events = await s.call("read_run", {

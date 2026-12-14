@@ -3,7 +3,7 @@ import { costMaximum } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
 import { traceSummary } from "../reporting/trace.js";
 import { pathLocations } from "../reporting/recorded-events.js";
-import { object } from "../shared/guards.js";
+import { isSpan, object } from "../shared/guards.js";
 import { json, type Span } from "../shared/identity.js";
 import {
   agentSource,
@@ -30,6 +30,14 @@ type EvidenceSection = (typeof evidenceSections)[number];
 
 export function isEvidenceSection(section: string): section is EvidenceSection {
   return evidenceSections.some((name) => name === section);
+}
+
+export function isEventEvidence(section: string) {
+  return (
+    section === "event_path" ||
+    section === "event_coverage" ||
+    section === "sampled_events"
+  );
 }
 
 // Published result lists and property IDs are immutable. Reuse one unique
@@ -173,16 +181,19 @@ export function deadlockCheck(
   return { propertyId, status: "unresolved" };
 }
 
-function eventOutput(root: string, entry: unknown) {
-  if (
-    !object(entry) ||
-    !("shortestPath" in entry || "shortestPathRows" in entry)
-  )
-    return withLocation(root, entry, "span");
+function eventOutput(
+  root: string,
+  entry: unknown,
+  locate: ReturnType<typeof eventLocation>,
+) {
+  if (!object(entry)) return entry;
   const event = { ...entry };
   delete event.shortestPath;
   delete event.shortestPathRows;
-  return withLocation(root, event, "span");
+  const span = isSpan(event.span) && locate(event.span);
+  if (!span) return withLocation(root, event, "span");
+  event.span = span;
+  return event;
 }
 
 function propertySummary(root: string, r: AnalysisResult) {
@@ -324,8 +335,7 @@ function* entriesFrom(
   }
   let skip = offset;
   let position = offset;
-  const locate =
-    section === "event_path" ? eventLocation(root, run) : undefined;
+  const locate = eventLocation(root, run);
   for (const result of results) {
     const { entries, spanAt } = entriesFor(result, section);
     if (skip >= entries.length) {
@@ -335,22 +345,25 @@ function* entriesFrom(
     const propertyId = agentSource(root, result.propertyId);
     for (let index = skip; index < entries.length; index++) {
       const entry = entries[index];
+      if (search) {
+        search.position = position++;
+        // Paths record expanded operations. Coverage counts declarations.
+        if (section === "event_path") {
+          if (entry !== search.name) continue;
+        } else if (!object(entry) || entry.name !== search.name) continue;
+      }
       if (section === "replay_examples")
         yield { propertyId, index, example: replayOutput(root, entry) };
       else if (section === "event_path") {
-        if (search) {
-          search.position = position++;
-          if (entry !== search.name) continue;
-        }
         const span = spanAt?.(index);
         yield {
           propertyId,
           index,
           operation: entry,
-          span: span && locate?.(span),
+          span: span && locate(span),
         };
       } else if (section === "event_coverage" || section === "sampled_events")
-        yield { propertyId, index, event: eventOutput(root, entry) };
+        yield { propertyId, index, event: eventOutput(root, entry, locate) };
       else if (section === "budget_checks")
         yield {
           propertyId,
@@ -394,9 +407,9 @@ export function evidencePage(
   // Leave room for the fixed-size run and paging metadata. Counting each
   // item in its own array also covers indentation in the final response.
   let remaining = agentLimits.responseBytes - 1024;
-  // A filtered page resumes at the next matching step, even across properties.
+  // A filtered page resumes at the next matching entry, even across properties.
   const search =
-    section === "event_path" && eventName !== undefined
+    eventName !== undefined && isEventEvidence(section)
       ? { name: eventName, position: offset }
       : undefined;
   let nextOffset: number | null = null;
