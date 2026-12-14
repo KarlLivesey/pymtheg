@@ -2,7 +2,7 @@
 // Typechecking of one source snapshot into the project IR. The phases live
 // beside this file: core-context (names, types and diagnostics),
 // core-expressions, core-statements, core-declarations and core-effects.
-import type { Decl, Expr } from "../language/ast.js";
+import type { Callable, Decl, Expr, Machine } from "../language/ast.js";
 import { nodeKey } from "../language/ast.js";
 import type { Snapshot } from "../language/project.js";
 import type { Finding, Span } from "../shared/identity.js";
@@ -44,7 +44,34 @@ export type { Edge, ExprInfo, ProjectIR, Type } from "./core-types.js";
 import { preludeDeclarations, preludeFile } from "./prelude.js";
 import { builtinTypeNames } from "./builtin-names.js";
 export { builtinTypeNames, primitiveTypeNames } from "./builtin-names.js";
-export function typecheck(snapshot: Snapshot): ProjectIR {
+/**
+ * The behaviour entry a simulate or verify run selects: the one flow or
+ * machine with `entry` as its declaration ID or name. Declarations of other
+ * kinds (an imported rule of the same name) are not entries. Undefined when
+ * none or several match.
+ */
+export function entryDeclaration(
+  ir: ProjectIR,
+  entry: string,
+): Machine | Callable | undefined {
+  const matches = ir.declarations.filter(
+    (d): d is Machine | Callable =>
+      (d.kind === "flow" || d.kind === "machine") &&
+      (d.id === entry || d.name === entry),
+  );
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** An explicit event or deadlock check may supply the selected machine's rule. */
+export interface MachineCheck {
+  entry: string;
+  preferredId?: string | undefined;
+}
+
+export function typecheck(
+  snapshot: Snapshot,
+  machineCheck?: MachineCheck,
+): ProjectIR {
   const ir: ProjectIR = {
     schemaVersion: "1",
     snapshot,
@@ -78,6 +105,13 @@ export function typecheck(snapshot: Snapshot): ProjectIR {
     branchDepth: 0,
   };
   declareSymbols(ctx, snapshot);
+  if (machineCheck) {
+    const { entry, preferredId } = machineCheck;
+    const selected =
+      (preferredId ? entryDeclaration(ir, preferredId) : undefined) ??
+      entryDeclaration(ir, entry);
+    if (selected?.kind === "machine") ir.machineCheckEntry = selected.id;
+  }
   checkSignatures(ctx);
   checkInterfaces(ctx);
   for (const d of ir.declarations) {

@@ -228,6 +228,17 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   const sourceFile = scenarioEntry
     ? await realpath(file).catch(() => resolve(file))
     : resolve(file);
+  // Prefer the saved file's own entry, falling back to an imported name.
+  // Resolve explicit FILE#NAME like the source argument. Paths can contain '#'.
+  const { entry } = backendOptions;
+  let preferredId: string | undefined;
+  if (explicit.has("--entry")) {
+    const split = entry.lastIndexOf("#");
+    if (split > 0) {
+      const path = await realpath(entry.slice(0, split)).catch(() => null);
+      if (path) preferredId = path + entry.slice(split);
+    }
+  } else if (scenarioEntry) preferredId = sourceFile + "#" + scenarioEntry;
   const session = await analyseInWorker({
     file: sourceFile,
     workerData: checkConfig
@@ -237,7 +248,9 @@ export async function sourceCommand(run: CliRun): Promise<void> {
           related: checkScope === "related",
           projectWide: checkScope === "project",
         }
-      : {},
+      : cover || deadlockFree
+        ? { machineCheck: { entry, preferredId } }
+        : {},
     signal,
     onProgress: (message) => {
       if (verbose) process.stderr.write(`phase: ${message.kind}\n`);
@@ -248,25 +261,8 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   const report = session.report;
   const ir = session.ir;
   report.session.requested = command;
-  // Studio saves the file and short name together. Keep ordinary resolution
-  // for explicit overrides and scenarios targeting an imported entry.
-  const local =
-    ir && scenarioEntry
-      ? entryDeclaration(ir, sourceFile + "#" + scenarioEntry)
-      : undefined;
-  if (local && !explicit.has("--entry")) {
-    backendOptions.entry = local.id;
-  } else if (ir && explicit.has("--entry")) {
-    // Resolve FILE#NAME like the source argument. Paths can contain '#'.
-    // A qualified entry can only select a declaration already in the design.
-    const entry = backendOptions.entry;
-    const split = entry.lastIndexOf("#");
-    if (split > 0) {
-      const path = await realpath(entry.slice(0, split)).catch(() => null);
-      const selected = path && entryDeclaration(ir, path + entry.slice(split));
-      if (selected) backendOptions.entry = selected.id;
-    }
-  }
+  if (ir && preferredId && entryDeclaration(ir, preferredId))
+    backendOptions.entry = preferredId;
   if (command === "simulate" || command === "verify")
     report.session.entry = ir
       ? sessionEntry(ir, backendOptions.entry)
@@ -377,7 +373,10 @@ export async function sourceCommand(run: CliRun): Promise<void> {
         sourceFile,
         verbose,
         scenario: options.get("--scenario"),
-        scenarioEntry: local?.id ?? scenarioEntry,
+        scenarioEntry: scenarioEntry
+          ? (entryDeclaration(ir, sourceFile + "#" + scenarioEntry)?.id ??
+            scenarioEntry)
+          : undefined,
       }),
     );
   process.exitCode = exitStatus(report);

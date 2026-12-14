@@ -15,6 +15,7 @@ try {
     sourcePolicy,
     additionalEntries,
     sourceContracts,
+    machineCheck,
   } = await workerJob<{
     file: string;
     buffers?: Record<string, string>;
@@ -24,8 +25,10 @@ try {
     sourcePolicy?: import("../shared/source-policy.js").SourcePolicy;
     additionalEntries?: string[];
     sourceContracts?: boolean;
+    machineCheck?: import("../semantic/core.js").MachineCheck;
   }>();
   const options = {
+    ...(machineCheck ? { machineCheck } : {}),
     ...(additionalEntries ? { additionalEntries } : {}),
     ...(projectWide ? { projectWide } : {}),
     ...(related ? { related } : {}),

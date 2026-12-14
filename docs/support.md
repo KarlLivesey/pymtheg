@@ -186,7 +186,9 @@ Use `verify FILE --entry MACHINE --deadlock-free` to check that every
 reachable state enables an event. An enabled self-loop counts. A deadlock,
 even in the initial state, gives `B021` and a shortest source-replayed trace
 (exit 1). A search that stops early without a witness leaves this check
-unresolved. You can combine it with `--cover`.
+unresolved. You can combine it with `--cover`. Either option supplies a
+rule for the selected machine, so you can run these checks before writing
+an invariant or an `eventually` rule. The machine still needs a state.
 
 When the checked declarations include a machine, `check`'s text output ends
 with `BEHAVIOUR NOT CHECKED` and `pymtheg verify` commands for up to five

@@ -587,8 +587,7 @@ export function checkMachine(ctx: CheckContext, d: Machine): void {
       expect(ctx, expression(ctx, e, ruleEnv, d), primitive("Bool"), e.span);
   }
 }
-/** A machine needs states, and rules unless another machine
- * composes it (its rules may then live in the composing machine). */
+/** A rule can come from the machine, a composing machine or the requested check. */
 export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
   const composed = ctx.ir.edges.some(
     (e) =>
@@ -599,7 +598,10 @@ export function checkMachineHasRules(ctx: CheckContext, d: Machine): void {
   );
   if (
     !d.states.length ||
-    (!d.invariants.length && !d.liveness?.length && !composed)
+    (!d.invariants.length &&
+      !d.liveness?.length &&
+      !composed &&
+      ctx.ir.machineCheckEntry !== d.id)
   )
     add(
       ctx,

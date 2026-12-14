@@ -10,18 +10,11 @@ export function agentSource(root: string, value: string): string {
 }
 
 /** Accept a reported ID only when it belongs to the current analysis. */
-export function agentEntry(
-  root: string,
-  ir: ProjectIR,
-  entry: string,
-  mode: "trial" | "behaviour",
-): string {
+export function trialEntry(root: string, ir: ProjectIR, entry: string): string {
   if (!entry.includes("#")) return entry;
   return (
     ir.declarations.find(
-      (d) =>
-        (d.kind === "flow" || (mode === "behaviour" && d.kind === "machine")) &&
-        agentSource(root, d.id) === entry,
+      (d) => d.kind === "flow" && agentSource(root, d.id) === entry,
     )?.id ?? entry
   );
 }

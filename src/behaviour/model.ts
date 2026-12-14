@@ -6,8 +6,13 @@ import {
 export { evaluateScalar as evaluate } from "../shared/scalar-expression.js";
 import { machineScope } from "../shared/config.js";
 import { entryChoices } from "../reporting/entry-choices.js";
-import type { Callable, Machine } from "../language/ast.js";
-import { blockedSymbols, type ProjectIR } from "../semantic/core.js";
+import type { Machine } from "../language/ast.js";
+import {
+  blockedSymbols,
+  entryDeclaration,
+  type ProjectIR,
+} from "../semantic/core.js";
+export { entryDeclaration } from "../semantic/core.js";
 import type { Scalar } from "../shared/operators.js";
 import {
   compileFlow,
@@ -132,23 +137,6 @@ export function compiledUpdates(
     return next;
   };
 }
-/**
- * The behaviour entry a simulate or verify run selects: the one flow or
- * machine with `entry` as its declaration ID or name. Declarations of other
- * kinds (an imported rule of the same name) are not entries. Undefined when
- * none or several match.
- */
-export function entryDeclaration(
-  ir: ProjectIR,
-  entry: string,
-): Machine | Callable | undefined {
-  const matches = ir.declarations.filter(
-    (d): d is Machine | Callable =>
-      (d.kind === "flow" || d.kind === "machine") &&
-      (d.id === entry || d.name === entry),
-  );
-  return matches.length === 1 ? matches[0] : undefined;
-}
 /** Validate the source declaration before a control or coverage search. */
 export function requireMachineEntry(
   ir: ProjectIR,
@@ -248,7 +236,11 @@ function lowerMachine(
     };
   const d = preflight.machine;
   const composed = composeMachine(ir, source);
-  if (!composed.invariants.length && !composed.liveness?.length)
+  if (
+    ir.machineCheckEntry !== source.id &&
+    !composed.invariants.length &&
+    !composed.liveness?.length
+  )
     return {
       kind: "unsupported",
       reasons: [
