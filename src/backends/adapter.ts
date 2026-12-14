@@ -26,6 +26,15 @@ import {
 import { lowerInWorker } from "../behaviour/runner.js";
 import { replayLiveness } from "../behaviour/explore-liveness.js";
 import { lengthProof } from "../behaviour/machine-list-proof.js";
+
+// Verdicts refer to rules by name. Keep the first match in declaration order.
+function rulesByName<T extends { name: string }>(rules: readonly T[]) {
+  const index = new Map<string, T>();
+  for (const rule of rules)
+    if (!index.has(rule.name)) index.set(rule.name, rule);
+  return index;
+}
+
 /**
  * For a flow's flowCanComplete violation, why the flow is blocked at the
  * trace's final state (flowGraph's `blocked`), as a finding suffix.
@@ -225,20 +234,16 @@ export async function runBackend(
         : search.completion === "engine_error"
           ? "B104"
           : "B108";
+  const invariants = rulesByName(model.machine.invariants);
   const records = [...search.properties, search.domain].map((verdict) => {
     const domain = verdict === search.domain;
     // Record search-wide evidence once, alongside the state-domain check.
     const eventCoverage = domain ? search.eventCoverage : undefined;
-    const property = model.properties.find(
-      (p) => p.source === verdict.property,
-    );
+    const invariant = domain ? undefined : invariants.get(verdict.property);
     const violation = verdict.verdict === "violated";
     // Shown before the search to hold in every reachable state: established
     // whatever the search reached (a counterexample still wins).
-    const checked = domain
-      ? undefined
-      : model.machine.invariants.find((p) => p.name === verdict.property);
-    const proof = checked && lengthProof(checked);
+    const proof = invariant && lengthProof(invariant);
     const proved = !!proof && !violation && !scopeIssue;
     const unresolved =
       !proved &&
@@ -256,15 +261,7 @@ export async function runBackend(
       id + (domain ? "/" : "/invariant/") + verdict.property,
       "behaviour",
       {
-        propertyHash: hash(
-          json(
-            domain
-              ? model.machine.states
-              : model.machine.invariants.find(
-                  (p) => p.name === verdict.property,
-                ),
-          ),
-        ),
+        propertyHash: hash(json(domain ? model.machine.states : invariant)),
         outcome: violation
           ? "counterexample"
           : proved
@@ -318,7 +315,7 @@ export async function runBackend(
                 finding(
                   "B010",
                   `Invariant ${verdict.property} violated${blockedReason(model, verdict) ?? ""}${validation!.domainViolations.length ? " in a state outside its declared range. Fix the event's range violation first; do not weaken the invariant to hide it." : ""}`,
-                  property!.span,
+                  invariant!.span,
                   "error",
                   validation!.events.map((e) => e.span),
                   validation!.events.map((e) => e.operation),
@@ -329,7 +326,7 @@ export async function runBackend(
                 finding(
                   unresolvedCode,
                   message,
-                  property?.span ?? model.machine.span,
+                  invariant?.span ?? model.machine.span,
                   search.completion === "engine_error" ? "error" : "warning",
                 ),
               ]
@@ -351,10 +348,9 @@ export async function runBackend(
   const fairEvents = search.liveness?.length
     ? fairEventNames(model.machine)
     : [];
+  const eventualRules = rulesByName(model.machine.liveness ?? []);
   const liveness = (search.liveness ?? []).map((verdict) => {
-    const rule = model.machine.liveness!.find(
-      (l) => l.name === verdict.property,
-    )!;
+    const rule = eventualRules.get(verdict.property)!;
     const violation = verdict.verdict === "violated";
     const vacuous = verdict.verdict === "vacuous";
     const unresolved =
