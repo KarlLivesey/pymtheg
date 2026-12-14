@@ -225,6 +225,21 @@ test("one MCP session: source targets before an architecture store; discovery an
     }
     // MCP verify needs no installed integration and still reports an unsupported design slice.
     {
+      // A refused request names the settings to fix before any run starts.
+      const mixed = await client.callTool({
+        name: "explore_behaviour",
+        arguments: { method: "verify", scenario: "small", file: "main.pym" },
+      });
+      assert.equal(mixed.isError, true);
+      const error = mixed.structuredContent.error;
+      assert.equal(error.code, "invalid-input");
+      assert.deepEqual(error.fields, ["file"]);
+      assert.equal(error.committed, false);
+      const missing = await client.callTool({
+        name: "explore_behaviour",
+        arguments: { method: "verify", file: "main.pym" },
+      });
+      assert.deepEqual(missing.structuredContent.error.fields, ["entry"]);
       // Another declaration's open result does not decide verify's status.
       const source =
         'flow main(n: Nat) -> Unit requires n > 0 { assert n > 0; } rule later(n: Nat) -> Bool = unknown "decide later";';
