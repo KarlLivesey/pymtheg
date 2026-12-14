@@ -2,34 +2,56 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useChanged } from "./useChanged";
 
-// A new selection resets to the page containing initialRow, normally the first.
-export function useAnalysisPage<T>({
-  label,
-  rows,
-  pageSize,
-  initialRow = 0,
-  onMove,
-  showLabel,
-}: {
+type PageOptions<T> = {
   label: string;
   rows: readonly T[];
   pageSize: number;
+  showLabel?: boolean;
+};
+
+// A new selection resets to the page containing initialRow, normally the first.
+export function useAnalysisPage<T>({
+  initialRow = 0,
+  onMove,
+  ...options
+}: PageOptions<T> & {
   initialRow?: number;
   onMove?: (start: number) => void;
-  showLabel?: boolean;
 }) {
-  const initialStart =
-    initialRow > 0 && initialRow < rows.length
-      ? Math.floor(initialRow / pageSize) * pageSize
-      : 0;
-  const [start, setStart] = useState(initialStart);
-  if (useChanged([rows, initialRow, pageSize]) && start !== initialStart)
-    setStart(initialStart);
+  const [row, setRow] = useState(initialRow);
+  if (
+    useChanged([options.rows, initialRow, options.pageSize]) &&
+    row !== initialRow
+  )
+    setRow(initialRow);
+  return analysisPage({
+    ...options,
+    row,
+    onMove: (to) => {
+      onMove?.(to);
+      setRow(to);
+    },
+  });
+}
+
+// Lists that already store their position can render the page directly.
+export function analysisPage<T>({
+  label,
+  rows,
+  pageSize,
+  row,
+  onMove,
+  showLabel,
+}: PageOptions<T> & {
+  row: number;
+  onMove: (start: number) => void;
+}) {
+  const start =
+    row > 0 && row < rows.length ? Math.floor(row / pageSize) * pageSize : 0;
   const end = Math.min(start + pageSize, rows.length);
   function move(to: number) {
     if (to < 0 || to >= rows.length) return;
-    onMove?.(to);
-    setStart(to);
+    onMove(to);
   }
   const pager = rows.length > pageSize && (
     <nav className="analysis-pager" aria-label={label}>

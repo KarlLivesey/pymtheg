@@ -2,7 +2,7 @@
 import { useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { useChanged } from "./useChanged";
 import type { AnalysisResult } from "../../src/reporting/report";
-import { useAnalysisPage } from "./AnalysisList";
+import { analysisPage } from "./AnalysisList";
 import {
   eventCounts,
   recordedEvents,
@@ -163,7 +163,7 @@ export function ShortestPath({
   side?: string;
   path: PathSettings;
 }) {
-  const { page, pager, start } = useAnalysisPage({
+  const { page, pager, start } = analysisPage({
     ...path.paging,
     rows: steps,
     label: side ? `${side} shortest path pages` : "Shortest path pages",
@@ -261,9 +261,9 @@ function EventList({
           ),
     [rows, matchesName, onlyMissing],
   );
-  const { page, pager, start } = useAnalysisPage({
+  const { page, pager, start } = analysisPage({
     rows: matches,
-    initialRow: list.start,
+    row: list.start,
     onMove: (start) => setList({ ...list, start }),
     label: sampled ? "Sampled event pages" : "Event coverage pages",
     pageSize,

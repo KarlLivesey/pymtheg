@@ -135,7 +135,7 @@ export function pathControls<T extends typeof closedPath>(
     setOpen: (open: boolean) =>
       setPath((p) => (p.open === open ? p : { ...p, open })),
     paging: {
-      initialRow: path.start,
+      row: path.start,
       onMove: (start: number) => setPath((p) => ({ ...p, start, match: null })),
     },
   };
