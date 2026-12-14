@@ -110,6 +110,15 @@ test("one MCP session: source targets before an architecture store; discovery an
       assert.ok(
         resources.resources.some((r) => r.uri === "pymtheg://language/guide"),
       );
+      const plan = tools.tools.find((t) => t.name === "plan_versions");
+      const uri = "pymtheg://plan/guide";
+      assert.ok(plan.description.includes(uri));
+      assert.ok(resources.resources.some((r) => r.uri === uri));
+      const reference = await client.readResource({ uri });
+      assert.equal(
+        reference.contents[0].text,
+        await readFile("docs/plan-guide.md", "utf8"),
+      );
       const guide = await client.readResource({
         uri: "pymtheg://language/guide",
       });

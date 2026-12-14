@@ -22,6 +22,7 @@ const agentGuides = [
   "docs/agent-workflow.md",
   "docs/code-guide.md",
   "docs/mcp.md",
+  "docs/plan-guide.md",
 ];
 
 // Values tools return (not take), named in docs: emit_scaffold's `assurance`.

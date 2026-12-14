@@ -68,6 +68,15 @@ export function createAgentServer(
       async (...a: unknown[]) => (await ready(), handler(...a)),
     );
   }) as typeof server.registerResource;
+  const markdown = (file: URL) => async (uri: URL) => ({
+    contents: [
+      {
+        uri: uri.href,
+        mimeType: "text/markdown",
+        text: await readFile(file, "utf8"),
+      },
+    ],
+  });
   server.registerResource(
     "language-guide",
     "pymtheg://language/guide",
@@ -77,18 +86,7 @@ export function createAgentServer(
         "How to describe a design, check it, read evidence and generate an unfinished scaffold.",
       mimeType: "text/markdown",
     },
-    async (uri) => ({
-      contents: [
-        {
-          uri: uri.href,
-          mimeType: "text/markdown",
-          text: await readFile(
-            new URL("../../docs/agent-workflow.md", import.meta.url),
-            "utf8",
-          ),
-        },
-      ],
-    }),
+    markdown(new URL("../../docs/agent-workflow.md", import.meta.url)),
   );
   registerArchitectureTools(server, workspace, output);
   registerDesignDocumentTools(server, workspace, output);
@@ -100,18 +98,7 @@ export function createAgentServer(
       title: "Language syntax and supported subset",
       mimeType: "text/markdown",
     },
-    async (uri) => ({
-      contents: [
-        {
-          uri: uri.href,
-          mimeType: "text/markdown",
-          text: await readFile(
-            new URL("../../docs/grammar.md", import.meta.url),
-            "utf8",
-          ),
-        },
-      ],
-    }),
+    markdown(new URL("../../docs/grammar.md", import.meta.url)),
   );
   server.registerResource(
     "code-guide",
@@ -122,18 +109,18 @@ export function createAgentServer(
         "A worked session: index Go/Rust code, select symbols (selector forms per language), read callers and certainty, link requirements and check them, limits, and turning on the Go toolchain route.",
       mimeType: "text/markdown",
     },
-    async (uri) => ({
-      contents: [
-        {
-          uri: uri.href,
-          mimeType: "text/markdown",
-          text: await readFile(
-            new URL("../../docs/code-guide.md", import.meta.url),
-            "utf8",
-          ),
-        },
-      ],
-    }),
+    markdown(new URL("../../docs/code-guide.md", import.meta.url)),
+  );
+  server.registerResource(
+    "plan-guide",
+    "pymtheg://plan/guide",
+    {
+      title: "Planning work with plan_versions",
+      description:
+        "Find ready work, edit records, track code, review designs and recover earlier checkpoints.",
+      mimeType: "text/markdown",
+    },
+    markdown(new URL("../../docs/plan-guide.md", import.meta.url)),
   );
   registerDesignTools(server, workspace);
   registerInterfaceTool(server, workspace);

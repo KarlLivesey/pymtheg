@@ -407,8 +407,8 @@ export function registerDesignTools(
   server.registerTool(
     "explore_behaviour",
     {
-      description:
-        "Run the built-in seeded simulator or exhaustive verifier. Give either a saved scenario name from project_info or a file and entry (flow or machine name or project-relative ID such as main.pym#start) with finite scope where needed. A scenario supplies all settings. Both forms accept unsaved buffers. Unknowns, budget limits and timeouts never count as a passed check.",
+      description: `Verify a saved scenario {"method":"verify","scenario":"small"}
+Use a name from project_info (section scenario_names). For a seeded simulation use method simulate. A saved scenario supplies all settings. Otherwise give method, file and entry (flow or machine name or project-relative ID such as main.pym#start) with finite scope where needed. Both forms accept unsaved buffers. Unknowns, budget limits and timeouts never count as a passed check.`,
       inputSchema: z
         .object({
           scenario: z.string().optional(),

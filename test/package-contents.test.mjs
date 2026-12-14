@@ -32,6 +32,7 @@ const userDocs = [
   "docs/licences.md",
   "docs/mcp.md",
   "docs/output-plugins.md",
+  "docs/plan-guide.md",
   "docs/project-init.md",
   "docs/report.schema.json",
   "docs/studio.md",
@@ -49,6 +50,7 @@ test("the package ships only user documentation from docs/", () => {
     "docs/agent-workflow.md",
     "docs/code-guide.md",
     "docs/grammar.md",
+    "docs/plan-guide.md",
     "docs/report.schema.json",
   ])
     assert.ok(files().includes(needed), needed);

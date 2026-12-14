@@ -882,6 +882,9 @@ expect(reqRemoved.summary.status === "removed");
 
 ## Plan versions
 
+Read [the planning guide](plan-guide.md) at `pymtheg://plan/guide` for
+action arguments, progress rules and recovery.
+
 Use **plan_versions** to plan work in versions and follow it to built code. A
 version is a named set of planning records. `status` (the default) shows the
 open version, progress per group, `toBuild` and `missingCode` (records whose

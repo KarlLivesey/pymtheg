@@ -279,7 +279,7 @@ test("C-117: a local tarball keeps its file digest and its installed root needs 
 // (dist/<path>.js) outside dist/. Each must be a build digest input, or be
 // one of these current non-graph reads by exactly this caller.
 const nonGraphReads = {
-  "mcp/server.ts": ["docs/agent-workflow.md", "docs/code-guide.md", "docs/grammar.md"],
+  "mcp/server.ts": ["docs/agent-workflow.md", "docs/code-guide.md", "docs/grammar.md", "docs/plan-guide.md"],
   "project/doctor.ts": ["dist-web/index.html"],
   "studio/recovery.ts": ["docs/report.schema.json"],
   "studio/server-design.ts": ["docs/report.schema.json"],
