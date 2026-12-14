@@ -103,8 +103,23 @@ export function useReportImport(
         worker.onmessage = ({ data }: MessageEvent<ImportMessage>) => {
           if (active.current !== job) return;
           if ("stage" in data) setReading(data.stage + " report " + file.name);
-          else if ("results" in data) appendRows(rows, data);
-          else {
+          else if ("rows" in data) {
+            appendRows(rows, data.rows);
+            const percent = Math.floor(data.progress * 10) * 10;
+            setReading(
+              percent === 100
+                ? `Opening report ${file.name}`
+                : `Loading report ${file.name} · ${percent}%`,
+            );
+            try {
+              worker.postMessage("next");
+            } catch {
+              finish({
+                error:
+                  "Transfer interrupted. Choose the report again to retry.",
+              });
+            }
+          } else {
             if ("run" in data && data.run.report)
               data.run.report = withRows(data.run.report, rows);
             finish(data);

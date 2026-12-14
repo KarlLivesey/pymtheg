@@ -35,7 +35,7 @@ export function* reportBatches(report: Report) {
         break;
       }
     }
-    yield { rows: reportRows(report, start, end), progress: start / total };
+    yield { rows: reportRows(report, start, end), start, end, total };
     start = end;
   }
 }
