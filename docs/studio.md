@@ -418,7 +418,8 @@ coverage. Long forms retain their Apply action while scrolling.
 For imported designs, filter the file list, select a component in Structure and
 follow its direct dependencies. The impact count includes transitive consumers.
 Evidence filters isolate incomplete claims without hiding independent completed
-ones. In Compare, use **Browse changed files** to search by path and open
+ones. In Compare, **Swap runs** makes the previous run the selected snapshot
+and reverses the comparison. Use **Browse changed files** to search by path and open
 either run’s recorded source when available. A file in only one run can reflect
 different check coverage. Identical findings are counted individually.
 Search new and no longer reported findings by file, code or message.

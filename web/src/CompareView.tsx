@@ -44,6 +44,7 @@ export function CompareView({
   baseline,
   settings,
   onBaseline,
+  onSelectRun,
   onInspect,
 }: {
   root: string | undefined;
@@ -52,6 +53,7 @@ export function CompareView({
   baseline: string;
   settings: ReturnType<typeof useComparisonSettings>;
   onBaseline: (id: string) => void;
+  onSelectRun: (run: StudioRun) => void;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
   const { showFiles, setShowFiles } = settings;
@@ -77,6 +79,11 @@ export function CompareView({
         <h2 title="A finding that disappears does not prove what it found is fixed.">
           Compare runs
         </h2>
+        {current?.report && (
+          <p className="comparison-current" role="status">
+            <strong>Current run</strong> · {comparisonLabel(runs, current)}
+          </p>
+        )}
         <label>
           Previous run
           <select
@@ -94,6 +101,17 @@ export function CompareView({
               ))}
           </select>
         </label>
+        {comparison && current && previous && (
+          <button
+            className="text-link comparison-swap"
+            onClick={() => {
+              onSelectRun(previous);
+              onBaseline(current.id);
+            }}
+          >
+            Swap runs
+          </button>
+        )}
       </div>
       {!comparison ? (
         <div className="empty-state">
