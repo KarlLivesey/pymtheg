@@ -311,11 +311,13 @@ simulations and verification runs.
 
 After a completed machine simulation, open **Sampled events** in Evidence
 to see how often each event ran. **Unobserved only** shows events the samples
-missed. Use Verify to check whether they can run.
+missed. In **Sampled events** or **Event coverage** for the current machine,
+choose **Verify event** to require that event in a new search with the
+currently selected scope. This applies to one run only.
 
-For a completed machine search imported from `verify --cover EVENT`, Evidence
-shows whether the required event ran. Open **Shortest path** to see the steps
-that reached it. **Event coverage** shows counts for all declared events.
+Evidence shows whether the required event ran, including for reports imported
+from `verify --cover EVENT`. Open **Shortest path** to see the steps that
+reached it. **Event coverage** shows counts for all declared events.
 
 Findings, Evidence and Trace links show the file, line and column. If a recorded
 location cannot be opened, these views show the file and offset with

@@ -158,6 +158,13 @@ try {
   await expect(
     event.getByRole("button", { name: /Open event finish/ }),
   ).toBeVisible();
+  await event
+    .getByRole("button", { name: "Verify event finish" })
+    .press("Enter");
+  await page
+    .getByText("Shortest path · 1 step", { exact: true })
+    .press("Enter");
+  await expect(page.locator(".evidence-card ol li")).toHaveText(["finish"]);
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page
     .getByRole("navigation", { name: "Design files" })

@@ -35,6 +35,30 @@ function scopeLabel(name: string, scope: Scenario["scope"], entry: SymbolView) {
   return name;
 }
 
+export function useRunScopes(
+  file: string,
+  selectedEntry: SymbolView | undefined,
+  scenarios: Record<string, Scenario> | undefined,
+  scopeApplied: boolean,
+) {
+  const saved = useMemo(
+    () =>
+      selectedEntry
+        ? Object.entries(scenarios ?? {})
+            .filter(
+              ([, s]) => s.file === file && s.entry === selectedEntry.name,
+            )
+            .map(([name, s]) => ({
+              name,
+              label: scopeLabel(name, s.scope, selectedEntry),
+            }))
+        : [],
+    [scenarios, file, selectedEntry],
+  );
+  const needsScope = saved.length > 0 && !scopeApplied;
+  return { saved, needsScope };
+}
+
 export function WorkspaceToolbar({
   file,
   modalOpen,
@@ -48,9 +72,8 @@ export function WorkspaceToolbar({
   tryOpen,
   onTryToggle,
   onScenario,
-  scenarios,
+  scopes: { saved, needsScope },
   scopeName,
-  scopeApplied,
   onScope,
   onSave,
   onRun,
@@ -70,9 +93,8 @@ export function WorkspaceToolbar({
   tryOpen: boolean;
   onTryToggle: () => void;
   onScenario: () => void;
-  scenarios: Record<string, Scenario> | undefined;
+  scopes: ReturnType<typeof useRunScopes>;
   scopeName: string | undefined;
-  scopeApplied: boolean;
   onScope: (name: string | undefined) => void;
   onSave: () => void;
   onRun: (kind?: "check" | "simulate" | "verify") => void;
@@ -104,21 +126,6 @@ export function WorkspaceToolbar({
     ),
     [entry, entries, selectedEntry, onEntry],
   );
-  const saved = useMemo(
-    () =>
-      selectedEntry
-        ? Object.entries(scenarios ?? {})
-            .filter(
-              ([, s]) => s.file === file && s.entry === selectedEntry.name,
-            )
-            .map(([name, s]) => ({
-              name,
-              label: scopeLabel(name, s.scope, selectedEntry),
-            }))
-        : [],
-    [scenarios, file, selectedEntry],
-  );
-  const needsScope = saved.length > 0 && !scopeApplied;
   const canRun = file && selectedEntry && connected && !needsScope;
   return (
     <div className="workspace-toolbar">

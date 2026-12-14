@@ -61,6 +61,7 @@ export function AnalysisPane({
   selection,
   scaffold,
   runCheck,
+  onVerifyEvent,
   edit,
   onJump,
   onHistoryInspect,
@@ -90,6 +91,7 @@ export function AnalysisPane({
   selection: AnalysisSelection;
   scaffold: Scaffold;
   runCheck: RunCheck;
+  onVerifyEvent: ((name: string) => void) | undefined;
   edit: (text: string) => void;
   onJump: (span: Span) => void;
   // Show an earlier run's frozen snapshot, from History or at a compared span.
@@ -142,6 +144,13 @@ export function AnalysisPane({
     !evidence?.warning &&
     !frozen
       ? current.id
+      : undefined;
+  const currentScenario =
+    trialRunId &&
+    current &&
+    selectedEntry &&
+    canCopyScenario(current, file, selectedEntry)
+      ? current
       : undefined;
   const locate = useSnapshotLocation(
     project?.root,
@@ -309,11 +318,8 @@ export function AnalysisPane({
             onJump={onJump}
             onTrace={selection.openTrace}
             onEditScenario={
-              trialRunId &&
-              current &&
-              selectedEntry &&
-              canCopyScenario(current, file, selectedEntry)
-                ? () => onDraftFromRun(current)
+              currentScenario
+                ? () => onDraftFromRun(currentScenario)
                 : undefined
             }
             onCheck={() => void runCheck()}
@@ -349,6 +355,12 @@ export function AnalysisPane({
         {tab === "evidence" && (
           <EvidenceView
             settings={evidenceSettings}
+            coverageFirst={!!current?.request.cover}
+            onVerifyEvent={
+              currentScenario && selectedEntry?.kind === "machine"
+                ? onVerifyEvent
+                : undefined
+            }
             trial={
               trialRunId
                 ? {

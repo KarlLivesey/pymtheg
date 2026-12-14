@@ -78,7 +78,7 @@ import {
   RecoveryReviewDialog,
 } from "./WorkspaceDialogs";
 import { WorkspaceNotices } from "./WorkspaceNotices";
-import { WorkspaceToolbar } from "./WorkspaceToolbar";
+import { useRunScopes, WorkspaceToolbar } from "./WorkspaceToolbar";
 import "./theme.css";
 import "./style.css";
 
@@ -302,6 +302,12 @@ function App() {
         : (entries[0]?.name ?? "");
     return { entry, selectedEntry: entries.find((s) => s.name === entry) };
   }, [entries, preferred, file]);
+  const scopes = useRunScopes(
+    file,
+    selectedEntry,
+    project?.config.scenarios,
+    !!scenarioState.choice || settings.scope !== "{}",
+  );
   const chooseEntry = useCallback(
     (name: string) => {
       setEntry(name, file);
@@ -374,6 +380,7 @@ function App() {
   async function runCheck(
     kind: "check" | "simulate" | "verify" = "check",
     target = fileRef.current,
+    cover?: string,
   ) {
     setError("");
     setNotice("");
@@ -393,6 +400,7 @@ function App() {
             source.sourceFilesRef.current,
           ),
           kind,
+          ...(cover === undefined ? {} : { cover }),
           ...scenario({
             file: target,
             entry: entry || "local",
@@ -821,13 +829,12 @@ function App() {
                 tryOpen={tryOpen}
                 onTryToggle={() => setTryOpen((v) => !v)}
                 onScenario={scenarioState.openScenario}
-                scenarios={project?.config.scenarios}
+                scopes={scopes}
                 scopeName={
                   scenarioState.choice?.configHash === project?.configHash
                     ? scenarioState.choice?.name
                     : undefined
                 }
-                scopeApplied={!!scenarioState.choice || settings.scope !== "{}"}
                 onScope={(name) => {
                   const chosen =
                     name !== undefined && project?.config.scenarios[name];
@@ -969,6 +976,11 @@ function App() {
                   selection={selection}
                   scaffold={scaffold}
                   runCheck={runCheck}
+                  onVerifyEvent={
+                    connected && !active && !scopes.needsScope
+                      ? (name) => void runCheck("verify", file, name)
+                      : undefined
+                  }
                   edit={edit}
                   onJump={jump}
                   {...navigation}

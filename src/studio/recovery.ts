@@ -345,6 +345,7 @@ function readRuns(store: RecoveryStore, db: Database): StudioRun[] {
         buffers: z.record(z.string(), z.string()),
         kind: z.enum(["check", "simulate", "verify"]),
         entry: z.string(),
+        cover: z.string().optional(),
         seed: z.string(),
         maxSteps: z.number().int(),
         maxSamples: z.number().int(),

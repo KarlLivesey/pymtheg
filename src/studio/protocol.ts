@@ -29,6 +29,7 @@ export interface SymbolView {
   transitions?: { from: string; to: string }[];
 }
 export interface RunRequest {
+  cover?: string;
   scope?: Record<string, unknown>;
   timeoutMs?: number;
   clientId: string;

@@ -77,6 +77,8 @@ export function EvidenceView({
   report,
   symbols,
   sourceLink,
+  coverageFirst,
+  onVerifyEvent,
   onTrace,
   projectRoot,
 }: {
@@ -85,6 +87,8 @@ export function EvidenceView({
   report: Report | null;
   symbols: SymbolView[];
   sourceLink: SourceLink;
+  coverageFirst: boolean;
+  onVerifyEvent: ((name: string) => void) | undefined;
   onTrace: (propertyId: string) => void;
   projectRoot: string;
 }) {
@@ -100,13 +104,16 @@ export function EvidenceView({
     () =>
       [...(results ?? [])].sort(
         (a, b) =>
+          (coverageFirst &&
+            Number(b.propertyId.endsWith("/state-domains")) -
+              Number(a.propertyId.endsWith("/state-domains"))) ||
           Number(b.outcome === "counterexample") -
             Number(a.outcome === "counterexample") ||
           Number(a.completion === "complete") -
             Number(b.completion === "complete") ||
           a.propertyId.localeCompare(b.propertyId),
       ),
-    [results],
+    [results, coverageFirst],
   );
   const { includeScope, setIncludeScope } = settings;
   const scopeMatches = useMemo(() => {
@@ -224,6 +231,7 @@ export function EvidenceView({
               <EventCoverage
                 result={r}
                 sourceLink={sourceLink}
+                onVerifyEvent={onVerifyEvent}
                 relatedSource={span && sourceLink(span, "Open related source")}
               />
               <ProgressAssumptions result={r} />
