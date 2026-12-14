@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The History analysis view: earlier runs with their own snapshots, and the
 // shareable evidence report export.
-import { useMemo, useState } from "react";
-import { exportReport, reportImportLimit } from "./report-files";
+import { useMemo } from "react";
+import type { useReportExport } from "./useReportExport";
 import { relativeFiles } from "../../src/reporting/report-paths";
 import { AnalysisList } from "./AnalysisList";
 import type { StudioRun } from "../../src/studio/protocol";
@@ -10,6 +10,7 @@ import { basename, runDescription, runPosition } from "./app-helpers";
 
 export function HistoryView({
   runs,
+  exporting,
   current,
   onInspect,
   onCompare,
@@ -19,6 +20,7 @@ export function HistoryView({
   onIncludeSource,
 }: {
   runs: StudioRun[];
+  exporting: ReturnType<typeof useReportExport>;
   current: StudioRun | null;
   onInspect: (run: StudioRun) => void;
   onCompare: (runId: string) => void;
@@ -29,26 +31,8 @@ export function HistoryView({
 }) {
   const report = current?.report ?? null;
   const files = report?.snapshot.files;
-  const [notice, setNotice] = useState("");
+  const { progress, notice, start, cancel } = exporting;
   const paths = useMemo(() => files && relativeFiles(files), [files]);
-  function download() {
-    if (!original && !paths) return;
-    try {
-      const bytes = exportReport(
-        current,
-        includeSource,
-        original ? undefined : paths,
-      );
-      setNotice(
-        bytes > reportImportLimit
-          ? "This export exceeds 8 MiB. Studio cannot reopen it." +
-              (includeSource ? " Try exporting without source text." : "")
-          : "",
-      );
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e));
-    }
-  }
   const hasSource = files?.some((file) => file.text.length > 0);
   return (
     <>
@@ -104,10 +88,8 @@ export function HistoryView({
             <input
               type="checkbox"
               checked={original}
-              onChange={(e) => {
-                onOriginal(e.target.checked);
-                setNotice("");
-              }}
+              disabled={!!progress}
+              onChange={(e) => onOriginal(e.target.checked)}
             />{" "}
             Keep original paths
           </label>
@@ -143,12 +125,9 @@ export function HistoryView({
         <label>
           <input
             type="checkbox"
-            disabled={!hasSource}
+            disabled={!hasSource || !!progress}
             checked={includeSource}
-            onChange={(e) => {
-              onIncludeSource(e.target.checked);
-              setNotice("");
-            }}
+            onChange={(e) => onIncludeSource(e.target.checked)}
           />{" "}
           Include source text
         </label>
@@ -161,10 +140,11 @@ export function HistoryView({
         <button
           className="button secondary"
           disabled={!report || (!original && !paths)}
-          onClick={download}
+          onClick={progress ? cancel : () => start(paths)}
         >
-          ↓ Export report
+          {progress ? "Cancel export" : "↓ Export report"}
         </button>
+        {progress && <p role="status">{progress}</p>}
         {notice && <p role="alert">{notice}</p>}
       </div>
     </>

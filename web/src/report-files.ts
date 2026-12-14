@@ -1,16 +1,13 @@
 // SPDX-License-Identifier: MIT
-// Evidence report files: export the selected run's report and read an
-// exported report back as a frozen, imported run.
+// Read an exported report back as a frozen, imported run.
 import { decodeUtf8 } from "../../src/shared/text";
 import type { StudioRun } from "../../src/studio/protocol";
 import validateReport from "./generated/report.js";
 import {
-  reportExportJson,
   importedFiles,
   mapReportPaths,
-  type relativeFiles,
 } from "../../src/reporting/report-paths";
-import { object, relativePath, runKind, studioKind } from "./app-helpers";
+import { object, relativePath, studioKind } from "./app-helpers";
 import { recordedSeed } from "../../src/reporting/search-comparison";
 import { importedChecks } from "./report-checks";
 
@@ -21,24 +18,6 @@ const sessionStatus = {
   Cancelled: "cancelled",
   Failed: "failed",
 } as const;
-
-export function exportReport(
-  run: StudioRun | null,
-  includeSource: boolean,
-  paths: ReturnType<typeof relativeFiles>,
-) {
-  if (!run?.report) return 0;
-  const report = run.report;
-  const json = reportExportJson(report, includeSource, paths, "json");
-  const blob = new Blob([json], { type: "application/json" }),
-    url = URL.createObjectURL(blob),
-    link = document.createElement("a");
-  link.href = url;
-  link.download = `pymtheg-${runKind(run)}-${report.snapshot.id.slice(0, 8)}.json`;
-  link.click();
-  URL.revokeObjectURL(url);
-  return blob.size;
-}
 
 export type ImportResult = { run: StudioRun } | { error: string };
 
