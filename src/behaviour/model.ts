@@ -351,6 +351,7 @@ export function replay(
   model: GeneratedModel,
   trace: TraceState[],
   ir?: ProjectIR,
+  goal: "violation" | "deadlock" = "violation",
 ): {
   valid: boolean;
   violated: string[];
@@ -453,7 +454,12 @@ export function replay(
           throw error;
         }
       });
-    if (!violated.length && !domainViolations.length)
+    if (goal === "deadlock") {
+      if (model.flow || domainViolations.length)
+        throw Error("Expected a machine state within its declared domain");
+      // The source permits a stutter exactly when no event is enabled.
+      step(model.machine, last, null);
+    } else if (!violated.length && !domainViolations.length)
       throw Error("Trace does not end in an invariant violation");
     return { valid: true, violated, events, domainViolations, reason: null };
   } catch (e) {

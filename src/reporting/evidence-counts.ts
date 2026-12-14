@@ -6,6 +6,7 @@ import type { AnalysisResult } from "./report.js";
 function behaviourCheck({ propertyId, measurements, scope }: AnalysisResult) {
   if (!scope.modelHash && propertyId.endsWith("/backend"))
     return "backendIssues";
+  if (propertyId.endsWith("/deadlock-free")) return "deadlockChecks";
   if (propertyId.endsWith("/state-domains")) return "stateDomainChecks";
   if (/\/eventually\/[^/]+$/.test(propertyId)) return "eventuallyRules";
   if (
@@ -33,6 +34,7 @@ export function evidenceCounts() {
     machineInvariants: 0,
     eventuallyRules: 0,
     stateDomainChecks: 0,
+    deadlockChecks: 0,
     backendIssues: 0,
   };
   return { byMethod, checks, models: new Set<string>(), workEstimates: 0 };

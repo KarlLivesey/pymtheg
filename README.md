@@ -223,6 +223,11 @@ state.
 to require a reachable press and see a shortest path to it. An unreachable
 required event makes verification exit 1.
 
+**Can the machine get stuck?** Add `--deadlock-free` to a machine
+`verify` command to require an enabled event in every reachable state.
+A deadlock gives a shortest replay and exit 1. Omit the flag when stopping
+is intentional.
+
 **Would your invariant catch a known fault?** Verify the correct machine first.
 In a separate copy, introduce the fault and run
 `pymtheg control faulty.pym --entry Switch --invariant light --event press`.

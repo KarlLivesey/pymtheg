@@ -47,8 +47,16 @@ export async function sourceCommand(run: CliRun): Promise<void> {
 
   const options = new Map<string, string>();
   let verbose = false;
+  let deadlockFree = false;
   for (let i = file ? 2 : 1; i < args.length; i++) {
     const key = args[i]!;
+    if (key === "--deadlock-free") {
+      if (args[0] !== "verify")
+        throw Error("--deadlock-free is available for verify only");
+      if (deadlockFree) throw Error("Repeated option --deadlock-free");
+      deadlockFree = true;
+      continue;
+    }
     if (key === "--verbose") {
       verbose = true;
       continue;
@@ -190,6 +198,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     entry: options.get("--entry") ?? "",
     method: command === "simulate" ? "sample" : "exhaustive",
     ...(cover ? { cover } : {}),
+    ...(deadlockFree ? { deadlockFree } : {}),
     stateBudget: intOption(
       "--state-budget",
       1_000_000,
@@ -300,11 +309,11 @@ export async function sourceCommand(run: CliRun): Promise<void> {
           }),
         );
     } else if (command === "simulate" || command === "verify") {
-      if (control || cover)
+      if (control || cover || deadlockFree)
         requireMachineEntry(
           project,
           backendOptions.entry,
-          control ? "control" : "--cover",
+          control ? "control" : cover ? "--cover" : "--deadlock-free",
           cover,
         );
       const backend = await runBackend(project, backendOptions, signal);

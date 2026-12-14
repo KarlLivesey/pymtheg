@@ -26,7 +26,14 @@ const property = (records, name) =>
   records.find((r) => r.propertyId.endsWith("/" + name));
 test("default adapter uses worker BFS, preserves shortest replay and independent holding property", async () => {
   const { ir } = analyseFile(file);
-  const records = await run(ir);
+  const records = await run(ir, { deadlockFree: true });
+  const deadlock = property(records, "deadlock-free");
+  assert.equal(deadlock.outcome, "counterexample");
+  assert.equal(deadlock.witnessValidation, "source_replayed");
+  assert.deepEqual(
+    deadlock.witnessOrDerivation.events.map((e) => e.operation),
+    ["shortcut", "advance"],
+  );
   const failed = property(records, "safe");
   assert.equal(failed.outcome, "counterexample");
   assert.equal(failed.witnessValidation, "source_replayed");
@@ -52,7 +59,8 @@ test("default adapter uses worker BFS, preserves shortest replay and independent
 });
 test("state budget is named and unresolved, not a safety pass", async () => {
   const { ir } = analyseFile(file);
-  const records = await run(ir, { stateBudget: 2 });
+  const records = await run(ir, { stateBudget: 2, deadlockFree: true });
+  assert.equal(property(records, "deadlock-free").completion, "incomplete");
   assert.ok(
     records.every(
       (r) => r.outcome === "inconclusive" && r.completion === "incomplete",

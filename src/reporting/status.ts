@@ -115,6 +115,7 @@ export function propertyLabel(result: AnalysisResult): string {
       arithmeticDefined: "No division by zero",
       indexesInRange: "List positions in range",
       flowCanComplete: "Flow can complete",
+      "deadlock-free": "Deadlock freedom",
     };
     return `${owner} · ${names[property] ?? property}`;
   }
