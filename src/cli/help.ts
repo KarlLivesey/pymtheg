@@ -38,6 +38,10 @@ const commands = [
     "Check all reachable states with the built-in breadth-first search.",
   ],
   [
+    `control (FILE${identity.extension} --entry MACHINE | --scenario NAME) --invariant NAME [--event EVENT] [--state-budget N] [--format text|json]`,
+    "Check that a deliberately faulty machine breaks the named invariant on a source replay.",
+  ],
+  [
     `emit FILE${identity.extension} --entry NAME --target json --out MODEL.json`,
     "Write the behavioural model the built-in engines check, as JSON.",
   ],

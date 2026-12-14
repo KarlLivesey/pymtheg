@@ -67,6 +67,20 @@ test("check on a behaviourally broken machine says behaviour was not checked and
       verified.stdout,
       /Dedup\/invariant\/singleExecution: counterexample/,
     );
+    const control = run(
+      "control",
+      file,
+      "--entry",
+      "Dedup",
+      "--invariant",
+      "singleExecution",
+      "--event",
+      "admit",
+      "--format",
+      "json",
+    );
+    assert.equal(control.status, 0, control.stderr);
+    assert.deepEqual(JSON.parse(control.stdout).replay, ["admit", "admit"]);
   }));
 
 test("no behaviour notice when there is no machine to check", () =>

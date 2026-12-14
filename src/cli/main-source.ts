@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// The source commands: check, emit, simulate and verify one design file.
+// The source commands: check, emit, simulate, verify and control.
 import { realpath } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import {
@@ -24,13 +24,15 @@ import { exitStatus, result } from "../reporting/report.js";
 import { scopeIssueResult } from "../reporting/scope-issues.js";
 import { finding, identity, json } from "../shared/identity.js";
 import { sharedProjectPath } from "../storage/paths.js";
+import { writeControl } from "./control.js";
 import { analyseInWorker } from "./coordinator.js";
 import { renderInvocationFailure } from "./errors.js";
 import { commandNames, graphActionNames } from "./help.js";
 import { writeReport, type CliRun } from "./main-run.js";
 export async function sourceCommand(run: CliRun): Promise<void> {
   const { args, wantsJson, signal } = run;
-  const command = args[0] ?? "";
+  const control = args[0] === "control";
+  const command = control ? "verify" : (args[0] ?? "");
   if (!["check", "emit", "simulate", "verify"].includes(command))
     throw Error(
       graphActionNames.includes(command)
@@ -39,7 +41,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     );
   const canReplay = command === "simulate" || command === "verify";
   let file = args[1]?.startsWith("--") ? undefined : args[1];
-  const missingFile = `${command} needs a design file: ${identity.cli} ${command} FILE${identity.extension}`;
+  const missingFile = `${args[0]} needs a design file: ${identity.cli} ${args[0]} FILE${identity.extension}`;
   if (!file && !canReplay) throw Error(missingFile);
 
   const options = new Map<string, string>();
@@ -52,6 +54,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     }
     if (
       ![
+        ...(control ? ["--invariant", "--event"] : []),
         "--scenario",
         "--format",
         "--out",
@@ -72,6 +75,20 @@ export async function sourceCommand(run: CliRun): Promise<void> {
     if (value === undefined || value.startsWith("--"))
       throw Error(`Missing value for ${key}`);
     options.set(key, value);
+  }
+  const invariant = options.get("--invariant");
+  const event = options.get("--event");
+  if (control) {
+    if (!invariant?.trim()) throw Error("control requires --invariant NAME");
+    if (event !== undefined && !event.trim())
+      throw Error("Choose --event NAME");
+    if (
+      options.has("--out") ||
+      !["text", "json"].includes(options.get("--format") ?? "text")
+    )
+      throw Error(
+        "control prints a summary. Use --format text or --format json.",
+      );
   }
   const explicit = new Set(options.keys());
   let selectedScope: unknown, scenarioEntry: string | undefined;
@@ -132,7 +149,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   if (command !== "emit" && options.has("--target"))
     throw Error("--target is available for emit only");
   if (command !== "verify" && options.has("--state-budget"))
-    throw Error("--state-budget is available for verify only");
+    throw Error("--state-budget is available for verify and control only");
   for (const key of ["--seed", "--max-steps", "--max-samples"])
     if (command !== "simulate" && explicit.has(key))
       throw Error(`${key} is available for simulate only`);
@@ -274,6 +291,15 @@ export async function sourceCommand(run: CliRun): Promise<void> {
           }),
         );
     } else if (command === "simulate" || command === "verify") {
+      if (control) {
+        const entry = entryDeclaration(project, backendOptions.entry);
+        if (!entry)
+          throw Error(
+            `Unknown or ambiguous machine ${backendOptions.entry}. Available entries: ${entryChoices(project).join(", ") || "none"}.`,
+          );
+        if (entry.kind !== "machine")
+          throw Error("control requires a machine entry.");
+      }
       const backend = await runBackend(project, backendOptions, signal);
       report.results.push(...backend);
       report.diagnostics.push(...backend.flatMap((x) => x.diagnostics));
@@ -285,6 +311,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
   }
   if (signal.aborted) report.session.state = "Cancelled";
   report.measurements.coordinatorMs = performance.now() - started;
+  if (control) return writeControl(run, invariant, event);
   let portableJson: string | undefined;
   if (portable) {
     if (report.session.state === "Failed" && !report.snapshot.files.length) {
