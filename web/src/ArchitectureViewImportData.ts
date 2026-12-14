@@ -55,6 +55,27 @@ function newFolderPatterns(filters: typeof emptyFilters) {
   return patterns;
 }
 
+type PreviewStage = "files" | "attachments" | "history" | "documents";
+
+async function readDocument(file: File, signal: AbortSignal) {
+  const reader = new FileReader();
+  const stop = () => reader.abort();
+  signal.addEventListener("abort", stop);
+  try {
+    await new Promise<void>((resolve) => {
+      reader.onloadend = () => resolve();
+      reader.readAsArrayBuffer(file);
+    });
+    signal.throwIfAborted();
+    if (reader.error) throw reader.error;
+    if (!(reader.result instanceof ArrayBuffer))
+      throw Error("Could not read " + file.name);
+    return decodeUtf8(reader.result, file.name);
+  } finally {
+    signal.removeEventListener("abort", stop);
+  }
+}
+
 /**
  * The chosen import files or folder, its previews and the commits that save
  * them. A preview describes one choice of files and label.
@@ -87,8 +108,9 @@ export function useArchitectureImport({
     import("zod").infer<typeof importPreviewSchema> | null
   >(null);
   const [files, setFiles] = useState<File[]>([]);
-  const [attachmentRead, setAttachmentRead] = useState<AbortController>();
-  useEffect(() => () => attachmentRead?.abort(), [attachmentRead]);
+  const [previewRead, setPreviewRead] = useState<AbortController>();
+  const [stage, setStage] = useState<PreviewStage>("files");
+  useEffect(() => () => previewRead?.abort(), [previewRead]);
   const [chooseFolder, setFolderMode] = useState(false);
   const [filters, setFilters] = useState(emptyFilters);
   const retained = sources.find((source) => source.id === refreshSource);
@@ -150,29 +172,19 @@ export function useArchitectureImport({
       return { kind: "error" as const, message: String(error) };
     }
   }, [files, folderMode, retained, filters]);
-  async function readAttachments(
-    items: Parameters<typeof importAttachments>[0],
-    onProgress: (percent: number) => void,
-  ) {
-    if (!items.length) return [];
-    const controller = new AbortController();
-    setAttachmentRead(controller);
-    try {
-      return await importAttachments(items, controller.signal, onProgress);
-    } catch (error) {
-      if (!controller.signal.aborted) throw error;
-      setNotice("Preview cancelled. Your folder selection is unchanged.");
-      return null;
-    } finally {
-      setAttachmentRead(undefined);
-    }
-  }
   async function importFiles(
     onProgress: (percent: number) => void,
     resolutions: import("zod").infer<
       typeof import("../../src/architecture/schema").importResolutionSchema
     >[] = [],
   ) {
+    const controller = new AbortController();
+    const { signal } = controller;
+    setPreviewRead(controller);
+    setStage("files");
+    // Keep unresolved choices for retry, but discard any previous save token.
+    if (!importPreview?.conflicts.length) setImportPreview(null);
+    setHistoryPreview(null);
     setBusy(true);
     setError("");
     setNotice("");
@@ -198,15 +210,17 @@ export function useArchitectureImport({
       let documents = await Promise.all(
         selected.map(async ({ file, path }) => ({
           path,
-          text: decodeUtf8(await file.arrayBuffer(), file.name),
+          text: await readDocument(file, signal),
         })),
       );
       if (folderMode && folderSelection?.kind === "ready") {
-        const attachments = await readAttachments(
+        if (folderSelection.attachments.length) setStage("attachments");
+        const attachments = await importAttachments(
           folderSelection.attachments,
+          signal,
           onProgress,
         );
-        if (!attachments) return;
+        signal.throwIfAborted();
         documents = withImportInventory(
           documents,
           folderSelection.root,
@@ -251,7 +265,9 @@ export function useArchitectureImport({
         }
       }
       if (history) {
-        const raw = await api("architecture/history-preview", history);
+        setStage("history");
+        const raw = await api("architecture/history-preview", history, signal);
+        signal.throwIfAborted();
         const preview = historyPreviewSchema.safeParse(raw);
         if (!preview.success) throw Error("Invalid history preview");
         setHistoryPreview(preview.data);
@@ -282,21 +298,29 @@ export function useArchitectureImport({
               ? folderSelection.patterns
               : {}),
           };
-      setImportPreview(
-        importPreviewSchema.parse(
-          await api("architecture/import-preview", {
-            label,
-            ...(bundle ? { bundle } : { documents }),
-            source,
-            mode: refreshSource ? "refresh" : "add",
-            resolutions,
-          }),
-        ),
+      setStage("documents");
+      const raw = await api(
+        "architecture/import-preview",
+        {
+          label,
+          ...(bundle ? { bundle } : { documents }),
+          source,
+          mode: refreshSource ? "refresh" : "add",
+          resolutions,
+        },
+        signal,
       );
+      signal.throwIfAborted();
+      setImportPreview(importPreviewSchema.parse(raw));
     } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      setError(String(e));
+      if (signal.aborted) {
+        setNotice("Preview cancelled. Your selection is unchanged.");
+      } else {
+        controller.abort();
+        setError(String(e));
+      }
     } finally {
+      setPreviewRead(undefined);
       setBusy(false);
     }
   }
@@ -359,7 +383,8 @@ export function useArchitectureImport({
     filters,
     setFilters,
     folderSelection,
-    cancelPreview: attachmentRead ? () => attachmentRead.abort() : undefined,
+    previewStage: previewRead ? stage : undefined,
+    cancelPreview: () => previewRead?.abort(),
     importFiles,
     commitImport,
     commitHistory,

@@ -15,6 +15,13 @@ function count(value: number, label: string) {
   return `${value} ${label}${value === 1 ? "" : "s"}`;
 }
 
+const previewLabels = {
+  files: "Reading files…",
+  attachments: "Checking attachments…",
+  history: "Checking history archive…",
+  documents: "Checking documents…",
+};
+
 const skipLabels: Record<SkipReason, string> = {
   "unsupported-type": "Hidden file or unsupported format",
   excluded: "Excluded by a pattern",
@@ -269,26 +276,24 @@ export function ArchitectureViewImport({
         }
         onClick={() => void importFiles(setPercent)}
       >
-        {imports.cancelPreview
-          ? "Checking attachments…"
-          : busy
-            ? "Preparing preview…"
-            : "Preview import"}
+        {imports.previewStage
+          ? previewLabels[imports.previewStage]
+          : "Preview import"}
       </button>
-      {imports.cancelPreview && (
-        <>
-          <button className="button secondary" onClick={imports.cancelPreview}>
-            Cancel preview
-          </button>
-          <p>
-            <progress
-              aria-label="Attachment bytes checked"
-              value={percent}
-              max={100}
-            />{" "}
-            {percent}% of attachment bytes checked
-          </p>
-        </>
+      {imports.previewStage && (
+        <button className="button secondary" onClick={imports.cancelPreview}>
+          Cancel preview
+        </button>
+      )}
+      {imports.previewStage === "attachments" && (
+        <p>
+          <progress
+            aria-label="Attachment bytes checked"
+            value={percent}
+            max={100}
+          />{" "}
+          {percent}% of attachment bytes checked
+        </p>
       )}
       {historyPreview && (
         <section aria-label="History import preview">
