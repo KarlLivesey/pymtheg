@@ -225,8 +225,7 @@ export function TraceView({
           )}
           {states.length > visibleSteps && (
             <TraceEventSearch
-              query={settings.eventQuery}
-              onQuery={settings.setEventQuery}
+              settings={settings}
               byStep={byStep}
               index={index}
               onStep={traceStep}

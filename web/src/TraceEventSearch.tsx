@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 import { useMemo, useState } from "react";
+import type { TraceSettings } from "./useAnalysisSelection";
 
 export function TraceEventSearch({
-  query,
-  onQuery,
+  settings,
   byStep,
   index,
   onStep,
 }: {
-  query: string;
-  onQuery: (query: string) => void;
+  settings: TraceSettings;
   byStep: (Record<string, unknown> | undefined)[];
   index: number;
   onStep: (step: number) => void;
@@ -25,7 +24,8 @@ export function TraceEventSearch({
   );
   if (!searchable) return null;
 
-  const term = query.trim().toLowerCase();
+  const { eventQuery, setEventQuery, exactEvent, setExactEvent } = settings;
+  const term = exactEvent ? eventQuery : eventQuery.trim().toLowerCase();
   function find(direction: 1 | -1) {
     if (!term) return;
     // Search once per jump, including the current step only after wrapping.
@@ -33,7 +33,8 @@ export function TraceEventSearch({
       const step =
         (index + direction * distance + byStep.length) % byStep.length;
       const name = byStep[step]?.operation;
-      if (typeof name === "string" && name.toLowerCase().includes(term)) {
+      if (typeof name !== "string") continue;
+      if (exactEvent ? name === term : name.toLowerCase().includes(term)) {
         setMessage(step === index ? `Only match at step ${step}` : "");
         onStep(step);
         return;
@@ -55,9 +56,9 @@ export function TraceEventSearch({
         <input
           className="text-input"
           type="search"
-          value={query}
+          value={eventQuery}
           onChange={(event) => {
-            onQuery(event.target.value);
+            setEventQuery(event.target.value);
             setMessage("");
           }}
           onKeyDown={(event) => {
@@ -71,6 +72,17 @@ export function TraceEventSearch({
             }
           }}
         />
+      </label>
+      <label>
+        <input
+          type="checkbox"
+          checked={exactEvent}
+          onChange={(event) => {
+            setExactEvent(event.target.checked);
+            setMessage("");
+          }}
+        />
+        Exact name
       </label>
       <button
         className="button secondary"
