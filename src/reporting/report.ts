@@ -1,5 +1,4 @@
 // SPDX-License-Identifier: MIT
-import type { Snapshot } from "../language/project.js";
 import type { ProjectIR } from "../semantic/core.js";
 import {
   blockedSymbols,
@@ -19,14 +18,7 @@ import {
   type MachinePreflight,
 } from "../behaviour/machine-preflight.js";
 import { mayReportEstablished } from "../shared/judgements.js";
-import {
-  identity,
-  hash,
-  finding,
-  type Finding,
-  json,
-  type Span,
-} from "../shared/identity.js";
+import { identity, hash, finding, type Finding } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 export interface AnalysisResult {
   propertyId: string;
@@ -203,101 +195,7 @@ export function localReport(
   };
 }
 export { exitStatus } from "./status.js";
-export function location(snapshot: Snapshot, s: Span): string {
-  const src = snapshot.sources.find((x) => x.file === s.file);
-  if (!src) return s.file;
-  let lo = 0,
-    hi = src.lines.length;
-  while (lo + 1 < hi) {
-    const mid = (lo + hi) >> 1;
-    if (src.lines[mid]! <= s.start) lo = mid;
-    else hi = mid;
-  }
-  return `${s.file}:${lo + 1}:${s.start - src.lines[lo]! + 1}`;
-}
-function derivation(r: AnalysisResult): string {
-  const w = r.witnessOrDerivation;
-  if (typeof w !== "object" || w === null) return "";
-  // The fields the cost analysis and the behaviour backend record.
-  const v = w as {
-    classification?: string;
-    expression?: string;
-    metric?: string;
-    maximum?: string | null;
-    contributors?: unknown;
-    events?: unknown;
-    engine?: string;
-    distinctStates?: number | null;
-  };
-  if (r.analysisKind === "cost")
-    return `${v.classification}: ${v.expression} ${v.metric}${v.maximum === null ? "" : `; upper value ${v.maximum}`}${Array.isArray(v.contributors) ? "\n  contributors: " + v.contributors.join(", ") : ""}`;
-  if (r.analysisKind === "behaviour") {
-    if (Array.isArray(v.events))
-      return (
-        "source replay: " +
-        v.events
-          .map((e: unknown) =>
-            typeof e === "object" && e !== null && "operation" in e
-              ? String(e.operation)
-              : "?",
-          )
-          .join(" -> ")
-      );
-    return (
-      (v.engine ?? "") +
-      (v.distinctStates ? `; ${v.distinctStates} distinct states` : "")
-    );
-  }
-  if (r.analysisKind === "feasibility")
-    return json(w).trimEnd().replaceAll("\n", "\n  ");
-  return "";
-}
-export function renderText(r: Report, snapshot: Snapshot): string {
-  const lines = r.diagnostics.map(
-    (d) =>
-      `${location(snapshot, d.span)} ${d.severity} ${d.code}: ${d.message}${d.path.length ? "\n  path: " + d.path.join(" -> ") : ""}${
-        d.related.length
-          ? "\n  related: " +
-            d.related
-              .slice(0, 3)
-              .map((s) => location(snapshot, s))
-              .join(", ") +
-            (d.related.length > 3
-              ? ` (and ${d.related.length - 3} more in JSON)`
-              : "")
-          : ""
-      }`,
-  );
-  if (r.consumers?.diagnostics.length) {
-    lines.push(
-      `Related files: ${r.consumers.diagnostics.length} separate findings (excluded from selected-file status)`,
-    );
-    for (const d of r.consumers.diagnostics)
-      lines.push(
-        `${location(snapshot, d.span)} ${d.severity} ${d.code}: ${d.message}`,
-      );
-  }
-  for (const x of r.results) {
-    const detail = derivation(x);
-    lines.push(
-      `${x.propertyId.split("#").at(-1)}: ${x.outcome === "counterexample" && x.analysisKind !== "behaviour" ? "finding" : x.outcome} (${x.method}, ${x.method === "simulation" && x.outcome === "no_counterexample" && x.completion === "complete" ? "sampled, not exhaustive" : x.completion})${detail ? "\n  " + detail : ""}${
-        x.scope.bounds
-          ? "\n  scope: " +
-            Object.entries(x.scope.bounds)
-              .map(([k, v]) => `${k}=${v}`)
-              .join(", ") +
-            (x.scope.seed ? `; seed=${x.scope.seed}` : "")
-          : ""
-      }${x.assumptions.length ? "\n  assumptions: " + x.assumptions.join("; ") : ""}${x.outstandingObligations.length ? "\n  pending: " + x.outstandingObligations.join("; ") : ""}`,
-    );
-  }
-  if (r.session.staleFiles.length)
-    lines.push("STALE: " + r.session.staleFiles.join(", "));
-  lines.push(
-    `snapshot ${r.snapshot.id.slice(0, 12)}; ${r.results.length} scoped results`,
-  );
-  return lines.join("\n") + "\n";
-}
+export { location, renderText } from "./text.js";
 
 export const emptyReport = (requested: string): Report => ({
   schemaVersion: identity.schema,
