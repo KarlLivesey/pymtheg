@@ -589,8 +589,13 @@ test("sampler fixed seed fixes walks; samples never claim exhaustive pass", () =
     sample(model, { ...options, seed: "43" }).sampling.fingerprint,
     result.sampling.fingerprint,
   );
-  assert.equal(result.measurements.samples, 40);
-  assert.equal(result.measurements.statesVisited, 5);
+  // Walks that reach the deadlock early still count every stuttering step.
+  assert.deepEqual(result.measurements, {
+    samples: 40,
+    statesVisited: 5,
+    transitionsTaken: 320,
+    depthReached: 8,
+  });
   assert.equal(
     result.properties.find((p) => p.property === "safe").verdict,
     "violated",
