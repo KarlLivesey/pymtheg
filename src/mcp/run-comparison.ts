@@ -32,6 +32,11 @@ export const comparisonSections = [
   "event_comparison",
 ] as const;
 type ComparisonSection = (typeof comparisonSections)[number];
+type ComparisonPage = {
+  offset: number;
+  limit: number;
+  eventName?: string | undefined;
+};
 type FindingsFor = ReturnType<typeof findingPages>;
 
 export function isComparisonSection(
@@ -102,10 +107,10 @@ export function compareRuns(
   current: AgentRun,
   previous: AgentRun,
   section: ComparisonSection,
-  offset: number,
-  limit: number,
+  page: ComparisonPage,
   findingsFor: FindingsFor,
 ) {
+  const { offset, limit } = page;
   const files =
     section === "file_comparison"
       ? compareSourceFiles(current.report, previous.report)
@@ -127,15 +132,7 @@ export function compareRuns(
   if (section === "search_comparison" || section === "event_comparison")
     return {
       ...header,
-      ...differencePage(
-        root,
-        section,
-        previous,
-        current,
-        header,
-        offset,
-        limit,
-      ),
+      ...differencePage(root, section, previous, current, header, page),
     };
   const result = files
     ? fileChanges(root, files, offset, limit)
@@ -186,14 +183,21 @@ function differencePage(
   previous: AgentRun,
   current: AgentRun,
   header: Record<string, unknown>,
-  offset: number,
-  limit: number,
+  { offset, limit, eventName }: ComparisonPage,
 ) {
   const events = section === "event_comparison";
   const index = events ? eventIndex(previous, current) : undefined;
+  // Pairing requires unique names. Locate the one possible match before
+  // formatting any spans, keeping offsets in the full list of changes.
+  let start = offset;
+  if (index && eventName !== undefined) {
+    while (start < index.rows.length && index.rows[start]!.name !== eventName)
+      start++;
+    limit = 1;
+  }
   const changes = events
     ? index &&
-      eventDifferencePage(index, offset, limit, {
+      eventDifferencePage(index, start, limit, {
         previous: eventLocation(root, previous),
         current: eventLocation(root, current),
       })
@@ -229,7 +233,7 @@ function differencePage(
     if (remaining < 0) {
       if (!items.length)
         throw Error(
-          `${events ? "Event" : "Search"} difference at offset ${offset} exceeds the 256 KiB response limit. Use offset ${offset + 1} to skip it.`,
+          `${events ? "Event" : "Search"} difference at offset ${start} exceeds the 256 KiB response limit. Use offset ${start + 1} to skip it.`,
         );
       if (index) break;
       continue;
@@ -243,7 +247,7 @@ function differencePage(
     meaning,
     total,
     items,
-    nextOffset: end < total ? end : null,
+    nextOffset: eventName === undefined && end < total ? end : null,
   };
 }
 
