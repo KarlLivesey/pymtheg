@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from "react";
+import { withdrawalEvents } from "../../src/architecture/acknowledgements";
+import { revisionSchema } from "../../src/architecture/schema";
 import { api } from "./api";
 import { AnalysisList } from "./AnalysisList";
 import { downloadJson, object } from "./app-helpers";
@@ -36,6 +38,20 @@ function preview(archive: unknown) {
       paths.add(doc.path);
     }
   }
+  const reviewers = new Set<string>();
+  for (const revision of archive.revisions) {
+    if (!object(revision)) throw Error("Studio could not read a revision.");
+    const records = revisionSchema.shape.reviewRecords.safeParse(
+      revision.reviewRecords,
+    );
+    if (!records.success)
+      throw Error("Studio could not read the branch reviews.");
+    for (const record of records.data ?? []) {
+      if (record.reviewer) reviewers.add(record.reviewer);
+      for (const event of withdrawalEvents(record))
+        if (event.reviewer) reviewers.add(event.reviewer);
+    }
+  }
   const authors = new Set<string>();
   const actors = new Set<string>();
   const machines = new Set<string>();
@@ -62,6 +78,7 @@ function preview(archive: unknown) {
     lists: [
       { label: "Document paths", rows: [...paths] },
       { label: "Authors", rows: [...authors] },
+      { label: "Reviewers", rows: [...reviewers] },
       { label: "Actor IDs", rows: [...actors] },
       { label: "Machine IDs", rows: [...machines] },
     ],
@@ -122,6 +139,9 @@ export function HistoryExportDialog({ close }: { close: () => void }) {
             <li>Verification runs: {data.runs}</li>
             <li>Recovery draft: {data.archive.draft ? "included" : "none"}</li>
           </ul>
+          {data.links > 0 && (
+            <p>Code links can contain source text and earlier file paths.</p>
+          )}
           {data.runs > 0 && (
             <p>
               Saved runs can contain source text, findings and trace values.
