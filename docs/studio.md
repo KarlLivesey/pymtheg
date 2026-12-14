@@ -451,8 +451,11 @@ to keep your search and the results already loaded.
 Edits save a new revision. Drafts are kept separately and offered for explicit
 recovery after restart; they never silently become accepted architecture.
 Competing draft writers receive a conflict and can download their local text.
-**Export documents and records** saves a snapshot of the selected revision.
-Use **Export all history** to include earlier revisions, plan versions and code links.
+**Export documents and records** previews the selected revision’s shared
+document paths, planning record count and recorded reviewers. Choose
+**Download revision** for that snapshot. Choose **Review full history** or
+**Export all history** to include earlier revisions for link and evidence
+comparisons, plan versions and code links.
 
 The database is `.pymtheg/shared/architecture.sqlite`. Unchanged document
 content is shared between revisions. There is no limit on the number of

@@ -4,9 +4,7 @@ import type {
   PlanItem,
 } from "../../src/architecture/schema";
 import { useEffect, useRef, useState } from "react";
-import { api } from "./api";
-import { downloadJson } from "./app-helpers";
-import { HistoryExportDialog } from "./HistoryExportDialog";
+import { ArchitectureExportDialog } from "./ArchitectureExportDialog";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
 import { ActionMenu, type MenuAction } from "./ActionMenu";
@@ -27,7 +25,6 @@ export function ArchitectureViewHeader({
   setImporting,
   setNaming,
   setVersionName,
-  setError,
   moreButton,
   detailShown = false,
 }: {
@@ -52,7 +49,6 @@ export function ArchitectureViewHeader({
   setImporting: React.Dispatch<React.SetStateAction<boolean>>;
   setNaming: (naming: boolean) => void;
   setVersionName: (name: string) => void;
-  setError: (message: string) => void;
   /** The More menu's button: where focus returns when naming ends. */
   moreButton?: React.MutableRefObject<HTMLButtonElement | null>;
   /** A record's detail is shown: its action is the view's main one. */
@@ -78,17 +74,7 @@ export function ArchitectureViewHeader({
       scroller.style.removeProperty("--architecture-heading-height");
     };
   }, []);
-  const [reviewHistory, setReviewHistory] = useState(false);
-  async function exportBundle() {
-    if (!index) return;
-    try {
-      const bundle = await api("architecture/export?revision=" + index.id);
-      downloadJson(bundle, "architecture-" + index.id.slice(0, 8) + ".json");
-    } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      setError(String(e));
-    }
-  }
+  const [review, setReview] = useState<{ revision?: string }>();
   // Keep both ways to start a design within reach in an empty workspace.
   const groupDocuments = useCompactArchitecture() && !!index;
   const locked = planning || editing || naming || !!draft.restored;
@@ -166,20 +152,21 @@ export function ArchitectureViewHeader({
               },
               {
                 label: "Export documents and records",
-                title:
-                  "This revision's documents and planning records; plan versions and code links are in Export all history.",
-                onSelect: () => void exportBundle(),
+                onSelect: () => setReview({ revision: index.id }),
               },
               {
                 label: "Export all history",
-                onSelect: () => setReviewHistory(true),
+                onSelect: () => setReview({}),
               },
             ]}
           />
         )}
       </div>
-      {reviewHistory && (
-        <HistoryExportDialog close={() => setReviewHistory(false)} />
+      {review && (
+        <ArchitectureExportDialog
+          initialRevision={review.revision}
+          close={() => setReview(undefined)}
+        />
       )}
     </header>
   );

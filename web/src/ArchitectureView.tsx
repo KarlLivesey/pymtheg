@@ -460,7 +460,6 @@ export function ArchitectureView({
           setVersionName={setVersionName}
           moreButton={moreButton}
           detailShown={!!detail && (view === "records" || view === "documents")}
-          setError={setError}
         />
       )}
       {!graphForm && planningActionHelp && (
