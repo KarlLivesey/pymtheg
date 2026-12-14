@@ -58,9 +58,22 @@ export function* traceValues(
   previous: Record<string, unknown>,
   current: Record<string, unknown>,
 ) {
-  for (const name of Object.keys({ ...previous, ...current })) {
-    const before = Object.hasOwn(previous, name) ? previous[name] : undefined;
-    const after = Object.hasOwn(current, name) ? current[name] : undefined;
+  // Adjacent machine states usually have the same names in the same order.
+  // Keep the merged key order when values enter or leave scope.
+  const previousNames = Object.keys(previous);
+  const currentNames = Object.keys(current);
+  const sameNames =
+    previousNames.length === currentNames.length &&
+    previousNames.every((name, index) => name === currentNames[index]);
+  const names =
+    sameNames || previousNames.length === 0
+      ? currentNames
+      : Object.keys({ ...previous, ...current });
+  for (const name of names) {
+    const before =
+      sameNames || Object.hasOwn(previous, name) ? previous[name] : undefined;
+    const after =
+      sameNames || Object.hasOwn(current, name) ? current[name] : undefined;
     const changed = traceValueChanged(before, after);
     yield { name, before, after, changed };
   }
