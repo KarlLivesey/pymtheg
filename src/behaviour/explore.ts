@@ -153,8 +153,6 @@ export function canonicalState(state: State): string {
 interface EventPlan {
   index: number;
   name: string;
-  guard: Expr;
-  machine: Machine;
   order: number;
   /** The guard and the event's updates, compiled once. */
   enabled: (state: State) => unknown;
@@ -178,11 +176,7 @@ function eventPlans(model: GeneratedModel): (state: State) => EventPlan[] {
     const plan = {
       index: mapping.index,
       name: event.name,
-      guard: event.guard,
       order,
-      // step() owns simultaneous update semantics. Its named lookup is O(1)
-      // in this one-event view; no other event affects a named step.
-      machine: { ...model.machine, events: [event] },
       enabled: compileScalar(event.guard),
       apply: compiledUpdates(event),
     };
@@ -455,9 +449,7 @@ export function sample(
         const event = events.length
           ? events[Math.floor(random() * events.length)]!
           : null;
-        state = event
-          ? step(event.machine, state, event.name)
-          : step(model.machine, state, null);
+        state = event ? event.apply(state) : step(model.machine, state, null);
         const counter = event && counters?.byOrder[event.order];
         if (counter) counter.row.transitionsTaken++;
         trace.push({ values: state, event: event?.index ?? -1 });
