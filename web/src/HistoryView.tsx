@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The History analysis view: earlier runs with their own snapshots, and the
 // shareable evidence report export.
-import { useMemo } from "react";
+import { useMemo, useRef } from "react";
 import type { useReportExport } from "./useReportExport";
 import { relativeFiles } from "../../src/reporting/report-paths";
 import { AnalysisList } from "./AnalysisList";
@@ -29,6 +29,7 @@ export function HistoryView({
   includeSource: boolean;
   onIncludeSource: (include: boolean) => void;
 }) {
+  const exportButton = useRef<HTMLButtonElement>(null);
   const report = current?.report ?? null;
   const files = report?.snapshot.files;
   const { progress, notice, start, cancel } = exporting;
@@ -140,12 +141,31 @@ export function HistoryView({
         <button
           className="button secondary"
           disabled={!report || (!original && !paths)}
-          onClick={progress ? cancel : () => start(paths)}
+          ref={exportButton}
+          onClick={(event) => {
+            // A double-click on Export must not also activate Cancel.
+            if (event.detail > 1) return;
+            if (progress) cancel();
+            else start(paths);
+          }}
         >
           {progress ? "Cancel export" : "↓ Export report"}
         </button>
         {progress && <p role="status">{progress}</p>}
-        {notice && <p role="alert">{notice}</p>}
+        {notice && (
+          <p role="alert">
+            {notice}{" "}
+            <button
+              className="text-link"
+              onClick={() => {
+                exporting.dismiss();
+                exportButton.current?.focus();
+              }}
+            >
+              Dismiss
+            </button>
+          </p>
+        )}
       </div>
     </>
   );
