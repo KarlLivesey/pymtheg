@@ -76,13 +76,21 @@ export function mapReportPaths(
       );
     return value;
   }
-  // Generated assumptions can put the declaration ID after a description.
+  // A generated assumption can describe a declaration before giving its
+  // file#symbol ID. Try the longest matching file first, including spaces.
+  const lengths = new Set<number>();
+  for (const file of names.keys()) lengths.add(file.length);
+  const longestFirst = [...lengths].sort((a, b) => b - a);
   function assumption(value: string) {
-    const lead =
-      /^(?:Cost contract for |Result size of |Trusted abstract postconditions of )/.exec(
-        value,
-      )?.[0] ?? "";
-    return lead + reference(value.slice(lead.length));
+    const split = value.lastIndexOf("#");
+    if (split < 0) return value;
+    for (const length of longestFirst) {
+      const start = split - length;
+      if (start < 0 || (start > 0 && value[start - 1] !== " ")) continue;
+      const file = names.get(value.slice(start, split));
+      if (file) return value.slice(0, start) + file + value.slice(split);
+    }
+    return value;
   }
   const span = (value: Span) => ({ ...value, file: reference(value.file) });
   const finding = (value: Finding) => ({
@@ -136,10 +144,7 @@ export function mapReportPaths(
   const analysis = (value: AnalysisResult) => ({
     ...value,
     propertyId: reference(value.propertyId),
-    assumptions:
-      value.analysisKind === "behaviour"
-        ? value.assumptions
-        : value.assumptions.map(assumption),
+    assumptions: value.assumptions.map(assumption),
     diagnostics: value.diagnostics.map(finding),
     witnessOrDerivation: witness(value),
   });
