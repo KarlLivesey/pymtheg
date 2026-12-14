@@ -175,11 +175,13 @@ try {
   await page.getByLabel("Previous run").selectOption(plain);
   const comparison = page.getByRole("region", { name: "Event comparison" });
   await comparison.getByLabel("Show event differences only").check();
-  await expect(comparison.getByRole("paragraph")).toHaveText([
+  await expect(comparison.locator("p, summary")).toHaveText([
     "Enabled in 1 state · 1 transition",
     "Enabled in 1 state · 1 transition",
     "Required event · Shortest path · 1 step",
   ]);
+  await comparison.locator("summary").press("Enter");
+  await expect(comparison.getByRole("listitem")).toHaveText(["finish"]);
   const previousSource = comparison.getByRole("button", {
     name: /Previous source for finish/,
   });

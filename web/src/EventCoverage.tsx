@@ -69,17 +69,23 @@ export function EventCoverage({
   );
 }
 
-function ShortestPath({ steps }: { steps: string[] }) {
+export function ShortestPath({
+  steps,
+  side,
+}: {
+  steps: string[];
+  side?: string;
+}) {
   const { page, pager, start } = useAnalysisPage({
     rows: steps,
-    label: "Shortest path pages",
+    label: side ? `${side} shortest path pages` : "Shortest path pages",
     pageSize,
   });
+  const length = `${steps.length} ${steps.length === 1 ? "step" : "steps"}`;
+  const title = `${side ? "Required event · " : ""}Shortest path · ${length}`;
   return (
     <details className="evidence-items">
-      <summary>
-        Shortest path · {steps.length} {steps.length === 1 ? "step" : "steps"}
-      </summary>
+      <summary aria-label={side && `${title} · ${side}`}>{title}</summary>
       {pager}
       <ol start={start + 1}>
         {page.map((step, i) => (

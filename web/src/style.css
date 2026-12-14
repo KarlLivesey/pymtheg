@@ -958,12 +958,14 @@ select {
 }
 .export-box summary,
 .work-derivation summary,
+.comparison-cost .evidence-items summary,
 .evidence-card summary {
   cursor: pointer;
   color: var(--ink-muted);
   font-weight: 550;
 }
 .work-derivation li,
+.comparison-cost .evidence-items li,
 .evidence-card li {
   margin: 6px 0;
   overflow-wrap: anywhere;
