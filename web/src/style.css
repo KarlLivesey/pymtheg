@@ -1010,6 +1010,9 @@ select {
   gap: 8px;
   font-size: 14px;
 }
+.trace-jump strong {
+  overflow-wrap: anywhere;
+}
 .trace-jump + .trace-jump {
   margin-top: 8px;
 }
