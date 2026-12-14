@@ -8,7 +8,7 @@ import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { hasTraceStates, object, short } from "./app-helpers";
 import { displayValue } from "./display";
-import { EventSearch } from "./EventSearch";
+import { EventSearch, StepJump } from "./EventSearch";
 import { traceTargets } from "./TraceLink";
 import { TraceValues } from "./TraceValues";
 import type { TraceSettings } from "./useAnalysisSelection";
@@ -190,46 +190,15 @@ export function TraceView({
             </button>
           </div>
           {states.length > visibleSteps && (
-            <form
-              className="trace-jump"
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = event.currentTarget;
-                const step = Number(new FormData(form).get("step"));
-                if (
-                  Number.isInteger(step) &&
-                  step >= 0 &&
-                  step < states.length
-                ) {
-                  traceStep(step);
-                  form.reset();
-                }
-              }}
-            >
-              <label>
-                Trace step
-                <input
-                  className="text-input"
-                  name="step"
-                  type="number"
-                  min={0}
-                  max={states.length - 1}
-                  required
-                  placeholder={`0–${states.length - 1}`}
-                />
-              </label>
-              <button className="button secondary" type="submit">
-                Go to step
-              </button>
-            </form>
-          )}
-          {states.length > visibleSteps && (
-            <EventSearch
-              settings={settings}
-              byStep={byStep}
-              index={index}
-              onStep={traceStep}
-            />
+            <>
+              <StepJump steps={states} onStep={traceStep} />
+              <EventSearch
+                settings={settings}
+                byStep={byStep}
+                index={index}
+                onStep={traceStep}
+              />
+            </>
           )}
           <div className="trace-timeline">
             {states.slice(first, first + visibleSteps).map((_, offset) => {

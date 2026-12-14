@@ -111,7 +111,7 @@ export function EventSearch({
     setMessage("No matching events");
   }
 
-  return (
+  const search = (
     <form
       className="trace-jump"
       aria-label={pathLabel}
@@ -168,6 +168,73 @@ export function EventSearch({
       <output>
         {message || (pathLabel && index !== null ? `Step ${index + 1}` : "")}
       </output>
+    </form>
+  );
+  if (!pathLabel) return search;
+  return (
+    <>
+      <StepJump
+        steps={byStep}
+        pathLabel={pathLabel}
+        onStep={(step) => {
+          setMessage("");
+          onStep(step);
+        }}
+      />
+      {search}
+    </>
+  );
+}
+
+// Paths number their first event 1. Trace includes the initial state at 0,
+// even when an imported trace has no aligned events to search.
+export function StepJump({
+  steps,
+  pathLabel,
+  onStep,
+}: {
+  steps: readonly unknown[];
+  pathLabel?: string;
+  onStep: (index: number) => void;
+}) {
+  const first = pathLabel ? 1 : 0;
+  const last = first + steps.length - 1;
+  const [value, setValue] = useState("");
+  if (useChanged([steps])) setValue("");
+  return (
+    <form
+      className="trace-jump"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const step = Number(value);
+        if (value && Number.isInteger(step) && step >= first && step <= last) {
+          onStep(step - first);
+          setValue("");
+        }
+      }}
+    >
+      <label>
+        {pathLabel ? "Path step" : "Trace step"}
+        <input
+          className="text-input"
+          aria-label={pathLabel && `Path step · ${pathLabel}`}
+          name="step"
+          type="number"
+          min={first}
+          max={last}
+          required
+          placeholder={`${first}–${last}`}
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+        />
+      </label>
+      <button
+        className="button secondary"
+        type="submit"
+        aria-label={pathLabel && `Go to step · ${pathLabel}`}
+      >
+        Go to step
+      </button>
     </form>
   );
 }
