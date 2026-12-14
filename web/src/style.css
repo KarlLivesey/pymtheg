@@ -2059,6 +2059,15 @@ select {
   padding: 14px;
   margin: 10px 0;
 }
+.compare-progress {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 16px;
+}
+.compare-progress,
+.comparison-cost h4 {
+  overflow-wrap: anywhere;
+}
 .comparison-cost h4 {
   margin: 0 0 12px;
 }

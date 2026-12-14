@@ -3,16 +3,18 @@ import type { AnalysisResult } from "../../src/reporting/report";
 import { object } from "../../src/shared/guards";
 import { useAnalysisPage } from "./AnalysisList";
 
+export function isEventuallyRule(result: AnalysisResult) {
+  return (
+    result.analysisKind === "behaviour" &&
+    /\/eventually\/[^/]+$/.test(result.propertyId)
+  );
+}
+
 // An absent or malformed list in an imported report cannot establish that
 // no events were fair. Older reports still show their original assumptions.
-export function ProgressAssumptions({ result }: { result: AnalysisResult }) {
+export function recordedFairEvents(result: AnalysisResult) {
   const witness = result.witnessOrDerivation;
-  if (
-    result.analysisKind !== "behaviour" ||
-    !/\/eventually\/[^/]+$/.test(result.propertyId) ||
-    !object(witness)
-  )
-    return null;
+  if (!object(witness)) return null;
   const names = witness.fairEvents;
   if (
     !Array.isArray(names) ||
@@ -21,6 +23,12 @@ export function ProgressAssumptions({ result }: { result: AnalysisResult }) {
     )
   )
     return null;
+  return names;
+}
+
+export function ProgressAssumptions({ result }: { result: AnalysisResult }) {
+  const names = isEventuallyRule(result) && recordedFairEvents(result);
+  if (!names) return null;
   return (
     <>
       <p>
@@ -28,14 +36,28 @@ export function ProgressAssumptions({ result }: { result: AnalysisResult }) {
         are enabled, one of them runs.{" "}
         {names.length === 0 && "No event has a fairness guarantee."}
       </p>
-      {names.length > 0 && <FairEvents names={names} />}
+      {names.length > 0 && (
+        <>
+          <FairEvents names={names} />
+          <p>
+            Each listed event must eventually run if it stays enabled. What
+            guarantees this in your system?
+          </p>
+        </>
+      )}
     </>
   );
 }
 
-function FairEvents({ names }: { names: string[] }) {
+export function FairEvents({
+  names,
+  label = "Fair events",
+}: {
+  names: string[];
+  label?: string;
+}) {
   const { page, pager } = useAnalysisPage({
-    label: "Fair events",
+    label,
     rows: names,
     pageSize: 5,
   });
@@ -45,10 +67,6 @@ function FairEvents({ names }: { names: string[] }) {
         <strong>Weak fairness</strong> · <code>{page.join(", ")}</code>
       </p>
       {pager && <div className="evidence-items">{pager}</div>}
-      <p>
-        Each listed event must eventually run if it stays enabled. What
-        guarantees this in your system?
-      </p>
     </>
   );
 }

@@ -364,6 +364,9 @@ ones. In Compare, use **Browse changed files** to search by path and open
 either run’s recorded source when available. A file in only one run can reflect
 different check coverage. Identical findings are counted individually.
 Search new and no longer reported findings by file, code or message.
+Under **Eventually rules**, compare outcomes and fair events for the same
+file, machine and rule name. If a list is unavailable, check the original
+assumptions in Evidence.
 Work reductions are shown only for compatible bounds and cost
 assumptions. Compare lists estimates found in only one run separately.
 Search compared work by file, component or metric across both lists.
