@@ -408,7 +408,7 @@ export function registerDesignTools(
     "explore_behaviour",
     {
       description: `Verify a saved scenario {"method":"verify","scenario":"small"}
-Use a name from project_info (section scenario_names). For a seeded simulation use method simulate. A saved scenario supplies all settings. Otherwise give method, file and entry (flow or machine name or project-relative ID such as main.pym#start) with finite scope where needed. Both forms accept unsaved buffers. Unknowns, budget limits and timeouts never count as a passed check.`,
+Use a name from project_info (section scenario_names). For a seeded simulation use method simulate. A saved scenario supplies all settings. Otherwise give method, file and entry (flow or machine name or project-relative ID such as main.pym#start) with finite scope where needed. Both forms accept unsaved buffers. For verify, pass cover with a declared machine event name to require a reachable event. Read requiredEvent in the summary and event_path in read_run. Unknowns, budget limits and timeouts never count as a passed check.`,
       inputSchema: z
         .object({
           scenario: z.string().optional(),
@@ -416,6 +416,7 @@ Use a name from project_info (section scenario_names). For a seeded simulation u
           buffers,
           entry: z.string().min(1).optional(),
           method: z.enum(["simulate", "verify"]),
+          cover: z.string().optional(),
           scope: z.record(z.string(), z.unknown()).optional(),
           seed: z
             .string()
@@ -432,13 +433,19 @@ Use a name from project_info (section scenario_names). For a seeded simulation u
         .strict(),
       annotations,
     },
-    async ({ scenario: name, method, buffers, ...settings }, ctx) => {
+    async ({ scenario: name, method, buffers, cover, ...settings }, ctx) => {
+      if (cover !== undefined && (method !== "verify" || !cover.trim()))
+        return scenarioRefusal(
+          ["cover"],
+          "Event coverage requires verify and a declared event name.",
+          "Use method verify with a non-empty cover or omit cover.",
+        );
       if (name !== undefined) {
         const overrides = Object.keys(settings);
         if (overrides.length)
           return scenarioRefusal(
             overrides,
-            "A saved scenario takes only method and optional buffers.",
+            "A saved scenario takes method, optional buffers and an optional cover objective for verify.",
             "Remove the listed fields to use the saved scenario, or omit scenario and supply file and entry.",
           );
       } else if (!settings.file || !settings.entry) {
@@ -456,6 +463,7 @@ Use a name from project_info (section scenario_names). For a seeded simulation u
             ...(name === undefined ? scenario(settings) : { scenario: name }),
             buffers: buffers ?? {},
             kind: method,
+            ...(cover ? { cover } : {}),
           },
           ctx.mcpReq.signal,
           progress(ctx),

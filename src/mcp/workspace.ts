@@ -31,7 +31,8 @@ import {
 } from "../project/trust.js";
 import type { ProjectConfig, ProjectTrust } from "../shared/config.js";
 import { loadConfig } from "../project/config.js";
-import { entryDeclaration } from "../behaviour/model.js";
+import { entryDeclaration, requireMachineEntry } from "../behaviour/model.js";
+import { requiredEvent } from "./run-evidence.js";
 import { ProjectInventories, type InventoryQuery } from "./inventories.js";
 import { agentLimits } from "./limits.js";
 import { EmissionStore } from "./emissions.js";
@@ -83,6 +84,7 @@ export interface AgentRun {
   ir: ProjectIR | null;
   overlays: string[];
   scenario?: ReturnType<typeof savedScenario>;
+  cover?: string;
   inputBuffers?: Record<string, string>;
   /** What the run analysed, so an evicted typed model can be derived again. */
   analysed?: { kind: string; checkScope?: AgentRequest["checkScope"] };
@@ -93,6 +95,7 @@ export interface AgentRun {
   records?: string[];
 }
 export interface AgentRequest {
+  cover?: string;
   file: string;
   checkScope?: "project" | "entry" | "related";
   buffers?: Record<string, string>;
@@ -377,6 +380,7 @@ export async function project(
 }
 
 type SavedRequest = {
+  cover?: string;
   scenario: string;
   kind: "simulate" | "verify";
   buffers: Record<string, string>;
@@ -484,6 +488,7 @@ async function execute(
       ? agentEntry(workspace.root, ir, request.entry, "behaviour")
       : request.entry);
   if (ir && !signal.aborted && kind !== "check") {
+    if (input.cover) requireMachineEntry(ir, entry ?? "", "cover", input.cover);
     const results = await runBackend(
       ir,
       {
@@ -497,6 +502,7 @@ async function execute(
           : { timeoutMs: request.timeoutMs }),
         scopeFile: null,
         scope: request.scope ?? {},
+        ...(input.cover ? { cover: input.cover } : {}),
       },
       signal,
       { spares: workspace.spares },
@@ -528,6 +534,7 @@ async function execute(
     report,
     ir,
     overlays: Object.keys(buffers),
+    ...(input.cover ? { cover: input.cover } : {}),
     ...("scenario" in input
       ? {
           scenario: savedScenario(
@@ -701,6 +708,9 @@ export function summary(workspace: AgentWorkspace, run: AgentRun) {
     file: relative(workspace.root, run.file),
     kind: run.kind,
     exitStatus: counts.status,
+    ...(run.cover
+      ? { requiredEvent: requiredEvent(run.report.results, run.cover) }
+      : {}),
     ...(run.scenario ? { scenario: scenarioSummary(run.scenario) } : {}),
     ...(counts.search
       ? { coverage: coverage(workspace.root, counts.search) }
