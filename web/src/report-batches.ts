@@ -2,6 +2,7 @@
 // One transfer format in both directions. A small selection may have
 // many more checks in dependent files than in the selected files.
 import type { Report } from "../../src/reporting/report";
+import { fileWithoutText } from "../../src/reporting/report-paths";
 
 const batchSize = 128;
 const sourceCharacters = 256 * 1024;
@@ -39,12 +40,7 @@ export function* reportBatches(report: Report, includeSource: boolean) {
     }
     const rows = reportRows(report, start, end);
     // Copy only this batch's metadata before it crosses to the export worker.
-    if (!includeSource)
-      rows.files = rows.files.map(({ file, hash }) => ({
-        file,
-        hash,
-        text: "",
-      }));
+    if (!includeSource) rows.files = rows.files.map(fileWithoutText);
     yield { rows, start, end, total };
     start = end;
   }
