@@ -1,19 +1,16 @@
 // SPDX-License-Identifier: MIT
-/** `design_history`: the full design history archive over MCP, exported to
- * or imported from a file in the project. It runs the functions Studio's
- * "Export all history" and history import run, with their refusals and
- * results. Sharing a design normally needs neither: `.pymtheg/design/` is
- * committed with the code. */
+/** Inspect, export or import a full history archive inside the project. */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
 import { sharedProjectPath } from "../storage/paths.js";
 import {
   exportHistoryFile,
   importHistoryFile,
+  inspectHistoryFile,
 } from "../studio/history-file.js";
 import { insideProject, insideProjectForWrite } from "./inside-project.js";
 import { operationError } from "./operation-errors.js";
-import { output } from "./server-shared.js";
+import { output, page } from "./server-shared.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as agentWorkspace from "./workspace.js";
 
@@ -25,7 +22,7 @@ export function registerDesignHistoryTools(
     "design_history",
     {
       description:
-        "The full design history archive (every checkpoint, plan versions, code links and their recorded history), as Studio exports and imports it. To share a design, commit .pymtheg/design/ with the code instead; use this to move whole history between projects. export writes the archive to file (project-relative, must not exist); documents from import sources marked private are left out unless includePrivate. import reads file and merges it: what the project lacks is added; a version, link or checkpoint changed on both sides is refused and nothing changes.",
+        "Move a full design history archive between projects. To share the current design, commit .pymtheg/design/ with the code. inspect validates a project file without importing it. It returns counts, the active checkpoint and a page of document paths and hashes. Continue with offset=nextOffset and check contentHash is unchanged. export writes a new file, omitting private import sources unless includePrivate. import adds what the project lacks and refuses conflicting changes to the same version, link or checkpoint.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -33,7 +30,8 @@ export function registerDesignHistoryTools(
       },
       inputSchema: z
         .object({
-          action: z.enum(["export", "import"]),
+          action: z.enum(["export", "import", "inspect"]),
+          ...page,
           file: z
             .string()
             .min(1)
@@ -62,6 +60,30 @@ export function registerDesignHistoryTools(
       try {
         await slot?.ready;
         const relative = sharedProjectPath(workspace.root, a.file);
+        if (a.action === "inspect") {
+          const { documents, ...summary } = await inspectHistoryFile(
+            await insideProject(workspace.root, relative),
+            relative,
+            ctx.mcpReq.signal,
+          );
+          const total = documents.length;
+          // Long paths can fill the response before the requested page ends.
+          function send(limit: number): ReturnType<typeof output> {
+            const end = a.offset + limit;
+            return output(
+              {
+                ...summary,
+                total,
+                offset: a.offset,
+                documents: documents.slice(a.offset, end),
+                nextOffset: end < total ? end : null,
+              },
+              false,
+              limit > 1 ? () => send(Math.floor(limit / 2)) : undefined,
+            );
+          }
+          return send(a.limit);
+        }
         if (a.action === "export")
           // Checked before the archive is built: no write leaves the project.
           return output(

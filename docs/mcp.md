@@ -1045,6 +1045,12 @@ recorded history) to or from a project file, as Studio's history export and
 import do: `export` refuses an existing file; `import` adds what the project
 lacks and refuses a version, link or checkpoint changed on both sides.
 
+Use `inspect` to validate an archive inside the project without importing
+it. It returns the active checkpoint, archive counts and a page of active
+document paths and hashes. Pass `nextOffset` as `offset` until it is
+`null`. Each call reads the file again. Restart if `contentHash` changes
+between pages. This hash covers the active documents only.
+
 ```js
 // verified-mcp
 // design-history
@@ -1056,6 +1062,18 @@ expect(
   exported.planVersions === 2 &&
     exported.codeLinks >= 1 &&
     exported.checkpoints >= 1,
+);
+const inspected = await call("design_history", {
+  action: "inspect",
+  file: "design-history.json",
+  limit: 1,
+});
+expect(
+  inspected.checkpoints === exported.checkpoints &&
+    inspected.planVersions === exported.planVersions &&
+    inspected.documents.length === 1 &&
+    inspected.documents[0].hash.length === 64 &&
+    inspected.nextOffset === (inspected.total > 1 ? 1 : null),
 );
 expect(
   (
