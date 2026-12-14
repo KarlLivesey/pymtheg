@@ -8,6 +8,13 @@ import { displayValue } from "./display";
 
 const pageSize = 25;
 
+// Narrow both sides before comparing so following one name never scans the
+// entire state. Keep a missing key absent to preserve Added and Removed.
+function selectedValues(values: Record<string, unknown>, name: string | null) {
+  if (name === null) return values;
+  return Object.hasOwn(values, name) ? { [name]: values[name] } : {};
+}
+
 export function TraceValues({
   states,
   index,
@@ -24,26 +31,27 @@ export function TraceValues({
   const [query, setQuery] = useState("");
   const [onlyChanges, setOnlyChanges] = useState(false);
   const list = useRef<HTMLDivElement>(null);
-  const all = useMemo(
-    () =>
-      object(current) ? Array.from(traceValues(prior ?? {}, current)) : [],
-    [prior, current],
-  );
-  const needle = query.trim().toLowerCase();
+  const all = useMemo(() => {
+    if (!object(current)) return [];
+    return Array.from(
+      traceValues(
+        selectedValues(prior ?? {}, follow),
+        selectedValues(current, follow),
+      ),
+    );
+  }, [prior, current, follow]);
+  const needle = follow === null ? query.trim().toLowerCase() : "";
   const { matches, changes, firstChange } = useMemo(() => {
-    const matches =
-      follow !== null
-        ? all.filter((row) => row.name === follow)
-        : needle
-          ? all.filter((row) => row.name.toLowerCase().includes(needle))
-          : all;
+    const matches = needle
+      ? all.filter((row) => row.name.toLowerCase().includes(needle))
+      : all;
     const changes = prior ? matches.filter((row) => row.changed) : [];
     return {
       matches,
       changes,
       firstChange: changes[0] ? matches.indexOf(changes[0]) : 0,
     };
-  }, [all, needle, prior, follow]);
+  }, [all, needle, prior]);
   const filtered = follow === null && prior !== null && onlyChanges;
   const { page, pager } = useAnalysisPage({
     label: "Trace state values",
