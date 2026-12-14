@@ -103,6 +103,17 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
         (p) => p.analysisKind === "behaviour",
       );
       assert.ok(evidence.length);
+      const index = await s.call("read_run", {
+        runId: run.runId,
+        section: "property_index",
+      });
+      const domain = index.items.find((p) =>
+        p.propertyId.endsWith("/state-domains"),
+      );
+      assert.deepEqual(
+        [domain.eventCoverageCount, domain.neverEnabledCount],
+        method === "verify" ? [1, 0] : [undefined, undefined],
+      );
       const events = await s.call("read_run", {
         runId: run.runId,
         section: "event_coverage",
