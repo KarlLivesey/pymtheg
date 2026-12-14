@@ -9,7 +9,7 @@ import type { SymbolView } from "../../src/studio/protocol";
 import { outcomeLabel, propertyLabel } from "../../src/reporting/status";
 import { AnalysisList } from "./AnalysisList";
 import { EvidenceItems } from "./EvidenceItems";
-import { EventCoverage } from "./EventCoverage";
+import { EventCoverage, type PathSource } from "./EventCoverage";
 import { ProgressAssumptions } from "./ProgressAssumptions";
 import { ReplayInputs, type ReplayRun } from "./ReplayInputs";
 import { propertyOwnerId } from "./app-helpers";
@@ -107,6 +107,7 @@ export function EvidenceView({
   report,
   symbols,
   sourceLink,
+  pathSource,
   priorityCheck,
   onVerifyEvent,
   onTrace,
@@ -117,6 +118,7 @@ export function EvidenceView({
   report: Report | null;
   symbols: SymbolView[];
   sourceLink: SourceLink;
+  pathSource: PathSource;
   priorityCheck: "deadlock-free" | "state-domains" | undefined;
   onVerifyEvent: ((name: string) => void) | undefined;
   onTrace: (propertyId: string) => void;
@@ -273,6 +275,7 @@ export function EvidenceView({
                 {traces.has(r) && <TraceLink result={r} onTrace={onTrace} />}
               </div>
               <EventCoverage
+                pathSource={pathSource}
                 result={r}
                 sourceLink={sourceLink}
                 onVerifyEvent={onVerifyEvent}

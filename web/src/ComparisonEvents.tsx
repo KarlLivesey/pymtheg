@@ -186,7 +186,13 @@ function EventResult({
       {required &&
         required.row === row &&
         (required.path ? (
-          <ShortestPath steps={required.path} side={label} path={path} />
+          <ShortestPath
+            steps={required.path}
+            spanAt={required.spanAt}
+            source={{ locate, onOpen }}
+            side={label}
+            path={path}
+          />
         ) : (
           <p>Required event · Coverage failed</p>
         ))}

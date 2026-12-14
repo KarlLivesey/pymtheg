@@ -8,18 +8,26 @@ import {
   type EventRow,
 } from "../../src/reporting/recorded-events";
 import { useChanged } from "./useChanged";
-import type { SourceLink } from "./useSnapshotLocation";
+import type { Span } from "../../src/shared/identity";
+import type { SourceLink, useSnapshotLocation } from "./useSnapshotLocation";
 import type { ComparisonPath } from "./useAnalysisSelection";
 
 const pageSize = 10;
 
+export type PathSource = {
+  locate: ReturnType<typeof useSnapshotLocation>;
+  onOpen: (span: Span) => void;
+};
+
 export function EventCoverage({
   result,
+  pathSource,
   sourceLink,
   onVerifyEvent,
   relatedSource,
 }: {
   result: AnalysisResult;
+  pathSource: PathSource;
   sourceLink: SourceLink;
   onVerifyEvent: ((name: string) => void) | undefined;
   relatedSource: ReactNode;
@@ -49,7 +57,13 @@ export function EventCoverage({
       ) : (
         relatedSource
       )}
-      {required?.path && <ShortestPath steps={required.path} />}
+      {required?.path && (
+        <ShortestPath
+          steps={required.path}
+          spanAt={required.spanAt}
+          source={pathSource}
+        />
+      )}
       <details onToggle={(e) => setOpen(e.currentTarget.open)}>
         <summary>
           {sampled ? "Sampled events" : "Event coverage"} · {rows.length}{" "}
@@ -72,10 +86,14 @@ export function EventCoverage({
 
 export function ShortestPath({
   steps,
+  spanAt,
+  source,
   side,
   path,
 }: {
   steps: string[];
+  spanAt: (index: number) => Span | undefined;
+  source: PathSource;
   side?: string;
   path?: ComparisonPath;
 }) {
@@ -107,11 +125,29 @@ export function ShortestPath({
       </summary>
       {pager}
       <ol start={start + 1}>
-        {page.map((step, i) => (
-          <li key={start + i}>
-            <code>{step}</code>
-          </li>
-        ))}
+        {page.map((step, i) => {
+          const index = start + i;
+          const span = spanAt(index);
+          const location = span && source.locate(span);
+          const label = <code>{step}</code>;
+          return (
+            <li key={index}>
+              {span && location?.available ? (
+                <button
+                  className="text-link"
+                  title={location.label}
+                  aria-label={`${step} · ${side ? side + " " : ""}step ${index + 1} · Open source ${location.label}`}
+                  data-comparison-source={side && `path:${side}:${index}`}
+                  onClick={() => source.onOpen(span)}
+                >
+                  {label}
+                </button>
+              ) : (
+                label
+              )}
+            </li>
+          );
+        })}
       </ol>
     </details>
   );

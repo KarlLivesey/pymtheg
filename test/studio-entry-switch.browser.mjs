@@ -171,6 +171,9 @@ try {
     .getByText("Shortest path · 1 step", { exact: true })
     .press("Enter");
   await expect(page.locator(".evidence-card ol li")).toHaveText(["finish"]);
+  await expect(
+    page.getByRole("button", { name: /finish · step 1 · Open source/ }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Compare", exact: true }).click();
   await page.getByLabel("Previous run").selectOption(plain);
   const comparison = page.getByRole("region", { name: "Event comparison" });

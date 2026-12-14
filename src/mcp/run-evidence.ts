@@ -2,7 +2,8 @@
 import { costMaximum } from "../reporting/compare.js";
 import type { AnalysisResult } from "../reporting/report.js";
 import { traceSummary } from "../reporting/trace.js";
-import { isSpan, object } from "../shared/guards.js";
+import { pathLocations } from "../reporting/recorded-events.js";
+import { object } from "../shared/guards.js";
 import { json, type Span } from "../shared/identity.js";
 import {
   agentSource,
@@ -115,18 +116,10 @@ function eventPath(result: AnalysisResult) {
   if (!rows) return;
   const event = rows.find((row) => object(row) && "shortestPath" in row);
   if (!object(event)) return;
-  const { shortestPath: steps, shortestPathRows: indices } = event;
+  const steps = event.shortestPath;
   if (steps === null) return null;
   if (!Array.isArray(steps)) return;
-  const spanAt = (index: number) => {
-    if (!Array.isArray(indices) || indices.length !== steps.length) return;
-    const at: unknown = indices[index];
-    if (typeof at !== "number" || !Number.isSafeInteger(at)) return;
-    const row = rows[at];
-    if (index === steps.length - 1 && row !== event) return;
-    if (object(row) && isSpan(row.span)) return row.span;
-  };
-  return { entries: steps, spanAt };
+  return { entries: steps, spanAt: pathLocations(rows, event) };
 }
 
 export function requiredEvent(results: AnalysisResult[], name: string) {

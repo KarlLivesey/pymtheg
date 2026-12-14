@@ -997,6 +997,11 @@ select {
 .evidence-items .analysis-pager {
   position: static;
 }
+.evidence-items ol .text-link {
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
 .obligations {
   background: var(--warning-bg);
   padding: 10px 10px 10px 25px;
