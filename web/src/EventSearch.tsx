@@ -8,8 +8,12 @@ function operation(step: Step) {
   return typeof step === "string" ? step : step?.operation;
 }
 
+export function eventTerm({ query, exact }: EventFilter) {
+  return exact ? query : query.trim().toLowerCase();
+}
+
 export function useEventMatch(query: string, exact: boolean) {
-  const term = exact ? query : query.trim().toLowerCase();
+  const term = eventTerm({ query, exact });
   return useMemo(() => {
     if (!term) return;
     return (name: string) =>

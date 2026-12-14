@@ -5,6 +5,7 @@
 // narrow screens a chosen view is scrolled into sight and focused.
 import { useLayoutEffect, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
+import type { AnalysisResult } from "../../src/reporting/report";
 import type { EventFilter } from "./EventSearch";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
@@ -62,6 +63,32 @@ export function useResultListSettings(runId: string | undefined) {
       setSettings({ ...settings, filter, start: 0 }),
     setStart: (start: number) => setSettings({ ...settings, start }),
     reset: (filter = "all") => setSettings({ ...defaults, filter }),
+  };
+}
+
+export type EventListSettings = {
+  open: boolean;
+  filter: EventFilter;
+  onlyMissing: boolean;
+  start: number;
+};
+
+// Multiple results in an imported report can have their own event lists.
+// Keep only the lists the user opened, for the current result set.
+export function useEvidenceSettings(
+  runId: string | undefined,
+  results: AnalysisResult[] | undefined,
+) {
+  const settings = useResultListSettings(runId);
+  const [lists, setLists] = useState(
+    () => new Map<AnalysisResult, EventListSettings>(),
+  );
+  if (useChanged([runId, results])) setLists(new Map());
+  return {
+    ...settings,
+    lists,
+    setList: (result: AnalysisResult, next: EventListSettings) =>
+      setLists((current) => new Map(current).set(result, next)),
   };
 }
 

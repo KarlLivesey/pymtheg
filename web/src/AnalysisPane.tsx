@@ -31,6 +31,7 @@ import { TraceView } from "./TraceView";
 import { TryInputs } from "./TryInputs";
 import {
   useComparisonSettings,
+  useEvidenceSettings,
   useResultListSettings,
   useTraceSettings,
   type AnalysisSelection,
@@ -130,7 +131,10 @@ export function AnalysisPane({
     },
   );
   const traceSettings = useTraceSettings(current?.id, selectedResult);
-  const evidenceSettings = useResultListSettings(current?.id);
+  const evidenceSettings = useEvidenceSettings(
+    current?.id,
+    current?.report?.results,
+  );
   const workSettings = useResultListSettings(current?.id);
   const [findingStart, setFindingStart] = useState(0);
   if (useChanged([current?.id, filter, query])) setFindingStart(0);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import type { AnalysisResult } from "../../src/reporting/report";
 import { useAnalysisPage } from "./AnalysisList";
 import {
@@ -7,11 +7,19 @@ import {
   recordedEvents,
   type EventRow,
 } from "../../src/reporting/recorded-events";
-import { useChanged } from "./useChanged";
 import type { Span } from "../../src/shared/identity";
 import type { SourceLink, useSnapshotLocation } from "./useSnapshotLocation";
-import { usePathSettings, type PathSettings } from "./useAnalysisSelection";
-import { EventNameFilter, EventSearch, useEventMatch } from "./EventSearch";
+import {
+  usePathSettings,
+  type PathSettings,
+  type EventListSettings,
+} from "./useAnalysisSelection";
+import {
+  EventNameFilter,
+  EventSearch,
+  useEventMatch,
+  eventTerm,
+} from "./EventSearch";
 
 const pageSize = 10;
 
@@ -34,13 +42,24 @@ export type PathSource = {
   onOpen: (span: Span) => void;
 };
 
+const closedList: EventListSettings = {
+  open: false,
+  filter: { query: "", exact: false },
+  onlyMissing: false,
+  start: 0,
+};
+
 export function EventCoverage({
+  list = closedList,
+  setList,
   result,
   pathSource,
   sourceLink,
   onVerifyEvent,
   relatedSource,
 }: {
+  list: EventListSettings | undefined;
+  setList: (next: EventListSettings) => void;
   result: AnalysisResult;
   pathSource: PathSource;
   sourceLink: SourceLink;
@@ -48,7 +67,6 @@ export function EventCoverage({
   relatedSource: ReactNode;
 }) {
   const coverage = coverageFor(result);
-  const [open, setOpen] = useState(false);
   const path = usePathSettings(true, result);
   if (!coverage) return relatedSource;
   const { rows, sampled, missing, required } = coverage;
@@ -81,14 +99,27 @@ export function EventCoverage({
           path={path}
         />
       )}
-      <details onToggle={(e) => setOpen(e.currentTarget.open)}>
-        <summary>
+      <details
+        open={list.open}
+        onToggle={(e) => {
+          const open = e.currentTarget.open;
+          if (open !== list.open) setList({ ...list, open });
+        }}
+      >
+        <summary
+          onClick={(event) => {
+            event.preventDefault();
+            setList({ ...list, open: !list.open });
+          }}
+        >
           {sampled ? "Sampled events" : "Event coverage"} · {rows.length}{" "}
           {rows.length === 1 ? "event" : "events"} · {missing}{" "}
           {sampled ? "unobserved" : "never enabled"}
         </summary>
-        {open && (
+        {list.open && (
           <EventList
+            list={list}
+            setList={setList}
             rows={rows}
             missing={missing}
             sampled={sampled}
@@ -183,24 +214,23 @@ export function ShortestPath({
 }
 
 function EventList({
+  list,
+  setList,
   rows,
   missing,
   sampled,
   sourceLink,
   onVerifyEvent,
 }: {
+  list: EventListSettings;
+  setList: (next: EventListSettings) => void;
   rows: EventRow[];
   missing: number;
   sampled: boolean;
   sourceLink: SourceLink;
   onVerifyEvent: ((name: string) => void) | undefined;
 }) {
-  const [filter, setFilter] = useState({ query: "", exact: false });
-  const [onlyMissing, setOnlyMissing] = useState(false);
-  if (useChanged([rows])) {
-    setFilter({ query: "", exact: false });
-    setOnlyMissing(false);
-  }
+  const { filter, onlyMissing } = list;
   const matchesName = useEventMatch(filter.query, filter.exact);
   const matches = useMemo(
     () =>
@@ -215,6 +245,8 @@ function EventList({
   );
   const { page, pager, start } = useAnalysisPage({
     rows: matches,
+    initialRow: list.start,
+    onMove: (start) => setList({ ...list, start }),
     label: sampled ? "Sampled event pages" : "Event coverage pages",
     pageSize,
   });
@@ -229,7 +261,13 @@ function EventList({
         <EventNameFilter
           label="Search events"
           filter={filter}
-          onChange={setFilter}
+          onChange={(next) => {
+            const term = eventTerm(next);
+            const changed =
+              term !== eventTerm(filter) ||
+              (term && next.exact !== filter.exact);
+            setList({ ...list, filter: next, start: changed ? 0 : list.start });
+          }}
         />
       )}
       {missing > 0 && missing < rows.length && (
@@ -237,7 +275,9 @@ function EventList({
           <input
             type="checkbox"
             checked={onlyMissing}
-            onChange={(e) => setOnlyMissing(e.target.checked)}
+            onChange={(e) =>
+              setList({ ...list, onlyMissing: e.target.checked, start: 0 })
+            }
           />{" "}
           {sampled ? "Unobserved only" : "Never enabled only"}
         </label>
