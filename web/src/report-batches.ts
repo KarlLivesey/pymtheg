@@ -21,21 +21,31 @@ function rowCount(report: Report) {
 
 // Advance every list by the same range. Keep an oversized file intact
 // and send it alone so even a single large file always makes progress.
-export function* reportBatches(report: Report) {
+export function* reportBatches(report: Report, includeSource: boolean) {
   const total = rowCount(report);
   const { files } = report.snapshot;
   let start = 0;
   while (start < total) {
     let end = Math.min(start + batchSize, total);
-    let characters = 0;
-    for (let i = start; i < end && i < files.length; i++) {
-      characters += files[i]!.text.length;
-      if (characters > sourceCharacters) {
-        end = Math.max(start + 1, i);
-        break;
+    if (includeSource) {
+      let characters = 0;
+      for (let i = start; i < end && i < files.length; i++) {
+        characters += files[i]!.text.length;
+        if (characters > sourceCharacters) {
+          end = Math.max(start + 1, i);
+          break;
+        }
       }
     }
-    yield { rows: reportRows(report, start, end), start, end, total };
+    const rows = reportRows(report, start, end);
+    // Copy only this batch's metadata before it crosses to the export worker.
+    if (!includeSource)
+      rows.files = rows.files.map(({ file, hash }) => ({
+        file,
+        hash,
+        text: "",
+      }));
+    yield { rows, start, end, total };
     start = end;
   }
 }
