@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { analyseInWorker } from "../cli/coordinator.js";
 import { runBackend, sessionEntry } from "../backends/adapter.js";
+import { requireMachineEntry } from "../behaviour/model.js";
 import { staleSourcesAsync } from "../language/project.js";
 import type { ProjectIR } from "../semantic/core.js";
 import {
@@ -80,6 +81,13 @@ async function startNext(
   request: RunRequest,
 ): Promise<StudioRun> {
   if (runner.host.isClosed()) throw new StudioError(503, "Studio is closing");
+  if (
+    request.cover !== undefined &&
+    (request.kind !== "verify" ||
+      typeof request.cover !== "string" ||
+      !request.cover.trim())
+  )
+    throw new StudioError(400, "Choose an event for Verify only.");
   const hasEntryBuffer = Object.keys(request.buffers).some(
     (name) => resolve(runner.root, name) === resolve(runner.root, request.file),
   );
@@ -158,12 +166,16 @@ async function execute(
       run.symbols = await symbols(runner, ir, signal);
       signal.throwIfAborted();
       if (run.request.kind !== "check") {
+        const { entry, cover } = run.request;
+        if (cover !== undefined)
+          requireMachineEntry(ir, entry, "Event coverage", cover);
         run.phase = "backend";
         runner.host.emit({ kind: "run", run });
         const results = await runBackend(
           ir,
           {
-            entry: run.request.entry,
+            entry,
+            ...(cover === undefined ? {} : { cover }),
             method: run.request.kind === "verify" ? "exhaustive" : "sample",
             seed: run.request.seed,
             maxSteps: run.request.maxSteps,

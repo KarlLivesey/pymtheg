@@ -96,10 +96,12 @@ function recordedEvents(result: AnalysisResult) {
 export function EventCoverage({
   result,
   sourceLink,
+  onVerifyEvent,
   relatedSource,
 }: {
   result: AnalysisResult;
   sourceLink: SourceLink;
+  onVerifyEvent: ((name: string) => void) | undefined;
   relatedSource: ReactNode;
 }) {
   const coverage = useMemo(() => recordedEvents(result), [result]);
@@ -140,6 +142,7 @@ export function EventCoverage({
             missing={missing}
             sampled={sampled}
             sourceLink={sourceLink}
+            onVerifyEvent={onVerifyEvent}
           />
         )}
       </details>
@@ -175,11 +178,13 @@ function EventList({
   missing,
   sampled,
   sourceLink,
+  onVerifyEvent,
 }: {
   rows: EventRow[];
   missing: number;
   sampled: boolean;
   sourceLink: SourceLink;
+  onVerifyEvent: ((name: string) => void) | undefined;
 }) {
   const [query, setQuery] = useState("");
   const [onlyMissing, setOnlyMissing] = useState(false);
@@ -240,6 +245,18 @@ function EventList({
             {eventCounts(enabledStates, transitionsTaken)}
             <br />
             {sourceLink(span, `Open event ${name}`)}
+            {onVerifyEvent && (
+              <>
+                <br />
+                <button
+                  className="text-link"
+                  aria-label={`Verify event ${name}`}
+                  onClick={() => onVerifyEvent(name)}
+                >
+                  Verify event
+                </button>
+              </>
+            )}
           </li>
         ))}
       </ul>

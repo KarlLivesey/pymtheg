@@ -43,6 +43,7 @@ export function runContext(
   const scope = [
     kind,
     target,
+    run.request.cover && `required event ${run.request.cover}`,
     ...(kind === "verify" || kind === "simulate"
       ? searchCounts(run.report.results.find(isBehaviourSearch))
       : []),
