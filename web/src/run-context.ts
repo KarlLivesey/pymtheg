@@ -44,6 +44,7 @@ export function runContext(
     kind,
     target,
     run.request.cover && `required event ${run.request.cover}`,
+    run.request.deadlockFree && "deadlock check",
     ...(kind === "verify" || kind === "simulate"
       ? searchCounts(run.report.results.find(isBehaviourSearch))
       : []),

@@ -78,7 +78,7 @@ export function EvidenceView({
   report,
   symbols,
   sourceLink,
-  coverageFirst,
+  priorityCheck,
   onVerifyEvent,
   onTrace,
   projectRoot,
@@ -88,7 +88,7 @@ export function EvidenceView({
   report: Report | null;
   symbols: SymbolView[];
   sourceLink: SourceLink;
-  coverageFirst: boolean;
+  priorityCheck: "deadlock-free" | "state-domains" | undefined;
   onVerifyEvent: ((name: string) => void) | undefined;
   onTrace: (propertyId: string) => void;
   projectRoot: string;
@@ -101,20 +101,23 @@ export function EvidenceView({
     [results],
   );
   const targets = useMemo(() => traceTargets(results), [results]);
+  const priorityId =
+    priorityCheck && report?.session.entry
+      ? report.session.entry + "/" + priorityCheck
+      : undefined;
   const ordered = useMemo(
     () =>
       [...(results ?? [])].sort(
         (a, b) =>
-          (coverageFirst &&
-            Number(b.propertyId.endsWith("/state-domains")) -
-              Number(a.propertyId.endsWith("/state-domains"))) ||
+          Number(b.propertyId === priorityId) -
+            Number(a.propertyId === priorityId) ||
           Number(b.outcome === "counterexample") -
             Number(a.outcome === "counterexample") ||
           Number(a.completion === "complete") -
             Number(b.completion === "complete") ||
           a.propertyId.localeCompare(b.propertyId),
       ),
-    [results, coverageFirst],
+    [results, priorityId],
   );
   const { includeScope, setIncludeScope } = settings;
   const scopeMatches = useMemo(() => {

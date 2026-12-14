@@ -77,6 +77,7 @@ export function WorkspaceToolbar({
   onScope,
   onSave,
   onRun,
+  onCheckDeadlocks,
   connected,
   active,
   onCancel,
@@ -98,6 +99,7 @@ export function WorkspaceToolbar({
   onScope: (name: string | undefined) => void;
   onSave: () => void;
   onRun: (kind?: "check" | "simulate" | "verify") => void;
+  onCheckDeadlocks: () => void;
   connected: boolean;
   active: StudioRun | undefined;
   onCancel: (run: StudioRun) => void;
@@ -231,6 +233,16 @@ export function WorkspaceToolbar({
           >
             Verify
           </button>
+          {selectedEntry?.kind === "machine" && (
+            <button
+              className="button secondary"
+              onClick={onCheckDeadlocks}
+              disabled={!canRun}
+              title="Verify that every reachable state enables an event"
+            >
+              Check for deadlocks
+            </button>
+          )}
         </div>
         {active && (
           <button className="button stop" onClick={() => onCancel(active)}>

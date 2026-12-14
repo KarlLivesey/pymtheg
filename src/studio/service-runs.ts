@@ -88,6 +88,12 @@ async function startNext(
       !request.cover.trim())
   )
     throw new StudioError(400, "Choose an event for Verify only.");
+  if (
+    request.deadlockFree !== undefined &&
+    (typeof request.deadlockFree !== "boolean" ||
+      (request.deadlockFree && request.kind !== "verify"))
+  )
+    throw new StudioError(400, "Use deadlockFree: true only with Verify.");
   const hasEntryBuffer = Object.keys(request.buffers).some(
     (name) => resolve(runner.root, name) === resolve(runner.root, request.file),
   );
@@ -139,15 +145,15 @@ async function execute(
   signal: AbortSignal,
 ): Promise<void> {
   try {
+    const { entry, cover, deadlockFree } = run.request;
+    const checkMachine = cover !== undefined || deadlockFree;
     const { ir, report } = await analyseInWorker({
       file,
       signal,
       workerData: {
         buffers,
         root: runner.root,
-        ...(run.request.cover
-          ? { machineCheck: { entry: run.request.entry } }
-          : {}),
+        ...(checkMachine ? { machineCheck: { entry } } : {}),
         related: run.request.kind === "check",
         sourcePolicy: (await loadConfig(runner.root)).config.sources ?? {},
       },
@@ -169,9 +175,13 @@ async function execute(
       run.symbols = await symbols(runner, ir, signal);
       signal.throwIfAborted();
       if (run.request.kind !== "check") {
-        const { entry, cover } = run.request;
-        if (cover !== undefined)
-          requireMachineEntry(ir, entry, "Event coverage", cover);
+        if (checkMachine)
+          requireMachineEntry(
+            ir,
+            entry,
+            cover ? "Event coverage" : "Deadlock checking",
+            cover,
+          );
         run.phase = "backend";
         runner.host.emit({ kind: "run", run });
         const results = await runBackend(
@@ -179,6 +189,7 @@ async function execute(
           {
             entry,
             ...(cover === undefined ? {} : { cover }),
+            ...(deadlockFree ? { deadlockFree } : {}),
             method: run.request.kind === "verify" ? "exhaustive" : "sample",
             seed: run.request.seed,
             maxSteps: run.request.maxSteps,
