@@ -134,30 +134,62 @@ export function compareSourceFiles(current: Report, previous: Report) {
   );
   return { before, after, changedFiles };
 }
-export function compareReportContext(
-  current: Report,
-  previous: Report,
-  { changedFiles } = compareSourceFiles(current, previous),
+
+// Bounds and tool versions are flat string records. Compare them in place
+// instead of serialising every copy of a search's bounds into one string.
+function sameFields(
+  a: Record<string, string> | undefined,
+  b: Record<string, string> | undefined,
 ) {
+  if (a === b) return true;
+  if (!a || !b) return false;
+  const keys = Object.keys(a);
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every((key) => a[key] === b[key])
+  );
+}
+
+function sameAssumptions(a: string[], b: string[]) {
+  if (a.length !== b.length) return false;
+  if (a.every((value, i) => value === b[i])) return true;
+  const sorted = [...b].sort();
+  return [...a].sort().every((value, i) => value === sorted[i]);
+}
+
+function scopesChanged(current: Report, previous: Report) {
   const previousIds = new Set(previous.results.map((r) => r.propertyId));
   const common = new Set(
     current.results
       .filter((r) => previousIds.has(r.propertyId))
       .map((r) => r.propertyId),
   );
-  const scopes = (report: Report) =>
+  const shared = (report: Report) =>
     report.results
       .filter((r) => common.has(r.propertyId))
-      .map((r) => ({
-        id: r.propertyId,
-        bounds: r.scope.bounds,
-        seed: r.scope.seed,
-        assumptions: [...r.assumptions].sort(),
-        versions: r.toolVersions,
-      }))
-      .sort((a, b) => a.id.localeCompare(b.id));
+      .sort((a, b) => a.propertyId.localeCompare(b.propertyId));
+  const now = shared(current);
+  const before = shared(previous);
+  if (now.length !== before.length) return true;
+  return now.some((result, i) => {
+    const prior = before[i]!;
+    return (
+      result.propertyId !== prior.propertyId ||
+      result.scope.seed !== prior.scope.seed ||
+      !sameFields(result.scope.bounds, prior.scope.bounds) ||
+      !sameFields(result.toolVersions, prior.toolVersions) ||
+      !sameAssumptions(result.assumptions, prior.assumptions)
+    );
+  });
+}
+
+export function compareReportContext(
+  current: Report,
+  previous: Report,
+  { changedFiles } = compareSourceFiles(current, previous),
+) {
   return {
-    scopeChanged: stable(scopes(current)) !== stable(scopes(previous)),
+    scopeChanged: scopesChanged(current, previous),
     changedFiles,
     hasIncomplete:
       current.session.state !== "Completed" ||

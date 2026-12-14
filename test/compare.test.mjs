@@ -88,6 +88,14 @@ test("different behavioural seeds and scopes remain visible in a report comparis
   fixture(async (read) => {
     const a = await read(old),
       b = structuredClone(a);
+    a.results[0].scope.bounds = { x: "1", y: "2" };
+    b.results[0].scope.bounds = { y: "2", x: "1" };
+    a.results[0].assumptions = ["a", "b"];
+    b.results[0].assumptions = ["b", "a"];
+    assert.equal(compareReports(b, a).scopeChanged, false);
+    b.results[0].scope.bounds.y = "3";
+    assert.equal(compareReports(b, a).scopeChanged, true);
+    b.results[0].scope.bounds.y = "2";
     b.results[0].scope.seed = "73";
     assert.equal(compareReports(b, a).scopeChanged, true);
     assert.equal(compareReports(a, a).scopeChanged, false);
