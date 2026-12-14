@@ -141,7 +141,8 @@ already replayed stand. A worker or engine error is a failure (`B104`, exit 3),
 never a verdict. Options that belong to another command are rejected.
 
 When the checked declarations include a machine, `check`'s text output ends
-with `BEHAVIOUR NOT CHECKED` and the `pymtheg verify` command for each machine.
+with `BEHAVIOUR NOT CHECKED` and `pymtheg verify` commands for up to five
+machines. Add `--verbose` to list the command for every checked machine.
 `check` covers types, effects and outcomes only. A `T002 Expected Nat, got Int`
 caused by a subtraction explains why and suggests a fix. `n - k` with a literal
 `k` stays `Nat` where a guard gives `n >= k`; `n` may be a name, a field path

@@ -312,6 +312,7 @@ export async function sourceCommand(run: CliRun): Promise<void> {
       uncheckedBehaviourNotice(ir, report, {
         file: resolve(file),
         sourceFile,
+        verbose,
         scenario: options.get("--scenario"),
         scenarioEntry: local?.id ?? scenarioEntry,
       }),
