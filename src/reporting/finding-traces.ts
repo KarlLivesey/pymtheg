@@ -7,7 +7,7 @@ function location({ file, start, end }: Span) {
 }
 
 // Report and result diagnostics are separate objects after import.
-function findingKey(d: Finding) {
+export function findingKey(d: Finding) {
   return JSON.stringify([
     d.code,
     d.severity,

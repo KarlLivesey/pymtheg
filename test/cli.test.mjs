@@ -264,6 +264,28 @@ test("CLI and MCP report the same located design errors and pending obligations;
     assert.equal(open.status, 2, open.stdout + open.stderr);
     const verified = await run(["verify", file, "--entry", "Counter"]);
     assert.equal(verified.status, 0, verified.stdout + verified.stderr);
+    // One stopped search can leave several properties unresolved.
+    writeFileSync(file, "flow main() -> Unit { assert true; }\n");
+    const stopped = await run([
+      "verify",
+      file,
+      "--entry",
+      "main",
+      "--state-budget",
+      "1",
+    ]);
+    assert.equal(stopped.status, 2, stopped.stderr);
+    assert.equal(stopped.stdout.match(/warning B108/g)?.length, 1);
+    assert.match(
+      stopped.stdout,
+      /affected: main\/invariant\/assertionsHold, main\/state-domains/,
+    );
+    assert.equal(
+      stopped.stdout.match(/inconclusive \(finite_model_check, incomplete\)/g)
+        ?.length,
+      2,
+    );
+    assert.equal(stopped.stdout.match(/assumptions:/g)?.length, 1);
     // An imported rule of the same name is not an entry: the one flow
     // verifies. Two flows of that name stay ambiguous.
     const library = join(root, "library.pym");

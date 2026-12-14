@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: MIT
+/** The CLI's text view. The JSON report keeps every finding and scope. */
+import { isDeepStrictEqual } from "node:util";
+import type { Snapshot } from "../language/project.js";
+import { json, type Finding, type Span } from "../shared/identity.js";
+import type { AnalysisResult, Report } from "./report.js";
+import { findingKey } from "./finding-traces.js";
+import { isBehaviourSearch } from "./status.js";
+
+export function location(snapshot: Snapshot, s: Span): string {
+  const src = snapshot.sources.find((x) => x.file === s.file);
+  if (!src) return s.file;
+  let lo = 0,
+    hi = src.lines.length;
+  while (lo + 1 < hi) {
+    const mid = (lo + hi) >> 1;
+    if (src.lines[mid]! <= s.start) lo = mid;
+    else hi = mid;
+  }
+  return `${s.file}:${lo + 1}:${s.start - src.lines[lo]! + 1}`;
+}
+function derivation(r: AnalysisResult): string {
+  const w = r.witnessOrDerivation;
+  if (typeof w !== "object" || w === null) return "";
+  // The fields the cost analysis and the behaviour backend record.
+  const v = w as {
+    classification?: string;
+    expression?: string;
+    metric?: string;
+    maximum?: string | null;
+    contributors?: unknown;
+    events?: unknown;
+    engine?: string;
+    distinctStates?: number | null;
+  };
+  if (r.analysisKind === "cost")
+    return `${v.classification}: ${v.expression} ${v.metric}${v.maximum === null ? "" : `; upper value ${v.maximum}`}${Array.isArray(v.contributors) ? "\n  contributors: " + v.contributors.join(", ") : ""}`;
+  if (r.analysisKind === "behaviour") {
+    if (Array.isArray(v.events))
+      return (
+        "source replay: " +
+        v.events
+          .map((e: unknown) =>
+            typeof e === "object" && e !== null && "operation" in e
+              ? String(e.operation)
+              : "?",
+          )
+          .join(" -> ")
+      );
+    return (
+      (v.engine ?? "") +
+      (v.distinctStates
+        ? `; ${v.distinctStates} distinct state${v.distinctStates === 1 ? "" : "s"}`
+        : "")
+    );
+  }
+  if (r.analysisKind === "feasibility")
+    return json(w).trimEnd().replaceAll("\n", "\n  ");
+  return "";
+}
+
+function findingText(d: Finding, snapshot: Snapshot) {
+  const lines = [
+    `${location(snapshot, d.span)} ${d.severity} ${d.code}: ${d.message}`,
+  ];
+  if (d.path.length) lines.push("  path: " + d.path.join(" -> "));
+  if (d.related.length) {
+    const related = d.related.slice(0, 3).map((s) => location(snapshot, s));
+    const more = d.related.length - related.length;
+    lines.push(
+      "  related: " +
+        related.join(", ") +
+        (more ? ` (and ${more} more in JSON)` : ""),
+    );
+  }
+  return lines.join("\n");
+}
+
+const propertyName = (x: AnalysisResult) => x.propertyId.split("#").at(-1)!;
+
+// Only combine identical findings that explain outstanding search results.
+// Never fold witnesses or group different source spans into one location.
+function searchReasons(results: AnalysisResult[]) {
+  const groups = new Map<string, Set<AnalysisResult>>();
+  for (const result of results) {
+    if (!isBehaviourSearch(result) || !result.outstandingObligations.length)
+      continue;
+    for (const d of result.diagnostics) {
+      if (!result.outstandingObligations.includes(d.message)) continue;
+      const key = findingKey(d);
+      const affected = groups.get(key) ?? new Set<AnalysisResult>();
+      affected.add(result);
+      groups.set(key, affected);
+    }
+  }
+  return groups;
+}
+
+function scopeText(x: AnalysisResult) {
+  const { bounds, seed } = x.scope;
+  const lines: string[] = [];
+  if (bounds) {
+    const values = Object.entries(bounds).map(
+      ([k, v]) => k + "=" + v.trimEnd(),
+    );
+    lines.push(
+      "  scope: " + values.join(", ") + (seed ? "; seed=" + seed : ""),
+    );
+  }
+  if (x.assumptions.length)
+    lines.push("  assumptions: " + x.assumptions.join("; "));
+  return lines;
+}
+
+// The backend attaches the same bounds and assumptions to each property.
+// Compare before formatting, as an input domain can be large.
+function sameScope(a: AnalysisResult, b: AnalysisResult) {
+  return (
+    a.analysisKind === "behaviour" &&
+    b.analysisKind === "behaviour" &&
+    isDeepStrictEqual(a.scope, b.scope) &&
+    isDeepStrictEqual(a.assumptions, b.assumptions)
+  );
+}
+
+export function renderText(r: Report, snapshot: Snapshot): string {
+  const lines: string[] = [];
+  const reasons = searchReasons(r.results);
+  const printed = new Set<string>();
+  const explained = new Map<AnalysisResult, Set<string>>();
+  for (const d of r.diagnostics) {
+    const key = reasons.size ? findingKey(d) : "";
+    const affected = reasons.get(key);
+    if (affected && affected.size > 1) {
+      if (printed.has(key)) continue;
+      printed.add(key);
+      lines.push(
+        findingText(d, snapshot),
+        "  affected: " + Array.from(affected, propertyName).join(", "),
+      );
+      for (const x of affected) {
+        const messages = explained.get(x) ?? new Set<string>();
+        messages.add(d.message);
+        explained.set(x, messages);
+      }
+    } else lines.push(findingText(d, snapshot));
+  }
+  if (r.consumers?.diagnostics.length) {
+    lines.push(
+      `Related files: ${r.consumers.diagnostics.length} separate findings (excluded from selected-file status)`,
+    );
+    for (const d of r.consumers.diagnostics)
+      lines.push(
+        `${location(snapshot, d.span)} ${d.severity} ${d.code}: ${d.message}`,
+      );
+  }
+  for (let start = 0; start < r.results.length; ) {
+    const first = r.results[start]!;
+    let end = start + 1;
+    while (end < r.results.length && sameScope(first, r.results[end]!)) end++;
+    const shared = end > start + 1;
+    const scope = scopeText(first);
+    if (shared && scope.length)
+      lines.push(`Shared settings for ${end - start} properties`, ...scope);
+    for (let i = start; i < end; i++) {
+      const x = r.results[i]!;
+      const outcome =
+        x.outcome === "counterexample" && x.analysisKind !== "behaviour"
+          ? "finding"
+          : x.outcome;
+      const completion =
+        x.method === "simulation" &&
+        x.outcome === "no_counterexample" &&
+        x.completion === "complete"
+          ? "sampled, not exhaustive"
+          : x.completion;
+      lines.push(`${propertyName(x)}: ${outcome} (${x.method}, ${completion})`);
+      const detail = derivation(x);
+      if (detail) lines.push("  " + detail);
+      if (!shared) lines.push(...scope);
+      const pending = x.outstandingObligations.filter(
+        (reason) => !explained.get(x)?.has(reason),
+      );
+      if (pending.length) lines.push("  pending: " + pending.join("; "));
+    }
+    start = end;
+  }
+  if (r.session.staleFiles.length)
+    lines.push("STALE: " + r.session.staleFiles.join(", "));
+  lines.push(
+    `snapshot ${r.snapshot.id.slice(0, 12)}; ${r.results.length} scoped results`,
+  );
+  return lines.join("\n") + "\n";
+}
