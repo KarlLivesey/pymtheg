@@ -60,6 +60,7 @@ export function runDescription(run: StudioRun, separator = " · ") {
   const imported = request.clientId === "imported";
   const kind = runKind(run);
   const parts = [imported ? `imported ${kind}` : kind];
+  if (imported && run.importName) parts.push(run.importName);
   if (kind === "verify" || kind === "simulate") {
     const entry = run.report?.session.entry ?? request.entry;
     if (entry) parts.push(short(entry));
