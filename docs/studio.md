@@ -327,8 +327,9 @@ If Studio cannot make paths relative, it stops the export and explains why.
 Use **Project → Import check report** to open a report up to 8 MiB.
 If an import fails, **Choose another report** retries from the alert.
 Use **Cancel import** or choose another report to stop a pending import.
-For large reports, Studio also checks for cancellation between parsing,
-validation and preparation.
+For reports of 1 MiB or more, Studio parses and validates the report in the
+background. You can keep browsing while it works. Only a complete import
+appears in History.
 Imported reports are labelled historical/imported. This workspace has not
 rerun or authenticated them. Invalid report schemas are rejected.
 History shows the recorded session state and identifies imported checks,

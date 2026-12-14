@@ -5,7 +5,6 @@ import { readInterfaceDraft } from "../../src/studio/interface-data";
 import { isCallableShape } from "../../src/studio/shapes";
 import { projectConfig } from "../../src/shared/config";
 import validateReport from "./generated/report.js";
-import type { Report } from "../../src/reporting/report";
 import { isSpan, object as record } from "../../src/shared/guards";
 import type {
   ProjectView,
@@ -15,11 +14,6 @@ import type {
 } from "../../src/studio/protocol";
 
 export { isSpan } from "../../src/shared/guards";
-export function report(value: unknown): Report {
-  if (!validateReport(value))
-    throw Error("This report does not match the Pymtheg evidence schema.");
-  return value;
-}
 const symbol = (v: unknown) =>
   record(v) &&
   typeof v.id === "string" &&

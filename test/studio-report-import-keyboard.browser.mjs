@@ -82,13 +82,10 @@ try {
   await alert
     .getByRole("button", { name: "Choose another report" })
     .press("Enter");
-  await (
-    await retry
-  ).setFiles({
-    name: "report.json",
-    mimeType: "application/json",
-    buffer: Buffer.from(uploaded),
-  });
+  // Reach the background import threshold with the same small report.
+  const upload = join(root, "report.json");
+  await writeFile(upload, uploaded.padEnd(1024 * 1024));
+  await (await retry).setFiles(upload);
   console.log("Report file selected through the keyboard-opened chooser.");
   await page.waitForFunction(
     () =>
