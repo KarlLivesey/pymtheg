@@ -69,6 +69,24 @@ try {
   ).setFiles({
     name: "report.json",
     mimeType: "application/json",
+    buffer: Buffer.from("machine Example {}"),
+  });
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText("Invalid JSON");
+  await expect(alert).not.toContainText("machine Example");
+  await expect(page.locator(".statusbar")).toHaveAttribute(
+    "data-run-id",
+    baseline,
+  );
+  const retry = page.waitForEvent("filechooser");
+  await alert
+    .getByRole("button", { name: "Choose another report" })
+    .press("Enter");
+  await (
+    await retry
+  ).setFiles({
+    name: "report.json",
+    mimeType: "application/json",
     buffer: Buffer.from(uploaded),
   });
   console.log("Report file selected through the keyboard-opened chooser.");

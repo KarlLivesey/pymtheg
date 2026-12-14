@@ -8,7 +8,8 @@ export function useReportImport(
   onReady: (run: StudioRun) => void,
 ) {
   const projectButton = useRef<HTMLButtonElement>(null);
-  const noticeButton = useRef<HTMLButtonElement>(null);
+  const reportInput = useRef<HTMLInputElement>(null);
+  const notice = useRef<HTMLDivElement>(null);
   const active = useRef<FileReader | null>(null);
   const [reading, setReading] = useState("");
   const [error, setError] = useState("");
@@ -22,7 +23,7 @@ export function useReportImport(
   useEffect(() => stop, []);
 
   function restoreFocus() {
-    if (noticeButton.current === document.activeElement)
+    if (notice.current?.contains(document.activeElement))
       projectButton.current?.focus();
   }
 
@@ -37,6 +38,7 @@ export function useReportImport(
     const file = event.currentTarget.files?.[0];
     if (!file) return;
     event.currentTarget.value = "";
+    restoreFocus();
     stop();
     setReading("");
     if (file.size > 8 * 1024 * 1024) {
@@ -70,7 +72,6 @@ export function useReportImport(
       try {
         const run = await parseReportUpload(
           reader.result,
-          file.name,
           relative,
           async (stage) => {
             setReading(stage + " report " + file.name);
@@ -84,8 +85,11 @@ export function useReportImport(
           onReady(run);
         }
       } catch (e) {
-        if (active.current === reader)
-          setError("Could not import " + file.name + ". " + String(e));
+        if (active.current === reader) {
+          const reason =
+            e instanceof Error ? e.message : "Try a different report.";
+          setError("Could not import " + file.name + ". " + reason);
+        }
       } finally {
         if (active.current === reader) {
           active.current = null;
@@ -97,19 +101,18 @@ export function useReportImport(
   }
 
   const message = reading ? (
-    <div className="message notice-message" role="status">
+    <div ref={notice} className="message notice-message" role="status">
       <span>{reading}</span>
-      <button ref={noticeButton} onClick={dismiss}>
-        Cancel import
-      </button>
+      <button onClick={dismiss}>Cancel import</button>
     </div>
   ) : error ? (
-    <div className="message error-message" role="alert">
+    <div ref={notice} className="message error-message" role="alert">
       <span>{error}</span>
-      <button ref={noticeButton} onClick={dismiss}>
-        Dismiss
+      <button onClick={dismiss}>Dismiss</button>
+      <button onClick={() => reportInput.current?.click()}>
+        Choose another report
       </button>
     </div>
   ) : null;
-  return { projectButton, onImport, message };
+  return { projectButton, reportInput, onImport, message };
 }
