@@ -104,7 +104,7 @@ export function EvidenceView({
     () => (results?.length ? breakdown(results) : null),
     [results],
   );
-  const targets = useMemo(() => traceTargets(results), [results]);
+  const hasTrace = useMemo(() => traceTargets(results), [results]);
   const priorityId =
     priorityCheck && report?.session.entry
       ? report.session.entry + "/" + priorityCheck
@@ -132,9 +132,10 @@ export function EvidenceView({
         (filter === "all" ||
           (filter === "unresolved" && r.completion !== "complete") ||
           (filter === "problems" && r.outcome === "counterexample") ||
+          (filter === "trace" && hasTrace(r)) ||
           (filter === "finished" && r.completion === "complete")),
     );
-  }, [ordered, filter, method]);
+  }, [ordered, filter, method, hasTrace]);
   const { rows, scopeMatches } = useMemo(() => {
     if (!needle) return { rows: eligible, scopeMatches: null };
     const scopeMatches = includeScope ? new Set<AnalysisResult>() : null;
@@ -197,6 +198,7 @@ export function EvidenceView({
           <option value="all">All checks</option>
           <option value="unresolved">Unresolved checks</option>
           <option value="problems">Counterexamples found</option>
+          <option value="trace">With a trace</option>
           <option value="finished">Finished checks</option>
         </select>
         {breakdownByRun && breakdownByRun.choices.length > 1 && (
@@ -252,9 +254,7 @@ export function EvidenceView({
                 {r.exhaustive === false && r.method === "simulation" && (
                   <span className="badge pending">sampled, not exhaustive</span>
                 )}
-                {targets.get(r.propertyId) === r && (
-                  <TraceLink result={r} onTrace={onTrace} />
-                )}
+                {hasTrace(r) && <TraceLink result={r} onTrace={onTrace} />}
               </div>
               <EventCoverage
                 result={r}

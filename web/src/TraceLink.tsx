@@ -20,15 +20,15 @@ export function traceTargets(results: AnalysisResult[] | undefined) {
         : null,
     );
   }
-  return targets;
+  return (r: AnalysisResult) => targets.get(r.propertyId) === r;
 }
 
 export function findingTraces(results: AnalysisResult[] | undefined) {
-  const targets = traceTargets(results);
+  const hasTrace = traceTargets(results);
   const match = behaviourForFinding(results);
   return (d: Finding) => {
     const result = match(d);
-    return result && targets.get(result.propertyId) === result ? result : null;
+    return result && hasTrace(result) ? result : null;
   };
 }
 
