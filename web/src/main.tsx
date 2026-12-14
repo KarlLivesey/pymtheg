@@ -206,7 +206,8 @@ function App() {
       text: string;
       name?: string | undefined;
     } | null>(null),
-    [cursor, setCursor] = useState(0),
+    [editorCursor, setEditorCursor] = useState(0),
+    [snapshotCursor, setSnapshotCursor] = useState(0),
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
   const current = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null,
     report = current?.report ?? null;
@@ -314,15 +315,21 @@ function App() {
     : (buffers[file] ??
       project?.files.find((f) => f.path === file)?.text ??
       "");
+  // An external report has its own locations and no local entry list.
+  // Following its findings must not move the editor's recovery position.
+  const external = file !== source.recoveryFile;
+  const cursor = external ? snapshotCursor : editorCursor;
+  const editorChoice =
+    preferred.file === source.recoveryFile ? preferred.name : "";
   const recoveryPayload = {
     drafts: source.unsavedDrafts,
     context: {
       file: source.recoveryFile,
-      entry,
+      entry: external ? editorChoice : entry,
       tab,
       editorMode,
       settings,
-      cursor,
+      cursor: editorCursor,
       selectedRun,
       frozen,
       interfaceDraft,
@@ -465,7 +472,7 @@ function App() {
       setTab(context.tab);
       setEditorMode(context.editorMode ?? "text");
       setSettings(context.settings);
-      setCursor(context.cursor ?? 0);
+      setEditorCursor(context.cursor ?? 0);
       drafts.restore(context);
     },
     runCheck,
@@ -901,7 +908,7 @@ function App() {
                   editorMode={editorMode}
                   setEditorMode={setEditorMode}
                   cursor={cursor}
-                  setCursor={setCursor}
+                  setCursor={external ? setSnapshotCursor : setEditorCursor}
                   range={range}
                   setRange={setRange}
                   auto={auto}
