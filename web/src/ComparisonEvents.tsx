@@ -4,6 +4,7 @@ import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import { AnalysisList } from "./AnalysisList";
+import { ShortestPath } from "./EventCoverage";
 import {
   compareEvents,
   eventDiffers,
@@ -98,6 +99,7 @@ export function ComparisonEvents({
             <h4>{pair.name}</h4>
             <div className="compare-progress">
               <EventResult
+                key={previous.id}
                 label="Previous"
                 locate={locatePrevious}
                 onOpen={(span) => onInspect(previous, span)}
@@ -105,6 +107,7 @@ export function ComparisonEvents({
                 row={pair.previous}
               />
               <EventResult
+                key={current.id}
                 label="Current"
                 locate={locateCurrent}
                 onOpen={(span) => onInspect(current, span)}
@@ -142,14 +145,13 @@ function EventResult({
           ? eventCounts(row.enabledStates, row.transitionsTaken)
           : "No count recorded"}
       </p>
-      {required && required.row === row && (
-        <p>
-          Required event ·{" "}
-          {required.path
-            ? `Shortest path · ${required.path.length} ${required.path.length === 1 ? "step" : "steps"}`
-            : "Coverage failed"}
-        </p>
-      )}
+      {required &&
+        required.row === row &&
+        (required.path ? (
+          <ShortestPath steps={required.path} side={label} />
+        ) : (
+          <p>Required event · Coverage failed</p>
+        ))}
       {row && location && location.available && (
         <button
           className="text-link"

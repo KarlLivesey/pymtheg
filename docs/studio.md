@@ -413,7 +413,8 @@ bounds and tool versions from the state-domain results. It also compares
 seeds when both simulations record an unambiguous seed.
 **Event comparison** matches event names across two completed searches of
 the same machine. A sample can miss a reachable event. Only Verify shows
-how many states enabled it and the shortest path length for a required event.
+how many states enabled it. Expand **Shortest path** on either side to see
+the steps that reached a required event, even in a report without source text.
 For two runs of the same method, **Show event differences only** keeps events
 recorded on just one side or with different counts, required status or shortest
 path lengths. Use **Previous source** or **Current source** to open the event
