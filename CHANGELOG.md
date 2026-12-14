@@ -1,5 +1,26 @@
 # Changes
 
+## 0.7.14
+
+**Compare recorded events.** In Studio Compare, choose **Show event differences only** for two Verify runs or two Simulate runs of the same machine. See which events appeared on just one side, changed counts or required status, or had different shortest path lengths. Open either run’s recorded source when available. Returning to the comparison restores keyboard focus to the matching source button (#2003, #2006, #2009).
+
+### Find events in traces and reports
+
+- In Studio Trace, choose **Exact name** for a case-sensitive match. Your search, state filters and the state name you follow survive a tab switch and reset when you change properties or runs (#1998, #2001).
+- In MCP, use `read_run` with the `trace_events` section and a `propertyId`. Add an exact `eventName` to find the steps where it occurred (#1999).
+- For event differences in MCP, use the `event_comparison` section with `runId` and `previousRunId`. Use each side’s recorded location and run ID with `read_source` (#2004, #2007).
+
+### Import and export reports
+
+- Studio processes imports of 1 MiB or more and prepares downloads in the background. You can follow progress, switch analysis tabs or cancel. Choosing another run stops an export (#2010, #2013).
+- Reports with original paths now use compact JSON. History warns when the download exceeds Studio’s 8 MiB import limit (#2012).
+- Dismiss export warnings and errors from any analysis tab. Keyboard focus stays in the analysis when a focused Cancel button disappears at the end of an export. Double-clicking Export no longer cancels the download (#2015).
+- Studio transfers dependencies, consumer results, diagnostics and symbol IDs in batches. When you leave **Include source text** off, Studio skips copying the source text to the export worker (#2014, #2016).
+
+### Performance
+
+Studio reuses trace selections, event positions and Evidence ordering across tab changes (#1997, #2000, #2011). MCP reuses recorded source indexes when locating steps and reading source pages, and avoids rebuilding event differences on each page (#2002, #2005, #2008).
+
 ## 0.7.13
 
 **Follow one value through a counterexample.** In a long Studio trace, select a state name and use **Next change** or **Previous change**. Both wrap around and include steps where the value enters or leaves scope. In MCP, use `read_run` with `section: "trace_changes"`, a `propertyId` and an exact `stateName` (#1977, #1978).
