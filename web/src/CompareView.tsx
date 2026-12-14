@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useMemo } from "react";
+import type { Report } from "../../src/reporting/report";
+import { compareEvents } from "../../src/reporting/event-comparison";
 import { compareReports } from "../../src/reporting/compare";
 import { ComparisonEvents } from "./ComparisonEvents";
 import { ComparisonProgress } from "./ComparisonProgress";
@@ -11,6 +12,25 @@ import { ComparisonFindings } from "./ComparisonFindings";
 import { ComparisonFiles } from "./ComparisonFiles";
 import { comparisonLabel } from "./app-helpers";
 import type { useComparisonSettings } from "./useAnalysisSelection";
+
+type Comparison = ReturnType<typeof compareReports> & {
+  events: ReturnType<typeof compareEvents>;
+};
+
+// Inspecting source unmounts Compare. Keep only the last ordered pair of
+// immutable reports and let eviction of either report release the comparison.
+let recent = new WeakMap<Report, WeakMap<Report, Comparison>>();
+
+function comparisonFor(current: Report, previous: Report) {
+  const known = recent.get(current)?.get(previous);
+  if (known) return known;
+  const comparison = {
+    ...compareReports(current, previous),
+    events: compareEvents(current, previous),
+  };
+  recent = new WeakMap([[current, new WeakMap([[previous, comparison]])]]);
+  return comparison;
+}
 
 function digestText(match: boolean | null) {
   if (match === null) return "digest unavailable";
@@ -38,10 +58,7 @@ export function CompareView({
   const previous = runs.find((r) => r.id === baseline && r.id !== current?.id),
     a = current?.report,
     b = previous?.report;
-  const comparison = useMemo(
-    () => (a && b ? compareReports(a, b) : null),
-    [a, b],
-  );
+  const comparison = a && b ? comparisonFor(a, b) : null;
   const unfinished =
     !!a &&
     !!b &&
@@ -160,8 +177,9 @@ export function CompareView({
               )}
             </>
           )}
-          {current && previous && (
+          {comparison.events && current && previous && (
             <ComparisonEvents
+              comparison={comparison.events}
               root={root}
               current={current}
               previous={previous}
