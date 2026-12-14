@@ -76,21 +76,38 @@ export function traceSummary(result: AnalysisResult) {
   return { total, ...traceEnding(witness, total) };
 }
 
-/** Validate the whole witness, but compute changes only for the requested steps. */
+// In a validated trace, state i consumes event i - 1 until the first
+// stutter. Keep only that boundary, never the decoded steps or their values.
+const firstStutter = new WeakMap<AnalysisResult, number>();
+
+/** Validate the entire witness once for immutable results, on every read otherwise. */
 export function tracePage(
   result: AnalysisResult,
   offset: number,
   limit: number,
+  options?: { immutable: true },
 ) {
   const witness = result.witnessOrDerivation;
   const steps: TraceStep[] = [];
   if (!hasTraceArrays(witness)) return { total: 0, steps };
-  const events = witness.events;
-  let eventIndex = 0;
+  const { states, events } = witness;
+  const boundary = options?.immutable ? firstStutter.get(result) : undefined;
+  // Include the previous state for changes. After a stutter, resume there
+  // so only real transitions advance the source event cursor.
+  const start =
+    boundary === undefined ? 0 : Math.max(0, Math.min(offset - 1, boundary));
+  const end =
+    boundary === undefined
+      ? states.length
+      : Math.min(states.length, offset + limit);
+  let eventIndex = Math.max(0, start - 1);
+  let aligned = states.length;
   let values: Record<string, unknown> = {};
-  witness.states.forEach((raw, index) => {
+  for (let index = start; index < end; index++) {
+    const raw = states[index];
     if (!object(raw) || !object(raw.values))
       throw Error("Malformed stored trace state");
+    if (index > 0 && raw.event === -1 && index < aligned) aligned = index;
     const event = index === 0 || raw.event === -1 ? null : events[eventIndex++];
     if (
       index > 0 &&
@@ -103,7 +120,7 @@ export function tracePage(
     // The first step on a page still compares against its actual predecessor.
     const previous = values;
     values = raw.values;
-    if (index < offset || index >= offset + limit) return;
+    if (index < offset || index >= offset + limit) continue;
     const changes: TraceStep["changes"] = [];
     for (const { name, before, after, changed } of traceValues(
       previous,
@@ -129,6 +146,8 @@ export function tracePage(
       values,
       changes,
     });
-  });
-  return { total: witness.states.length, steps };
+  }
+  if (options?.immutable && boundary === undefined)
+    firstStutter.set(result, aligned);
+  return { total: states.length, steps };
 }

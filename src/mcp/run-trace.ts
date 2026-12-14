@@ -68,7 +68,9 @@ export function traceResult(
   offset: number,
   limit: number,
 ) {
-  const { total, steps: requested } = tracePage(property, offset, limit);
+  const { total, steps: requested } = tracePage(property, offset, limit, {
+    immutable: true,
+  });
   const present = presentStep(root, run);
   const header = {
     summary,
