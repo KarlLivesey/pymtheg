@@ -62,8 +62,10 @@ problems of their own.
    example or closing the panel also discards your changes.
    Choose **Open trace** on a counterexample
    to inspect that property's recorded steps. Returning to Evidence in the
-   same run keeps your search, status filter and page. **Pending checks**
-   clears the search and shows unresolved checks. Search Work by file,
+   same run keeps your search, filters and page. When a run uses multiple
+   methods, use **All methods** to narrow the list by method alongside status.
+   **Pending checks** clears the search and method filter and shows unresolved
+   checks. Search Work by file,
    component or metric. Work keeps its search and page in the same run.
    Select **Work estimates** to see all estimates
    from the first page. **Open declaration** highlights the component behind

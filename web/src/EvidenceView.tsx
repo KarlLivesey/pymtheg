@@ -58,7 +58,7 @@ function breakdown(results: Report["results"]) {
     amount(checks.deadlockChecks, "deadlock check"),
     amount(checks.backendIssues, "backend issue"),
   ].filter(Boolean);
-  return (
+  const summary = (
     <p className="evidence-summary">
       <strong>{amount(results.length, "result")} in this run</strong> ·{" "}
       {methods.join(" · ")}
@@ -70,6 +70,10 @@ function breakdown(results: Report["results"]) {
       )}
     </p>
   );
+  const choices = Object.entries(byMethod)
+    .filter(([, count]) => count > 0)
+    .map(([method]) => method);
+  return { summary, choices };
 }
 
 export function EvidenceView({
@@ -96,7 +100,7 @@ export function EvidenceView({
   const { query, setQuery, filter, setFilter, start, setStart } = settings;
   const needle = query.toLowerCase();
   const results = report?.results;
-  const summary = useMemo(
+  const breakdownByRun = useMemo(
     () => (results?.length ? breakdown(results) : null),
     [results],
   );
@@ -119,16 +123,18 @@ export function EvidenceView({
       ),
     [results, priorityId],
   );
-  const { includeScope, setIncludeScope } = settings;
+  const { includeScope, setIncludeScope, method, setMethod } = settings;
   const eligible = useMemo(() => {
-    if (filter === "all") return ordered;
+    if (filter === "all" && method === "all") return ordered;
     return ordered.filter(
       (r) =>
-        (filter === "unresolved" && r.completion !== "complete") ||
-        (filter === "problems" && r.outcome === "counterexample") ||
-        (filter === "finished" && r.completion === "complete"),
+        (method === "all" || r.method === method) &&
+        (filter === "all" ||
+          (filter === "unresolved" && r.completion !== "complete") ||
+          (filter === "problems" && r.outcome === "counterexample") ||
+          (filter === "finished" && r.completion === "complete")),
     );
-  }, [ordered, filter]);
+  }, [ordered, filter, method]);
   const { rows, scopeMatches } = useMemo(() => {
     if (!needle) return { rows: eligible, scopeMatches: null };
     const scopeMatches = includeScope ? new Set<AnalysisResult>() : null;
@@ -155,7 +161,7 @@ export function EvidenceView({
         <h2 title="Each claim keeps its method, scope, assumptions and unresolved work; a finished check is not a proof of the whole program.">
           Evidence
         </h2>
-        {summary}
+        {breakdownByRun?.summary}
         <details>
           <summary>What do the methods mean?</summary>
           <ul>
@@ -175,7 +181,7 @@ export function EvidenceView({
           </ul>
         </details>
       </div>
-      <div className="filter-bar">
+      <div className="filter-bar evidence-filters">
         <input
           className="search"
           aria-label="Search evidence"
@@ -193,6 +199,20 @@ export function EvidenceView({
           <option value="problems">Counterexamples found</option>
           <option value="finished">Finished checks</option>
         </select>
+        {breakdownByRun && breakdownByRun.choices.length > 1 && (
+          <select
+            aria-label="Evidence method"
+            value={method}
+            onChange={(e) => setMethod(e.target.value)}
+          >
+            <option value="all">All methods</option>
+            {breakdownByRun.choices.map((key) => (
+              <option key={key} value={key}>
+                {key.replaceAll("_", " ")}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       <label className="compare-toggle">
         <input
@@ -202,7 +222,7 @@ export function EvidenceView({
         />
         Include bounds, seeds and tool versions in search
       </label>
-      {(filter !== "all" || needle) && (
+      {(filter !== "all" || method !== "all" || needle) && (
         <p className="muted" role="status">
           {rows.length} matching {rows.length === 1 ? "check" : "checks"}
         </p>
@@ -276,7 +296,7 @@ export function EvidenceView({
       {!rows.length && (
         <div className="empty-state">
           <h3>No matching checks</h3>
-          <p>Change the search or status filter to inspect other evidence.</p>
+          <p>Change the search or filters to inspect other evidence.</p>
         </div>
       )}
     </>
