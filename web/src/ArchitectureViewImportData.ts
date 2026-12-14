@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { useChanged } from "./useChanged";
-import { api } from "./api";
+import { api, apiJson } from "./api";
 import {
   folderInventory,
   withImportInventory,
@@ -231,16 +231,15 @@ export function useArchitectureImport({
         );
       }
       let bundle: unknown;
-      let history: unknown;
+      let historyJson: string | undefined;
       if (
         !folderMode &&
         documents.length === 1 &&
         documents[0]!.path.toLowerCase().endsWith(".json")
       ) {
         try {
-          const candidate: unknown = JSON.parse(
-            documents[0]!.text.replace(/^\uFEFF/, ""),
-          );
+          const json = documents[0]!.text.replace(/^\uFEFF/, "");
+          const candidate: unknown = JSON.parse(json);
           if (
             object(candidate) &&
             [
@@ -259,14 +258,19 @@ export function useArchitectureImport({
               "pymtheg.architecture-history/v4",
             ].includes(String(candidate.schema))
           )
-            history = candidate;
+            historyJson = json;
         } catch {
           /* Plain documents can include invalid JSON. */
         }
       }
-      if (history) {
+      if (historyJson) {
         setStage("history");
-        const raw = await api("architecture/history-preview", history, signal);
+        // The whole archive is the request body. Avoid serializing it again.
+        const raw = await apiJson(
+          "architecture/history-preview",
+          { body: historyJson },
+          signal,
+        );
         signal.throwIfAborted();
         const preview = historyPreviewSchema.safeParse(raw);
         if (!preview.success) throw Error("Invalid history preview");
