@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The History analysis view: earlier runs with their own snapshots, and the
 // shareable evidence report export.
+import { AnalysisList } from "./AnalysisList";
 import type { StudioRun } from "../../src/studio/protocol";
 import { basename, runDescription, runPosition } from "./app-helpers";
 
@@ -22,6 +23,8 @@ export function HistoryView({
   onExport: () => void;
 }) {
   const report = current?.report ?? null;
+  const files = report?.snapshot.files;
+  const hasSource = files?.some((file) => file.text.length > 0);
   return (
     <>
       <div className="view-intro">
@@ -65,12 +68,30 @@ export function HistoryView({
       <div className="export-box">
         <h3>Share an evidence report</h3>
         <p>
-          Reports include findings, file paths, assumptions and trace values.
-          Source text is optional.
+          Even without source text, reports can include full local paths,
+          findings, assumptions and trace values. Review them before sharing.
         </p>
+        {files && files.length > 0 && (
+          <details key={current?.id}>
+            <summary>Preview snapshot paths ({files.length})</summary>
+            <AnalysisList label="Snapshot path pages" rows={files}>
+              {(file, index) => (
+                <p key={index}>
+                  <code>{file.file}</code> ·{" "}
+                  {!file.text
+                    ? "No source text available"
+                    : includeSource
+                      ? "Source text included"
+                      : "Source text omitted"}
+                </p>
+              )}
+            </AnalysisList>
+          </details>
+        )}
         <label>
           <input
             type="checkbox"
+            disabled={!hasSource}
             checked={includeSource}
             onChange={(e) => onIncludeSource(e.target.checked)}
           />{" "}
