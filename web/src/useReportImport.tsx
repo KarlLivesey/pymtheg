@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import type { StudioRun } from "../../src/studio/protocol";
-import type { Report } from "../../src/reporting/report";
+import { appendRows, reportRows, withRows } from "./report-batches";
 import {
   importReport,
   reportImportLimit,
@@ -98,20 +98,15 @@ export function useReportImport(
           new URL("./report-worker.ts", import.meta.url),
           { type: "module" },
         );
-        const results: Report["results"] = [];
-        const diagnostics: Report["diagnostics"] = [];
+        const rows = reportRows();
         job.worker = worker;
         worker.onmessage = ({ data }: MessageEvent<ImportMessage>) => {
           if (active.current !== job) return;
           if ("stage" in data) setReading(data.stage + " report " + file.name);
-          else if ("results" in data) {
-            results.push(...data.results);
-            diagnostics.push(...data.diagnostics);
-          } else {
-            if ("run" in data && data.run.report) {
-              data.run.report.results = results;
-              data.run.report.diagnostics = diagnostics;
-            }
+          else if ("results" in data) appendRows(rows, data);
+          else {
+            if ("run" in data && data.run.report)
+              data.run.report = withRows(data.run.report, rows);
             finish(data);
           }
         };
