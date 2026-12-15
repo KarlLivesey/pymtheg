@@ -26,6 +26,8 @@ problems of their own.
 While a check, simulation or verification runs, you can switch to Overview,
 Architecture or either graph. The file and current phase stay visible there.
 Choose **Cancel design run** to stop it without leaving that view.
+When the run ends, choose **Inspect run** to open its snapshot and Findings,
+or **Dismiss run status** to continue working in the current view.
 
 ## First modelling session
 
