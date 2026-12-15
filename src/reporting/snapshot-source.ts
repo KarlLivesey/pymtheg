@@ -3,12 +3,33 @@ import type { Span } from "../shared/identity.js";
 import { lineOf, lineStarts } from "../shared/lines.js";
 import type { Report } from "./report.js";
 
-/** Resolve spans only against a unique, non-empty file in the recorded run. */
-export function snapshotSources(files: Report["snapshot"]["files"]) {
+type Files = Report["snapshot"]["files"];
+
+// Published snapshot files are immutable. Share a lazy lookup across Studio
+// views and MCP reads without keeping an evicted snapshot alive.
+const lookups = new WeakMap<Files, ReturnType<typeof sourceLookup>>();
+
+export function snapshotSources(files: Files) {
+  let lookup = lookups.get(files);
+  if (!lookup) {
+    lookup = sourceLookup(files);
+    lookups.set(files, lookup);
+  }
+  return lookup;
+}
+
+function indexFiles(files: Files) {
   const sources = new Map<string, { text: string; starts?: number[] } | null>();
   for (const { file, text } of files)
     sources.set(file, sources.has(file) ? null : { text });
+  return sources;
+}
+
+/** Resolve spans only against a unique, non-empty file in the recorded run. */
+function sourceLookup(files: Files) {
+  let sources: ReturnType<typeof indexFiles> | undefined;
   return (span: Span) => {
+    sources ??= indexFiles(files);
     const source = sources.get(span.file);
     if (
       !source?.text ||
