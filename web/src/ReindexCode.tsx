@@ -16,7 +16,9 @@ interface IndexRun {
   completedRevision?: number;
   state: "none" | "running" | "complete" | "error" | "cancelled";
   progress?: { phase: string; done: number; total: number } | null;
-  counts?: { files?: number; symbols?: number };
+  counts?: { files?: number; failed?: number; partial?: number };
+  failedFileCount?: number;
+  firstFailedPath?: string;
   error?: string;
   autoSync?: { mode: string; pending: boolean; reason?: string };
 }
@@ -68,6 +70,30 @@ function indexStatus(run: IndexView) {
     return p ? ` ${p.phase}: ${p.done} of ${p.total}` : " Starting…";
   }
   if (run.state === "complete") {
+    const failed = run.failedFileCount ?? run.counts?.failed ?? 0;
+    const partial = run.counts?.partial ?? 0;
+    if (failed || partial) {
+      const problems = [];
+      if (failed)
+        problems.push(`${failed} ${failed === 1 ? "file" : "files"} failed`);
+      if (partial)
+        problems.push(
+          `${partial} ${partial === 1 ? "file was" : "files were"} only partially indexed`,
+        );
+      return (
+        <>
+          {" "}
+          {problems.join(" and ")} in the last Studio run.{" "}
+          {run.firstFailedPath && (
+            <>
+              Check <code>{run.firstFailedPath}</code>.{" "}
+            </>
+          )}
+          Run <code>pymtheg graph status</code> for details, then fix the issues
+          and re-index.
+        </>
+      );
+    }
     const files = run.counts?.files;
     if (files === undefined) return " Indexing complete.";
     return ` Indexed ${files} ${files === 1 ? "file" : "files"}.`;

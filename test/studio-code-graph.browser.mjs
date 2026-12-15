@@ -617,11 +617,15 @@ try {
       .replace(" and adds tax", "")
       .replace("sum + taxFor(sum)", "sum"),
   );
+  await writeFile(join(root, "broken.ts"), "export function run( {");
   await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
   await search.focus();
   await expect(graph.getByText("Nothing matches “adds tax”.")).toBeVisible();
   await expect(search).toBeFocused();
   await expect(excerpt).toContainText(/return sum\n/);
+  await expect(graph.locator(".reindex-code [role=status]")).toContainText(
+    "1 file failed in the last Studio run. Check broken.ts.",
+  );
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,

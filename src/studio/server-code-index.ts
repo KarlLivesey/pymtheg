@@ -25,9 +25,9 @@ export const codeIndex = (root: string): CodeIndex => ({
 /** What Studio shows of an index run: its state, phase and counts. */
 function view(job: GraphJob | null) {
   if (!job) return { state: "none" as const };
-  const summary = (
-    job.view as { summary?: Record<string, unknown> } | undefined
-  )?.summary;
+  const summary = job.view?.summary;
+  // Includes context and capture failures outside the source file counts.
+  const firstFailedPath = job.view?.tables.failed_files?.[0]?.path;
   const counts = summary?.counts as Record<string, number> | undefined;
   const sync = summary?.sync as
     | { complete?: boolean; revision?: number }
@@ -43,6 +43,9 @@ function view(job: GraphJob | null) {
       ? { completedRevision: sync.revision }
       : {}),
     ...(counts ? { counts } : {}),
+    ...(typeof firstFailedPath === "string"
+      ? { failedFileCount: summary?.failedFileCount, firstFailedPath }
+      : {}),
     ...(job.error
       ? {
           error: typeof job.error === "string" ? job.error : job.error.message,
