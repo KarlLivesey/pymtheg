@@ -54,14 +54,17 @@ export function findingTraces(results: AnalysisResult[] | undefined) {
 export function TraceLink({
   result,
   onTrace,
+  comparisonSource,
 }: {
   result: AnalysisResult | null | undefined;
   onTrace: (propertyId: string) => void;
+  comparisonSource?: string;
 }) {
   if (!result) return null;
   return (
     <button
       className="text-link"
+      data-comparison-source={comparisonSource}
       aria-label={`Open trace for ${propertyLabel(result)}`}
       onClick={() => onTrace(result.propertyId)}
     >

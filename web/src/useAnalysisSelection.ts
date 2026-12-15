@@ -275,7 +275,7 @@ export function useAnalysisSelection(runId: string | undefined) {
     [filter, setFilter] = useState("all"),
     [findingFile, setFindingFile] = useState<string | null>(null),
     [tracedOnly, setTracedOnly] = useState(false),
-    [selectedResult, setSelectedResult] = useState(""),
+    [trace, setTrace] = useState({ runId, propertyId: "" }),
     [traceIndex, setTraceIndex] = useState(0),
     [baseline, setBaseline] = useState(""),
     [originalPaths, setOriginalPaths] = useState(false),
@@ -287,7 +287,8 @@ export function useAnalysisSelection(runId: string | undefined) {
     // Permission to include source or local paths applies only to the selected run.
     setOriginalPaths(false);
     setIncludeSource(false);
-    setSelectedResult("");
+    // Compare can select a trace and its owning run in the same action.
+    if (trace.runId !== runId) setTrace({ runId, propertyId: "" });
     setTraceIndex(0);
   }
   useLayoutEffect(() => {
@@ -323,8 +324,8 @@ export function useAnalysisSelection(runId: string | undefined) {
     setFindingFile(null);
     setTracedOnly(false);
   }
-  function openTrace(propertyId: string) {
-    setSelectedResult(propertyId);
+  function openTrace(propertyId: string, owner = runId) {
+    setTrace({ runId: owner, propertyId });
     setTraceIndex(0);
     revealAnalysis.current = true;
     setTab("trace");
@@ -352,8 +353,8 @@ export function useAnalysisSelection(runId: string | undefined) {
     setFindingFile,
     tracedOnly,
     setTracedOnly,
-    selectedResult,
-    setSelectedResult,
+    selectedResult: trace.propertyId,
+    setSelectedResult: (propertyId: string) => setTrace({ runId, propertyId }),
     traceIndex,
     setTraceIndex,
     baseline,

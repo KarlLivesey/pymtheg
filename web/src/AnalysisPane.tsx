@@ -17,6 +17,7 @@ import {
   type RunCheck,
 } from "./app-helpers";
 import { CompareView } from "./CompareView";
+import type { InspectComparison } from "./run-navigation";
 import { CostsView } from "./CostsView";
 import { EvidenceView } from "./EvidenceView";
 import { FindingsView } from "./FindingsView";
@@ -70,6 +71,7 @@ export function AnalysisPane({
   onOpenSnapshot,
   onHistoryInspect,
   onCompareInspect,
+  onTraceJump,
   importPreviousButton,
   backToComparison,
 }: {
@@ -102,7 +104,8 @@ export function AnalysisPane({
   onOpenSnapshot: (path: string) => void;
   // Show an earlier run's frozen snapshot, from History or at a compared span.
   onHistoryInspect: (run: StudioRun) => void;
-  onCompareInspect: (run: StudioRun, span: Span) => void;
+  onCompareInspect: InspectComparison;
+  onTraceJump: ((span: Span) => void) | undefined;
   importPreviousButton: ReactNode;
   backToComparison: (() => void) | undefined;
 }) {
@@ -407,7 +410,7 @@ export function AnalysisPane({
             onSelectResult={setSelectedResult}
             traceIndex={traceIndex}
             onTraceIndex={setTraceIndex}
-            onJump={onJump}
+            onJump={onTraceJump ?? onJump}
           />
         )}
         {tab === "structure" && (

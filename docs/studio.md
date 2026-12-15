@@ -463,6 +463,8 @@ link opens at that line. The comparison treats LF and CRLF alike. A file in
 only one run can reflect different check coverage. Identical findings are
 counted individually.
 Search new and no longer reported findings by file, code or message.
+**Open trace** shows the recorded counterexample from the run that reported
+the finding. **Back to comparison** returns to the same pair and filters.
 Use **Errors**, **Review** (warnings) or **Info** to filter both lists by
 severity. **All** keeps the file and search filters.
 **Browse changed files** shows how many findings are new or no longer reported
