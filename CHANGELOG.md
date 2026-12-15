@@ -1,5 +1,19 @@
 # Changes
 
+## 0.7.27
+
+**Studio refreshes open code comparisons after re-indexing.** If a linked declaration changed twice, **What changed since review** could still show the first change while **Accept change** recorded the second. The comparison now follows the latest index. If the read fails, choose **Retry comparison** (#2208).
+
+### Work with linked code
+
+- After a rename, choose the missing link under **Link action**, preview the new declaration and choose **Replace** to keep the link and its history (#2205).
+- If someone removes a link while you are editing it, Studio explains what happened and reloads the list (#2207).
+- When you ask to remove a link, keyboard focus stays on **Keep link**. Press Tab to reach **Remove** (#2204).
+
+### Code suggestions
+
+- Suggestions stop checking longer prefixes once no word can match. They only check file names for declarations that qualify for scoring (#2203, #2206).
+
 ## 0.7.26
 
 **Studio asks again if a code link changes target.** Previously, if someone retargeted a link while you were confirming its removal, choosing **Remove** could delete the replacement link. Studio now closes the old confirmation. Once you submit a removal, **Removing link…** replaces the choices until the request finishes (#2201).
