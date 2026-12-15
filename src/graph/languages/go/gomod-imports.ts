@@ -342,9 +342,8 @@ export interface LibraryOrigin {
  * checkout provides or declares the path. A
  * dependency: some module of the build provides it, every destination is
  * outside the project (the module cache, or a `replace` to another module
- * path or to a directory outside the project), no captured go.mod declares
- * a module path the import is in, and the importer's module is not vendored
- * (`vendored`: its vendor directory has captured files, which Go builds
+ * path or to a directory outside the project), and the importer's module
+ * is not vendored (its vendor directory has captured files, which Go builds
  * instead). The version only when one module provides it, unreplaced, at a
  * proven selected version. `import "C"` is cgo, not a package.
  */
@@ -360,10 +359,13 @@ export function libraryOrigin(
     (module) =>
       importPath === module.path || importPath.startsWith(`${module.path}/`),
   );
-  if (declared) return undefined;
   const destinations = directoryOfImport(layout, importerDirectory, importPath);
   if (!first.includes(".")) {
-    if (!standardPackage(importPath) || destinations.providers.length)
+    if (
+      declared ||
+      !standardPackage(importPath) ||
+      destinations.providers.length
+    )
       return undefined;
     return { ecosystem: "go-std" };
   }
@@ -385,6 +387,16 @@ export function libraryOrigin(
   if (pruned && !providers.some((provider) => provider.required))
     return undefined;
   const only = providers.length === 1 ? providers[0]! : undefined;
+  // A separate main module can import the published root of a module also
+  // in the checkout. Require a single proven version from the module cache.
+  if (
+    declared &&
+    (!only?.version ||
+      only.path !== importPath ||
+      !layout.modules.some((module) => module.path === importPath) ||
+      importPath.split("/").includes("internal"))
+  )
+    return undefined;
   return only?.version !== undefined && only.versionSource !== undefined
     ? {
         ecosystem: "go",
