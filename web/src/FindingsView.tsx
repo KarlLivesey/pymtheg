@@ -18,6 +18,25 @@ const severityOrder = { error: 0, warning: 1, info: 2 };
 
 type FindingPaging = { initialRow: number; onMove: (start: number) => void };
 
+function findingSearch(rows: Finding[]) {
+  let previous = "";
+  let matches = rows;
+  return (needle: string) => {
+    if (needle === previous) return matches;
+    // A longer query containing the last one cannot bring back excluded rows.
+    const candidates = needle.includes(previous) ? matches : rows;
+    matches = needle
+      ? candidates.filter((d) =>
+          `${d.code} ${d.message} ${d.span.file}`
+            .toLowerCase()
+            .includes(needle),
+        )
+      : rows;
+    previous = needle;
+    return matches;
+  };
+}
+
 function FindingList({
   label,
   findings,
@@ -91,13 +110,8 @@ export function FindingsView({
       filter === "all" ? ordered : ordered.filter((d) => d.severity === filter),
     [ordered, filter],
   );
-  const needle = query.toLowerCase();
-  const findings = useMemo(() => {
-    if (!needle) return selected;
-    return selected.filter((d) =>
-      `${d.code} ${d.message} ${d.span.file}`.toLowerCase().includes(needle),
-    );
-  }, [selected, needle]);
+  const search = useMemo(() => findingSearch(selected), [selected]);
+  const findings = search(query.toLowerCase());
   const explain = useMemo(
     () =>
       report
