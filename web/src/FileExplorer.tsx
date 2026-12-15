@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 // The explorer sidebar: the view's title, searchable design files with
 // unsaved markers, the new-design button and the workspace guide link.
-import { useMemo, useState } from "react";
+import {
+  type KeyboardEvent,
+  useCallback,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
 
@@ -61,6 +67,15 @@ export function FileExplorer({
     [matches, fileLimit],
   );
   const singleMatch = query && matches.length === 1 ? matches[0] : undefined;
+  // The pager disappears on the last page. Follow the first new path even
+  // when folder grouping inserts it above previously visible files.
+  const pageFocus = useRef<string | undefined>(undefined);
+  const focusNewRow = useCallback((row: HTMLButtonElement | null) => {
+    if (row && row.title === pageFocus.current) {
+      pageFocus.current = undefined;
+      row.focus();
+    }
+  }, []);
   function matchSummary() {
     if (!matches.length)
       return query ? "No matching files." : "No unsaved files.";
@@ -70,6 +85,40 @@ export function FileExplorer({
   function search(value: string) {
     setFileQuery(value);
     setFileLimit(200);
+  }
+  function navigate(event: KeyboardEvent<HTMLDivElement>) {
+    const { key, target, currentTarget } = event;
+    if (
+      event.nativeEvent.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey ||
+      !(target instanceof HTMLElement)
+    )
+      return;
+    if (target.matches(".file-search")) {
+      if (event.repeat) return;
+      if (key === "Enter" && singleMatch) {
+        event.preventDefault();
+        onOpen(singleMatch.path);
+      } else if (key === "Escape" && query) {
+        event.preventDefault();
+        search("");
+      }
+      if (key !== "ArrowDown") return;
+    } else if (!target.matches(".file-row")) return;
+    if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Escape") return;
+    // Folder grouping can put rows in a different order from the matches.
+    const items = Array.from(
+      currentTarget.querySelectorAll<HTMLElement>(".file-search, .file-row"),
+    );
+    const index = items.indexOf(target);
+    const step = key === "ArrowDown" ? 1 : -1;
+    const next = key === "Escape" ? items[0] : items[index + step];
+    if (!next) return;
+    event.preventDefault();
+    next.focus();
   }
   const workspace = project
     ? (project.workspace?.name ?? basename(project.root))
@@ -98,31 +147,18 @@ export function FileExplorer({
           +
         </button>
       </div>
-      <div className="file-list" role="navigation" aria-label="Design files">
+      <div
+        className="file-list"
+        role="navigation"
+        aria-label="Design files"
+        onKeyDown={navigate}
+      >
         <input
           className="file-search"
           aria-label="Find design files"
           placeholder="Find a design file…"
           value={fileQuery}
           onChange={(e) => search(e.target.value)}
-          onKeyDown={(e) => {
-            if (
-              e.nativeEvent.isComposing ||
-              e.repeat ||
-              e.altKey ||
-              e.ctrlKey ||
-              e.metaKey ||
-              e.shiftKey
-            )
-              return;
-            if (e.key === "Enter" && singleMatch) {
-              e.preventDefault();
-              onOpen(singleMatch.path);
-            } else if (e.key === "Escape" && query) {
-              e.preventDefault();
-              search("");
-            }
-          }}
         />
         {(!!sources?.length || unsavedOnly) && (
           <label className="auto-label file-filter">
@@ -155,6 +191,7 @@ export function FileExplorer({
               {files.map((f) => (
                 <li key={f.path}>
                   <button
+                    ref={focusNewRow}
                     className={`file-row ${file === f.path ? "selected" : ""}`}
                     onClick={() => onOpen(f.path)}
                     title={f.path}
@@ -171,7 +208,13 @@ export function FileExplorer({
           </div>
         ))}
         {matches.length > fileLimit && (
-          <button onClick={() => setFileLimit((n) => n + 200)}>
+          <button
+            onClick={(event) => {
+              pageFocus.current =
+                event.detail === 0 ? matches[fileLimit]?.path : undefined;
+              setFileLimit((n) => n + 200);
+            }}
+          >
             Show 200 more files
           </button>
         )}

@@ -30,8 +30,9 @@ problems of their own.
    With existing source, choose a file in the explorer. A file argument opens it
    first; project configuration can also set `defaultFile`.
    **Unsaved only** shows files with unsaved edits, including recovered drafts.
-   Type part of a path to filter the list. In the search field, press Enter
-   to open a single match or Escape to clear the search.
+   Type part of a path to filter the list. Press Down to reach the first file,
+   then Up or Down to move and Enter to open it. Escape returns to the search
+   field, where Enter opens a single match and Escape clears the search.
    If opening or reloading a file takes time, choose **Cancel file load**
    to keep editing the current buffer. Choosing another file also stops the read.
 2. Use **Blocks** to edit inputs, outputs and steps, or switch to **Text**.
