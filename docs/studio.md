@@ -40,6 +40,7 @@ problems of their own.
    Open **What to do next & evidence** to page through related declarations.
    In Text mode, **Find in source** searches the open file, including a
    read-only snapshot. With the editor focused, Ctrl/⌘ F opens the same search.
+   Choose **Go to line**, enter a line number and press Enter to jump there.
    Definition/F12 and
    References/Shift-F12 use resolved symbols from the current checked snapshot.
    Search references by file or line (for example, `orders.pym:42`) or page

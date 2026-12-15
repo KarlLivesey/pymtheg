@@ -265,6 +265,12 @@ export function SourcePane({
             >
               Find in source
             </button>
+            <button
+              className="text-link"
+              onClick={() => editorActions.current?.goToLine()}
+            >
+              Go to line
+            </button>
             <button className="text-link" disabled={frozen} onClick={onFormat}>
               Format
             </button>

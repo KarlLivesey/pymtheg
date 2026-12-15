@@ -1678,7 +1678,13 @@ select {
 }
 .navigation-actions {
   display: flex;
-  gap: 12px;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+@media (pointer: coarse) {
+  .navigation-actions button {
+    min-height: 36px;
+  }
 }
 .symbol-tooltip {
   padding: 9px 12px;
@@ -4326,9 +4332,6 @@ select {
   .pane-heading {
     flex-wrap: wrap;
     gap: 10px;
-  }
-  .navigation-actions {
-    flex-wrap: wrap;
   }
 }
 .visual-definition {
