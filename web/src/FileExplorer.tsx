@@ -108,14 +108,18 @@ export function FileExplorer({
       }
       if (key !== "ArrowDown") return;
     } else if (!target.matches(".file-row")) return;
-    if (key !== "ArrowDown" && key !== "ArrowUp" && key !== "Escape") return;
+    if (!["ArrowDown", "ArrowUp", "Escape", "Home", "End"].includes(key))
+      return;
     // Folder grouping can put rows in a different order from the matches.
     const items = Array.from(
       currentTarget.querySelectorAll<HTMLElement>(".file-search, .file-row"),
     );
-    const index = items.indexOf(target);
-    const step = key === "ArrowDown" ? 1 : -1;
-    const next = key === "Escape" ? items[0] : items[index + step];
+    // The search field precedes the first displayed file.
+    let next: HTMLElement | undefined;
+    if (key === "Escape") next = items[0];
+    else if (key === "Home") next = items[1];
+    else if (key === "End") next = items.at(-1);
+    else next = items[items.indexOf(target) + (key === "ArrowDown" ? 1 : -1)];
     if (!next) return;
     event.preventDefault();
     next.focus();
