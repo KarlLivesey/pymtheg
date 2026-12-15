@@ -156,6 +156,10 @@ test("type literals with the same member names stay distinct; a written union is
         "yes.run();",
         "no.run();",
         "mixed.run();",
+        "type Open<T> = T extends true ? any : { run(): void };",
+        "function call<T>(service: Open<T>) {",
+        "  service.run();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -175,6 +179,7 @@ test("type literals with the same member names stay distinct; a written union is
       "src/use.ts#Service.[type].[false].run",
       "src/use.ts#Service.[type].[true].run",
     ],
+    "service.run();": "unresolved:local",
   });
 });
 

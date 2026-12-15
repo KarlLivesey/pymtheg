@@ -314,9 +314,17 @@ function typeSegment(holder: ts.Node, value: ts.Node): string | undefined {
   )
     return "";
   if (ts.isArrayTypeNode(holder)) return "[]";
-  // Name only the results of a conditional type. The checker selects the
-  // member declarations, which can include both branches after distribution.
   if (ts.isConditionalTypeNode(holder)) {
+    // On a deferred conditional the checker can drop an `any` branch and
+    // name only the other branch's member. Require the opposite result to
+    // be visibly an object or never, even when an alias might hide `any`.
+    let other = value === holder.trueType ? holder.falseType : holder.trueType;
+    while (ts.isParenthesizedTypeNode(other)) other = other.type;
+    if (
+      !ts.isTypeLiteralNode(other) &&
+      other.kind !== ts.SyntaxKind.NeverKeyword
+    )
+      return undefined;
     if (value === holder.trueType) return "[true]";
     if (value === holder.falseType) return "[false]";
   }
