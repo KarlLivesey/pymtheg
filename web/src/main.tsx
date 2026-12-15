@@ -715,7 +715,7 @@ function App() {
             </span>
             <button
               onClick={cancellation.cancel}
-              disabled={cancellation.pending}
+              aria-disabled={cancellation.pending}
             >
               {cancellation.pending ? "Cancelling…" : "Cancel design run"}
             </button>

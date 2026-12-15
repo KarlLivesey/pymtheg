@@ -67,10 +67,13 @@ export function useRunCancellation(active: StudioRun | undefined) {
   if (!active) return;
   const id = active.id;
   const current = request?.id === id ? request : undefined;
+  const pending = !!current && !current.error;
   return {
-    pending: !!current && !current.error,
+    pending,
     error: current?.error,
     cancel: () => {
+      // Keep both buttons focusable for retry while blocking repeat requests.
+      if (pending) return;
       const attempt = { id, error: "" };
       setRequest(attempt);
       void api("cancel", { id }).catch((error) => {
@@ -272,7 +275,7 @@ export function WorkspaceToolbar({
           <button
             className="button stop"
             onClick={cancellation.cancel}
-            disabled={cancellation.pending}
+            aria-disabled={cancellation.pending}
           >
             {cancellation.pending ? "Cancelling…" : "■ Cancel"}
           </button>
