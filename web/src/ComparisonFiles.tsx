@@ -75,6 +75,10 @@ export function ComparisonFiles({
     }
     return byFile;
   }, [comparison]);
+  const hasFindingChanges = useMemo(
+    () => counts.size > 0 && files.some((file) => counts.has(file)),
+    [counts, files],
+  );
   const { query, change, findings } = fileFilter;
   const before = sources(previous);
   const after = sources(current);
@@ -133,7 +137,7 @@ export function ComparisonFiles({
               <option>Previous run only</option>
             </select>
           </label>
-          {(counts.size > 0 || findings) && (
+          {(hasFindingChanges || findings) && (
             <label className="compare-toggle">
               Finding changes
               <select
@@ -150,6 +154,9 @@ export function ComparisonFiles({
             </label>
           )}
         </>
+      )}
+      {counts.size > 0 && !hasFindingChanges && (
+        <p>All finding changes are in files outside this list.</p>
       )}
       {!matches.length && <p role="status">No matching files.</p>}
       <AnalysisList
@@ -192,7 +199,7 @@ export function ComparisonFiles({
             <article className="comparison-file" key={file}>
               <strong>{path}</strong>
               <span>{changeKind(file)}</span>
-              {counts.size > 0 && <span>{summary}</span>}
+              {hasFindingChanges && <span>{summary}</span>}
               {count && (
                 <button
                   className="text-link"
