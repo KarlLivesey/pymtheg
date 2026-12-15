@@ -19,7 +19,7 @@ import {
 import { FindingCard } from "./FindingCard";
 import { AnalysisList } from "./AnalysisList";
 import { narrowingSearch } from "./narrowing-search";
-import { findingTraces, TraceLink } from "./TraceLink";
+import { findingTraces, TraceLink, traceTargets } from "./TraceLink";
 import { snapshotSource } from "./useSnapshotLocation";
 
 const severityOrder = { error: 0, warning: 1, info: 2 };
@@ -75,6 +75,8 @@ export function FindingsView({
   onFilter,
   findingFile,
   onFindingFile,
+  tracedOnly,
+  onTracedOnly,
   onResetFilters,
   query,
   onQuery,
@@ -91,6 +93,8 @@ export function FindingsView({
   onFilter: (filter: string) => void;
   findingFile: string | null;
   onFindingFile: (path: string | null) => void;
+  tracedOnly: boolean;
+  onTracedOnly: (value: boolean) => void;
   onResetFilters: () => void;
   query: string;
   onQuery: (query: string) => void;
@@ -111,10 +115,10 @@ export function FindingsView({
   );
   const searchRef = useRef<HTMLInputElement>(null);
   const multipleFiles = useMemo(() => multipleFindingFiles(ordered), [ordered]);
-  const selected = useMemo(
-    () => selectFindings(ordered, filter, findingFile),
-    [ordered, filter, findingFile],
-  );
+  const selected = useMemo(() => {
+    const rows = selectFindings(ordered, filter, findingFile);
+    return tracedOnly ? rows.filter(traceFor) : rows;
+  }, [ordered, filter, findingFile, tracedOnly, traceFor]);
   function selectFile(path: string | null) {
     onFindingFile(path);
     if (path !== null) onQuery("");
@@ -125,7 +129,8 @@ export function FindingsView({
     [selected],
   );
   const { rows: findings } = search(query.toLowerCase());
-  const filtered = filter !== "all" || findingFile !== null || query !== "";
+  const filtered =
+    filter !== "all" || findingFile !== null || query !== "" || tracedOnly;
   const explain = useMemo(
     () =>
       report
@@ -178,6 +183,16 @@ export function FindingsView({
           value={query}
           onChange={(e) => onQuery(e.target.value)}
         />
+        {traceTargets(results).size > 0 && (
+          <label className="compare-toggle">
+            <input
+              type="checkbox"
+              checked={tracedOnly}
+              onChange={(event) => onTracedOnly(event.target.checked)}
+            />
+            With a trace
+          </label>
+        )}
       </div>
       {findingFile !== null && (
         <FindingFileFilter

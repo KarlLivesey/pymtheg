@@ -47,6 +47,7 @@ problems of their own.
    effects are never executed against production services.
 3. Select a finding to see the relevant source. When a finding identifies
    a single recorded counterexample, **Open trace** shows its steps.
+   Choose **With a trace** to show only findings with that button.
    When findings span several files, choose **Only this file** to show
    findings on that exact path. This clears the search and keeps the severity.
    **Clear file filter** keeps your search. Returning to the Findings tab in
