@@ -5209,6 +5209,9 @@ label.file-filter {
 .code-graph-fan th:first-child {
   text-align: left;
 }
+.code-graph-types {
+  overflow-wrap: anywhere;
+}
 .code-graph-source {
   max-height: 420px;
   overflow: auto;
