@@ -570,6 +570,14 @@ function App() {
     recoveryReview,
   };
   const modalOpen = Object.values(openDialogs).some(Boolean);
+  const editDifference = useCallback(
+    (offset: number) => {
+      setDiskConflict(null);
+      setEditorMode("text");
+      setRange({ start: offset, end: offset, focus: true });
+    },
+    [setDiskConflict],
+  );
   useDialogFocus(openDialogs, () => {
     setHelp(false);
     setSetupOpen(false);
@@ -1060,6 +1068,9 @@ function App() {
           onNotice={setNotice}
           onSaved={source.acknowledgeSave}
           onUseDisk={source.takeDiskVersion}
+          onEdit={
+            !frozen && file === diskConflict.path ? editDifference : undefined
+          }
           onClose={() => setDiskConflict(null)}
         />
       )}

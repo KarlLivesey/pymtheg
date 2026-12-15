@@ -8,17 +8,21 @@ export function LinePreview({
   current,
   previousLabel = "Previous",
   currentLabel = "Current",
+  onEdit,
 }: {
   path: string;
   previous: string;
   current: string;
   previousLabel?: string;
   currentLabel?: string;
+  onEdit?: ((offset: number) => void) | undefined;
 }) {
   const [open, setOpen] = useState(false);
   const preview = useMemo(
-    () => open && previewLines(previous, current, previousLabel, currentLabel),
-    [open, previous, current, previousLabel, currentLabel],
+    () =>
+      open &&
+      previewLines(previous, current, previousLabel, currentLabel, onEdit),
+    [open, previous, current, previousLabel, currentLabel, onEdit],
   );
   return (
     <details
@@ -50,6 +54,7 @@ function previewLines(
   current: string,
   previousLabel: string,
   currentLabel: string,
+  onEdit?: (offset: number) => void,
 ) {
   const difference = firstLineDifference(previous, current);
   if (!difference)
@@ -64,6 +69,8 @@ function previewLines(
   let whitespace;
   if (left !== undefined && right !== undefined) {
     while (common < left.length && left[common] === right[common]) common++;
+    // Two different characters can share the first half of a surrogate pair.
+    if ((right.codePointAt(common - 1) ?? 0) > 0xffff) common--;
     if (/\s/u.test(left.charAt(common)) || /\s/u.test(right.charAt(common)))
       whitespace = `Column ${common + 1} changed from ${characterAt(left, common)} to ${characterAt(right, common)}.`;
   }
@@ -97,6 +104,14 @@ function previewLines(
       {whitespace && <p>{whitespace}</p>}
       {row(previousLabel, left)}
       {row(currentLabel, right)}
+      {onEdit && (
+        <button
+          className="button secondary"
+          onClick={() => onEdit(after ? after.start + common : current.length)}
+        >
+          Keep and edit here
+        </button>
+      )}
     </>
   );
 }

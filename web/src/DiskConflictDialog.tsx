@@ -22,6 +22,7 @@ export function DiskConflictDialog({
   onNotice,
   onSaved,
   onUseDisk,
+  onEdit,
   onClose,
 }: {
   conflict: StudioFile;
@@ -36,6 +37,7 @@ export function DiskConflictDialog({
   onNotice: (message: string) => void;
   onSaved: (saved: StudioFile, expectedHash: string | null) => void;
   onUseDisk: (disk: StudioFile) => void;
+  onEdit: ((offset: number) => void) | undefined;
   onClose: () => void;
 }) {
   const editorText = buffers[diskConflict.path];
@@ -77,6 +79,7 @@ export function DiskConflictDialog({
             current={editorText}
             previousLabel="Disk"
             currentLabel="Editor"
+            onEdit={onEdit}
           />
         )}
         {diskConflict.exists !== false && (
