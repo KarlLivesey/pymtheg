@@ -2659,6 +2659,10 @@ test("a planning record shows its requirement links to code and their state afte
       "changed",
     );
     await ok("architecture/code-links/remove", { link: after.links[0].id });
+    const removed = await call("architecture/code-links/refresh", {
+      link: after.links[0].id,
+    });
+    assert.equal(removed.status, 409);
     assert.deepEqual(
       (await ok("architecture/code-links?record=plan:R1")).links,
       [],

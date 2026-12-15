@@ -12,10 +12,17 @@ import { z } from "zod";
 import { draftKeySchema } from "../architecture/draft.js";
 import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
 import * as studio from "./service.js";
-/** A link changed since the page showed it is a conflict (409). */
+/** Reload the links if the one Studio showed has changed or disappeared. */
 function linkChanged(error: unknown): never {
-  if (error instanceof CodeLinkError && error.code === "link-changed")
-    throw new StudioError(409, error.message);
+  if (error instanceof CodeLinkError) {
+    if (error.code === "link-changed")
+      throw new StudioError(409, error.message);
+    if (error.code === "link-not-found")
+      throw new StudioError(
+        409,
+        "This link no longer exists. Review the current linked code.",
+      );
+  }
   throw error;
 }
 
