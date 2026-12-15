@@ -98,6 +98,18 @@ test("installed declarations prove a detached call, a mapped member and a factor
     'export type Bound = { [Name in "find"]: () => void }; export declare const screen: Bound; export type Screen<Q> = Q extends string ? { get(): void } : { [K in "x"]: () => void }; export declare const screen2: Screen<string> & { debug(): void };',
   );
   await installed(
+    "wrapped-api",
+    `type WithId<T> = T & { id: string };
+    type Api<T> = WithId<{ run(value: T): void }>;
+    type Box<T> = { value: T; run(): void };
+    type Nested = Box<{ run(): void }>;
+    export declare const api: Api<number>, nested: Nested;`,
+  );
+  await write(
+    "wrapped.ts",
+    'import { api, nested } from "wrapped-api"; api.run(1); nested.value.run();',
+  );
+  await installed(
     "fixture-checker",
     'export declare function createTypeScriptChecker(): { getRootFileNames: () => string[] }; export declare function choose(mode: "a"): { pick(): string }; export declare function choose(mode: "b"): { pick(): number };',
   );
@@ -133,6 +145,18 @@ test("installed declarations prove a detached call, a mapped member and a factor
     assert.equal(target(detached).unit, "detached-runtime");
     assert.equal(target(detached).symbol, "render");
     assert.equal(call("effect.cjs", "(expression)").resolution, "unresolved");
+    assert.deepEqual(target(call("wrapped.ts", "api.run")), {
+      ecosystem: "npm",
+      unit: "wrapped-api",
+      symbol: "index.d.ts:Api.run",
+      evidence: "declaring-owner",
+      ...version("wrapped-api"),
+    });
+    // The wrapper's own run is a different declaration.
+    assert.equal(
+      call("wrapped.ts", "nested.value.run").resolution,
+      "unresolved",
+    );
     // A mapped member: the alias declaring the mapping, with the key.
     assert.deepEqual(target(call("mapped.ts", "screen.find")), {
       ecosystem: "npm",
