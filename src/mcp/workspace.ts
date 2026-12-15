@@ -711,13 +711,30 @@ export async function get(
   signal: AbortSignal,
 ): Promise<AgentRun> {
   const run = keptRun(workspace, id);
-  run.report.session.staleFiles = await staleSourcesAsync(
-    run.report.snapshot.files.filter(
-      (source) => !run.overlays.includes(source.file),
-    ),
-    signal,
-  );
+  await refreshSources(run, signal);
   return run;
+}
+
+export async function refreshSources(
+  current: AgentRun,
+  signal: AbortSignal,
+  previous?: AgentRun,
+) {
+  // Both sides of this comparison see one disk hash per path. A later
+  // request checks again, even when it only asks for the next page.
+  const observed = previous ? new Map<string, string | null>() : undefined;
+  function check(run: AgentRun) {
+    return staleSourcesAsync(
+      run.report.snapshot.files.filter(
+        (source) => !run.overlays.includes(source.file),
+      ),
+      signal,
+      observed,
+    );
+  }
+  const stale = await check(current);
+  if (previous) previous.report.session.staleFiles = await check(previous);
+  current.report.session.staleFiles = stale;
 }
 
 export function summary(workspace: AgentWorkspace, run: AgentRun) {
