@@ -14,6 +14,7 @@ import {
 } from "../../src/studio/unsaved-buffers";
 import { api, ApiError, project as readProject, fetchSource } from "./api";
 import {
+  absolutePath,
   basename,
   object,
   relativePath,
@@ -74,6 +75,14 @@ export function useSourceFiles({
     fileRef.current = file;
   });
   const relative = (name: string) => relativePath(project?.root, name);
+  const displayedFile =
+    frozen && externalSnapshot !== null ? externalSnapshot : file;
+  const sourcePath = absolutePath(project?.root, displayedFile);
+  const snapshotFiles = report?.snapshot.files;
+  const checkedText = useMemo(
+    () => snapshotFiles?.find((s) => s.file === sourcePath)?.text,
+    [snapshotFiles, sourcePath],
+  );
   const files = project?.files;
   const sourceByPath = useMemo(
     () => new Map(files?.map((source) => [source.path, source])),
@@ -253,9 +262,10 @@ export function useSourceFiles({
   function jump(span: Span) {
     const path = relative(span.file);
     navigateToFile(path);
-    const original = report?.snapshot.files.find(
-      (f) => f.file === span.file,
-    )?.text;
+    const original =
+      span.file === sourcePath
+        ? checkedText
+        : snapshotFiles?.find((s) => s.file === span.file)?.text;
     setFrozen(original !== buffersRef.current[path]);
     setRange({ start: span.start, end: span.end });
   }
@@ -434,7 +444,9 @@ export function useSourceFiles({
     setProject,
     buffers,
     setBuffers,
-    file: frozen && externalSnapshot !== null ? externalSnapshot : file,
+    file: displayedFile,
+    sourcePath,
+    checkedText,
     recoveryFile: file,
     readProgress: read.progress,
     diskFile,

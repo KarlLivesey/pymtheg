@@ -253,6 +253,8 @@ function App() {
     setProject,
     buffers,
     file,
+    sourcePath,
+    checkedText,
     revision,
     diskConflict,
     setDiskConflict,
@@ -285,7 +287,6 @@ function App() {
     },
   );
   const symbols = useMemo(() => current?.symbols ?? [], [current?.symbols]);
-  const sourcePath = absolute(file);
   const entries = useMemo(
     () =>
       symbols.filter(
@@ -320,10 +321,6 @@ function App() {
     [file, setEntry, setSettings],
   );
   const snapshotFiles = report?.snapshot.files;
-  const checkedText = useMemo(
-    () => snapshotFiles?.find((s) => s.file === sourcePath)?.text,
-    [snapshotFiles, sourcePath],
-  );
   const value = frozen
     ? (checkedText ?? "")
     : (buffers[file] ?? source.diskFile?.text ?? "");
