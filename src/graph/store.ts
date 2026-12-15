@@ -631,20 +631,29 @@ export function contextInventoryUnhooked(
 }
 export function counts(store: SqliteGraphStore) {
   store.readCheckpoint?.();
-  const count = (table: string, where = "") =>
-    Number(
-      store.db.prepare(`SELECT count(*) AS n FROM ${table} ${where}`).get()!.n,
-    );
-  // Every class from one database state.
-  return snapshot(store, () => ({
-    files: count("graph_files"),
-    symbols: count("graph_symbols"),
-    links: count("graph_links"),
-    failed: count("graph_files", "WHERE status='failed'"),
-    partial: count("graph_files", "WHERE status='partial'"),
-    unresolved: count("graph_links", "WHERE resolution='unresolved'"),
-    library: count("graph_links", "WHERE resolution='library'"),
-  }));
+  // One statement keeps every total on the same snapshot while another
+  // connection indexes. Read both file statuses in one covering index scan.
+  const row = store.db
+    .prepare(
+      `SELECT count(*) AS files,
+         count(*) FILTER (WHERE status='failed') AS failed,
+         count(*) FILTER (WHERE status='partial') AS partial,
+         (SELECT count(*) FROM graph_symbols) AS symbols,
+         (SELECT count(*) FROM graph_links) AS links,
+         (SELECT count(*) FROM graph_links WHERE resolution='unresolved') AS unresolved,
+         (SELECT count(*) FROM graph_links WHERE resolution='library') AS library
+       FROM graph_files`,
+    )
+    .get()!;
+  return {
+    files: Number(row.files),
+    symbols: Number(row.symbols),
+    links: Number(row.links),
+    failed: Number(row.failed),
+    partial: Number(row.partial),
+    unresolved: Number(row.unresolved),
+    library: Number(row.library),
+  };
 }
 /**
  * C-43 (Sol review of 3d7fe37e, item 8): the toolchain answers the stored
