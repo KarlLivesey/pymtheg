@@ -9,6 +9,7 @@ import type { useComparisonSettings } from "./useAnalysisSelection";
 
 export function ComparisonFindings({
   searchRef,
+  onFilterFile,
   root,
   current,
   previous,
@@ -17,6 +18,7 @@ export function ComparisonFindings({
   settings,
   onInspect,
 }: {
+  onFilterFile: (file: string) => void;
   searchRef: RefObject<HTMLInputElement | null>;
   root: string | undefined;
   current: StudioRun;
@@ -29,6 +31,12 @@ export function ComparisonFindings({
   const { findingQuery: query, findingFile: file } = settings;
   const needle = query.trim().toLowerCase();
   const filtered = file !== null || !!needle;
+  const multipleFiles = useMemo(() => {
+    const first = (added[0] ?? notReported[0])?.span.file;
+    const other = ({ span }: Finding) => span.file !== first;
+    return added.some(other) || notReported.some(other);
+  }, [added, notReported]);
+  const filterFile = multipleFiles && file === null ? onFilterFile : undefined;
   const selected = useMemo(() => {
     if (file === null) return { added, notReported };
     const inFile = ({ span }: Finding) => span.file === file;
@@ -96,6 +104,7 @@ export function ComparisonFindings({
               settings={settings}
               findings={matches.added}
               onInspect={onInspect}
+              onFilterFile={filterFile}
             />
           ) : (
             <p>No new findings in this report.</p>
@@ -113,6 +122,7 @@ export function ComparisonFindings({
               settings={settings}
               findings={matches.notReported}
               onInspect={onInspect}
+              onFilterFile={filterFile}
             />
           ) : (
             <p>No findings disappeared from this report.</p>
@@ -129,6 +139,7 @@ function FindingRows({
   side,
   settings,
   findings,
+  onFilterFile,
   onInspect,
 }: {
   root: string | undefined;
@@ -136,6 +147,7 @@ function FindingRows({
   side: "current" | "previous";
   settings: ReturnType<typeof useComparisonSettings>;
   findings: Finding[];
+  onFilterFile: ((file: string) => void) | undefined;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
   const locate = useSnapshotLocation(root, run.report);
@@ -145,27 +157,39 @@ function FindingRows({
     <AnalysisList label={label} rows={findings} {...settings.paging(side)}>
       {({ code, message, span }, i) => {
         const location = locate(span);
-        if (!location.available)
-          return (
-            <div className="comparison-finding" key={i}>
-              {code}: {message}
-              <span>
-                {location.label} · {side} source unavailable
-              </span>
-            </div>
-          );
-        return (
-          <button
-            className="comparison-finding"
-            key={i}
-            data-comparison-source={`finding:${side}:${i}:${code}:${location.label}`}
-            onClick={() => onInspect(run, span)}
-          >
+        const content = (
+          <>
             {code}: {message}
             <span>
-              {location.label} · View {side} source ↗
+              {location.label} ·{" "}
+              {location.available
+                ? `View ${side} source ↗`
+                : `${side} source unavailable`}
             </span>
-          </button>
+          </>
+        );
+        return (
+          <div className="comparison-finding" key={i}>
+            {location.available ? (
+              <button
+                data-comparison-source={`finding:${side}:${i}:${code}:${location.label}`}
+                onClick={() => onInspect(run, span)}
+              >
+                {content}
+              </button>
+            ) : (
+              content
+            )}
+            {onFilterFile && (
+              <button
+                className="text-link"
+                aria-label={`Only this file · ${relativePath(root, span.file)}`}
+                onClick={() => onFilterFile(span.file)}
+              >
+                Only this file
+              </button>
+            )}
+          </div>
         );
       }}
     </AnalysisList>

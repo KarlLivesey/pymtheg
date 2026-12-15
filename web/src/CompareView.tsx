@@ -240,6 +240,7 @@ export function CompareView({
           {current && previous && (
             <ComparisonFindings
               searchRef={findingSearch}
+              onFilterFile={showFindings}
               root={root}
               current={current}
               previous={previous}
