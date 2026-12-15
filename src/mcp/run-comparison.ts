@@ -118,9 +118,7 @@ export function compareRuns(
 ) {
   const { offset, limit } = page;
   const files =
-    section === "file_comparison"
-      ? compareSourceFiles(current.report, previous.report)
-      : undefined;
+    section === "file_comparison" ? fileIndex(previous, current) : undefined;
   const flags = comparisonSummary(current, previous, files);
   // Staleness reflects the disk at the time each page is requested.
   const now = facts(root, current);
@@ -177,6 +175,9 @@ function comparisonIndex<T>(build: (previous: Report, current: Report) => T) {
   };
 }
 
+const fileIndex = comparisonIndex((previous, current) =>
+  compareSourceFiles(current, previous),
+);
 const eventIndex = comparisonIndex(eventDifferences);
 const findingIndices = comparisonIndex((previous, current) => ({
   added: Array.from(unmatchedFindingIndices(current, previous)),
