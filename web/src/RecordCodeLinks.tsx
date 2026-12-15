@@ -183,6 +183,48 @@ export function RecordCodeLinks({
     shownLinks = (current ?? previous)?.links ?? null,
     links = reading && !shownLinks?.links.length ? null : shownLinks,
     error = [editError, current?.error].filter(Boolean).join(" ");
+  function removalControls(link: Links["links"][number]) {
+    if (removing === link.id) return <span role="status">Removing link…</span>;
+    const open =
+      confirming?.link === link.id && confirming.expectedTarget === link.target;
+    const blocked = !open && (reading || !!removing);
+    // Keep focus on the same button. A second activation keeps the link.
+    return (
+      <span
+        role={open ? "group" : undefined}
+        aria-label={open ? `Remove link to ${link.name}?` : undefined}
+      >
+        {open && "Remove this link? Its history is kept. "}
+        <button
+          type="button"
+          className="text-link"
+          aria-expanded={open}
+          aria-disabled={blocked}
+          onClick={() => {
+            if (blocked) return;
+            setConfirming(
+              open ? undefined : { link: link.id, expectedTarget: link.target },
+            );
+          }}
+        >
+          {open ? "Keep link" : `Remove link to ${link.name}`}
+        </button>
+        {open && (
+          <>
+            {" "}
+            <button
+              type="button"
+              className="text-link"
+              aria-disabled={reading}
+              onClick={() => void remove()}
+            >
+              Remove
+            </button>
+          </>
+        )}
+      </span>
+    );
+  }
   const proposal = links?.proposal;
   const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
   return (
@@ -286,47 +328,7 @@ export function RecordCodeLinks({
                     </button>{" "}
                   </CodeLinkActions>
                 )}
-                {removing === link.id ? (
-                  <span role="status">Removing link…</span>
-                ) : confirming?.link === link.id &&
-                  confirming.expectedTarget === link.target ? (
-                  <span
-                    role="group"
-                    aria-label={`Remove link to ${link.name}?`}
-                  >
-                    Remove this link? Its history is kept.{" "}
-                    <button
-                      type="button"
-                      className="text-link"
-                      aria-disabled={reading}
-                      onClick={() => void remove()}
-                    >
-                      Remove
-                    </button>{" "}
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={() => setConfirming(undefined)}
-                    >
-                      Keep link
-                    </button>
-                  </span>
-                ) : (
-                  <button
-                    type="button"
-                    className="text-link"
-                    aria-disabled={reading || !!removing}
-                    onClick={() => {
-                      if (reading || removing) return;
-                      setConfirming({
-                        link: link.id,
-                        expectedTarget: link.target,
-                      });
-                    }}
-                  >
-                    Remove link to {link.name}
-                  </button>
-                )}
+                {removalControls(link)}
                 {(link.state === "changed" ||
                   link.state === "moved" ||
                   link.recordChanged) && (
