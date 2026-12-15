@@ -355,10 +355,12 @@ export function libraryOrigin(
 ): LibraryOrigin | undefined {
   if (importPath === "C" || !importPath) return undefined;
   const first = importPath.split("/")[0]!;
-  const declared = layout.modules.some(
-    (module) =>
-      importPath === module.path || importPath.startsWith(`${module.path}/`),
-  );
+  // Module paths and checkout directories can nest in different orders.
+  // A requirement on a parent does not prove a nested module's version.
+  let declared: string | undefined;
+  for (const { path } of layout.modules)
+    if (path.length > (declared?.length ?? 0) && within(importPath, path))
+      declared = path;
   const destinations = directoryOfImport(layout, importerDirectory, importPath);
   if (!first.includes(".")) {
     if (
@@ -387,14 +389,17 @@ export function libraryOrigin(
   if (pruned && !providers.some((provider) => provider.required))
     return undefined;
   const only = providers.length === 1 ? providers[0]! : undefined;
-  // A separate main module can import the published root of a module also
-  // in the checkout. Require a single proven version from the module cache.
+  // A separate main module can use the published copy of a checkout module,
+  // including its subpackages. Require that exact module as the sole provider.
   if (
     declared &&
     (!only?.version ||
-      only.path !== importPath ||
-      !layout.modules.some((module) => module.path === importPath) ||
-      importPath.split("/").includes("internal"))
+      only.path !== declared ||
+      // Go's ZeroPseudoVersion stands in for a local replacement.
+      /^v\d+\.0\.0-00010101000000-000000000000$/.test(only.version) ||
+      importPath
+        .split("/")
+        .some((part) => part === "internal" || part === "vendor"))
   )
     return undefined;
   return only?.version !== undefined && only.versionSource !== undefined
