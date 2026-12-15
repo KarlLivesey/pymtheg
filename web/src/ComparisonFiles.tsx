@@ -44,6 +44,54 @@ function firstDifference(
   return { file, start, end };
 }
 
+type Comparison = ReturnType<typeof compareReports>;
+type FileCounts = { added: number; notReported: number; traced: boolean };
+
+// CompareView reuses one immutable comparison per direction of the latest
+// pair. Keep the file summary with it across source and trace inspections.
+const summaries = new WeakMap<
+  Comparison,
+  {
+    counts: Map<string, FileCounts>;
+    hasFindingChanges: boolean;
+    hasTracedChanges: boolean;
+  }
+>();
+
+function fileSummary(
+  comparison: Comparison,
+  current: StudioRun,
+  previous: StudioRun,
+) {
+  const cached = summaries.get(comparison);
+  if (cached) return cached;
+  const counts = new Map<string, FileCounts>();
+  for (const side of ["added", "notReported"] as const) {
+    if (!comparison[side].length) continue;
+    const traceFor = findingTraces(
+      side === "added" ? current.report?.results : previous.report?.results,
+    );
+    for (const finding of comparison[side]) {
+      const file = finding.span.file;
+      let count = counts.get(file);
+      if (!count) {
+        count = { added: 0, notReported: 0, traced: false };
+        counts.set(file, count);
+      }
+      count[side]++;
+      count.traced ||= !!traceFor(finding);
+    }
+  }
+  const files = comparison.changedFiles;
+  const hasFindingChanges =
+    counts.size > 0 && files.some((file) => counts.has(file));
+  const hasTracedChanges =
+    hasFindingChanges && files.some((file) => counts.get(file)?.traced);
+  const summary = { counts, hasFindingChanges, hasTracedChanges };
+  summaries.set(comparison, summary);
+  return summary;
+}
+
 export function ComparisonFiles({
   root,
   comparison,
@@ -54,7 +102,7 @@ export function ComparisonFiles({
   onInspect,
 }: {
   root: string | undefined;
-  comparison: ReturnType<typeof compareReports>;
+  comparison: Comparison;
   onFindings: (file: string, scope: "all" | "traced") => void;
   settings: ReturnType<typeof useComparisonSettings>;
   current: StudioRun;
@@ -64,38 +112,10 @@ export function ComparisonFiles({
   const { fileFilter, setFileFilter } = settings;
   const searchRef = useRef<HTMLInputElement>(null);
   const { changedFiles: files } = comparison;
-  const currentResults = current.report?.results;
-  const previousResults = previous.report?.results;
-  const counts = useMemo(() => {
-    const byFile = new Map<
-      string,
-      { added: number; notReported: number; traced: boolean }
-    >();
-    for (const side of ["added", "notReported"] as const) {
-      if (!comparison[side].length) continue;
-      const traceFor = findingTraces(
-        side === "added" ? currentResults : previousResults,
-      );
-      for (const finding of comparison[side]) {
-        const file = finding.span.file;
-        let count = byFile.get(file);
-        if (!count) {
-          count = { added: 0, notReported: 0, traced: false };
-          byFile.set(file, count);
-        }
-        count[side]++;
-        count.traced ||= !!traceFor(finding);
-      }
-    }
-    return byFile;
-  }, [comparison, currentResults, previousResults]);
-  const hasFindingChanges = useMemo(
-    () => counts.size > 0 && files.some((file) => counts.has(file)),
-    [counts, files],
-  );
-  const hasTracedChanges = useMemo(
-    () => hasFindingChanges && files.some((file) => counts.get(file)?.traced),
-    [hasFindingChanges, counts, files],
+  const { counts, hasFindingChanges, hasTracedChanges } = fileSummary(
+    comparison,
+    current,
+    previous,
   );
   const { query, change, findings } = fileFilter;
   const before = sources(previous);
