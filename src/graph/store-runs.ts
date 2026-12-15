@@ -6,6 +6,7 @@ import type { CommandCheckpoint } from "./command-checkpoint.js";
 import {
   beforeWrite,
   enterTurnstile,
+  indexRevision,
   leaveTurnstile,
   type SqliteGraphStore,
 } from "./store-connection.js";
@@ -172,6 +173,7 @@ export function lastRustToolchainState(
  */
 export function verifiedCommandState(store: SqliteGraphStore): {
   state: unknown;
+  revision: number;
   analysis: ReadonlyMap<string, string>;
   analysisRecorded: boolean;
 } | null {
@@ -181,6 +183,7 @@ export function verifiedCommandState(store: SqliteGraphStore): {
       if (!schemaCurrent(store.db)) return null;
       return {
         state: graphCommandState(store),
+        revision: indexRevision(store),
         analysis: readCompletedAnalysis(store.db),
         analysisRecorded: !!store.db
           .prepare("SELECT 1 FROM graph_meta WHERE key='analysis-complete'")

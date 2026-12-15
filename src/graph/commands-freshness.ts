@@ -77,6 +77,12 @@ export interface RouteInputs {
   toolchainCall: <T>(call: () => Promise<T>) => Promise<T>;
 }
 
+/** A concurrent writer can advance the revision as soon as verification ends. */
+export interface VerifiedCompletion {
+  checkpoint: CommandCheckpoint;
+  revision: number;
+}
+
 /**
  * The completion and the analysis completion are read again in one
  * snapshot, which supplies the answer. The analysis completion names
@@ -88,7 +94,7 @@ export async function verifiedCompletion(
   reader: SqliteGraphStore,
   route: RouteInputs,
   currentFingerprint: () => string,
-): Promise<CommandCheckpoint | null> {
+): Promise<VerifiedCompletion | null> {
   const { root, registry, inventory, settings, signal } = route;
   const verifyCompletion = () => {
     const snapshot = stageSync("command.checkpointRead", () =>
@@ -112,17 +118,20 @@ export async function verifiedCompletion(
       [...expected].every(
         ([id, version]) => snapshot.analysis.get(id) === version,
       )
-      ? state
+      ? { checkpoint: state, revision: snapshot.revision }
       : null;
   };
-  const state = verifyCompletion();
+  const verified = verifyCompletion();
   const { toolchains } = settings;
-  if (!state || (toolchains.go === undefined && toolchains.rust === undefined))
-    return state;
+  if (
+    !verified ||
+    (toolchains.go === undefined && toolchains.rust === undefined)
+  )
+    return verified;
   // Each enabled route's key as it is now, against the recorded one. A Rust
   // index that is stale, partial, or failed after its key was known runs
   // again; so does one used without its probe and cache identity.
-  const { go, rust } = state.toolchain ?? {};
+  const { go, rust } = verified.checkpoint.toolchain ?? {};
   if (toolchains.go !== undefined && !go?.key) return null;
   if (
     toolchains.rust !== undefined &&
@@ -172,8 +181,8 @@ export async function verifiedCompletion(
   // being computed.
   const after = verifyCompletion();
   return after &&
-    JSON.stringify(after.toolchain ?? null) ===
-      JSON.stringify(state.toolchain ?? null)
+    JSON.stringify(after.checkpoint.toolchain ?? null) ===
+      JSON.stringify(verified.checkpoint.toolchain ?? null)
     ? after
     : null;
 }

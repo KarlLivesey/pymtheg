@@ -45,6 +45,7 @@ import {
   staleFilesOf,
   verifiedCompletion,
   type RouteInputs,
+  type VerifiedCompletion,
 } from "./commands-freshness.js";
 import { runCommandIndex } from "./commands-index.js";
 import { retryAfterTakeOver } from "./commands-retry.js";
@@ -544,7 +545,7 @@ async function executeGraphOnce(
       // A toolchain runs outside this process, between checkpoints.
       toolchainCall: (call) => moduleCall(call),
     };
-    let verified: CommandCheckpoint | null = null;
+    let verified: VerifiedCompletion | null = null;
     if (
       verifyFirst &&
       store &&

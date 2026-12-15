@@ -2,11 +2,8 @@
 // The graph command's answer, read in one store snapshot: counts, failed
 // files, the toolchain state, warnings and the query's result.
 import { queryBoundWarning } from "./query-bound.js";
-import {
-  readMetadata,
-  type CommandCheckpoint,
-  type CommandMetadata,
-} from "./command-checkpoint.js";
+import { readMetadata, type CommandMetadata } from "./command-checkpoint.js";
+import type { VerifiedCompletion } from "./commands-freshness.js";
 import { queryGraph } from "./command-queries.js";
 import type {
   CapturedPath,
@@ -33,7 +30,7 @@ export interface ResponseInput {
   exists: boolean;
   shouldIndex: boolean;
   /** The completion an explicit index verified, if it needed no run. */
-  verified: CommandCheckpoint | null;
+  verified: VerifiedCompletion | null;
   listing: InventoryListing;
   inventory: CapturedPath[];
   stale: StaleFile[];
@@ -59,9 +56,9 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   const toolchainOn = Object.keys(toolchains).length > 0;
   const verifiedNoEdit = input.verified !== null;
   let { report, durationMs } = input;
-  const finalState = verifiedNoEdit
-    ? input.verified
-    : stageSync("command.checkpointRead", () => keptCheckpoint(store));
+  const finalState =
+    input.verified?.checkpoint ??
+    stageSync("command.checkpointRead", () => keptCheckpoint(store));
   const metadata = finalState ?? readMetadata(store);
   // A tree with nothing to index needs no index: with no store either, the
   // answer is that of a complete, empty one.
@@ -96,7 +93,9 @@ export function commandResponse(input: ResponseInput): GraphResponse {
                 ? "updated"
                 : "unchanged",
       durationMs,
-      revision: input.store ? graphStore.indexRevision(input.store) : null,
+      revision:
+        input.verified?.revision ??
+        (store ? graphStore.indexRevision(store) : null),
       report,
       complete: trusted,
     },
