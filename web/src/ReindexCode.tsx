@@ -231,14 +231,15 @@ export function IndexStatusError({ index }: { index: CodeIndexState }) {
 /** Why built states may be behind the code, with a re-index in Studio: no
  * index yet, or files changed since the last one. */
 export function CodeIndexNotice({
-  index,
+  reads,
   staleFiles,
   onIndexed,
 }: {
-  index: CodeIndexState;
+  reads: number;
   staleFiles: number;
   onIndexed: () => void;
 }) {
+  const index = useCodeIndex(reads);
   if (index.indexExists === undefined || (index.indexExists && !staleFiles))
     return <IndexStatusError index={index} />;
   return (
