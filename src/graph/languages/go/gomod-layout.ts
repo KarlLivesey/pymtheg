@@ -75,12 +75,29 @@ export function joinDirectory(
 export const within = (directory: string, root: string): boolean =>
   root === "" || directory === root || directory.startsWith(`${root}/`);
 
+// A layout is fixed once read. Remember misses too for directories outside
+// every module, and let the answers go with the layout on a re-index.
+const owners = new WeakMap<GoProjectLayout, Map<string, GoModule | null>>();
+
 /** The module owning a project directory: the nearest enclosing go.mod. */
 export function moduleOf(
   layout: GoProjectLayout,
   directory: string,
 ): GoModule | undefined {
-  return layout.modules.find((item) => within(directory, item.directory));
+  const first = layout.modules[0];
+  if (!first || first.directory === "") return first;
+  let memo = owners.get(layout);
+  if (!memo) {
+    memo = new Map<string, GoModule | null>();
+    owners.set(layout, memo);
+  }
+  const known = memo.get(directory);
+  if (known !== undefined) return known ?? undefined;
+  const owner = layout.modules.find((item) =>
+    within(directory, item.directory),
+  );
+  memo.set(directory, owner ?? null);
+  return owner;
 }
 
 /** The import path of a project directory: nearest enclosing go.mod module. */
