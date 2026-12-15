@@ -10,6 +10,8 @@ export const recordCodeLinksSchema = z.object({
       ref: z.string().nullable(),
       /** The stored target's digest, sent back with a removal. */
       target: z.string(),
+      /** Current indexed declaration, checked when accepting a change. */
+      sourceDigest: z.string().nullable(),
       state: z.string(),
       recordChanged: z.boolean(),
       name: z.string(),

@@ -3,7 +3,7 @@
 import type { PlanKind } from "./schema.js";
 import { ArchitectureConflict, retryableWhenStale } from "./import-merge.js";
 import { newPlanItem } from "./planning.js";
-import { sha } from "./code-links-fingerprint.js";
+import { reviewSourceDigest, sha } from "./code-links-fingerprint.js";
 import { linkReviewHash } from "./plan-entity.js";
 import { graphView, openGraph, symbolReference } from "./code-links-graph.js";
 import { recordTwins, resolveAll } from "./code-links-resolve.js";
@@ -167,6 +167,8 @@ export async function removeCodeLink(
 }
 
 export interface RefreshCodeLinkInput extends CodeLinkIdInput {
+  /** Accept only the declaration read by the reviewer. */
+  expectedSource?: string;
   /** Explicitly re-target the link to this selector's symbol (for example after
    * a rename), whatever the link's state. Same link ID and history. */
   to?: string;
@@ -254,6 +256,16 @@ export async function refreshCodeLink(
     } finally {
       graphStore.close(graph);
     }
+    // Check the same snapshot that supplies the text and fingerprint we save.
+    if (
+      input.expectedSource !== undefined &&
+      input.expectedSource !==
+        reviewSourceDigest(before.current.graphId, text, fingerprint.attributes)
+    )
+      throw new CodeLinkError(
+        "link-changed",
+        "The code changed again. Review the latest change before accepting it.",
+      );
     // A link made before a field was recorded (e.g. its sibling count) is
     // brought up to date even when its code is unchanged.
     if (

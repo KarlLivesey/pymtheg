@@ -2,6 +2,7 @@
 /** Computes each stored link's state against the current graph. */
 import type { PlanningRecords } from "./plan-entities.js";
 import { reviewStillHolds } from "./plan-entity.js";
+import { reviewSourceDigest } from "./code-links-fingerprint.js";
 import type { GraphResponse } from "../graph/commands.js";
 import type { GraphSymbol } from "../graph/types.js";
 import {
@@ -31,6 +32,7 @@ export function resolveOne(
   view: GraphView,
   failed: GraphResponse["failedFiles"],
   recordPresent: boolean,
+  includeSourceDigest = false,
 ): ResolvedCodeLink {
   const ref = link.symbol;
   const base = {
@@ -42,6 +44,18 @@ export function resolveOne(
     unverifiableFile: null,
     mayBeHiddenBy: [] as string[],
   };
+  const current = (symbol: GraphSymbol) => ({
+    current: withDoc(view.summarize(symbol), symbol),
+    ...(includeSourceDigest
+      ? {
+          sourceDigest: reviewSourceDigest(
+            symbol.id,
+            view.text(symbol),
+            view.fingerprint(symbol).attributes,
+          ),
+        }
+      : {}),
+  });
   const compare = (symbol: GraphSymbol) => {
     const now = view.fingerprintAs(symbol, link.fingerprint.basis);
     const differs: ResolvedCodeLink["differs"] = [];
@@ -126,7 +140,7 @@ export function resolveOne(
     return {
       ...base,
       state: differs.length ? "changed" : "ok",
-      current: withDoc(view.summarize(atPath), atPath),
+      ...current(atPath),
       differs,
       message: differs.length
         ? `Symbol ${ref.identity} changed (${differs.join(", ")}) since it was linked.`
@@ -200,7 +214,7 @@ export function resolveOne(
     return {
       ...base,
       state: "moved",
-      current: withDoc(view.summarize(moved), moved),
+      ...current(moved),
       differs: ["path"],
       suggestions,
       message: `Symbol ${ref.identity} is now in ${moved.file} with identical text (${recordedFileGone ? `${ref.path} no longer exists` : `no longer in ${ref.path}`}). Not verified until refreshed.`,
@@ -260,7 +274,7 @@ export async function resolveAll(
   root: string,
   links: StoredCodeLink[],
   records: PlanningRecords,
-  options: CodeLinkOptions,
+  options: CodeLinkOptions & { includeSourceDigest?: boolean },
 ) {
   const { summary } = await syncGraph(root, options);
   const present = { has: (id: string) => !!records.get(id) };
@@ -306,6 +320,7 @@ export async function resolveAll(
               view,
               summary.failedFiles,
               present.has(link.record),
+              options.includeSourceDigest,
             ),
           ),
         );

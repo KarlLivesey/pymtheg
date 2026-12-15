@@ -28,6 +28,8 @@ import {
 import { exportStoreRecordedHistory, storeCodeLinkRows } from "./store.js";
 
 export interface ListCodeLinksInput extends CodeLinkOptions {
+  /** Include a digest to guard subsequent acceptance of the current code. */
+  includeSourceDigest?: boolean;
   /** Planning record (`R1`, `plan:R1` or title). */
   record?: string;
   /** Graph selector; links whose current (or recorded) symbol it selects. */
