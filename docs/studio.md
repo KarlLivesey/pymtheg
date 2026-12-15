@@ -120,7 +120,8 @@ each run's assumptions. It does not combine incompatible scopes into one proof.
 External edits cannot be silently accepted by Save: expected-hash conflicts leave
 your buffer intact. Reload disk lets you inspect the external text and choose
 “Keep my buffer” or “Use disk version.” The latter explicitly replaces the edit
-buffer. Drafts now recover after browser/server restart. Save still writes the original
+buffer. Expand **First differing line** to compare the disk and editor text
+before choosing. Drafts now recover after browser/server restart. Save still writes the original
 source explicitly; automatic recovery never writes it. “Save separate copy”
 preserves a conflicting buffer under a new path. Disk comparison and atomic replacement are separate system
 calls; concurrent writers should coordinate rather than treat this as a filesystem
