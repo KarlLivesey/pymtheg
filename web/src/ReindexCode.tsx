@@ -8,6 +8,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
+import type { StaleFile } from "../../src/graph/command-snapshot";
 import { api } from "./api";
 import { GraphReadError } from "./GraphReadError";
 
@@ -19,6 +20,7 @@ interface IndexRun {
   counts?: { files?: number; failed?: number; partial?: number };
   incomplete?: boolean;
   staleFileCount?: number;
+  firstStaleFile?: StaleFile;
   failedFileCount?: number;
   firstFailedPath?: string;
   error?: string;
@@ -63,6 +65,15 @@ function CancelIndex({ id, ref }: { id: string; ref: Ref<HTMLButtonElement> }) {
   );
 }
 
+const staleReason: Record<StaleFile["change"], string> = {
+  added: "was added",
+  changed: "changed",
+  removed: "was removed",
+  "module-version": "has a different language analyser or version",
+  context: "changed as a project or dependency input",
+  unreadable: "could not be read",
+};
+
 function indexStatus(run: IndexView) {
   if (run.state === "checking") return " Checking whether indexing started…";
   if (run.state === "unconfirmed")
@@ -97,8 +108,25 @@ function indexStatus(run: IndexView) {
       );
     }
     if (run.incomplete) {
-      if (run.staleFileCount)
-        return " The last Studio index was incomplete and out of date. Re-index when edits are finished.";
+      if (run.staleFileCount) {
+        const file = run.firstStaleFile;
+        return (
+          <>
+            {" "}
+            The last Studio index was incomplete and out of date.{" "}
+            {file && (
+              <>
+                <code>{file.path}</code>{" "}
+                {staleReason[file.change] ?? "is out of date"}.{" "}
+              </>
+            )}
+            {file?.change === "unreadable"
+              ? "Check read access, then re-index."
+              : "Re-index when edits are finished."}{" "}
+            Run <code>pymtheg graph status</code> for details.
+          </>
+        );
+      }
       return (
         <>
           {" "}
