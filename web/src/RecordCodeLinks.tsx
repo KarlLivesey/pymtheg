@@ -157,19 +157,26 @@ export function RecordCodeLinks({
         setNotice("");
         setEditError(`Could not link code: ${errorMessage(e)}`);
       });
-  // Removing asks first: the link whose removal is being confirmed.
-  const [confirming, setConfirming] = useState("");
-  // With the target shown: a link changed elsewhere since is kept (409).
-  const remove = (link: string, expectedTarget: string) =>
-    api("architecture/code-links/remove", { link, expectedTarget })
-      .then(() => {
-        setConfirming("");
-        reload();
-      })
-      .catch((e: unknown) => {
-        setConfirming("");
-        failed(e);
-      });
+  // Retargeting keeps the link ID, but needs a fresh confirmation.
+  const [confirming, setConfirming] = useState<{
+    link: string;
+    expectedTarget: string;
+  }>();
+  const [removing, setRemoving] = useState("");
+  const remove = async () => {
+    if (!confirming || removing || reading) return;
+    heading.current?.focus({ preventScroll: true });
+    setConfirming(undefined);
+    setRemoving(confirming.link);
+    try {
+      await api("architecture/code-links/remove", confirming);
+      reload();
+    } catch (e) {
+      failed(e);
+    } finally {
+      setRemoving("");
+    }
+  };
   const current = loaded?.key === key ? loaded : null,
     previous = loaded?.key.startsWith(record + "\n") ? loaded : null,
     reading = !current,
@@ -279,7 +286,10 @@ export function RecordCodeLinks({
                     </button>{" "}
                   </CodeLinkActions>
                 )}
-                {confirming === link.id ? (
+                {removing === link.id ? (
+                  <span role="status">Removing link…</span>
+                ) : confirming?.link === link.id &&
+                  confirming.expectedTarget === link.target ? (
                   <span
                     role="group"
                     aria-label={`Remove link to ${link.name}?`}
@@ -288,14 +298,15 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => void remove(link.id, link.target)}
+                      aria-disabled={reading}
+                      onClick={() => void remove()}
                     >
                       Remove
                     </button>{" "}
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() => setConfirming("")}
+                      onClick={() => setConfirming(undefined)}
                     >
                       Keep link
                     </button>
@@ -304,7 +315,14 @@ export function RecordCodeLinks({
                   <button
                     type="button"
                     className="text-link"
-                    onClick={() => setConfirming(link.id)}
+                    aria-disabled={reading || !!removing}
+                    onClick={() => {
+                      if (reading || removing) return;
+                      setConfirming({
+                        link: link.id,
+                        expectedTarget: link.target,
+                      });
+                    }}
                   >
                     Remove link to {link.name}
                   </button>
@@ -317,9 +335,11 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      onClick={() =>
-                        void accept(link.id, link.target, link.name)
-                      }
+                      aria-disabled={reading || removing === link.id}
+                      onClick={() => {
+                        if (reading || removing === link.id) return;
+                        void accept(link.id, link.target, link.name);
+                      }}
                     >
                       Accept change to {link.name}
                     </button>
