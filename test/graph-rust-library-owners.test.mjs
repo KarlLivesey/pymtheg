@@ -33,6 +33,12 @@ test("library owner paths follow impl structure; anything unprovable is unnamed"
     ["dep", "inner/impl#[`Item<Value>`][Go]go().", "<inner::Item as Go>::go"],
     ["core", "slice/impl#[`[T]`]iter().", "slice::[T]::iter"],
     ["alloc", "slice/impl#[`[T]`]to_vec().", "slice::[T]::to_vec"],
+    ["core", "other/impl#[`[E]`]iter().", "other::[E]::iter"],
+    [
+      "alloc",
+      "slice/impl#[`[u8]`]to_ascii_uppercase().",
+      "slice::[u8]::to_ascii_uppercase",
+    ],
     ["core", "array/impl#[`[T; N]`]map().", "array::[T; N]::map"],
     ["core", "slice/impl#[`[T; N]`]map().", "slice::[T; N]::map"],
     [
@@ -55,10 +61,10 @@ test("library owner paths follow impl structure; anything unprovable is unnamed"
     // An associated type or reference can still depend on a parameter.
     ["dep", "impl#[`Value::Item`][Go]go().", undefined],
     ["dep", "impl#[`&Value`][Go]go().", undefined],
-    // Slice-like forms that are not the exact `[T]` inherent impl.
-    ["core", "slice/impl#[`[u8]`]iter().", undefined],
+    // Only a direct inherent method on a verified slice owner.
+    ["core", "slice/impl#[`[T;]`]iter().", undefined],
     ["core", "slice/impl#[`&[T]`]iter().", undefined],
-    ["core", "other/impl#[`[T]`]iter().", undefined],
+    ["dep", "other/impl#[`[u8]`]iter().", undefined],
     ["core", "slice/impl#[`[T]`][Clone]clone().", undefined],
     ["core", "slice/impl#[`[T]`]Item#", undefined],
     ["std", "slice/impl#[`[T]`]iter().", undefined],
@@ -170,6 +176,7 @@ test(
 pub fn call() { 42u32.go(); dep::X.named(); dep::Item(1u32).constructed(); 42u32.aliased(); }
 fn pair() -> [u8; 2] { [1, 2] }
 pub fn results(xs: &mut [u8]) {
+    let _ = xs.is_ascii();
     let _ = xs.as_ptr().wrapping_add(1);
     let _ = xs.as_mut_ptr().wrapping_add(1);
     let _ = pair().map(u16::from);
@@ -206,14 +213,15 @@ pub fn results(xs: &mut [u8]) {
         (link) => link.targetName === "pair().into_iter().map",
       );
       assert.equal(iterator?.resolution, "unresolved");
-      for (const [name, owner] of [
-        ["xs.as_ptr().wrapping_add", "ptr::const_ptr::*const T"],
-        ["xs.as_mut_ptr().wrapping_add", "ptr::mut_ptr::*mut T"],
+      for (const [name, symbol] of [
+        ["xs.is_ascii", "slice::ascii::[u8]::is_ascii"],
+        ["xs.as_ptr().wrapping_add", "ptr::const_ptr::*const T::wrapping_add"],
+        ["xs.as_mut_ptr().wrapping_add", "ptr::mut_ptr::*mut T::wrapping_add"],
       ]) {
-        const pointer = calls.find((link) => link.targetName === name);
-        assert.equal(pointer?.resolution, "library");
-        assert.equal(pointer.libraries[0].symbol, `${owner}::wrapping_add`);
-        assert.equal(pointer.libraries[0].evidence, "toolchain-declaring-path");
+        const call = calls.find((link) => link.targetName === name);
+        assert.equal(call?.resolution, "library");
+        assert.equal(call.libraries[0].symbol, symbol);
+        assert.equal(call.libraries[0].evidence, "toolchain-declaring-path");
       }
       assert.ok(blanket, "blanket call exists");
       assert.equal(blanket.data?.toolchainLibrary, undefined);
