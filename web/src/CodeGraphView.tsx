@@ -14,6 +14,7 @@ import { CallPathResult, CallPathStart } from "./CodeGraphPath";
 import { CodeGraphPanel, type FocusTarget } from "./CodeGraphPanel";
 import { PlanVersionPicker } from "./PlanVersionPicker";
 import { GraphReadError } from "./GraphReadError";
+import { ReindexCode } from "./ReindexCode";
 import { OneAction } from "./OneAction";
 import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 
@@ -115,23 +116,33 @@ export function CodeGraphView({
     [data, kinds, overlay],
   );
   const crumbs = useMemo(() => crumbsOf(level), [level]);
+  const graph = useRef<HTMLElement>(null);
   const statusFailure = (
     <GraphReadError
       error={statusError}
       label="Retry status"
-      retry={retryStatus}
+      retry={() => {
+        graph.current?.focus();
+        retryStatus();
+      }}
     />
   );
   if (status && !status.indexExists)
     return (
-      <section className="code-graph-view empty-state" aria-label="Code graph">
+      <section
+        ref={graph}
+        tabIndex={-1}
+        className="code-graph-view empty-state"
+        aria-label="Code graph"
+      >
         <h1 className="view-title">Code graph</h1>
         <h2>No code graph yet</h2>
         {statusFailure}
+        <ReindexCode onIndexed={retryStatus} />
         <p>
-          Index the project first: run <code>pymtheg graph index</code> in the
-          project folder, or ask your agent to use the <code>code_graph</code>{" "}
-          tool. The graph will appear here.
+          The graph will appear here once the project is indexed. You can also
+          run <code>pymtheg graph index</code> in the project folder or ask your
+          agent to use the <code>code_graph</code> tool.
         </p>
       </section>
     );
@@ -177,7 +188,12 @@ export function CodeGraphView({
   const linksPending = !!data && "linksReady" in data && !data.linksReady;
   const panelNode = drawn && selected ? panelFor(data!, drawn, selected) : null;
   return (
-    <section className="code-graph-view" aria-label="Code graph">
+    <section
+      ref={graph}
+      tabIndex={-1}
+      className="code-graph-view"
+      aria-label="Code graph"
+    >
       <header className="code-graph-header">
         <div>
           <div className="code-graph-heading">

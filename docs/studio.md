@@ -195,8 +195,10 @@ Reloading the tab keeps your place in the graph and reads the latest design.
 
 ## See the code as a graph
 
-**Code graph** shows the last `pymtheg graph index` of the project one level at
-a time: the folders and files in a folder, then the declarations of a file.
+**Code graph** shows the project's last code index one level at a time, from
+folders and files to the declarations in a file. If there is no index and
+auto-sync is off or unavailable, choose **Re-index code** here. You can
+cancel or leave and return while it runs. The graph opens when it finishes.
 Search everything or choose Names, Files or Notes to narrow the search.
 Choose **Selector** to paste a `symbol:` ID, an exact or qualified name,
 or a project-relative `path:line[:column]` from a graph command. The first
