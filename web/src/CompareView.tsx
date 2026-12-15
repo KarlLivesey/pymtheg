@@ -11,7 +11,7 @@ import type { StudioRun } from "../../src/studio/protocol";
 import type { InspectComparison } from "./run-navigation";
 import { ComparisonFindings } from "./ComparisonFindings";
 import { ComparisonFiles } from "./ComparisonFiles";
-import { comparisonLabel } from "./app-helpers";
+import { comparisonLabel, runPosition } from "./app-helpers";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
 type Comparison = ReturnType<typeof compareReports> & {
@@ -41,6 +41,31 @@ function digestText(match: boolean | null) {
   return match ? "digests match" : "digests differ";
 }
 
+function lastMatchingRun(runs: StudioRun[], current: StudioRun) {
+  const { request, report } = current;
+  if (
+    !report ||
+    current.status !== "completed" ||
+    request.clientId === "imported"
+  )
+    return;
+  // Checks cover the file regardless of the entry selected in the editor.
+  const entry = report.session.entry;
+  if (request.kind !== "check" && !entry) return;
+  const position = runs.findIndex((run) => run.id === current.id);
+  if (position < 0) return;
+  return runs.find(
+    (run, index) =>
+      index > position &&
+      run.status === "completed" &&
+      run.request.clientId !== "imported" &&
+      run.request.file === request.file &&
+      run.request.kind === request.kind &&
+      run.report &&
+      (request.kind === "check" || run.report.session.entry === entry),
+  );
+}
+
 export function CompareView({
   root,
   current,
@@ -63,6 +88,7 @@ export function CompareView({
   onInspect: InspectComparison;
 }) {
   const { showFiles, setShowFiles } = settings;
+  const previousSelect = useRef<HTMLSelectElement>(null);
   const findingSearch = useRef<HTMLInputElement>(null);
   function showFindings(file: string, scope?: "all" | "traced") {
     settings.setFindingFile(file, scope);
@@ -73,6 +99,7 @@ export function CompareView({
     a = current?.report,
     b = previous?.report;
   const comparison = a && b ? comparisonFor(a, b) : null;
+  const match = current && !previous && lastMatchingRun(runs, current);
   const unfinished =
     !!a &&
     !!b &&
@@ -99,6 +126,7 @@ export function CompareView({
         <label>
           Previous run
           <select
+            ref={previousSelect}
             aria-label="Previous run"
             value={previous?.id ?? ""}
             onChange={(e) => onBaseline(e.target.value)}
@@ -113,10 +141,21 @@ export function CompareView({
               ))}
           </select>
         </label>
+        {match && (
+          <button
+            className="text-link comparison-action"
+            onClick={() => {
+              onBaseline(match.id);
+              previousSelect.current?.focus();
+            }}
+          >
+            Use last matching run · {runPosition(runs, match)}
+          </button>
+        )}
         {a && importPreviousButton}
         {comparison && current && previous && (
           <button
-            className="text-link comparison-swap"
+            className="text-link comparison-action"
             onClick={() => {
               onSelectRun(previous);
               onBaseline(current.id);

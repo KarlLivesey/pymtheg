@@ -86,6 +86,11 @@ try {
   await page.locator(".file-list .file-row").click();
   await expect(page.locator(".cm-content")).toContainText("flow quote");
   const baseline = await completed(opened);
+  await page.getByRole("button", { name: "Compare", exact: true }).click();
+  const previous = page.getByLabel("Previous run");
+  const shortcut = page.getByRole("button", { name: /Use last matching run/ });
+  await expect(previous).toHaveValue("");
+  await expect(shortcut).toHaveCount(0);
   console.log("stage: comparison", baseline);
   const original = await readFile(join(root, "quote.pym"), "utf8");
   const changed = original.replace(
@@ -96,12 +101,12 @@ try {
   await page.locator(".cm-content").press("ControlOrMeta+a");
   await page.keyboard.insertText(changed);
   await page.getByRole("button", { name: /Check design/ }).click();
-  await completed(requested);
+  const edited = await completed(requested);
   await page.getByRole("button", { name: "History", exact: true }).click();
   await page
     .getByRole("button", { name: /Compare with current: quote\.pym/ })
     .click();
-  await expect(page.getByLabel("Previous run")).toHaveValue(baseline);
+  await expect(previous).toHaveValue(baseline);
   await expect(page.locator(".comparison-digests")).toHaveText(
     "Source digests differ.",
   );
@@ -139,7 +144,14 @@ try {
     /quantity.*200/,
     /quantity.*400/,
   ]);
-  await page.getByLabel("Previous run").selectOption(systemRun);
+  await expect(previous).toHaveValue(baseline);
+  await previous.selectOption("");
+  await previous.press("Tab");
+  await expect(shortcut).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(previous).toHaveValue(edited);
+  await expect(previous).toBeFocused();
+  await previous.selectOption(systemRun);
   await expect(
     page.locator(".comparison-summary + .comparison-warning"),
   ).toContainText("selected different design files");
@@ -177,7 +189,7 @@ try {
     partial.report.results.some((r) => r.analysisKind === "cost"),
     false,
   );
-  await page.getByLabel("Previous run").selectOption(partialId);
+  await previous.selectOption(partialId);
   await expect(
     page.getByRole("region", { name: "Work estimates in one run" }),
   ).toContainText("Current run only");
@@ -209,8 +221,8 @@ try {
   await expect(page.locator(".cm-content")).toContainText("<= 400");
   const back = page.getByRole("button", { name: "Back to comparison" });
   await page.getByRole("button", { name: "Compare", exact: true }).click();
-  await expect(page.getByLabel("Previous run")).toHaveValue(partialId);
-  await page.getByLabel("Previous run").selectOption(baseline);
+  await expect(previous).toHaveValue(partialId);
+  await previous.selectOption(baseline);
   const unchanged = page.getByLabel(/Show unchanged work estimates/);
   await unchanged.check();
   const workSearch = page.getByRole("searchbox", {
@@ -226,7 +238,7 @@ try {
     .click();
   await expect(page.locator(".cm-content")).toContainText("<= 200");
   await back.press("Enter");
-  await expect(page.getByLabel("Previous run")).toHaveValue(baseline);
+  await expect(previous).toHaveValue(baseline);
   await expect(unchanged).toBeChecked();
   await expect(workSearch).toHaveValue("QuOtE.pym");
   await expect(
