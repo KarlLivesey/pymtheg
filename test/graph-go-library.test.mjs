@@ -131,6 +131,8 @@ test("package-qualified selectors name the import's unit and the selected symbol
     "go.mod": MOD,
     "local/go.mod": "module example.com/local\n\ngo 1.22\n",
     "local/l.go": lines("package local", "func Do() {}"),
+    "local/sub/s.go": lines("package sub", "func Run() {}"),
+    "local/nested/go.mod": "module example.com/local/nested\n\ngo 1.22\n",
     "sample/go.mod": lines(
       "module example.com/sample",
       "go 1.22",
@@ -139,7 +141,9 @@ test("package-qualified selectors name the import's unit and the selected symbol
     "sample/main.go": lines(
       "package main",
       'import dep "example.com/local"',
-      "func main() { dep.Do() }",
+      'import sub "example.com/local/sub"',
+      'import other "example.com/local/nested/pkg"',
+      "func main() { dep.Do(); sub.Run(); other.Run() }",
     ),
     "x/x.go": lines(
       "package x",
@@ -259,6 +263,16 @@ test("package-qualified selectors name the import's unit and the selected symbol
     versionSource: "sample/go.mod",
     evidence: "import-binding",
   });
+  assert.deepEqual(outcome(at(links, "sample/main.go", "sub.Run")), {
+    ecosystem: "go",
+    unit: "example.com/local/sub",
+    symbol: "Run",
+    version: "v1.2.3",
+    versionSource: "sample/go.mod",
+    evidence: "import-binding",
+  });
+  // The parent requirement does not prove the origin inside a nested module.
+  assert.equal(at(links, "sample/main.go", "other.Run").libraries, undefined);
   // Another package's unexported name is no symbol of it.
   assert.deepEqual(outcome(at(links, file, "strconv.quote")), {
     unresolved: null,
