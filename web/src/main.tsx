@@ -56,7 +56,11 @@ import { ProjectSetup } from "./ProjectSetup";
 import type { RecipeDraft } from "./RecipeForm";
 import { useReportImport } from "./useReportImport";
 import { runContext } from "./run-context";
-import { runNavigation, type SourceRange } from "./run-navigation";
+import {
+  runNavigation,
+  type SourceRange,
+  useRunSelection,
+} from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
 import { SourcePane } from "./SourcePane";
 import { StatusBar } from "./StatusBar";
@@ -195,8 +199,8 @@ function App() {
     revision: null as string | null,
     at: 0,
   });
+  const { selectedRun, setSelectedRun, beginRun } = useRunSelection();
   const [runs, setRuns] = useState<StudioRun[]>([]),
-    [selectedRun, setSelectedRun] = useState(""),
     [frozen, setFrozen] = useState(false),
     [range, setRange] = useState<SourceRange | null>(null),
     [preferred, setPreferred] = useState({ file: "", name: "" }),
@@ -398,6 +402,7 @@ function App() {
     target = fileRef.current,
     checks?: Pick<RunRequest, "cover" | "deadlockFree">,
   ) {
+    const isLatest = beginRun();
     setError("");
     setNotice("");
     setFrozen(false);
@@ -427,11 +432,11 @@ function App() {
       };
       lastRunRequest.current = target + ":" + request.revision;
       const created = readRun(await api("run", request));
-      setSelectedRun(created.id);
+      if (isLatest()) setSelectedRun(created.id);
       setRuns((old) => mergeRun(old, created));
       return created;
     } catch (e) {
-      setError(String(e));
+      if (isLatest()) setError(String(e));
     }
   }
   const { projectTypes, typeCatalogue } = useTypeCatalogue(

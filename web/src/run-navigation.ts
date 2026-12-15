@@ -1,7 +1,26 @@
 // SPDX-License-Identifier: MIT
+import { useRef, useState, type SetStateAction } from "react";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { AnalysisSelection } from "./useAnalysisSelection";
+
+// Replies still add to History. Only the latest submission can change the
+// selection, and choosing a run directly takes precedence over pending replies.
+export function useRunSelection() {
+  const [selectedRun, select] = useState("");
+  const generation = useRef(0);
+  return {
+    selectedRun,
+    setSelectedRun: (id: SetStateAction<string>) => {
+      generation.current++;
+      select(id);
+    },
+    beginRun: () => {
+      const request = ++generation.current;
+      return () => generation.current === request;
+    },
+  };
+}
 
 type RunView = { runId: string; file: string; frozen: boolean };
 
