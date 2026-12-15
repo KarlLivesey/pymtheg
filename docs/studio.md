@@ -631,7 +631,8 @@ In **Link code**, search names and notes or check **Use a graph selector**
 to paste a copied symbol ID, qualified name or `path:line[:column]`.
 If there is no index yet, Studio keeps your search and runs it when the
 index becomes available. If the search fails, **Retry search** keeps
-your text and selector choice.
+your text and selector choice. If a selector name has no exact match,
+choose **Show suggestions** to preview up to five nearby declarations.
 Choose **Link** on the matching declaration to add it.
 When auto-sync is off or unavailable, choose **Re-index code**. You can
 leave and return to see progress or choose **Cancel indexing** to stop

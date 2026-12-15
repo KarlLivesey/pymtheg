@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from "react";
+import { canSuggestSelector } from "../../src/shared/selector-suggestions";
 import type { SearchHit } from "../../src/studio/code-graph-detail";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { GraphReadError } from "./GraphReadError";
@@ -27,7 +28,14 @@ export function LinkCodeSearch({
   const input = useRef<HTMLInputElement>(null);
   const [attempt, setAttempt] = useState(0);
   const [bySelector, setBySelector] = useState(false);
-  const scope = bySelector ? "selector" : "declarations";
+  // A refresh tries the exact selector again, even after showing suggestions.
+  const [suggestAt, setSuggestAt] = useState<string>();
+  const suggesting = suggestAt === readKey;
+  const scope = suggesting
+    ? "suggestions"
+    : bySelector
+      ? "selector"
+      : "declarations";
   const [query, setQuery] = useState(""),
     [found, setFound] = useState<{
       record: string;
@@ -108,6 +116,7 @@ export function LinkCodeSearch({
       setMessage(result.message);
       if (result.status === "created") {
         setFound(null);
+        setSuggestAt(undefined);
         setQuery("");
         onLinked();
       }
@@ -133,7 +142,10 @@ export function LinkCodeSearch({
           }
           disabled={busy}
           onChange={(e) => {
-            if (e.target.value.trim() !== text) setFound(null);
+            if (e.target.value.trim() !== text) {
+              setFound(null);
+              setSuggestAt(undefined);
+            }
             setQuery(e.target.value);
           }}
         />
@@ -145,12 +157,18 @@ export function LinkCodeSearch({
           disabled={busy}
           onChange={(e) => {
             setFound(null);
+            setSuggestAt(undefined);
             setBySelector(e.target.checked);
           }}
         />{" "}
         Use a graph selector
       </label>
       <SelectorLimit hits={hits} />
+      {suggesting && !!hits.length && (
+        <p role="status" className="muted">
+          No exact match. Preview a suggested declaration before linking it.
+        </p>
+      )}
       {current && !!hits.length && (
         <ul aria-label="Code to link">
           {hits.map((hit) => (
@@ -206,8 +224,25 @@ export function LinkCodeSearch({
         </div>
       )}
       {current && !current.error && !hits.length && (
-        <p className="muted">
-          No declaration matches. The code graph answers from its last index.
+        <p role="status" className="muted">
+          {suggesting
+            ? "No suggestions in the last index."
+            : "No declaration matches. The code graph answers from its last index."}
+          {scope === "selector" && canSuggestSelector(text) && (
+            <>
+              {" "}
+              <button
+                type="button"
+                className="text-link"
+                onClick={() => {
+                  input.current?.focus();
+                  setSuggestAt(readKey);
+                }}
+              >
+                Show suggestions
+              </button>
+            </>
+          )}
         </p>
       )}
       {message && <p role="status">{message}</p>}
