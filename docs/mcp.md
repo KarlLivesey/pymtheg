@@ -97,6 +97,9 @@ For large findings, use `section: "comparison_index"` with both run IDs.
 It lists the same changes without the explanations or related locations.
 Pass an item's `runId` and `findingIndex` to `section: "findings"` to read
 that finding and page its related locations.
+When a changed finding identifies a single recorded counterexample, use
+`finding.trace.propertyId` in `comparison` or `trace.propertyId` in
+`comparison_index` with the item's own `runId` to read the `trace` section.
 In the `comparison` and `comparison_index` sections of `read_run`, set `file`
 to an exact project-relative path to match the finding’s primary location.
 Set `findingChange` to `added` for new findings or `notReported` for findings

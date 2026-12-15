@@ -15,6 +15,7 @@ import {
 import { searchDifferences } from "../reporting/search-comparison.js";
 import type { Report } from "../reporting/report.js";
 import { json } from "../shared/identity.js";
+import { runCounts } from "./run-counts.js";
 import { eventLocation, sourceDifference } from "./run-source.js";
 import { agentLimits } from "./limits.js";
 import { responseBytes } from "./server-shared.js";
@@ -435,6 +436,11 @@ function findingChanges(
       nextOffset = i;
       break;
     }
+    const { present, traceFor } = findingsFor(
+      run.report,
+      runCounts(run.report).counterexamples > 0,
+    );
+    const trace = traceFor?.(d);
     if (section === "comparison_index") {
       items.push({
         change,
@@ -444,13 +450,13 @@ function findingChanges(
         severity: d.severity,
         span: { ...d.span, file: agentSource(root, d.span.file) },
         relatedLocationCount: d.related.length,
+        ...(trace && { trace }),
       });
     } else {
-      const { present } = findingsFor(run.report, false);
       items.push({
         change,
         runId: run.id,
-        finding: interfaceOutput(root, { ...present(d) }),
+        finding: interfaceOutput(root, { ...present(d), trace }),
       });
     }
   }

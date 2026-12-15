@@ -23,7 +23,11 @@ export function findingPages(root: string) {
       index = previous.get(report);
       if (index) [last, previous] = [previous, last];
       else {
-        index = { present: findingPresenter(report) };
+        // Compact comparisons need trace links without indexing explanations.
+        let present: FindingIndex["present"] | undefined;
+        index = {
+          present: (finding) => (present ??= findingPresenter(report))(finding),
+        };
         previous = last;
         last = new WeakMap([[report, index]]);
       }
