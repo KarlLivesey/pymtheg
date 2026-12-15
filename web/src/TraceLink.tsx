@@ -42,13 +42,33 @@ export function traceTargets(
   return traces;
 }
 
-export function findingTraces(results: AnalysisResult[] | undefined) {
+// Returning from Trace remounts Findings or both sides of Compare. Keep
+// at most two diagnostic indexes, without retaining an evicted report.
+type TraceLookup = (finding: Finding) => AnalysisResult | null;
+let latest = new WeakMap<AnalysisResult[], TraceLookup>();
+let previous = new WeakMap<AnalysisResult[], TraceLookup>();
+const noTrace: TraceLookup = () => null;
+
+export function findingTraces(
+  results: AnalysisResult[] | undefined,
+): TraceLookup {
   const traces = traceTargets(results);
+  if (!results || !traces.size) return noTrace;
+  const cached = latest.get(results);
+  if (cached) return cached;
+  const other = previous.get(results);
+  if (other) {
+    [latest, previous] = [previous, latest];
+    return other;
+  }
   const match = behaviourForFinding(results);
-  return (d: Finding) => {
+  const lookup: TraceLookup = (d) => {
     const result = match(d);
     return result && traces.has(result) ? result : null;
   };
+  previous = latest;
+  latest = new WeakMap([[results, lookup]]);
+  return lookup;
 }
 
 export function TraceLink({
