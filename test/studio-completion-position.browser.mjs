@@ -5,7 +5,6 @@ import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { startStudio } from "../dist/studio/server.js";
-import * as studio from "../dist/studio/service.js";
 const expect = baseExpect.configure({ timeout: 0 });
 const root = await mkdtemp(join(tmpdir(), "pym-completion-ui-"));
 let app, browser, context;
@@ -25,17 +24,7 @@ try {
   const page = await context.newPage();
   page.setDefaultTimeout(0);
   await page.goto(app.url + "&view=editor");
-  await page
-    .getByRole("button", { name: /Check design/ })
-    .first()
-    .click();
-  await expect
-    .poll(() =>
-      studio
-        .project(app.service)
-        .then((p) => p.runs.some((r) => r.status === "completed")),
-    )
-    .toBe(true);
+  await expect(page.locator(".statusbar")).toContainText("completed");
   await page.getByLabel("Check as I edit").uncheck();
   const editor = page.locator(".cm-content");
   await editor.click();
