@@ -135,6 +135,12 @@ try {
   });
   await search.fill("missing text");
   await expect(page.getByText("No matching findings.")).toBeVisible();
+  await page.getByRole("button", { name: "Browse changed files" }).click();
+  await page
+    .getByRole("button", { name: "Findings for this file · main.pym" })
+    .press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
   await search.fill("t002");
   await page
     .getByRole("button", { name: /main\.pym:2:10 · View current source/ })
@@ -144,6 +150,9 @@ try {
   ).toHaveText("3");
   await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
   await expect(search).toHaveValue("t002");
+  await expect(
+    page.getByRole("button", { name: "Clear file filter" }),
+  ).toBeVisible();
   await page.getByRole("button", { name: "Swap runs" }).press("Enter");
   await expect(
     page.getByRole("button", { name: /T002.*View previous source/ }),

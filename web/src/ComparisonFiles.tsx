@@ -44,6 +44,7 @@ function firstDifference(
 export function ComparisonFiles({
   root,
   files,
+  onFindings,
   settings,
   current,
   previous,
@@ -51,6 +52,7 @@ export function ComparisonFiles({
 }: {
   root: string | undefined;
   files: string[];
+  onFindings: ((file: string) => void) | undefined;
   settings: ReturnType<typeof useComparisonSettings>;
   current: StudioRun;
   previous: StudioRun;
@@ -144,6 +146,15 @@ export function ComparisonFiles({
             <article className="comparison-file" key={file}>
               <strong>{path}</strong>
               <span>{changeKind(file)}</span>
+              {onFindings && (
+                <button
+                  className="text-link"
+                  aria-label={`Findings for this file · ${path}`}
+                  onClick={() => onFindings(file)}
+                >
+                  Findings for this file
+                </button>
+              )}
               {source(previous, "Previous", previousText, currentText)}
               {source(current, "Current", currentText, previousText)}
               {available && previousText && currentText && (
