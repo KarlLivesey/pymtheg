@@ -1,5 +1,20 @@
 # Changes
 
+## 0.7.21
+
+**Studio keeps the saved text in view.** A slow file open could put old text back in the editor while the toolbar said **Saved**. Studio now checks for a newer version and retries the read once if needed (#2107).
+
+### Saving edits
+
+- The toolbar shows **Saving…** for the file being written. Reload warnings clear when the save finishes, and a late error from an older save no longer replaces the latest result (#2096, #2097, #2098).
+- Pressing Save twice during the same write no longer creates a conflict. If you type more and save again, Studio can retry against the version it just confirmed. An external change still requires review (#2102, #2104).
+
+### Finding files
+
+- Use the arrow keys to move between search results, Home and End to jump to the first and last visible files, and Enter to open a file. If several results match, type the exact project-relative path and press Enter (#2095, #2100, #2105).
+- The current file stays visible above the list when it matches the filters but falls on a later page (#2101).
+- Studio reuses file lookups and avoids sorting the list again when reopening an unchanged file or receiving a duplicate save update (#2094, #2099, #2103, #2106).
+
 ## 0.7.20
 
 **Studio protects drafts when you switch files during a save conflict.** If another file finishes opening while the conflict dialog is visible, **Use disk version** now updates only the file named in the dialog. The newly opened file keeps its unsaved edits and undo history (#2092).
