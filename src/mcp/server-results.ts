@@ -279,6 +279,13 @@ export function registerResultTools(
               "For event_coverage or sampled_events only, return events with zero recorded transitions. A sample can miss reachable events.",
             ),
           previousRunId: z.string().min(1).optional(),
+          file: z
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+              "For file_comparison only, match an exact project-relative path. Can be combined with fileChange.",
+            ),
           fileChange: z
             .enum(fileChangeKinds)
             .optional()
@@ -304,6 +311,8 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
+      if (a.file !== undefined && a.section !== "file_comparison")
+        throw Error("Use file only with file_comparison.");
       if (a.fileChange !== undefined && a.section !== "file_comparison")
         throw Error("Use fileChange only with file_comparison.");
       if (a.analysisMethod !== undefined && a.section !== "property_index")
