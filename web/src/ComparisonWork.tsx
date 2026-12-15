@@ -10,6 +10,7 @@ import type { StudioRun } from "../../src/studio/protocol";
 import type { Span } from "../../src/shared/identity";
 import { AnalysisList } from "./AnalysisList";
 import { relativePath } from "./app-helpers";
+import { narrowingSearch } from "./narrowing-search";
 import { useWorkSource } from "./useWorkSource";
 import { WorkDerivation } from "./WorkDerivation";
 import type { useComparisonSettings } from "./useAnalysisSelection";
@@ -31,6 +32,20 @@ export function workComparison(current: Report, previous: Report) {
   return { work, singles };
 }
 
+function workSearch<T>(
+  rows: T[],
+  root: string | undefined,
+  result: (row: T) => AnalysisResult,
+) {
+  return narrowingSearch(rows, (candidates, needle) => ({
+    rows: needle
+      ? candidates.filter((row) =>
+          workLabel(root, result(row)).toLowerCase().includes(needle),
+        )
+      : candidates,
+  }));
+}
+
 export function ComparisonWork({
   estimates,
   root,
@@ -48,15 +63,15 @@ export function ComparisonWork({
 }) {
   const { showUnchanged, setShowUnchanged, workQuery, setWorkQuery } = settings;
   const needle = workQuery.trim().toLowerCase();
-  const { work, singles } = useMemo(() => {
-    if (!needle) return estimates;
-    const matches = (result: AnalysisResult) =>
-      workLabel(root, result).toLowerCase().includes(needle);
-    return {
-      work: estimates.work.filter(({ r }) => matches(r)),
-      singles: estimates.singles.filter(({ result }) => matches(result)),
-    };
-  }, [estimates, root, needle]);
+  const search = useMemo(
+    () => ({
+      paired: workSearch(estimates.work, root, ({ r }) => r),
+      unpaired: workSearch(estimates.singles, root, ({ result }) => result),
+    }),
+    [estimates, root],
+  );
+  const work = search.paired(needle).rows;
+  const singles = search.unpaired(needle).rows;
   const changes = useMemo(
     () => work.filter(({ c }) => !c.comparable || c.difference !== "0"),
     [work],
