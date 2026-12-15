@@ -311,7 +311,25 @@ export function useSourceFiles({
   async function reloadFile() {
     const target = fileRef.current;
     const { signal, finish } = read.start(`Reloading ${target}…`);
+    const original = project?.files.find((f) => f.path === target);
+    const unsaved = () => isUnsavedBuffer(buffersRef.current[target], original);
     try {
+      // Comparing a draft needs only this file. If the edit is undone
+      // during the read, continue with the normal project refresh.
+      if (unsaved()) {
+        setError("");
+        const disk = await fetchSource(target, signal).catch((e: unknown) => {
+          if (e instanceof ApiError && e.status === 404) return null;
+          throw e;
+        });
+        if (signal.aborted || target !== fileRef.current) return;
+        if (unsaved()) {
+          if (!disk) rememberDeletedFile(target);
+          else if (disk.path === target) setDiskConflict(disk);
+          else throw Error(`Could not confirm the disk path for ${target}.`);
+          return;
+        }
+      }
       const data = readProject(await api("project", undefined, signal));
       if (signal.aborted) return;
       let fresh = data.files.find((f) => f.path === target);
@@ -319,12 +337,7 @@ export function useSourceFiles({
         throw Error("File no longer exists on disk; your buffer is preserved.");
       if (fresh.loaded === false) fresh = await fetchSource(target, signal);
       if (signal.aborted || target !== fileRef.current) return;
-      if (
-        isUnsavedBuffer(
-          buffersRef.current[target],
-          project?.files.find((f) => f.path === target),
-        )
-      ) {
+      if (unsaved()) {
         setDiskConflict(fresh);
         return;
       }
