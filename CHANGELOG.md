@@ -1,5 +1,26 @@
 # Changes
 
+## 0.7.25
+
+**Follow a design run while you work elsewhere.** Switch to Overview, Architecture or either graph in Studio to see the file and current phase of a check, simulation or verification. Choose **Cancel design run** to stop it from there. If cancellation fails, retry with Enter without having to find the button again. When the run ends, choose **Inspect run** to see its snapshot and Findings, or dismiss the status to stay in your view (#2187, #2190, #2192).
+
+### Check and edit designs
+
+- A queued automatic check no longer replaces a manual run for the same edit. Late replies leave your newer run or chosen History snapshot selected (#2188, #2189).
+- History distinguishes an active run from a stopped one with no snapshot. The read-only editor explains when the selected file has no recorded source (#2185).
+- Studio reuses the editor’s text and line count while typing. Starting another run reuses the file index when the project file list is unchanged (#2186, #2191).
+
+### Investigate changes
+
+- In Compare, choose **With a trace** under **Finding changes** to see changed files with a recorded counterexample. **Findings with a trace** opens the matching findings. Returning to Compare reuses the file counts (#2178, #2179, #2180).
+- Source links, Definition and References keep you in the compared snapshot with **Back to comparison** available. Jumps within the open file reuse its recorded text (#2173, #2174, #2176).
+- In MCP `read_run`, combine `traceOnly: true` with `findingChange` in `file_comparison` to count only findings with a trace. The MCP server skips the file scan when no findings match (#2175, #2177).
+
+### Search code
+
+- Retry a Code graph search without retyping. Mouse clicks on **Retry search** and **Show suggestions** keep the search open (#2182, #2184).
+- Code graph refreshes index status if the index disappears while loading a level. Linked code keeps your query and runs it once an index becomes available (#2181, #2183).
+
 ## 0.7.24
 
 **Open a counterexample from Compare.** Choose **Open trace** on a new finding or one no longer reported to see the steps recorded by the run that reported it. **Back to comparison** restores the same pair and filters. In Findings and Compare, use **With a trace** to show only findings with a trace you can open (#2167, #2169, #2171).
