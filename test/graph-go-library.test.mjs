@@ -131,6 +131,16 @@ test("package-qualified selectors name the import's unit and the selected symbol
     "go.mod": MOD,
     "local/go.mod": "module example.com/local\n\ngo 1.22\n",
     "local/l.go": lines("package local", "func Do() {}"),
+    "sample/go.mod": lines(
+      "module example.com/sample",
+      "go 1.22",
+      "require example.com/local v1.2.3",
+    ),
+    "sample/main.go": lines(
+      "package main",
+      'import dep "example.com/local"',
+      "func main() { dep.Do() }",
+    ),
     "x/x.go": lines(
       "package x",
       "import (",
@@ -239,6 +249,15 @@ test("package-qualified selectors name the import's unit and the selected symbol
   // Replaced by a directory of the checkout: checkout code.
   assert.deepEqual(outcome(at(links, file, "local.Do")), {
     checkout: "local/l.go:function:Do",
+  });
+  // The sample is a separate main module. It does not inherit the local replace.
+  assert.deepEqual(outcome(at(links, "sample/main.go", "dep.Do")), {
+    ecosystem: "go",
+    unit: "example.com/local",
+    symbol: "Do",
+    version: "v1.2.3",
+    versionSource: "sample/go.mod",
+    evidence: "import-binding",
   });
   // Another package's unexported name is no symbol of it.
   assert.deepEqual(outcome(at(links, file, "strconv.quote")), {
