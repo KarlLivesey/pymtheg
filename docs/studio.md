@@ -32,6 +32,8 @@ problems of their own.
    **Unsaved only** shows files with unsaved edits, including recovered drafts.
    Type part of a path to filter the list. In the search field, press Enter
    to open a single match or Escape to clear the search.
+   If opening or reloading a file takes time, choose **Cancel file load**
+   to keep editing the current buffer. Choosing another file also stops the read.
 2. Use **Blocks** to edit inputs, outputs and steps, or switch to **Text**.
    **Add to this design** creates components, external operations, data shapes
    and resource lifecycles. Check with Ctrl/⌘ Enter. Declared network/filesystem

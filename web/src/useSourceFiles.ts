@@ -25,6 +25,7 @@ import {
   type ScenarioSettings,
 } from "./app-helpers";
 import * as bufferBase from "../../src/studio/buffer-base";
+import { useSourceRead } from "./useSourceRead";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 export type SourceFiles = ReturnType<typeof useSourceFiles>;
@@ -72,8 +73,8 @@ export function useSourceFiles({
   const revisionRef = useRef(0),
     buffersRef = useRef(buffers),
     fileRef = useRef(file),
-    sourceOpenRequest = useRef(0),
     sourceFilesRef = useRef<StudioFile[]>([]);
+  const read = useSourceRead();
   // Handlers update these eagerly; each commit realigns them with state.
   useLayoutEffect(() => {
     if (project) sourceFilesRef.current = project.files;
@@ -144,10 +145,11 @@ export function useSourceFiles({
     setDiskConflict(missing);
     return missing;
   }
-  async function openFile(path: string, check = true, signal?: AbortSignal) {
-    const request = ++sourceOpenRequest.current;
+  async function openFile(path: string, check = true, parent?: AbortSignal) {
+    if (parent?.aborted) return;
     let notice = "";
     if (sourceFilesRef.current.find((f) => f.path === path)?.exists !== false) {
+      const { signal, finish } = read.start(`Opening ${path}…`, parent);
       try {
         const loaded = readSourceFile(
           await api(
@@ -156,7 +158,7 @@ export function useSourceFiles({
             signal,
           ),
         );
-        if (signal?.aborted || request !== sourceOpenRequest.current) return;
+        if (signal.aborted) return;
         const prior = sourceFilesRef.current.find((f) => f.path === path);
         const buffer = buffersRef.current[path];
         const changedBuffer = buffer !== undefined && buffer !== prior?.text;
@@ -182,7 +184,7 @@ export function useSourceFiles({
           }
         }
       } catch (error) {
-        if (signal?.aborted || request !== sourceOpenRequest.current) return;
+        if (signal.aborted) return;
         if (
           error instanceof ApiError &&
           error.status === 404 &&
@@ -192,9 +194,11 @@ export function useSourceFiles({
           setError("");
           if (!check) return false;
         } else {
-          setError(String(error));
+          setError(`Could not open ${path}. ${String(error)}`);
           return;
         }
+      } finally {
+        finish();
       }
     }
     selectFile(path);
@@ -209,7 +213,7 @@ export function useSourceFiles({
   // A selection supersedes pending reads, even when a saved scenario
   // selects the same file with a different entry or scope.
   function selectFile(path: string) {
-    sourceOpenRequest.current++;
+    read.cancel();
     setExternalSnapshot(null);
     setFile(path);
     fileRef.current = path;
@@ -218,7 +222,7 @@ export function useSourceFiles({
     // An imported snapshot can name a file outside this project. Show it
     // while frozen, keeping the editor and recovery on the local buffer.
     if (!sourceByPath.has(path)) {
-      sourceOpenRequest.current++;
+      read.cancel();
       setExternalSnapshot(path);
       return;
     }
@@ -295,18 +299,22 @@ export function useSourceFiles({
   }
   async function reloadFile() {
     const target = fileRef.current;
-    const request = ++sourceOpenRequest.current;
+    const { signal, finish } = read.start(`Reloading ${target}…`);
     try {
-      const data = readProject(await api("project"));
+      const data = readProject(await api("project", undefined, signal));
+      if (signal.aborted) return;
       let fresh = data.files.find((f) => f.path === target);
       if (!fresh)
         throw Error("File no longer exists on disk; your buffer is preserved.");
       if (fresh.loaded === false)
         fresh = readSourceFile(
-          await api("source?file=" + encodeURIComponent(target)),
+          await api(
+            "source?file=" + encodeURIComponent(target),
+            undefined,
+            signal,
+          ),
         );
-      if (request !== sourceOpenRequest.current || target !== fileRef.current)
-        return;
+      if (signal.aborted || target !== fileRef.current) return;
       if (
         buffersRef.current[target] !== undefined &&
         buffersRef.current[target] !==
@@ -334,8 +342,10 @@ export function useSourceFiles({
       setNotice("Reloaded " + basename(target));
       void runCheck("check", target);
     } catch (e) {
-      if (request !== sourceOpenRequest.current) return;
+      if (signal.aborted) return;
       setError(String(e));
+    } finally {
+      finish();
     }
   }
   async function applySourcePreview(
@@ -438,6 +448,7 @@ export function useSourceFiles({
     setBuffers,
     file: frozen && externalSnapshot !== null ? externalSnapshot : file,
     recoveryFile: file,
+    readProgress: read.progress,
     diskFile,
     setFile,
     revision,
