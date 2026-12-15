@@ -296,7 +296,7 @@ export function registerResultTools(
             .enum(["error", "warning", "info"])
             .optional()
             .describe(
-              "For findings or consumer_findings, match this severity, optionally with file. Each match includes its original findingIndex. Omit both filters when reading that index.",
+              "Match this severity in findings, consumer_findings, comparison or comparison_index, optionally with file. Use comparison_index for each change’s runId and findingIndex. Omit both filters when reading a findingIndex.",
             ),
           findingIndex: z
             .number()
@@ -315,14 +315,17 @@ export function registerResultTools(
       const run = agentWorkspace.keptRun(workspace, a.runId);
       const findingSection =
         a.section === "findings" || a.section === "consumer_findings";
-      if (a.severity !== undefined && !findingSection)
-        throw Error("Use severity only with findings or consumer_findings.");
+      const findingComparison =
+        a.section === "comparison" || a.section === "comparison_index";
+      if (a.severity !== undefined && !findingSection && !findingComparison)
+        throw Error(
+          "Use severity only with findings, consumer_findings, comparison or comparison_index.",
+        );
       if (
         a.file !== undefined &&
         !findingSection &&
-        a.section !== "file_comparison" &&
-        a.section !== "comparison" &&
-        a.section !== "comparison_index"
+        !findingComparison &&
+        a.section !== "file_comparison"
       )
         throw Error(
           "Use file only with file_comparison, comparison, comparison_index, findings or consumer_findings.",
@@ -387,7 +390,7 @@ export function registerResultTools(
           compareRuns(workspace.root, run, previous, a.section, a, findingsFor),
           false,
           a.section === "comparison"
-            ? "use section comparison_index with the same run IDs, then read findings with each runId and findingIndex."
+            ? "use section comparison_index with the same run IDs and filters, then read findings with each runId and findingIndex without filters."
             : undefined,
         );
       }
