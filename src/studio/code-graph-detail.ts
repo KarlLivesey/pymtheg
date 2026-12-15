@@ -33,6 +33,8 @@ export interface NodeDetail {
   file: string;
   module: string | null;
   status: string | null;
+  /** First recorded problem for a failed or partially indexed file. */
+  diagnostic?: string;
   line: number | null;
   /** The declaration's own documentation, when its language module records one. */
   note: string | null;
@@ -249,6 +251,9 @@ export function nodeDetail(
     file: path,
     module,
     status: (file?.status as string | undefined) ?? null,
+    ...(typeof file?.diagnostic === "string" && {
+      diagnostic: file.diagnostic,
+    }),
     line: null,
     note: (note?.doc as string | undefined) ?? null,
     fan,
