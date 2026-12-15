@@ -113,6 +113,17 @@ export function ComparisonFindings({
             ? "No matching findings."
             : `Matching findings · ${matches.added.length} new, ${matches.notReported.length} no longer reported`)}
       </div>
+      {filtered && count === 0 && (
+        <button
+          className="text-link"
+          onClick={() => {
+            settings.resetFindingFilters();
+            searchRef.current?.focus();
+          }}
+        >
+          Clear all finding filters
+        </button>
+      )}
       {(!filtered || matches.added.length > 0) && (
         <>
           <h3>New findings</h3>
