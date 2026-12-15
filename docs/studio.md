@@ -104,7 +104,9 @@ problems of their own.
    state filters and followed name. Switching properties or runs clears them.
    In a long trace, select a state name in the table to follow it. **Next change**
    and **Previous change** wrap around and include steps where the value enters
-   or leaves scope. **Stop following** restores the table filters.
+   or leaves scope. To follow changes made by particular events, enter a
+   search in **Find event** and select **Only matching events**. Clear the
+   search to follow all changes again. **Stop following** restores the table filters.
    The state table opens on the page with the first change. For tables with
    more than 25 rows, use **Filter state names** to follow a variable across
    steps. The filter resets when you switch properties. Select
