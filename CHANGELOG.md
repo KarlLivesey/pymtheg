@@ -1,18 +1,21 @@
 # Changes
 
-## 0.7.27
+## 0.8.0
 
-**Studio refreshes open code comparisons after re-indexing.** If a linked declaration changed twice, **What changed since review** could still show the first change while **Accept change** recorded the second. The comparison now follows the latest index. If the read fails, choose **Retry comparison** (#2208).
+**Review a change from the design to the code.** Studio now refreshes an open **What changed since review** comparison after re-indexing. Previously, if a declaration changed twice, the comparison could show the first change while **Accept change** recorded the second. Choose **Retry comparison** if a read fails (#2208).
 
-### Work with linked code
+### Linked code
 
 - After a rename, choose the missing link under **Link action**, preview the new declaration and choose **Replace** to keep the link and its history (#2205).
 - If someone removes a link while you are editing it, Studio explains what happened and reloads the list (#2207).
 - When you ask to remove a link, keyboard focus stays on **Keep link**. Press Tab to reach **Remove** (#2204).
+- Code suggestions stop searching longer prefixes when no word can match. Only declarations that qualify for scoring need their file paths checked (#2203, #2206).
 
-### Code suggestions
+### Highlights since 0.7.0
 
-- Suggestions stop checking longer prefixes once no word can match. They only check file names for declarations that qualify for scoring (#2203, #2206).
+- Check whether a machine can get stuck with `pymtheg verify FILE --entry MACHINE --deadlock-free`. In Studio, follow one value through a counterexample and compare the steps in two runs.
+- Import a previous report into Compare, narrow the findings to a file and open a recorded trace. You can leave the editor while a check runs and inspect, compare or cancel it from another view.
+- Compare two handoffs offline with `pymtheg handoff compare BEFORE AFTER`. In MCP, use `read_run` to find changes by file, severity or trace availability.
 
 ## 0.7.26
 
