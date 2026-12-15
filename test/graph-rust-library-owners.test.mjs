@@ -33,6 +33,10 @@ test("library owner paths follow impl structure; anything unprovable is unnamed"
     ["dep", "inner/impl#[`Item<Value>`][Go]go().", "<inner::Item as Go>::go"],
     ["core", "slice/impl#[`[T]`]iter().", "slice::[T]::iter"],
     ["alloc", "slice/impl#[`[T]`]to_vec().", "slice::[T]::to_vec"],
+    ["core", "array/impl#[`[T; N]`]map().", "array::[T; N]::map"],
+    ["core", "array/impl#[`[T; N]`][Go]go().", undefined],
+    ["core", "array/impl#[`[T; N]`]map().[", undefined],
+    ["dep", "array/impl#[`[T; N]`]map().", undefined],
     ["alloc", "vec/impl#[`Vec<T, A>`]capacity().", "vec::Vec::capacity"],
     ["dep", "impl#[`Bag<T>`][Probe]run().", "<Bag as Probe>::run"],
     // A trait impl for a bare parameter is a blanket, whatever its name.
@@ -154,7 +158,14 @@ test(
       );
       await writeFile(
         join(app, "src/lib.rs"),
-        "use dep::{Go, Constructed, Aliased};\npub fn call() { 42u32.go(); dep::X.named(); dep::Item(1u32).constructed(); 42u32.aliased(); }\n",
+        `use dep::{Go, Constructed, Aliased};
+pub fn call() { 42u32.go(); dep::X.named(); dep::Item(1u32).constructed(); 42u32.aliased(); }
+fn pair() -> [u8; 2] { [1, 2] }
+pub fn results() {
+    let _ = pair().map(u16::from);
+    let _ = pair().into_iter().map(u16::from);
+}
+`,
       );
       store = openSqliteGraphStore(join(root, "graph.sqlite"), "owner");
       const report = await indexProject(
@@ -177,6 +188,14 @@ test(
         .filter((link) => link.kind === "calls" && link.file === "src/lib.rs");
       const blanket = calls.find((link) => link.targetName.endsWith(".go"));
       const concrete = calls.find((link) => link.targetName.endsWith(".named"));
+      const array = calls.find((link) => link.targetName === "pair().map");
+      assert.equal(array?.resolution, "library");
+      assert.equal(array.libraries[0].symbol, "array::[T; N]::map");
+      assert.equal(array.libraries[0].evidence, "toolchain-declaring-path");
+      const iterator = calls.find(
+        (link) => link.targetName === "pair().into_iter().map",
+      );
+      assert.equal(iterator?.resolution, "unresolved");
       assert.ok(blanket, "blanket call exists");
       assert.equal(blanket.data?.toolchainLibrary, undefined);
       assert.ok(
