@@ -7,6 +7,7 @@
  * called through `w`.
  */
 import ts from "typescript";
+import { assignedResults } from "./receiver-arms-assigned.js";
 import { isDeferredImportCallee } from "./import-syntax.js";
 import {
   type Arm,
@@ -38,6 +39,7 @@ const ARRAY_RESULTS = new Set([
 export function callSteps(w: Walk) {
   const { checker, merge, fits, checking, step, enter, leaf, typeAt } = w;
 
+  const assigned = assignedResults(w);
   const unreducedCache = new WeakMap<ts.Node, boolean>();
   const returnLists = new WeakMap<ts.Node, readonly ts.Expression[]>();
   const unreducedHeights = new WeakMap<ts.Node, number>();
@@ -353,8 +355,16 @@ export function callSteps(w: Walk) {
     const declaration = signatureDeclaration(
       checker.getResolvedSignature(node),
     );
-    // No declaration (`require` in JavaScript, an untyped callee) or a JSDoc
-    // signature: the type is not inferred from returns.
+    // A captured let can lose its type inside a hoisted helper. Recover
+    // only direct method chains with a proven assignment and fresh result.
+    if (
+      !declaration &&
+      ts.isPropertyAccessExpression(callee) &&
+      typeAt(node) === checker.getAnyType()
+    ) {
+      const result = assigned(node);
+      if (result) return result;
+    }
     if (!declaration || ts.isJSDocSignature(declaration)) return leaf(node);
     const generic = !node.typeArguments && !!declaration.typeParameters?.length;
     // Through a generic container, or with type arguments the walk cannot
