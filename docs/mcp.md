@@ -100,6 +100,8 @@ that finding and page its related locations.
 When a changed finding identifies a single recorded counterexample, use
 `finding.trace.propertyId` in `comparison` or `trace.propertyId` in
 `comparison_index` with the item's own `runId` to read the `trace` section.
+Set `traceOnly: true` in either comparison or in `findings` to list only
+findings with such a link. The original totals and offsets still apply.
 In the `comparison` and `comparison_index` sections of `read_run`, set `file`
 to an exact project-relative path to match the finding’s primary location.
 Set `findingChange` to `added` for new findings or `notReported` for findings
