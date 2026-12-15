@@ -75,7 +75,7 @@ export function ComparisonFiles({
     }
     return byFile;
   }, [comparison]);
-  const { query, change } = fileFilter;
+  const { query, change, findings } = fileFilter;
   const before = sources(previous);
   const after = sources(current);
   const changeKind = useCallback(
@@ -86,18 +86,28 @@ export function ComparisonFiles({
     },
     [before, after],
   );
+  const selected = useMemo(() => {
+    if (!change && !findings) return files;
+    return files.filter((file) => {
+      if (findings) {
+        const count = counts.get(file);
+        if (!count) return false;
+        if (findings === "added" && !count.added) return false;
+        if (findings === "notReported" && !count.notReported) return false;
+      }
+      return !change || changeKind(file) === change;
+    });
+  }, [files, change, changeKind, findings, counts]);
+  const needle = query.trim().toLowerCase();
   const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle && !change) return files;
-    return files.filter(
-      (file) =>
-        (!change || changeKind(file) === change) &&
-        (!needle || relativePath(root, file).toLowerCase().includes(needle)),
+    if (!needle) return selected;
+    return selected.filter((file) =>
+      relativePath(root, file).toLowerCase().includes(needle),
     );
-  }, [files, query, root, change, changeKind]);
+  }, [selected, root, needle]);
   return (
     <section aria-label="Changed files">
-      {(files.length > 1 || query || change) && (
+      {(files.length > 1 || query || change || findings) && (
         <>
           <input
             type="search"
@@ -123,6 +133,22 @@ export function ComparisonFiles({
               <option>Previous run only</option>
             </select>
           </label>
+          {(counts.size > 0 || findings) && (
+            <label className="compare-toggle">
+              Finding changes
+              <select
+                value={findings}
+                onChange={(event) =>
+                  setFileFilter({ ...fileFilter, findings: event.target.value })
+                }
+              >
+                <option value="">All files</option>
+                <option value="any">Any finding change</option>
+                <option value="added">New findings</option>
+                <option value="notReported">No longer reported</option>
+              </select>
+            </label>
+          )}
         </>
       )}
       {!matches.length && <p role="status">No matching files.</p>}
