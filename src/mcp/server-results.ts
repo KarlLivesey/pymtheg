@@ -11,6 +11,7 @@ import {
 import {
   compareRuns,
   comparisonSections,
+  fileChangeKinds,
   isComparisonSection,
 } from "./run-comparison.js";
 import { emissionSections } from "./emissions.js";
@@ -278,6 +279,12 @@ export function registerResultTools(
               "For event_coverage or sampled_events only, return events with zero recorded transitions. A sample can miss reachable events.",
             ),
           previousRunId: z.string().min(1).optional(),
+          fileChange: z
+            .enum(fileChangeKinds)
+            .optional()
+            .describe(
+              "For file_comparison only, select a change kind. Offsets and total refer to all changed paths.",
+            ),
           findingIndex: z
             .number()
             .int()
@@ -297,6 +304,8 @@ export function registerResultTools(
         a.runId,
         ctx.mcpReq.signal,
       );
+      if (a.fileChange !== undefined && a.section !== "file_comparison")
+        throw Error("Use fileChange only with file_comparison.");
       if (a.analysisMethod !== undefined && a.section !== "property_index")
         throw Error("Use analysisMethod only with property_index.");
       if (a.traceOnly !== undefined && a.section !== "property_index")
