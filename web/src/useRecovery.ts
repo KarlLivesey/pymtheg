@@ -1,8 +1,28 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { api } from "./api";
+import { apiJson } from "./api";
 import type { ProjectView } from "../../src/studio/protocol";
 import type { SavedWorkspace } from "../../src/studio/recovery";
+
+type Drafts = SavedWorkspace["drafts"];
+type Snapshot = { drafts: Drafts; draftsJson: string; context: string };
+
+// Draft records are rebuilt each render. A save can advance the base hash
+// without changing the text, so compare all three fields in order.
+function sameDrafts(a: Drafts, b: Drafts) {
+  return (
+    a.length === b.length &&
+    a.every(({ path, text, baseHash }, i) => {
+      const other = b[i];
+      return (
+        other?.path === path &&
+        other.text === text &&
+        other.baseHash === baseHash
+      );
+    })
+  );
+}
+
 export function useRecovery(
   project: ProjectView | null,
   workspace: SavedWorkspace,
@@ -13,15 +33,17 @@ export function useRecovery(
   >("loading");
   const [error, setError] = useState("");
   const [acknowledged, setAcknowledged] = useState<{
-    text: string;
+    snapshot: Snapshot;
     revision: number;
   } | null>(null);
   const [retry, setRetry] = useState(0);
   const revision = useRef<number | null>(null),
-    pending = useRef<string | null>(null),
+    latest = useRef<Snapshot | null>(null),
+    pending = useRef<Snapshot | null>(null),
     busy = useRef(false),
     stopped = useRef(false);
-  const text = JSON.stringify(workspace);
+  const { drafts } = workspace;
+  const context = JSON.stringify(workspace.context);
   const recoveryEnabled = project?.recovery.enabled;
   const unavailable =
     project && !project.recovery.enabled
@@ -33,10 +55,22 @@ export function useRecovery(
     () => project?.recovery.revision ?? null,
   );
   useEffect(() => {
-    if (!recoveryEnabled) return;
+    if (!recoveryEnabled) {
+      latest.current = null;
+      return;
+    }
     if (revision.current === null) revision.current = projectRevision();
     if (stopped.current) return;
-    pending.current = text;
+    const prior = latest.current;
+    const unchanged = prior && sameDrafts(prior.drafts, drafts);
+    if (unchanged && prior.context === context) return;
+    const snapshot = {
+      drafts,
+      draftsJson: unchanged ? prior.draftsJson : JSON.stringify(drafts),
+      context,
+    };
+    latest.current = snapshot;
+    pending.current = snapshot;
     async function save() {
       if (busy.current) return;
       busy.current = true;
@@ -44,10 +78,10 @@ export function useRecovery(
         while (pending.current !== null && !stopped.current) {
           const next = pending.current;
           pending.current = null;
-          const result = await api("recovery", {
-            expectedRevision: revision.current,
-            owner: owner.current,
-            workspace: JSON.parse(next) as unknown,
+          // Only the revision is determined at send time. The queued JSON
+          // already captures the draft and editor state for this write.
+          const result = await apiJson("recovery", {
+            body: `{"expectedRevision":${JSON.stringify(revision.current)},"owner":${JSON.stringify(owner.current)},"workspace":{"drafts":${next.draftsJson},"context":${next.context}}}`,
           });
           if (
             !result ||
@@ -57,7 +91,7 @@ export function useRecovery(
           )
             throw Error("Invalid recovery acknowledgement");
           revision.current = result.revision;
-          setAcknowledged({ text: next, revision: result.revision });
+          setAcknowledged({ snapshot: next, revision: result.revision });
         }
         if (!stopped.current) setStatus("saved");
       } catch (e) {
@@ -71,14 +105,17 @@ export function useRecovery(
       }
     }
     void save();
-  }, [recoveryEnabled, text, retry]);
+  }, [recoveryEnabled, drafts, context, retry]);
+  const currentAcknowledged =
+    acknowledged?.snapshot.context === context &&
+    sameDrafts(acknowledged.snapshot.drafts, drafts);
   // Saving starts whenever recovery is enabled and the workspace differs from
   // the last acknowledged copy.
   const effectiveStatus =
     unavailable !== null
       ? "error"
       : (status === "loading" && recoveryEnabled) ||
-          (status === "saved" && acknowledged?.text !== text)
+          (status === "saved" && !currentAcknowledged)
         ? "saving"
         : status;
   const hasDraft =
@@ -123,10 +160,11 @@ export function useRecovery(
     },
     status: effectiveStatus,
     acknowledgedRevision: acknowledged?.revision ?? null,
-    currentAcknowledged: acknowledged?.text === text,
+    currentAcknowledged,
     error: unavailable ?? error,
     resume: (reviewedRevision: number) => {
       revision.current = reviewedRevision;
+      latest.current = null;
       stopped.current = false;
       setStatus("saving");
       setError("");
