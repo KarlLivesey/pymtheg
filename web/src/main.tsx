@@ -525,16 +525,34 @@ function App() {
     const timer = setTimeout(() => checkAfterEdit(), 300);
     return () => clearTimeout(timer);
   }, [revision, auto]);
-  const reportImport = useReportImport(root, (run) => {
-    setRuns((old) => [run, ...old].slice(0, 10));
-    setSelectedRun(run.id);
-    setFrozen(true);
-    source.navigateToFile(run.request.file);
-    setRange(null);
-    setError("");
-    resetFindingFilters();
-    setTab("findings");
-  });
+  const reportImport = useReportImport(
+    root,
+    current?.id,
+    selection.baseline,
+    (run, previous) => {
+      if (previous && current) {
+        setRuns((old) => {
+          const next = mergeRun(old, run);
+          // Keep the selected run even when it was last in a full history.
+          const selected = old.find((item) => item.id === current.id);
+          if (selected && !next.includes(selected))
+            next[next.length - 1] = selected;
+          return next;
+        });
+        setSelectedRun(current.id);
+        selection.setBaseline(run.id);
+        return;
+      }
+      setRuns((old) => mergeRun(old, run));
+      setSelectedRun(run.id);
+      setFrozen(true);
+      source.navigateToFile(run.request.file);
+      setRange(null);
+      setError("");
+      resetFindingFilters();
+      setTab("findings");
+    },
+  );
   async function createRecipe(draft: RecipeDraft) {
     const path = sourceFileName(draft.path);
     draft = {
@@ -686,6 +704,7 @@ function App() {
             </button>
           </div>
         )}
+        {reportImport.previousInput}
         {reportImport.message}
         {connectionMessage && (
           <div className="message notice-message" role="status">
@@ -1005,6 +1024,7 @@ function App() {
                   onRecipeDraft={setRecipeDraft}
                   selection={selection}
                   scaffold={scaffold}
+                  onImportPrevious={reportImport.choosePrevious}
                   runCheck={runCheck}
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope

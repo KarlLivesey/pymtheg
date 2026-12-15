@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import { useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
+import { useChanged } from "./useChanged";
 import type { StudioRun } from "../../src/studio/protocol";
 import { appendRows, reportRows, withRows } from "./report-batches";
 import {
@@ -9,14 +10,18 @@ import {
 } from "./report-files";
 import type { ImportMessage } from "./report-worker";
 
-type ImportJob = { reader: FileReader; worker?: Worker };
+type ImportJob = { reader: FileReader; worker?: Worker; previous: boolean };
 
 export function useReportImport(
   root: string | undefined,
-  onReady: (run: StudioRun) => void,
+  currentId: string | undefined,
+  baseline: string,
+  onReady: (run: StudioRun, previous: boolean) => void,
 ) {
   const projectButton = useRef<HTMLButtonElement>(null);
   const reportInput = useRef<HTMLInputElement>(null);
+  const previousInput = useRef<HTMLInputElement>(null);
+  const [previous, setPrevious] = useState(false);
   const notice = useRef<HTMLDivElement>(null);
   const active = useRef<ImportJob | null>(null);
   const [reading, setReading] = useState("");
@@ -29,7 +34,15 @@ export function useReportImport(
     job?.reader.abort();
     job?.worker?.terminate();
   }
-  useEffect(() => stop, []);
+  useLayoutEffect(() => stop, []);
+  // A new choice on either side supersedes a pending comparison import.
+  useLayoutEffect(() => {
+    if (active.current?.previous) stop();
+  }, [currentId, baseline]);
+  if (useChanged([currentId, baseline]) && previous) {
+    setReading("");
+    setError("");
+  }
 
   function restoreFocus() {
     if (notice.current?.contains(document.activeElement))
@@ -46,6 +59,8 @@ export function useReportImport(
   function onImport(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     if (!file) return;
+    const asPrevious = event.currentTarget === previousInput.current;
+    setPrevious(asPrevious);
     event.currentTarget.value = "";
     restoreFocus();
     stop();
@@ -57,7 +72,7 @@ export function useReportImport(
     setError("");
     setReading("Reading report " + file.name);
     const reader = new FileReader();
-    const job: ImportJob = { reader };
+    const job: ImportJob = { reader, previous: asPrevious };
     active.current = job;
     reader.onprogress = ({ loaded }) => {
       if (active.current === job && file.size)
@@ -77,7 +92,7 @@ export function useReportImport(
         setError("Could not import " + file.name + ". " + result.error);
       } else {
         restoreFocus();
-        onReady({ ...result.run, importName: file.name });
+        onReady({ ...result.run, importName: file.name }, job.previous);
       }
     };
     reader.onloadend = () => {
@@ -144,10 +159,29 @@ export function useReportImport(
     <div ref={notice} className="message error-message" role="alert">
       <span>{error}</span>
       <button onClick={dismiss}>Dismiss</button>
-      <button onClick={() => reportInput.current?.click()}>
+      <button
+        onClick={() =>
+          (previous ? previousInput : reportInput).current?.click()
+        }
+      >
         Choose another report
       </button>
     </div>
   ) : null;
-  return { projectButton, reportInput, onImport, message };
+  return {
+    projectButton,
+    reportInput,
+    onImport,
+    message,
+    previousInput: (
+      <input
+        ref={previousInput}
+        hidden
+        type="file"
+        accept=".json"
+        onChange={onImport}
+      />
+    ),
+    choosePrevious: () => previousInput.current?.click(),
+  };
 }

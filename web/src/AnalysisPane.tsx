@@ -70,6 +70,7 @@ export function AnalysisPane({
   onOpenSnapshot,
   onHistoryInspect,
   onCompareInspect,
+  onImportPrevious,
   backToComparison,
 }: {
   project: ProjectView | null;
@@ -102,6 +103,7 @@ export function AnalysisPane({
   // Show an earlier run's frozen snapshot, from History or at a compared span.
   onHistoryInspect: (run: StudioRun) => void;
   onCompareInspect: (run: StudioRun, span: Span) => void;
+  onImportPrevious: () => void;
   backToComparison: (() => void) | undefined;
 }) {
   const {
@@ -437,6 +439,7 @@ export function AnalysisPane({
             runs={runs}
             baseline={baseline}
             onBaseline={setBaseline}
+            onImportPrevious={onImportPrevious}
             onSelectRun={onHistoryInspect}
             onInspect={onCompareInspect}
           />
