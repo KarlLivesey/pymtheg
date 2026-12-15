@@ -114,6 +114,12 @@ export function traceSummary(result: AnalysisResult) {
   return { total, ...traceEnding(witness, total) };
 }
 
+function traceState(raw: unknown) {
+  if (!object(raw) || !object(raw.values))
+    throw Error("Malformed stored trace state");
+  return raw as { values: Record<string, unknown>; event?: unknown };
+}
+
 // In a validated trace, state i consumes event i - 1 until the first
 // stutter. Keep only that boundary, never the decoded steps or their values.
 const firstStutter = new WeakMap<AnalysisResult, number>();
@@ -146,11 +152,25 @@ export function tracePage(
       : Math.min(states.length, offset + limit);
   let eventIndex = Math.max(0, start - 1);
   let aligned = states.length;
-  let values: Record<string, unknown> = {};
+  let values: Record<string, unknown> | undefined;
   for (let index = start; index < end; index++) {
-    const raw = states[index];
-    if (!object(raw) || !object(raw.values))
-      throw Error("Malformed stored trace state");
+    if (boundary !== undefined && steps.length >= limit) break;
+    // Before the first stutter each event corresponds to one validated
+    // state. Skip unrelated states, including their values and spans.
+    if (
+      boundary !== undefined &&
+      index < boundary &&
+      filter?.eventName !== undefined
+    ) {
+      if (index === 0) continue;
+      const event = events[eventIndex];
+      if (object(event) && event.operation !== filter.eventName) {
+        eventIndex++;
+        values = undefined;
+        continue;
+      }
+    }
+    const raw = traceState(states[index]);
     if (index > 0 && raw.event === -1 && index < aligned) aligned = index;
     const event = index === 0 || raw.event === -1 ? null : events[eventIndex++];
     if (
@@ -161,16 +181,12 @@ export function tracePage(
         !object(event.span))
     )
       throw Error("Stored trace is missing a source event");
-    // The first step on a page still compares against its actual predecessor.
     const previous = values;
     values = raw.values;
     if (index < offset) continue;
     // A filtered page counts matches, but offsets always refer to trace steps.
     // On the first read we must still validate the tail before caching it.
-    if (steps.length >= limit) {
-      if (boundary !== undefined) break;
-      continue;
-    }
+    if (steps.length >= limit) continue;
     const changes: TraceStep["changes"] = [];
     if (filter) {
       if (index === 0) continue;
@@ -180,7 +196,12 @@ export function tracePage(
       )
         continue;
       if ("stateName" in filter) {
-        const change = traceChange(previous, values, filter.stateName);
+        // A skipped event may have changed this value.
+        const change = traceChange(
+          previous ?? traceState(states[index - 1]).values,
+          values,
+          filter.stateName,
+        );
         if (!change) continue;
         changes.push(change);
       } else if (!object(event)) {
@@ -189,7 +210,7 @@ export function tracePage(
       }
     } else {
       for (const { name, before, after, changed } of traceValues(
-        previous,
+        previous ?? {},
         values,
       )) {
         if (changed)
