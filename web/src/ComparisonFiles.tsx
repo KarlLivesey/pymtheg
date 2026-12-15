@@ -8,7 +8,34 @@ import type { useComparisonSettings } from "./useAnalysisSelection";
 
 // A file can be in the snapshot even when its source text was omitted.
 function sources(run: StudioRun) {
-  return new Map(run.report?.snapshot.files.map((f) => [f.file, !!f.text]));
+  return new Map(run.report?.snapshot.files.map((f) => [f.file, f.text]));
+}
+
+// Compare only the two sources the user opens. Treat LF and CRLF alike
+// while keeping each side's original offsets for the snapshot editor.
+function firstDifference(
+  file: string,
+  text: string,
+  other: string | undefined,
+): Span {
+  const top = { file, start: 0, end: 0 };
+  if (!other || text === other) return top;
+  let start = 0;
+  let i = 0,
+    j = 0;
+  while (i < text.length && j < other.length) {
+    if (text.startsWith("\r\n", i)) i++;
+    if (other.startsWith("\r\n", j)) j++;
+    if (text[i] !== other[j]) break;
+    if (text[i] === "\n") start = i + 1;
+    i++;
+    j++;
+  }
+  if (i === text.length && j === other.length) return top;
+  const newline = text.indexOf("\n", start);
+  let end = newline < 0 ? text.length : newline;
+  if (end > start && text[end - 1] === "\r") end--;
+  return { file, start, end };
 }
 
 export function ComparisonFiles({
@@ -88,17 +115,20 @@ export function ComparisonFiles({
           function source(
             run: StudioRun,
             label: string,
-            available: boolean | undefined,
+            text: string | undefined,
+            other: string | undefined,
           ) {
-            if (available === undefined) return null;
-            if (!available || absolutePath(root, path) !== file)
+            if (text === undefined) return null;
+            if (!text || absolutePath(root, path) !== file)
               return <span>{label} source unavailable</span>;
             return (
               <button
                 className="text-link"
                 data-comparison-source={`file:${label}:${path}`}
                 aria-label={`${label} source: ${path}`}
-                onClick={() => onInspect(run, { file, start: 0, end: 0 })}
+                onClick={() =>
+                  onInspect(run, firstDifference(file, text, other))
+                }
               >
                 {label} source ↗
               </button>
@@ -108,8 +138,8 @@ export function ComparisonFiles({
             <article className="comparison-file" key={file}>
               <strong>{path}</strong>
               <span>{changeKind(file)}</span>
-              {source(previous, "Previous", before.get(file))}
-              {source(current, "Current", after.get(file))}
+              {source(previous, "Previous", before.get(file), after.get(file))}
+              {source(current, "Current", after.get(file), before.get(file))}
             </article>
           );
         }}
