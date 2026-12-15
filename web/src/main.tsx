@@ -842,6 +842,7 @@ function App() {
               <WorkspaceToolbar
                 file={file}
                 modalOpen={modalOpen}
+                saving={source.saving}
                 lastSave={source.lastSave}
                 dirty={dirty}
                 frozen={frozen}

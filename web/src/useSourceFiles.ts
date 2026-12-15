@@ -71,6 +71,7 @@ export function useSourceFiles({
     [file, setFile] = useState(""),
     [externalSnapshot, setExternalSnapshot] = useState<string | null>(null),
     [revision, setRevision] = useState(0),
+    [savingPaths, setSavingPaths] = useState(() => new Set<string>()),
     [lastSave, setLastSave] = useState<{ path: string; newer: boolean } | null>(
       null,
     ),
@@ -281,15 +282,32 @@ export function useSourceFiles({
     const pending = { text, expectedHash };
     pendingSaves.current.set(target, pending);
     const isLatest = () => pendingSaves.current.get(target) === pending;
+    // The write ends before any follow-up conflict comparison.
+    setSavingPaths((paths) => new Set(paths).add(target));
+    function finishWrite() {
+      if (!isLatest()) return;
+      setSavingPaths((paths) => {
+        const remaining = new Set(paths);
+        remaining.delete(target);
+        return remaining;
+      });
+    }
     try {
       const saved = readSourceFile(
-        await api("save", { path: target, text, expectedHash }),
+        await api("save", { path: target, text, expectedHash }).finally(
+          finishWrite,
+        ),
       );
       acknowledgeSave(saved, expectedHash);
-      setLastSave({ path: target, newer: buffersRef.current[target] !== text });
+      if (isLatest())
+        setLastSave({
+          path: target,
+          newer: buffersRef.current[target] !== text,
+        });
     } catch (e) {
       // A newer save of this path may already have succeeded.
       if (!isLatest()) return;
+      setLastSave((last) => (last?.path === target ? null : last));
       const saveError = String(e);
       setError(saveError);
       if (saveError.includes("File was deleted on disk")) {
@@ -493,6 +511,7 @@ export function useSourceFiles({
     setFile,
     revision,
     setRevision,
+    saving: !frozen && savingPaths.has(file),
     lastSave,
     diskConflict,
     setDiskConflict,
