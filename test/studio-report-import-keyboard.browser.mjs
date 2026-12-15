@@ -165,6 +165,9 @@ try {
   await expect(
     page.getByLabel("Run source snapshot").locator(".source-finding"),
   ).toHaveText("3");
+  await page
+    .getByRole("button", { name: /T002.*main\.pym:2:10/ })
+    .press("Enter");
   await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
   await expect(search).toHaveValue("t002");
   await expect(errors).toHaveAttribute("aria-pressed", "true");
