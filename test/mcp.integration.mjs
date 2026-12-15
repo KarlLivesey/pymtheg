@@ -88,6 +88,20 @@ for (const method of ["simulate", "verify"])
       );
       assert.ok(evidence.length);
       assert.ok(evidence.every((p) => p.outcome === "no_counterexample"));
+      const changes = await tool("read_run", {
+        runId: fixed.runId,
+        previousRunId: bad.runId,
+        section: "comparison_index",
+      });
+      assert.ok(
+        changes.items.some(
+          (item) =>
+            item.change === "notReported" &&
+            item.runId === bad.runId &&
+            item.trace?.propertyId === violation.propertyId &&
+            item.trace.total === trace.total,
+        ),
+      );
       assert.ok(
         evidence.every(
           (p) =>
