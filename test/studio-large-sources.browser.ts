@@ -64,6 +64,9 @@ try {
     exact: true,
   });
   await expect(more).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "main.pym", exact: true }),
+  ).toHaveAttribute("aria-current", "true");
   await search.press("ArrowDown");
   await page.keyboard.press("End");
   await page.keyboard.press("Tab");

@@ -29,6 +29,8 @@ problems of their own.
    requirement or decision, or **Start with a recipe** for a small checked design.
    With existing source, choose a file in the explorer. A file argument opens it
    first; project configuration can also set `defaultFile`.
+   If the open file matches your filters but is on a later page, its path
+   appears above the list under **Current file**.
    **Unsaved only** shows files with unsaved edits, including recovered drafts.
    Type part of a path to filter the list. Press Down to reach the first file,
    then Up or Down to move and Enter to open it. From a file, Home and End

@@ -66,6 +66,17 @@ export function FileExplorer({
     () => byFolder(matches.slice(0, fileLimit)),
     [matches, fileLimit],
   );
+  // Keep a matching current file reachable without expanding all prior pages.
+  const pinned = useMemo(
+    () =>
+      matches.length > fileLimit &&
+      matches.findIndex((f) => f.path === file) >= fileLimit,
+    [matches, file, fileLimit],
+  );
+  const nextFile =
+    matches[fileLimit]?.path === file
+      ? matches[fileLimit + 1]
+      : matches[fileLimit];
   const singleMatch = query && matches.length === 1 ? matches[0] : undefined;
   // The pager disappears on the last page. Follow the first new path even
   // when folder grouping inserts it above previously visible files.
@@ -76,6 +87,23 @@ export function FileExplorer({
       row.focus();
     }
   }, []);
+  function fileButton(path: string, label = basename(path)) {
+    return (
+      <button
+        ref={focusNewRow}
+        className={`file-row ${file === path ? "selected" : ""}`}
+        onClick={() => onOpen(path)}
+        aria-current={file === path ? "true" : undefined}
+        title={path}
+        aria-label={path}
+      >
+        <strong>{label}</strong>
+        {draftPaths.has(path) && (
+          <i className="dirty-dot" aria-label="Unsaved changes" />
+        )}
+      </button>
+    );
+  }
   function matchSummary() {
     if (!matches.length)
       return query ? "No matching files." : "No unsaved files.";
@@ -185,6 +213,12 @@ export function FileExplorer({
             <p className="file-filter">{matchSummary()}</p>
           )}
         </div>
+        {pinned && (
+          <div className="file-folder">
+            <div className="file-folder-name">Current file</div>
+            {fileButton(file, file)}
+          </div>
+        )}
         {folders.map(([folder, files]) => (
           <div key={folder} className="file-folder">
             {folder && <div className="file-folder-name">{folder}/</div>}
@@ -193,29 +227,16 @@ export function FileExplorer({
               aria-label={`${folder || "Project"} files`}
             >
               {files.map((f) => (
-                <li key={f.path}>
-                  <button
-                    ref={focusNewRow}
-                    className={`file-row ${file === f.path ? "selected" : ""}`}
-                    onClick={() => onOpen(f.path)}
-                    title={f.path}
-                    aria-label={f.path}
-                  >
-                    <strong>{basename(f.path)}</strong>
-                    {draftPaths.has(f.path) && (
-                      <i className="dirty-dot" aria-label="Unsaved changes" />
-                    )}
-                  </button>
-                </li>
+                <li key={f.path}>{fileButton(f.path)}</li>
               ))}
             </ul>
           </div>
         ))}
-        {matches.length > fileLimit && (
+        {nextFile && (
           <button
             onClick={(event) => {
               pageFocus.current =
-                event.detail === 0 ? matches[fileLimit]?.path : undefined;
+                event.detail === 0 ? nextFile.path : undefined;
               setFileLimit((n) => n + 200);
             }}
           >
