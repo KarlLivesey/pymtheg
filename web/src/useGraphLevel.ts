@@ -7,7 +7,7 @@ import type {
 } from "../../src/studio/code-graph-folders";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import type { FolderView, Level, LevelData } from "./code-graph-draw";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 
 interface Status {
   indexExists: boolean;
@@ -79,9 +79,16 @@ export function useGraphLevel(level: Level, codeChanges: number) {
   useEffect(() => {
     if (!status?.indexExists) return;
     const abort = new AbortController();
+    let rechecking = false;
     const fail = (e: unknown) => {
-      if (!abort.signal.aborted)
-        setLevelFailed({ key: levelKey, error: String(e) });
+      if (abort.signal.aborted) return;
+      setLevelFailed({ key: levelKey, error: String(e) });
+      // The index may have disappeared since the status read. Confirm once
+      // per level load, even if both the folder and its links conflict.
+      if (!rechecking && e instanceof ApiError && e.status === 409) {
+        rechecking = true;
+        setStatusTick((tick) => tick + 1);
+      }
     };
     // Keep the current level mounted while it refreshes, including any
     // planning form the user is editing.
