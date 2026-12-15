@@ -38,6 +38,8 @@ problems of their own.
    Returning to the Findings tab in the same run keeps your page.
    Select the Findings count to clear the filters and start at the first page.
    Open **What to do next & evidence** to page through related declarations.
+   In Text mode, **Find in source** searches the open file, including a
+   read-only snapshot. With the editor focused, Ctrl/⌘ F opens the same search.
    Definition/F12 and
    References/Shift-F12 use resolved symbols from the current checked snapshot.
    Search references by file or line (for example, `orders.pym:42`) or page

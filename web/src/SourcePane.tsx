@@ -11,7 +11,7 @@ import type {
 import type { RangeDraft } from "../../src/studio/range-data";
 import { BlockEditor } from "./BlockEditor";
 import { blocks } from "./blocks";
-import { Editor } from "./Editor";
+import { Editor, type EditorActions } from "./Editor";
 import { InterfaceHint } from "./InterfaceHint";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
@@ -119,9 +119,7 @@ export function SourcePane({
         : `${value.length.toLocaleString()} characters`;
     return `${lineLabel} · ${characters}`;
   }, [value]);
-  const editorActions = useRef<{ undo: () => void; redo: () => void } | null>(
-    null,
-  );
+  const editorActions = useRef<EditorActions | null>(null);
   const blockPicker = useRef<HTMLDialogElement>(null);
   const [blockInsertion, setBlockInsertion] = useState<{
     serial: number;
@@ -261,6 +259,12 @@ export function SourcePane({
         <div className="pane-heading">
           <span>SPECIFICATION</span>
           <div className="navigation-actions">
+            <button
+              className="text-link"
+              onClick={() => editorActions.current?.find()}
+            >
+              Find in source
+            </button>
             <button className="text-link" disabled={frozen} onClick={onFormat}>
               Format
             </button>
