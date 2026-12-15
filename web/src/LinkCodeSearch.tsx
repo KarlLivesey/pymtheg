@@ -39,7 +39,7 @@ export function LinkCodeSearch({
     [busy, setBusy] = useState(false);
   const text = query.trim();
   useEffect(() => {
-    if (!text) return;
+    if (!text || !indexed) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
       api(
@@ -84,8 +84,9 @@ export function LinkCodeSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [record, text, readKey, scope]);
+  }, [record, text, readKey, scope, indexed]);
   const current =
+    indexed &&
     found?.record === record &&
     found.readKey === readKey &&
     found.scope === scope &&
@@ -182,15 +183,15 @@ export function LinkCodeSearch({
       )}
       {text && !current && (
         <p role="status" className="muted">
-          Searching…
+          {indexed
+            ? "Searching…"
+            : "This search will run once code is indexed."}
         </p>
       )}
       {current?.error && <p role="alert">Search failed: {current.error}</p>}
       {current && !current.error && !hits.length && (
         <p className="muted">
-          {indexed
-            ? "No declaration matches. The code graph answers from its last index."
-            : "Nothing to search yet: the code has not been indexed. Re-index the code above, then search again."}
+          No declaration matches. The code graph answers from its last index.
         </p>
       )}
       {message && <p role="status">{message}</p>}
