@@ -106,6 +106,18 @@ export function useSourceFiles({
     () => unsavedBufferEntries(buffers, sourceByPath),
     [buffers, sourceByPath],
   );
+  function runBuffers() {
+    // An open or edit can submit a run before the next render. Only reuse
+    // the file index and draft list while their inputs are still current.
+    const current = buffersRef.current;
+    if (sourceFilesRef.current !== files)
+      return unsavedBuffers(current, sourceFilesRef.current);
+    const entries =
+      current === buffers
+        ? unsaved
+        : unsavedBufferEntries(current, sourceByPath);
+    return Object.fromEntries(entries);
+  }
   const unsavedPaths = useMemo(
     () => new Set(unsaved.map(([path]) => path)),
     [unsaved],
@@ -463,6 +475,7 @@ export function useSourceFiles({
     buffersRef,
     fileRef,
     sourceFilesRef,
+    runBuffers,
     edit,
     rememberDeletedFile,
     openFile,
