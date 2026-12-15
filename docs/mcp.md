@@ -511,7 +511,8 @@ skipped. `total` counts all trace steps. Follow `nextOffset` to the next match,
 or use a match's index as the `trace` offset to inspect its state.
 
 To follow one value, use `section: "trace_changes"` with a `propertyId` and
-an exact `stateName`. Each matching step shows its original index, operation,
+an exact `stateName`. Add an exact `eventName` to see only changes made by
+that operation. Each matching step shows its original index, operation,
 source span and the value before and after. An absent side is omitted, while
 a recorded null stays null. Step 0 is the initial state and never a change.
 `total` counts all trace steps. Start at `offset: 0` and follow `nextOffset`
@@ -642,15 +643,23 @@ const traceEvents = await call("read_run", {
 });
 expect(traceEvents.steps[0].index === 1 && traceEvents.nextOffset === 2);
 expect(traceEvents.steps[0].operation === "add" && !("values" in traceEvents.steps[0]));
-const traceChanges = await call("read_run", {
+const changesToN = {
   runId: failing.runId,
   section: "trace_changes",
   propertyId: violation.propertyId,
   stateName: "n",
   limit: 1,
-});
+};
+const traceChanges = await call("read_run", changesToN);
 expect(traceChanges.steps[0].index === 1 && traceChanges.steps[0].after === "1");
 expect(traceChanges.nextOffset === 2);
+const additions = await call("read_run", {
+  ...changesToN,
+  eventName: "add",
+  offset: traceChanges.nextOffset,
+});
+expect(additions.steps[0].before === "1" && additions.steps[0].after === "2");
+expect(additions.nextOffset === null);
 let stepText = "",
   stepOffset = 0;
 do {

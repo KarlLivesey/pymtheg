@@ -118,9 +118,9 @@ export function traceSummary(result: AnalysisResult) {
 // stutter. Keep only that boundary, never the decoded steps or their values.
 const firstStutter = new WeakMap<AnalysisResult, number>();
 
-// An event page can list all real transitions or just one exact operation.
+// Both event pages and changes to one value can select an exact operation.
 export type TraceFilter =
-  | { stateName: string }
+  | { stateName: string; eventName?: string | undefined }
   | { eventName: string | undefined };
 
 /** Validate the entire witness once for immutable results, on every read otherwise. */
@@ -172,20 +172,21 @@ export function tracePage(
       continue;
     }
     const changes: TraceStep["changes"] = [];
-    if (filter && "eventName" in filter) {
-      // Initial states and stutters have no source event. Skip value
-      // comparisons entirely when the caller only needs event locations.
-      if (!object(event)) continue;
+    if (filter) {
+      if (index === 0) continue;
       if (
         filter.eventName !== undefined &&
-        event.operation !== filter.eventName
+        (!object(event) || event.operation !== filter.eventName)
       )
         continue;
-    } else if (filter) {
-      if (index === 0) continue;
-      const change = traceChange(previous, values, filter.stateName);
-      if (!change) continue;
-      changes.push(change);
+      if ("stateName" in filter) {
+        const change = traceChange(previous, values, filter.stateName);
+        if (!change) continue;
+        changes.push(change);
+      } else if (!object(event)) {
+        // A stutter has no recorded operation to list.
+        continue;
+      }
     } else {
       for (const { name, before, after, changed } of traceValues(
         previous,
