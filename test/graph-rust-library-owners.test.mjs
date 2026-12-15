@@ -34,9 +34,18 @@ test("library owner paths follow impl structure; anything unprovable is unnamed"
     ["core", "slice/impl#[`[T]`]iter().", "slice::[T]::iter"],
     ["alloc", "slice/impl#[`[T]`]to_vec().", "slice::[T]::to_vec"],
     ["core", "array/impl#[`[T; N]`]map().", "array::[T; N]::map"],
+    ["core", "slice/impl#[`[T; N]`]map().", "slice::[T; N]::map"],
+    [
+      "core",
+      "nested/items/impl#[`[E; L]`]get().",
+      "nested::items::[E; L]::get",
+    ],
     ["core", "array/impl#[`[T; N]`][Go]go().", undefined],
     ["core", "array/impl#[`[T; N]`]map().[", undefined],
     ["dep", "array/impl#[`[T; N]`]map().", undefined],
+    ["core", "inner/impl#[`*mut E`][Go]go().", undefined],
+    ["core", "inner/impl#[`*const E`]add().[", undefined],
+    ["dep", "inner/impl#[`*const E`]add().", undefined],
     ["alloc", "vec/impl#[`Vec<T, A>`]capacity().", "vec::Vec::capacity"],
     ["dep", "impl#[`Bag<T>`][Probe]run().", "<Bag as Probe>::run"],
     // A trait impl for a bare parameter is a blanket, whatever its name.
@@ -48,7 +57,6 @@ test("library owner paths follow impl structure; anything unprovable is unnamed"
     ["dep", "impl#[`&Value`][Go]go().", undefined],
     // Slice-like forms that are not the exact `[T]` inherent impl.
     ["core", "slice/impl#[`[u8]`]iter().", undefined],
-    ["core", "slice/impl#[`[T; N]`]map().", undefined],
     ["core", "slice/impl#[`&[T]`]iter().", undefined],
     ["core", "other/impl#[`[T]`]iter().", undefined],
     ["core", "slice/impl#[`[T]`][Clone]clone().", undefined],
@@ -161,7 +169,9 @@ test(
         `use dep::{Go, Constructed, Aliased};
 pub fn call() { 42u32.go(); dep::X.named(); dep::Item(1u32).constructed(); 42u32.aliased(); }
 fn pair() -> [u8; 2] { [1, 2] }
-pub fn results() {
+pub fn results(xs: &mut [u8]) {
+    let _ = xs.as_ptr().wrapping_add(1);
+    let _ = xs.as_mut_ptr().wrapping_add(1);
     let _ = pair().map(u16::from);
     let _ = pair().into_iter().map(u16::from);
 }
@@ -196,6 +206,15 @@ pub fn results() {
         (link) => link.targetName === "pair().into_iter().map",
       );
       assert.equal(iterator?.resolution, "unresolved");
+      for (const [name, owner] of [
+        ["xs.as_ptr().wrapping_add", "ptr::const_ptr::*const T"],
+        ["xs.as_mut_ptr().wrapping_add", "ptr::mut_ptr::*mut T"],
+      ]) {
+        const pointer = calls.find((link) => link.targetName === name);
+        assert.equal(pointer?.resolution, "library");
+        assert.equal(pointer.libraries[0].symbol, `${owner}::wrapping_add`);
+        assert.equal(pointer.libraries[0].evidence, "toolchain-declaring-path");
+      }
       assert.ok(blanket, "blanket call exists");
       assert.equal(blanket.data?.toolchainLibrary, undefined);
       assert.ok(
