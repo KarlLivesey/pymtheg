@@ -62,6 +62,7 @@ export function useRunScopes(
 export function WorkspaceToolbar({
   file,
   modalOpen,
+  saving,
   lastSave,
   dirty,
   frozen,
@@ -84,6 +85,7 @@ export function WorkspaceToolbar({
 }: {
   file: string;
   modalOpen: boolean;
+  saving: boolean;
   lastSave: { path: string; newer: boolean } | null;
   dirty: boolean;
   frozen: boolean;
@@ -128,6 +130,15 @@ export function WorkspaceToolbar({
     ),
     [entry, entries, selectedEntry, onEntry],
   );
+  const savedHere = lastSave?.path === file;
+  function saveAnnouncement() {
+    const name = basename(file);
+    if (saving) return `Saving ${name}…`;
+    if (!dirty) return savedHere ? `Saved ${name}` : "";
+    if (savedHere && lastSave.newer)
+      return `Saved ${name}; newer edits remain in your buffer.`;
+    return `Unsaved changes in ${name}`;
+  }
   const canRun = file && selectedEntry && connected && !needsScope;
   return (
     <div className="workspace-toolbar">
@@ -144,20 +155,12 @@ export function WorkspaceToolbar({
         </h2>
         <span
           className="file-save-state muted"
-          role={!modalOpen && lastSave?.path === file ? "status" : undefined}
+          role={!modalOpen && (saving || savedHere) ? "status" : undefined}
         >
           <span aria-hidden="true">
-            {dirty ? "Unsaved" : lastSave?.path === file ? "Saved" : ""}
+            {saving ? "Saving…" : dirty ? "Unsaved" : savedHere ? "Saved" : ""}
           </span>
-          <span className="sr-only">
-            {dirty
-              ? lastSave?.path === file && lastSave.newer
-                ? `Saved ${basename(file)}; newer edits remain in your buffer.`
-                : `Unsaved changes in ${basename(file)}`
-              : lastSave?.path === file
-                ? `Saved ${basename(file)}`
-                : ""}
-          </span>
+          <span className="sr-only">{saveAnnouncement()}</span>
         </span>
         {frozen && <span className="badge snapshot">RUN SNAPSHOT</span>}
         <button
