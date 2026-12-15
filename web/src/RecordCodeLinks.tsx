@@ -164,7 +164,7 @@ export function RecordCodeLinks({
   }>();
   const [removing, setRemoving] = useState("");
   const remove = async () => {
-    if (!confirming || removing) return;
+    if (!confirming || removing || reading) return;
     heading.current?.focus({ preventScroll: true });
     setConfirming(undefined);
     setRemoving(confirming.link);
@@ -298,6 +298,7 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
+                      aria-disabled={reading}
                       onClick={() => void remove()}
                     >
                       Remove
@@ -314,13 +315,14 @@ export function RecordCodeLinks({
                   <button
                     type="button"
                     className="text-link"
-                    disabled={reading || !!removing}
-                    onClick={() =>
+                    aria-disabled={reading || !!removing}
+                    onClick={() => {
+                      if (reading || removing) return;
                       setConfirming({
                         link: link.id,
                         expectedTarget: link.target,
-                      })
-                    }
+                      });
+                    }}
                   >
                     Remove link to {link.name}
                   </button>
@@ -333,10 +335,11 @@ export function RecordCodeLinks({
                     <button
                       type="button"
                       className="text-link"
-                      disabled={removing === link.id}
-                      onClick={() =>
-                        void accept(link.id, link.target, link.name)
-                      }
+                      aria-disabled={reading || removing === link.id}
+                      onClick={() => {
+                        if (reading || removing === link.id) return;
+                        void accept(link.id, link.target, link.name);
+                      }}
                     >
                       Accept change to {link.name}
                     </button>
