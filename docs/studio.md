@@ -457,8 +457,9 @@ link opens at that line. The comparison treats LF and CRLF alike. A file in
 only one run can reflect different check coverage. Identical findings are
 counted individually.
 Search new and no longer reported findings by file, code or message.
-In **Browse changed files**, choose **Findings for this file** to see only
-changes reported against that exact path. You can search within those findings.
+**Browse changed files** shows how many findings are new or no longer reported
+for each changed file when findings differ. Choose **Findings for this file**
+to search just the findings reported against that exact path.
 **Clear file filter** keeps your search and shows matches across all files.
 For two searches of the same entry, **Show search differences** lists changed
 bounds and tool versions from the state-domain results. It also compares

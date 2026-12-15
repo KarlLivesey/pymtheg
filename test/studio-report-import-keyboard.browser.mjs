@@ -136,9 +136,13 @@ try {
   await search.fill("missing text");
   await expect(page.getByText("No matching findings.")).toBeVisible();
   await page.getByRole("button", { name: "Browse changed files" }).click();
-  await page
-    .getByRole("button", { name: "Findings for this file · main.pym" })
-    .press("Enter");
+  const fileFindings = page.getByRole("button", {
+    name: "Findings for this file · main.pym",
+  });
+  await expect(fileFindings).toHaveAccessibleDescription(
+    `${report.diagnostics.length} new, 0 no longer reported`,
+  );
+  await fileFindings.press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   await search.fill("t002");
