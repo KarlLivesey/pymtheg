@@ -185,7 +185,7 @@ export function CodeGraphPanel({
         )}
         {isolated.length > 0 && (
           <p className="muted">
-            Not linked to anything else at this level: {isolated.length} (
+            {isolated.length} without recorded links at this level (
             {isolated
               .slice(0, 5)
               .map((n) => n.label)
@@ -256,11 +256,28 @@ export function CodeGraphPanel({
           {detail.kind} · {detail.file}
           {detail.line ? `:${detail.line}` : ""}
           {detail.module ? ` · ${detail.module}` : ""}
-          {detail.status && detail.status !== "clean"
+          {detail.node.type === "symbol" &&
+          detail.status &&
+          detail.status !== "clean"
             ? ` · parsed ${detail.status}`
             : ""}
         </p>
       )}
+      {detail?.node.type === "file" &&
+        (detail.status === "failed" || detail.status === "partial") && (
+          <section className="code-graph-warning" aria-label="Indexing problem">
+            <h3>
+              {detail.status === "failed"
+                ? "File indexing failed"
+                : "File partially indexed"}
+            </h3>
+            {detail.diagnostic && <p>{detail.diagnostic}</p>}
+            <p>
+              Declarations and links may be missing. Fix the problem and
+              re-index the project.
+            </p>
+          </section>
+        )}
       {selected.type === "group" && (
         <p className="muted">{selected.node.detail}</p>
       )}
@@ -345,7 +362,10 @@ export function CodeGraphPanel({
       )}
       {fan && <FanTable fan={fan} />}
       {detail?.missingGlobalTypes && (
-        <section className="code-graph-types" aria-label="Missing global types">
+        <section
+          className="code-graph-warning"
+          aria-label="Missing global types"
+        >
           <h3>Missing global types</h3>
           <p>
             The graph couldn’t confirm{" "}
@@ -382,7 +402,7 @@ export function CodeGraphPanel({
 function FanTable({ fan }: { fan: FanCount[] }) {
   if (!fan.length)
     return (
-      <p className="muted">Isolated: no links in or out (nesting aside).</p>
+      <p className="muted">No links recorded in or out (nesting aside).</p>
     );
   const kinds = [...new Set(fan.map((f) => f.kind))].sort();
   const count = (direction: string, kind: string, cls?: string) =>

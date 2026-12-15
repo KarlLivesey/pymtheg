@@ -626,6 +626,14 @@ try {
   await expect(graph.locator(".reindex-code [role=status]")).toContainText(
     "1 file failed in the last Studio run. Check broken.ts.",
   );
+  await scope.selectOption("files");
+  await search.fill("broken.ts");
+  await expect(results).toContainText("broken.ts");
+  await search.press("Enter");
+  await graph.getByRole("button", { name: /^broken\.ts,/ }).press("Space");
+  await expect(
+    graph.getByRole("region", { name: "Indexing problem" }),
+  ).toContainText("Syntax error at line 1");
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,
