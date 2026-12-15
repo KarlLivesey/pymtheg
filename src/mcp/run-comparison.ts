@@ -261,22 +261,25 @@ function differencePage(
 }
 
 // Each index array belongs to one side of one immutable comparison. Build
-// its path set only for filtered file pages and release it with the array.
-const findingPaths = new WeakMap<number[], Set<string>>();
+// its counts only for filtered file pages and release them with the array.
+const findingCounts = new WeakMap<number[], Map<string, number>>();
 
-function filesWithFindings(
+function findingsByFile(
   previous: AgentRun,
   current: AgentRun,
   change: (typeof findingChangeKinds)[number],
 ) {
   const indices = findingIndices(previous, current)[change];
-  const cached = findingPaths.get(indices);
+  const cached = findingCounts.get(indices);
   if (cached) return cached;
   const { diagnostics } = (change === "added" ? current : previous).report;
-  const paths = new Set<string>();
-  for (const index of indices) paths.add(diagnostics[index]!.span.file);
-  findingPaths.set(indices, paths);
-  return paths;
+  const counts = new Map<string, number>();
+  for (const index of indices) {
+    const file = diagnostics[index]!.span.file;
+    counts.set(file, (counts.get(file) ?? 0) + 1);
+  }
+  findingCounts.set(indices, counts);
+  return counts;
 }
 
 function fileChanges(
@@ -292,14 +295,15 @@ function fileChanges(
   previous: AgentRun,
   current: AgentRun,
 ) {
-  const paths = findingChange
-    ? filesWithFindings(previous, current, findingChange)
+  const counts = findingChange
+    ? findingsByFile(previous, current, findingChange)
     : undefined;
   const items = [];
   let nextOffset: number | null = null;
   for (let i = offset; i < changedFiles.length; i++) {
     const file = changedFiles[i]!;
-    if (paths && !paths.has(file)) continue;
+    const findingCount = counts?.get(file);
+    if (counts && findingCount === undefined) continue;
     const change = !before.has(file)
       ? "currentOnly"
       : !after.has(file)
@@ -321,6 +325,7 @@ function fileChanges(
       change,
       previousHash: before.get(file) ?? null,
       currentHash: after.get(file) ?? null,
+      ...(findingCount !== undefined && { findingCount }),
       ...(firstDifference && { firstDifference }),
     });
   }
