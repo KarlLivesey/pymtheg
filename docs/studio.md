@@ -465,13 +465,14 @@ counted individually.
 Search new and no longer reported findings by file, code or message.
 **Open trace** shows the recorded counterexample from the run that reported
 the finding. **Back to comparison** returns to the same pair and filters.
+Select **With a trace** to keep only findings with **Open trace** on either side.
 Use **Errors**, **Review** (warnings) or **Info** to filter both lists by
-severity. **All** keeps the file and search filters.
+severity. **All** keeps the file, search and trace filters.
 **Browse changed files** shows how many findings are new or no longer reported
 for each changed file when findings differ. Use **Finding changes** to limit
 the file list to either group or both. **Findings for this file** clears
-the finding search and shows all severities for that exact path.
-**Only this file** on a finding keeps the selected severity and works even
+the finding filters and shows all findings for that exact path.
+**Only this file** on a finding keeps the severity and trace filters even
 if the source file did not change.
 **Clear file filter** keeps your search and shows matches across all files.
 For two searches of the same entry, **Show search differences** lists changed

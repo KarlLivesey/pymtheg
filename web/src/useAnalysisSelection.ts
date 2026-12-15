@@ -168,6 +168,7 @@ export function useComparisonSettings(
     findingQuery: "",
     findingSeverity: "all",
     findingFile: null as string | null,
+    tracedOnly: false,
   };
   const defaults = {
     current,
@@ -247,15 +248,20 @@ export function useComparisonSettings(
         starts: { ...starts, paired: 0, unpaired: 0 },
       }),
     resetFindingFilters: () => updateFindings(findingDefaults),
-    setFindingFile: (
-      findingFile: string | null,
-      findingSeverity = settings.findingSeverity,
-    ) =>
+    setFindingFile: (findingFile: string | null, findingSeverity?: string) => {
+      // A changed-file shortcut opens all findings at the requested severity.
+      if (findingSeverity !== undefined)
+        return updateFindings({
+          ...findingDefaults,
+          findingFile,
+          findingSeverity,
+        });
       updateFindings({
         findingFile,
-        findingSeverity,
         findingQuery: findingFile === null ? settings.findingQuery : "",
-      }),
+      });
+    },
+    setTracedOnly: (tracedOnly: boolean) => updateFindings({ tracedOnly }),
     setFindingSeverity: (findingSeverity: string) =>
       updateFindings({ findingSeverity }),
     setFindingQuery: (findingQuery: string) => updateFindings({ findingQuery }),
