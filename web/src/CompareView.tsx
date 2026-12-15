@@ -46,6 +46,7 @@ export function CompareView({
   baseline,
   settings,
   onBaseline,
+  onImportPrevious,
   onSelectRun,
   onInspect,
 }: {
@@ -55,6 +56,7 @@ export function CompareView({
   baseline: string;
   settings: ReturnType<typeof useComparisonSettings>;
   onBaseline: (id: string) => void;
+  onImportPrevious: () => void;
   onSelectRun: (run: StudioRun) => void;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
@@ -103,6 +105,11 @@ export function CompareView({
               ))}
           </select>
         </label>
+        {a && (
+          <button className="text-link" onClick={onImportPrevious}>
+            Import previous report
+          </button>
+        )}
         {comparison && current && previous && (
           <button
             className="text-link comparison-swap"

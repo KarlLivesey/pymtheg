@@ -148,6 +148,24 @@ try {
   await expect(
     page.getByRole("button", { name: /T002.*View previous source/ }),
   ).toBeVisible();
+  const previous = page.waitForEvent("filechooser");
+  await page
+    .getByRole("button", { name: "Import previous report" })
+    .press("Enter");
+  await (
+    await previous
+  ).setFiles({
+    name: "previous.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(uploaded),
+  });
+  await expect(
+    page.getByLabel("Previous run").locator("option:checked"),
+  ).toContainText("previous.json");
+  await expect(page.locator(".statusbar")).toHaveAttribute(
+    "data-run-id",
+    baseline,
+  );
   console.log(
     "At 390px, Tab reaches report import, Enter opens the chooser, and a real report imports as historical evidence.",
   );

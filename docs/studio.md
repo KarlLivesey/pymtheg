@@ -444,7 +444,10 @@ coverage. Long forms retain their Apply action while scrolling.
 For imported designs, filter the file list, select a component in Structure and
 follow its direct dependencies. The impact count includes transitive consumers.
 Evidence filters isolate incomplete claims without hiding independent completed
-ones. In Compare, **Swap runs** makes the previous run the selected snapshot
+ones. In Compare, **Import previous report** adds a report to History and
+selects it as the previous run without switching the current run or editor.
+Changing either run cancels a pending comparison import.
+**Swap runs** makes the previous run the selected snapshot
 and reverses the comparison. In **Browse changed files**, search by path and
 use **File change** to show content changes or files present in only one run.
 When both runs include source text, expand **First differing line** to see
