@@ -279,23 +279,28 @@ export function useSourceFiles({
       acknowledgeSave(saved, expectedHash);
       setLastSave({ path: target, newer: buffersRef.current[target] !== text });
     } catch (e) {
-      setError(String(e));
-      if (String(e).includes("File was deleted on disk")) {
+      const saveError = String(e);
+      setError(saveError);
+      if (saveError.includes("File was deleted on disk")) {
         rememberDeletedFile(target);
         return;
       }
-      if (String(e).includes("File changed on disk")) {
+      if (saveError.includes("File changed on disk")) {
+        const stillCurrent = () =>
+          fileRef.current === target &&
+          pendingSaves.current.get(target) === pending;
         try {
           // The project listing can omit the text of a file outside its preload limit.
           const latest = await fetchSource(target);
-          if (
-            latest.path === target &&
-            fileRef.current === target &&
-            pendingSaves.current.get(target) === pending
-          )
-            setDiskConflict(latest);
-        } catch {
-          /* Original save error remains visible. */
+          if (latest.path === target && stillCurrent()) setDiskConflict(latest);
+        } catch (error) {
+          if (!stillCurrent()) return;
+          const reason = error instanceof Error ? error.message : String(error);
+          setError((current) =>
+            current === saveError
+              ? `File changed on disk. Your buffer is preserved. Could not compare ${target} (${reason}). Choose Reload disk to try again.`
+              : current,
+          );
         }
       }
     } finally {
