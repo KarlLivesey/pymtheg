@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { memo, useMemo, useState } from "react";
+import { memo, useMemo, useRef, useState } from "react";
 import {
   countEvidence,
   evidenceCounts,
@@ -126,6 +126,7 @@ export function EvidenceView({
   projectRoot: string;
 }) {
   const { query, setQuery, filter, setFilter, start, setStart } = settings;
+  const searchRef = useRef<HTMLInputElement>(null);
   const needle = query.toLowerCase();
   const results = report?.results;
   const traces = traceTargets(results);
@@ -208,6 +209,7 @@ export function EvidenceView({
       </div>
       <div className="filter-bar evidence-filters">
         <input
+          ref={searchRef}
           className="search"
           aria-label="Search evidence"
           placeholder="Search a component, assumption or unresolved decision…"
@@ -319,10 +321,28 @@ export function EvidenceView({
           );
         }}
       </AnalysisList>
-      {!rows.length && (
+      {!rows.length && ordered.length > 0 && (
         <div className="empty-state">
           <h3>No matching checks</h3>
-          <p>Change the search or filters to inspect other evidence.</p>
+          <button
+            className="button"
+            onClick={() => {
+              settings.reset();
+              searchRef.current?.focus();
+            }}
+          >
+            Clear all filters
+          </button>
+        </div>
+      )}
+      {!ordered.length && (
+        <div className="empty-state">
+          <h3>{report ? "No checks in this report" : "No report yet"}</h3>
+          <p>
+            {report
+              ? "Open Findings to review any issues recorded for this run."
+              : "Run a check or import a report to inspect its evidence."}
+          </p>
         </div>
       )}
     </>
