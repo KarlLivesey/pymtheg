@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { Report } from "../reporting/report.js";
+import type { Finding } from "../shared/identity.js";
 import { findingPresenter, type SourceLocation } from "../reporting/explain.js";
 import { agentSource, interfaceOutput } from "./identities.js";
 import { findingTraceLinks } from "./run-trace.js";
@@ -45,11 +46,12 @@ export function readFindings(
     offset: number;
     limit: number;
     file?: string | undefined;
+    severity?: Finding["severity"] | undefined;
     findingIndex?: number | undefined;
   },
   findingsFor: ReturnType<typeof findingPages>,
 ) {
-  const { offset, limit, file, findingIndex } = page;
+  const { offset, limit, file, severity, findingIndex } = page;
   const diagnostics =
     section === "findings"
       ? report.diagnostics
@@ -80,14 +82,14 @@ export function readFindings(
   }
 
   // Keep positions in the full list, including the next matching offset.
+  const filtered = file !== undefined || severity !== undefined;
   const total = diagnostics.length;
   const indices: number[] = [];
   let nextOffset: number | null = null;
   for (let i = offset; i < total; i++) {
-    if (
-      file !== undefined &&
-      agentSource(root, diagnostics[i]!.span.file) !== file
-    )
+    const diagnostic = diagnostics[i]!;
+    if (severity !== undefined && diagnostic.severity !== severity) continue;
+    if (file !== undefined && agentSource(root, diagnostic.span.file) !== file)
       continue;
     if (indices.length === limit) {
       nextOffset = i;
@@ -103,16 +105,16 @@ export function readFindings(
       items.push(
         interfaceOutput(root, {
           ...present(diagnostic),
-          ...(file !== undefined && { findingIndex: i }),
+          ...(filtered && { findingIndex: i }),
           trace: traceFor?.(diagnostic),
         }),
       );
     }
   }
   return output(
-    { summary, file, total, offset, items, nextOffset },
+    { summary, file, severity, total, offset, items, nextOffset },
     false,
-    `request a smaller page. For one large finding, use section ${section} with findingIndex=${indices[0] ?? offset} and offset=0 without file to page its related locations.`,
+    `request a smaller page. For one large finding, use section ${section} with findingIndex=${indices[0] ?? offset} and offset=0${filtered ? " without file or severity" : ""} to page its related locations.`,
   );
 }
 
