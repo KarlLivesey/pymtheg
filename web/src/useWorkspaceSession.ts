@@ -59,9 +59,20 @@ export function useWorkspaceSession({
       const recovered = Object.fromEntries(
         files.filter((f) => f.loaded !== false).map((f) => [f.path, f.text]),
       );
+      // Find the first disk entry for each draft in one pass. Only keep
+      // positions for drafts, even when the project lists thousands of files.
+      const positions = new Map<string, number>();
+      for (const draft of data.recovery.drafts) positions.set(draft.path, -1);
+      let remaining = positions.size;
+      for (let i = 0; remaining && i < files.length; i++) {
+        const path = files[i]!.path;
+        if (positions.get(path) !== -1) continue;
+        positions.set(path, i);
+        remaining--;
+      }
       let conflicts = 0;
       for (const draft of data.recovery.drafts) {
-        const index = files.findIndex((f) => f.path === draft.path);
+        const index = positions.get(draft.path)!;
         if (index >= 0) {
           if (draft.baseHash !== files[index]!.hash) {
             conflicts++;
@@ -70,13 +81,15 @@ export function useWorkspaceSession({
               hash: draft.baseHash ?? files[index]!.hash,
             };
           }
-        } else
+        } else {
+          positions.set(draft.path, files.length);
           files.push({
             path: draft.path,
             text: "",
             hash: draft.baseHash ?? "",
             exists: false,
           });
+        }
         recovered[draft.path] = draft.text;
       }
       for (const source of files)
