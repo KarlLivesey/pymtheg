@@ -164,6 +164,11 @@ export function useComparisonSettings(
   current: string | undefined,
   baseline: string,
 ) {
+  const findingDefaults = {
+    findingQuery: "",
+    findingSeverity: "all",
+    findingFile: null as string | null,
+  };
   const defaults = {
     current,
     baseline,
@@ -174,9 +179,7 @@ export function useComparisonSettings(
     workQuery: "",
     eventFilter: { query: "", exact: false },
     eventDifferences: false,
-    findingQuery: "",
-    findingSeverity: "all",
-    findingFile: null as string | null,
+    ...findingDefaults,
     starts: {
       files: 0,
       scope: 0,
@@ -197,6 +200,13 @@ export function useComparisonSettings(
   const { starts } = settings;
   const currentPath = usePathSettings(active, current);
   const previousPath = usePathSettings(active, baseline);
+  function updateFindings(filters: Partial<typeof findingDefaults>) {
+    setSettings({
+      ...settings,
+      ...filters,
+      starts: { ...starts, current: 0, previous: 0 },
+    });
+  }
   return {
     ...settings,
     currentPath,
@@ -236,29 +246,19 @@ export function useComparisonSettings(
         workQuery,
         starts: { ...starts, paired: 0, unpaired: 0 },
       }),
+    resetFindingFilters: () => updateFindings(findingDefaults),
     setFindingFile: (
       findingFile: string | null,
       findingSeverity = settings.findingSeverity,
     ) =>
-      setSettings({
-        ...settings,
+      updateFindings({
         findingFile,
         findingSeverity,
         findingQuery: findingFile === null ? settings.findingQuery : "",
-        starts: { ...starts, current: 0, previous: 0 },
       }),
     setFindingSeverity: (findingSeverity: string) =>
-      setSettings({
-        ...settings,
-        findingSeverity,
-        starts: { ...starts, current: 0, previous: 0 },
-      }),
-    setFindingQuery: (findingQuery: string) =>
-      setSettings({
-        ...settings,
-        findingQuery,
-        starts: { ...starts, current: 0, previous: 0 },
-      }),
+      updateFindings({ findingSeverity }),
+    setFindingQuery: (findingQuery: string) => updateFindings({ findingQuery }),
   };
 }
 

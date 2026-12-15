@@ -136,6 +136,12 @@ try {
   });
   await search.fill("missing text");
   await expect(page.getByText("No matching findings.")).toBeVisible();
+  await page
+    .getByRole("button", { name: "Clear all finding filters" })
+    .press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await search.fill("missing text");
   await info.press("Enter");
   await page.getByRole("button", { name: "Browse changed files" }).click();
   const fileFindings = page.getByRole("button", {
