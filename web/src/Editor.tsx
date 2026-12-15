@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: MIT
 import type { CompletionSite } from "../../src/studio/completion-position";
-import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
+import {
+  gotoLine,
+  openSearchPanel,
+  search,
+  searchKeymap,
+} from "@codemirror/search";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import {
   EditorState,
@@ -112,6 +117,7 @@ type SavedEditor = { doc: string } & Record<string, unknown>;
 const historyCache = new Map<string, SavedEditor>();
 export type EditorActions = {
   find: () => void;
+  goToLine: () => void;
   undo: () => void;
   redo: () => void;
 };
@@ -314,6 +320,13 @@ export function Editor(props: {
             color: "var(--ink)",
             borderColor: "var(--border)",
           },
+          ".cm-gotoLine": { paddingRight: "44px" },
+          ".cm-gotoLine button": { minWidth: "36px", minHeight: "36px" },
+          ".cm-gotoLine input": {
+            width: "7em",
+            minHeight: "36px",
+            fontSize: "16px",
+          },
           ".cm-tooltip-autocomplete ul li[aria-selected]": {
             background: "var(--action)",
             color: "var(--on-action)",
@@ -360,6 +373,9 @@ export function Editor(props: {
     latest.current.onActions?.({
       find: () => {
         openSearchPanel(editor);
+      },
+      goToLine: () => {
+        gotoLine(editor);
       },
       undo: () => {
         undo(editor);
