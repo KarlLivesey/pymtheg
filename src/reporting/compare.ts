@@ -126,13 +126,39 @@ export function compareFindings(current: Report, previous: Report) {
     notReported: difference(previous, current),
   };
 }
+function fileHashes(report: Report) {
+  const hashes = new Map<string, string>();
+  for (const { file, hash } of report.snapshot.files) hashes.set(file, hash);
+  return hashes;
+}
+
 export function compareSourceFiles(current: Report, previous: Report) {
-  const before = new Map(previous.snapshot.files.map((f) => [f.file, f.hash])),
-    after = new Map(current.snapshot.files.map((f) => [f.file, f.hash]));
-  const changedFiles = [...new Set([...before.keys(), ...after.keys()])].filter(
-    (file) => before.get(file) !== after.get(file),
-  );
+  const before = fileHashes(previous);
+  const after = fileHashes(current);
+  // Keep previous paths first, then new paths, in snapshot order.
+  const changedFiles: string[] = [];
+  for (const [file, hash] of before)
+    if (after.get(file) !== hash) changedFiles.push(file);
+  for (const file of after.keys())
+    if (!before.has(file)) changedFiles.push(file);
   return { before, after, changedFiles };
+}
+
+function coverageChanged(
+  current: Report,
+  previous: Report,
+  { before, after, changedFiles }: ReturnType<typeof compareSourceFiles>,
+) {
+  const a = current.snapshot.files;
+  const b = previous.snapshot.files;
+  if (a.length !== b.length || before.size !== after.size) return true;
+  // A map loses the number of occurrences of a repeated path.
+  if (a.length !== after.size)
+    return !sameStrings(
+      a.map((f) => f.file),
+      b.map((f) => f.file),
+    );
+  return changedFiles.some((file) => !before.has(file) || !after.has(file));
 }
 
 // Bounds and tool versions are flat string records. Compare them in place
@@ -150,7 +176,7 @@ function sameFields(
   );
 }
 
-function sameAssumptions(a: string[], b: string[]) {
+function sameStrings(a: string[], b: string[]) {
   if (a.length !== b.length) return false;
   if (a.every((value, i) => value === b[i])) return true;
   const sorted = [...b].sort();
@@ -191,7 +217,7 @@ function scopesChanged(current: Report, previous: Report) {
       result.scope.seed !== prior.scope.seed ||
       !sameFields(result.scope.bounds, prior.scope.bounds) ||
       !sameFields(result.toolVersions, prior.toolVersions) ||
-      !sameAssumptions(result.assumptions, prior.assumptions)
+      !sameStrings(result.assumptions, prior.assumptions)
     );
   });
 }
@@ -223,7 +249,7 @@ function digestsMatch(a: string | undefined, b: string | undefined) {
 export function compareReportContext(
   current: Report,
   previous: Report,
-  { changedFiles } = compareSourceFiles(current, previous),
+  files = compareSourceFiles(current, previous),
 ) {
   return {
     sourceDigestsMatch: digestsMatch(
@@ -235,15 +261,13 @@ export function compareReportContext(
         ? digestsMatch(settingsDigest(current), settingsDigest(previous))
         : undefined,
     scopeChanged: scopesChanged(current, previous),
-    changedFiles,
+    changedFiles: files.changedFiles,
     hasIncomplete:
       current.session.state !== "Completed" ||
       previous.session.state !== "Completed" ||
       current.results.some((r) => r.completion !== "complete") ||
       previous.results.some((r) => r.completion !== "complete"),
     requestChanged: current.session.requested !== previous.session.requested,
-    coverageChanged:
-      stable(current.snapshot.files.map((f) => f.file).sort()) !==
-      stable(previous.snapshot.files.map((f) => f.file).sort()),
+    coverageChanged: coverageChanged(current, previous, files),
   };
 }
