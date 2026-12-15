@@ -29,22 +29,28 @@ export function ComparisonFindings({
   const { findingQuery: query, findingFile: file } = settings;
   const needle = query.trim().toLowerCase();
   const filtered = file !== null || !!needle;
+  const selected = useMemo(() => {
+    if (file === null) return { added, notReported };
+    const inFile = ({ span }: Finding) => span.file === file;
+    return {
+      added: added.filter(inFile),
+      notReported: notReported.filter(inFile),
+    };
+  }, [added, notReported, file]);
   const matches = useMemo(() => {
-    if (!filtered) return { added, notReported };
+    if (!needle) return selected;
     function include({ code, message, span }: Finding) {
-      if (file !== null && span.file !== file) return false;
       return (
-        !needle ||
         code.toLowerCase().includes(needle) ||
         message.toLowerCase().includes(needle) ||
         relativePath(root, span.file).toLowerCase().includes(needle)
       );
     }
     return {
-      added: added.filter(include),
-      notReported: notReported.filter(include),
+      added: selected.added.filter(include),
+      notReported: selected.notReported.filter(include),
     };
-  }, [added, notReported, root, needle, file, filtered]);
+  }, [selected, root, needle]);
   const count = matches.added.length + matches.notReported.length;
   return (
     <>
