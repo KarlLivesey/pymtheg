@@ -116,6 +116,8 @@ values, or both. Add `findingChange: "added"` or `findingChange: "notReported"`
 to select changed files with new or no longer reported findings at their
 primary location. With this filter each path appears once and `findingCount`
 gives the number of matching findings in that file.
+Combine `findingChange` with `traceOnly: true` to count only findings linked
+to a recorded trace and omit files with no such findings.
 `total` and `offset` count all changed paths. `nextOffset`
 points to the next match.
 A null `currentHash` or `previousHash` means that run did not capture the

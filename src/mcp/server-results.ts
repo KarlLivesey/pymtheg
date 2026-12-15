@@ -269,7 +269,7 @@ export function registerResultTools(
             .boolean()
             .optional()
             .describe(
-              "In property_index, return only properties with a recorded trace, optionally with analysisMethod. In findings, comparison or comparison_index, return only findings linked to a recorded trace.",
+              "In property_index, return only properties with a recorded trace, optionally with analysisMethod. In findings, comparison or comparison_index, return only findings linked to a recorded trace. In file_comparison, combine with findingChange to select and count only linked findings.",
             ),
           stateName: z.string().min(1).optional(),
           eventName: z.string().min(1).optional(),
@@ -370,10 +370,11 @@ export function registerResultTools(
         a.traceOnly !== undefined &&
         a.section !== "property_index" &&
         a.section !== "findings" &&
-        !findingComparison
+        !findingComparison &&
+        !(a.section === "file_comparison" && a.findingChange !== undefined)
       )
         throw Error(
-          "Use traceOnly only with property_index, findings, comparison or comparison_index.",
+          "Use traceOnly with property_index, findings, comparison, comparison_index or file_comparison with findingChange.",
         );
       if (
         a.zeroTransitionsOnly !== undefined &&
