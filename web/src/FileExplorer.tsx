@@ -10,6 +10,7 @@ import {
 } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
+import { narrowingSearch } from "./narrowing-search";
 
 const fileOrder = new Intl.Collator("en", { numeric: true });
 
@@ -58,13 +59,16 @@ export function FileExplorer({
     [sources],
   );
   const query = fileQuery.toLowerCase();
-  const pathMatches = useMemo(
+  const searchPaths = useMemo(
     () =>
-      query
-        ? ordered.filter((f) => f.path.toLowerCase().includes(query))
-        : ordered,
-    [ordered, query],
+      narrowingSearch(ordered, (files, needle) => ({
+        rows: needle
+          ? files.filter((f) => f.path.toLowerCase().includes(needle))
+          : files,
+      })),
+    [ordered],
   );
+  const pathMatches = searchPaths(query).rows;
   // While typing, keep the filter stable until the set of draft paths changes.
   const unsavedOnly = filterPaths !== null;
   if (filterPaths && !samePaths(filterPaths, draftPaths))
