@@ -109,7 +109,8 @@ project-relative paths. Each item is `changed`, `currentOnly` or `previousOnly`.
 Set `file` to an exact project-relative path, `fileChange` to one of those
 values, or both. Add `findingChange: "added"` or `findingChange: "notReported"`
 to select changed files with new or no longer reported findings at their
-primary location. Each path appears once even if several findings match.
+primary location. With this filter each path appears once and `findingCount`
+gives the number of matching findings in that file.
 `total` and `offset` count all changed paths. `nextOffset`
 points to the next match.
 A null `currentHash` or `previousHash` means that run did not capture the
@@ -219,6 +220,7 @@ const files = await call("read_run", {
 expect(
   files.items[0].change === "changed" && files.items[0].file === "counter.pym",
 );
+expect(files.items[0].findingCount > 0);
 const earlier = await call("read_source", {
   file: files.items[0].file,
   runId: files.previous.runId,

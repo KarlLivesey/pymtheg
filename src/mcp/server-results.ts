@@ -297,7 +297,7 @@ export function registerResultTools(
             .enum(findingChangeKinds)
             .optional()
             .describe(
-              "For comparison or comparison_index, select added or no longer reported findings. In file_comparison, select changed files with those findings at their primary location. Counts and offsets cover all changes.",
+              "For comparison or comparison_index, select added or no longer reported findings. In file_comparison, select changed files with those findings at their primary location and return the matching findingCount per file. Totals and offsets cover all changes.",
             ),
           findingCode: z
             .string()
