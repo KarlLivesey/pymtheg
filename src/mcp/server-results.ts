@@ -284,7 +284,7 @@ export function registerResultTools(
             .min(1)
             .optional()
             .describe(
-              "For file_comparison only, match an exact project-relative path. Can be combined with fileChange.",
+              "For file_comparison only, match an exact project-relative path. Can be combined with fileChange. When available, firstDifference gives line numbers for read_source.",
             ),
           fileChange: z
             .enum(fileChangeKinds)

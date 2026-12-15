@@ -2,6 +2,7 @@
 import { useCallback, useMemo } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
+import { firstLineDifference } from "../../src/shared/lines";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
 import { absolutePath, relativePath } from "./app-helpers";
@@ -24,39 +25,19 @@ function sources(run: StudioRun) {
   return paths;
 }
 
-function lineAt(text: string, start: number) {
-  const newline = text.indexOf("\n", start);
-  if (newline < 0) return { end: text.length, next: text.length + 1 };
-  const end = text[newline - 1] === "\r" ? newline - 1 : newline;
-  return { end, next: newline + 1 };
-}
-
-// Compare one line at a time on demand. Each side keeps its own original
-// offsets even when one source uses CRLF and the other uses LF.
 function firstDifference(
   file: string,
   text: string,
   other: string | undefined,
 ): Span {
-  const top = { file, start: 0, end: 0 };
-  if (!other || text === other) return top;
-  let start = 0,
-    from = 0;
-  while (start <= text.length) {
-    const { end, next } = lineAt(text, start);
-    const prior = lineAt(other, from);
-    if (
-      from > other.length ||
-      text.slice(start, end) !== other.slice(from, prior.end)
-    )
-      return { file, start, end };
-    start = next;
-    from = prior.next;
-  }
-  // Only the other source has more lines. Leave the cursor at this one's end.
-  if (from <= other.length)
-    return { file, start: text.length, end: text.length };
-  return top;
+  const difference = other && firstLineDifference(other, text);
+  if (!difference) return { file, start: 0, end: 0 };
+  // If only the other version has more lines, leave the cursor at EOF.
+  const { start, end } = difference.after ?? {
+    start: text.length,
+    end: text.length,
+  };
+  return { file, start, end };
 }
 
 export function ComparisonFiles({

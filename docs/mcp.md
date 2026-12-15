@@ -106,6 +106,10 @@ points to the next match.
 A null `currentHash` or `previousHash` means that run did not capture the
 file. Different coverage can explain this. Pass the path and a run ID that
 includes it to `read_source` to inspect that version.
+With `file`, a changed design with recorded text on both sides reports
+`firstDifference.previousLine` and `currentLine` for `read_source`. A null
+line means that version ended earlier. LF and CRLF compare alike. When
+no differing line can be located, `firstDifference` is omitted.
 
 The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
@@ -192,7 +196,7 @@ expect(
 const earlier = await call("read_source", {
   file: files.items[0].file,
   runId: files.previous.runId,
-  startLine: 2,
+  startLine: files.items[0].firstDifference.previousLine,
   limit: 1,
 });
 expect(
