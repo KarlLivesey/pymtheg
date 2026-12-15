@@ -10,7 +10,7 @@ import { api, ApiError } from "./api";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
-import { ReindexCode, useCodeIndex } from "./ReindexCode";
+import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
 
 const stateLabel: Record<string, string> = {
   ok: "unchanged",
@@ -300,7 +300,7 @@ export function RecordCodeLinks({
             ))}
           </ul>
           {reading && <p role="status">Updating linked code…</p>}
-          {codeIndex?.indexExists !== false && (
+          {codeIndex.indexExists !== false && (
             <p className="muted">
               {links.staleFiles
                 ? `${links.staleFiles} source files changed since the last code index; re-index to update these states.`
@@ -351,7 +351,8 @@ export function RecordCodeLinks({
           </section>
         ) : null)}
       {notice && <p role="status">{notice}</p>}
-      {codeIndex && !codeIndex.indexExists && (
+      <IndexStatusError index={codeIndex} />
+      {codeIndex.indexExists === false && (
         <p role="status">
           The code has not been indexed yet. Re-index it to check and link code.
         </p>
@@ -362,7 +363,7 @@ export function RecordCodeLinks({
           onOpenCode={onOpenCode}
           readKey={key}
           record={record}
-          indexed={codeIndex?.indexExists ?? true}
+          indexed={codeIndex.indexExists ?? true}
           onLinked={() => setVersion((v) => v + 1)}
         />
       )}
