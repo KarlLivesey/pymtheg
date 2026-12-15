@@ -170,7 +170,7 @@ export function useComparisonSettings(
     showUnchanged: false,
     showFiles: false,
     showScope: false,
-    fileFilter: { query: "", change: "" },
+    fileFilter: { query: "", change: "", findings: "" },
     workQuery: "",
     eventFilter: { query: "", exact: false },
     eventDifferences: false,
