@@ -326,9 +326,7 @@ function App() {
   );
   const value = frozen
     ? (checkedText ?? "")
-    : (buffers[file] ??
-      project?.files.find((f) => f.path === file)?.text ??
-      "");
+    : (buffers[file] ?? source.diskFile?.text ?? "");
   // An external report has its own locations and no local entry list.
   // Following its findings must not move the editor's recovery position.
   const external = file !== source.recoveryFile;
@@ -919,7 +917,7 @@ function App() {
                 <SourcePane
                   file={file}
                   path={sourcePath}
-                  project={project}
+                  deleted={source.diskFile?.exists === false}
                   current={current}
                   clientId={clientId}
                   value={value}

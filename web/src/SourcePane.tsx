@@ -3,11 +3,7 @@
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
 import { useMemo, useRef, useState } from "react";
-import type {
-  ProjectView,
-  StudioRun,
-  SymbolView,
-} from "../../src/studio/protocol";
+import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import type { RangeDraft } from "../../src/studio/range-data";
 import { BlockEditor } from "./BlockEditor";
 import { blocks } from "./blocks";
@@ -20,7 +16,7 @@ type Range = { start: number; end: number } | null;
 export function SourcePane({
   file,
   path,
-  project,
+  deleted,
   current,
   clientId,
   value,
@@ -61,7 +57,7 @@ export function SourcePane({
   file: string;
   // Absolute path of the open file.
   path: string;
-  project: ProjectView | null;
+  deleted: boolean;
   current: StudioRun | null;
   // Identifies runs started by this window.
   clientId: string;
@@ -220,16 +216,14 @@ export function SourcePane({
           </>
         )}
       </div>
-      {!frozen &&
-        project?.files.find((source) => source.path === file)?.exists ===
-          false && (
-          <div className="message" role="status">
-            This file was deleted on disk. Your editor copy is preserved.
-            <button className="text-link" onClick={onReviewDeleted}>
-              Review save options
-            </button>
-          </div>
-        )}
+      {!frozen && deleted && (
+        <div className="message" role="status">
+          This file was deleted on disk. Your editor copy is preserved.
+          <button className="text-link" onClick={onReviewDeleted}>
+            Review save options
+          </button>
+        </div>
+      )}
       <div className="text-editor-container" hidden={editorMode !== "text"}>
         <Editor
           key={documentId}
