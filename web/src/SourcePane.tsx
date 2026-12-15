@@ -344,6 +344,13 @@ export function SourcePane({
           }}
         />
       )}
+      {frozen && checkedText === undefined && (
+        <div className="source-empty">
+          {current?.status === "running" && !current.report
+            ? "Waiting for the run snapshot…"
+            : "No source was recorded for this file."}
+        </div>
+      )}
       {frozen && checkedText === "" && (
         <div className="source-empty">
           This shared report contains no source text.

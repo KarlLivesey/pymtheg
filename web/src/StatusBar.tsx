@@ -2,7 +2,7 @@
 // The status bar: the running or selected run, its snapshot, the buffer
 // revision and whether recovery has saved the unsaved work.
 import type { StudioRun } from "../../src/studio/protocol";
-import { runKind } from "./app-helpers";
+import { runKind, snapshotLabel } from "./app-helpers";
 
 export function StatusBar({
   current,
@@ -23,7 +23,6 @@ export function StatusBar({
   };
   hasUnsavedWork: boolean;
 }) {
-  const report = current?.report ?? null;
   return (
     <footer
       className="statusbar"
@@ -40,7 +39,7 @@ export function StatusBar({
             : "Ready"}
       </span>
       <span
-        title={`${report ? `Snapshot ${report.snapshot.id.slice(0, 12)}` : "No run yet"} · buffer revision ${revision}`}
+        title={`${current ? snapshotLabel(current, "detail") : "No run yet"} · buffer revision ${revision}`}
       >
         <span aria-live="polite">
           {recovery.status === "saved"

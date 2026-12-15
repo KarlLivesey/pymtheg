@@ -6,7 +6,12 @@ import type { useReportExport } from "./useReportExport";
 import { relativeFiles } from "../../src/reporting/report-paths";
 import { AnalysisList } from "./AnalysisList";
 import type { StudioRun } from "../../src/studio/protocol";
-import { basename, runDescription, runPosition } from "./app-helpers";
+import {
+  basename,
+  runDescription,
+  runPosition,
+  snapshotLabel,
+} from "./app-helpers";
 import { snapshotSource } from "./useSnapshotLocation";
 
 type SnapshotFiles = Parameters<typeof relativeFiles>[0];
@@ -84,8 +89,7 @@ export function HistoryView({
                   {runPosition(runs, r)} · {basename(r.request.file)}
                 </strong>
                 <small>
-                  {runDescription(r)} ·{" "}
-                  {r.report?.snapshot.id.slice(0, 8) ?? "building snapshot"}
+                  {runDescription(r)} · {snapshotLabel(r)}
                 </small>
               </span>
               <span className="badge">{r.status}</span>

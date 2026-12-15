@@ -70,13 +70,22 @@ export function runDescription(run: StudioRun, separator = " · ") {
   if (!imported) parts.push(`revision ${request.revision}`);
   return parts.join(separator);
 }
+export function snapshotLabel(
+  run: StudioRun,
+  style: "short" | "detail" = "short",
+) {
+  const id = run.report?.snapshot.id;
+  if (id && id !== "unavailable")
+    return style === "detail" ? `Snapshot ${id.slice(0, 12)}` : id.slice(0, 8);
+  return run.status === "running" ? run.phase : "No snapshot";
+}
 export function comparisonLabel(runs: readonly StudioRun[], run: StudioRun) {
   return [
     runPosition(runs, run),
     basename(run.request.file),
     runDescription(run),
     run.status,
-    run.report?.snapshot.id.slice(0, 8),
+    snapshotLabel(run),
   ]
     .filter(Boolean)
     .join(" · ");
