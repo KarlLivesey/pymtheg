@@ -546,6 +546,7 @@ test("invalid requests, missing content and busy stores return actionable errors
         null,
       );
     for (const [path, data, status, error] of [
+      ["code-graph/folder?dir=", undefined, 409, /pymtheg graph index/],
       [
         "implementation-check",
         { id: "x", options: { target: "cobol" } },
