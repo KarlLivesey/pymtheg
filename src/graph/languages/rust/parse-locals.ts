@@ -154,7 +154,7 @@ export function createLocalReferences(
     );
   }
   /**
-   * A parameter or `let` that is the whole pattern, declared with a type no
+   * A parameter or `let` that is the whole pattern, with a type no
    * irrefutable path pattern can have, is a new binding whatever a macro
    * emits (`typed`; a written item of its name still withholds it). A path
    * pattern there must name a unit struct or variant of exactly that type, or
@@ -174,7 +174,15 @@ export function createLocalReferences(
     )
       return false;
     const type = field(p, "type");
-    return !!type && manyValued(type, fn);
+    if (type) return manyValued(type, fn);
+    // Each closure expression has its own anonymous type. No constant,
+    // unit struct or variant can name that value in a pattern. A closure
+    // coerced to a function pointer by an annotation is not covered here.
+    return (
+      p.type === "let_declaration" &&
+      !field(p, "alternative") &&
+      field(p, "value")?.type === "closure_expression"
+    );
   }
   function manyValued(type: Node, fn: Node): boolean {
     switch (type.type) {

@@ -189,12 +189,12 @@ test("locals and generic parameters: a proved binding targets its enclosing item
     ]) {
       assert.equal(target.name, "locals");
       assert.equal(target.kind, "function");
-      // `typed`: declared with a type no path pattern can have.
+      // `typed`: has a type no path pattern can have.
       const { typed, ...facts } = link.data.localBinding;
       assert.deepEqual(facts, binding);
       assert.equal(
         typed,
-        ["input", "v"].includes(binding.name) || undefined,
+        ["input", "v", "check"].includes(binding.name) || undefined,
         binding.name,
       );
     }

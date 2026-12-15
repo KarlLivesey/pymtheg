@@ -176,8 +176,9 @@ test("macro output cannot change names rustc resolves before expansion", async (
       #[test]
       fn case() { assert_eq!(own(), 1); } // test attribute
       fn locals<T>(plain: u8, mut fresh: u8, item: Item, g: T, m: &mut u8) -> u8 {
+        let map = |n: u8| n + 1;
         let untyped = fresh;
-        fresh = fresh + plain + untyped; // locals
+        fresh = fresh + plain + map(untyped); // locals
         let _ = (item, g, m); // typed params
         let again = fresh;
         let again = again + 1;
@@ -226,6 +227,7 @@ test("macro output cannot change names rustc resolves before expansion", async (
     at("values", "plain", "// locals"),
     proved("opaque::locals"),
   );
+  assert.deepEqual(at("calls", "map", "// locals"), proved("opaque::locals"));
   assert.deepEqual(at("values", "untyped", "// locals"), proved(null));
   assert.deepEqual(at("values", "item", "// typed params"), proved(null));
   for (const name of ["g", "m"])
