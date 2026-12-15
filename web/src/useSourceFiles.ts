@@ -2,12 +2,15 @@
 // Project source files and editor buffers: the open file, edits and their
 // revision, opening, saving and reloading files, and disk conflicts.
 import type React from "react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { SourceEditPreview } from "../../src/studio/interface-data";
 import type { ProjectView, StudioFile } from "../../src/studio/protocol";
-import { unsavedBuffers } from "../../src/studio/unsaved-buffers";
+import {
+  unsavedBufferEntries,
+  unsavedBuffers,
+} from "../../src/studio/unsaved-buffers";
 import {
   api,
   ApiError,
@@ -78,13 +81,16 @@ export function useSourceFiles({
     fileRef.current = file;
   });
   const relative = (name: string) => relativePath(project?.root, name);
-  const dirty =
-    !!project &&
-    project.files.find((f) => f.path === file)?.text !==
-      (buffers[file] ?? project.files.find((f) => f.path === file)?.text);
-  const sourceByPath = new Map(
-    project?.files.map((source) => [source.path, source]) ?? [],
+  const files = project?.files;
+  const sourceByPath = useMemo(
+    () => new Map(files?.map((source) => [source.path, source])),
+    [files],
   );
+  const diskText = useMemo(
+    () => files?.find((source) => source.path === file)?.text,
+    [files, file],
+  );
+  const dirty = !!project && diskText !== (buffers[file] ?? diskText);
   const selectedDisk = sourceByPath.get(file);
   const staleBuffer =
     !!selectedDisk &&
@@ -92,22 +98,24 @@ export function useSourceFiles({
     buffers[file] !== undefined &&
     bufferBase.expected(bufferBases, file, selectedDisk.hash) !==
       selectedDisk.hash;
-  // Unsaved buffers with the disk version each was edited from.
+  const unsaved = useMemo(
+    () => unsavedBufferEntries(buffers, sourceByPath),
+    [buffers, sourceByPath],
+  );
+  // Save acknowledgements can advance the base without replacing the buffer.
   const unsavedDrafts = project
-    ? Object.entries(unsavedBuffers(buffers, project.files)).map(
-        ([path, text]) => {
-          const file = sourceByPath.get(path);
-          return {
+    ? unsaved.map(([path, text]) => {
+        const file = sourceByPath.get(path);
+        return {
+          path,
+          text,
+          baseHash: bufferBase.expected(
+            bufferBases,
             path,
-            text,
-            baseHash: bufferBase.expected(
-              bufferBases,
-              path,
-              file?.exists === false ? null : (file?.hash ?? null),
-            ),
-          };
-        },
-      )
+            file?.exists === false ? null : (file?.hash ?? null),
+          ),
+        };
+      })
     : [];
   function edit(text: string) {
     if (frozen) return;
