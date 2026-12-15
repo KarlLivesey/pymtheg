@@ -8,6 +8,7 @@ import type { Span } from "../../src/shared/identity";
 import type { SourceEditPreview } from "../../src/studio/interface-data";
 import type { ProjectView, StudioFile } from "../../src/studio/protocol";
 import {
+  isUnsavedBuffer,
   unsavedBufferEntries,
   unsavedBuffers,
 } from "../../src/studio/unsaved-buffers";
@@ -91,8 +92,7 @@ export function useSourceFiles({
     () => files?.find((source) => source.path === file),
     [files, file],
   );
-  const diskText = diskFile?.text;
-  const dirty = !!project && diskText !== (buffers[file] ?? diskText);
+  const dirty = !!project && isUnsavedBuffer(buffers[file], diskFile);
   const selectedDisk = sourceByPath.get(file);
   const staleBuffer =
     !!selectedDisk &&
@@ -318,9 +318,10 @@ export function useSourceFiles({
         );
       if (signal.aborted || target !== fileRef.current) return;
       if (
-        buffersRef.current[target] !== undefined &&
-        buffersRef.current[target] !==
-          project?.files.find((f) => f.path === target)?.text
+        isUnsavedBuffer(
+          buffersRef.current[target],
+          project?.files.find((f) => f.path === target),
+        )
       ) {
         setDiskConflict(fresh);
         return;
