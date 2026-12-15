@@ -201,6 +201,7 @@ folders and files to the declarations in a file. If there is no index and
 auto-sync is off or unavailable, choose **Re-index code** here. You can
 cancel or leave and return while it runs. The graph opens when it finishes.
 Search everything or choose Names, Files or Notes to narrow the search.
+If a search fails, **Retry search** keeps your text and search scope.
 Choose **Selector** to paste a `symbol:` ID, an exact or qualified name,
 or a project-relative `path:line[:column]` from a graph command. The first
 line and column are both 1. Studio shows the first 40 matching declarations

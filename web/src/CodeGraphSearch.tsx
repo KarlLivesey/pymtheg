@@ -30,6 +30,7 @@ export function CodeGraphSearch({
   const selected = useRef<HTMLLIElement>(null);
   const [scope, setScope] = useState<GraphSearchScope>("all");
   const [query, setQuery] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [focused, setFocused] = useState(false);
   const [highlight, setHighlight] = useState<SearchHit>();
   // Ask for suggestions only on demand. A new index tries the selector again.
@@ -90,7 +91,7 @@ export function CodeGraphSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text, lookup, codeChanges]);
+  }, [text, lookup, codeChanges, attempt]);
 
   useEffect(() => {
     selected.current?.scrollIntoView({ block: "nearest" });
@@ -189,7 +190,20 @@ export function CodeGraphSearch({
         </p>
       )}
       {focused && current?.error && (
-        <p role="alert">Search failed: {current.error}</p>
+        <p role="alert">
+          Search failed: {current.error}{" "}
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              input.current?.focus();
+              setAnswer(undefined);
+              setAttempt((value) => value + 1);
+            }}
+          >
+            Retry search
+          </button>
+        </p>
       )}
       {focused && current && !current.error && !hits.length && (
         <p role="status" className="muted">
