@@ -67,6 +67,35 @@ export function EventNameFilter({
   );
 }
 
+// Remember one gap between adjacent matches, including across the wrap.
+// A manual jump or page boundary need not itself be a match.
+function eventNavigator(
+  steps: readonly Step[],
+  matches: (name: string) => boolean,
+) {
+  let before: number | undefined;
+  let after: number | undefined;
+  let empty = false;
+  return (from: number, direction: 1 | -1) => {
+    if (empty) return;
+    if (before !== undefined && after !== undefined) {
+      if (direction === 1 && from === before) return after;
+      if (direction === -1 && from === after) return before;
+    }
+    for (let distance = 1; distance <= steps.length; distance++) {
+      const step = (from + direction * distance + steps.length) % steps.length;
+      const name = operation(steps[step]);
+      if (typeof name !== "string" || !matches(name)) continue;
+      const origin =
+        from === before || from === after || from === step ? from : undefined;
+      before = direction === 1 ? origin : step;
+      after = direction === 1 ? step : origin;
+      return step;
+    }
+    empty = true;
+  };
+}
+
 export function EventSearch({
   settings,
   byStep,
@@ -101,29 +130,26 @@ export function EventSearch({
   );
   const { eventQuery, setEventQuery, exactEvent, setExactEvent } = settings;
   const matches = useEventMatch(eventQuery, exactEvent);
+  const navigate = useMemo(
+    () => matches && eventNavigator(byStep, matches),
+    [byStep, matches],
+  );
   if (!searchable) return null;
   const selected = index === null ? undefined : operation(byStep[index]);
 
   function find(direction: 1 | -1) {
-    if (!matches) return;
+    if (!navigate) return;
     // With no selection, start at the page boundary. Otherwise wrap once.
     const from = index ?? (direction === 1 ? start - 1 : start);
-    for (let distance = 1; distance <= byStep.length; distance++) {
-      const step =
-        (from + direction * distance + byStep.length) % byStep.length;
-      const name = operation(byStep[step]);
-      if (typeof name !== "string") continue;
-      if (matches(name)) {
-        setMessage(
-          step === index
-            ? `Only match at step ${pathLabel ? step + 1 : step}`
-            : "",
-        );
-        onStep(step);
-        return;
-      }
+    const step = navigate(from, direction);
+    if (step === undefined) {
+      setMessage("No matching events");
+      return;
     }
-    setMessage("No matching events");
+    setMessage(
+      step === index ? `Only match at step ${pathLabel ? step + 1 : step}` : "",
+    );
+    onStep(step);
   }
 
   const search = (
