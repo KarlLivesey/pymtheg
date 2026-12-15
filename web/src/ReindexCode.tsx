@@ -11,6 +11,14 @@ interface IndexRun {
   autoSync?: { mode: string; pending: boolean; reason?: string };
 }
 
+type IndexView =
+  | IndexRun
+  | {
+      state: "checking" | "unconfirmed";
+      id: string | undefined;
+      error: string;
+    };
+
 // Progress reads remain authoritative even if the cancel reply arrives late.
 function CancelIndex({ id, ref }: { id: string; ref: Ref<HTMLButtonElement> }) {
   const [pending, setPending] = useState(false);
@@ -41,7 +49,10 @@ function CancelIndex({ id, ref }: { id: string; ref: Ref<HTMLButtonElement> }) {
   );
 }
 
-function indexStatus(run: IndexRun) {
+function indexStatus(run: IndexView) {
+  if (run.state === "checking") return " Checking whether indexing started…";
+  if (run.state === "unconfirmed")
+    return ` Could not confirm indexing started. Try again. ${run.error}`;
   if (run.state === "running") {
     const p = run.progress;
     return p ? ` ${p.phase}: ${p.done} of ${p.total}` : " Starting…";
@@ -63,7 +74,7 @@ function indexStatus(run: IndexRun) {
  * or cannot watch the tree, it is, with the reason.
  */
 export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
-  const [run, setRun] = useState<IndexRun | null>(null);
+  const [run, setRun] = useState<IndexView | null>(null);
   const [starting, setStarting] = useState(false);
   const [readError, setReadError] = useState("");
   const startButton = useRef<HTMLButtonElement>(null);
@@ -72,12 +83,13 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
   const indexed = useEffectEvent(onIndexed);
   const [autoSync, setAutoSync] = useState<IndexRun["autoSync"]>();
   const running = run?.state === "running";
+  const checking = run?.state === "checking";
   useEffect(() => {
     if (restoreFocus.current) {
       restoreFocus.current = false;
       startButton.current?.focus();
     }
-    if (run && run.state !== "running") return;
+    if (run && run.state !== "running" && run.state !== "checking") return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number | undefined;
@@ -94,6 +106,12 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
       if (signal.aborted) return;
       setReadError("");
       setAutoSync(next.autoSync);
+      // A lost start reply may leave a job running. Don't mistake an older
+      // result for the outcome of this request or send a second start.
+      if (run?.state === "checking" && (!next.id || next.id === run.id)) {
+        setRun({ ...run, state: "unconfirmed" });
+        return;
+      }
       restoreFocus.current =
         next.state !== "running" &&
         cancelButton.current !== null &&
@@ -102,7 +120,8 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
       if (run && next.state === "complete") indexed();
     }
     // Rejoin an active job on entry. Only schedule another read after a reply.
-    if (run) timer = window.setTimeout(() => void read(), 500);
+    if (run?.state === "running")
+      timer = window.setTimeout(() => void read(), 500);
     else void read();
     return () => {
       controller.abort();
@@ -116,7 +135,8 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
       setRun((await api("code-index", {})) as IndexRun);
     } catch (error) {
       setRun({
-        state: "error",
+        state: "checking",
+        id: run?.id,
         error: error instanceof Error ? error.message : String(error),
       });
     } finally {
@@ -145,7 +165,7 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
         ref={startButton}
         type="button"
         className="button secondary"
-        disabled={!run || starting || running}
+        disabled={!run || starting || running || checking}
         onClick={() => void start()}
       >
         {starting || running ? "Re-indexing code…" : "Re-index code"}
