@@ -205,9 +205,10 @@ Reloading the tab keeps your place in the graph and reads the latest design.
 ## See the code as a graph
 
 **Code graph** shows the project's last code index one level at a time, from
-folders and files to the declarations in a file. If there is no index and
-auto-sync is off or unavailable, choose **Re-index code** here. You can
-cancel or leave and return while it runs. The graph opens when it finishes.
+folders and files to the declarations in a file. When auto-sync is off or
+unavailable, choose **Re-index code** to build or refresh the graph. You can
+keep browsing an existing graph, cancel indexing or leave and return to see
+progress. Your selection and search refresh when indexing finishes.
 Search everything or choose Names, Files or Notes to narrow the search.
 If a search fails, **Retry search** keeps your text and search scope.
 Choose **Selector** to paste a `symbol:` ID, an exact or qualified name,

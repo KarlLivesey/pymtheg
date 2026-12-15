@@ -617,7 +617,8 @@ try {
       .replace(" and adds tax", "")
       .replace("sum + taxFor(sum)", "sum"),
   );
-  await executeGraph({ command: "index", root });
+  await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
+  await search.focus();
   await expect(graph.getByText("Nothing matches “adds tax”.")).toBeVisible();
   await expect(search).toBeFocused();
   await expect(excerpt).toContainText(/return sum\n/);

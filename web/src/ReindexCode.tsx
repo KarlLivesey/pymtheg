@@ -85,8 +85,11 @@ function indexStatus(run: IndexView) {
 export function ReindexCode({
   onIndexed,
   focusTarget,
+  manualOnly = false,
 }: {
   onIndexed: () => void;
+  /** In the graph header, leave room for search when sync is automatic. */
+  manualOnly?: boolean;
   focusTarget?: RefObject<HTMLElement | null>;
 }) {
   const [run, setRun] = useState<IndexView | null>(null);
@@ -172,10 +175,12 @@ export function ReindexCode({
       setStarting(false);
     }
   }
+  if (manualOnly && !run && !readError) return null;
   if (
     !running &&
     (autoSync?.mode === "watching" || autoSync?.mode === "reading")
-  )
+  ) {
+    if (manualOnly) return null;
     return (
       <div className="reindex-code">
         <span role="status">
@@ -185,6 +190,7 @@ export function ReindexCode({
         </span>
       </div>
     );
+  }
   return (
     <div className="reindex-code" ref={controls}>
       {autoSync?.mode === "on-demand" && (
