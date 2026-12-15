@@ -5,6 +5,8 @@ import { useMemo, useState } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
 
+const fileOrder = new Intl.Collator("en", { numeric: true });
+
 export function FileExplorer({
   project,
   file,
@@ -30,7 +32,7 @@ export function FileExplorer({
     () =>
       [...(sources ?? [])].sort(
         (a, b) =>
-          a.path.localeCompare(b.path, "en", { numeric: true }) ||
+          fileOrder.compare(a.path, b.path) ||
           (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
       ),
     [sources],
