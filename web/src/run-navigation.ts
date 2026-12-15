@@ -26,8 +26,12 @@ export function runNavigation(
   relative: (path: string) => string,
   show: (view: RunView, range: SourceRange | null) => void,
 ) {
-  function onHistoryInspect(run: StudioRun) {
-    show({ runId: run.id, file: run.request.file, frozen: true }, null);
+  function onHistoryInspect(run: StudioRun, source?: string) {
+    const file = source === undefined ? run.request.file : relative(source);
+    show(
+      { runId: run.id, file, frozen: true },
+      source === undefined ? null : { start: 0, end: 0 },
+    );
   }
 
   function onCompareInspect(run: StudioRun, span: Span) {

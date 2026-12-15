@@ -319,7 +319,8 @@ knowledge remain separate. No eventual-completion/fairness claim is made.
 In History, **Preview snapshot paths** shows the file names to be exported.
 Use **Show only files with source text** to find files with recorded source.
 This filter and **Search snapshot paths** affect only the preview. The export
-includes every path.
+includes every path. **Open source** shows the recorded file read-only
+without changing what you share.
 By default Studio uses paths relative to the common source folder and omits
 source text and local output paths. Recipients can read the evidence but need
 **Include source text** to inspect the code. For an archive of the recorded

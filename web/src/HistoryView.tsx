@@ -7,6 +7,7 @@ import { relativeFiles } from "../../src/reporting/report-paths";
 import { AnalysisList } from "./AnalysisList";
 import type { StudioRun } from "../../src/studio/protocol";
 import { basename, runDescription, runPosition } from "./app-helpers";
+import { snapshotSource } from "./useSnapshotLocation";
 
 type SnapshotFiles = Parameters<typeof relativeFiles>[0];
 type ExportInfo = {
@@ -34,6 +35,8 @@ export function HistoryView({
   runs,
   exporting,
   current,
+  root,
+  onOpenSnapshot,
   onInspect,
   onCompare,
   original,
@@ -44,6 +47,8 @@ export function HistoryView({
   runs: StudioRun[];
   exporting: ReturnType<typeof useReportExport>;
   current: StudioRun | null;
+  root: string | undefined;
+  onOpenSnapshot: (path: string) => void;
   onInspect: (run: StudioRun) => void;
   onCompare: (runId: string) => void;
   original: boolean;
@@ -52,6 +57,7 @@ export function HistoryView({
   onIncludeSource: (include: boolean) => void;
 }) {
   const exportButton = useRef<HTMLButtonElement>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const report = current?.report ?? null;
   const files = report?.snapshot.files;
   const { progress, notice, start, cancel } = exporting;
@@ -123,7 +129,9 @@ export function HistoryView({
           </p>
         )}
         {files && files.length > 0 && (
-          <details>
+          <details
+            onToggle={(event) => setPreviewOpen(event.currentTarget.open)}
+          >
             <summary>Preview snapshot paths ({files.length})</summary>
             <SnapshotPaths
               key={`${current?.id}:${original}`}
@@ -132,6 +140,8 @@ export function HistoryView({
               hasSource={hasSource}
               original={original}
               includeSource={includeSource}
+              sourceAt={previewOpen ? snapshotSource(root, files) : undefined}
+              onOpenSnapshot={onOpenSnapshot}
             />
           </details>
         )}
@@ -200,12 +210,16 @@ function SnapshotPaths({
   hasSource,
   original,
   includeSource,
+  sourceAt,
+  onOpenSnapshot,
 }: {
   files: SnapshotFiles;
   paths: ExportInfo["paths"];
   hasSource: boolean;
   original: boolean;
   includeSource: boolean;
+  sourceAt: ReturnType<typeof snapshotSource> | undefined;
+  onOpenSnapshot: (path: string) => void;
 }) {
   const [query, setQuery] = useState("");
   const [sourceOnly, setSourceOnly] = useState(false);
@@ -267,8 +281,22 @@ function SnapshotPaths({
             {!file.text
               ? "No source text available"
               : includeSource
-                ? "Source text included"
-                : "Source text omitted"}
+                ? "Source text included in export"
+                : "Source text omitted from export"}
+            {file.text &&
+              (original || paths) &&
+              sourceAt?.({ file: file.file, start: 0, end: 0 }) && (
+                <>
+                  {" "}
+                  <button
+                    className="text-link"
+                    aria-label={`Open source: ${displayName(file.file)}`}
+                    onClick={() => onOpenSnapshot(file.file)}
+                  >
+                    Open source ↗
+                  </button>
+                </>
+              )}
           </p>
         )}
       </AnalysisList>

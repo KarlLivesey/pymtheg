@@ -998,6 +998,11 @@ function App() {
                   }
                   edit={edit}
                   onJump={jump}
+                  onOpenSnapshot={(path) => {
+                    if (!current) return;
+                    setEditorMode("text");
+                    navigation.onHistoryInspect(current, path);
+                  }}
                   {...navigation}
                 />
               </div>
