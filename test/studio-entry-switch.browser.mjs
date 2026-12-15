@@ -150,9 +150,16 @@ try {
     '"done": "Bool"',
   );
   await search.fill("done");
-  await page.getByLabel("Include bounds, seeds and tool versions").check();
+  const includeScope = page.getByLabel(
+    "Include bounds, seeds and tool versions",
+  );
+  await includeScope.check();
   await expect(page.locator(".evidence-card details[open] pre")).toHaveCount(2);
-  await search.fill("");
+  await search.fill("no matching check");
+  await page.getByRole("button", { name: "Clear all filters" }).press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(includeScope).not.toBeChecked();
   await page
     .getByText("Event coverage · 1 event · 0 never enabled")
     .press("Enter");
