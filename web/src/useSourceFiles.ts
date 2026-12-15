@@ -32,6 +32,13 @@ import { useSourceRead } from "./useSourceRead";
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 export type SourceFiles = ReturnType<typeof useSourceFiles>;
 
+type PendingSave = {
+  text: string;
+  expectedHash: string | null;
+  writing: boolean;
+  earlierSaveHash?: string;
+};
+
 function reloadWaitMessage(path: string) {
   return `Saving ${path}. Retry the reload when the save finishes.`;
 }
@@ -80,12 +87,7 @@ export function useSourceFiles({
   // Mutable bookkeeping kept for the life of the app; render reads it to
   // flag stale buffers.
   const [bufferBases] = useState(() => bufferBase.createSourceBufferBases());
-  const pendingSaves = useRef(
-    new Map<
-      string,
-      { text: string; expectedHash: string | null; writing: boolean }
-    >(),
-  );
+  const pendingSaves = useRef(new Map<string, PendingSave>());
   const revisionRef = useRef(0),
     buffersRef = useRef(buffers),
     fileRef = useRef(file),
@@ -284,7 +286,7 @@ export function useSourceFiles({
     setError("");
     // A reload started against the old save base could discard a later undo.
     read.cancelReload(target);
-    const pending = { text, expectedHash, writing: true };
+    const pending: PendingSave = { text, expectedHash, writing: true };
     pendingSaves.current.set(target, pending);
     const isLatest = () => pendingSaves.current.get(target) === pending;
     // The write ends before any follow-up conflict comparison.
@@ -298,18 +300,43 @@ export function useSourceFiles({
         return remaining;
       });
     }
+    const write = () =>
+      api("save", { path: target, text, expectedHash: pending.expectedHash });
     try {
-      const saved = readSourceFile(
-        await api("save", { path: target, text, expectedHash }).finally(
-          finishWrite,
-        ),
-      );
-      acknowledgeSave(saved, expectedHash);
-      if (isLatest())
+      const result = await write()
+        .catch((error: unknown) => {
+          // Two edits can leave with the same base. Only retry against the
+          // hash confirmed by our own earlier write, never a disk observation.
+          const hash = pending.earlierSaveHash;
+          if (
+            !isLatest() ||
+            hash === undefined ||
+            !(error instanceof ApiError) ||
+            error.status !== 409 ||
+            !error.message.includes("File changed on disk") ||
+            bufferBase.expected(bufferBases, target, null) !== hash
+          )
+            throw error;
+          pending.expectedHash = hash;
+          return write();
+        })
+        .finally(finishWrite);
+      const saved = readSourceFile(result);
+      acknowledgeSave(saved, pending.expectedHash);
+      const latest = pendingSaves.current.get(target);
+      if (latest === pending)
         setLastSave({
           path: target,
           newer: buffersRef.current[target] !== text,
         });
+      else if (
+        latest?.writing &&
+        latest.expectedHash === pending.expectedHash &&
+        saved.hash !== pending.expectedHash &&
+        saved.path === target &&
+        saved.text === text
+      )
+        latest.earlierSaveHash = saved.hash;
     } catch (e) {
       // A newer save of this path may already have succeeded.
       if (!isLatest()) return;
