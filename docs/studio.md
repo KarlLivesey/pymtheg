@@ -425,8 +425,9 @@ Evidence filters isolate incomplete claims without hiding independent completed
 ones. In Compare, **Swap runs** makes the previous run the selected snapshot
 and reverses the comparison. In **Browse changed files**, search by path and
 use **File change** to show content changes or files present in only one run.
-Open either run’s recorded source when available. A file in only one run can
-reflect different check coverage. Identical findings are counted individually.
+When both runs include source text, either source link opens at the first
+line that differs, ignoring LF and CRLF differences. A file in only one run
+can reflect different check coverage. Identical findings are counted individually.
 Search new and no longer reported findings by file, code or message.
 For two searches of the same entry, **Show search differences** lists changed
 bounds and tool versions from the state-domain results. It also compares
