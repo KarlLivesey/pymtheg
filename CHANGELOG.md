@@ -1,5 +1,20 @@
 # Changes
 
+## 0.7.17
+
+**See the first changed line in both runs.** In Studio Compare, open **Browse changed files** and expand **First differing line**. When both versions include source text, you can compare the lines in place. If the first difference involves whitespace, Studio shows the column and names the characters (#2064, #2065).
+
+### Find and open source
+
+- In History, choose **Open source** in the snapshot path preview to read a recorded file without changing what you export. In Text mode, use **Find in source** and **Go to line** in both editable files and read-only snapshots. The search controls are easier to use on touch screens (#2067, #2069, #2071, #2073).
+- In the file explorer, choose **Unsaved only** to find drafts. Type part of a path and press Enter to open a single match. Escape clears the search. If opening or reloading takes time, **Cancel file load** keeps the current editor open (#2074, #2077, #2079).
+- In MCP, pass an exact project-relative `file` to the `file_comparison` section of `read_run`. When available, `firstDifference` gives the previous and current line numbers for `read_source` (#2061, #2062).
+
+### Draft recovery and performance
+
+- A recovered draft stays accessible when the original file is missing and you reload another file (#2075).
+- Studio reuses file lists, source lookups, line counts and encoded drafts as you edit and move the cursor. MCP reads each shared file once when checking whether two runs are up to date (#2060, #2063, #2066, #2068, #2070, #2072, #2076, #2078).
+
 ## 0.7.16
 
 **Go straight to the first changed line.** In Studio Compare, use **Browse changed files** to search by path and separate content changes from files captured in only one run. When both runs include source text, either source link opens at the first differing line. Use **Swap runs** to reverse the comparison (#2046, #2054, #2058).
