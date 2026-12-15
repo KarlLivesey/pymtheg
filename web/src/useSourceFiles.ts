@@ -280,6 +280,7 @@ export function useSourceFiles({
     );
     const pending = { text, expectedHash };
     pendingSaves.current.set(target, pending);
+    const isLatest = () => pendingSaves.current.get(target) === pending;
     try {
       const saved = readSourceFile(
         await api("save", { path: target, text, expectedHash }),
@@ -287,6 +288,8 @@ export function useSourceFiles({
       acknowledgeSave(saved, expectedHash);
       setLastSave({ path: target, newer: buffersRef.current[target] !== text });
     } catch (e) {
+      // A newer save of this path may already have succeeded.
+      if (!isLatest()) return;
       const saveError = String(e);
       setError(saveError);
       if (saveError.includes("File was deleted on disk")) {
@@ -294,9 +297,7 @@ export function useSourceFiles({
         return;
       }
       if (saveError.includes("File changed on disk")) {
-        const stillCurrent = () =>
-          fileRef.current === target &&
-          pendingSaves.current.get(target) === pending;
+        const stillCurrent = () => fileRef.current === target && isLatest();
         try {
           // The project listing can omit the text of a file outside its preload limit.
           const latest = await fetchSource(target);
@@ -312,7 +313,7 @@ export function useSourceFiles({
         }
       }
     } finally {
-      if (pendingSaves.current.get(target) === pending) {
+      if (isLatest()) {
         pendingSaves.current.delete(target);
         setError((current) =>
           current === reloadWaitMessage(target) ? "" : current,
