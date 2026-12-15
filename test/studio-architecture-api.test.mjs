@@ -2398,6 +2398,12 @@ test("a planning record shows its requirement links to code and their state afte
     }
     const after = await ok("architecture/code-links?record=plan:R1");
     assert.equal(after.links[0].state, "changed");
+    const staleReview = await call("architecture/code-links/refresh", {
+      link: after.links[0].id,
+      expectedTarget: after.links[0].target,
+      expectedSource: shown.links[0].sourceDigest,
+    });
+    assert.equal(staleReview.status, 409);
     const attention = (
       await ok(
         "architecture/work?limit=1000&revision=" +
@@ -2480,7 +2486,11 @@ test("a planning record shows its requirement links to code and their state afte
       });
       live.exec(`VACUUM INTO '${backup}'`);
       live.close();
-      await ok("architecture/code-links/refresh", { link: after.links[0].id });
+      await ok("architecture/code-links/refresh", {
+        link: after.links[0].id,
+        expectedTarget: after.links[0].target,
+        expectedSource: after.links[0].sourceDigest,
+      });
       await awaited(settled, "auto-sync settled");
       codeAttentionHooks.beforeDrift = () => {
         codeAttentionHooks.beforeDrift = undefined;

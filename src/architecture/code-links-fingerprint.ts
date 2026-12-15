@@ -7,6 +7,14 @@ import type { CodeFingerprint } from "./code-links-types.js";
 
 export const sha = (text: string) =>
   createHash("sha256").update(text).digest("hex");
+
+/** Pin the exact source a reviewer saw, including directives outside the range. */
+export const reviewSourceDigest = (
+  graphId: string,
+  text: string,
+  attributes: string | undefined,
+) => sha(JSON.stringify([graphId, text, attributes ?? ""]));
+
 const normalise = (text: string) =>
   text.replace(/\r\n/g, "\n").replace(/[ \t]+$/gm, "");
 /** Exact rule: CRLF becomes LF and spaces/tabs at the end of each line are

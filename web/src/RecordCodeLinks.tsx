@@ -139,12 +139,16 @@ export function RecordCodeLinks({
       reload();
     };
   // Accept a changed link after review (the CLI and MCP refresh), as shown.
-  const accept = (link: string, expectedTarget: string, name: string) =>
-    api("architecture/code-links/refresh", { link, expectedTarget })
+  const accept = (link: Links["links"][number]) =>
+    api("architecture/code-links/refresh", {
+      link: link.id,
+      expectedTarget: link.target,
+      expectedSource: link.sourceDigest,
+    })
       .then(
         told(
           "refreshed",
-          name,
+          link.name,
           (n) => `Accepted the change to ${n}: it is the reviewed code now.`,
         ),
       )
@@ -329,24 +333,25 @@ export function RecordCodeLinks({
                   </CodeLinkActions>
                 )}
                 {removalControls(link)}
-                {(link.state === "changed" ||
-                  link.state === "moved" ||
-                  link.recordChanged) && (
-                  <>
-                    {" "}
-                    <button
-                      type="button"
-                      className="text-link"
-                      aria-disabled={reading || removing === link.id}
-                      onClick={() => {
-                        if (reading || removing === link.id) return;
-                        void accept(link.id, link.target, link.name);
-                      }}
-                    >
-                      Accept change to {link.name}
-                    </button>
-                  </>
-                )}
+                {link.sourceDigest &&
+                  (link.state === "changed" ||
+                    link.state === "moved" ||
+                    link.recordChanged) && (
+                    <>
+                      {" "}
+                      <button
+                        type="button"
+                        className="text-link"
+                        aria-disabled={reading || removing === link.id}
+                        onClick={() => {
+                          if (reading || removing === link.id) return;
+                          void accept(link);
+                        }}
+                      >
+                        Accept change to {link.name}
+                      </button>
+                    </>
+                  )}
                 {link.state === "changed" && (
                   <LinkedCodeDifference link={link.id} readKey={current?.key} />
                 )}

@@ -98,6 +98,8 @@ export interface SymbolSummary {
 
 export interface ResolvedCodeLink {
   link: StoredCodeLink;
+  /** Current declaration shown for review, when requested by the caller. */
+  sourceDigest?: string;
   state: CodeLinkState;
   /** The planning record still exists in the current architecture. */
   recordPresent: boolean;

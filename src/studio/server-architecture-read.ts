@@ -390,6 +390,7 @@ export async function architectureReadRoutes({
     const cancel = abortOnClose(res);
     const listed = await listCodeLinks({
       root: service.root,
+      includeSourceDigest: true,
       record: url.searchParams.get("record") ?? "",
       storedGraph: true,
       signal: cancel.signal,
@@ -419,6 +420,7 @@ export async function architectureReadRoutes({
         id: r.link.id,
         ref: r.current?.graphId ?? null,
         target: linkTargetDigest(r.link),
+        sourceDigest: r.sourceDigest ?? null,
         state: r.state,
         recordChanged: r.recordChanged ?? false,
         // Disambiguate missing methods and overloads when choosing a replacement.

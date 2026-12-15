@@ -94,6 +94,10 @@ export async function architectureWriteRoutes({
       if (
         !object(data) ||
         typeof data.link !== "string" ||
+        (data.expectedSource !== undefined &&
+          (typeof data.expectedSource !== "string" ||
+            !/^[a-f0-9]{64}$/.test(data.expectedSource) ||
+            data.to !== undefined)) ||
         (data.expectedTarget !== undefined &&
           typeof data.expectedTarget !== "string")
       )
@@ -109,6 +113,9 @@ export async function architectureWriteRoutes({
       const result = await refreshCodeLink({
         root: service.root,
         link: data.link,
+        ...(data.expectedSource !== undefined
+          ? { expectedSource: data.expectedSource }
+          : {}),
         ...(data.to !== undefined ? { to: data.to } : {}),
         noSync: true,
         ...(data.expectedTarget !== undefined
