@@ -67,6 +67,7 @@ export function AnalysisPane({
   onVerifyEvent,
   edit,
   onJump,
+  onOpenSnapshot,
   onHistoryInspect,
   onCompareInspect,
   backToComparison,
@@ -97,6 +98,7 @@ export function AnalysisPane({
   onVerifyEvent: ((name: string) => void) | undefined;
   edit: (text: string) => void;
   onJump: (span: Span) => void;
+  onOpenSnapshot: (path: string) => void;
   // Show an earlier run's frozen snapshot, from History or at a compared span.
   onHistoryInspect: (run: StudioRun) => void;
   onCompareInspect: (run: StudioRun, span: Span) => void;
@@ -452,6 +454,8 @@ export function AnalysisPane({
             key={current?.id}
             runs={runs}
             current={current}
+            root={project?.root}
+            onOpenSnapshot={onOpenSnapshot}
             onInspect={onHistoryInspect}
             onCompare={selection.compareWith}
             original={selection.originalPaths}
