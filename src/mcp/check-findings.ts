@@ -121,7 +121,8 @@ export function readFindings(
   let index: ReturnType<typeof findingsFor> | undefined;
   let first: number | undefined;
   let nextOffset: number | null = null;
-  for (let i = offset; i < total; i++) {
+  const end = traceOnly && !withTraces ? 0 : total;
+  for (let i = offset; i < end; i++) {
     const diagnostic = diagnostics[i]!;
     if (!matchesFinding(root, diagnostic, page)) continue;
     index ??= findingsFor(report, withTraces);

@@ -422,11 +422,18 @@ function findingChanges(
   const notReported = changes.notReported.length;
   const items = [];
   let nextOffset: number | null = null;
-  // Added findings come first. Skip the other group without renumbering rows.
+  // Added findings come first. Skip whole groups without renumbering rows.
+  const noTraces = (run: AgentRun) =>
+    page.traceOnly && runCounts(run.report).counterexamples === 0;
+  const firstPrevious = Math.max(offset, added);
   const start =
-    findingChange === "notReported" ? Math.max(offset, added) : offset;
+    findingChange === "notReported" || (offset < added && noTraces(current))
+      ? firstPrevious
+      : offset;
   const end = findingChange === "added" ? added : added + notReported;
   for (let i = start; i < end; i++) {
+    // Only consult the baseline when the page reaches its first candidate.
+    if (i === firstPrevious && noTraces(previous)) break;
     const change = i < added ? "added" : "notReported";
     const run = i < added ? current : previous;
     const findingIndex = changes[change][i < added ? i : i - added]!;
