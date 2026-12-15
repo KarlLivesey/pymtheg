@@ -95,7 +95,9 @@ try {
   await page
     .getByRole("button", { name: "Save scenario to project", exact: true })
     .click();
-  await expect(page.getByRole("status")).toContainText("guided valid");
+  await expect(page.getByRole("dialog").getByRole("status")).toContainText(
+    "guided valid",
+  );
   await expect(commands).toHaveText([
     "pymtheg simulate 'main.pym' --scenario 'guided valid'",
     "pymtheg verify 'main.pym' --scenario 'guided valid'",
