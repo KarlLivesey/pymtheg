@@ -82,6 +82,7 @@ export function FindingsView({
   onFilter,
   findingFile,
   onFindingFile,
+  onResetFilters,
   query,
   onQuery,
   onJump,
@@ -97,6 +98,7 @@ export function FindingsView({
   onFilter: (filter: string) => void;
   findingFile: string | null;
   onFindingFile: (path: string | null) => void;
+  onResetFilters: () => void;
   query: string;
   onQuery: (query: string) => void;
   onJump: (span: Span) => void;
@@ -131,6 +133,7 @@ export function FindingsView({
   }
   const search = useMemo(() => findingSearch(selected), [selected]);
   const findings = search(query.toLowerCase());
+  const filtered = filter !== "all" || findingFile !== null || query !== "";
   const explain = useMemo(
     () =>
       report
@@ -179,6 +182,7 @@ export function FindingsView({
             <button
               key={x}
               className={filter === x ? "active" : ""}
+              aria-pressed={filter === x}
               onClick={() => onFilter(x)}
             >
               {x === "all"
@@ -206,6 +210,11 @@ export function FindingsView({
           onClear={() => selectFile(null)}
         />
       )}
+      <div className="muted" role="status">
+        {filtered &&
+          ordered.length > 0 &&
+          `Matching findings · ${findings.length} of ${ordered.length}`}
+      </div>
       {explain && findings.length > 0 && (
         <FindingList
           label="Findings"
@@ -235,7 +244,21 @@ export function FindingsView({
           onJump={onJump}
         />
       )}
-      {!findings.length && (
+      {findings.length === 0 && ordered.length > 0 && (
+        <div className="empty-state">
+          <h2>No findings in this view</h2>
+          <button
+            className="button"
+            onClick={() => {
+              onResetFilters();
+              searchRef.current?.focus();
+            }}
+          >
+            Clear all filters
+          </button>
+        </div>
+      )}
+      {ordered.length === 0 && (
         <div className="empty-state">
           <span className="empty-symbol">◇</span>
           <h2>
