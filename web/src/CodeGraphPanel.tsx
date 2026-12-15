@@ -9,6 +9,7 @@ import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlanProgress } from "./CodeGraphPlan";
 import { PlannedNotes, type NoteVersion } from "./PlannedNotes";
 import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
+import { UnresolvedLinkHint } from "./UnresolvedLinkHint";
 import { GraphReadError } from "./GraphReadError";
 import { CopyId } from "./CopyId";
 import { DeclarationSource } from "./DeclarationSource";
@@ -87,7 +88,6 @@ export function CodeGraphPanel({
   );
   const { data: detail, error } = details;
   const source = detail?.source;
-  const affected = detail?.missingGlobalTypes?.sourceId;
   // Records linked to this code in any version: a version that finished
   // keeps its planned items and notes beside the code it built.
   // Keep their forms mounted while the same declaration refreshes.
@@ -361,33 +361,8 @@ export function CodeGraphPanel({
         />
       )}
       {fan && <FanTable fan={fan} />}
-      {detail?.missingGlobalTypes && (
-        <section
-          className="code-graph-warning"
-          aria-label="Missing global types"
-        >
-          <h3>Missing global types</h3>
-          <p>
-            The graph couldn’t confirm{" "}
-            <code>{detail.missingGlobalTypes.name}</code> on line{" "}
-            {detail.missingGlobalTypes.line} because the global type
-            declarations may be incomplete.
-          </p>
-          {affected && onShowInFile && (
-            <button
-              type="button"
-              className="text-link"
-              onClick={() => onShowInFile(detail.file, affected)}
-            >
-              Show affected declaration
-            </button>
-          )}
-          <p>
-            Check <code>compilerOptions.types</code>, type references and the
-            project’s installed type packages. After changes, run{" "}
-            <code>pymtheg graph index</code> from the project root.
-          </p>
-        </section>
+      {detail && (
+        <UnresolvedLinkHint detail={detail} onShowInFile={onShowInFile} />
       )}
       <GraphReadError
         error={error}
