@@ -228,21 +228,25 @@ export function callLinks(state: ExtractionState) {
     if (
       !factory ||
       !ts.isArrowFunction(factory) ||
-      factory.parameters.length !== 1
+      factory.parameters.length !== 1 ||
+      ts.isBlock(factory.body)
     )
       return undefined;
     const parameter = factory.parameters[0]!;
     if (
       parameter.initializer ||
       parameter.dotDotDotToken ||
-      !ts.isIdentifier(parameter.name) ||
-      !ts.isConditionalExpression(factory.body) ||
-      !ts.isIdentifier(factory.body.condition) ||
-      factory.body.condition.text !== parameter.name.text ||
-      !ts.isIdentifier(factory.body.whenFalse)
+      !ts.isIdentifier(parameter.name)
     )
       return undefined;
-    const declarations = ex.symbolOf(factory.body.whenFalse)?.declarations;
+    const body = unwrap(factory.body);
+    if (!ts.isConditionalExpression(body)) return undefined;
+    const condition = unwrap(body.condition);
+    if (!ts.isIdentifier(condition) || condition.text !== parameter.name.text)
+      return undefined;
+    const fallback = unwrap(body.whenFalse);
+    if (!ts.isIdentifier(fallback)) return undefined;
+    const declarations = ex.symbolOf(fallback)?.declarations;
     const result = declarations?.[0];
     return declarations?.length === 1 && result && moduleFunction(result)
       ? result
