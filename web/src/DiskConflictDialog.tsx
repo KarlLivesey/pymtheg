@@ -7,6 +7,7 @@ import { sourceFileName } from "../../src/shared/identity-values";
 import type { StudioFile } from "../../src/studio/protocol";
 import { api, sourceFile as readSourceFile } from "./api";
 import { basename } from "./app-helpers";
+import { LinePreview } from "./LinePreview";
 import * as bufferBase from "../../src/studio/buffer-base";
 
 export function DiskConflictDialog({
@@ -37,6 +38,7 @@ export function DiskConflictDialog({
   onUseDisk: (disk: StudioFile) => void;
   onClose: () => void;
 }) {
+  const editorText = buffers[diskConflict.path];
   return (
     <div className="modal-backdrop">
       <section
@@ -68,6 +70,15 @@ export function DiskConflictDialog({
             source does not discard these form drafts.
           </p>
         )}
+        {diskConflict.exists !== false && editorText !== undefined && (
+          <LinePreview
+            path={diskConflict.path}
+            previous={diskConflict.text}
+            current={editorText}
+            previousLabel="Disk"
+            currentLabel="Editor"
+          />
+        )}
         {diskConflict.exists !== false && (
           <details>
             <summary>Compare disk version</summary>
@@ -76,7 +87,7 @@ export function DiskConflictDialog({
         )}
         <details>
           <summary>Compare unsaved editor version</summary>
-          <pre className="disk-preview">{buffers[diskConflict.path] ?? ""}</pre>
+          <pre className="disk-preview">{editorText ?? ""}</pre>
         </details>
         <label>
           Save my buffer as a new file
