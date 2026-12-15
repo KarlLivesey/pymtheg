@@ -2066,7 +2066,7 @@ select {
 .comparison-current {
   overflow-wrap: anywhere;
 }
-.comparison-swap {
+.comparison-action {
   display: block;
   margin-top: 8px;
 }
