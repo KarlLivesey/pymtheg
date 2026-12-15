@@ -48,7 +48,8 @@ try {
   await page.getByLabel("Keep original paths").check();
   await page.getByRole("button", { name: "Findings", exact: true }).click();
   await page.getByLabel("Search findings").fill("previous design");
-  await page.getByRole("button", { name: "Info", exact: true }).click();
+  const info = page.getByRole("button", { name: "Info", exact: true });
+  await info.click();
   // The project menu opens from the keyboard on its first action; the
   // arrow key moves to report import.
   await page.getByRole("button", { name: "Project", exact: true }).focus();
@@ -135,6 +136,7 @@ try {
   });
   await search.fill("missing text");
   await expect(page.getByText("No matching findings.")).toBeVisible();
+  await info.press("Enter");
   await page.getByRole("button", { name: "Browse changed files" }).click();
   const fileFindings = page.getByRole("button", {
     name: "Findings for this file · main.pym",
@@ -145,6 +147,9 @@ try {
   await fileFindings.press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
+  await expect(page.locator(".comparison-finding")).toHaveCount(
+    report.diagnostics.length,
+  );
   const errors = page.getByRole("button", { name: "Errors", exact: true });
   await errors.press("Enter");
   await search.fill("t002");
