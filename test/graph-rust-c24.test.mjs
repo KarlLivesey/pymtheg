@@ -142,12 +142,21 @@ test("the same unplaced inherent impl in the type's own crate keeps the call ope
       "pub use js::*;",
       "impl Interpreter {",
       "    pub fn base(&self) -> u8 { 1 }",
+      "    pub fn new(n: u8) -> Self { todo!() }",
+      "    pub fn select(#[cfg(unix)] n: u8) -> Self { todo!() }",
+      "    #[gen::rewrite] pub fn build(n: u8) -> Self { todo!() }",
       "}",
       "pub struct Cursor;",
       "impl Cursor {",
       "    pub fn base(&self) -> u8 { 0 }",
+      "    pub fn new() -> Self { Cursor }",
+      "    pub fn select() -> Self { Cursor }",
+      "    pub fn build() -> Self { Cursor }",
       "}",
       "pub fn f(c: &Cursor) -> u8 {",
+      "    Cursor::new(); // requires no arguments",
+      "    Cursor::select(); // optional parameter",
+      "    Cursor::build(); // opaque signature",
       "    c.base() // macro may name Cursor",
       "}",
     ].join("\n"),
@@ -157,6 +166,18 @@ test("the same unplaced inherent impl in the type's own crate keeps the call ope
   const base = call(g, "src/lib.rs", "c.base", "macro may name Cursor");
   assert.equal(base.resolution, "unresolved");
   assert.equal(base.target, null);
+  assert.equal(
+    call(g, "src/lib.rs", "Cursor::select", "optional parameter").resolution,
+    "unresolved",
+  );
+  assert.equal(
+    call(g, "src/lib.rs", "Cursor::build", "opaque signature").resolution,
+    "unresolved",
+  );
+  assert.equal(
+    call(g, "src/lib.rs", "Cursor::new", "requires no arguments").target,
+    "src/lib.rs#impl Cursor::new",
+  );
 });
 
 /** Every `types` link named `name` in `file` of a fixture: target or library. */
