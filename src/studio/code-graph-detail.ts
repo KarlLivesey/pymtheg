@@ -55,7 +55,13 @@ export interface SymbolSource {
   text: string;
   truncated: boolean;
 }
-export type GraphSearchScope = "all" | "files" | "names" | "notes" | "selector";
+export type GraphSearchScope =
+  | "all"
+  | "files"
+  | "names"
+  | "notes"
+  | "selector"
+  | "problems";
 /** Linking code uses both declaration names and notes, without file paths. */
 export type SearchScope = GraphSearchScope | "declarations" | "suggestions";
 export interface SearchHit {
@@ -65,7 +71,9 @@ export interface SearchHit {
   file: string;
   /** Start of a selector match in the stored source. */
   at?: string;
-  /** Set on the last returned selector hit when more declarations match. */
+  /** A file to open with its indexing problem selected. */
+  problem?: "failed" | "partial";
+  /** Set on the last returned hit when more matches exist. */
   moreMatches?: true;
 }
 
@@ -324,6 +332,8 @@ export function searchNodes(
   text: string,
   scope: SearchScope = "all",
 ): SearchHit[] {
+  if (scope === "problems")
+    return matchingFiles(store, text.trim(), SEARCH_LIMIT, true);
   if (!text.trim()) return [];
   if (scope === "selector" || scope === "suggestions") {
     const view = queryView(store, SEARCH_LIMIT);
@@ -412,34 +422,49 @@ function matchingNames(store: SqliteGraphStore, text: string) {
   return found;
 }
 
-function matchingFiles(store: SqliteGraphStore, text: string, limit: number) {
+function matchingFiles(
+  store: SqliteGraphStore,
+  text: string,
+  limit: number,
+  problems = false,
+) {
   store.readCheckpoint?.();
   // Look up the exact path by key even when the substring scan stops early.
-  // UNION removes a duplicate from at most limit + 1 paths.
-  return store.db
+  // UNION removes a duplicate. One extra problem row tells the user to filter.
+  const select = problems
+    ? `SELECT path,status FROM graph_files${store.fileStatusIndex}
+       WHERE status IN ('failed','partial') AND`
+    : "SELECT path FROM graph_files WHERE";
+  const hits = store.db
     .prepare(
-      `SELECT path FROM graph_files WHERE path=:text
+      `${select} path=:text
        UNION
-       SELECT path FROM (
-         SELECT path FROM graph_files WHERE instr(lower(path),lower(:text))>0 LIMIT :limit
+       SELECT * FROM (
+         ${select} (:text='' OR instr(lower(path),lower(:text))>0)
+         ORDER BY path LIMIT :limit
        )`,
     )
-    .all({ text, limit })
-    .map(
-      (row): SearchHit => ({
-        node: { type: "file", path: row.path as string },
-        name: row.path as string,
+    .all({ text, limit: problems ? limit + 1 : limit })
+    .map((row): SearchHit => {
+      const path = row.path as string;
+      return {
+        node: { type: "file", path },
+        name: path,
         kind: "file",
-        file: row.path as string,
-      }),
-    )
+        file: path,
+        ...((row.status === "failed" || row.status === "partial") && {
+          problem: row.status,
+        }),
+      };
+    })
     .sort(
       (a, b) =>
         Number(b.name === text) - Number(a.name === text) ||
         a.name.length - b.name.length ||
         a.name.localeCompare(b.name),
-    )
-    .slice(0, limit);
+    );
+  if (problems && hits.length > limit) hits[limit - 1]!.moreMatches = true;
+  return hits.slice(0, limit);
 }
 
 function matchingNotes(

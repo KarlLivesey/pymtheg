@@ -11,7 +11,13 @@ import { api, ApiError } from "./api";
 
 interface Status {
   indexExists: boolean;
-  counts?: { files: number; symbols: number; links: number };
+  counts?: {
+    files: number;
+    symbols: number;
+    links: number;
+    failed: number;
+    partial: number;
+  };
 }
 
 /** A folder chain can point somewhere new even when its first segment

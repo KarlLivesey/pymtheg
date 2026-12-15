@@ -85,6 +85,7 @@ function request(url: URL): CodeGraphRequest | null {
         scope !== "all" &&
         scope !== "declarations" &&
         scope !== "files" &&
+        scope !== "problems" &&
         scope !== "names" &&
         scope !== "selector" &&
         scope !== "suggestions" &&

@@ -14,6 +14,7 @@ const scopes: Record<GraphSearchScope, string> = {
   files: "Files",
   notes: "Notes",
   selector: "Selector",
+  problems: "Problems",
 };
 
 // Some browsers blur the input without focusing the pressed button.
@@ -26,9 +27,11 @@ function keepSearchOpen(event: MouseEvent) {
  * opening a result changes the graph and its selection. */
 export function CodeGraphSearch({
   codeChanges,
+  problems,
   onOpen,
 }: {
   codeChanges: number;
+  problems: number;
   onOpen: (hit: SearchHit) => void;
 }) {
   const listId = useId();
@@ -63,7 +66,7 @@ export function CodeGraphSearch({
   const expanded = focused && hits.length > 0;
 
   useEffect(() => {
-    if (!text) return;
+    if (!text && lookup !== "problems") return;
     const abort = new AbortController();
     const delay = lookup === "suggestions" ? 0 : 200;
     const timer = setTimeout(() => {
@@ -109,8 +112,12 @@ export function CodeGraphSearch({
     setHighlight(undefined);
     if (value.trim() !== text) setAnswer(undefined);
   }
-  function open(hit: SearchHit) {
+  function clear() {
     change("");
+    if (scope === "problems") setScope("all");
+  }
+  function open(hit: SearchHit) {
+    clear();
     onOpen(hit);
   }
 
@@ -158,7 +165,9 @@ export function CodeGraphSearch({
               ? "Search names, files and notes…"
               : scope === "selector"
                 ? "Name, symbol ID or path:line:column…"
-                : "Search " + scopes[scope].toLowerCase() + "…"
+                : scope === "problems"
+                  ? "Filter by file path…"
+                  : "Search " + scopes[scope].toLowerCase() + "…"
           }
           value={query}
           onChange={(e) => change(e.target.value)}
@@ -171,9 +180,9 @@ export function CodeGraphSearch({
               e.shiftKey
             )
               return;
-            if (e.key === "Escape" && query) {
+            if (e.key === "Escape" && (query || scope === "problems")) {
               e.preventDefault();
-              change("");
+              clear();
             } else if (expanded) {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                 e.preventDefault();
@@ -190,7 +199,20 @@ export function CodeGraphSearch({
           }}
         />
       </div>
-      {focused && text && !current && (
+      {problems > 0 && scope !== "problems" && (
+        <button
+          type="button"
+          className="text-link"
+          onClick={() => {
+            change("");
+            setScope("problems");
+            input.current?.focus();
+          }}
+        >
+          Show files with indexing problems ({problems})
+        </button>
+      )}
+      {focused && (text || scope === "problems") && !current && (
         <p role="status" className="muted">
           Searching…
         </p>
@@ -214,7 +236,9 @@ export function CodeGraphSearch({
       )}
       {focused && current && !current.error && !hits.length && (
         <p role="status" className="muted">
-          {suggesting ? "No suggestions for" : "Nothing matches"} “{text}”.
+          {!text
+            ? "No failed or partially indexed files."
+            : `${suggesting ? "No suggestions for" : "Nothing matches"} “${text}”.`}
           {lookup === "selector" && canSuggestSelector(text) && (
             <>
               {" "}
@@ -260,9 +284,13 @@ export function CodeGraphSearch({
               >
                 <strong>{hit.name}</strong>{" "}
                 <span className="muted">
-                  {hit.node.type === "file"
-                    ? "File graph"
-                    : `${hit.kind === "file" ? "File source" : hit.kind} · ${hit.at ?? hit.file}`}
+                  {hit.problem
+                    ? hit.problem === "failed"
+                      ? "Indexing failed"
+                      : "Partially indexed"
+                    : hit.node.type === "file"
+                      ? "File graph"
+                      : `${hit.kind === "file" ? "File source" : hit.kind} · ${hit.at ?? hit.file}`}
                 </span>
               </li>
             ))}

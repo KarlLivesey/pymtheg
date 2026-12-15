@@ -247,9 +247,15 @@ export function CodeGraphView({
         </div>
         <CodeGraphSearch
           codeChanges={codeChanges}
+          problems={
+            (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0)
+          }
           onOpen={(hit) => {
             if (hit.node.type === "file")
-              setLevel({ type: "file", path: hit.node.path });
+              setLevel(
+                { type: "file", path: hit.node.path },
+                hit.problem ? "@file" : null,
+              );
             else setLevel({ type: "file", path: hit.file }, hit.node.id);
           }}
         />
