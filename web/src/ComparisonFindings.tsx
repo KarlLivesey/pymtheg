@@ -2,7 +2,7 @@
 import { useMemo, type RefObject } from "react";
 import type { Finding } from "../../src/shared/identity";
 import type { InspectComparison } from "./run-navigation";
-import { findingTraces, TraceLink } from "./TraceLink";
+import { findingTraces, TraceLink, traceTargets } from "./TraceLink";
 import type { StudioRun } from "../../src/studio/protocol";
 import {
   FindingFileFilter,
@@ -58,24 +58,45 @@ export function ComparisonFindings({
     findingQuery: query,
     findingFile: file,
     findingSeverity: severity,
+    tracedOnly,
   } = settings;
   const needle = query.trim().toLowerCase();
-  const filtered = severity !== "all" || file !== null || !!needle;
+  const filtered =
+    severity !== "all" || file !== null || !!needle || tracedOnly;
+  const currentResults = current.report?.results;
+  const previousResults = previous.report?.results;
+  const hasTraces =
+    (added.length > 0 && traceTargets(currentResults).size > 0) ||
+    (notReported.length > 0 && traceTargets(previousResults).size > 0);
   const multipleFiles = useMemo(
     () => multipleFindingFiles(added, notReported),
     [added, notReported],
   );
   const filterFile = multipleFiles && file === null ? onFilterFile : undefined;
-  const search = useMemo(
-    () => ({
-      added: comparedFindingSearch(selectFindings(added, severity, file), root),
-      notReported: comparedFindingSearch(
-        selectFindings(notReported, severity, file),
+  const search = useMemo(() => {
+    function searchFor(rows: Finding[], results: typeof currentResults) {
+      const selected = selectFindings(rows, severity, file);
+      return comparedFindingSearch(
+        tracedOnly && selected.length
+          ? selected.filter(findingTraces(results))
+          : selected,
         root,
-      ),
-    }),
-    [added, notReported, severity, file, root],
-  );
+      );
+    }
+    return {
+      added: searchFor(added, currentResults),
+      notReported: searchFor(notReported, previousResults),
+    };
+  }, [
+    added,
+    notReported,
+    currentResults,
+    previousResults,
+    severity,
+    file,
+    tracedOnly,
+    root,
+  ]);
   const matches = {
     added: search.added(needle).rows,
     notReported: search.notReported(needle).rows,
@@ -98,6 +119,18 @@ export function ComparisonFindings({
             value={query}
             onChange={(event) => settings.setFindingQuery(event.target.value)}
           />
+          {hasTraces && (
+            <label className="compare-toggle">
+              <input
+                type="checkbox"
+                checked={tracedOnly}
+                onChange={(event) =>
+                  settings.setTracedOnly(event.target.checked)
+                }
+              />
+              With a trace
+            </label>
+          )}
         </div>
       )}
       {file !== null && (
