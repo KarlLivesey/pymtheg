@@ -13,6 +13,13 @@ import { InterfaceHint } from "./InterfaceHint";
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 type Range = { start: number; end: number } | null;
 
+function lineCount(value: string) {
+  let lines = 1;
+  for (let i = value.indexOf("\n"); i >= 0; i = value.indexOf("\n", i + 1))
+    lines++;
+  return lines;
+}
+
 export function SourcePane({
   file,
   path,
@@ -104,17 +111,18 @@ export function SourcePane({
   // The edited document: the buffer, or the selected run's frozen snapshot.
   const documentId = `${path}:${frozen ? current?.id : "buffer"}`;
   const ownCheck = current?.request.clientId === clientId;
+  const [edit, setEdit] = useState<{ value: string; lines: number } | null>(
+    null,
+  );
   const sourceSize = useMemo(() => {
-    let lines = 1;
-    for (let i = value.indexOf("\n"); i >= 0; i = value.indexOf("\n", i + 1))
-      lines++;
+    const lines = edit?.value === value ? edit.lines : lineCount(value);
     const lineLabel = lines === 1 ? "1 line" : `${lines} lines`;
     const characters =
       value.length === 1
         ? "1 character"
         : `${value.length.toLocaleString()} characters`;
     return `${lineLabel} · ${characters}`;
-  }, [value]);
+  }, [edit, value]);
   const editorActions = useRef<EditorActions | null>(null);
   const blockPicker = useRef<HTMLDialogElement>(null);
   const [blockInsertion, setBlockInsertion] = useState<{
@@ -238,7 +246,10 @@ export function SourcePane({
           range={range}
           checkedText={checkedText}
           completions={completions}
-          onChange={onChange}
+          onChange={(value, lines) => {
+            setEdit({ value, lines });
+            onChange(value);
+          }}
           onCheck={onCheck}
           onSave={onSave}
           onNavigate={onNavigate}
