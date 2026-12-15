@@ -237,7 +237,7 @@ function App() {
     setRangeDrafts,
   } = drafts;
   const [clientId] = useState(() => crypto.randomUUID());
-  const lastLocalRequest = useRef("");
+  const lastRunRequest = useRef("");
   const setEntry = useCallback((name: string, file = "") => {
     setPreferred({ file, name });
   }, []);
@@ -406,28 +406,27 @@ function App() {
       const local = kind === "check";
       if (!local && !selectedEntry)
         throw Error("Select an available flow or machine before running.");
-      if (local) lastLocalRequest.current = target + ":" + revisionRef.current;
-      const created = readRun(
-        await api("run", {
-          clientId,
-          revision: revisionRef.current,
-          buffers: unsavedBuffers(
-            buffersRef.current,
-            source.sourceFilesRef.current,
-          ),
-          kind,
-          ...checks,
-          ...scenario({
-            file: target,
-            entry: entry || "local",
-            ...(local
-              ? { seed: "42", maxSteps: 12, maxSamples: 1000 }
-              : scenarioLimits(settings)),
-            scope: local ? {} : parseIntegerJson(settings.scope),
-          }),
-          entry: local ? entry : (selectedEntry?.id ?? entry),
+      const request = {
+        clientId,
+        revision: revisionRef.current,
+        buffers: unsavedBuffers(
+          buffersRef.current,
+          source.sourceFilesRef.current,
+        ),
+        kind,
+        ...checks,
+        ...scenario({
+          file: target,
+          entry: entry || "local",
+          ...(local
+            ? { seed: "42", maxSteps: 12, maxSamples: 1000 }
+            : scenarioLimits(settings)),
+          scope: local ? {} : parseIntegerJson(settings.scope),
         }),
-      );
+        entry: local ? entry : (selectedEntry?.id ?? entry),
+      };
+      lastRunRequest.current = target + ":" + request.revision;
+      const created = readRun(await api("run", request));
       setSelectedRun(created.id);
       setRuns((old) => mergeRun(old, created));
       return created;
@@ -518,15 +517,20 @@ function App() {
       }));
     },
   });
-  // Edits, not file switches or unfreezing, start an automatic check.
-  const editNeedsCheck = useEffectEvent(
-    () =>
-      !frozen && !!file && lastLocalRequest.current !== file + ":" + revision,
-  );
+  // Recheck the edit when the timer fires. A manual run may have started
+  // in the meantime, or the user may be inspecting another file or snapshot.
+  const editToCheck = useEffectEvent(() => {
+    const target = fileRef.current;
+    const key = target + ":" + revisionRef.current;
+    return !frozen && target && key !== lastRunRequest.current ? key : null;
+  });
   const checkAfterEdit = useEffectEvent(() => void runCheck());
   useEffect(() => {
-    if (!auto || !editNeedsCheck()) return;
-    const timer = setTimeout(() => checkAfterEdit(), 300);
+    const edit = auto && editToCheck();
+    if (!edit) return;
+    const timer = setTimeout(() => {
+      if (editToCheck() === edit) checkAfterEdit();
+    }, 300);
     return () => clearTimeout(timer);
   }, [revision, auto]);
   const reportImport = useReportImport(
