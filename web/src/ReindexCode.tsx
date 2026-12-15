@@ -1,5 +1,13 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useEffectEvent, useRef, useState, type Ref } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type Ref,
+  type RefObject,
+} from "react";
 import { api } from "./api";
 import { GraphReadError } from "./GraphReadError";
 
@@ -74,7 +82,13 @@ function indexStatus(run: IndexView) {
  * auto-sync keeps the index current the button is not offered; when it is off
  * or cannot watch the tree, it is, with the reason.
  */
-export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
+export function ReindexCode({
+  onIndexed,
+  focusTarget,
+}: {
+  onIndexed: () => void;
+  focusTarget?: RefObject<HTMLElement | null>;
+}) {
   const [run, setRun] = useState<IndexView | null>(null);
   const [starting, setStarting] = useState(false);
   const [readError, setReadError] = useState("");
@@ -85,6 +99,18 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
   const [autoSync, setAutoSync] = useState<IndexRun["autoSync"]>();
   const running = run?.state === "running";
   const checking = run?.state === "checking";
+  // The graph can replace these controls on a server update before the
+  // next progress read. Keep focus there only if it is still on a control.
+  const controls = useCallback(
+    (node: HTMLDivElement | null) => {
+      if (!node || !focusTarget) return;
+      return () => {
+        if (node.contains(document.activeElement))
+          focusTarget.current?.focus({ preventScroll: true });
+      };
+    },
+    [focusTarget],
+  );
   useEffect(() => {
     if (restoreFocus.current) {
       restoreFocus.current = false;
@@ -131,6 +157,8 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
   }, [run]);
 
   async function start() {
+    if (document.activeElement === startButton.current)
+      focusTarget?.current?.focus({ preventScroll: true });
     setStarting(true);
     try {
       setRun((await api("code-index", {})) as IndexRun);
@@ -158,7 +186,7 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
       </div>
     );
   return (
-    <div className="reindex-code">
+    <div className="reindex-code" ref={controls}>
       {autoSync?.mode === "on-demand" && (
         <span>Auto-sync cannot watch this project: {autoSync.reason}. </span>
       )}
