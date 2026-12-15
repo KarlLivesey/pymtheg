@@ -58,9 +58,16 @@ try {
     0,
   );
   assert.equal(initial.report.snapshot.files.length, 1);
-  await expect(
-    page.getByRole("button", { name: "Show 200 more files", exact: true }),
-  ).toBeVisible();
+  const search = page.getByLabel("Find design files", { exact: true });
+  const more = page.getByRole("button", {
+    name: "Show 200 more files",
+    exact: true,
+  });
+  await expect(more).toBeVisible();
+  await search.press("ArrowDown");
+  await page.keyboard.press("End");
+  await page.keyboard.press("Tab");
+  await expect(more).toBeFocused();
   await expect(page.locator(".workspace-name")).toContainText(
     "271 design files",
   );
@@ -68,7 +75,7 @@ try {
     .filter((f) => f.loaded === false)
     .at(-1);
   assert.ok(lazy);
-  await page.getByLabel("Find design files", { exact: true }).fill(lazy.path);
+  await search.fill(lazy.path);
   await page
     .getByRole("button", { name: new RegExp(lazy.path.replace(".", "\\.")) })
     .click();
