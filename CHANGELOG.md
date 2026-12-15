@@ -1,5 +1,24 @@
 # Changes
 
+## 0.7.23
+
+**Follow findings for one file.** In Studio Findings or on either side of Compare, choose **Only this file** to see findings for that exact path. Studio clears the search and keeps the selected severity. You can use the shortcut even when the file itself hasn't changed (#2131, #2134).
+
+### Review findings and checks
+
+- Choose **Errors**, **Review** or **Info** to narrow both lists in Compare. **Findings for this file** in the changed-file list now opens every finding counted there, even if you had selected a severity. Tabbing through consecutive findings for the same file skips repeated shortcuts (#2132, #2138, #2143).
+- Findings shows the matching count. If filters hide all results in Findings, Compare or Evidence, clear them in one step and continue typing in the search box (#2135, #2140, #2146).
+- In MCP, combine `severity`, an exact `findingCode` and a project-relative `file` in the `findings`, `consumer_findings`, `comparison` and `comparison_index` sections of `read_run`. In either comparison section, set `findingChange` to `added` or `notReported` to read just that side (#2137, #2141, #2144, #2147).
+
+### Search large reports
+
+- Studio searches fewer rows as you narrow a search in Findings, Evidence, Work or Compare (#2133, #2139, #2142, #2145, #2148).
+- Moving back and forth between adjacent event matches in traces and shortest paths skips rescanning the steps between them (#2136).
+
+### Manage code indexing
+
+- Leave a manual code index running while you work elsewhere in Studio. Return to see its progress or choose **Cancel indexing**. If a progress update fails, Studio keeps the last counts visible and retries automatically (#2149, #2150).
+
 ## 0.7.22
 
 **Compare a previous report without leaving your current run.** In Studio Compare, choose **Import previous report**. Your editor and current run stay in place. If the comparison changes during import, Studio tells you why the import stopped and offers a retry (#2116, #2119).
