@@ -99,7 +99,8 @@ Pass an item's `runId` and `findingIndex` to `section: "findings"` to read
 that finding and page its related locations.
 In the `comparison` and `comparison_index` sections of `read_run`, set `file`
 to an exact project-relative path to match the finding’s primary location.
-Counts and offsets still cover all files. Follow `nextOffset` to the next match.
+Filter by `severity` (`error`, `warning` or `info`) alone or with `file`.
+Counts and offsets cover all changes. Follow `nextOffset` to the next match.
 
 Use `section: "file_comparison"` with the same run IDs to page through
 project-relative paths. Each item is `changed`, `currentOnly` or `previousOnly`.
@@ -187,6 +188,7 @@ expect(changes.settingsDigestsMatch === undefined);
 const changeIndex = await call("read_run", {
   section: "comparison_index",
   file: "counter.pym",
+  severity: "error",
   runId: checked.runId,
   previousRunId: bad.runId,
 });

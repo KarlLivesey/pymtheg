@@ -14,7 +14,7 @@ import {
 } from "../reporting/event-comparison.js";
 import { searchDifferences } from "../reporting/search-comparison.js";
 import type { Report } from "../reporting/report.js";
-import { json } from "../shared/identity.js";
+import { json, type Finding } from "../shared/identity.js";
 import { eventLocation, sourceDifference } from "./run-source.js";
 import { agentLimits } from "./limits.js";
 import { responseBytes } from "./server-shared.js";
@@ -42,6 +42,7 @@ type ComparisonPage = {
   limit: number;
   eventName?: string | undefined;
   file?: string | undefined;
+  severity?: Finding["severity"] | undefined;
   fileChange?: (typeof fileChangeKinds)[number] | undefined;
 };
 type FindingsFor = ReturnType<typeof findingPages>;
@@ -373,7 +374,7 @@ function findingChanges(
   current: AgentRun,
   previous: AgentRun,
   section: "comparison" | "comparison_index",
-  { offset, limit, file }: ComparisonPage,
+  { offset, limit, file, severity }: ComparisonPage,
   findingsFor: FindingsFor,
 ) {
   const changes = findingIndices(previous, current);
@@ -381,12 +382,13 @@ function findingChanges(
   const notReported = changes.notReported.length;
   const items = [];
   let nextOffset: number | null = null;
-  // Offsets count the full comparison, including changes in other files.
+  // Count offsets in the full comparison, before either filter.
   for (let i = offset; i < added + notReported; i++) {
     const change = i < added ? "added" : "notReported";
     const run = i < added ? current : previous;
     const findingIndex = changes[change][i < added ? i : i - added]!;
     const d = run.report.diagnostics[findingIndex]!;
+    if (severity !== undefined && d.severity !== severity) continue;
     if (file !== undefined && agentSource(root, d.span.file) !== file) continue;
     if (items.length === limit) {
       nextOffset = i;
