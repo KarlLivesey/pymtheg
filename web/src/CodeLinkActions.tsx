@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState, type ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { CopyId } from "./CopyId";
 import { DeclarationSource } from "./DeclarationSource";
-import { api } from "./api";
+import { GraphReadError } from "./GraphReadError";
+import { usePanelRead } from "./usePanelRead";
 
 export type OpenCode = (
   file: string,
@@ -28,9 +29,11 @@ export function CodeLinkActions({
   onOpenCode?: OpenCode;
   children?: ReactNode;
 }) {
+  const toggle = useRef<HTMLButtonElement>(null);
   return (
     <>
       <button
+        ref={toggle}
         type="button"
         className="text-link"
         aria-expanded={open}
@@ -40,7 +43,14 @@ export function CodeLinkActions({
         {open ? "Hide source" : "Preview"}
       </button>{" "}
       {children}
-      {open && <SourcePreview key={id} id={id} onOpenCode={onOpenCode} />}
+      {open && (
+        <SourcePreview
+          key={id}
+          id={id}
+          onOpenCode={onOpenCode}
+          focusToggle={() => toggle.current?.focus()}
+        />
+      )}
     </>
   );
 }
@@ -49,33 +59,35 @@ export function CodeLinkActions({
 function SourcePreview({
   id,
   onOpenCode,
+  focusToggle,
 }: {
   id: string;
   onOpenCode: OpenCode | undefined;
+  focusToggle: () => void;
 }) {
-  const [source, setSource] = useState<SymbolSource>();
-  const [error, setError] = useState("");
-  useEffect(() => {
-    const request = new AbortController();
-    api(
-      "code-graph/source?id=" + encodeURIComponent(id),
-      undefined,
-      request.signal,
-    )
-      .then((value) => {
-        if (request.signal.aborted) return;
-        const excerpt = value as SymbolSource | null;
-        if (excerpt?.id === id && excerpt.text) setSource(excerpt);
-        else setError("No source is available in the current index.");
-      })
-      .catch((e: unknown) => {
-        if (!request.signal.aborted)
-          setError(e instanceof Error ? e.message : String(e));
-      });
-    return () => request.abort();
-  }, [id]);
-  if (error) return <p role="alert">{error}</p>;
-  if (!source) return <p role="status">Loading source…</p>;
+  const {
+    data: source,
+    error,
+    retry,
+  } = usePanelRead<SymbolSource | null>(
+    "code-graph/source?id=" + encodeURIComponent(id),
+    id,
+  );
+  if (!error && source === undefined)
+    return <p role="status">Loading source…</p>;
+  if (error || source?.id !== id || !source.text)
+    return (
+      <div role="alert">
+        <GraphReadError
+          error={error || "No source is available in the current index."}
+          label="Retry preview"
+          retry={() => {
+            focusToggle();
+            retry();
+          }}
+        />
+      </div>
+    );
   return (
     <div>
       <div className="code-graph-actions">
