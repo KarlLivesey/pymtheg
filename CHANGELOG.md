@@ -1,5 +1,24 @@
 # Changes
 
+## 0.7.24
+
+**Open a counterexample from Compare.** Choose **Open trace** on a new finding or one no longer reported to see the steps recorded by the run that reported it. **Back to comparison** restores the same pair and filters. In Findings and Compare, use **With a trace** to show only findings with a trace you can open (#2167, #2169, #2171).
+
+### Investigate changes in Studio
+
+- Narrowing a search in project files, changed files or trace state names now checks fewer rows. If no changed file matches, clear all file filters in one step (#2153, #2155, #2156, #2162).
+- Moving back and forth between adjacent changes to a followed value skips repeated checks of the steps between them. Returning to Findings or Compare reuses trace lookups for the two most recent reports (#2166, #2170).
+
+### Manage the code index
+
+- Start **Re-index code** from an empty Code graph when automatic indexing is off or unavailable. The graph opens when indexing finishes, keeping your keyboard position. If Studio loses the start reply, it looks for the job before offering another start (#2152, #2161, #2163).
+- Retry a failed index status check in Plan versions or Linked code. Plan versions reads the status once on entry. If the index is unavailable during a graph read, Studio shows how to rebuild it and retry (#2158, #2159, #2164).
+
+### Read findings through MCP
+
+- In `read_run`, set `findingChange` to `added` or `notReported` in `file_comparison` for changed files with matching findings. Each returned file includes its `findingCount` (#2154, #2157).
+- Use `traceOnly: true` in `findings`, `comparison` or `comparison_index` to select findings linked to a recorded counterexample. Follow the link with the owning run ID. Filtering skips groups with no counterexamples (#2160, #2165, #2168).
+
 ## 0.7.23
 
 **Follow findings for one file.** In Studio Findings or on either side of Compare, choose **Only this file** to see findings for that exact path. Studio clears the search and keeps the selected severity. You can use the shortcut even when the file itself hasn't changed (#2131, #2134).
