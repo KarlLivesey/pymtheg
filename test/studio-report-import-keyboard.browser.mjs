@@ -145,6 +145,8 @@ try {
   await fileFindings.press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
+  const errors = page.getByRole("button", { name: "Errors", exact: true });
+  await errors.press("Enter");
   await search.fill("t002");
   await page
     .getByRole("button", { name: /main\.pym:2:10 · View current source/ })
@@ -154,10 +156,12 @@ try {
   ).toHaveText("3");
   await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
   await expect(search).toHaveValue("t002");
+  await expect(errors).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("button", { name: "Clear file filter" }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Swap runs" }).press("Enter");
+  await expect(errors).toHaveAttribute("aria-pressed", "false");
   await expect(
     page.getByRole("button", { name: /T002.*View previous source/ }),
   ).toBeVisible();

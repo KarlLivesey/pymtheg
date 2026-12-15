@@ -11,9 +11,11 @@ import type { Finding, Span } from "../../src/shared/identity";
 import { basename, relativePath } from "./app-helpers";
 import {
   FindingFileFilter,
+  FindingSeverityFilter,
   multipleFindingFiles,
+  selectFindings,
   startsFindingFile,
-} from "./FindingFileFilter";
+} from "./FindingFilters";
 import { FindingCard } from "./FindingCard";
 import { AnalysisList } from "./AnalysisList";
 import { findingTraces, TraceLink } from "./TraceLink";
@@ -118,14 +120,10 @@ export function FindingsView({
   );
   const searchRef = useRef<HTMLInputElement>(null);
   const multipleFiles = useMemo(() => multipleFindingFiles(ordered), [ordered]);
-  const selected = useMemo(() => {
-    if (filter === "all" && findingFile === null) return ordered;
-    return ordered.filter(
-      (d) =>
-        (filter === "all" || d.severity === filter) &&
-        (findingFile === null || d.span.file === findingFile),
-    );
-  }, [ordered, filter, findingFile]);
+  const selected = useMemo(
+    () => selectFindings(ordered, filter, findingFile),
+    [ordered, filter, findingFile],
+  );
   function selectFile(path: string | null) {
     onFindingFile(path);
     if (path !== null) onQuery("");
@@ -176,25 +174,8 @@ export function FindingsView({
             />
           </details>
         )}
-      <div className="filter-bar">
-        <div className="segments">
-          {["all", "error", "warning", "info"].map((x) => (
-            <button
-              key={x}
-              className={filter === x ? "active" : ""}
-              aria-pressed={filter === x}
-              onClick={() => onFilter(x)}
-            >
-              {x === "all"
-                ? "All"
-                : x === "error"
-                  ? "Errors"
-                  : x === "warning"
-                    ? "Review"
-                    : "Info"}
-            </button>
-          ))}
-        </div>
+      <div className="filter-bar finding-filters">
+        <FindingSeverityFilter value={filter} onChange={onFilter} />
         <input
           ref={searchRef}
           className="search"

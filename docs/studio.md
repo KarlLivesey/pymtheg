@@ -460,6 +460,8 @@ link opens at that line. The comparison treats LF and CRLF alike. A file in
 only one run can reflect different check coverage. Identical findings are
 counted individually.
 Search new and no longer reported findings by file, code or message.
+Use **Errors**, **Review** (warnings) or **Info** to filter both lists by
+severity. **All** keeps the file and search filters.
 **Browse changed files** shows how many findings are new or no longer reported
 for each changed file when findings differ. Use **Finding changes** to limit
 the file list to either group or both. Choose **Findings for this file** to

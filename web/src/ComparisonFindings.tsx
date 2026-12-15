@@ -4,13 +4,17 @@ import type { Finding, Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import {
   FindingFileFilter,
+  FindingSeverityFilter,
   multipleFindingFiles,
+  selectFindings,
   startsFindingFile,
-} from "./FindingFileFilter";
+} from "./FindingFilters";
 import { AnalysisList } from "./AnalysisList";
 import { relativePath } from "./app-helpers";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import type { useComparisonSettings } from "./useAnalysisSelection";
+
+const severityLabels = { error: "Error", warning: "Warning", info: "Info" };
 
 export function ComparisonFindings({
   searchRef,
@@ -33,22 +37,25 @@ export function ComparisonFindings({
   settings: ReturnType<typeof useComparisonSettings>;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
-  const { findingQuery: query, findingFile: file } = settings;
+  const {
+    findingQuery: query,
+    findingFile: file,
+    findingSeverity: severity,
+  } = settings;
   const needle = query.trim().toLowerCase();
-  const filtered = file !== null || !!needle;
+  const filtered = severity !== "all" || file !== null || !!needle;
   const multipleFiles = useMemo(
     () => multipleFindingFiles(added, notReported),
     [added, notReported],
   );
   const filterFile = multipleFiles && file === null ? onFilterFile : undefined;
-  const selected = useMemo(() => {
-    if (file === null) return { added, notReported };
-    const inFile = ({ span }: Finding) => span.file === file;
-    return {
-      added: added.filter(inFile),
-      notReported: notReported.filter(inFile),
-    };
-  }, [added, notReported, file]);
+  const selected = useMemo(
+    () => ({
+      added: selectFindings(added, severity, file),
+      notReported: selectFindings(notReported, severity, file),
+    }),
+    [added, notReported, severity, file],
+  );
   const matches = useMemo(() => {
     if (!needle) return selected;
     function include({ code, message, span }: Finding) {
@@ -67,15 +74,21 @@ export function ComparisonFindings({
   return (
     <>
       {(added.length > 0 || notReported.length > 0 || query) && (
-        <input
-          ref={searchRef}
-          type="search"
-          className="search"
-          aria-label="Search compared findings"
-          placeholder="Search findings by file, code or message…"
-          value={query}
-          onChange={(event) => settings.setFindingQuery(event.target.value)}
-        />
+        <div className="filter-bar finding-filters">
+          <FindingSeverityFilter
+            value={severity}
+            onChange={settings.setFindingSeverity}
+          />
+          <input
+            ref={searchRef}
+            type="search"
+            className="search"
+            aria-label="Search compared findings"
+            placeholder="Search findings by file, code or message…"
+            value={query}
+            onChange={(event) => settings.setFindingQuery(event.target.value)}
+          />
+        </div>
       )}
       {file !== null && (
         <FindingFileFilter
@@ -154,7 +167,7 @@ function FindingRows({
     side === "current" ? "New finding pages" : "No longer reported pages";
   return (
     <AnalysisList label={label} rows={findings} {...settings.paging(side)}>
-      {({ code, message, span }, i) => {
+      {({ code, message, span, severity }, i) => {
         const location = locate(span);
         const startsFile = startsFindingFile(
           findings,
@@ -163,7 +176,7 @@ function FindingRows({
         );
         const content = (
           <>
-            {code}: {message}
+            <strong>{severityLabels[severity]}</strong> · {code}: {message}
             <span>
               {location.label} ·{" "}
               {location.available
