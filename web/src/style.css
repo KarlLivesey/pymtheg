@@ -367,6 +367,10 @@ kbd {
   padding: 0;
   font-weight: 600;
 }
+[aria-labelledby="record-code-links"] .text-link[aria-disabled="true"] {
+  color: var(--ink-muted);
+  cursor: default;
+}
 .main-workspace {
   display: flex;
   flex-direction: column;
