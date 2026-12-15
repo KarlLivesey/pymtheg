@@ -426,9 +426,11 @@ ones. In Compare, **Swap runs** makes the previous run the selected snapshot
 and reverses the comparison. In **Browse changed files**, search by path and
 use **File change** to show content changes or files present in only one run.
 When both runs include source text, expand **First differing line** to see
-both versions in place. Either source link opens at that line. The comparison
-treats LF and CRLF alike. A file in only one run
-can reflect different check coverage. Identical findings are counted individually.
+both versions in place. If the first difference between the lines involves
+whitespace, Studio names the characters and shows the column. Either source
+link opens at that line. The comparison treats LF and CRLF alike. A file in
+only one run can reflect different check coverage. Identical findings are
+counted individually.
 Search new and no longer reported findings by file, code or message.
 For two searches of the same entry, **Show search differences** lists changed
 bounds and tool versions from the state-domain results. It also compares

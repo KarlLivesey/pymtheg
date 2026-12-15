@@ -67,6 +67,18 @@ function LinePreview({
   );
 }
 
+function characterAt(text: string, offset: number) {
+  const point = text.codePointAt(offset);
+  if (point === undefined) return "end of line";
+  const character = String.fromCodePoint(point);
+  if (character === " ") return "space";
+  if (character === "\t") return "tab";
+  if (character === "\u00a0") return "non-breaking space";
+  if (/\s/u.test(character))
+    return "U+" + point.toString(16).toUpperCase().padStart(4, "0");
+  return `“${character}”`;
+}
+
 function previewLines(previous: string, current: string) {
   const difference = firstLineDifference(previous, current);
   if (!difference)
@@ -78,10 +90,16 @@ function previewLines(previous: string, current: string) {
   // Keep the edit visible even on a very long line.
   let common = 0;
   const width = 240;
-  if (left && right && Math.max(left.length, right.length) > width) {
+  let whitespace;
+  if (left !== undefined && right !== undefined) {
     while (common < left.length && left[common] === right[common]) common++;
+    if (/\s/u.test(left.charAt(common)) || /\s/u.test(right.charAt(common)))
+      whitespace = `Column ${common + 1} changed from ${characterAt(left, common)} to ${characterAt(right, common)}.`;
   }
-  const offset = Math.max(0, common - 80);
+  const offset =
+    Math.max(left?.length ?? 0, right?.length ?? 0) > width
+      ? Math.max(0, common - 80)
+      : 0;
 
   function row(side: string, text: string | undefined) {
     if (text === undefined) return <div>{side} · End of file</div>;
@@ -105,6 +123,7 @@ function previewLines(previous: string, current: string) {
   }
   return (
     <>
+      {whitespace && <p>{whitespace}</p>}
       {row("Previous", left)}
       {row("Current", right)}
     </>
