@@ -66,6 +66,8 @@ export let mutable = () => () => 1;
 export const choice = (flag: boolean) => flag ? () => 1 : () => 2;
 export const promised = async () => () => 1;
 const apply = (x: number) => x + 1;
+export const formatted = (x?: number) => ((x as number) ? () => x : (apply as typeof apply));
+export const inverted = (x?: number) => (!x ? () => x : apply);
 export const build = (<T>(x?: number) => x ? () => x : apply) as {
   <T>(): typeof apply;
   <T>(x: number): () => number;
@@ -87,6 +89,8 @@ api.mutable()();
 api.choice(true)();
 api.promised()();
 api.build<string>()(2);
+api.formatted()(2);
+api.inverted()();
 api.build<number>(1)();
 api.defaulted()();
 api.rest()();
@@ -99,6 +103,10 @@ api.branches(true)();`,
       const target = "api.ts#make.[function literal].(anonymous function)";
       assert.equal(
         graph.target(graph.link("use.ts", "api.build<string>()", "calls")),
+        "api.ts#apply",
+      );
+      assert.equal(
+        graph.target(graph.link("use.ts", "api.formatted()", "calls")),
         "api.ts#apply",
       );
       assert.equal(
@@ -122,6 +130,7 @@ api.branches(true)();`,
         "api.choice(true)",
         "api.promised()",
         "api.build<number>(1)",
+        "api.inverted()",
         "api.defaulted()",
         "api.rest()",
         "api.unstable()",
