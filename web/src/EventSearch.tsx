@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
 
 type Step = string | Record<string, unknown> | undefined;
@@ -68,6 +68,7 @@ export function EventSearch({
     exactEvent: boolean;
     setEventQuery: (query: string) => void;
     setExactEvent: (exact: boolean) => void;
+    searchForEvent: (name: string) => void;
   };
   byStep: readonly Step[];
   index: number | null;
@@ -75,6 +76,7 @@ export function EventSearch({
   start?: number;
   onStep: (step: number) => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
   const [message, setMessage] = useState("");
   if (useChanged([byStep, start, index])) setMessage("");
   const searchable = useMemo(
@@ -88,6 +90,7 @@ export function EventSearch({
   const { eventQuery, setEventQuery, exactEvent, setExactEvent } = settings;
   const matches = useEventMatch(eventQuery, exactEvent);
   if (!searchable) return null;
+  const selected = index === null ? undefined : operation(byStep[index]);
 
   function find(direction: 1 | -1) {
     if (!matches) return;
@@ -123,6 +126,7 @@ export function EventSearch({
       <label>
         Find event
         <input
+          ref={input}
           className="text-input"
           type="search"
           aria-label={pathLabel && `Find event · ${pathLabel}`}
@@ -165,6 +169,19 @@ export function EventSearch({
       <button className="button secondary" type="submit" disabled={!matches}>
         Next match
       </button>
+      {typeof selected === "string" && selected.trim() && (
+        <button
+          className="button secondary"
+          type="button"
+          onClick={() => {
+            settings.searchForEvent(selected);
+            setMessage("");
+            input.current?.focus();
+          }}
+        >
+          Find this event
+        </button>
+      )}
       <output>
         {message || (pathLabel && index !== null ? `Step ${index + 1}` : "")}
       </output>

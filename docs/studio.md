@@ -99,6 +99,7 @@ problems of their own.
    For long traces, enter a step number and press Enter to jump there.
    Step 0 is the initial state. In **Find event**, type part of a recorded
    event name. Select **Exact name** to match the full name, including case.
+   **Find this event** fills in the current step’s exact name and bindings.
    Press Enter for the next match or Shift+Enter for the previous one.
    Both wrap around. Switching tabs keeps your event search,
    state filters and followed name. Switching properties or runs clears them.
@@ -383,7 +384,8 @@ declaration in that run’s recorded source. Steps without a recorded location
 or source text remain readable. On longer paths, enter a **Path step**
 number and press Enter to jump there. The first event is step 1.
 In **Find event**, Enter finds the next match and Shift+Enter the previous
-one. **Exact name** includes bindings and case. Returning to Evidence in
+one. **Find this event** uses the selected step’s exact name, including
+bindings and case. Returning to Evidence in
 the same run restores the open path, search and selected step. Each side
 of Compare has its own search. **Event coverage** shows counts for all
 declared events.
