@@ -1,5 +1,26 @@
 # Changes
 
+## 0.8.1
+
+**Studio checks that you reviewed the code you’re accepting.** If a declaration changes again while **Accept change** is in progress, Studio asks you to review the latest change before accepting it (#2210).
+
+### Work in Studio
+
+- Choose **Retry preview** to reopen a failed source preview without losing keyboard focus (#2211).
+- In Compare, choose **Use last matching run** to fill in the previous run for a completed check or analysis (#2212).
+- When missing global types leave a TypeScript reference unresolved, the code graph shows an affected name and line. Check the project's type configuration and installed declarations, then run `pymtheg graph index` (#2229).
+
+### Follow calls in the code graph
+
+- **TypeScript and JavaScript** — Files without a project configuration can find global types installed in their own package. The graph follows more calls through generic type aliases, inline callbacks, single assignments and factory functions called without arguments, even after formatting adds parentheses (#2217, #2223, #2214, #2225, #2226, #2230).
+- **Go** — The graph follows unchanged copies of local closures and methods inherited from standard library interfaces. It can distinguish a separately required version of a module and its subpackages from a local checkout with the same module path (#2218, #2222, #2216, #2221).
+- **Rust** — Source indexing recognises more local closures and can rule out competing constructors by argument count. With rust-analyzer, the graph also links more array, raw pointer and slice methods to their declarations (#2215, #2224, #2219, #2220, #2227).
+
+### Indexing and review
+
+- Go dependency lookup checks only prefixes of the import path. On restic, it examined 2,099 paths instead of 53,100 and returned the same 63,832 links (#2228).
+- Repeated checks of the same declaration reuse its text fingerprint within the current graph view (#2213).
+
 ## 0.8.0
 
 **Review a change from the design to the code.** Studio now refreshes an open **What changed since review** comparison after re-indexing. Previously, if a declaration changed twice, the comparison could show the first change while **Accept change** recorded the second. Choose **Retry comparison** if a read fails (#2208).
