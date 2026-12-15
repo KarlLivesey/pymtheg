@@ -22,7 +22,6 @@ import type {
   SymbolView,
 } from "../../src/studio/protocol";
 import type { RecoveryView } from "../../src/studio/recovery";
-import { unsavedBuffers } from "../../src/studio/unsaved-buffers";
 import { mergeRun } from "../../src/studio/state";
 import { AnalysisPane, AnalysisTabs } from "./AnalysisPane";
 import { api, openingView, rememberView, run as readRun } from "./api";
@@ -414,10 +413,7 @@ function App() {
       const request = {
         clientId,
         revision: revisionRef.current,
-        buffers: unsavedBuffers(
-          buffersRef.current,
-          source.sourceFilesRef.current,
-        ),
+        buffers: source.runBuffers(),
         kind,
         ...checks,
         ...scenario({
