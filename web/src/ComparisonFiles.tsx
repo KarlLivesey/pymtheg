@@ -8,6 +8,7 @@ import type { StudioRun } from "../../src/studio/protocol";
 import { LinePreview } from "./LinePreview";
 import { AnalysisList } from "./AnalysisList";
 import { absolutePath, relativePath } from "./app-helpers";
+import { narrowingSearch } from "./narrowing-search";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
 type Files = Report["snapshot"]["files"];
@@ -102,13 +103,18 @@ export function ComparisonFiles({
       return !change || changeKind(file) === change;
     });
   }, [files, change, changeKind, findings, counts]);
-  const needle = query.trim().toLowerCase();
-  const matches = useMemo(() => {
-    if (!needle) return selected;
-    return selected.filter((file) =>
-      relativePath(root, file).toLowerCase().includes(needle),
-    );
-  }, [selected, root, needle]);
+  const search = useMemo(
+    () =>
+      narrowingSearch(selected, (candidates, needle) => ({
+        rows: needle
+          ? candidates.filter((file) =>
+              relativePath(root, file).toLowerCase().includes(needle),
+            )
+          : candidates,
+      })),
+    [selected, root],
+  );
+  const { rows: matches } = search(query.trim().toLowerCase());
   return (
     <section aria-label="Changed files">
       {(files.length > 1 || query || change || findings) && (
