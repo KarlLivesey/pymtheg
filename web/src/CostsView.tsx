@@ -14,12 +14,28 @@ import {
   relativePath,
 } from "./app-helpers";
 import { displayValue } from "./display";
+import { narrowingSearch } from "./narrowing-search";
 import type { useResultListSettings } from "./useAnalysisSelection";
 import { useWorkSource } from "./useWorkSource";
 import { derivation, WorkDerivation } from "./WorkDerivation";
 
 function component(root: string | undefined, result: AnalysisResult) {
   return relativePath(root, propertyOwnerId(result.propertyId));
+}
+
+function workSearch(costs: AnalysisResult[], root: string | undefined) {
+  return narrowingSearch(costs, (rows, needle) => {
+    if (!needle) return { rows };
+    return {
+      rows: rows.filter(
+        (r) =>
+          component(root, r).toLowerCase().includes(needle) ||
+          displayValue(derivation(r).metric ?? "work")
+            .toLowerCase()
+            .includes(needle),
+      ),
+    };
+  });
 }
 
 export function CostsView({
@@ -51,15 +67,8 @@ export function CostsView({
     "Open",
     (_, span) => onJump(span),
   );
-  const matches = useMemo(() => {
-    const needle = query.trim().toLowerCase();
-    if (!needle) return costs;
-    return costs.filter((r) =>
-      [component(root, r), displayValue(derivation(r).metric ?? "work")].some(
-        (value) => value.toLowerCase().includes(needle),
-      ),
-    );
-  }, [costs, query, root]);
+  const search = useMemo(() => workSearch(costs, root), [costs, root]);
+  const { rows: matches } = search(query.trim().toLowerCase());
   const choices = useMemo(
     () => runs.filter((r) => r.id !== current?.id && r.report),
     [runs, current?.id],
