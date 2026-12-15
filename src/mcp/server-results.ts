@@ -269,7 +269,7 @@ export function registerResultTools(
             .boolean()
             .optional()
             .describe(
-              "For property_index only, return just rows with a recorded trace. Can be combined with analysisMethod.",
+              "In property_index, return only properties with a recorded trace, optionally with analysisMethod. In findings, comparison or comparison_index, return only findings linked to a recorded trace.",
             ),
           stateName: z.string().min(1).optional(),
           eventName: z.string().min(1).optional(),
@@ -356,18 +356,25 @@ export function registerResultTools(
         );
       if (
         findingSection &&
-        (a.file !== undefined || byDiagnostic) &&
+        (a.file !== undefined || byDiagnostic || a.traceOnly !== undefined) &&
         (a.findingIndex !== undefined || a.propertyId !== undefined)
       )
         throw Error(
-          "Filter findings by file, severity or findingCode without findingIndex or propertyId.",
+          "Filter findings by file, severity, findingCode or traceOnly without findingIndex or propertyId.",
         );
       if (a.fileChange !== undefined && a.section !== "file_comparison")
         throw Error("Use fileChange only with file_comparison.");
       if (a.analysisMethod !== undefined && a.section !== "property_index")
         throw Error("Use analysisMethod only with property_index.");
-      if (a.traceOnly !== undefined && a.section !== "property_index")
-        throw Error("Use traceOnly only with property_index.");
+      if (
+        a.traceOnly !== undefined &&
+        a.section !== "property_index" &&
+        a.section !== "findings" &&
+        !findingComparison
+      )
+        throw Error(
+          "Use traceOnly only with property_index, findings, comparison or comparison_index.",
+        );
       if (
         a.zeroTransitionsOnly !== undefined &&
         a.section !== "event_coverage" &&

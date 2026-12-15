@@ -42,6 +42,7 @@ export function findingPages(root: string) {
 }
 
 export type FindingFilters = {
+  traceOnly?: boolean | undefined;
   file?: string | undefined;
   severity?: Finding["severity"] | undefined;
   findingCode?: string | undefined;
@@ -71,7 +72,15 @@ export function readFindings(
   },
   findingsFor: ReturnType<typeof findingPages>,
 ) {
-  const { offset, limit, file, severity, findingCode, findingIndex } = page;
+  const {
+    offset,
+    limit,
+    file,
+    severity,
+    findingCode,
+    findingIndex,
+    traceOnly,
+  } = page;
   const diagnostics =
     section === "findings"
       ? report.diagnostics
@@ -103,36 +112,48 @@ export function readFindings(
 
   // Keep positions in the full list, including the next matching offset.
   const filtered =
-    file !== undefined || severity !== undefined || findingCode !== undefined;
+    file !== undefined ||
+    severity !== undefined ||
+    findingCode !== undefined ||
+    traceOnly;
   const total = diagnostics.length;
-  const indices: number[] = [];
+  const items = [];
+  let index: ReturnType<typeof findingsFor> | undefined;
+  let first: number | undefined;
   let nextOffset: number | null = null;
   for (let i = offset; i < total; i++) {
-    if (!matchesFinding(root, diagnostics[i]!, page)) continue;
-    if (indices.length === limit) {
+    const diagnostic = diagnostics[i]!;
+    if (!matchesFinding(root, diagnostic, page)) continue;
+    index ??= findingsFor(report, withTraces);
+    const trace = index.traceFor?.(diagnostic);
+    if (traceOnly && !trace) continue;
+    if (items.length === limit) {
       nextOffset = i;
       break;
     }
-    indices.push(i);
-  }
-  const items = [];
-  if (indices.length) {
-    const { present, traceFor } = findingsFor(report, withTraces);
-    for (const i of indices) {
-      const diagnostic = diagnostics[i]!;
-      items.push(
-        interfaceOutput(root, {
-          ...present(diagnostic),
-          ...(filtered && { findingIndex: i }),
-          trace: traceFor?.(diagnostic),
-        }),
-      );
-    }
+    first ??= i;
+    items.push(
+      interfaceOutput(root, {
+        ...index.present(diagnostic),
+        ...(filtered && { findingIndex: i }),
+        trace,
+      }),
+    );
   }
   return output(
-    { summary, file, severity, findingCode, total, offset, items, nextOffset },
+    {
+      summary,
+      file,
+      severity,
+      findingCode,
+      traceOnly,
+      total,
+      offset,
+      items,
+      nextOffset,
+    },
     false,
-    `request a smaller page. For one large finding, use section ${section} with findingIndex=${indices[0] ?? offset} and offset=0${filtered ? " without filters" : ""} to page its related locations.`,
+    `request a smaller page. For one large finding, use section ${section} with findingIndex=${first ?? offset} and offset=0${filtered ? " without filters" : ""} to page its related locations.`,
   );
 }
 

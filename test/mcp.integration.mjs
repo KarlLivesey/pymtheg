@@ -92,7 +92,9 @@ for (const method of ["simulate", "verify"])
         runId: fixed.runId,
         previousRunId: bad.runId,
         section: "comparison_index",
+        traceOnly: true,
       });
+      assert.ok(changes.items.every((item) => item.trace));
       assert.ok(
         changes.items.some(
           (item) =>

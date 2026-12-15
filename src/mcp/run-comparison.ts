@@ -432,15 +432,16 @@ function findingChanges(
     const findingIndex = changes[change][i < added ? i : i - added]!;
     const d = run.report.diagnostics[findingIndex]!;
     if (!matchesFinding(root, d, page)) continue;
-    if (items.length === limit) {
-      nextOffset = i;
-      break;
-    }
     const { present, traceFor } = findingsFor(
       run.report,
       runCounts(run.report).counterexamples > 0,
     );
     const trace = traceFor?.(d);
+    if (page.traceOnly && !trace) continue;
+    if (items.length === limit) {
+      nextOffset = i;
+      break;
+    }
     if (section === "comparison_index") {
       items.push({
         change,
