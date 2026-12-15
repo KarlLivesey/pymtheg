@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 import type { Report } from "../reporting/report.js";
 import { findingPresenter, type SourceLocation } from "../reporting/explain.js";
-import { agentSource } from "./identities.js";
+import { agentSource, interfaceOutput } from "./identities.js";
 import { findingTraceLinks } from "./run-trace.js";
+import { output } from "./server-shared.js";
+import type { summary as runSummary } from "./workspace.js";
 
 interface FindingIndex {
   present: ReturnType<typeof findingPresenter>;
@@ -32,6 +34,86 @@ export function findingPages(root: string) {
       traceFor: withTraces ? index.traceFor : undefined,
     };
   };
+}
+
+export function readFindings(
+  root: string,
+  report: Report,
+  summary: ReturnType<typeof runSummary>,
+  section: "findings" | "consumer_findings",
+  page: {
+    offset: number;
+    limit: number;
+    file?: string | undefined;
+    findingIndex?: number | undefined;
+  },
+  findingsFor: ReturnType<typeof findingPages>,
+) {
+  const { offset, limit, file, findingIndex } = page;
+  const diagnostics =
+    section === "findings"
+      ? report.diagnostics
+      : (report.consumers?.diagnostics ?? []);
+  const withTraces =
+    section === "findings" && summary.results.counterexamples > 0;
+  if (findingIndex !== undefined) {
+    const diagnostic = diagnostics[findingIndex];
+    if (!diagnostic) throw Error(`Finding index is outside ${section}.`);
+    const total = diagnostic.related.length;
+    const { present, traceFor } = findingsFor(report, withTraces);
+    const { related, relatedLocations, ...finding } = present({
+      ...diagnostic,
+      related: diagnostic.related.slice(offset, offset + limit),
+    });
+    return output({
+      summary,
+      findingIndex,
+      ...interfaceOutput(root, {
+        finding: { ...finding, trace: traceFor?.(diagnostic) },
+        items: relatedLocations,
+      }),
+      total,
+      offset,
+      nextOffset:
+        offset + related.length < total ? offset + related.length : null,
+    });
+  }
+
+  // Keep positions in the full list, including the next matching offset.
+  const total = diagnostics.length;
+  const indices: number[] = [];
+  let nextOffset: number | null = null;
+  for (let i = offset; i < total; i++) {
+    if (
+      file !== undefined &&
+      agentSource(root, diagnostics[i]!.span.file) !== file
+    )
+      continue;
+    if (indices.length === limit) {
+      nextOffset = i;
+      break;
+    }
+    indices.push(i);
+  }
+  const items = [];
+  if (indices.length) {
+    const { present, traceFor } = findingsFor(report, withTraces);
+    for (const i of indices) {
+      const diagnostic = diagnostics[i]!;
+      items.push(
+        interfaceOutput(root, {
+          ...present(diagnostic),
+          ...(file !== undefined && { findingIndex: i }),
+          trace: traceFor?.(diagnostic),
+        }),
+      );
+    }
+  }
+  return output(
+    { summary, file, total, offset, items, nextOffset },
+    false,
+    `request a smaller page. For one large finding, use section ${section} with findingIndex=${indices[0] ?? offset} and offset=0 without file to page its related locations.`,
+  );
 }
 
 /** First-page presentation only. The immutable full diagnostics remain in read_run. */
