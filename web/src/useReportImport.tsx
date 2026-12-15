@@ -93,12 +93,12 @@ export function useReportImport(
     };
     const finish = (result: ImportResult) => {
       if (active.current !== job) return;
-      restoreFocus(job.previous);
       stop();
       setReading("");
       if ("error" in result) {
         setError("Could not import " + file.name + ". " + result.error);
       } else {
+        restoreFocus(job.previous);
         onReady({ ...result.run, importName: file.name }, job.previous);
       }
     };
@@ -157,7 +157,8 @@ export function useReportImport(
     reader.readAsArrayBuffer(file);
   }
 
-  // Keep the same button focused if History drops the selected run.
+  // Keep focus on the same button when a failed or interrupted import
+  // changes Cancel import to Dismiss. Tab then reaches the retry action.
   const text =
     reading ||
     error ||
