@@ -64,6 +64,11 @@ export interface FileView {
 
 /** `contains` records nesting; it is shown as structure, not as a dependency. */
 export const STRUCTURE = "contains";
+/** The file node already represents the file symbol. Go and Rust give it
+ * the key "file", TypeScript and JavaScript "module". A real declaration
+ * can have the same range and even the same kind (an inline Rust module). */
+export const FILE_SYMBOL =
+  "kind IN ('file','module') AND json_extract(body,'$.key') IN ('file','module')";
 export const OUTSIDE = "@outside",
   MORE = "@more",
   OTHERS = "@others",
@@ -141,14 +146,13 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
   store.readCheckpoint?.();
   const file = fileSummary(store, path);
   const snapshot = graphStore.fileSnapshot(store, path);
-  const length = snapshot?.text.length ?? 0;
   const starts = lineStarts(snapshot?.text ?? "");
   const declarations: Declaration[] = db
     .prepare(
       // One parse of each body for all the fields read from it.
       `SELECT id,name,kind,json_extract(body,'$.identity','$.range.start',
         '$.range.end','$.data.scoped','$.data.doc') AS fields
-       FROM graph_symbols WHERE file=?`,
+       FROM graph_symbols WHERE file=? AND NOT (${FILE_SYMBOL})`,
     )
     .all(path)
     .map((row) => {
@@ -167,9 +171,6 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
       };
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);
-  // A declaration spanning the whole file stands for the file itself; nested
-  // (scoped) declarations fold into the declaration that contains them.
-  const wholeFile = (d: Declaration) => d.start === 0 && d.end >= length;
   // Folded: what a function body declares, members that are data (fields,
   // properties, parameters, variants) and scoped declarations.
   const hidden = new Set<string>();
@@ -178,10 +179,9 @@ export function fileView(store: SqliteGraphStore, path: string): FileView {
     while (enclosing.length && enclosing.at(-1)!.end <= d.start)
       enclosing.pop();
     if (
-      wholeFile(d) ||
       d.scoped ||
       FOLDED_KINDS.has(d.kind) ||
-      enclosing.some((c) => BODY_KINDS.has(c.kind) && !wholeFile(c))
+      enclosing.some((c) => BODY_KINDS.has(c.kind))
     )
       hidden.add(d.id);
     enclosing.push(d);

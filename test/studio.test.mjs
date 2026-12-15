@@ -374,6 +374,8 @@ test("the code graph shows a folder's children with their links counted, a file'
       join(dir, "service"),
       { recursive: true },
     );
+    // The module and its file have identical ranges without a final newline.
+    await writeFile(join(dir, "lib.rs"), "mod child { pub fn run() {} }");
     await executeGraph({ command: "index", root: dir });
     app = await startStudio({ path: dir });
     const get = async (path) => {
@@ -386,6 +388,12 @@ test("the code graph shows a folder's children with their links counted, a file'
       assert.equal(response.status, 200);
       return response.json();
     };
+    const rust = await get("file?path=lib.rs");
+    assert.deepEqual(
+      rust.symbols.map((s) => s.name),
+      ["child", "run"],
+    );
+    assert.equal(rust.symbols[1].parent, rust.symbols[0].id);
     const folder = await get("folder?dir=service");
     assert.deepEqual(
       folder.nodes.map((n) => [n.label, n.type, n.files]),

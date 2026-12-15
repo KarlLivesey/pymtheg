@@ -8,7 +8,12 @@ import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { hasNotes } from "../graph/store-notes.js";
-import { checkedPath, fileSummary, STRUCTURE } from "./code-graph.js";
+import {
+  checkedPath,
+  FILE_SYMBOL,
+  fileSummary,
+  STRUCTURE,
+} from "./code-graph.js";
 
 export type NodeRef =
   | { type: "symbol"; id: string }
@@ -135,22 +140,6 @@ function globalTypeExample(
   };
 }
 
-/** Only a documented declaration spanning the whole file supplies its note. */
-function fileNote(store: SqliteGraphStore, path: string, text: () => string) {
-  const candidates = store.db
-    .prepare(
-      `SELECT json_extract(body,'$.data.doc') AS doc,
-              json_extract(body,'$.range.end') AS end
-       FROM graph_symbols WHERE file=? AND json_extract(body,'$.range.start')=0
-       AND json_extract(body,'$.data.doc') IS NOT NULL`,
-    )
-    .iterate(path);
-  for (const row of candidates) {
-    if (Number(row.end) >= text().length) return row.doc as string;
-  }
-  return null;
-}
-
 export function nodeDetail(
   store: SqliteGraphStore,
   node: NodeRef,
@@ -219,10 +208,12 @@ export function nodeDetail(
   const path = checkedPath(node.path);
   const file = fileSummary(store, path);
   const module = (file?.module as string | undefined) ?? null;
-  // Only a possible file note or a missing-types example needs the source.
-  let source: string | undefined;
-  const text = () =>
-    (source ??= graphStore.fileSnapshot(store, path)?.text ?? "");
+  const note = db
+    .prepare(
+      `SELECT json_extract(body,'$.data.doc') AS doc FROM graph_symbols
+       WHERE file=? AND ${FILE_SYMBOL} LIMIT 1`,
+    )
+    .get(path);
   const fan = [
     ...fanRows(
       db
@@ -259,9 +250,15 @@ export function nodeDetail(
     module,
     status: (file?.status as string | undefined) ?? null,
     line: null,
-    note: fileNote(store, path, text),
+    note: (note?.doc as string | undefined) ?? null,
     fan,
-    ...globalTypeExample(store, node, module, fan, text),
+    ...globalTypeExample(
+      store,
+      node,
+      module,
+      fan,
+      () => graphStore.fileSnapshot(store, path)?.text ?? "",
+    ),
     isolated: fan.length === 0,
   };
 }
