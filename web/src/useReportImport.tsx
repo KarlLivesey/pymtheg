@@ -27,6 +27,7 @@ export function useReportImport(
   const active = useRef<ImportJob | null>(null);
   const [reading, setReading] = useState("");
   const [error, setError] = useState("");
+  const [interrupted, setInterrupted] = useState(false);
 
   // abort() can dispatch loadend immediately. Retire the reader first.
   function stop() {
@@ -41,6 +42,7 @@ export function useReportImport(
     if (active.current?.previous) stop();
   }, [currentId, baseline]);
   if (useChanged([currentId, baseline]) && previous) {
+    if (reading) setInterrupted(true);
     setReading("");
     setError("");
   }
@@ -55,6 +57,7 @@ export function useReportImport(
   function dismiss() {
     restoreFocus(previous);
     stop();
+    setInterrupted(false);
     setReading("");
     setError("");
   }
@@ -67,6 +70,7 @@ export function useReportImport(
     event.currentTarget.value = "";
     restoreFocus(asPrevious);
     stop();
+    setInterrupted(false);
     setReading("");
     if (file.size > reportImportLimit) {
       setError("Report exceeds 8 MiB. Choose a smaller report.");
@@ -153,22 +157,28 @@ export function useReportImport(
     reader.readAsArrayBuffer(file);
   }
 
-  const message = reading ? (
-    <div ref={notice} className="message notice-message" role="status">
-      <span>{reading}</span>
-      <button onClick={dismiss}>Cancel import</button>
-    </div>
-  ) : error ? (
-    <div ref={notice} className="message error-message" role="alert">
-      <span>{error}</span>
-      <button onClick={dismiss}>Dismiss</button>
-      <button
-        onClick={() =>
-          (previous ? previousInput : reportInput).current?.click()
-        }
-      >
-        Choose another report
-      </button>
+  // Keep the same button focused if History drops the selected run.
+  const text =
+    reading ||
+    error ||
+    (interrupted && "Import cancelled because the comparison changed.");
+  const message = text ? (
+    <div
+      ref={notice}
+      className={error ? "message error-message" : "message notice-message"}
+      role={error ? "alert" : "status"}
+    >
+      <span>{text}</span>
+      <button onClick={dismiss}>{reading ? "Cancel import" : "Dismiss"}</button>
+      {!reading && (
+        <button
+          onClick={() =>
+            (previous ? previousInput : reportInput).current?.click()
+          }
+        >
+          {interrupted ? "Choose report again" : "Choose another report"}
+        </button>
+      )}
     </div>
   ) : null;
   return {
