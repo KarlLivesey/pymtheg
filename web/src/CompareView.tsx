@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { ReactNode } from "react";
 import type { Report } from "../../src/reporting/report";
 import { compareEvents } from "../../src/reporting/event-comparison";
 import { compareReports } from "../../src/reporting/compare";
@@ -46,7 +47,7 @@ export function CompareView({
   baseline,
   settings,
   onBaseline,
-  onImportPrevious,
+  importPreviousButton,
   onSelectRun,
   onInspect,
 }: {
@@ -56,7 +57,7 @@ export function CompareView({
   baseline: string;
   settings: ReturnType<typeof useComparisonSettings>;
   onBaseline: (id: string) => void;
-  onImportPrevious: () => void;
+  importPreviousButton: ReactNode;
   onSelectRun: (run: StudioRun) => void;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
@@ -105,11 +106,7 @@ export function CompareView({
               ))}
           </select>
         </label>
-        {a && (
-          <button className="text-link" onClick={onImportPrevious}>
-            Import previous report
-          </button>
-        )}
+        {a && importPreviousButton}
         {comparison && current && previous && (
           <button
             className="text-link comparison-swap"
