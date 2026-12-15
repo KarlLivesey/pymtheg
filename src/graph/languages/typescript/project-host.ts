@@ -16,7 +16,7 @@ import {
   type VirtualFileSystem,
   virtualEntries,
 } from "./project-files.js";
-import { grouped, LIB_ROOT, libFile, toVirtual } from "./project-paths.js";
+import { grouped, LIB_ROOT, libFile } from "./project-paths.js";
 import { parseWithinLimit } from "./nesting-limit.js";
 import {
   beginProgram,
@@ -255,8 +255,7 @@ export function createHost(
     writeFile() {
       throw Error("The snapshot compiler host never writes");
     },
-    getCurrentDirectory: () =>
-      group.config ? posix.dirname(toVirtual(group.config)) : "/",
+    getCurrentDirectory: () => posix.join("/", group.directory),
     getCanonicalFileName: (name) => name,
     useCaseSensitiveFileNames: () => true,
     getNewLine: () => "\n",

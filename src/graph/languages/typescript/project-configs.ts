@@ -177,6 +177,7 @@ export function readConfigs(
   for (const config of configs) {
     const group: ProjectGroup = {
       config: config.path,
+      directory: posix.dirname(config.path),
       options: forced(INFERRED),
       roots: [],
       limitations: [],

@@ -440,20 +440,42 @@ test("Node expected but left out of the program: its installed declarations say 
       "missing-global-types",
     );
   });
-  // Another declared type package is absent: Node's declarations say nothing
-  // about what it declares, so `Math.max` is withheld too.
+  // The extra types are installed only in the nested package. Its inferred
+  // script sees both installations, while the root still lacks one.
   const other = await project();
+  const script = "tools/scripts/check.mjs";
+  const types = "tools/node_modules/@types/extra";
   for (const [path, text] of Object.entries({
     "package.json": JSON.stringify({
-      devDependencies: { "@types/node": "*", "@types/absent": "*" },
+      devDependencies: { "@types/node": "*", "@types/extra": "*" },
     }),
     "tsconfig.json": config({ target: "es2022", lib: ["es2022"] }),
     "src/main.ts": "Math.max(1, 2);\n",
     ...typesPackage("@types/node", "declare var process: {};"),
+    "tools/package.json": '{"devDependencies":{"@types/extra":"*"}}',
+    [`${types}/package.json`]: manifest("@types/extra", "1.0.0"),
+    [`${types}/index.d.ts`]:
+      '/// <reference types="optional-peer" />\ndeclare function runCheck(): void;',
+    [script]: "const xs = [1]; xs.slice(); Math.max(1, 2); runCheck();",
+    "tools/required.mjs":
+      '/// <reference types="optional-peer" />\nMath.max(1, 2);',
   }))
     await other.write(path, text);
   await other.request("index");
-  other.read((store) =>
-    assert.equal(linkAt(store, "Math.max").data.reason, "missing-global-types"),
-  );
+  other.read((store, call) => {
+    assert.equal(linkAt(store, "Math.max").data.reason, "missing-global-types");
+    assert.equal(
+      target(call(script, "xs.slice")).symbol,
+      "Array.prototype.slice",
+    );
+    assert.equal(target(call(script, "Math.max")).symbol, "Math.max");
+    assert.equal(
+      target(call(script, "runCheck")).versionSource,
+      `${types}/package.json`,
+    );
+    assert.equal(
+      call("tools/required.mjs", "Math.max").data.reason,
+      "missing-global-types",
+    );
+  });
 });

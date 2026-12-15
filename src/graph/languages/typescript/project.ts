@@ -89,6 +89,8 @@ export {
 export interface ProjectGroup {
   /** Owning config path, or null for an inferred project (no config includes the file). */
   config: string | null;
+  /** Checkout-relative config directory or inferred package directory. */
+  directory: string;
   /**
    * An inferred project's name, "(inferred) " and its first file: the files
    * no config includes are split by package and import closure
@@ -546,7 +548,7 @@ export function projectModel(
     scansMemo.set(entry.path, entry);
     return entry.scan;
   };
-  for (const component of inferredComponents(
+  for (const { directory, paths } of inferredComponents(
     loose,
     packageDirectories,
     scanOf,
@@ -555,13 +557,14 @@ export function projectModel(
   )) {
     const group: ProjectGroup = {
       config: null,
-      name: `(inferred) ${component[0]}`,
+      directory,
+      name: `(inferred) ${paths[0]}`,
       options: forced(INFERRED),
       roots: [],
       limitations: [],
       notes: [],
     };
-    for (const path of component) {
+    for (const path of paths) {
       owner.set(path, group);
       if (!failures.has(path)) group.roots.push(toVirtual(path));
     }
@@ -583,9 +586,7 @@ export function projectModel(
     };
     for (const group of groups) {
       if (!group.roots.length) continue;
-      const directory = group.config
-        ? posix.dirname(toVirtual(group.config))
-        : "/";
+      const directory = posix.join("/", group.directory);
       if (!nodeGlobals.has(directory))
         nodeGlobals.set(directory, readNodeGlobals(host, directory));
       const found = nodeGlobals.get(directory);
@@ -597,7 +598,7 @@ export function projectModel(
       if (group.explicitTypes || group.options.typeRoots || !group.roots.length)
         continue;
       for (
-        let directory = group.config ? posix.dirname(group.config) : ".";
+        let directory = group.directory;
         ;
         directory = posix.dirname(directory)
       ) {
