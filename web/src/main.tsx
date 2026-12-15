@@ -709,11 +709,16 @@ function App() {
             active={active}
             runs={runs}
             cancellation={cancellation}
-            onInspect={(run) => {
+            onOpen={(run, view) => {
               openDesignEditor();
               navigation.onHistoryInspect(run);
-              resetFindingFilters();
-              selection.selectTab("findings", true);
+              if (view === "compare") {
+                // Choose a baseline for this run, even if Compare was open before.
+                selection.compareWith("");
+              } else {
+                resetFindingFilters();
+                selection.selectTab("findings", true);
+              }
             }}
           />
         )}
