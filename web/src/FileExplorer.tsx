@@ -58,6 +58,17 @@ export function FileExplorer({
     () => byFolder(matches.slice(0, fileLimit)),
     [matches, fileLimit],
   );
+  const singleMatch = query && matches.length === 1 ? matches[0] : undefined;
+  function matchSummary() {
+    if (!matches.length)
+      return query ? "No matching files." : "No unsaved files.";
+    if (singleMatch) return "1 file · Enter to open";
+    return matches.length === 1 ? "1 match" : `${matches.length} matches`;
+  }
+  function search(value: string) {
+    setFileQuery(value);
+    setFileLimit(200);
+  }
   const workspace = project
     ? (project.workspace?.name ?? basename(project.root))
     : "Your project";
@@ -91,9 +102,24 @@ export function FileExplorer({
           aria-label="Find design files"
           placeholder="Find a design file…"
           value={fileQuery}
-          onChange={(e) => {
-            setFileQuery(e.target.value);
-            setFileLimit(200);
+          onChange={(e) => search(e.target.value)}
+          onKeyDown={(e) => {
+            if (
+              e.nativeEvent.isComposing ||
+              e.repeat ||
+              e.altKey ||
+              e.ctrlKey ||
+              e.metaKey ||
+              e.shiftKey
+            )
+              return;
+            if (e.key === "Enter" && singleMatch) {
+              e.preventDefault();
+              onOpen(singleMatch.path);
+            } else if (e.key === "Escape" && query) {
+              e.preventDefault();
+              search("");
+            }
           }}
         />
         {(!!sources?.length || unsavedOnly) && (
@@ -109,11 +135,14 @@ export function FileExplorer({
             Unsaved only
           </label>
         )}
-        {(unsavedOnly || query) && matches.length === 0 && (
-          <p className="file-filter" role="status">
-            {unsavedOnly && !query ? "No unsaved files." : "No matching files."}
-          </p>
-        )}
+        <div
+          aria-live="polite"
+          role={query || unsavedOnly ? "status" : undefined}
+        >
+          {(query || unsavedOnly) && (
+            <p className="file-filter">{matchSummary()}</p>
+          )}
+        </div>
         {folders.map(([folder, files]) => (
           <div key={folder} className="file-folder">
             {folder && <div className="file-folder-name">{folder}/</div>}

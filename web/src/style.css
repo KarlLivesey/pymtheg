@@ -4308,6 +4308,9 @@ label.file-filter {
     margin: 0 0 6px;
     width: 100%;
   }
+  .sidebar .file-filter {
+    margin: 0;
+  }
   .main-workspace {
     min-height: 0;
     overflow: visible;

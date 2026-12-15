@@ -30,7 +30,8 @@ problems of their own.
    With existing source, choose a file in the explorer. A file argument opens it
    first; project configuration can also set `defaultFile`.
    **Unsaved only** shows files with unsaved edits, including recovered drafts.
-   You can narrow that list by typing part of a path.
+   Type part of a path to filter the list. In the search field, press Enter
+   to open a single match or Escape to clear the search.
 2. Use **Blocks** to edit inputs, outputs and steps, or switch to **Text**.
    **Add to this design** creates components, external operations, data shapes
    and resource lifecycles. Check with Ctrl/⌘ Enter. Declared network/filesystem
