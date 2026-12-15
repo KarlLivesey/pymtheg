@@ -296,8 +296,17 @@ test("namespace imports and export * as ns resolve member calls to the original 
 });
 
 test("calls follow the checker: locals shadow imports, unions give candidates, any stays unresolved", async () => {
+  const chain = `class Child { run() {} save() {} }
+    class Owner { child() { return new Child(); } }
+    async function make() { return new Owner(); }
+    let owner;
+    owner = await make();
+    function use() { owner.child().run(); owner.child().save(); }
+    use();`;
   await project(
     {
+      "chain.mjs": chain,
+      "reassigned.mjs": chain.replace("use();", "owner = other; use();"),
       "helper.mjs": `class Service { run() {} stop() {} }
         export function visit(cb) { const service = new Service(); return cb(service); }
         export function expose(cb, extra) { cb(new Service()); cb(extra); }`,
@@ -318,6 +327,15 @@ test("calls follow the checker: locals shadow imports, unions give candidates, a
       ].join("\n"),
     },
     async (graph) => {
+      for (const name of ["run", "save"])
+        assert.equal(
+          graph.target(graph.link("chain.mjs", name, "calls")),
+          `chain.mjs#Child.${name}`,
+        );
+      assert.equal(
+        graph.link("reassigned.mjs", "run", "calls").resolution,
+        "unresolved",
+      );
       const [known, open] = graph
         .links("caller.mjs", "run", "calls")
         .sort((a, b) => a.range.start - b.range.start);
