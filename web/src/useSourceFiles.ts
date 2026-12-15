@@ -103,18 +103,20 @@ export function useSourceFiles({
     () => new Map(files?.map((source) => [source.path, source])),
     [files],
   );
-  const diskFile = useMemo(
-    () => files?.find((source) => source.path === file),
-    [files, file],
-  );
+  function currentSource(path: string) {
+    // An open or a disk event can replace the list while a read is pending.
+    const current = sourceFilesRef.current;
+    return current === files
+      ? sourceByPath.get(path)
+      : current.find((source) => source.path === path);
+  }
+  const diskFile = sourceByPath.get(file);
   const dirty = !!project && isUnsavedBuffer(buffers[file], diskFile);
-  const selectedDisk = sourceByPath.get(file);
   const staleBuffer =
-    !!selectedDisk &&
+    !!diskFile &&
     !frozen &&
     buffers[file] !== undefined &&
-    bufferBase.expected(bufferBases, file, selectedDisk.hash) !==
-      selectedDisk.hash;
+    bufferBase.expected(bufferBases, file, diskFile.hash) !== diskFile.hash;
   const unsaved = useMemo(
     () => unsavedBufferEntries(buffers, sourceByPath),
     [buffers, sourceByPath],
@@ -150,7 +152,7 @@ export function useSourceFiles({
     if (!frozen) replaceBuffer(file, text);
   }
   function rememberDeletedFile(path: string) {
-    const prior = sourceFilesRef.current.find((source) => source.path === path);
+    const prior = currentSource(path);
     const missing = {
       ...(prior ?? { path, text: "", hash: "" }),
       exists: false,
@@ -165,12 +167,12 @@ export function useSourceFiles({
   async function openFile(path: string, check = true, parent?: AbortSignal) {
     if (parent?.aborted) return;
     let notice = "";
-    if (sourceFilesRef.current.find((f) => f.path === path)?.exists !== false) {
+    if (currentSource(path)?.exists !== false) {
       const { signal, finish } = read.start("open", path, parent);
       try {
         const loaded = await fetchSource(path, signal);
         if (signal.aborted) return;
-        const prior = sourceFilesRef.current.find((f) => f.path === path);
+        const prior = currentSource(path);
         const buffer = buffersRef.current[path];
         const changedBuffer =
           buffer !== undefined &&
@@ -265,12 +267,11 @@ export function useSourceFiles({
   async function save() {
     if (!project || frozen) return;
     const target = file;
-    const original = project.files.find((f) => f.path === target);
-    const text = buffersRef.current[target] ?? original?.text ?? "";
+    const text = buffersRef.current[target] ?? diskFile?.text ?? "";
     const expectedHash = bufferBase.expected(
       bufferBases,
       target,
-      original?.exists === false ? null : (original?.hash ?? null),
+      diskFile?.exists === false ? null : (diskFile?.hash ?? null),
     );
     // Repeating the same write would conflict with our own first save.
     const current = pendingSaves.current.get(target);
@@ -352,7 +353,7 @@ export function useSourceFiles({
     }
     setError("");
     const { signal, finish } = read.start("reload", target);
-    const original = project?.files.find((f) => f.path === target);
+    const original = sourceByPath.get(target);
     const unsaved = () => isUnsavedBuffer(buffersRef.current[target], original);
     try {
       // Comparing a draft needs only this file. If the edit is undone
@@ -372,7 +373,8 @@ export function useSourceFiles({
       }
       const data = readProject(await api("project", undefined, signal));
       if (signal.aborted) return;
-      let fresh = data.files.find((f) => f.path === target);
+      const files = new Map(data.files.map((entry) => [entry.path, entry]));
+      let fresh = files.get(target);
       if (!fresh)
         throw Error("File no longer exists on disk; your buffer is preserved.");
       if (fresh.loaded === false) fresh = await fetchSource(target, signal);
@@ -382,7 +384,6 @@ export function useSourceFiles({
         return;
       }
       bufferBase.loaded(bufferBases, target, fresh.hash);
-      const files = new Map(data.files.map((entry) => [entry.path, entry]));
       files.set(target, fresh);
       for (const source of sourceFilesRef.current) {
         if (!Object.hasOwn(buffersRef.current, source.path)) continue;
@@ -424,8 +425,7 @@ export function useSourceFiles({
     for (const change of preview.files) {
       const target = relative(change.file);
       const current =
-        buffersRef.current[target] ??
-        project?.files.find((file) => file.path === target)?.text;
+        buffersRef.current[target] ?? sourceByPath.get(target)?.text;
       if (current !== change.before)
         throw Error(
           "The file " +
