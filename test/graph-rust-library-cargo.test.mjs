@@ -558,6 +558,11 @@ mod unread {
   fn f(s: String) { s.capacity(); }
 }
 mod reexport { pub use ext::Thing; }
+mod generated { unknown::items!(); pub use ext::Sub; }
+mod via_trait {
+  use crate::generated::Sub;
+  fn f(item: super::Foo) { item.len(); item.help(); }
+}
 mod via {
   use crate::reexport::Thing;
   fn f(mut s: String) -> Option<Thing> { s.truncate(1); None }
@@ -608,6 +613,9 @@ mod inherent {
   assert.deepEqual(lookup("calls", "foo.len"), ["impl Foo::len"]);
   // `Sub` brings its supertrait's `help`, which comes before the autoref.
   assert.deepEqual(lookup("calls", "foo.help"), [null]);
+  // The explicit type import survives generated items in other namespaces.
+  assert.deepEqual(lookup("calls", "item.len"), ["impl Foo::len"]);
+  assert.deepEqual(lookup("calls", "item.help"), [null]);
   // An import whose source is absent may be any trait.
   assert.deepEqual(lookup("calls", "s.capacity"), [null]);
   assert.equal(

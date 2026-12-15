@@ -115,58 +115,7 @@ export function traitRisk(
             }
             continue;
           }
-          const name = compact(l.targetName);
-          st.activeMacroImports.push(l);
-          let r: Found;
-          try {
-            r = findUsePath(
-              st,
-              name,
-              place,
-              s,
-              "import",
-              new Set(),
-              true,
-              false,
-              !name.includes("::") && d.alias === name,
-            );
-          } finally {
-            st.activeMacroImports.pop();
-          }
-          for (const t of r.symbols)
-            if (t.kind === "trait") risk.checkoutTraits.add(t);
-          if (
-            (!r.complete ||
-              !r.symbols.length ||
-              r.failedFiles?.length ||
-              r.possibleImportNames?.length) &&
-            !(r.symbols.length && settledType(st, l, name, place, s))
-          )
-            if (
-              r.symbols.length ||
-              !sourceImportTraits(
-                asLibrary(st, () => {
-                  st.activeMacroImports.push(l);
-                  try {
-                    return findUsePath(
-                      st,
-                      name,
-                      place,
-                      s,
-                      "import",
-                      new Set(),
-                      true,
-                      false,
-                      !name.includes("::") && d.alias === name,
-                    );
-                  } finally {
-                    st.activeMacroImports.pop();
-                  }
-                }),
-                risk,
-              )
-            )
-              risk.other = true;
+          if (!importTraits(st, l, place, s, risk)) risk.other = true;
         }
         if (!s || s === place.local || !s.startsWith(place.local)) break;
         s = parentScope(st, s);
@@ -177,32 +126,50 @@ export function traitRisk(
   });
 }
 
-/**
- * A checkout import whose type namespace is settled: a trait is the only
- * item that brings methods into scope, and a trait is a type, so what the
- * import binds in the other namespaces cannot add one.
- */
-function settledType(
+/** Only the type namespace can bring a trait into scope. */
+function importTraits(
   st: RustResolver,
-  l: GraphLink,
-  name: string,
+  link: GraphLink,
   place: Place,
   scope: string,
+  risk: TraitRisk,
 ): boolean {
-  st.activeMacroImports.push(l);
-  try {
-    const r = findUsePath(
+  const name = compact(link.targetName);
+  const lookup = (namespace: "import" | "importType") =>
+    findUsePath(
       st,
       name,
       place,
       scope,
-      "importType",
+      namespace,
       new Set(),
       true,
       false,
-      !name.includes("::") && data(l).alias === name,
+      !name.includes("::") && data(link).alias === name,
     );
-    return r.complete && !r.failedFiles?.length && !r.library;
+  st.activeMacroImports.push(link);
+  try {
+    const found = lookup("import");
+    if (found.symbols.length) {
+      for (const t of found.symbols)
+        if (t.kind === "trait") risk.checkoutTraits.add(t);
+      if (
+        found.complete &&
+        !found.failedFiles?.length &&
+        !found.possibleImportNames?.length
+      )
+        return true;
+      const type = lookup("importType");
+      return type.complete && !type.failedFiles?.length && !type.library;
+    }
+    const imported = asLibrary(st, () => {
+      // A macro beside an explicit re-export can leave its value or macro
+      // binding open even when the type is known. Keep the full lookup for
+      // imports that only name values or macros in the dependency source.
+      const type = lookup("importType");
+      return type.complete && type.library ? type : lookup("import");
+    });
+    return sourceImportTraits(imported, risk);
   } finally {
     st.activeMacroImports.pop();
   }
