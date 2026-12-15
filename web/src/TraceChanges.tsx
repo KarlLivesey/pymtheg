@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { traceChange } from "../../src/reporting/trace";
 import { object } from "./app-helpers";
-import { useEventMatch } from "./EventSearch";
+import { stepNavigator, useEventMatch } from "./EventSearch";
 import type { TraceSettings } from "./useAnalysisSelection";
 import { useChanged } from "./useChanged";
 
@@ -31,29 +31,36 @@ export function TraceChanges({
   const matches = useEventMatch(eventQuery, exactEvent);
   const matchEvent = matchingEventsOnly ? matches : undefined;
   if (useChanged([index, matchEvent])) setMessage("");
-  function jump(direction: 1 | -1) {
-    // Step zero is the initial state. Compare each transition to its own
-    // predecessor, even when searching backwards or wrapping around.
-    for (let distance = 1; distance <= states.length; distance++) {
-      const step =
-        (index + direction * distance + states.length) % states.length;
-      if (!step) continue;
-      if (matchEvent) {
-        const operation = byStep[step]?.operation;
-        if (typeof operation !== "string" || !matchEvent(operation)) continue;
-      }
-      const previous = states[step - 1]?.values;
-      const current = states[step]?.values;
-      if (!object(previous) || !object(current)) continue;
-      if (traceChange(previous, current, name)) {
-        setMessage(
-          step === index
-            ? `Only ${matchEvent ? "matching " : ""}change at step ${step}`
-            : "",
+  const navigate = useMemo(
+    () =>
+      stepNavigator(states.length, (step) => {
+        // Compare each transition to its predecessor in either direction.
+        if (!step) return false;
+        if (matchEvent) {
+          const operation = byStep[step]?.operation;
+          if (typeof operation !== "string" || !matchEvent(operation))
+            return false;
+        }
+        const previous = states[step - 1]?.values;
+        const current = states[step]?.values;
+        return (
+          object(previous) &&
+          object(current) &&
+          !!traceChange(previous, current, name)
         );
-        onStep(step);
-        return;
-      }
+      }),
+    [states, byStep, name, matchEvent],
+  );
+  function jump(direction: 1 | -1) {
+    const step = navigate(index, direction);
+    if (step !== undefined) {
+      setMessage(
+        step === index
+          ? `Only ${matchEvent ? "matching " : ""}change at step ${step}`
+          : "",
+      );
+      onStep(step);
+      return;
     }
     setMessage(
       matchEvent ? "No changes at matching events" : "No recorded changes",

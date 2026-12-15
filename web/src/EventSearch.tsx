@@ -69,9 +69,9 @@ export function EventNameFilter({
 
 // Remember one gap between adjacent matches, including across the wrap.
 // A manual jump or page boundary need not itself be a match.
-function eventNavigator(
-  steps: readonly Step[],
-  matches: (name: string) => boolean,
+export function stepNavigator(
+  length: number,
+  matches: (step: number) => boolean,
 ) {
   let before: number | undefined;
   let after: number | undefined;
@@ -82,10 +82,9 @@ function eventNavigator(
       if (direction === 1 && from === before) return after;
       if (direction === -1 && from === after) return before;
     }
-    for (let distance = 1; distance <= steps.length; distance++) {
-      const step = (from + direction * distance + steps.length) % steps.length;
-      const name = operation(steps[step]);
-      if (typeof name !== "string" || !matches(name)) continue;
+    for (let distance = 1; distance <= length; distance++) {
+      const step = (from + direction * distance + length) % length;
+      if (!matches(step)) continue;
       const origin =
         from === before || from === after || from === step ? from : undefined;
       before = direction === 1 ? origin : step;
@@ -131,7 +130,12 @@ export function EventSearch({
   const { eventQuery, setEventQuery, exactEvent, setExactEvent } = settings;
   const matches = useEventMatch(eventQuery, exactEvent);
   const navigate = useMemo(
-    () => matches && eventNavigator(byStep, matches),
+    () =>
+      matches &&
+      stepNavigator(byStep.length, (step) => {
+        const name = operation(byStep[step]);
+        return typeof name === "string" && matches(name);
+      }),
     [byStep, matches],
   );
   if (!searchable) return null;
