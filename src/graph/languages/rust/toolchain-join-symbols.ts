@@ -100,10 +100,7 @@ export function libraryPath(p: ParsedSymbol): string | undefined {
       (p.crate === "core" || p.crate === "alloc") &&
       p.version === `https://github.com/rust-lang/rust/library/${p.crate}` &&
       p.descriptorsComplete === true &&
-      ((modules.length === 1 &&
-        modules[0] === "slice" &&
-        writtenSelf === "[T]") ||
-        /^\[[A-Za-z_]\w*; [A-Za-z_]\w*\]$/.test(writtenSelf) ||
+      (/^\[[A-Za-z_]\w*(?:; [A-Za-z_]\w*)?\]$/.test(writtenSelf) ||
         /^\*(?:const|mut) [A-Za-z_]\w*$/.test(writtenSelf)) &&
       p.path.length === i + 3 &&
       p.kinds.length === p.path.length &&
