@@ -146,7 +146,10 @@ export function compareRuns(
       ...differencePage(root, section, previous, current, header, page),
     };
   if (files)
-    return { ...header, ...fileChanges(root, files, page, previous, current) };
+    return {
+      ...header,
+      ...fileChanges(root, files, page, previous, current, findingsFor),
+    };
   if (section === "comparison" || section === "comparison_index")
     return {
       ...header,
@@ -264,22 +267,31 @@ function differencePage(
 // Each index array belongs to one side of one immutable comparison. Build
 // its counts only for filtered file pages and release them with the array.
 const findingCounts = new WeakMap<number[], Map<string, number>>();
+const tracedCounts = new WeakMap<number[], Map<string, number>>();
 
 function findingsByFile(
   previous: AgentRun,
   current: AgentRun,
   change: (typeof findingChangeKinds)[number],
+  findingsFor: FindingsFor,
+  traceOnly = false,
 ) {
   const indices = findingIndices(previous, current)[change];
-  const cached = findingCounts.get(indices);
+  const cache = traceOnly ? tracedCounts : findingCounts;
+  const cached = cache.get(indices);
   if (cached) return cached;
-  const { diagnostics } = (change === "added" ? current : previous).report;
+  const { report } = change === "added" ? current : previous;
   const counts = new Map<string, number>();
+  if (!indices.length || (traceOnly && !runCounts(report).counterexamples))
+    return counts;
+  const traceFor = traceOnly ? findingsFor(report, true).traceFor : undefined;
   for (const index of indices) {
-    const file = diagnostics[index]!.span.file;
+    const finding = report.diagnostics[index]!;
+    if (traceOnly && !traceFor?.(finding)) continue;
+    const file = finding.span.file;
     counts.set(file, (counts.get(file) ?? 0) + 1);
   }
-  findingCounts.set(indices, counts);
+  cache.set(indices, counts);
   return counts;
 }
 
@@ -292,12 +304,14 @@ function fileChanges(
     file: selectedFile,
     fileChange,
     findingChange,
+    traceOnly,
   }: ComparisonPage,
   previous: AgentRun,
   current: AgentRun,
+  findingsFor: FindingsFor,
 ) {
   const counts = findingChange
-    ? findingsByFile(previous, current, findingChange)
+    ? findingsByFile(previous, current, findingChange, findingsFor, traceOnly)
     : undefined;
   const items = [];
   let nextOffset: number | null = null;
