@@ -421,7 +421,14 @@ export async function architectureReadRoutes({
         target: linkTargetDigest(r.link),
         state: r.state,
         recordChanged: r.recordChanged ?? false,
-        name: r.current?.name ?? r.link.symbol.name,
+        // Disambiguate missing methods and overloads when choosing a replacement.
+        name:
+          r.state === "missing"
+            ? r.link.symbol.identity +
+              ((r.link.symbol.siblings ?? 1) > 1
+                ? ` (#${r.link.symbol.ordinal + 1})`
+                : "")
+            : (r.current?.name ?? r.link.symbol.name),
         kind: r.current?.kind ?? r.link.symbol.kind,
         path: r.current?.path ?? r.link.symbol.path,
         line: r.current?.line ?? null,

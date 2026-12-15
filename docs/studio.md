@@ -634,6 +634,9 @@ index becomes available. If the search fails, **Retry search** keeps
 your text and selector choice. If a selector name has no exact match,
 choose **Show suggestions** to preview up to five nearby declarations.
 Choose **Link** on the matching declaration to add it.
+If a linked declaration is missing after a rename, use **Link action** to
+choose the missing link. Search for its replacement, preview the source and
+choose **Replace** to keep the same link and its history.
 When auto-sync is off or unavailable, choose **Re-index code**. You can
 leave and return to see progress or choose **Cancel indexing** to stop
 the manual run. Run **Re-index code** again to finish an interrupted index.

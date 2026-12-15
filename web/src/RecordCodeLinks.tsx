@@ -425,6 +425,11 @@ export function RecordCodeLinks({
       {previous && (
         <LinkCodeSearch
           onOpenCode={onOpenCode}
+          missing={
+            reading
+              ? undefined
+              : (links?.links.filter((link) => link.state === "missing") ?? [])
+          }
           readKey={key}
           record={record}
           indexed={codeIndex.indexExists ?? true}
