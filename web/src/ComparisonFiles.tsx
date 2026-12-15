@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useRef } from "react";
 import type { compareReports } from "../../src/reporting/compare";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
@@ -61,6 +61,7 @@ export function ComparisonFiles({
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
   const { fileFilter, setFileFilter } = settings;
+  const searchRef = useRef<HTMLInputElement>(null);
   const { changedFiles: files } = comparison;
   const counts = useMemo(() => {
     const byFile = new Map<string, { added: number; notReported: number }>();
@@ -120,6 +121,7 @@ export function ComparisonFiles({
       {(files.length > 1 || query || change || findings) && (
         <>
           <input
+            ref={searchRef}
             type="search"
             className="search"
             aria-label="Search changed files"
@@ -164,7 +166,21 @@ export function ComparisonFiles({
       {counts.size > 0 && !hasFindingChanges && (
         <p>All finding changes are in files outside this list.</p>
       )}
-      {!matches.length && <p role="status">No matching files.</p>}
+      {!matches.length && (
+        <>
+          <p role="status">No matching files.</p>
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              setFileFilter();
+              searchRef.current?.focus();
+            }}
+          >
+            Clear all file filters
+          </button>
+        </>
+      )}
       <AnalysisList
         label="Changed file pages"
         rows={matches}
