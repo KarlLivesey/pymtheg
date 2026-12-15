@@ -210,6 +210,8 @@ unavailable, choose **Re-index code** to build or refresh the graph. You can
 keep browsing an existing graph, cancel indexing or leave and return to see
 progress. Your selection and search refresh when indexing finishes.
 Search everything or choose Names, Files or Notes to narrow the search.
+Choose **Problems** to list up to 40 failed or partially indexed source files.
+Filter by path and press Enter to see the first recorded diagnostic, if available.
 If a search fails, **Retry search** keeps your text and search scope.
 Choose **Selector** to paste a `symbol:` ID, an exact or qualified name,
 or a project-relative `path:line[:column]` from a graph command. The first

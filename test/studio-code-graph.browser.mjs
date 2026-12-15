@@ -626,11 +626,12 @@ try {
   await expect(graph.locator(".reindex-code [role=status]")).toContainText(
     "1 file failed in the last Studio run. Check broken.ts.",
   );
-  await scope.selectOption("files");
-  await search.fill("broken.ts");
-  await expect(results).toContainText("broken.ts");
+  await graph
+    .getByRole("button", { name: "Show files with indexing problems (1)" })
+    .press("Enter");
+  await expect(search).toBeFocused();
+  await expect(results).toContainText("broken.ts Indexing failed");
   await search.press("Enter");
-  await graph.getByRole("button", { name: /^broken\.ts,/ }).press("Space");
   await expect(
     graph.getByRole("region", { name: "Indexing problem" }),
   ).toContainText("Syntax error at line 1");
