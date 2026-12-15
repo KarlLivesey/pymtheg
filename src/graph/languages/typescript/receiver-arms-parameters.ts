@@ -9,6 +9,7 @@
 import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
 import { staticName } from "./object-producers.js";
+import { callbackArgument } from "./receiver-arms-callback.js";
 import {
   type Arms,
   type DeclarationArms,
@@ -56,6 +57,10 @@ export function parameterSteps(w: Walk) {
     }
     const own = callbackElement(declaration);
     if (own !== null) return own;
+    if (typeAt(declaration.name).flags & ts.TypeFlags.Any) {
+      const supplied = callbackArgument(w, declaration);
+      if (supplied) return supplied;
+    }
     if (contextOf(fn) || agreedCallbackParameter(declaration)) return WRITTEN;
     // Typed by a generic call whose instantiation the walk cannot prove
     // unreduced: the parameter keeps its type as the signature declares it.
