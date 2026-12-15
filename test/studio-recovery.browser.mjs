@@ -63,7 +63,10 @@ try {
   await expect(page.locator(".cm-content")).toContainText(
     "recover this unsaved decision",
   );
-  await expect(page.getByRole("status")).toContainText("Recovered");
+  const recovery = page.getByRole("status").filter({
+    has: page.getByRole("button", { name: "Dismiss recovery notice" }),
+  });
+  await expect(recovery).toContainText("Recovered 1 unsaved file.");
   if ((await readFile(join(root, "main.pym"), "utf8")) !== original)
     throw Error("Recovery overwrote source");
   if (!(await studio.project(app.service)).runs.some((r) => r.id === before.id))

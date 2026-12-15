@@ -185,6 +185,17 @@ try {
   if (counted < 1) throw Error(`Findings counted ${counted}, with a warning`);
   const search = page.getByLabel("Search findings");
   await search.fill("no matching finding");
+  const findings = page.getByRole("region", { name: "Findings analysis" });
+  await expect(findings.getByRole("status")).toHaveText(
+    `Matching findings · 0 of ${counted}`,
+  );
+  await findings
+    .getByRole("button", { name: "Clear all filters" })
+    .press("Enter");
+  await expect(search).toBeFocused();
+  await expect(search).toHaveValue("");
+  await expect(page.locator(".finding-card")).toHaveCount(counted);
+  await search.fill("no matching finding");
   await expect(page.locator(".finding-card")).toHaveCount(0);
   await summaryFindings.press("Enter");
   await expect(

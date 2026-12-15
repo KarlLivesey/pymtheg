@@ -362,6 +362,7 @@ export function AnalysisPane({
             onFilter={setFilter}
             findingFile={selection.findingFile}
             onFindingFile={selection.setFindingFile}
+            onResetFilters={selection.resetFindingFilters}
             query={query}
             onQuery={setQuery}
             onJump={onJump}
