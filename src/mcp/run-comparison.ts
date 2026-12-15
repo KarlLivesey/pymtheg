@@ -41,6 +41,7 @@ type ComparisonPage = {
   offset: number;
   limit: number;
   eventName?: string | undefined;
+  file?: string | undefined;
   fileChange?: (typeof fileChangeKinds)[number] | undefined;
 };
 type FindingsFor = ReturnType<typeof findingPages>;
@@ -261,7 +262,7 @@ function differencePage(
 function fileChanges(
   root: string,
   { before, after, changedFiles }: FileChanges,
-  { offset, limit, fileChange }: ComparisonPage,
+  { offset, limit, file: selectedFile, fileChange }: ComparisonPage,
 ) {
   const items = [];
   let nextOffset: number | null = null;
@@ -273,12 +274,14 @@ function fileChanges(
         ? "previousOnly"
         : "changed";
     if (fileChange !== undefined && change !== fileChange) continue;
+    const path = relative(root, file);
+    if (selectedFile !== undefined && path !== selectedFile) continue;
     if (items.length === limit) {
       nextOffset = i;
       break;
     }
     items.push({
-      file: relative(root, file),
+      file: path,
       change,
       previousHash: before.get(file) ?? null,
       currentHash: after.get(file) ?? null,
