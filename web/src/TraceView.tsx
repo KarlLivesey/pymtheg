@@ -248,6 +248,7 @@ export function TraceView({
             )}
           </div>
           <TraceValues
+            byStep={byStep}
             settings={settings}
             states={states}
             index={index}

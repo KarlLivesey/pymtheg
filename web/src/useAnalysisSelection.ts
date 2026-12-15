@@ -12,7 +12,7 @@ import {
 } from "react";
 import { useChanged } from "./useChanged";
 import type { AnalysisResult } from "../../src/reporting/report";
-import type { EventFilter } from "./EventSearch";
+import { eventTerm, type EventFilter } from "./EventSearch";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
@@ -23,6 +23,12 @@ export function useTraceSettings(runId: string | undefined, property: string) {
   const [query, setQuery] = useState("");
   const [onlyChanges, setOnlyChanges] = useState(false);
   const [follow, setFollow] = useState<string | null>(null);
+  const [matchingEventsOnly, setMatchingEventsOnly] = useState(false);
+  if (
+    matchingEventsOnly &&
+    (follow === null || !eventTerm({ query: eventQuery, exact: exactEvent }))
+  )
+    setMatchingEventsOnly(false);
   if (useChanged([runId, property])) {
     setEventQuery("");
     setExactEvent(false);
@@ -41,6 +47,8 @@ export function useTraceSettings(runId: string | undefined, property: string) {
     setOnlyChanges,
     follow,
     setFollow,
+    matchingEventsOnly,
+    setMatchingEventsOnly,
   };
 }
 

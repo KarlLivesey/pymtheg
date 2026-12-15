@@ -18,11 +18,13 @@ function selectedValues(values: Record<string, unknown>, name: string | null) {
 
 export function TraceValues({
   settings,
+  byStep,
   states,
   index,
   onStep,
 }: {
   settings: TraceSettings;
+  byStep: readonly (Record<string, unknown> | undefined)[];
   states: Record<string, unknown>[];
   index: number;
   onStep: ((step: number) => void) | undefined;
@@ -71,6 +73,8 @@ export function TraceValues({
     <div ref={list} tabIndex={-1} role="group" aria-label="Trace state values">
       {follow !== null && onStep ? (
         <TraceChanges
+          settings={settings}
+          byStep={byStep}
           states={states}
           index={index}
           name={follow}
