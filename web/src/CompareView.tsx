@@ -199,12 +199,8 @@ export function CompareView({
                 <ComparisonFiles
                   key={current.id + ":" + previous.id}
                   root={root}
-                  files={comparison.changedFiles}
-                  onFindings={
-                    comparison.added.length + comparison.notReported.length > 0
-                      ? showFindings
-                      : undefined
-                  }
+                  comparison={comparison}
+                  onFindings={showFindings}
                   settings={settings}
                   current={current}
                   previous={previous}

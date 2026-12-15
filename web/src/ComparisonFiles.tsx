@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useCallback, useMemo } from "react";
+import type { compareReports } from "../../src/reporting/compare";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { firstLineDifference } from "../../src/shared/lines";
@@ -43,7 +44,7 @@ function firstDifference(
 
 export function ComparisonFiles({
   root,
-  files,
+  comparison,
   onFindings,
   settings,
   current,
@@ -51,14 +52,29 @@ export function ComparisonFiles({
   onInspect,
 }: {
   root: string | undefined;
-  files: string[];
-  onFindings: ((file: string) => void) | undefined;
+  comparison: ReturnType<typeof compareReports>;
+  onFindings: (file: string) => void;
   settings: ReturnType<typeof useComparisonSettings>;
   current: StudioRun;
   previous: StudioRun;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
   const { fileFilter, setFileFilter } = settings;
+  const { changedFiles: files } = comparison;
+  const counts = useMemo(() => {
+    const byFile = new Map<string, { added: number; notReported: number }>();
+    for (const side of ["added", "notReported"] as const) {
+      for (const { span } of comparison[side]) {
+        let count = byFile.get(span.file);
+        if (!count) {
+          count = { added: 0, notReported: 0 };
+          byFile.set(span.file, count);
+        }
+        count[side]++;
+      }
+    }
+    return byFile;
+  }, [comparison]);
   const { query, change } = fileFilter;
   const before = sources(previous);
   const after = sources(current);
@@ -117,6 +133,10 @@ export function ComparisonFiles({
       >
         {(file) => {
           const path = relativePath(root, file);
+          const count = counts.get(file);
+          const summary = count
+            ? `${count.added} new, ${count.notReported} no longer reported`
+            : "No finding changes";
           const previousText = before.get(file)?.text;
           const currentText = after.get(file)?.text;
           const available = absolutePath(root, path) === file;
@@ -146,10 +166,12 @@ export function ComparisonFiles({
             <article className="comparison-file" key={file}>
               <strong>{path}</strong>
               <span>{changeKind(file)}</span>
-              {onFindings && (
+              {counts.size > 0 && <span>{summary}</span>}
+              {count && (
                 <button
                   className="text-link"
                   aria-label={`Findings for this file · ${path}`}
+                  aria-description={summary}
                   onClick={() => onFindings(file)}
                 >
                   Findings for this file
