@@ -87,6 +87,7 @@ export function CodeGraphPanel({
   );
   const { data: detail, error } = details;
   const source = detail?.source;
+  const affected = detail?.missingGlobalTypes?.sourceId;
   // Records linked to this code in any version: a version that finished
   // keeps its planned items and notes beside the code it built.
   // Keep their forms mounted while the same declaration refreshes.
@@ -352,6 +353,15 @@ export function CodeGraphPanel({
             {detail.missingGlobalTypes.line} because the global type
             declarations may be incomplete.
           </p>
+          {affected && onShowInFile && (
+            <button
+              type="button"
+              className="text-link"
+              onClick={() => onShowInFile(detail.file, affected)}
+            >
+              Show affected declaration
+            </button>
+          )}
           <p>
             Check <code>compilerOptions.types</code>, type references and the
             project’s installed type packages. After changes, run{" "}
