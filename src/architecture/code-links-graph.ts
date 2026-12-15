@@ -213,21 +213,34 @@ export function graphView(
       );
     return symbols;
   };
+  // Resolution often checks the same declaration again after comparing siblings.
+  // Keep only the last one in this snapshot, distinct even for overloads.
+  let lastText:
+    | { symbol: GraphSymbol; fingerprint: CodeFingerprint }
+    | undefined;
   const textFingerprint = (symbol: GraphSymbol) => {
+    if (lastText?.symbol === symbol) return lastText.fingerprint;
     const text = source(symbol.file)?.text ?? "";
-    return fingerprintText(
+    const fingerprint = fingerprintText(
       text.slice(symbol.range.start, symbol.range.end),
       attachedAttributes(text, symbol, symbolsIn(symbol.file)),
     );
+    lastText = { symbol, fingerprint };
+    return fingerprint;
   };
-  const tokenFingerprint = (symbol: GraphSymbol): CodeFingerprint | null => {
+  const fingerprintAs = (
+    symbol: GraphSymbol,
+    basis: CodeFingerprint["basis"],
+  ): CodeFingerprint => {
     const hashes = (symbol.data as { tokenHash?: unknown } | null)?.tokenHash;
     if (
+      basis !== "tokens" ||
       !Array.isArray(hashes) ||
       hashes.length !== 2 ||
       !hashes.every((h) => typeof h === "string")
     )
-      return null;
+      // Keep the cached hashes private.
+      return { ...textFingerprint(symbol) };
     // Attributes and directives stay a text hash (they sit outside the range).
     return {
       basis: "tokens",
@@ -250,12 +263,8 @@ export function graphView(
       line: locate(locations, symbol.file, symbol.range)?.line ?? null,
       ...(reason ? { reason } : {}),
     }),
-    fingerprint: (symbol) =>
-      tokenFingerprint(symbol) ?? textFingerprint(symbol),
-    fingerprintAs: (symbol, basis) =>
-      basis === "tokens"
-        ? (tokenFingerprint(symbol) ?? textFingerprint(symbol))
-        : textFingerprint(symbol),
+    fingerprint: (symbol) => fingerprintAs(symbol, "tokens"),
+    fingerprintAs,
     inFile: (path) => [...symbolsIn(path)],
     named: (identity) => graphStore.namedSymbols(store, identity, 10001),
     fileHash: (path) => source(path)?.hash,
@@ -277,6 +286,7 @@ export function graphView(
       return { status: "clean", reason: "" };
     },
     forgetFiles: () => {
+      lastText = undefined;
       sources.clear();
       fileSymbols.clear();
       locations.files.clear();
