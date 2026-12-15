@@ -103,6 +103,17 @@ export function directoryOfImport(
   return found;
 }
 
+/** Only these paths can match, in the same order as sorted module paths. */
+function* modulePrefixes(importPath: string) {
+  for (
+    let slash = importPath.indexOf("/");
+    slash !== -1;
+    slash = importPath.indexOf("/", slash + 1)
+  )
+    yield importPath.slice(0, slash);
+  yield importPath;
+}
+
 function importDestinations(
   layout: GoProjectLayout,
   own: GoModule,
@@ -216,14 +227,10 @@ function importDestinations(
   // The modules the main modules require (or, before pruning, may require),
   // through their replacements.
   const mainPaths = new Set(mains.map((main) => main.path));
-  const paths = new Set([
-    ...mains.flatMap((main) => [...main.requires.keys()]),
-    ...fromMains.keys(),
-    ...fromWork.keys(),
-  ]);
-  for (const path of [...paths].sort()) {
-    if (!matches(path) || mainPaths.has(path)) continue;
+  for (const path of modulePrefixes(importPath)) {
+    if (mainPaths.has(path)) continue;
     const required = mains.some((main) => main.requires.has(path));
+    if (!required && !fromMains.has(path) && !fromWork.has(path)) continue;
     // Replaced but not required: not in the build (Go: "replaced but not
     // required"), unless an unlisted dependency may require it.
     if (!required && pruned) continue;
