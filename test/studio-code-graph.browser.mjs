@@ -22,6 +22,12 @@ try {
     join(root, "service"),
     { recursive: true },
   );
+  await writeFile(
+    join(root, "sample.ts"),
+    '/// <reference types="missing-env" />\n' +
+      "export function readValue() { return Math.max(1, 2) + Math.min(3, 4); }\n" +
+      "export function other() { unknownCall(); }",
+  );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
   browser = await browserType().launch({
@@ -46,6 +52,19 @@ try {
   const back = history.getByRole("button", { name: "Back" });
   const forward = history.getByRole("button", { name: "Forward" });
   await expect(back).toBeDisabled();
+  // One example per selection, only for links missing global declarations.
+  const hint = graph.getByRole("region", { name: "Missing global types" });
+  await node("sample.ts").press("Space");
+  await expect(hint).toContainText("Math.max on line 2");
+  await open("sample.ts");
+  await graph.getByRole("button", { name: /^readValue,/ }).press("Space");
+  await expect(hint).toContainText("pymtheg graph index");
+  await graph.getByRole("button", { name: /^other,/ }).press("Space");
+  await expect(graph.locator(".code-graph-source")).toContainText(
+    "unknownCall",
+  );
+  await expect(hint).toHaveCount(0);
+  await back.click();
   // Search with the keyboard, keeping focus in the field while choosing.
   const search = page.getByRole("combobox", { name: "Search the code graph" });
   const results = graph.getByRole("listbox", { name: "Search results" });

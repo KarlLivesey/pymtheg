@@ -343,6 +343,22 @@ export function CodeGraphPanel({
         />
       )}
       {fan && <FanTable fan={fan} />}
+      {detail?.missingGlobalTypes && (
+        <section className="code-graph-types" aria-label="Missing global types">
+          <h3>Missing global types</h3>
+          <p>
+            The graph couldn’t confirm{" "}
+            <code>{detail.missingGlobalTypes.name}</code> on line{" "}
+            {detail.missingGlobalTypes.line} because the global type
+            declarations may be incomplete.
+          </p>
+          <p>
+            Check <code>compilerOptions.types</code>, type references and the
+            project’s installed type packages. After changes, run{" "}
+            <code>pymtheg graph index</code> from the project root.
+          </p>
+        </section>
+      )}
       <GraphReadError
         error={error}
         label="Retry details"

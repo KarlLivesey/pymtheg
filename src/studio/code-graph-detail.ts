@@ -32,6 +32,8 @@ export interface NodeDetail {
   /** The declaration's own documentation, when its language module records one. */
   note: string | null;
   fan: FanCount[];
+  /** First unresolved use with the missing-global-types reason in this selection. */
+  missingGlobalTypes?: { name: string; line: number };
   /** No links in or out (structure aside). */
   isolated: boolean;
   /** Included only when the caller asks for a declaration with its source. */
@@ -100,6 +102,35 @@ const noteOf = (data: unknown): string | null =>
     ? (data as { doc: string }).doc
     : null;
 
+function globalTypeExample(
+  store: SqliteGraphStore,
+  node: NodeRef,
+  module: string | null,
+  fan: FanCount[],
+  text: string,
+): Pick<NodeDetail, "missingGlobalTypes"> {
+  if (module !== "typescript" || !fan.some((f) => f.class === "unresolved"))
+    return {};
+  // Keep the lookup on the source or file index, not all unresolved links.
+  const row = store.db
+    .prepare(
+      `SELECT json_extract(body,'$.targetName') AS name,
+              json_extract(body,'$.range.start') AS start
+       FROM graph_links WHERE ${node.type === "symbol" ? "source" : "file"}=?
+       AND +resolution='unresolved' AND kind<>'${STRUCTURE}'
+       AND json_extract(body,'$.data.reason')='missing-global-types'
+       ORDER BY start,id LIMIT 1`,
+    )
+    .get(node.type === "symbol" ? node.id : node.path);
+  if (!row) return {};
+  return {
+    missingGlobalTypes: {
+      name: row.name as string,
+      line: declarationLine(text, Number(row.start)).line,
+    },
+  };
+}
+
 export function nodeDetail(
   store: SqliteGraphStore,
   node: NodeRef,
@@ -161,6 +192,7 @@ export function nodeDetail(
       ...(includeSource ? { source: excerpt(symbol, text, position) } : {}),
       note: noteOf(symbol.data),
       fan,
+      ...globalTypeExample(store, node, symbol.module, fan, text),
       isolated: fan.length === 0,
     };
   }
@@ -170,7 +202,8 @@ export function nodeDetail(
       "SELECT status,json_extract(body,'$.module') AS module FROM graph_files WHERE path=?",
     )
     .get(path);
-  const length = graphStore.fileSnapshot(store, path)?.text.length ?? 0;
+  const module = (file?.module as string | undefined) ?? null;
+  const text = graphStore.fileSnapshot(store, path)?.text ?? "";
   // The file's own note is on the declaration that spans the whole file.
   const whole = db
     .prepare(
@@ -178,7 +211,7 @@ export function nodeDetail(
        AND json_extract(body,'$.range.start')=0 AND json_extract(body,'$.range.end')>=?
        AND json_extract(body,'$.data.doc') IS NOT NULL LIMIT 1`,
     )
-    .get(path, length);
+    .get(path, text.length);
   const fan = [
     ...fanRows(
       db
@@ -212,11 +245,12 @@ export function nodeDetail(
     name: path.slice(path.lastIndexOf("/") + 1),
     kind: "file",
     file: path,
-    module: (file?.module as string | undefined) ?? null,
+    module,
     status: (file?.status as string | undefined) ?? null,
     line: null,
     note: (whole?.doc as string | undefined) ?? null,
     fan,
+    ...globalTypeExample(store, node, module, fan, text),
     isolated: fan.length === 0,
   };
 }
