@@ -435,14 +435,13 @@ function matchingFiles(
     ? `SELECT path,status FROM graph_files${store.fileStatusIndex}
        WHERE status IN ('failed','partial') AND`
     : "SELECT path FROM graph_files WHERE";
+  const scan = `${select} (:text='' OR instr(lower(path),lower(:text))>0)
+                ORDER BY path LIMIT :limit`;
   const hits = store.db
     .prepare(
-      `${select} path=:text
-       UNION
-       SELECT * FROM (
-         ${select} (:text='' OR instr(lower(path),lower(:text))>0)
-         ORDER BY path LIMIT :limit
-       )`,
+      text
+        ? `${select} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
+        : scan,
     )
     .all({ text, limit: problems ? limit + 1 : limit })
     .map((row): SearchHit => {
@@ -457,12 +456,12 @@ function matchingFiles(
         }),
       };
     })
-    .sort(
-      (a, b) =>
-        Number(b.name === text) - Number(a.name === text) ||
-        a.name.length - b.name.length ||
-        a.name.localeCompare(b.name),
-    );
+    .sort((a, b) => {
+      const exact = Number(b.name === text) - Number(a.name === text);
+      // Keep the problem list in path order so the extra row stays last.
+      if (exact || problems) return exact;
+      return a.name.length - b.name.length || a.name.localeCompare(b.name);
+    });
   if (problems && hits.length > limit) hits[limit - 1]!.moreMatches = true;
   return hits.slice(0, limit);
 }
