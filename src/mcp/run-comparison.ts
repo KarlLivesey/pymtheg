@@ -260,17 +260,46 @@ function differencePage(
   };
 }
 
+// Each index array belongs to one side of one immutable comparison. Build
+// its path set only for filtered file pages and release it with the array.
+const findingPaths = new WeakMap<number[], Set<string>>();
+
+function filesWithFindings(
+  previous: AgentRun,
+  current: AgentRun,
+  change: (typeof findingChangeKinds)[number],
+) {
+  const indices = findingIndices(previous, current)[change];
+  const cached = findingPaths.get(indices);
+  if (cached) return cached;
+  const { diagnostics } = (change === "added" ? current : previous).report;
+  const paths = new Set<string>();
+  for (const index of indices) paths.add(diagnostics[index]!.span.file);
+  findingPaths.set(indices, paths);
+  return paths;
+}
+
 function fileChanges(
   root: string,
   { before, after, changedFiles }: FileChanges,
-  { offset, limit, file: selectedFile, fileChange }: ComparisonPage,
+  {
+    offset,
+    limit,
+    file: selectedFile,
+    fileChange,
+    findingChange,
+  }: ComparisonPage,
   previous: AgentRun,
   current: AgentRun,
 ) {
+  const paths = findingChange
+    ? filesWithFindings(previous, current, findingChange)
+    : undefined;
   const items = [];
   let nextOffset: number | null = null;
   for (let i = offset; i < changedFiles.length; i++) {
     const file = changedFiles[i]!;
+    if (paths && !paths.has(file)) continue;
     const change = !before.has(file)
       ? "currentOnly"
       : !after.has(file)

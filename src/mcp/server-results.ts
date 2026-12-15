@@ -297,7 +297,7 @@ export function registerResultTools(
             .enum(findingChangeKinds)
             .optional()
             .describe(
-              "For comparison or comparison_index, select added or no longer reported findings. Combine with file and severity. Counts and offsets cover all changes.",
+              "For comparison or comparison_index, select added or no longer reported findings. In file_comparison, select changed files with those findings at their primary location. Counts and offsets cover all changes.",
             ),
           findingCode: z
             .string()
@@ -331,9 +331,13 @@ export function registerResultTools(
         a.section === "findings" || a.section === "consumer_findings";
       const findingComparison =
         a.section === "comparison" || a.section === "comparison_index";
-      if (a.findingChange !== undefined && !findingComparison)
+      if (
+        a.findingChange !== undefined &&
+        !findingComparison &&
+        a.section !== "file_comparison"
+      )
         throw Error(
-          "Use findingChange only with comparison or comparison_index.",
+          "Use findingChange only with comparison, comparison_index or file_comparison.",
         );
       const byDiagnostic =
         a.severity !== undefined || a.findingCode !== undefined;
