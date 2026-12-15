@@ -19,8 +19,8 @@ type Comparison = ReturnType<typeof compareReports> & {
   work: ReturnType<typeof workComparison>;
 };
 
-// Inspecting source unmounts Compare. Keep only the last ordered pair of
-// immutable reports and let eviction of either report release the comparison.
+// Inspecting source unmounts Compare. Cache each direction of the latest
+// pair on demand, letting either immutable report be collected.
 let recent = new WeakMap<Report, WeakMap<Report, Comparison>>();
 
 function comparisonFor(current: Report, previous: Report) {
@@ -31,7 +31,8 @@ function comparisonFor(current: Report, previous: Report) {
     events: compareEvents(current, previous),
     work: workComparison(current, previous),
   };
-  recent = new WeakMap([[current, new WeakMap([[previous, comparison]])]]);
+  if (!recent.get(previous)?.has(current)) recent = new WeakMap();
+  recent.set(current, new WeakMap([[previous, comparison]]));
   return comparison;
 }
 
