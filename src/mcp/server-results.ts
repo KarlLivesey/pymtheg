@@ -15,7 +15,7 @@ import {
   isComparisonSection,
 } from "./run-comparison.js";
 import { emissionSections } from "./emissions.js";
-import { interfaceOutput, agentSource, propertyOutput } from "./identities.js";
+import { agentSource, propertyOutput } from "./identities.js";
 import { contractDocument } from "../contracts/document.js";
 import { emitOutput } from "../contracts/registry.js";
 import {
@@ -32,7 +32,7 @@ import { z } from "zod";
 import { analysisMethods } from "../reporting/report.js";
 import { traceSummary } from "../reporting/trace.js";
 import { traceResult } from "./run-trace.js";
-import { findingPages } from "./check-findings.js";
+import { findingPages, readFindings } from "./check-findings.js";
 import type { AgentWorkspace } from "./workspace.js";
 import { registerDetailTools } from "./server-details.js";
 import {
@@ -284,7 +284,7 @@ export function registerResultTools(
             .min(1)
             .optional()
             .describe(
-              "Match an exact project-relative path in comparison, comparison_index or file_comparison. For findings, match the primary location. In file_comparison, combine with fileChange or use firstDifference line numbers for read_source when available.",
+              "Match an exact project-relative path in findings, consumer_findings, comparison, comparison_index or file_comparison. Match a finding’s primary location. Filtered findings include the original findingIndex. Omit file when reading that index. In file_comparison, combine with fileChange or use firstDifference line numbers for read_source when available.",
             ),
           fileChange: z
             .enum(fileChangeKinds)
@@ -309,12 +309,22 @@ export function registerResultTools(
       const run = agentWorkspace.keptRun(workspace, a.runId);
       if (
         a.file !== undefined &&
+        a.section !== "findings" &&
+        a.section !== "consumer_findings" &&
         a.section !== "file_comparison" &&
         a.section !== "comparison" &&
         a.section !== "comparison_index"
       )
         throw Error(
-          "Use file only with file_comparison, comparison or comparison_index.",
+          "Use file only with file_comparison, comparison, comparison_index, findings or consumer_findings.",
+        );
+      if (
+        a.file !== undefined &&
+        (a.section === "findings" || a.section === "consumer_findings") &&
+        (a.findingIndex !== undefined || a.propertyId !== undefined)
+      )
+        throw Error(
+          "Filter findings by file without findingIndex or propertyId.",
         );
       if (a.fileChange !== undefined && a.section !== "file_comparison")
         throw Error("Use fileChange only with file_comparison.");
@@ -463,70 +473,31 @@ export function registerResultTools(
           ),
         );
       }
+      if (a.section === "findings" || a.section === "consumer_findings")
+        return readFindings(
+          workspace.root,
+          run.report,
+          summary,
+          a.section,
+          a,
+          findingsFor,
+        );
       const end = a.offset + a.limit;
-      let total: number;
-      let items: unknown[];
       let overflowHint: string | undefined;
-      if (a.section === "findings" || a.section === "consumer_findings") {
-        const diagnostics =
-          a.section === "findings"
-            ? run.report.diagnostics
-            : (run.report.consumers?.diagnostics ?? []);
-        const withTraces =
-          a.section === "findings" && summary.results.counterexamples > 0;
-        if (a.findingIndex !== undefined) {
-          const diagnostic = diagnostics[a.findingIndex];
-          if (!diagnostic)
-            throw Error(`Finding index is outside ${a.section}.`);
-          total = diagnostic.related.length;
-          const { present, traceFor } = findingsFor(run.report, withTraces);
-          const { related, relatedLocations, ...finding } = present({
-            ...diagnostic,
-            related: diagnostic.related.slice(a.offset, end),
-          });
-          return output({
-            summary,
-            findingIndex: a.findingIndex,
-            ...interfaceOutput(workspace.root, {
-              finding: { ...finding, trace: traceFor?.(diagnostic) },
-              items: relatedLocations,
-            }),
-            total,
-            offset: a.offset,
-            nextOffset:
-              a.offset + related.length < total
-                ? a.offset + related.length
-                : null,
-          });
-        }
-        total = diagnostics.length;
-        overflowHint = `request a smaller page. For one large finding, use section ${a.section} with findingIndex=${a.offset} and offset=0 to page its related locations.`;
-        items = [];
-        if (a.offset < total) {
-          const { present, traceFor } = findingsFor(run.report, withTraces);
-          items = diagnostics.slice(a.offset, end).map((d) =>
-            interfaceOutput(workspace.root, {
-              ...present(d),
-              trace: traceFor?.(d),
-            }),
-          );
-        }
-      } else {
-        if (a.section === "costs")
-          overflowHint =
-            "request a smaller page or a specific property. For individual checks, use section budget_checks.";
-        if (a.section === "properties")
-          overflowHint =
-            "use property_index to find a property, then read individual entries with findings, assumptions, obligations, budget_checks, event_coverage, event_path, sampled_events or replay_examples.";
-        const results =
-          a.section === "costs"
-            ? properties.filter((r) => r.analysisKind === "cost")
-            : properties;
-        total = results.length;
-        items = results
-          .slice(a.offset, end)
-          .map((r) => propertyOutput(workspace.root, r));
-      }
+      if (a.section === "costs")
+        overflowHint =
+          "request a smaller page or a specific property. For individual checks, use section budget_checks.";
+      if (a.section === "properties")
+        overflowHint =
+          "use property_index to find a property, then read individual entries with findings, assumptions, obligations, budget_checks, event_coverage, event_path, sampled_events or replay_examples.";
+      const results =
+        a.section === "costs"
+          ? properties.filter((r) => r.analysisKind === "cost")
+          : properties;
+      const total = results.length;
+      const items = results
+        .slice(a.offset, end)
+        .map((r) => propertyOutput(workspace.root, r));
       return output(
         {
           summary,

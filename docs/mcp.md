@@ -117,7 +117,10 @@ no differing line can be located, `firstDifference` is omitted.
 The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
 read_run. Full findings stay immutable there. In the `findings` or
-`consumer_findings` section, set `findingIndex` to the zero-based position
+`consumer_findings` section, set `file` to an exact project-relative path
+to match the primary location. Each match includes its original `findingIndex`.
+Offsets and `total` refer to the full list. Follow `nextOffset` to the next match.
+To read one finding, omit `file` and set `findingIndex` to the zero-based position
 of one finding. The reply gives the explanation in `finding`. Use
 `offset`, `limit` and `nextOffset` to page its related locations in `items`.
 In the `findings` section, a finding that identifies one recorded counterexample
@@ -162,6 +165,7 @@ expect(
 const finding = await call("read_run", {
   runId: bad.runId,
   section: "findings",
+  file: "counter.pym",
 });
 expect(finding.items.some((d) => d.code === "T002" && d.nextStep)); // diagnostic + action/hint
 await write(
@@ -186,7 +190,11 @@ const changeIndex = await call("read_run", {
 });
 const removed = changeIndex.items.find((item) => item.code === "T002");
 expect(removed.runId === bad.runId && removed.change === "notReported");
-expect(finding.items[removed.findingIndex].code === removed.code);
+expect(
+  finding.items.some(
+    (d) => d.findingIndex === removed.findingIndex && d.code === removed.code,
+  ),
+);
 const files = await call("read_run", {
   section: "file_comparison",
   file: "counter.pym",
