@@ -1,5 +1,19 @@
 # Changes
 
+## 0.7.26
+
+**Studio asks again if a code link changes target.** Previously, if someone retargeted a link while you were confirming its removal, choosing **Remove** could delete the replacement link. Studio now closes the old confirmation. Once you submit a removal, **Removing link…** replaces the choices until the request finishes (#2201).
+
+### Work with linked code
+
+- If a selector name has no exact match, choose **Show suggestions** to preview up to five nearby declarations. Choose **Link** to add the one you want (#2200).
+- **Retry search** keeps your query and selector mode. **Reload linked code** and **Retry suggestions** repeat only the failed read. If an edit fails after a refresh, the latest saved links stay visible alongside the error (#2195, #2197, #2199).
+- Without a code index, suggestions skip ranking and language discovery. With an index, counting word frequencies skips splitting symbol owners and paths (#2194, #2198).
+
+### Compare a background run
+
+When a run finishes with a report while you’re in Overview, Architecture or either graph, choose **Compare run**. Studio opens Compare with that run selected so you can choose an earlier run or import a report (#2196).
+
 ## 0.7.25
 
 **Follow a design run while you work elsewhere.** Switch to Overview, Architecture or either graph in Studio to see the file and current phase of a check, simulation or verification. Choose **Cancel design run** to stop it from there. If cancellation fails, retry with Enter without having to find the button again. When the run ends, choose **Inspect run** to see its snapshot and Findings, or dismiss the status to stay in your view (#2187, #2190, #2192).
