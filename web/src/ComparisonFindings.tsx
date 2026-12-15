@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { useMemo, type RefObject } from "react";
-import type { Finding, Span } from "../../src/shared/identity";
+import type { Finding } from "../../src/shared/identity";
+import type { InspectComparison } from "./run-navigation";
+import { findingTraces, TraceLink } from "./TraceLink";
 import type { StudioRun } from "../../src/studio/protocol";
 import {
   FindingFileFilter,
@@ -50,7 +52,7 @@ export function ComparisonFindings({
   added: Finding[];
   notReported: Finding[];
   settings: ReturnType<typeof useComparisonSettings>;
-  onInspect: (run: StudioRun, span: Span) => void;
+  onInspect: InspectComparison;
 }) {
   const {
     findingQuery: query,
@@ -179,14 +181,17 @@ function FindingRows({
   settings: ReturnType<typeof useComparisonSettings>;
   findings: Finding[];
   onFilterFile: ((file: string) => void) | undefined;
-  onInspect: (run: StudioRun, span: Span) => void;
+  onInspect: InspectComparison;
 }) {
   const locate = useSnapshotLocation(root, run.report);
+  const results = run.report?.results;
+  const traceFor = useMemo(() => findingTraces(results), [results]);
   const label =
     side === "current" ? "New finding pages" : "No longer reported pages";
   return (
     <AnalysisList label={label} rows={findings} {...settings.paging(side)}>
-      {({ code, message, span, severity }, i) => {
+      {(finding, i) => {
+        const { code, message, span, severity } = finding;
         const location = locate(span);
         const startsFile = startsFindingFile(
           findings,
@@ -216,6 +221,11 @@ function FindingRows({
             ) : (
               content
             )}
+            <TraceLink
+              result={traceFor(finding)}
+              comparisonSource={`trace:${side}:${i}`}
+              onTrace={(traceProperty) => onInspect(run, { traceProperty })}
+            />
             {onFilterFile && startsFile && (
               <button
                 className="text-link"

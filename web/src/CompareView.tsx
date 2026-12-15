@@ -8,7 +8,7 @@ import { ComparisonProgress } from "./ComparisonProgress";
 import { ComparisonScope } from "./ComparisonScope";
 import { ComparisonWork, workComparison } from "./ComparisonWork";
 import type { StudioRun } from "../../src/studio/protocol";
-import type { Span } from "../../src/shared/identity";
+import type { InspectComparison } from "./run-navigation";
 import { ComparisonFindings } from "./ComparisonFindings";
 import { ComparisonFiles } from "./ComparisonFiles";
 import { comparisonLabel } from "./app-helpers";
@@ -60,7 +60,7 @@ export function CompareView({
   onBaseline: (id: string) => void;
   importPreviousButton: ReactNode;
   onSelectRun: (run: StudioRun) => void;
-  onInspect: (run: StudioRun, span: Span) => void;
+  onInspect: InspectComparison;
 }) {
   const { showFiles, setShowFiles } = settings;
   const findingSearch = useRef<HTMLInputElement>(null);

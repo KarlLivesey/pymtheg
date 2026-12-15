@@ -5,6 +5,11 @@ import type { AnalysisSelection } from "./useAnalysisSelection";
 
 type RunView = { runId: string; file: string; frozen: boolean };
 
+export type InspectComparison = (
+  run: StudioRun,
+  target: Span | { traceProperty: string },
+) => void;
+
 // Choosing a different range or History card also discards the return path.
 // Keep only IDs so inspecting a snapshot cannot retain evicted reports.
 export type SourceRange = {
@@ -35,12 +40,17 @@ export function runNavigation(
     );
   }
 
-  function onCompareInspect(run: StudioRun, span: Span) {
+  const onCompareInspect: InspectComparison = (run, target) => {
+    const span = "file" in target ? target : null;
     show(
-      { runId: run.id, file: relative(span.file), frozen: true },
       {
-        start: span.start,
-        end: span.end,
+        runId: run.id,
+        file: span ? relative(span.file) : run.request.file,
+        frozen: true,
+      },
+      {
+        start: span?.start ?? 0,
+        end: span?.end ?? 0,
         comparison: {
           inspected: run.id,
           baseline: selection.baseline,
@@ -51,8 +61,9 @@ export function runNavigation(
         },
       },
     );
-    selection.setTab("findings");
-  }
+    if ("file" in target) selection.setTab("findings");
+    else selection.openTrace(target.traceProperty, run.id);
+  };
 
   const comparison = range?.comparison;
   const retained = (id: string) => runs.some((r) => r.id === id && r.report);
@@ -69,5 +80,15 @@ export function runNavigation(
           selection.compareWith(comparison.baseline, comparison.source);
         }
       : undefined;
-  return { onHistoryInspect, onCompareInspect, backToComparison };
+  // Stepping through a trace also highlights the event's source. Keep
+  // those jumps in the inspected snapshot with its original return path.
+  const onTraceJump =
+    comparison && backToComparison
+      ? (span: Span) =>
+          show(
+            { ...view, file: relative(span.file) },
+            { start: span.start, end: span.end, comparison },
+          )
+      : undefined;
+  return { onHistoryInspect, onCompareInspect, backToComparison, onTraceJump };
 }
