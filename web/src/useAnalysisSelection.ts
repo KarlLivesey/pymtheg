@@ -262,6 +262,7 @@ export function useAnalysisSelection(runId: string | undefined) {
   const [tab, setTab] = useState("findings"),
     [query, setQuery] = useState(""),
     [filter, setFilter] = useState("all"),
+    [findingFile, setFindingFile] = useState<string | null>(null),
     [selectedResult, setSelectedResult] = useState(""),
     [traceIndex, setTraceIndex] = useState(0),
     [baseline, setBaseline] = useState(""),
@@ -269,6 +270,7 @@ export function useAnalysisSelection(runId: string | undefined) {
     [includeSource, setIncludeSource] = useState(false);
   // The same property can pass in the new run while another one fails.
   if (useChanged([runId])) {
+    setFindingFile(null);
     // Permission to include source or local paths applies only to the selected run.
     setOriginalPaths(false);
     setIncludeSource(false);
@@ -305,6 +307,7 @@ export function useAnalysisSelection(runId: string | undefined) {
   function resetFindingFilters() {
     setQuery("");
     setFilter("all");
+    setFindingFile(null);
   }
   function openTrace(propertyId: string) {
     setSelectedResult(propertyId);
@@ -331,6 +334,8 @@ export function useAnalysisSelection(runId: string | undefined) {
     setQuery,
     filter,
     setFilter,
+    findingFile,
+    setFindingFile,
     selectedResult,
     setSelectedResult,
     traceIndex,

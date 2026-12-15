@@ -768,6 +768,11 @@ select {
   min-width: 0;
   flex: 1;
 }
+.finding-file {
+  display: block;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .finding-topline {
   display: flex;
   align-items: center;
