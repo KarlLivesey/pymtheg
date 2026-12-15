@@ -41,12 +41,11 @@ export function inferredComponents(
     SnapshotAccess,
     "fileExists" | "readFile" | "directoryExists" | "real"
   >,
-): string[][] {
+): { directory: string; paths: string[] }[] {
   const manifests = new Set(packageDirectories);
   const packageOf = (path: string) => {
     for (let directory = posix.dirname(path); ; ) {
-      if (manifests.has(directory)) return directory;
-      if (directory === ".") return "";
+      if (directory === "." || manifests.has(directory)) return directory;
       directory = posix.dirname(directory);
     }
   };
@@ -104,5 +103,8 @@ export function inferredComponents(
   });
   // Roots are the smallest index of their component: insertion order is
   // already first-path order.
-  return [...components.values()];
+  return [...components].map(([root, paths]) => ({
+    directory: buckets[root]!,
+    paths,
+  }));
 }
