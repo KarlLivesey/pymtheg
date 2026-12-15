@@ -472,8 +472,9 @@ severity. **All** keeps the file, search and trace filters.
 for each changed file when findings differ. Use **Finding changes** to limit
 the file list to either group or both. Choose **With a trace** to show files
 with a new or no longer reported finding that has **Open trace**.
-**Findings for this file** shows findings for that exact path, keeping
-the file list's trace choice and clearing other finding filters.
+**Findings with a trace** opens just those findings for the file.
+The counts still include all finding changes. With other file filters,
+**Findings for this file** opens all finding changes for that path.
 **Only this file** on a finding keeps the severity and trace filters even
 if the source file did not change.
 **Clear file filter** keeps your search and shows matches across all files.

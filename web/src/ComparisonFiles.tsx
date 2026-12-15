@@ -118,6 +118,10 @@ export function ComparisonFiles({
     previous,
   );
   const { query, change, findings } = fileFilter;
+  const tracedOnly = findings === "traced";
+  const shortcut = tracedOnly
+    ? "Findings with a trace"
+    : "Findings for this file";
   const before = sources(previous);
   const after = sources(current);
   const changeKind = useCallback(
@@ -265,13 +269,13 @@ export function ComparisonFiles({
               {count && (
                 <button
                   className="text-link"
-                  aria-label={`Findings for this file · ${path}`}
-                  aria-description={summary}
+                  aria-label={`${shortcut} · ${path}`}
+                  aria-description={tracedOnly ? undefined : summary}
                   onClick={() =>
-                    onFindings(file, findings === "traced" ? "traced" : "all")
+                    onFindings(file, tracedOnly ? "traced" : "all")
                   }
                 >
-                  Findings for this file
+                  {shortcut}
                 </button>
               )}
               {source(previous, "Previous", previousText, currentText)}
