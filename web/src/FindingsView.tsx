@@ -18,6 +18,7 @@ import {
 } from "./FindingFilters";
 import { FindingCard } from "./FindingCard";
 import { AnalysisList } from "./AnalysisList";
+import { narrowingSearch } from "./narrowing-search";
 import { findingTraces, TraceLink } from "./TraceLink";
 import { snapshotSource } from "./useSnapshotLocation";
 
@@ -25,22 +26,12 @@ const severityOrder = { error: 0, warning: 1, info: 2 };
 
 type FindingPaging = { initialRow: number; onMove: (start: number) => void };
 
-function findingSearch(rows: Finding[]) {
-  let previous = "";
-  let matches = rows;
-  return (needle: string) => {
-    if (needle === previous) return matches;
-    // A longer query containing the last one cannot bring back excluded rows.
-    const candidates = needle.includes(previous) ? matches : rows;
-    matches = needle
-      ? candidates.filter((d) =>
-          `${d.code} ${d.message} ${d.span.file}`
-            .toLowerCase()
-            .includes(needle),
-        )
-      : rows;
-    previous = needle;
-    return matches;
+function searchFindings(rows: Finding[], needle: string) {
+  if (!needle) return { rows };
+  return {
+    rows: rows.filter((d) =>
+      `${d.code} ${d.message} ${d.span.file}`.toLowerCase().includes(needle),
+    ),
   };
 }
 
@@ -129,8 +120,11 @@ export function FindingsView({
     if (path !== null) onQuery("");
     searchRef.current?.focus();
   }
-  const search = useMemo(() => findingSearch(selected), [selected]);
-  const findings = search(query.toLowerCase());
+  const search = useMemo(
+    () => narrowingSearch(selected, searchFindings),
+    [selected],
+  );
+  const { rows: findings } = search(query.toLowerCase());
   const filtered = filter !== "all" || findingFile !== null || query !== "";
   const explain = useMemo(
     () =>

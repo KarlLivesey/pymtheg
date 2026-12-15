@@ -13,6 +13,7 @@ import { EventCoverage, type PathSource } from "./EventCoverage";
 import { ProgressAssumptions } from "./ProgressAssumptions";
 import { ReplayInputs, type ReplayRun } from "./ReplayInputs";
 import { propertyOwnerId } from "./app-helpers";
+import { narrowingSearch } from "./narrowing-search";
 import { TraceLink, traceTargets } from "./TraceLink";
 import type { useEvidenceSettings } from "./useAnalysisSelection";
 import type { SourceLink } from "./useSnapshotLocation";
@@ -154,20 +155,25 @@ export function EvidenceView({
           (filter === "finished" && r.completion === "complete")),
     );
   }, [ordered, filter, method, traces]);
-  const { rows, scopeMatches } = useMemo(() => {
-    if (!needle) return { rows: eligible, scopeMatches: null };
-    const scopeMatches = includeScope ? new Set<AnalysisResult>() : null;
-    const rows = eligible.filter((r) => {
-      if (scopeMatches && matchesScope(r, needle)) {
-        scopeMatches.add(r);
-        return true;
-      }
-      return `${r.propertyId} ${r.analysisKind} ${r.outstandingObligations.join(" ")} ${r.assumptions.join(" ")}`
-        .toLowerCase()
-        .includes(needle);
-    });
-    return { rows, scopeMatches };
-  }, [eligible, needle, includeScope]);
+  const search = useMemo(
+    () =>
+      narrowingSearch(eligible, (candidates, term) => {
+        if (!term) return { rows: candidates, scopeMatches: null };
+        const scopeMatches = includeScope ? new Set<AnalysisResult>() : null;
+        const rows = candidates.filter((r) => {
+          if (scopeMatches && matchesScope(r, term)) {
+            scopeMatches.add(r);
+            return true;
+          }
+          return `${r.propertyId} ${r.analysisKind} ${r.outstandingObligations.join(" ")} ${r.assumptions.join(" ")}`
+            .toLowerCase()
+            .includes(term);
+        });
+        return { rows, scopeMatches };
+      }),
+    [eligible, includeScope],
+  );
+  const { rows, scopeMatches } = search(needle);
   const owners = useMemo(() => {
     const byId = new Map<string, SymbolView | null>();
     for (const symbol of symbols)
