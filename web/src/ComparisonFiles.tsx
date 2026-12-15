@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useMemo } from "react";
+import { useCallback, useMemo } from "react";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
@@ -26,28 +26,56 @@ export function ComparisonFiles({
   previous: StudioRun;
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
-  const { fileQuery: query, setFileQuery: setQuery } = settings;
+  const { fileFilter, setFileFilter } = settings;
+  const { query, change } = fileFilter;
   const before = useMemo(() => sources(previous), [previous]);
   const after = useMemo(() => sources(current), [current]);
+  const changeKind = useCallback(
+    (file: string) => {
+      if (!before.has(file)) return "Current run only";
+      if (!after.has(file)) return "Previous run only";
+      return "Content changed";
+    },
+    [before, after],
+  );
   const matches = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    return needle
-      ? files.filter((file) =>
-          relativePath(root, file).toLowerCase().includes(needle),
-        )
-      : files;
-  }, [files, query, root]);
+    if (!needle && !change) return files;
+    return files.filter(
+      (file) =>
+        (!change || changeKind(file) === change) &&
+        (!needle || relativePath(root, file).toLowerCase().includes(needle)),
+    );
+  }, [files, query, root, change, changeKind]);
   return (
     <section aria-label="Changed files">
-      {(files.length > 1 || query) && (
-        <input
-          type="search"
-          className="search"
-          aria-label="Search changed files"
-          placeholder="Search changed files…"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
+      {(files.length > 1 || query || change) && (
+        <>
+          <input
+            type="search"
+            className="search"
+            aria-label="Search changed files"
+            placeholder="Search changed files…"
+            value={query}
+            onChange={(event) =>
+              setFileFilter({ ...fileFilter, query: event.target.value })
+            }
+          />
+          <label className="compare-toggle">
+            File change
+            <select
+              value={change}
+              onChange={(event) =>
+                setFileFilter({ ...fileFilter, change: event.target.value })
+              }
+            >
+              <option value="">All changes</option>
+              <option>Content changed</option>
+              <option>Current run only</option>
+              <option>Previous run only</option>
+            </select>
+          </label>
+        </>
       )}
       {!matches.length && <p role="status">No matching files.</p>}
       <AnalysisList
@@ -79,13 +107,7 @@ export function ComparisonFiles({
           return (
             <article className="comparison-file" key={file}>
               <strong>{path}</strong>
-              <span>
-                {!before.has(file)
-                  ? "Current run only"
-                  : !after.has(file)
-                    ? "Previous run only"
-                    : "Content changed"}
-              </span>
+              <span>{changeKind(file)}</span>
               {source(previous, "Previous", before.get(file))}
               {source(current, "Current", after.get(file))}
             </article>
