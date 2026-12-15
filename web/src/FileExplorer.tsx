@@ -8,7 +8,7 @@ import { basename } from "./app-helpers";
 export function FileExplorer({
   project,
   file,
-  unsavedPaths,
+  draftPaths,
   modalOpen,
   architectureOpen,
   onNewDesign,
@@ -16,14 +16,14 @@ export function FileExplorer({
 }: {
   project: ProjectView | null;
   file: string;
-  unsavedPaths: ReadonlySet<string>;
+  draftPaths: ReadonlySet<string>;
   modalOpen: boolean;
   architectureOpen: boolean;
   onNewDesign: () => void;
   onOpen: (path: string) => void;
 }) {
   const [fileQuery, setFileQuery] = useState(""),
-    [unsavedOnly, setUnsavedOnly] = useState(false),
+    [filterPaths, setFilterPaths] = useState<ReadonlySet<string> | null>(null),
     [fileLimit, setFileLimit] = useState(200);
   const sources = project?.files;
   const ordered = useMemo(
@@ -43,12 +43,16 @@ export function FileExplorer({
         : ordered,
     [ordered, query],
   );
+  // While typing, keep the filter stable until the set of draft paths changes.
+  const unsavedOnly = filterPaths !== null;
+  if (filterPaths && !samePaths(filterPaths, draftPaths))
+    setFilterPaths(draftPaths);
   const matches = useMemo(
     () =>
-      unsavedOnly
-        ? pathMatches.filter((f) => unsavedPaths.has(f.path))
+      filterPaths
+        ? pathMatches.filter((f) => filterPaths.has(f.path))
         : pathMatches,
-    [pathMatches, unsavedOnly, unsavedPaths],
+    [pathMatches, filterPaths],
   );
   const folders = useMemo(
     () => byFolder(matches.slice(0, fileLimit)),
@@ -98,7 +102,7 @@ export function FileExplorer({
               type="checkbox"
               checked={unsavedOnly}
               onChange={(e) => {
-                setUnsavedOnly(e.target.checked);
+                setFilterPaths(e.target.checked ? draftPaths : null);
                 setFileLimit(200);
               }}
             />
@@ -126,7 +130,7 @@ export function FileExplorer({
                     aria-label={f.path}
                   >
                     <strong>{basename(f.path)}</strong>
-                    {unsavedPaths.has(f.path) && (
+                    {draftPaths.has(f.path) && (
                       <i className="dirty-dot" aria-label="Unsaved changes" />
                     )}
                   </button>
@@ -143,6 +147,13 @@ export function FileExplorer({
       </div>
     </aside>
   );
+}
+
+function samePaths(a: ReadonlySet<string>, b: ReadonlySet<string>) {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const path of a) if (!b.has(path)) return false;
+  return true;
 }
 
 /** Files under their folder, the project root's first, in the given order. */

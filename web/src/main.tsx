@@ -665,7 +665,7 @@ function App() {
       <FileExplorer
         project={project}
         file={file}
-        unsavedPaths={source.unsavedPaths}
+        draftPaths={source.unsavedPaths}
         modalOpen={modalOpen}
         architectureOpen={architectureOpen}
         onNewDesign={openNewDesign}
