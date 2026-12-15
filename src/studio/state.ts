@@ -12,6 +12,16 @@ export function mergeRun(
   );
 }
 
+export function sameStudioFile(a: StudioFile, b: StudioFile) {
+  return (
+    a.path === b.path &&
+    a.hash === b.hash &&
+    a.text === b.text &&
+    a.exists === b.exists &&
+    a.loaded === b.loaded
+  );
+}
+
 /** A save arrives both as a disk event and as a response, in either order.
  * Only the response has a precondition (null when creating a file). */
 export function mergeSavedFile(
@@ -28,13 +38,7 @@ export function mergeSavedFile(
       known.hash !== saved.hash
     )
       return files;
-    if (
-      known.hash === saved.hash &&
-      known.text === saved.text &&
-      known.exists === saved.exists &&
-      known.loaded === saved.loaded
-    )
-      return files;
+    if (sameStudioFile(known, saved)) return files;
   }
   const next = files.filter((file) => file.path !== saved.path);
   // Preserve the existing order for distinct paths that collate equally.
