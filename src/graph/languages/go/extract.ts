@@ -177,7 +177,7 @@ function walkNode(ex: GoExtractor, node: Node): void {
     case "unary_expression": {
       const operand = fieldOf(node, "operand");
       const name = operand ? unparen(operand) : undefined;
-      if (node.child(0)?.text === "&" && name?.type === "identifier")
+      if (node.child(0)?.text === "&" && name && isName(name))
         write(ex, name.text, null);
       walkChildren(ex, node);
       return;
@@ -306,7 +306,7 @@ function walkNode(ex: GoExtractor, node: Node): void {
         declareParameters(ex, fieldOf(node, "parameters"));
         declareParameters(ex, fieldOf(node, "result"));
         const body = fieldOf(node, "body");
-        if (body) walk(ex, body);
+        if (body) walkChildren(ex, body);
       });
       return;
     case "parameter_declaration":

@@ -20,6 +20,7 @@ import {
   signatureData,
   scoped,
   typeParams,
+  walkChildren,
   walkTypeParams,
   within,
 } from "./extract-base.js";
@@ -204,7 +205,8 @@ function functionDeclaration(ex: GoExtractor, node: Node): void {
         declareParameters(ex, parameters);
         declareParameters(ex, result);
         const body = fieldOf(node, "body");
-        if (body && !ex.declarationsOnly) walk(ex, body);
+        // A body-level := can write a parameter or named result.
+        if (body && !ex.declarationsOnly) walkChildren(ex, body);
       },
       scope,
     ),
@@ -268,7 +270,7 @@ function methodDeclaration(ex: GoExtractor, node: Node): void {
         declareParameters(ex, parameters);
         declareParameters(ex, result);
         const body = fieldOf(node, "body");
-        if (body && !ex.declarationsOnly) walk(ex, body);
+        if (body && !ex.declarationsOnly) walkChildren(ex, body);
       },
       scope,
     ),

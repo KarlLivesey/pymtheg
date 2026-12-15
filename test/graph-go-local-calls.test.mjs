@@ -26,6 +26,27 @@ func Closure() int {
 	return f(1)
 }
 
+func Copies(p func()) {
+	run := func() {}
+	{
+		run := run
+		run()
+		var next = run
+		next()
+	}
+	changed := run
+	changed = Other1
+	changed()
+	arg := p
+	arg()
+	p, n := run, 1
+	_ = n
+	p()
+	var typed HF = run
+	typed.Reset()
+	typed()
+}
+
 func Recursive() int {
 	var fib func(int) int
 	fib = func(n int) int {
@@ -42,13 +63,15 @@ func Twice(c bool) int {
 	if c {
 		g = func() int { return 2 }
 	}
-	return g()
+	again := g
+	return g() + again()
 }
 
 func Escapes() int {
 	e := func() int { return 1 }
 	swap(&e)
-	return e()
+	escaped := e
+	return e() + escaped()
 }
 
 func swap(p *func() int) {}
@@ -100,6 +123,8 @@ func (h *HF) Reset() { *h = nil }
 func NamedType() {
 	var h HF = func() {}
 	h.Reset()
+	copyH := h
+	copyH()
 	h()
 }
 
@@ -195,8 +220,8 @@ test("calls through one local func literal target the enclosing function; parame
         .findSymbols(store, { file: "p/p.go" })
         .map((symbol) => [symbol.id, symbol]),
     );
-    const calls = graphStore
-      .links(store)
+    const links = graphStore.links(store);
+    const calls = links
       .filter((link) => link.file === "p/p.go" && link.kind === "calls")
       .map((link) => ({
         name: link.targetName,
@@ -220,6 +245,18 @@ test("calls through one local func literal target the enclosing function; parame
         reason: null,
       },
     ]);
+    // A shadowing copy reads the outer value but the call names the inner binding.
+    const start = source.indexOf("run := run");
+    assert.deepEqual(
+      links.find((link) => link.kind === "calls" && link.targetName === "run")
+        ?.data?.localBinding,
+      { name: "run", start, end: start + 3 },
+    );
+    for (const name of ["run", "next"])
+      assert.deepEqual(
+        by("Copies", name).map((call) => [call.target, call.localBinding]),
+        [["Copies", name]],
+      );
     // Declared without a value, assigned one func literal (recursion).
     assert.equal(by("Recursive", "fib").length, 3);
     for (const call of by("Recursive", "fib"))
@@ -237,7 +274,11 @@ test("calls through one local func literal target the enclosing function; parame
     // Two literals, or a write the extractor cannot see: as before.
     for (const [from, name] of [
       ["Twice", "g"],
+      ["Twice", "again"],
       ["Escapes", "e"],
+      ["Escapes", "escaped"],
+      ["Copies", "changed"],
+      ["Copies", "arg"],
     ])
       assert.deepEqual(
         by(from, name).map((call) => [
@@ -295,6 +336,8 @@ test("calls through one local func literal target the enclosing function; parame
     // takes `&h`), so it is never claimed, with a value or written once.
     for (const [from, name] of [
       ["NamedType", "h"],
+      ["NamedType", "copyH"],
+      ["Copies", "typed"],
       ["NamedTypeWritten", "w"],
     ])
       assert.deepEqual(
@@ -314,6 +357,7 @@ test("calls through one local func literal target the enclosing function; parame
     // Parameter, result and receiver calls: unresolved, `local`.
     for (const [from, name] of [
       ["Param", "pf"],
+      ["Copies", "p"],
       ["Param", "op"],
       ["Param", "rf"],
       ["Apply", "o"],
