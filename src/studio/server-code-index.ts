@@ -8,7 +8,7 @@
 import * as graphJobs from "../mcp/graph-jobs.js";
 import type { GraphJobs, GraphJob } from "../mcp/graph-jobs.js";
 import { StudioError } from "./service.js";
-import type { StudioRoute } from "./server-http.js";
+import { body, object, type StudioRoute } from "./server-http.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 
 export interface CodeIndex {
@@ -51,6 +51,19 @@ export function codeIndexRoutes(
     Promise.resolve(() => Promise.resolve()),
 ) {
   const handle = async ({ req, url, send }: StudioRoute): Promise<boolean> => {
+    if (url.pathname === "/api/code-index/cancel") {
+      if (req.method !== "POST") throw new StudioError(405, "Use POST");
+      const data = await body(req);
+      if (!object(data) || typeof data.id !== "string" || !data.id)
+        throw new StudioError(400, "Expected a code index job ID.");
+      const job = index.last;
+      if (!index.jobs || job?.id !== data.id)
+        throw new StudioError(409, "The current code index job has changed.");
+      // A second request can arrive while the worker is still stopping.
+      if (job.state === "cancelled") await job.done;
+      else if (!job.exited) await graphJobs.cancel(index.jobs, job.id);
+      return send(view(job));
+    }
     if (url.pathname !== "/api/code-index") return false;
     if (req.method === "GET")
       return send({ ...view(index.last), autoSync: await autoSync() });

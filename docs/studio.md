@@ -610,7 +610,10 @@ a link. Return to **Architecture** to continue with the same record.
 In **Link code**, search names and notes or check **Use a graph selector**
 to paste a copied symbol ID, qualified name or `path:line[:column]`.
 Choose **Link** on the matching declaration to add it.
-`pymtheg link check` re-indexes.
+When auto-sync is off or unavailable, choose **Re-index code**. You can
+leave and return to see progress or choose **Cancel indexing** to stop
+the manual run. Run **Re-index code** again to finish an interrupted index.
+`pymtheg link check` also re-indexes.
 
 Needs attention lists missing acceptance checks, broken targets and evidence
 whose linked records changed. **Export all history** previews document paths,
