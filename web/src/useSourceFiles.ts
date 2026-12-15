@@ -155,7 +155,7 @@ export function useSourceFiles({
     if (parent?.aborted) return;
     let notice = "";
     if (sourceFilesRef.current.find((f) => f.path === path)?.exists !== false) {
-      const { signal, finish } = read.start(`Opening ${path}…`, parent);
+      const { signal, finish } = read.start("open", path, parent);
       try {
         const loaded = await fetchSource(path, signal);
         if (signal.aborted) return;
@@ -263,6 +263,8 @@ export function useSourceFiles({
     if (!project || frozen) return;
     setError("");
     const target = file;
+    // A reload started against the old save base could discard a later undo.
+    read.cancelReload(target);
     const original = project.files.find((f) => f.path === target);
     const text = buffersRef.current[target] ?? original?.text ?? "";
     const expectedHash = bufferBase.expected(
@@ -310,14 +312,18 @@ export function useSourceFiles({
   }
   async function reloadFile() {
     const target = fileRef.current;
-    const { signal, finish } = read.start(`Reloading ${target}…`);
+    if (pendingSaves.current.has(target)) {
+      setError(`Saving ${target}. Retry the reload when the save finishes.`);
+      return;
+    }
+    setError("");
+    const { signal, finish } = read.start("reload", target);
     const original = project?.files.find((f) => f.path === target);
     const unsaved = () => isUnsavedBuffer(buffersRef.current[target], original);
     try {
       // Comparing a draft needs only this file. If the edit is undone
       // during the read, continue with the normal project refresh.
       if (unsaved()) {
-        setError("");
         const disk = await fetchSource(target, signal).catch((e: unknown) => {
           if (e instanceof ApiError && e.status === 404) return null;
           throw e;
