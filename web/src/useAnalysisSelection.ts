@@ -236,10 +236,14 @@ export function useComparisonSettings(
         workQuery,
         starts: { ...starts, paired: 0, unpaired: 0 },
       }),
-    setFindingFile: (findingFile: string | null) =>
+    setFindingFile: (
+      findingFile: string | null,
+      findingSeverity = settings.findingSeverity,
+    ) =>
       setSettings({
         ...settings,
         findingFile,
+        findingSeverity,
         findingQuery: findingFile === null ? settings.findingQuery : "",
         starts: { ...starts, current: 0, previous: 0 },
       }),

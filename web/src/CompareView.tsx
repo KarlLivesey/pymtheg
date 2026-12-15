@@ -64,8 +64,8 @@ export function CompareView({
 }) {
   const { showFiles, setShowFiles } = settings;
   const findingSearch = useRef<HTMLInputElement>(null);
-  function showFindings(file: string) {
-    settings.setFindingFile(file);
+  function showFindings(file: string, severity?: string) {
+    settings.setFindingFile(file, severity);
     findingSearch.current?.focus({ preventScroll: true });
     findingSearch.current?.scrollIntoView({ block: "center" });
   }
@@ -200,7 +200,7 @@ export function CompareView({
                   key={current.id + ":" + previous.id}
                   root={root}
                   comparison={comparison}
-                  onFindings={showFindings}
+                  onFindings={(file) => showFindings(file, "all")}
                   settings={settings}
                   current={current}
                   previous={previous}
