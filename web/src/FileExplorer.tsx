@@ -17,7 +17,7 @@ function comparePaths(a: string, b: string) {
   return fileOrder.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 }
 
-// Filtering preserves path order. Locate the current file without scanning
+// Filtering preserves path order. Locate a path without scanning
 // every match or building another index for the explorer.
 function filePosition(files: readonly { path: string }[], path: string) {
   let start = 0;
@@ -88,7 +88,12 @@ export function FileExplorer({
   const pinned = currentIndex >= fileLimit;
   const nextFile =
     matches[currentIndex === fileLimit ? fileLimit + 1 : fileLimit];
-  const singleMatch = query && matches.length === 1 ? matches[0] : undefined;
+  const enterPath = useMemo(() => {
+    if (!fileQuery) return;
+    if (matches.length === 1) return matches[0]!.path;
+    // With several matches, require the full path with its original case.
+    if (filePosition(matches, fileQuery) >= 0) return fileQuery;
+  }, [matches, fileQuery]);
   // The pager disappears on the last page. Follow the first new path even
   // when folder grouping inserts it above previously visible files.
   const pageFocus = useRef<string | undefined>(undefined);
@@ -118,8 +123,11 @@ export function FileExplorer({
   function matchSummary() {
     if (!matches.length)
       return query ? "No matching files." : "No unsaved files.";
-    if (singleMatch) return "1 file · Enter to open";
-    return matches.length === 1 ? "1 match" : `${matches.length} matches`;
+    if (matches.length === 1)
+      return enterPath ? "1 file · Enter to open" : "1 match";
+    return enterPath
+      ? `${matches.length} matches · Enter opens exact path`
+      : `${matches.length} matches`;
   }
   function search(value: string) {
     setFileQuery(value);
@@ -138,9 +146,9 @@ export function FileExplorer({
       return;
     if (target.matches(".file-search")) {
       if (event.repeat) return;
-      if (key === "Enter" && singleMatch) {
+      if (key === "Enter" && enterPath) {
         event.preventDefault();
-        onOpen(singleMatch.path);
+        onOpen(enterPath);
       } else if (key === "Escape" && query) {
         event.preventDefault();
         search("");

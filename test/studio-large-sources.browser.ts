@@ -20,8 +20,11 @@ try {
     "flow broken() -> Bool { return 1; }",
   );
   await writeFile(join(root, "latin1.pym"), Buffer.from([255, 254]));
-  for (let i = 0; i < 260; i++)
-    await writeFile(join(root, `file${i}.pym`), `flow f${i}() -> Unit {}`);
+  for (let i = 0; i < 260; i++) {
+    // The deferred file's exact path also matches an earlier search result.
+    const name = i === 0 ? "copy-large8.pym" : `file${i}.pym`;
+    await writeFile(join(root, name), `flow f${i}() -> Unit {}`);
+  }
   const comment = ("//" + "x".repeat(120) + "\n").repeat(8500);
   for (let i = 0; i < 9; i++)
     await writeFile(
@@ -79,9 +82,8 @@ try {
     .at(-1);
   assert.ok(lazy);
   await search.fill(lazy.path);
-  await page
-    .getByRole("button", { name: new RegExp(lazy.path.replace(".", "\\.")) })
-    .click();
+  await expect(page.locator(".file-row")).toHaveCount(2);
+  await search.press("Enter");
   await expect(page.locator(".current-file")).toContainText(lazy.path);
   await page.locator(".cm-content").click();
   await page.keyboard.press("ControlOrMeta+End");
