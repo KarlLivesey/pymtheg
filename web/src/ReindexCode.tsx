@@ -1,13 +1,44 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type Ref } from "react";
 import { api } from "./api";
 
 interface IndexRun {
+  id?: string;
   state: "none" | "running" | "complete" | "error" | "cancelled";
   progress?: { phase: string; done: number; total: number } | null;
   counts?: { files?: number; symbols?: number };
   error?: string;
   autoSync?: { mode: string; pending: boolean; reason?: string };
+}
+
+// Progress reads remain authoritative even if the cancel reply arrives late.
+function CancelIndex({ id, ref }: { id: string; ref: Ref<HTMLButtonElement> }) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  async function cancel() {
+    setPending(true);
+    setError("");
+    try {
+      await api("code-index/cancel", { id });
+    } catch (reason) {
+      setPending(false);
+      setError(reason instanceof Error ? reason.message : String(reason));
+    }
+  }
+  return (
+    <>
+      <button
+        ref={ref}
+        type="button"
+        className="button secondary"
+        aria-disabled={pending}
+        onClick={pending ? undefined : () => void cancel()}
+      >
+        {pending ? "Cancelling…" : "Cancel indexing"}
+      </button>
+      {error && <span role="alert"> Could not cancel indexing. {error}</span>}
+    </>
+  );
 }
 
 function indexStatus(run: IndexRun) {
@@ -35,10 +66,17 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
   const [run, setRun] = useState<IndexRun | null>(null);
   const [starting, setStarting] = useState(false);
   const [readError, setReadError] = useState("");
+  const startButton = useRef<HTMLButtonElement>(null);
+  const cancelButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
   const indexed = useEffectEvent(onIndexed);
   const [autoSync, setAutoSync] = useState<IndexRun["autoSync"]>();
   const running = run?.state === "running";
   useEffect(() => {
+    if (restoreFocus.current) {
+      restoreFocus.current = false;
+      startButton.current?.focus();
+    }
     if (run && run.state !== "running") return;
     const controller = new AbortController();
     const { signal } = controller;
@@ -56,6 +94,10 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
       if (signal.aborted) return;
       setReadError("");
       setAutoSync(next.autoSync);
+      restoreFocus.current =
+        next.state !== "running" &&
+        cancelButton.current !== null &&
+        document.activeElement === cancelButton.current;
       setRun(next);
       if (run && next.state === "complete") indexed();
     }
@@ -100,6 +142,7 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
         <span>Auto-sync cannot watch this project: {autoSync.reason}. </span>
       )}
       <button
+        ref={startButton}
         type="button"
         className="button secondary"
         disabled={!run || starting || running}
@@ -107,6 +150,9 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
       >
         {starting || running ? "Re-indexing code…" : "Re-index code"}
       </button>
+      {running && run.id && (
+        <CancelIndex key={run.id} id={run.id} ref={cancelButton} />
+      )}
       <span role="status">
         {!run && !readError && " Checking index status…"}
         {starting ? " Starting…" : run && indexStatus(run)}
