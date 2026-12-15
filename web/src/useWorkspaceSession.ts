@@ -3,7 +3,7 @@
 // context once, then follow run, recovery and disk events until unmount.
 import type React from "react";
 import type { ProjectView, StudioRun } from "../../src/studio/protocol";
-import { mergeRun } from "../../src/studio/state";
+import { mergeRun, mergeSavedFile } from "../../src/studio/state";
 import { useWorkspaceConnection } from "./useWorkspaceConnection";
 import type { RunCheck } from "./app-helpers";
 import type { SourceFiles } from "./useSourceFiles";
@@ -181,15 +181,7 @@ export function useWorkspaceSession({
             buffersRef.current[event.file.path],
           );
         setProject((old) =>
-          old
-            ? {
-                ...old,
-                files: [
-                  event.file,
-                  ...old.files.filter((f) => f.path !== event.file.path),
-                ].sort((a, b) => a.path.localeCompare(b.path)),
-              }
-            : old,
+          old ? { ...old, files: mergeSavedFile(old.files, event.file) } : old,
         );
       }
     },
