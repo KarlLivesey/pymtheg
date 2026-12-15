@@ -666,9 +666,11 @@ select {
   align-items: center;
   margin-bottom: 14px;
 }
+.finding-filters,
 .evidence-filters {
   flex-wrap: wrap;
 }
+.finding-filters .search,
 .evidence-filters .search {
   flex: 1 1 15rem;
 }
