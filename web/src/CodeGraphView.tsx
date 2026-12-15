@@ -20,21 +20,19 @@ import { planOverlay, planRequest, type PlanStatus } from "./code-graph-plan";
 
 export function CodeGraphView({
   start,
-  codeChanges: observedChanges = 0,
+  codeChanges,
+  onIndexed,
   planningChanges = 0,
   onOpenRecord,
 }: {
   start?: GraphStart;
-  codeChanges?: number;
+  codeChanges: number;
+  onIndexed: (completedRevision?: number) => void;
   /** Counts planning store changes by any process, so the plan is read again. */
   planningChanges?: number;
   /** Opens a planning record (`R1`) in the architecture view. */
   onOpenRecord?: ((item: string) => void) | undefined;
-} = {}) {
-  // Refresh the current selection and search even if the index notification
-  // has not arrived when a manual run completes.
-  const [manualChanges, setManualChanges] = useState(0);
-  const codeChanges = observedChanges + manualChanges;
+}) {
   const { level, setLevel, selected, setSelected, back, forward } =
     useGraphHistory(start);
   const {
@@ -244,11 +242,7 @@ export function CodeGraphView({
             </p>
           )}
           {status?.indexExists && (
-            <ReindexCode
-              manualOnly
-              focusTarget={graph}
-              onIndexed={() => setManualChanges((n) => n + 1)}
-            />
+            <ReindexCode manualOnly focusTarget={graph} onIndexed={onIndexed} />
           )}
         </div>
         <CodeGraphSearch

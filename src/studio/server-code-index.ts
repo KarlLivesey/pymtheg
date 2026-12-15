@@ -29,10 +29,19 @@ function view(job: GraphJob | null) {
     job.view as { summary?: Record<string, unknown> } | undefined
   )?.summary;
   const counts = summary?.counts as Record<string, number> | undefined;
+  const sync = summary?.sync as
+    | { complete?: boolean; revision?: number }
+    | undefined;
   return {
     id: job.id,
     state: job.exited ? job.state : ("running" as const),
     progress: job.progress,
+    ...(job.exited &&
+    job.state === "complete" &&
+    sync?.complete &&
+    typeof sync.revision === "number"
+      ? { completedRevision: sync.revision }
+      : {}),
     ...(counts ? { counts } : {}),
     ...(job.error
       ? {

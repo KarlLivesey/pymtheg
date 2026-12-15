@@ -88,4 +88,4 @@ export type StudioEvent =
       designFiles?: "loaded" | "refused";
     }
   /** The code index changed (auto-sync or any index); its store revision. */
-  | { kind: "code"; revision: number };
+  | { kind: "code"; revision: number; unfinished: boolean };

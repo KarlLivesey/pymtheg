@@ -111,6 +111,7 @@ function App() {
     openingView === "code-graph" ? "project" : null,
   );
   const [codeChanges, setCodeChanges] = useState(0);
+  const lastCompletedIndex = useRef<number | undefined>(undefined);
   const codeGraphOpen = codeGraph !== null;
   const [designGraphOpen, setDesignGraphOpen] = useState(
     openingView === "design-graph",
@@ -483,6 +484,22 @@ function App() {
     authoringSymbol,
     setError,
   });
+  // The job reply and the workspace notification can arrive in either order.
+  // A reconnect or an unfinished run always refreshes and breaks the match.
+  function observeCode(completedRevision?: number) {
+    if (
+      completedRevision !== undefined &&
+      completedRevision === lastCompletedIndex.current
+    )
+      return;
+    lastCompletedIndex.current = completedRevision;
+    setCodeChanges((count) => count + 1);
+    setPlanningChange((old) => ({
+      ...old,
+      count: old.count + 1,
+      at: performance.now(),
+    }));
+  }
   const {
     connected,
     message: connectionMessage,
@@ -514,16 +531,7 @@ function App() {
         revision,
         at: performance.now(),
       })),
-    // A new code index reads code links and graph views again, as a
-    // planning change does.
-    observeCode: () => {
-      setCodeChanges((count) => count + 1);
-      setPlanningChange((old) => ({
-        ...old,
-        count: old.count + 1,
-        at: performance.now(),
-      }));
-    },
+    observeCode,
   });
   // Recheck the edit when the timer fires. A manual run may have started
   // in the meantime, or the user may be inspecting another file or snapshot.
@@ -807,6 +815,7 @@ function App() {
           <CodeGraphView
             start={codeGraph}
             codeChanges={codeChanges}
+            onIndexed={observeCode}
             planningChanges={planningChange.count}
             onOpenRecord={(item) => {
               // Opening a specific record is a new destination.

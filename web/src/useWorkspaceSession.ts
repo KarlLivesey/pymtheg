@@ -41,7 +41,7 @@ export function useWorkspaceSession({
   // The planning store changed (in Studio, the CLI or MCP).
   observePlanning: (revision: string | null) => void;
   // The code index changed (auto-sync, or an index anywhere).
-  observeCode: () => void;
+  observeCode: (completedRevision?: number) => void;
 }) {
   const {
     bufferBases,
@@ -164,7 +164,8 @@ export function useWorkspaceSession({
       if (event.kind === "recovery") observeExternal(event);
       else if (event.kind === "run") setRuns((old) => mergeRun(old, event.run));
       else if (event.kind === "planning") observePlanning(event.revision);
-      else if (event.kind === "code") observeCode();
+      else if (event.kind === "code")
+        observeCode(event.unfinished ? undefined : event.revision);
       else {
         const pending = pendingSaves.current.get(event.file.path);
         if (pending?.text === event.file.text)

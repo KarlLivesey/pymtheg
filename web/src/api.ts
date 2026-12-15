@@ -316,7 +316,11 @@ export async function events(
       value.kind === "code" &&
       typeof value.revision === "number"
     )
-      onEvent({ kind: "code", revision: value.revision });
+      onEvent({
+        kind: "code",
+        revision: value.revision,
+        unfinished: value.unfinished !== false,
+      });
   }
   if (!signal.aborted) throw Error("The workspace event stream ended.");
 }
