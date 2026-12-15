@@ -32,6 +32,7 @@ export const comparisonSections = [
   "event_comparison",
 ] as const;
 type ComparisonSection = (typeof comparisonSections)[number];
+export const findingChangeKinds = ["added", "notReported"] as const;
 export const fileChangeKinds = [
   "changed",
   "currentOnly",
@@ -43,6 +44,7 @@ type ComparisonPage = {
   eventName?: string | undefined;
   file?: string | undefined;
   severity?: Finding["severity"] | undefined;
+  findingChange?: (typeof findingChangeKinds)[number] | undefined;
   fileChange?: (typeof fileChangeKinds)[number] | undefined;
 };
 type FindingsFor = ReturnType<typeof findingPages>;
@@ -374,7 +376,7 @@ function findingChanges(
   current: AgentRun,
   previous: AgentRun,
   section: "comparison" | "comparison_index",
-  { offset, limit, file, severity }: ComparisonPage,
+  { offset, limit, file, severity, findingChange }: ComparisonPage,
   findingsFor: FindingsFor,
 ) {
   const changes = findingIndices(previous, current);
@@ -382,8 +384,11 @@ function findingChanges(
   const notReported = changes.notReported.length;
   const items = [];
   let nextOffset: number | null = null;
-  // Count offsets in the full comparison, before either filter.
-  for (let i = offset; i < added + notReported; i++) {
+  // Added findings come first. Skip the other group without renumbering rows.
+  const start =
+    findingChange === "notReported" ? Math.max(offset, added) : offset;
+  const end = findingChange === "added" ? added : added + notReported;
+  for (let i = start; i < end; i++) {
     const change = i < added ? "added" : "notReported";
     const run = i < added ? current : previous;
     const findingIndex = changes[change][i < added ? i : i - added]!;
