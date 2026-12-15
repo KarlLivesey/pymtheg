@@ -1,5 +1,24 @@
 # Changes
 
+## 0.7.16
+
+**Go straight to the first changed line.** In Studio Compare, use **Browse changed files** to search by path and separate content changes from files captured in only one run. When both runs include source text, either source link opens at the first differing line. Use **Swap runs** to reverse the comparison (#2046, #2054, #2058).
+
+### Follow events and compare files
+
+- In Evidence, return to the same result with your event filters, page and shortest path selection intact. In Evidence and Compare, enter a **Path step** number to jump to it. The first event is step 1 (#2039, #2041, #2042).
+- In MCP, set `zeroTransitionsOnly` on `read_run` to find events never enabled during a complete verification or missed during simulation. A sample can miss a reachable event (#2052).
+- Use `fileChange` in the MCP `file_comparison` section to select `changed`, `currentOnly` or `previousOnly` paths. Follow `nextOffset` to the next match (#2056).
+
+### Work with reports
+
+- History, Compare and Work show the name of each imported report. History can show just the paths with source text in the export preview. The download still includes every path (#2044, #2051).
+- If an export with source exceeds Studio’s 8 MiB import limit, choose **Download without source text** to save a separate copy with the same path settings (#2048).
+
+### Performance and reliability
+
+Studio does less work while typing in event filters and paging through results. It reuses report comparisons, work estimates and snapshot details when you return to a view (#2040, #2043, #2045, #2047, #2049). Studio and MCP reuse source lookups and file hashes, and MCP reuses file comparisons across pages (#2053, #2055, #2057). The two-window check now confirms automatic reconnection starts before the other window saves (#2050).
+
 ## 0.7.15
 
 **Find where two event paths diverge.** In Studio Compare, open the shortest paths to a required event and jump to the first differing step, even when both paths have the same length. Inspect the recorded source on either side and return to the same page (#2019, #2021, #2022, #2025).
