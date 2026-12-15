@@ -1,5 +1,25 @@
 # Changes
 
+## 0.7.22
+
+**Compare a previous report without leaving your current run.** In Studio Compare, choose **Import previous report**. Your editor and current run stay in place. If the comparison changes during import, Studio tells you why the import stopped and offers a retry (#2116, #2119).
+
+### Investigate findings
+
+- **Browse changed files** shows how many findings are new or no longer reported for each file. Filter the list by finding changes and choose **Findings for this file** to search just that path. Studio explains when all finding changes are outside the changed-file list (#2122, #2124, #2125, #2127).
+- In MCP, use an exact project-relative `file` in the `findings`, `consumer_findings`, `comparison` and `comparison_index` sections of `read_run`. Filtered findings keep their original indices so you can open the related locations (#2120, #2128).
+- Studio reuses comparisons when you swap runs and narrows searches to the selected file or severity. MCP reuses finding lookups when you switch between two reports (#2118, #2121, #2123, #2129).
+
+### Follow a trace
+
+- Choose **Find this event** in a trace or shortest path to search for the exact recorded event, including its bindings. When following a state value in a trace, choose **Only matching events** to move between changes made by that event (#2112, #2113).
+- In MCP, supply `eventName` with `stateName` in the `trace_changes` section of `read_run`. Each change still compares against the preceding step. MCP skips unrelated states on repeat searches and Studio reuses matches for repeated event names (#2110, #2111, #2114).
+
+### Studio reliability
+
+- Invalid reports stop at the first validation failure. Studio identifies the affected field when possible. Dismissing an import notice returns focus to the button that opened it. If an import fails while **Cancel import** has focus, press Tab to choose another report (#2115, #2117, #2126).
+- Studio now manages pending saves separately from loading and editing files (#2109).
+
 ## 0.7.21
 
 **Studio keeps the saved text in view.** A slow file open could put old text back in the editor while the toolbar said **Saved**. Studio now checks for a newer version and retries the read once if needed (#2107).
