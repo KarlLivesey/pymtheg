@@ -157,6 +157,9 @@ function FindingRows({
     <AnalysisList label={label} rows={findings} {...settings.paging(side)}>
       {({ code, message, span }, i) => {
         const location = locate(span);
+        const startsFile =
+          i === settings.starts[side] ||
+          findings[i - 1]?.span.file !== span.file;
         const content = (
           <>
             {code}: {message}
@@ -180,7 +183,7 @@ function FindingRows({
             ) : (
               content
             )}
-            {onFilterFile && (
+            {onFilterFile && startsFile && (
               <button
                 className="text-link"
                 aria-label={`Only this file · ${relativePath(root, span.file)}`}
