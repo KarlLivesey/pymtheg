@@ -262,11 +262,10 @@ function matchedNameAndDoc(
   return { nameTokens, name, doc: doc.words };
 }
 
-/** Which record words a declaration's name, owner, path and doc comment
- * hold. Path words (its folders and file) are weak evidence. */
+/** Which record words a declaration's name, owner and doc comment hold. */
 function matchedWords(
   match: (token: string) => Map<string, number>,
-  row: { name: string; identity: string; file: string; doc: string },
+  row: { name: string; identity: string; doc: string },
   /** Whose words a name fills (`filled`): by default `match`'s. */
   fill?: (token: string) => Map<string, number>,
 ) {
@@ -277,18 +276,9 @@ function matchedWords(
     : wordsOf(row.identity).filter((token) => !own.has(token));
   const owner = found(match, ownerTokens);
   for (const word of name.words.keys()) owner.words.delete(word);
-  const path = found(
-    match,
-    wordsOf(row.file.replace(/\.[^./]*$/, "")).filter(
-      (token) => !own.has(token) && !ownerTokens.includes(token),
-    ),
-  );
-  for (const word of [...name.words.keys(), ...owner.words.keys()])
-    path.words.delete(word);
   return {
     name: name.words,
     owner: owner.words,
-    path: path.words,
     doc,
     filled: nameTokens.length
       ? (fill
@@ -548,6 +538,7 @@ export async function linkCandidates(
             ...hit.doc.keys(),
           ])
             for (const index of usedBy.get(word) ?? []) touched.add(index);
+          let path: Map<string, number> | undefined;
           for (const index of touched) {
             const record = chosen[index]!;
             if (linkedTo.get(record.id)?.has(row.id)) continue;
@@ -558,9 +549,6 @@ export async function linkCandidates(
             );
             const docWords = [...hit.doc.keys()].filter(
               (w) => words.has(w) && !hit.name.has(w) && !hit.owner.has(w),
-            );
-            const pathWords = [...hit.path.keys()].filter(
-              (w) => words.has(w) && !hit.doc.has(w),
             );
             const named = namesOfRecord[index]!.has(row.name);
             const at = plannedAt[index];
@@ -585,6 +573,19 @@ export async function linkCandidates(
               ownerWords.length + docWords.length < 2
             )
               continue;
+            // A path can improve the score but cannot qualify a declaration.
+            // Match it once, only when at least one record needs a score.
+            if (!path) {
+              path = found(
+                match,
+                wordsOf(row.file.replace(/\.[^./]*$/, "")),
+              ).words;
+              for (const word of hit.name.keys()) path.delete(word);
+              for (const word of hit.owner.keys()) path.delete(word);
+            }
+            const pathWords = [...path.keys()].filter(
+              (w) => words.has(w) && !hit.doc.has(w),
+            );
             const nearFile = nearSymbol
               ? undefined
               : near[index]!.files.get(row.file);
@@ -611,7 +612,7 @@ export async function linkCandidates(
                 sum(ownerWords, nameWeight, hit.owner) / 2 +
                 sum(docWords, docWeight, hit.doc) +
                 // Folders and file name: weak evidence of where it lives.
-                sum(pathWords, nameWeight, hit.path) / 4 +
+                sum(pathWords, nameWeight, path) / 4 +
                 // Of two names with the same words, the one they fill.
                 hit.filled +
                 (namesCode(record.kind) && kindFits(record.kind, row.kind)
