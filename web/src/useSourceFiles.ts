@@ -86,10 +86,11 @@ export function useSourceFiles({
     () => new Map(files?.map((source) => [source.path, source])),
     [files],
   );
-  const diskText = useMemo(
-    () => files?.find((source) => source.path === file)?.text,
+  const diskFile = useMemo(
+    () => files?.find((source) => source.path === file),
     [files, file],
   );
+  const diskText = diskFile?.text;
   const dirty = !!project && diskText !== (buffers[file] ?? diskText);
   const selectedDisk = sourceByPath.get(file);
   const staleBuffer =
@@ -437,6 +438,7 @@ export function useSourceFiles({
     setBuffers,
     file: frozen && externalSnapshot !== null ? externalSnapshot : file,
     recoveryFile: file,
+    diskFile,
     setFile,
     revision,
     setRevision,
