@@ -15,7 +15,7 @@ import {
 import { searchDifferences } from "../reporting/search-comparison.js";
 import type { Report } from "../reporting/report.js";
 import { json } from "../shared/identity.js";
-import { eventLocation } from "./run-source.js";
+import { eventLocation, sourceDifference } from "./run-source.js";
 import { agentLimits } from "./limits.js";
 import { responseBytes } from "./server-shared.js";
 import type { findingPages } from "./check-findings.js";
@@ -139,7 +139,8 @@ export function compareRuns(
       ...header,
       ...differencePage(root, section, previous, current, header, page),
     };
-  if (files) return { ...header, ...fileChanges(root, files, page) };
+  if (files)
+    return { ...header, ...fileChanges(root, files, page, previous, current) };
   const result =
     section === "comparison" || section === "comparison_index"
       ? findingChanges(
@@ -263,6 +264,8 @@ function fileChanges(
   root: string,
   { before, after, changedFiles }: FileChanges,
   { offset, limit, file: selectedFile, fileChange }: ComparisonPage,
+  previous: AgentRun,
+  current: AgentRun,
 ) {
   const items = [];
   let nextOffset: number | null = null;
@@ -280,11 +283,16 @@ function fileChanges(
       nextOffset = i;
       break;
     }
+    const firstDifference =
+      selectedFile !== undefined && change === "changed"
+        ? sourceDifference(root, file, previous, current)
+        : undefined;
     items.push({
       file: path,
       change,
       previousHash: before.get(file) ?? null,
       currentHash: after.get(file) ?? null,
+      ...(firstDifference && { firstDifference }),
     });
   }
   return {

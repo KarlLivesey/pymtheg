@@ -5,7 +5,7 @@ import {
   snapshotSources,
 } from "../reporting/snapshot-source.js";
 import { identity, type Span } from "../shared/identity.js";
-import { lineStarts } from "../shared/lines.js";
+import { firstLineDifference, lineStarts } from "../shared/lines.js";
 import { snapshotPath } from "./inside-project.js";
 import type { AgentRun } from "./workspace.js";
 
@@ -23,19 +23,44 @@ export function runLines(run: AgentRun, file: string) {
 }
 
 // Only offer locations that read_source can resolve in this exact snapshot.
+function recordedPath(root: string, path: string) {
+  if (extname(path) !== identity.extension) return;
+  const file = relative(root, path);
+  try {
+    if (snapshotPath(root, file) === path) return file;
+  } catch {
+    return;
+  }
+}
+
+export function sourceDifference(
+  root: string,
+  file: string,
+  previous: AgentRun,
+  current: AgentRun,
+) {
+  if (!recordedPath(root, file)) return;
+  const span = { file, start: 0, end: 0 };
+  const before = snapshotSources(previous.report.snapshot.files)(span);
+  const after = snapshotSources(current.report.snapshot.files)(span);
+  if (!before || !after) return;
+  const difference = firstLineDifference(before.text, after.text);
+  if (!difference) return;
+  return {
+    previousLine: difference.before ? difference.line : null,
+    currentLine: difference.after ? difference.line : null,
+  };
+}
+
 export function eventLocation(root: string, run: AgentRun) {
   const locate = runPosition(run);
   return (span: Span) => {
     const { start, end } = span;
-    if (start >= end || extname(span.file) !== identity.extension) return;
+    if (start >= end) return;
+    const file = recordedPath(root, span.file);
+    if (!file) return;
     const position = locate(span);
     if (!position) return;
-    const file = relative(root, span.file);
-    try {
-      if (snapshotPath(root, file) !== span.file) return;
-    } catch {
-      return;
-    }
     return { file, start, end, ...position };
   };
 }
