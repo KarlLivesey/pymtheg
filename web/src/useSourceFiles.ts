@@ -315,12 +315,20 @@ export function useSourceFiles({
         return;
       }
       bufferBase.loaded(bufferBases, target, fresh.hash);
-      setProject({
-        ...data,
-        files: data.files.map((entry) =>
-          entry.path === target ? fresh : entry,
-        ),
-      });
+      const files = data.files.map((entry) =>
+        entry.path === target ? fresh : entry,
+      );
+      // An incomplete inventory can omit a buffered path without proving
+      // deletion. Keep the editor copy reachable and retain known deletions.
+      const listed = new Set(files.map((source) => source.path));
+      for (const source of sourceFilesRef.current) {
+        if (
+          !listed.has(source.path) &&
+          Object.hasOwn(buffersRef.current, source.path)
+        )
+          files.push({ ...source, loaded: false });
+      }
+      setProject({ ...data, files });
       edit(fresh.text);
       setNotice("Reloaded " + basename(target));
       void runCheck("check", target);
