@@ -348,7 +348,7 @@ export function RecordCodeLinks({
                   </>
                 )}
                 {link.state === "changed" && (
-                  <LinkedCodeDifference link={link.id} />
+                  <LinkedCodeDifference link={link.id} readKey={current?.key} />
                 )}
               </li>
             ))}
