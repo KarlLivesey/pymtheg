@@ -107,7 +107,10 @@ Counts and offsets cover all changes. Follow `nextOffset` to the next match.
 Use `section: "file_comparison"` with the same run IDs to page through
 project-relative paths. Each item is `changed`, `currentOnly` or `previousOnly`.
 Set `file` to an exact project-relative path, `fileChange` to one of those
-values, or both. `total` and `offset` count all changed paths. `nextOffset`
+values, or both. Add `findingChange: "added"` or `findingChange: "notReported"`
+to select changed files with new or no longer reported findings at their
+primary location. Each path appears once even if several findings match.
+`total` and `offset` count all changed paths. `nextOffset`
 points to the next match.
 A null `currentHash` or `previousHash` means that run did not capture the
 file. Different coverage can explain this. Pass the path and a run ID that
@@ -209,6 +212,7 @@ const files = await call("read_run", {
   section: "file_comparison",
   file: "counter.pym",
   fileChange: "changed",
+  findingChange: "notReported",
   runId: checked.runId,
   previousRunId: bad.runId,
 });
