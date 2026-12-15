@@ -9,16 +9,21 @@ interface FindingIndex {
   traceFor?: ReturnType<typeof findingTraceLinks>;
 }
 
-// A completed report's findings and captured sources stay fixed. Reuse their
-// indexes for just the last paged report on this connection. A weak key lets
-// eviction release even that report. Staleness is read afresh by read_run.
+// Findings and captured sources stay fixed while read_run refreshes staleness.
+// Keep the two latest indexes for comparisons, each under a single weak key.
 export function findingPages(root: string) {
   let last = new WeakMap<Report, FindingIndex>();
+  let previous = new WeakMap<Report, FindingIndex>();
   return (report: Report, withTraces: boolean) => {
     let index = last.get(report);
     if (!index) {
-      index = { present: findingPresenter(report) };
-      last = new WeakMap([[report, index]]);
+      index = previous.get(report);
+      if (index) [last, previous] = [previous, last];
+      else {
+        index = { present: findingPresenter(report) };
+        previous = last;
+        last = new WeakMap([[report, index]]);
+      }
     }
     if (withTraces && !("traceFor" in index))
       index.traceFor = findingTraceLinks(root, report.results);
