@@ -169,12 +169,35 @@ export function useSourceFiles({
   async function openFile(path: string, check = true, parent?: AbortSignal) {
     if (parent?.aborted) return;
     let notice = "";
-    if (currentSource(path)?.exists !== false) {
+    let prior = currentSource(path);
+    if (prior?.exists !== false) {
       const { signal, finish } = read.start("open", path, parent);
       try {
-        const loaded = await fetchSource(path, signal);
-        if (signal.aborted) return;
-        const prior = currentSource(path);
+        // A save can advance the buffer base before React commits the file
+        // list. Check both so a late read cannot roll back the saved text.
+        let loaded: StudioFile;
+        for (let attempt = 0; ; attempt++) {
+          const listed = prior?.hash;
+          const base = bufferBase.expected(bufferBases, path, null);
+          const result = await fetchSource(path, signal).catch((e: unknown) => {
+            if (e instanceof ApiError && e.status === 404) return e;
+            throw e;
+          });
+          if (signal.aborted) return;
+          prior = currentSource(path);
+          const latest = bufferBase.expected(bufferBases, path, null);
+          const hash = result instanceof ApiError ? null : result.hash;
+          if (
+            (base === latest || hash === latest) &&
+            (listed === prior?.hash || hash === prior?.hash)
+          ) {
+            if (result instanceof ApiError) throw result;
+            loaded = result;
+            break;
+          }
+          if (attempt)
+            throw Error("The file changed again while opening. Try again.");
+        }
         const buffer = buffersRef.current[path];
         const changedBuffer =
           buffer !== undefined &&
