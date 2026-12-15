@@ -1,5 +1,11 @@
 # Changes
 
+## 0.7.18
+
+**Studio keeps empty drafts when you reload files.** If you clear a file in a large project, reloading another file and reopening the first one now preserves your edit. Untouched files stay out of **Unsaved only** (#2081).
+
+If Studio recovers an empty draft while the original file is missing, **Save** and **Revert to saved** stay available. When the file returns, **Reload disk** asks before replacing your draft (#2082).
+
 ## 0.7.17
 
 **See the first changed line in both runs.** In Studio Compare, open **Browse changed files** and expand **First differing line**. When both versions include source text, you can compare the lines in place. If the first difference involves whitespace, Studio shows the column and names the characters (#2064, #2065).
