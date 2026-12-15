@@ -292,6 +292,12 @@ export function registerResultTools(
             .describe(
               "For file_comparison only, select a change kind. Offsets and total refer to all changed paths.",
             ),
+          severity: z
+            .enum(["error", "warning", "info"])
+            .optional()
+            .describe(
+              "For findings or consumer_findings, match this severity, optionally with file. Each match includes its original findingIndex. Omit both filters when reading that index.",
+            ),
           findingIndex: z
             .number()
             .int()
@@ -307,10 +313,13 @@ export function registerResultTools(
     },
     async (a, ctx) => {
       const run = agentWorkspace.keptRun(workspace, a.runId);
+      const findingSection =
+        a.section === "findings" || a.section === "consumer_findings";
+      if (a.severity !== undefined && !findingSection)
+        throw Error("Use severity only with findings or consumer_findings.");
       if (
         a.file !== undefined &&
-        a.section !== "findings" &&
-        a.section !== "consumer_findings" &&
+        !findingSection &&
         a.section !== "file_comparison" &&
         a.section !== "comparison" &&
         a.section !== "comparison_index"
@@ -319,12 +328,12 @@ export function registerResultTools(
           "Use file only with file_comparison, comparison, comparison_index, findings or consumer_findings.",
         );
       if (
-        a.file !== undefined &&
-        (a.section === "findings" || a.section === "consumer_findings") &&
+        findingSection &&
+        (a.file !== undefined || a.severity !== undefined) &&
         (a.findingIndex !== undefined || a.propertyId !== undefined)
       )
         throw Error(
-          "Filter findings by file without findingIndex or propertyId.",
+          "Filter findings by file or severity without findingIndex or propertyId.",
         );
       if (a.fileChange !== undefined && a.section !== "file_comparison")
         throw Error("Use fileChange only with file_comparison.");
@@ -362,8 +371,7 @@ export function registerResultTools(
       }
       if (
         a.findingIndex !== undefined &&
-        ((a.section !== "findings" && a.section !== "consumer_findings") ||
-          a.propertyId !== undefined)
+        (!findingSection || a.propertyId !== undefined)
       )
         throw Error(
           "Use findingIndex only with findings or consumer_findings, without propertyId.",
