@@ -192,23 +192,37 @@ const prefixFactor = 0.7;
 /** The record words a declaration word matches (equal, or one begins with
  * the other), each with its factor: 1 when equal. */
 function matcher(words: Iterable<string>) {
-  const exact = new Set(words);
-  const longer = new Map<string, string[]>();
-  for (const word of exact) {
-    const letters = [...word];
-    for (let n = shortest; n < letters.length; n++) {
-      const prefix = letters.slice(0, n).join("");
-      longer.set(prefix, [...(longer.get(prefix) ?? []), word]);
+  const prefixes = new Map<string, { exact: boolean; longer: string[] }>();
+  for (const word of new Set(words)) {
+    let prefix = "";
+    let length = 0;
+    for (const letter of word) {
+      prefix += letter;
+      length++;
+      if (length < shortest) continue;
+      let entry = prefixes.get(prefix);
+      if (!entry) {
+        entry = { exact: false, longer: [] };
+        prefixes.set(prefix, entry);
+      }
+      if (prefix === word) entry.exact = true;
+      else entry.longer.push(word);
     }
   }
   return (token: string): Map<string, number> => {
     const found = new Map<string, number>();
-    for (const word of longer.get(token) ?? []) found.set(word, prefixFactor);
-    const letters = [...token];
-    for (let n = shortest; n <= letters.length; n++) {
-      const prefix = letters.slice(0, n).join("");
-      if (exact.has(prefix))
-        found.set(prefix, n === letters.length ? 1 : prefixFactor);
+    for (const word of prefixes.get(token)?.longer ?? [])
+      found.set(word, prefixFactor);
+    let prefix = "";
+    let length = 0;
+    for (const letter of token) {
+      prefix += letter;
+      length++;
+      if (length < shortest) continue;
+      const entry = prefixes.get(prefix);
+      if (!entry) break;
+      if (entry.exact) found.set(prefix, prefix === token ? 1 : prefixFactor);
+      if (!entry.longer.length) break;
     }
     return found;
   };
