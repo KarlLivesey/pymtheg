@@ -226,7 +226,7 @@ export function useComparisonSettings(
       setSettings({ ...settings, showFiles }),
     setShowScope: (showScope: boolean) =>
       setSettings({ ...settings, showScope }),
-    setFileFilter: (fileFilter: typeof defaults.fileFilter) =>
+    setFileFilter: (fileFilter = defaults.fileFilter) =>
       setSettings({ ...settings, fileFilter, starts: { ...starts, files: 0 } }),
     setEventDifferences: (eventDifferences: boolean) =>
       setSettings({
