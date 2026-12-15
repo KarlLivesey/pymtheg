@@ -298,6 +298,12 @@ test("namespace imports and export * as ns resolve member calls to the original 
 test("calls follow the checker: locals shadow imports, unions give candidates, any stays unresolved", async () => {
   await project(
     {
+      "helper.mjs": `class Service { run() {} stop() {} }
+        export function visit(cb) { const service = new Service(); return cb(service); }
+        export function expose(cb, extra) { cb(new Service()); cb(extra); }`,
+      "caller.mjs": `import { visit, expose } from "./helper.mjs";
+        visit(async item => { item.run(); item.stop(); });
+        expose(other => other.run());`,
       "lib.ts":
         "export function format() {}\nexport class A { go() {} }\nexport class B { go() {} }\nexport interface Port { go(): void }\n",
       "use.ts": [
@@ -312,6 +318,17 @@ test("calls follow the checker: locals shadow imports, unions give candidates, a
       ].join("\n"),
     },
     async (graph) => {
+      const [known, open] = graph
+        .links("caller.mjs", "run", "calls")
+        .sort((a, b) => a.range.start - b.range.start);
+      assert.equal(graph.target(known), "helper.mjs#Service.run");
+      assert.equal(
+        graph.target(graph.link("caller.mjs", "stop", "calls")),
+        "helper.mjs#Service.stop",
+      );
+      assert.equal(open.resolution, "unresolved");
+      assert.equal(open.data.reason, "any-receiver");
+      assert.deepEqual(open.candidates, []);
       const calls = graph.links("use.ts", "format", "calls");
       assert.equal(calls.length, 2);
       const [direct, shadowed] = calls.sort(
