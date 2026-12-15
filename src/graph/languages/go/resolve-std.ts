@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { GraphLink, LibraryTarget } from "../../types.js";
+import type { GraphLink, GraphSymbol, LibraryTarget } from "../../types.js";
 import { directoryOf, moduleOf } from "./gomod.js";
 import {
   releasedBy,
@@ -25,7 +25,7 @@ import {
 } from "./resolver-types.js";
 import { denote } from "./resolve-denote.js";
 import { libraryImport, libraryTarget } from "./resolve-library.js";
-import { selectName } from "./resolve-select.js";
+import { embedded, selectName } from "./resolve-select.js";
 import { sameType, valueType } from "./resolve-typeof.js";
 import type { GoResolver } from "./resolve.js";
 
@@ -248,6 +248,39 @@ export function stdEmbedded(
   return member ? { member } : { unknownAt: entry.depth };
 }
 
+/** Interface embedding merges method sets at one depth. Only a complete
+ * set of standard interfaces with one declaring owner proves a target. */
+export function stdInterfaceMethod(
+  r: GoResolver,
+  iface: GraphSymbol,
+  name: string,
+  from: string | undefined,
+): StdMember | undefined {
+  let found: StdMember | undefined;
+  for (const { value } of embedded(r, iface)) {
+    if (
+      value.kind !== "external" ||
+      value.shadowable ||
+      value.std?.k !== "named"
+    )
+      return undefined;
+    const type = stdTable().named(value.std.pkg, value.std.name);
+    if (type?.shape !== "i" || !releasedBy(type.since, goDirective(r, from)))
+      return undefined;
+    if (!type.members.has(name)) continue;
+    const member = stdMember(r, value.std, name, from);
+    if (
+      !member ||
+      (found &&
+        (found.ownerPkg !== member.ownerPkg ||
+          found.ownerType !== member.ownerType))
+    )
+      return undefined;
+    found = member;
+  }
+  return found;
+}
+
 /**
  * The library target of a library member: its declaring owner, in the
  * standard library or (with its version) in a dependency package.
@@ -274,7 +307,7 @@ export function stdTarget(
 
 /**
  * A field or method selected on a value whose type the source proves to be
- * a standard-library type, or a project struct that embeds one where Go's
+ * a standard-library type, or a project type that embeds one where Go's
  * selector rule picks the embedded type's member (C-17): its declaring
  * owner from the table.
  */
@@ -300,18 +333,18 @@ export function stdMemberTarget(
     return member && stdTarget(r, member, link.file);
   }
   if (type?.kind === "project") {
-    const found = selectName(
-      r,
-      type.syms,
-      desc.n,
-      link.file,
-      undefined,
-      false,
-      true,
-    );
-    return found.kind === "library"
-      ? stdTarget(r, found.member, link.file)
-      : undefined;
+    const member = embeddedMember(r, type.syms, desc.n, link.file);
+    return member && stdTarget(r, member, link.file);
   }
   return undefined;
+}
+
+export function embeddedMember(
+  r: GoResolver,
+  types: GraphSymbol[],
+  name: string,
+  from: string,
+): StdMember | undefined {
+  const found = selectName(r, types, name, from, undefined, false, true);
+  return found.kind === "library" ? found.member : undefined;
 }
