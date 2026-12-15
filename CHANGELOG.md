@@ -1,5 +1,15 @@
 # Changes
 
+## 0.7.19
+
+**Studio keeps your undo when saving during a reload.** Previously, a slow reload could silently replace the text you restored with Undo after saving. Save now cancels an earlier reload of that file. If a save is already running, Studio tells you when to retry the reload (#2090).
+
+### Compare a draft with disk
+
+- Expand **First differing line** to compare the disk and editor versions. Choose **Keep and edit here** to continue typing at the difference without overwriting either version (#2086, #2089).
+- Save conflicts and draft reloads read the selected file directly, even in large projects. If Studio cannot load the comparison after a save conflict, it explains why and how to retry (#2085, #2087, #2088).
+- Studio finds recovered drafts in the project file list in one pass, speeding up startup when you have many drafts (#2084).
+
 ## 0.7.18
 
 **Studio keeps empty drafts when you reload files.** If you clear a file in a large project, reloading another file and reopening the first one now preserves your edit. Untouched files stay out of **Unsaved only** (#2081).
