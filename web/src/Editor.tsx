@@ -132,7 +132,7 @@ export function Editor(props: {
   range: { start: number; end: number; focus?: boolean } | null;
   checkedText: string | undefined;
   completions: (site: CompletionSite | undefined) => Completion[];
-  onChange: (text: string) => void;
+  onChange: (text: string, lines: number) => void;
   onCheck: () => void;
   onSave: () => void;
   onNavigate: (offset: number, references: boolean) => void;
@@ -145,6 +145,7 @@ export function Editor(props: {
     latest = useRef(props),
     editable = useRef(new Compartment()),
     applying = useRef(false),
+    lastEdit = useRef<{ doc: Text; value: string } | null>(null),
     positions = useRef(completionPositions.createCompletionPositions());
   // CodeMirror callbacks read the latest props after each commit.
   useLayoutEffect(() => {
@@ -298,8 +299,12 @@ export function Editor(props: {
             );
           if (update.selectionSet)
             latest.current.onCursor(update.state.selection.main.from);
-          if (update.docChanged && !applying.current)
-            latest.current.onChange(update.state.doc.toString());
+          if (update.docChanged && !applying.current) {
+            const doc = update.state.doc;
+            const value = doc.toString();
+            lastEdit.current = { doc, value };
+            latest.current.onChange(value, doc.lines);
+          }
         }),
         EditorView.theme({
           "&": { height: "100%", fontSize: "var(--font-code, 15px)" },
@@ -414,7 +419,14 @@ export function Editor(props: {
   }, []);
   useEffect(() => {
     const editor = view.current;
-    if (editor && editor.state.doc.toString() !== props.value) {
+    if (!editor) return;
+    // React usually returns the text we just sent. Reuse it only while
+    // the editor still holds that immutable document.
+    const edit = lastEdit.current;
+    lastEdit.current = null;
+    const value =
+      edit?.doc === editor.state.doc ? edit.value : editor.state.doc.toString();
+    if (value !== props.value) {
       applying.current = true;
       try {
         editor.dispatch({
