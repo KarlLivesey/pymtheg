@@ -2,7 +2,7 @@
 // The source pane: one design edited as text or as blocks, with the text
 // editor's block menu, navigation and format actions, and the interface hint.
 import type React from "react";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type {
   ProjectView,
   StudioRun,
@@ -108,6 +108,17 @@ export function SourcePane({
   // The edited document: the buffer, or the selected run's frozen snapshot.
   const documentId = `${path}:${frozen ? current?.id : "buffer"}`;
   const ownCheck = current?.request.clientId === clientId;
+  const sourceSize = useMemo(() => {
+    let lines = 1;
+    for (let i = value.indexOf("\n"); i >= 0; i = value.indexOf("\n", i + 1))
+      lines++;
+    const lineLabel = lines === 1 ? "1 line" : `${lines} lines`;
+    const characters =
+      value.length === 1
+        ? "1 character"
+        : `${value.length.toLocaleString()} characters`;
+    return `${lineLabel} · ${characters}`;
+  }, [value]);
   const editorActions = useRef<{ undo: () => void; redo: () => void } | null>(
     null,
   );
@@ -336,10 +347,7 @@ export function SourcePane({
       )}
       <div className="editor-footer">
         <span>{frozen ? "Frozen source · read only" : "Pymtheg design"}</span>
-        <span>
-          {value.split("\n").length} lines · {value.length.toLocaleString()}{" "}
-          characters
-        </span>
+        <span>{sourceSize}</span>
       </div>
     </section>
   );
