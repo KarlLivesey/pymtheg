@@ -237,6 +237,17 @@ const baseName = (name: string) =>
     ? name.slice(name.lastIndexOf("/") + 1).replace(/\.[^.]*$/, "")
     : name;
 
+/** Only names and doc comments contribute to word frequencies. */
+function matchedNameAndDoc(
+  match: (token: string) => Map<string, number>,
+  row: { name: string; doc: string },
+) {
+  const nameTokens = wordsOf(baseName(row.name));
+  const name = found(match, nameTokens);
+  const doc = found(match, row.doc ? new Set(wordsOf(row.doc)) : []);
+  return { nameTokens, name, doc: doc.words };
+}
+
 /** Which record words a declaration's name, owner, path and doc comment
  * hold. Path words (its folders and file) are weak evidence. */
 function matchedWords(
@@ -245,8 +256,7 @@ function matchedWords(
   /** Whose words a name fills (`filled`): by default `match`'s. */
   fill?: (token: string) => Map<string, number>,
 ) {
-  const nameTokens = wordsOf(baseName(row.name));
-  const name = found(match, nameTokens);
+  const { nameTokens, name, doc } = matchedNameAndDoc(match, row);
   const own = new Set(nameTokens);
   const ownerTokens = row.name.includes("/")
     ? []
@@ -261,12 +271,11 @@ function matchedWords(
   );
   for (const word of [...name.words.keys(), ...owner.words.keys()])
     path.words.delete(word);
-  const doc = found(match, row.doc ? new Set(wordsOf(row.doc)) : []);
   return {
     name: name.words,
     owner: owner.words,
     path: path.words,
-    doc: doc.words,
+    doc,
     filled: nameTokens.length
       ? (fill
           ? nameTokens.filter((token) => fill(token).size).length
@@ -479,10 +488,9 @@ export async function linkCandidates(
         for (const row of graphStore.symbolWordRows(graph)) {
           names++;
           if (row.doc) docs++;
-          const { name, doc } = matchedWords(match, row);
-          for (const word of name.keys())
+          const { name, doc } = matchedNameAndDoc(match, row);
+          for (const word of name.words.keys())
             inNames.set(word, (inNames.get(word) ?? 0) + 1);
-          // The owner words are weighed as name words; not counted here.
           for (const word of doc.keys())
             inDocs.set(word, (inDocs.get(word) ?? 0) + 1);
         }
