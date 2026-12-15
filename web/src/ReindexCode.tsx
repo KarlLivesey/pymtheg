@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useEffectEvent, useRef, useState, type Ref } from "react";
 import { api } from "./api";
+import { GraphReadError } from "./GraphReadError";
 
 interface IndexRun {
   id?: string;
@@ -182,28 +183,49 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
   );
 }
 
-/** Whether the project's code has been indexed, as Studio reads it. */
-export interface CodeIndexState {
-  indexExists: boolean;
+/** Keep the last answer during refresh failures so a running job's
+ * progress and cancel control stay mounted. */
+export function useCodeIndex(changes: number) {
+  const [indexExists, setIndexExists] = useState<boolean>();
+  const [error, setError] = useState("");
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    api("code-graph/status", undefined, signal)
+      .then((value) => {
+        if (signal.aborted) return;
+        const exists = (value as { indexExists?: unknown } | null)?.indexExists;
+        if (typeof exists !== "boolean") throw Error("Invalid index status.");
+        setIndexExists(exists);
+        setError("");
+      })
+      .catch((e: unknown) => {
+        if (!signal.aborted)
+          setError(e instanceof Error ? e.message : String(e));
+      });
+    return () => controller.abort();
+  }, [changes, attempt]);
+  return {
+    indexExists,
+    error,
+    retry: () => {
+      setError("");
+      setAttempt((n) => n + 1);
+    },
+  };
 }
 
-/** Reads whether the code is indexed, again on each count of `changes` (a
- * planning change or a new code index). Null until the first answer. */
-export function useCodeIndex(changes: number): CodeIndexState | null {
-  const [state, setState] = useState<CodeIndexState | null>(null);
-  useEffect(() => {
-    let live = true;
-    api("code-graph/status")
-      .then((value) => {
-        const v = value as Partial<CodeIndexState> | null;
-        if (live) setState({ indexExists: !!v?.indexExists });
-      })
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [changes]);
-  return state;
+type CodeIndexState = ReturnType<typeof useCodeIndex>;
+
+export function IndexStatusError({ index }: { index: CodeIndexState }) {
+  return (
+    <GraphReadError
+      error={index.error && `Could not read code index status. ${index.error}`}
+      label="Retry index status"
+      retry={index.retry}
+    />
+  );
 }
 
 /** Why built states may be behind the code, with a re-index in Studio: no
@@ -213,13 +235,15 @@ export function CodeIndexNotice({
   staleFiles,
   onIndexed,
 }: {
-  index: CodeIndexState | null;
+  index: CodeIndexState;
   staleFiles: number;
   onIndexed: () => void;
 }) {
-  if (!index || (index.indexExists && !staleFiles)) return null;
+  if (index.indexExists === undefined || (index.indexExists && !staleFiles))
+    return <IndexStatusError index={index} />;
   return (
     <div className="code-index-notice">
+      <IndexStatusError index={index} />
       <p role="status">
         {index.indexExists
           ? `${staleFiles} file${staleFiles === 1 ? "" : "s"} changed since the last code index, so built states may be out of date.`
