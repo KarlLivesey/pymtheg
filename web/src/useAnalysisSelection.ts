@@ -175,6 +175,7 @@ export function useComparisonSettings(
     eventFilter: { query: "", exact: false },
     eventDifferences: false,
     findingQuery: "",
+    findingFile: null as string | null,
     starts: {
       files: 0,
       scope: 0,
@@ -233,6 +234,13 @@ export function useComparisonSettings(
         ...settings,
         workQuery,
         starts: { ...starts, paired: 0, unpaired: 0 },
+      }),
+    setFindingFile: (findingFile: string | null) =>
+      setSettings({
+        ...settings,
+        findingFile,
+        findingQuery: findingFile === null ? settings.findingQuery : "",
+        starts: { ...starts, current: 0, previous: 0 },
       }),
     setFindingQuery: (findingQuery: string) =>
       setSettings({

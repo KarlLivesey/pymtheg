@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { ReactNode } from "react";
+import { useRef, type ReactNode } from "react";
 import type { Report } from "../../src/reporting/report";
 import { compareEvents } from "../../src/reporting/event-comparison";
 import { compareReports } from "../../src/reporting/compare";
@@ -63,6 +63,12 @@ export function CompareView({
   onInspect: (run: StudioRun, span: Span) => void;
 }) {
   const { showFiles, setShowFiles } = settings;
+  const findingSearch = useRef<HTMLInputElement>(null);
+  function showFindings(file: string) {
+    settings.setFindingFile(file);
+    findingSearch.current?.focus({ preventScroll: true });
+    findingSearch.current?.scrollIntoView({ block: "center" });
+  }
   const previous = runs.find((r) => r.id === baseline && r.id !== current?.id),
     a = current?.report,
     b = previous?.report;
@@ -194,6 +200,11 @@ export function CompareView({
                   key={current.id + ":" + previous.id}
                   root={root}
                   files={comparison.changedFiles}
+                  onFindings={
+                    comparison.added.length + comparison.notReported.length > 0
+                      ? showFindings
+                      : undefined
+                  }
                   settings={settings}
                   current={current}
                   previous={previous}
@@ -232,6 +243,7 @@ export function CompareView({
           )}
           {current && previous && (
             <ComparisonFindings
+              searchRef={findingSearch}
               root={root}
               current={current}
               previous={previous}
