@@ -1,5 +1,22 @@
 # Changes
 
+## 0.8.0
+
+**Review a change from the design to the code.** Studio now refreshes an open **What changed since review** comparison after re-indexing. Previously, if a declaration changed twice, the comparison could show the first change while **Accept change** recorded the second. Choose **Retry comparison** if a read fails (#2208).
+
+### Linked code
+
+- After a rename, choose the missing link under **Link action**, preview the new declaration and choose **Replace** to keep the link and its history (#2205).
+- If someone removes a link while you are editing it, Studio explains what happened and reloads the list (#2207).
+- When you ask to remove a link, keyboard focus stays on **Keep link**. Press Tab to reach **Remove** (#2204).
+- Code suggestions stop searching longer prefixes when no word can match. Only declarations that qualify for scoring need their file paths checked (#2203, #2206).
+
+### Highlights since 0.7.0
+
+- Check whether a machine can get stuck with `pymtheg verify FILE --entry MACHINE --deadlock-free`. In Studio, follow one value through a counterexample and compare the steps in two runs.
+- Import a previous report into Compare, narrow the findings to a file and open a recorded trace. You can leave the editor while a check runs and inspect, compare or cancel it from another view.
+- Compare two handoffs offline with `pymtheg handoff compare BEFORE AFTER`. In MCP, use `read_run` to find changes by file, severity or trace availability.
+
 ## 0.7.26
 
 **Studio asks again if a code link changes target.** Previously, if someone retargeted a link while you were confirming its removal, choosing **Remove** could delete the replacement link. Studio now closes the old confirmation. Once you submit a removal, **Removing link…** replaces the choices until the request finishes (#2201).
