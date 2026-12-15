@@ -12,6 +12,7 @@ import {
   compareRuns,
   comparisonSections,
   fileChangeKinds,
+  findingChangeKinds,
   isComparisonSection,
 } from "./run-comparison.js";
 import { emissionSections } from "./emissions.js";
@@ -292,11 +293,17 @@ export function registerResultTools(
             .describe(
               "For file_comparison only, select a change kind. Offsets and total refer to all changed paths.",
             ),
+          findingChange: z
+            .enum(findingChangeKinds)
+            .optional()
+            .describe(
+              "For comparison or comparison_index, select added or no longer reported findings. Combine with file and severity. Counts and offsets cover all changes.",
+            ),
           severity: z
             .enum(["error", "warning", "info"])
             .optional()
             .describe(
-              "Match this severity in findings, consumer_findings, comparison or comparison_index, optionally with file. Use comparison_index for each change’s runId and findingIndex. Omit both filters when reading a findingIndex.",
+              "Match this severity in findings, consumer_findings, comparison or comparison_index, optionally with file. Use comparison_index for each change’s runId and findingIndex. Omit all filters when reading a findingIndex.",
             ),
           findingIndex: z
             .number()
@@ -317,6 +324,10 @@ export function registerResultTools(
         a.section === "findings" || a.section === "consumer_findings";
       const findingComparison =
         a.section === "comparison" || a.section === "comparison_index";
+      if (a.findingChange !== undefined && !findingComparison)
+        throw Error(
+          "Use findingChange only with comparison or comparison_index.",
+        );
       if (a.severity !== undefined && !findingSection && !findingComparison)
         throw Error(
           "Use severity only with findings, consumer_findings, comparison or comparison_index.",
