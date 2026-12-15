@@ -71,6 +71,7 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     for (const m of index.modules)
       assert.deepEqual(m.indexedVersions, [m.version]);
     assert.ok(index.counts.symbols > 0);
+    assert.equal(index.counts.failed, 1);
     assert.equal(typeof index.sync.durationMs, "number"); // field presence only; timings are observations
     assert.ok(
       progress.some(
