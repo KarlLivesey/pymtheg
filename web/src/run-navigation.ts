@@ -10,6 +10,7 @@ type RunView = { runId: string; file: string; frozen: boolean };
 export type SourceRange = {
   start: number;
   end: number;
+  focus?: boolean;
   comparison?: {
     inspected: string;
     baseline: string;

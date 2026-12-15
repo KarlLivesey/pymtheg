@@ -129,7 +129,7 @@ export function Editor(props: {
   onInsertionHandled?: (serial: number) => void;
   value: string;
   readonly: boolean;
-  range: { start: number; end: number } | null;
+  range: { start: number; end: number; focus?: boolean } | null;
   checkedText: string | undefined;
   completions: (site: CompletionSite | undefined) => Completion[];
   onChange: (text: string) => void;
@@ -477,6 +477,9 @@ export function Editor(props: {
       ...(range ? { selection: { anchor: range.from, head: range.to } } : {}),
     });
   }, [props.range, props.value]);
+  useEffect(() => {
+    if (props.range?.focus) view.current?.focus();
+  }, [props.range]);
   return (
     <div
       className="editor"

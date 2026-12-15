@@ -64,7 +64,8 @@ export function useDialogFocus(dialogs: OpenDialogs, onEscape: () => void) {
     const focusable = () =>
       Array.from(
         dialog?.querySelectorAll<HTMLElement>(
-          "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]",
+          "button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), a[href]" +
+            (diskConflict ? ", summary" : ""),
         ) ?? [],
       );
     focusable()[0]?.focus();
