@@ -315,7 +315,8 @@ function fileChanges(
     : undefined;
   const items = [];
   let nextOffset: number | null = null;
-  for (let i = offset; i < changedFiles.length; i++) {
+  const end = counts?.size === 0 ? 0 : changedFiles.length;
+  for (let i = offset; i < end; i++) {
     const file = changedFiles[i]!;
     const findingCount = counts?.get(file);
     if (counts && findingCount === undefined) continue;
