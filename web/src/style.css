@@ -957,6 +957,7 @@ select {
   overflow-wrap: anywhere;
 }
 .export-box summary,
+.line-preview summary,
 .work-derivation summary,
 .comparison-cost .evidence-items summary,
 .evidence-card summary {
@@ -2092,9 +2093,21 @@ select {
   overflow-wrap: anywhere;
   color: var(--ink);
 }
-.comparison-file .work-derivation {
+.comparison-file .work-derivation,
+.line-preview {
   width: 100%;
   margin-top: 0;
+  overflow-wrap: anywhere;
+}
+.line-preview > div {
+  margin-top: 8px;
+}
+.line-preview pre {
+  margin: 4px 0;
+  padding: 8px;
+  white-space: pre-wrap;
+  background: var(--surface-subtle);
+  color: var(--ink);
 }
 .comparison-cost {
   border: 1px solid var(--border);

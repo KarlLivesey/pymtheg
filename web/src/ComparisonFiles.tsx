@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import { firstLineDifference } from "../../src/shared/lines";
@@ -38,6 +38,77 @@ function firstDifference(
     end: text.length,
   };
   return { file, start, end };
+}
+
+function LinePreview({
+  path,
+  previous,
+  current,
+}: {
+  path: string;
+  previous: string;
+  current: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const preview = useMemo(
+    () => open && previewLines(previous, current),
+    [open, previous, current],
+  );
+  return (
+    <details
+      className="line-preview"
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary aria-label={`First differing line in ${path}`}>
+        First differing line
+      </summary>
+      {preview}
+    </details>
+  );
+}
+
+function previewLines(previous: string, current: string) {
+  const difference = firstLineDifference(previous, current);
+  if (!difference)
+    return <p>Recorded lines match when LF and CRLF are treated alike.</p>;
+  const { line, before, after } = difference;
+  const left = before && previous.slice(before.start, before.end);
+  const right = after && current.slice(after.start, after.end);
+
+  // Keep the edit visible even on a very long line.
+  let common = 0;
+  const width = 240;
+  if (left && right && Math.max(left.length, right.length) > width) {
+    while (common < left.length && left[common] === right[common]) common++;
+  }
+  const offset = Math.max(0, common - 80);
+
+  function row(side: string, text: string | undefined) {
+    if (text === undefined) return <div>{side} · End of file</div>;
+    const label = `${side} · Line ${line}`;
+    if (!text) return <div>{label} · Empty line</div>;
+    // Don't split a surrogate pair at either edge of the excerpt.
+    const boundary = (index: number) =>
+      (text.codePointAt(index - 1) ?? 0) > 0xffff ? index - 1 : index;
+    const start = boundary(offset);
+    const end = boundary(Math.min(text.length, start + width));
+    return (
+      <div>
+        {label}
+        <pre>
+          {start > 0 && "…"}
+          {text.slice(start, end)}
+          {end < text.length && "…"}
+        </pre>
+      </div>
+    );
+  }
+  return (
+    <>
+      {row("Previous", left)}
+      {row("Current", right)}
+    </>
+  );
 }
 
 export function ComparisonFiles({
@@ -116,6 +187,7 @@ export function ComparisonFiles({
           const path = relativePath(root, file);
           const previousText = before.get(file)?.text;
           const currentText = after.get(file)?.text;
+          const available = absolutePath(root, path) === file;
           function source(
             run: StudioRun,
             label: string,
@@ -123,7 +195,7 @@ export function ComparisonFiles({
             other: string | undefined,
           ) {
             if (text === undefined) return null;
-            if (!text || absolutePath(root, path) !== file)
+            if (!text || !available)
               return <span>{label} source unavailable</span>;
             return (
               <button
@@ -144,6 +216,13 @@ export function ComparisonFiles({
               <span>{changeKind(file)}</span>
               {source(previous, "Previous", previousText, currentText)}
               {source(current, "Current", currentText, previousText)}
+              {available && previousText && currentText && (
+                <LinePreview
+                  path={path}
+                  previous={previousText}
+                  current={currentText}
+                />
+              )}
             </article>
           );
         }}
