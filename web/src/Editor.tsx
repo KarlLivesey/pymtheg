@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { CompletionSite } from "../../src/studio/completion-position";
-import { search, searchKeymap } from "@codemirror/search";
+import { openSearchPanel, search, searchKeymap } from "@codemirror/search";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef } from "react";
 import {
   EditorState,
@@ -110,6 +110,12 @@ function editorRange(text: string, length: number, start: number, end: number) {
 // Serialized editor state with its history, keyed by document.
 type SavedEditor = { doc: string } & Record<string, unknown>;
 const historyCache = new Map<string, SavedEditor>();
+export type EditorActions = {
+  find: () => void;
+  undo: () => void;
+  redo: () => void;
+};
+
 export function Editor(props: {
   documentId: string;
   initialCursor?: number;
@@ -126,7 +132,7 @@ export function Editor(props: {
   onNavigate: (offset: number, references: boolean) => void;
   onCursor: (offset: number) => void;
   hover: (offset: number) => string | null;
-  onActions?: (actions: { undo: () => void; redo: () => void } | null) => void;
+  onActions?: (actions: EditorActions | null) => void;
 }) {
   const parent = useRef<HTMLDivElement>(null),
     view = useRef<EditorView | null>(null),
@@ -155,6 +161,8 @@ export function Editor(props: {
         EditorView.lineWrapping,
         EditorView.contentAttributes.of({
           "aria-label": "Specification source",
+          // Read-only snapshots need keyboard focus for search and Escape.
+          tabindex: "0",
         }),
         history({ minDepth: 100 }),
         highlightActiveLine(),
@@ -209,7 +217,7 @@ export function Editor(props: {
           {
             key: "Mod-Enter",
             run: () => {
-              latest.current.onCheck();
+              if (!latest.current.readonly) latest.current.onCheck();
               return true;
             },
           },
@@ -350,6 +358,9 @@ export function Editor(props: {
     );
     view.current = editor;
     latest.current.onActions?.({
+      find: () => {
+        openSearchPanel(editor);
+      },
       undo: () => {
         undo(editor);
       },
