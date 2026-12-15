@@ -65,6 +65,16 @@ export const wrapped = function(n: number) { return function(delta: number) { re
 export let mutable = () => () => 1;
 export const choice = (flag: boolean) => flag ? () => 1 : () => 2;
 export const promised = async () => () => 1;
+const apply = (x: number) => x + 1;
+export const build = (<T>(x?: number) => x ? () => x : apply) as {
+  <T>(): typeof apply;
+  <T>(x: number): () => number;
+};
+export const defaulted = (x = 1) => x ? () => 0 : apply;
+export const rest = (...xs: number[]) => xs ? () => 0 : apply;
+let changed = apply;
+export const unstable = (x?: number) => x ? () => 0 : changed;
+changed = () => 0;
 export const generator = function*() { return () => 1; };
 export const branches = (flag: boolean) => { if (flag) return () => 1; return () => 2; };`,
       "use.ts": `import * as api from "./api";
@@ -76,12 +86,21 @@ wrapped(7)(8);
 api.mutable()();
 api.choice(true)();
 api.promised()();
+api.build<string>()(2);
+api.build<number>(1)();
+api.defaulted()();
+api.rest()();
+api.unstable()();
 api.generator()();
 api.branches(true)();`,
     },
     async (graph, report) => {
       clean(report);
       const target = "api.ts#make.[function literal].(anonymous function)";
+      assert.equal(
+        graph.target(graph.link("use.ts", "api.build<string>()", "calls")),
+        "api.ts#apply",
+      );
       assert.equal(
         graph.target(graph.link("use.ts", "api.make(1)", "calls")),
         target,
@@ -102,6 +121,10 @@ api.branches(true)();`,
         "api.mutable()",
         "api.choice(true)",
         "api.promised()",
+        "api.build<number>(1)",
+        "api.defaulted()",
+        "api.rest()",
+        "api.unstable()",
         "api.generator()",
         "api.branches(true)",
       ])
