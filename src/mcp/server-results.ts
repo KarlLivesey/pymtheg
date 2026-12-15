@@ -306,11 +306,7 @@ export function registerResultTools(
       annotations,
     },
     async (a, ctx) => {
-      const run = await agentWorkspace.get(
-        workspace,
-        a.runId,
-        ctx.mcpReq.signal,
-      );
+      const run = agentWorkspace.keptRun(workspace, a.runId);
       if (a.file !== undefined && a.section !== "file_comparison")
         throw Error("Use file only with file_comparison.");
       if (a.fileChange !== undefined && a.section !== "file_comparison")
@@ -359,11 +355,8 @@ export function registerResultTools(
           throw Error("Supply a different previousRunId to compare runs.");
         if (a.propertyId !== undefined)
           throw Error("Omit propertyId when comparing runs.");
-        const previous = await agentWorkspace.get(
-          workspace,
-          a.previousRunId,
-          ctx.mcpReq.signal,
-        );
+        const previous = agentWorkspace.keptRun(workspace, a.previousRunId);
+        await agentWorkspace.refreshSources(run, ctx.mcpReq.signal, previous);
         return output(
           compareRuns(workspace.root, run, previous, a.section, a, findingsFor),
           false,
@@ -376,6 +369,7 @@ export function registerResultTools(
         throw Error(
           `Use previousRunId only with these sections: ${comparisonSections.join(", ")}.`,
         );
+      await agentWorkspace.refreshSources(run, ctx.mcpReq.signal);
       if (isEvidenceSection(a.section)) {
         const result = evidencePage(workspace.root, run, a.section, a);
         const first = result.items[0];

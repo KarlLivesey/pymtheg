@@ -402,19 +402,24 @@ export function staleSources(
 export async function staleSourcesAsync(
   sources: ReadonlyArray<{ file: string; hash: string }>,
   signal: AbortSignal,
+  observed?: Map<string, string | null>,
 ): Promise<string[]> {
   const stale: string[] = [];
-  for (const source of sources) {
+  for (const { file, hash: expected } of sources) {
     signal.throwIfAborted();
-    try {
-      const bytes = await readSourceBytes(source.file, signal);
-      signal.throwIfAborted();
-      if (hash(decodeUtf8(bytes, source.file)) !== source.hash)
-        stale.push(source.file);
-    } catch {
-      signal.throwIfAborted();
-      stale.push(source.file);
+    let actual = observed?.get(file);
+    if (actual === undefined) {
+      try {
+        const bytes = await readSourceBytes(file, signal);
+        signal.throwIfAborted();
+        actual = hash(decodeUtf8(bytes, file));
+      } catch {
+        signal.throwIfAborted();
+        actual = null;
+      }
+      observed?.set(file, actual);
     }
+    if (actual !== expected) stale.push(file);
   }
   return stale;
 }
