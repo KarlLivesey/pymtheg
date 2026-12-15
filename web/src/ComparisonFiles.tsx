@@ -1,14 +1,27 @@
 // SPDX-License-Identifier: MIT
 import { useCallback, useMemo } from "react";
+import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
 import { AnalysisList } from "./AnalysisList";
 import { absolutePath, relativePath } from "./app-helpers";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
-// A file can be in the snapshot even when its source text was omitted.
+type Files = Report["snapshot"]["files"];
+
+// Opening source unmounts this panel. Reuse the index while the immutable
+// snapshot is retained, and read text only for the visible page.
+const indexes = new WeakMap<Files, Map<string, Files[number]>>();
+const empty: Files = [];
+
 function sources(run: StudioRun) {
-  return new Map(run.report?.snapshot.files.map((f) => [f.file, f.text]));
+  const files = run.report?.snapshot.files ?? empty;
+  const cached = indexes.get(files);
+  if (cached) return cached;
+  const paths = new Map<string, Files[number]>();
+  for (const file of files) paths.set(file.file, file);
+  indexes.set(files, paths);
+  return paths;
 }
 
 function lineAt(text: string, start: number) {
@@ -63,8 +76,8 @@ export function ComparisonFiles({
 }) {
   const { fileFilter, setFileFilter } = settings;
   const { query, change } = fileFilter;
-  const before = useMemo(() => sources(previous), [previous]);
-  const after = useMemo(() => sources(current), [current]);
+  const before = sources(previous);
+  const after = sources(current);
   const changeKind = useCallback(
     (file: string) => {
       if (!before.has(file)) return "Current run only";
@@ -120,6 +133,8 @@ export function ComparisonFiles({
       >
         {(file) => {
           const path = relativePath(root, file);
+          const previousText = before.get(file)?.text;
+          const currentText = after.get(file)?.text;
           function source(
             run: StudioRun,
             label: string,
@@ -146,8 +161,8 @@ export function ComparisonFiles({
             <article className="comparison-file" key={file}>
               <strong>{path}</strong>
               <span>{changeKind(file)}</span>
-              {source(previous, "Previous", before.get(file), after.get(file))}
-              {source(current, "Current", after.get(file), before.get(file))}
+              {source(previous, "Previous", previousText, currentText)}
+              {source(current, "Current", currentText, previousText)}
             </article>
           );
         }}
