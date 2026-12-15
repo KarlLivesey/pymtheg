@@ -333,43 +333,6 @@ export async function linkCandidates(
         } else left++;
       }
     }
-    const wordsOfRecord = chosen.map(recordWords);
-    const namesOfRecord = chosen.map((r) => namedIn(`${r.name}\n${r.summary}`));
-    // Where each record is planned to live (`location`): a symbol named as
-    // planned counts as the record naming it; its planned file or folder
-    // is evidence of place.
-    const rows = store && planRowsFresh(store.db) ? store.db : null;
-    const plannedAt = chosen.map((r) =>
-      rows ? planRecord(rows, r.id.replace(/^plan:/, ""))?.location : undefined,
-    );
-    const plannedName = plannedAt.map((at) =>
-      at?.symbol ? at.symbol.split(/[.:#]/).at(-1)! : undefined,
-    );
-    const namedBy = new Map<string, number[]>();
-    namesOfRecord.forEach((names, index) => {
-      for (const name of [...names, plannedName[index]])
-        if (name) namedBy.set(name, [...(namedBy.get(name) ?? []), index]);
-    });
-    // A word most of the plan's records use (a phrase every note repeats)
-    // tells none of them apart: it weighs less, down to a tenth.
-    const inRecords = new Map<string, number>();
-    let planned = 0;
-    for (const r of records.each())
-      if (!r.conflictOf) {
-        planned++;
-        for (const word of recordWords(r))
-          inRecords.set(word, (inRecords.get(word) ?? 0) + 1);
-      }
-    const planWeight = (word: string) => {
-      const share = (inRecords.get(word) ?? 0) / Math.max(planned, 1);
-      return planned < 3 || share <= 0.5 ? 1 : Math.max(0.1, 2 * (1 - share));
-    };
-    // Each word, and the records that use it.
-    const usedBy = new Map<string, number[]>();
-    wordsOfRecord.forEach((words, index) => {
-      for (const word of words)
-        usedBy.set(word, [...(usedBy.get(word) ?? []), index]);
-    });
     const result = (
       ranked: Ranked[][],
       graph: GraphSummary | null,
@@ -436,32 +399,75 @@ export async function linkCandidates(
       records,
       input,
     );
-    const linkedTo = new Map<string, Set<string>>();
-    for (const r of resolved)
-      linkedTo.set(
-        r.link.record,
-        (linkedTo.get(r.link.record) ?? new Set()).add(
-          r.current?.graphId ?? r.link.hint.graphId,
-        ),
-      );
-    // Which files are test code, by each language's own rule.
-    const languages = await discoverLanguages();
-    const tests = new Map<string, boolean>();
-    const testCode = (file: string) => {
-      let test = tests.get(file);
-      if (test === undefined) {
-        try {
-          test = !!claimLanguage(languages, file)?.testFile?.(file);
-        } catch {
-          test = false;
-        }
-        tests.set(file, test);
-      }
-      return test;
-    };
+    // Without a code index there is nothing to rank. Keep the page and
+    // sync summary, but skip weighing the plan and loading the languages.
     const graph = openGraph(root);
     if (!graph) return result([], summary, () => undefined);
     try {
+      const wordsOfRecord = chosen.map(recordWords);
+      const namesOfRecord = chosen.map((r) =>
+        namedIn(`${r.name}\n${r.summary}`),
+      );
+      // Where each record is planned to live (`location`): a symbol named as
+      // planned counts as the record naming it; its planned file or folder
+      // is evidence of place.
+      const rows = store && planRowsFresh(store.db) ? store.db : null;
+      const plannedAt = chosen.map((r) =>
+        rows
+          ? planRecord(rows, r.id.replace(/^plan:/, ""))?.location
+          : undefined,
+      );
+      const plannedName = plannedAt.map((at) =>
+        at?.symbol ? at.symbol.split(/[.:#]/).at(-1)! : undefined,
+      );
+      const namedBy = new Map<string, number[]>();
+      namesOfRecord.forEach((names, index) => {
+        for (const name of [...names, plannedName[index]])
+          if (name) namedBy.set(name, [...(namedBy.get(name) ?? []), index]);
+      });
+      // A word most of the plan's records use (a phrase every note repeats)
+      // tells none of them apart: it weighs less, down to a tenth.
+      const inRecords = new Map<string, number>();
+      let planned = 0;
+      for (const r of records.each())
+        if (!r.conflictOf) {
+          planned++;
+          for (const word of recordWords(r))
+            inRecords.set(word, (inRecords.get(word) ?? 0) + 1);
+        }
+      const planWeight = (word: string) => {
+        const share = (inRecords.get(word) ?? 0) / Math.max(planned, 1);
+        return planned < 3 || share <= 0.5 ? 1 : Math.max(0.1, 2 * (1 - share));
+      };
+      // Each word, and the records that use it.
+      const usedBy = new Map<string, number[]>();
+      wordsOfRecord.forEach((words, index) => {
+        for (const word of words)
+          usedBy.set(word, [...(usedBy.get(word) ?? []), index]);
+      });
+      const linkedTo = new Map<string, Set<string>>();
+      for (const r of resolved)
+        linkedTo.set(
+          r.link.record,
+          (linkedTo.get(r.link.record) ?? new Set()).add(
+            r.current?.graphId ?? r.link.hint.graphId,
+          ),
+        );
+      // Which files are test code, by each language's own rule.
+      const languages = await discoverLanguages();
+      const tests = new Map<string, boolean>();
+      const testCode = (file: string) => {
+        let test = tests.get(file);
+        if (test === undefined) {
+          try {
+            test = !!claimLanguage(languages, file)?.testFile?.(file);
+          } catch {
+            test = false;
+          }
+          tests.set(file, test);
+        }
+        return test;
+      };
       return graphStore.readCommandSnapshot(graph, () => {
         const match = matcher(usedBy.keys());
         const fill = fillWords && matcher(fillWords);
