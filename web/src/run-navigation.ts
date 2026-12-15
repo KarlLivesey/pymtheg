@@ -10,7 +10,7 @@ export type InspectComparison = (
   target: Span | { traceProperty: string },
 ) => void;
 
-// Choosing a different range or History card also discards the return path.
+// Leaving the inspected snapshot discards the return path.
 // Keep only IDs so inspecting a snapshot cannot retain evicted reports.
 export type SourceRange = {
   start: number;
@@ -80,9 +80,9 @@ export function runNavigation(
           selection.compareWith(comparison.baseline, comparison.source);
         }
       : undefined;
-  // Stepping through a trace also highlights the event's source. Keep
-  // those jumps in the inspected snapshot with its original return path.
-  const onTraceJump =
+  // Keep analysis links in the inspected snapshot even when its text
+  // matches the editable buffer. Back still returns to the original row.
+  const onSnapshotJump =
     comparison && backToComparison
       ? (span: Span) =>
           show(
@@ -90,5 +90,10 @@ export function runNavigation(
             { start: span.start, end: span.end, comparison },
           )
       : undefined;
-  return { onHistoryInspect, onCompareInspect, backToComparison, onTraceJump };
+  return {
+    onHistoryInspect,
+    onCompareInspect,
+    backToComparison,
+    onSnapshotJump,
+  };
 }

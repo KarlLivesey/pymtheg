@@ -71,7 +71,6 @@ export function AnalysisPane({
   onOpenSnapshot,
   onHistoryInspect,
   onCompareInspect,
-  onTraceJump,
   importPreviousButton,
   backToComparison,
 }: {
@@ -105,7 +104,6 @@ export function AnalysisPane({
   // Show an earlier run's frozen snapshot, from History or at a compared span.
   onHistoryInspect: (run: StudioRun) => void;
   onCompareInspect: InspectComparison;
-  onTraceJump: ((span: Span) => void) | undefined;
   importPreviousButton: ReactNode;
   backToComparison: (() => void) | undefined;
 }) {
@@ -410,7 +408,7 @@ export function AnalysisPane({
             onSelectResult={setSelectedResult}
             traceIndex={traceIndex}
             onTraceIndex={setTraceIndex}
-            onJump={onTraceJump ?? onJump}
+            onJump={onJump}
           />
         )}
         {tab === "structure" && (

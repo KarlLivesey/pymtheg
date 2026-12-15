@@ -271,7 +271,7 @@ function App() {
   const root = project?.root;
   const absolute = (name: string) => absolutePath(root, name);
   const relative = (name: string) => relativePath(root, name);
-  const navigation = runNavigation(
+  const { onSnapshotJump, ...navigation } = runNavigation(
     runs,
     { runId: current?.id ?? "", file, frozen },
     range,
@@ -1032,7 +1032,7 @@ function App() {
                       : undefined
                   }
                   edit={edit}
-                  onJump={jump}
+                  onJump={onSnapshotJump ?? jump}
                   onOpenSnapshot={(path) => {
                     if (!current) return;
                     setEditorMode("text");
