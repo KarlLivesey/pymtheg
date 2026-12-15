@@ -23,7 +23,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import Ajv2020Module from "ajv/dist/2020.js";
 
 const machine =
-  "machine Counter { state n: Nat in 0..2 = 0; event add when n < 2 { n = n + 1; } invariant bounded = n <= 2; }";
+  "machine Counter { state n: Nat in 0..2 = 0; event add when n < 2 { n = n + 1; } event reset when n > 2 { n = 0; } invariant bounded = n <= 2; }";
 const good = machine + "\nflow next(n: Nat) -> Nat { return n + 1; }\n";
 test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try without runId, verify and simulate", async () => {
   const root = await mkdtemp(join(tmpdir(), "pym-r1c-design-"));
@@ -120,7 +120,7 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
       );
       assert.deepEqual(
         [domain.eventCoverageCount, domain.neverEnabledCount],
-        method === "verify" ? [1, 0] : [undefined, undefined],
+        method === "verify" ? [2, 1] : [undefined, undefined],
       );
       if (method === "verify") {
         assert.equal(run.exitStatus, 0);
@@ -146,14 +146,17 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
           runId: run.runId,
           section: "sampled_events",
         });
-        assert.equal(domain.sampledEventCount, 1);
+        assert.equal(domain.sampledEventCount, 2);
         assert.deepEqual(
           sampled.items.map(({ event }) => [
             event.name,
             event.span.file,
             event.transitionsTaken,
           ]),
-          [["add", "counter.pym", 20]],
+          [
+            ["add", "counter.pym", 20],
+            ["reset", "counter.pym", 0],
+          ],
         );
       }
       const sections =
@@ -173,8 +176,18 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
         const absent = await s.call("read_run", { ...query, eventName: "ad" });
         assert.deepEqual(
           [absent.total, absent.items, absent.nextOffset],
-          [1, [], null],
+          [section === "event_path" ? 1 : 2, [], null],
         );
+        if (section !== "event_path") {
+          const missed = await s.call("read_run", {
+            ...query,
+            zeroTransitionsOnly: true,
+          });
+          assert.deepEqual(
+            missed.items.map(({ index, event }) => [index, event.name]),
+            [[1, "reset"]],
+          );
+        }
       }
       const events = await s.call("read_run", {
         runId: run.runId,
@@ -187,7 +200,12 @@ test("MCP-only design loop: ordinary source edits, diagnostic/hint, check, try w
           event.enabledStates,
           event.transitionsTaken,
         ]),
-        method === "verify" ? [["add", "counter.pym", 2, 2]] : [],
+        method === "verify"
+          ? [
+              ["add", "counter.pym", 2, 2],
+              ["reset", "counter.pym", 0, 0],
+            ]
+          : [],
       );
       assert.ok(evidence.every((p) => p.exhaustive === (method === "verify")));
       assert.ok(

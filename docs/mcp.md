@@ -271,7 +271,9 @@ name, span and `transitionsTaken`. Zero means the samples missed that event.
 
 In the `event_coverage` and `sampled_events` sections of `read_run`, pass
 `eventName` to match an exact declared name such as `choose` or `Pool.start`
-without bindings. Each match keeps its index within the property. `total`
+without bindings. Set `zeroTransitionsOnly: true` to find events never enabled
+in a complete verification or missed in a simulation. You can combine both
+filters. Each match keeps its index within the property. `total`
 counts all selected rows and `nextOffset` points to the next match or is null.
 When `event.span.line` is present, pass `event.span.file` and `event.span.line`
 as `file` and `startLine` to `read_source` with the same `runId` to read the

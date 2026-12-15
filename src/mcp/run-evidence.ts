@@ -309,7 +309,11 @@ function* entriesFrom(
   section: EvidenceSection,
   offset: number,
   filter?: PropertyFilter,
-  search?: { name: string; position: number },
+  search?: {
+    name: string | undefined;
+    zeroTransitionsOnly: boolean;
+    position: number;
+  },
 ) {
   if (section === "property_index" && filter) {
     const last = filter.position;
@@ -350,7 +354,12 @@ function* entriesFrom(
         // Paths record expanded operations. Coverage counts declarations.
         if (section === "event_path") {
           if (entry !== search.name) continue;
-        } else if (!object(entry) || entry.name !== search.name) continue;
+        } else if (
+          !object(entry) ||
+          (search.name !== undefined && entry.name !== search.name) ||
+          (search.zeroTransitionsOnly && entry.transitionsTaken !== 0)
+        )
+          continue;
       }
       if (section === "replay_examples")
         yield { propertyId, index, example: replayOutput(root, entry) };
@@ -383,13 +392,25 @@ export function evidencePage(
   root: string,
   run: AgentRun,
   section: EvidenceSection,
-  propertyId: string | undefined,
-  offset: number,
-  limit: number,
-  analysisMethod?: AnalysisResult["method"],
-  traceOnly = false,
-  eventName?: string,
+  page: {
+    propertyId?: string | undefined;
+    offset: number;
+    limit: number;
+    analysisMethod?: AnalysisResult["method"] | undefined;
+    traceOnly?: boolean | undefined;
+    eventName?: string | undefined;
+    zeroTransitionsOnly?: boolean | undefined;
+  },
 ) {
+  const {
+    propertyId,
+    offset,
+    limit,
+    analysisMethod,
+    traceOnly = false,
+    eventName,
+    zeroTransitionsOnly = false,
+  } = page;
   const results = selectProperties(root, run.report.results, propertyId);
   let filter: PropertyFilter | undefined;
   let total = results.length;
@@ -409,8 +430,8 @@ export function evidencePage(
   let remaining = agentLimits.responseBytes - 1024;
   // A filtered page resumes at the next matching entry, even across properties.
   const search =
-    eventName !== undefined && isEventEvidence(section)
-      ? { name: eventName, position: offset }
+    (eventName !== undefined || zeroTransitionsOnly) && isEventEvidence(section)
+      ? { name: eventName, zeroTransitionsOnly, position: offset }
       : undefined;
   let nextOffset: number | null = null;
   const entries =
