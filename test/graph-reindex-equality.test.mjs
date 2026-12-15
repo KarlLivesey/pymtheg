@@ -421,6 +421,7 @@ test("a no-edit index writes nothing and answers beside another writer", async (
       writer.exec("DELETE FROM graph_links");
       const beside = await executeGraph({ command: "index", root: tree.root });
       assert.equal(beside.sync.complete, true);
+      assert.equal(beside.sync.revision, first.sync.revision);
       assert.deepEqual(beside.counts, first.counts);
     } finally {
       writer.exec("ROLLBACK");
