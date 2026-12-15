@@ -141,20 +141,15 @@ export function compareRuns(
     };
   if (files)
     return { ...header, ...fileChanges(root, files, page, previous, current) };
+  if (section === "comparison" || section === "comparison_index")
+    return {
+      ...header,
+      ...findingChanges(root, current, previous, section, page, findingsFor),
+    };
   const result =
-    section === "comparison" || section === "comparison_index"
-      ? findingChanges(
-          root,
-          current,
-          previous,
-          section,
-          offset,
-          limit,
-          findingsFor,
-        )
-      : section === "unmatched_costs"
-        ? unmatchedCosts(root, current, previous, offset, limit)
-        : workEstimates(root, current, previous, offset, limit);
+    section === "unmatched_costs"
+      ? unmatchedCosts(root, current, previous, offset, limit)
+      : workEstimates(root, current, previous, offset, limit);
   return {
     ...header,
     ...result,
@@ -378,47 +373,44 @@ function findingChanges(
   current: AgentRun,
   previous: AgentRun,
   section: "comparison" | "comparison_index",
-  offset: number,
-  limit: number,
+  { offset, limit, file }: ComparisonPage,
   findingsFor: FindingsFor,
 ) {
   const changes = findingIndices(previous, current);
   const added = changes.added.length;
   const notReported = changes.notReported.length;
-  function page(run: AgentRun, change: "added" | "notReported", start: number) {
-    const items = [];
-    const indices = changes[change];
-    const end = Math.min(indices.length, offset + limit - start);
-    const first = Math.max(0, offset - start);
-    const explain =
-      section === "comparison" && first < end
-        ? findingsFor(run.report, false).present
-        : undefined;
-    for (let i = first; i < end; i++) {
-      const findingIndex = indices[i]!;
-      const d = run.report.diagnostics[findingIndex]!;
-      if (!explain) {
-        items.push({
-          change,
-          runId: run.id,
-          findingIndex,
-          code: d.code,
-          severity: d.severity,
-          span: { ...d.span, file: agentSource(root, d.span.file) },
-          relatedLocationCount: d.related.length,
-        });
-      } else {
-        items.push({
-          change,
-          runId: run.id,
-          finding: interfaceOutput(root, { ...explain(d) }),
-        });
-      }
+  const items = [];
+  let nextOffset: number | null = null;
+  // Offsets count the full comparison, including changes in other files.
+  for (let i = offset; i < added + notReported; i++) {
+    const change = i < added ? "added" : "notReported";
+    const run = i < added ? current : previous;
+    const findingIndex = changes[change][i < added ? i : i - added]!;
+    const d = run.report.diagnostics[findingIndex]!;
+    if (file !== undefined && agentSource(root, d.span.file) !== file) continue;
+    if (items.length === limit) {
+      nextOffset = i;
+      break;
     }
-    return items;
+    if (section === "comparison_index") {
+      items.push({
+        change,
+        runId: run.id,
+        findingIndex,
+        code: d.code,
+        severity: d.severity,
+        span: { ...d.span, file: agentSource(root, d.span.file) },
+        relatedLocationCount: d.related.length,
+      });
+    } else {
+      const { present } = findingsFor(run.report, false);
+      items.push({
+        change,
+        runId: run.id,
+        finding: interfaceOutput(root, { ...present(d) }),
+      });
+    }
   }
-  const items = page(current, "added", 0);
-  items.push(...page(previous, "notReported", added));
   return {
     added,
     notReported,
@@ -426,5 +418,7 @@ function findingChanges(
     items,
     meaning:
       "Compares the two captured reports. A finding can disappear when checks, scope or coverage change. Its absence alone does not prove a fix.",
+    offset,
+    nextOffset,
   };
 }
