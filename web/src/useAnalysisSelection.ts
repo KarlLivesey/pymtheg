@@ -248,13 +248,12 @@ export function useComparisonSettings(
         starts: { ...starts, paired: 0, unpaired: 0 },
       }),
     resetFindingFilters: () => updateFindings(findingDefaults),
-    setFindingFile: (findingFile: string | null, findingSeverity?: string) => {
-      // A changed-file shortcut opens all findings at the requested severity.
-      if (findingSeverity !== undefined)
+    setFindingFile: (findingFile: string | null, scope?: "all" | "traced") => {
+      if (scope !== undefined)
         return updateFindings({
           ...findingDefaults,
           findingFile,
-          findingSeverity,
+          tracedOnly: scope === "traced",
         });
       updateFindings({
         findingFile,

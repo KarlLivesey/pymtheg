@@ -9,6 +9,7 @@ import { LinePreview } from "./LinePreview";
 import { AnalysisList } from "./AnalysisList";
 import { absolutePath, relativePath } from "./app-helpers";
 import { narrowingSearch } from "./narrowing-search";
+import { findingTraces } from "./TraceLink";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
 type Files = Report["snapshot"]["files"];
@@ -54,7 +55,7 @@ export function ComparisonFiles({
 }: {
   root: string | undefined;
   comparison: ReturnType<typeof compareReports>;
-  onFindings: (file: string) => void;
+  onFindings: (file: string, scope: "all" | "traced") => void;
   settings: ReturnType<typeof useComparisonSettings>;
   current: StudioRun;
   previous: StudioRun;
@@ -63,23 +64,38 @@ export function ComparisonFiles({
   const { fileFilter, setFileFilter } = settings;
   const searchRef = useRef<HTMLInputElement>(null);
   const { changedFiles: files } = comparison;
+  const currentResults = current.report?.results;
+  const previousResults = previous.report?.results;
   const counts = useMemo(() => {
-    const byFile = new Map<string, { added: number; notReported: number }>();
+    const byFile = new Map<
+      string,
+      { added: number; notReported: number; traced: boolean }
+    >();
     for (const side of ["added", "notReported"] as const) {
-      for (const { span } of comparison[side]) {
-        let count = byFile.get(span.file);
+      if (!comparison[side].length) continue;
+      const traceFor = findingTraces(
+        side === "added" ? currentResults : previousResults,
+      );
+      for (const finding of comparison[side]) {
+        const file = finding.span.file;
+        let count = byFile.get(file);
         if (!count) {
-          count = { added: 0, notReported: 0 };
-          byFile.set(span.file, count);
+          count = { added: 0, notReported: 0, traced: false };
+          byFile.set(file, count);
         }
         count[side]++;
+        count.traced ||= !!traceFor(finding);
       }
     }
     return byFile;
-  }, [comparison]);
+  }, [comparison, currentResults, previousResults]);
   const hasFindingChanges = useMemo(
     () => counts.size > 0 && files.some((file) => counts.has(file)),
     [counts, files],
+  );
+  const hasTracedChanges = useMemo(
+    () => hasFindingChanges && files.some((file) => counts.get(file)?.traced),
+    [hasFindingChanges, counts, files],
   );
   const { query, change, findings } = fileFilter;
   const before = sources(previous);
@@ -100,6 +116,7 @@ export function ComparisonFiles({
         if (!count) return false;
         if (findings === "added" && !count.added) return false;
         if (findings === "notReported" && !count.notReported) return false;
+        if (findings === "traced" && !count.traced) return false;
       }
       return !change || changeKind(file) === change;
     });
@@ -158,6 +175,9 @@ export function ComparisonFiles({
                 <option value="any">Any finding change</option>
                 <option value="added">New findings</option>
                 <option value="notReported">No longer reported</option>
+                {(hasTracedChanges || findings === "traced") && (
+                  <option value="traced">With a trace</option>
+                )}
               </select>
             </label>
           )}
@@ -227,7 +247,9 @@ export function ComparisonFiles({
                   className="text-link"
                   aria-label={`Findings for this file · ${path}`}
                   aria-description={summary}
-                  onClick={() => onFindings(file)}
+                  onClick={() =>
+                    onFindings(file, findings === "traced" ? "traced" : "all")
+                  }
                 >
                   Findings for this file
                 </button>
