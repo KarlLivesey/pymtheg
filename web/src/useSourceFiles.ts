@@ -31,6 +31,10 @@ import { useSourceRead } from "./useSourceRead";
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 export type SourceFiles = ReturnType<typeof useSourceFiles>;
 
+function reloadWaitMessage(path: string) {
+  return `Saving ${path}. Retry the reload when the save finishes.`;
+}
+
 async function fetchSource(path: string, signal?: AbortSignal) {
   return readSourceFile(
     await api("source?file=" + encodeURIComponent(path), undefined, signal),
@@ -301,21 +305,25 @@ export function useSourceFiles({
           if (!stillCurrent()) return;
           const reason = error instanceof Error ? error.message : String(error);
           setError((current) =>
-            current === saveError
+            current === saveError || current === reloadWaitMessage(target)
               ? `File changed on disk. Your buffer is preserved. Could not compare ${target} (${reason}). Choose Reload disk to try again.`
               : current,
           );
         }
       }
     } finally {
-      if (pendingSaves.current.get(target) === pending)
+      if (pendingSaves.current.get(target) === pending) {
         pendingSaves.current.delete(target);
+        setError((current) =>
+          current === reloadWaitMessage(target) ? "" : current,
+        );
+      }
     }
   }
   async function reloadFile() {
     const target = fileRef.current;
     if (pendingSaves.current.has(target)) {
-      setError(`Saving ${target}. Retry the reload when the save finishes.`);
+      setError(reloadWaitMessage(target));
       return;
     }
     setError("");
