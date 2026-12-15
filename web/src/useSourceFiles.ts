@@ -161,7 +161,9 @@ export function useSourceFiles({
         if (signal.aborted) return;
         const prior = sourceFilesRef.current.find((f) => f.path === path);
         const buffer = buffersRef.current[path];
-        const changedBuffer = buffer !== undefined && buffer !== prior?.text;
+        const changedBuffer =
+          buffer !== undefined &&
+          buffer !== (prior?.loaded === false ? loaded.text : prior?.text);
         if (changedBuffer && prior?.hash !== loaded.hash) {
           // Keep the old base until the user explicitly resolves both versions.
           setDiskConflict(loaded);
@@ -324,20 +326,19 @@ export function useSourceFiles({
         return;
       }
       bufferBase.loaded(bufferBases, target, fresh.hash);
-      const files = data.files.map((entry) =>
-        entry.path === target ? fresh : entry,
-      );
-      // An incomplete inventory can omit a buffered path without proving
-      // deletion. Keep the editor copy reachable and retain known deletions.
-      const listed = new Set(files.map((source) => source.path));
+      const files = new Map(data.files.map((entry) => [entry.path, entry]));
+      files.set(target, fresh);
       for (const source of sourceFilesRef.current) {
-        if (
-          !listed.has(source.path) &&
-          Object.hasOwn(buffersRef.current, source.path)
-        )
-          files.push({ ...source, loaded: false });
+        if (!Object.hasOwn(buffersRef.current, source.path)) continue;
+        const listed = files.get(source.path);
+        // Missing paths may still have drafts, including known deletions.
+        if (!listed) files.set(source.path, { ...source, loaded: false });
+        // A path-only listing has no new disk text. Keep the last read so
+        // clearing a file stays an edit and an untouched copy stays clean.
+        else if (listed.loaded === false && source.exists !== false)
+          files.set(source.path, source);
       }
-      setProject({ ...data, files });
+      setProject({ ...data, files: [...files.values()] });
       edit(fresh.text);
       setNotice("Reloaded " + basename(target));
       void runCheck("check", target);
