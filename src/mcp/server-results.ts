@@ -284,7 +284,7 @@ export function registerResultTools(
             .min(1)
             .optional()
             .describe(
-              "For file_comparison only, match an exact project-relative path. Can be combined with fileChange. When available, firstDifference gives line numbers for read_source.",
+              "Match an exact project-relative path in comparison, comparison_index or file_comparison. For findings, match the primary location. In file_comparison, combine with fileChange or use firstDifference line numbers for read_source when available.",
             ),
           fileChange: z
             .enum(fileChangeKinds)
@@ -307,8 +307,15 @@ export function registerResultTools(
     },
     async (a, ctx) => {
       const run = agentWorkspace.keptRun(workspace, a.runId);
-      if (a.file !== undefined && a.section !== "file_comparison")
-        throw Error("Use file only with file_comparison.");
+      if (
+        a.file !== undefined &&
+        a.section !== "file_comparison" &&
+        a.section !== "comparison" &&
+        a.section !== "comparison_index"
+      )
+        throw Error(
+          "Use file only with file_comparison, comparison or comparison_index.",
+        );
       if (a.fileChange !== undefined && a.section !== "file_comparison")
         throw Error("Use fileChange only with file_comparison.");
       if (a.analysisMethod !== undefined && a.section !== "property_index")
