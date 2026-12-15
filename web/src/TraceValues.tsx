@@ -3,6 +3,7 @@ import { useMemo, useRef, useState } from "react";
 import { traceValues } from "../../src/reporting/trace";
 import { useAnalysisPage } from "./AnalysisList";
 import { object } from "./app-helpers";
+import { narrowingSearch } from "./narrowing-search";
 import { TraceChanges } from "./TraceChanges";
 import type { TraceSettings } from "./useAnalysisSelection";
 import { displayValue } from "./display";
@@ -47,17 +48,22 @@ export function TraceValues({
     );
   }, [prior, current, follow]);
   const needle = follow === null ? query.trim().toLowerCase() : "";
-  const { matches, changes, firstChange } = useMemo(() => {
-    const matches = needle
-      ? all.filter((row) => row.name.toLowerCase().includes(needle))
-      : all;
-    const changes = prior ? matches.filter((row) => row.changed) : [];
-    return {
-      matches,
-      changes,
-      firstChange: changes[0] ? matches.indexOf(changes[0]) : 0,
-    };
-  }, [all, needle, prior]);
+  const search = useMemo(
+    () =>
+      narrowingSearch(all, (candidates, term) => {
+        const rows = term
+          ? candidates.filter((row) => row.name.toLowerCase().includes(term))
+          : candidates;
+        const changes = prior ? rows.filter((row) => row.changed) : [];
+        return {
+          rows,
+          changes,
+          firstChange: changes[0] ? rows.indexOf(changes[0]) : 0,
+        };
+      }),
+    [all, prior],
+  );
+  const { rows: matches, changes, firstChange } = search(needle);
   const filtered = follow === null && prior !== null && onlyChanges;
   const { page, pager } = useAnalysisPage({
     label: "Trace state values",
