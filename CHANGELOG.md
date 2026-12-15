@@ -1,5 +1,9 @@
 # Changes
 
+## 0.7.20
+
+**Studio protects drafts when you switch files during a save conflict.** If another file finishes opening while the conflict dialog is visible, **Use disk version** now updates only the file named in the dialog. The newly opened file keeps its unsaved edits and undo history (#2092).
+
 ## 0.7.19
 
 **Studio keeps your undo when saving during a reload.** Previously, a slow reload could silently replace the text you restored with Undo after saving. Save now cancels an earlier reload of that file. If a save is already running, Studio tells you when to retry the reload (#2090).
