@@ -19,7 +19,7 @@ import {
   readNow,
   whileWriting,
 } from "./coalescedRead";
-import { CodeIndexNotice, useCodeIndex } from "./ReindexCode";
+import { CodeIndexNotice } from "./ReindexCode";
 import { shownRecordId } from "./display";
 import { RecordPicker, type PickedRecord } from "./RecordPicker";
 
@@ -205,11 +205,10 @@ export function PlanVersionsPanel({
   const bare = (id: string) => id.replace(/^plan:/, "");
   const filtering = status?.toBuildOnly !== toBuildOnly;
   const stale = status?.graph?.staleFiles ?? [];
-  const codeIndex = useCodeIndex(reads);
   const content = (
     <Activity mode={loaded ? "visible" : "hidden"}>
       <CodeIndexNotice
-        index={codeIndex}
+        reads={reads}
         staleFiles={stale.length}
         onIndexed={() => readNow(versions.current, read)}
       />
