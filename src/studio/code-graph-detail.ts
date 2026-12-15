@@ -33,7 +33,7 @@ export interface NodeDetail {
   note: string | null;
   fan: FanCount[];
   /** First unresolved use with the missing-global-types reason in this selection. */
-  missingGlobalTypes?: { name: string; line: number };
+  missingGlobalTypes?: { name: string; line: number; sourceId?: string };
   /** No links in or out (structure aside). */
   isolated: boolean;
   /** Included only when the caller asks for a declaration with its source. */
@@ -114,7 +114,7 @@ function globalTypeExample(
   // Keep the lookup on the source or file index, not all unresolved links.
   const row = store.db
     .prepare(
-      `SELECT json_extract(body,'$.targetName') AS name,
+      `SELECT source,json_extract(body,'$.targetName') AS name,
               json_extract(body,'$.range.start') AS start
        FROM graph_links WHERE ${node.type === "symbol" ? "source" : "file"}=?
        AND +resolution='unresolved' AND kind<>'${STRUCTURE}'
@@ -127,6 +127,10 @@ function globalTypeExample(
     missingGlobalTypes: {
       name: row.name as string,
       line: declarationLine(text(), Number(row.start)).line,
+      ...(node.type === "file" &&
+        typeof row.source === "string" && {
+          sourceId: row.source,
+        }),
     },
   };
 }

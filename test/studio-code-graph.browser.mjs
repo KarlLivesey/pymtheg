@@ -56,8 +56,12 @@ try {
   const hint = graph.getByRole("region", { name: "Missing global types" });
   await node("sample.ts").press("Space");
   await expect(hint).toContainText("Math.max on line 2");
-  await open("sample.ts");
-  await graph.getByRole("button", { name: /^readValue,/ }).press("Space");
+  const showAffected = hint.getByRole("button", {
+    name: "Show affected declaration",
+  });
+  await showAffected.press("Enter");
+  await expect(graph.locator(".code-graph-source")).toContainText("Math.max");
+  await expect(showAffected).toHaveCount(0);
   await expect(hint).toContainText("pymtheg graph index");
   await graph.getByRole("button", { name: /^other,/ }).press("Space");
   await expect(graph.locator(".code-graph-source")).toContainText(
@@ -65,6 +69,7 @@ try {
   );
   await expect(hint).toHaveCount(0);
   await back.click();
+  await expect(showAffected).toBeVisible();
   // Search with the keyboard, keeping focus in the field while choosing.
   const search = page.getByRole("combobox", { name: "Search the code graph" });
   const results = graph.getByRole("listbox", { name: "Search results" });

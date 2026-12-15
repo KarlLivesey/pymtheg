@@ -397,8 +397,13 @@ export function CodeGraphView({
             onSelect={setSelected}
             onFocus={focusOn}
             onShowInFile={
-              level.type === "focus" || level.type === "path"
-                ? (path, id) => setLevel({ type: "file", path }, id)
+              panelNode?.type === "file" ||
+              level.type === "focus" ||
+              level.type === "path"
+                ? (path, id) => {
+                    setLevel({ type: "file", path }, id);
+                    graph.current?.focus();
+                  }
                 : null
             }
             plan={overlay ? plan : null}
