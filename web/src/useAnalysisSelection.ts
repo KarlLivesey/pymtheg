@@ -41,6 +41,10 @@ export function useTraceSettings(runId: string | undefined, property: string) {
     setEventQuery,
     exactEvent,
     setExactEvent,
+    searchForEvent: (name: string) => {
+      setEventQuery(name);
+      setExactEvent(true);
+    },
     query,
     setQuery,
     onlyChanges,
@@ -136,6 +140,8 @@ export function pathControls<T extends typeof closedPath>(
       setPath({ ...path, eventQuery, match: null }),
     setExactEvent: (exactEvent: boolean) =>
       setPath({ ...path, exactEvent, match: null }),
+    searchForEvent: (name: string) =>
+      setPath({ ...path, eventQuery: name, exactEvent: true }),
     showMatch: (index: number) =>
       setPath({ ...path, start: index, match: index }),
     showStep: (index: number) =>
