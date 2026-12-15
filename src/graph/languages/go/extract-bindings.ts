@@ -144,16 +144,24 @@ export function rootKind(desc: Desc, depth = 0): string {
 }
 
 /**
- * A binding that can hold only one func literal: declared with it and never
- * written, or declared without a value and written exactly once, with a func
- * literal. A write the extractor cannot see (address taken, op-assignment)
- * proves nothing, and neither does a binding of a named type, whose methods
- * can write it.
+ * Follow immutable initializers, which refer only to earlier bindings. Check
+ * every binding after the walk: an address taken or a method on a named
+ * func type can hide a write. A single later assignment proves a direct
+ * recursive call, but a copy could have been made before that assignment.
  */
 export function singleLiteral(binding: Binding): boolean {
-  // A named func type has methods, and a method call writes through `&h`.
-  if (binding.opaque || binding.namedType) return false;
-  if (binding.initialized)
-    return !!binding.literal && binding.writes.length === 0;
-  return binding.writes.length === 1 && binding.literalWrites[0] === true;
+  let current = binding;
+  while (!current.parameter && !current.opaque && !current.namedType) {
+    if (!current.initialized)
+      return (
+        current === binding &&
+        current.writes.length === 1 &&
+        current.literalWrites[0] === true
+      );
+    if (current.writes.length) return false;
+    if (current.literal) return true;
+    if (current.d.k !== "ref") return false;
+    current = current.d.b as Binding;
+  }
+  return false;
 }
