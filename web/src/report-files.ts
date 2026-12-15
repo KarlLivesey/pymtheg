@@ -56,8 +56,21 @@ function parseReportUpload(
     object(raw) && raw.format === "pymtheg.export/v1" ? raw : null;
   progress?.("Validating");
   const report = envelope ? envelope.report : raw;
-  if (!validateReport(report))
-    throw Error("This report does not match the Pymtheg evidence schema.");
+  if (!validateReport(report)) {
+    const error = validateReport.errors?.[0];
+    // Only name fields from the schema. An instance path or extra property
+    // can contain arbitrary text from a file chosen by mistake.
+    const field = error?.schemaPath.match(/\/properties\/([^/]+)\/[^/]+$/)?.[1];
+    let detail = "";
+    if (error?.keyword === "required")
+      detail = ` Missing required field “${error.params.missingProperty}”.`;
+    else if (field) detail = ` Check the “${field}” field.`;
+    throw Error(
+      "This report does not match the Pymtheg evidence schema." +
+        detail +
+        " Export the report again from Studio or the CLI.",
+    );
+  }
   progress?.("Preparing");
   let imported = report;
   if (envelope?.sourcePaths === "relative") {

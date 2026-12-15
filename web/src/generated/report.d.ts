@@ -1,3 +1,4 @@
+import type { ValidateFunction } from "ajv";
 import type { Report } from "../../../src/reporting/report";
-declare function validate(value: unknown): value is Report;
+declare const validate: ValidateFunction<Report>;
 export default validate;
