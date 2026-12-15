@@ -76,6 +76,12 @@ export function sourceFile(value: unknown): StudioFile {
     throw Error("Invalid source file response");
   return value as unknown as StudioFile;
 }
+export async function fetchSource(path: string, signal?: AbortSignal) {
+  return sourceFile(
+    await api("source?file=" + encodeURIComponent(path), undefined, signal),
+  );
+}
+
 export function project(value: unknown): ProjectView {
   if (
     !record(value) ||

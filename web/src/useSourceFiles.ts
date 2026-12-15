@@ -12,12 +12,7 @@ import {
   unsavedBufferEntries,
   unsavedBuffers,
 } from "../../src/studio/unsaved-buffers";
-import {
-  api,
-  ApiError,
-  project as readProject,
-  sourceFile as readSourceFile,
-} from "./api";
+import { api, ApiError, project as readProject, fetchSource } from "./api";
 import {
   basename,
   object,
@@ -26,28 +21,12 @@ import {
   type ScenarioSettings,
 } from "./app-helpers";
 import * as bufferBase from "../../src/studio/buffer-base";
-import { mergeSavedFile, sameStudioFile } from "../../src/studio/state";
+import { sameStudioFile } from "../../src/studio/state";
 import { useSourceRead } from "./useSourceRead";
+import { useSourceSaves } from "./useSourceSaves";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 export type SourceFiles = ReturnType<typeof useSourceFiles>;
-
-type PendingSave = {
-  text: string;
-  expectedHash: string | null;
-  writing: boolean;
-  earlierSaveHash?: string;
-};
-
-function reloadWaitMessage(path: string) {
-  return `Saving ${path}. Retry the reload when the save finishes.`;
-}
-
-async function fetchSource(path: string, signal?: AbortSignal) {
-  return readSourceFile(
-    await api("source?file=" + encodeURIComponent(path), undefined, signal),
-  );
-}
 
 export function useSourceFiles({
   frozen,
@@ -79,15 +58,10 @@ export function useSourceFiles({
     [file, setFile] = useState(""),
     [externalSnapshot, setExternalSnapshot] = useState<string | null>(null),
     [revision, setRevision] = useState(0),
-    [savingPaths, setSavingPaths] = useState(() => new Set<string>()),
-    [lastSave, setLastSave] = useState<{ path: string; newer: boolean } | null>(
-      null,
-    ),
     [diskConflict, setDiskConflict] = useState<StudioFile | null>(null);
   // Mutable bookkeeping kept for the life of the app; render reads it to
   // flag stale buffers.
   const [bufferBases] = useState(() => bufferBase.createSourceBufferBases());
-  const pendingSaves = useRef(new Map<string, PendingSave>());
   const revisionRef = useRef(0),
     buffersRef = useRef(buffers),
     fileRef = useRef(file),
@@ -285,127 +259,23 @@ export function useSourceFiles({
     setFrozen(original !== buffersRef.current[path]);
     setRange({ start: span.start, end: span.end });
   }
-  function acknowledgeSave(saved: StudioFile, expectedHash: string | null) {
-    bufferBase.acknowledged(bufferBases, saved.path, expectedHash, saved.hash);
-    // Refresh the buffer base in the UI even if the list is unchanged.
-    setProject((old) =>
-      old
-        ? { ...old, files: mergeSavedFile(old.files, saved, expectedHash) }
-        : old,
-    );
-  }
+  const saves = useSourceSaves({
+    bufferBases,
+    buffersRef,
+    fileRef,
+    setProject,
+    setError,
+    setDiskConflict,
+    rememberDeletedFile,
+    cancelReload: read.cancelReload,
+  });
   async function save() {
     if (!project || frozen) return;
-    const target = file;
-    const text = buffersRef.current[target] ?? diskFile?.text ?? "";
-    const expectedHash = bufferBase.expected(
-      bufferBases,
-      target,
-      diskFile?.exists === false ? null : (diskFile?.hash ?? null),
-    );
-    // Repeating the same write would conflict with our own first save.
-    const current = pendingSaves.current.get(target);
-    if (
-      current?.writing &&
-      current.expectedHash === expectedHash &&
-      current.text === text
-    )
-      return;
-    setError("");
-    // A reload started against the old save base could discard a later undo.
-    read.cancelReload(target);
-    const pending: PendingSave = { text, expectedHash, writing: true };
-    pendingSaves.current.set(target, pending);
-    const isLatest = () => pendingSaves.current.get(target) === pending;
-    // The write ends before any follow-up conflict comparison.
-    setSavingPaths((paths) => new Set(paths).add(target));
-    function finishWrite() {
-      pending.writing = false;
-      if (!isLatest()) return;
-      setSavingPaths((paths) => {
-        const remaining = new Set(paths);
-        remaining.delete(target);
-        return remaining;
-      });
-    }
-    const write = () =>
-      api("save", { path: target, text, expectedHash: pending.expectedHash });
-    try {
-      const result = await write()
-        .catch((error: unknown) => {
-          // Two edits can leave with the same base. Only retry against the
-          // hash confirmed by our own earlier write, never a disk observation.
-          const hash = pending.earlierSaveHash;
-          if (
-            !isLatest() ||
-            hash === undefined ||
-            !(error instanceof ApiError) ||
-            error.status !== 409 ||
-            !error.message.includes("File changed on disk") ||
-            bufferBase.expected(bufferBases, target, null) !== hash
-          )
-            throw error;
-          pending.expectedHash = hash;
-          return write();
-        })
-        .finally(finishWrite);
-      const saved = readSourceFile(result);
-      acknowledgeSave(saved, pending.expectedHash);
-      const latest = pendingSaves.current.get(target);
-      if (latest === pending)
-        setLastSave({
-          path: target,
-          newer: buffersRef.current[target] !== text,
-        });
-      else if (
-        latest?.writing &&
-        latest.expectedHash === pending.expectedHash &&
-        saved.hash !== pending.expectedHash &&
-        saved.path === target &&
-        saved.text === text
-      )
-        latest.earlierSaveHash = saved.hash;
-    } catch (e) {
-      // A newer save of this path may already have succeeded.
-      if (!isLatest()) return;
-      setLastSave((last) => (last?.path === target ? null : last));
-      const saveError = String(e);
-      setError(saveError);
-      if (saveError.includes("File was deleted on disk")) {
-        rememberDeletedFile(target);
-        return;
-      }
-      if (saveError.includes("File changed on disk")) {
-        const stillCurrent = () => fileRef.current === target && isLatest();
-        try {
-          // The project listing can omit the text of a file outside its preload limit.
-          const latest = await fetchSource(target);
-          if (latest.path === target && stillCurrent()) setDiskConflict(latest);
-        } catch (error) {
-          if (!stillCurrent()) return;
-          const reason = error instanceof Error ? error.message : String(error);
-          setError((current) =>
-            current === saveError || current === reloadWaitMessage(target)
-              ? `File changed on disk. Your buffer is preserved. Could not compare ${target} (${reason}). Choose Reload disk to try again.`
-              : current,
-          );
-        }
-      }
-    } finally {
-      if (isLatest()) {
-        pendingSaves.current.delete(target);
-        setError((current) =>
-          current === reloadWaitMessage(target) ? "" : current,
-        );
-      }
-    }
+    return saves.save(file, diskFile);
   }
   async function reloadFile() {
     const target = fileRef.current;
-    if (pendingSaves.current.has(target)) {
-      setError(reloadWaitMessage(target));
-      return;
-    }
+    if (saves.warnIfSaving(target)) return;
     setError("");
     const { signal, finish } = read.start("reload", target);
     const original = sourceByPath.get(target);
@@ -571,12 +441,12 @@ export function useSourceFiles({
     setFile,
     revision,
     setRevision,
-    saving: !frozen && savingPaths.has(file),
-    lastSave,
+    saving: !frozen && saves.savingPaths.has(file),
+    lastSave: saves.lastSave,
     diskConflict,
     setDiskConflict,
     bufferBases,
-    pendingSaves,
+    pendingSaves: saves.pendingSaves,
     revisionRef,
     buffersRef,
     fileRef,
@@ -587,7 +457,7 @@ export function useSourceFiles({
     selectFile,
     navigateToFile,
     jump,
-    acknowledgeSave,
+    acknowledgeSave: saves.acknowledgeSave,
     save,
     reloadFile,
     applySourcePreview,
