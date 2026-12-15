@@ -43,6 +43,10 @@ function view(job: GraphJob | null) {
       ? { completedRevision: sync.revision }
       : {}),
     ...(counts ? { counts } : {}),
+    // A finished job can still report an incomplete index without file failures.
+    ...(summary?.status === "incomplete"
+      ? { incomplete: true, staleFileCount: summary.staleFileCount }
+      : {}),
     ...(typeof firstFailedPath === "string"
       ? { failedFileCount: summary?.failedFileCount, firstFailedPath }
       : {}),

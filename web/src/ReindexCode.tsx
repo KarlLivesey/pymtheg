@@ -17,6 +17,8 @@ interface IndexRun {
   state: "none" | "running" | "complete" | "error" | "cancelled";
   progress?: { phase: string; done: number; total: number } | null;
   counts?: { files?: number; failed?: number; partial?: number };
+  incomplete?: boolean;
+  staleFileCount?: number;
   failedFileCount?: number;
   firstFailedPath?: string;
   error?: string;
@@ -91,6 +93,18 @@ function indexStatus(run: IndexView) {
           )}
           Run <code>pymtheg graph status</code> for details, then fix the issues
           and re-index.
+        </>
+      );
+    }
+    if (run.incomplete) {
+      if (run.staleFileCount)
+        return " The last Studio index was incomplete and out of date. Re-index when edits are finished.";
+      return (
+        <>
+          {" "}
+          The last Studio index was incomplete. Re-index to try again. If the
+          problem persists, run <code>pymtheg graph index --json</code> for
+          details.
         </>
       );
     }
