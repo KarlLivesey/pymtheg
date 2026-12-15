@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The explorer sidebar: the view's title, searchable design files with
 // unsaved markers, the new-design button and the workspace guide link.
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { ProjectView } from "../../src/studio/protocol";
 import { basename } from "./app-helpers";
 
@@ -24,6 +24,28 @@ export function FileExplorer({
 }) {
   const [fileQuery, setFileQuery] = useState(""),
     [fileLimit, setFileLimit] = useState(200);
+  const sources = project?.files;
+  const ordered = useMemo(
+    () =>
+      [...(sources ?? [])].sort(
+        (a, b) =>
+          a.path.localeCompare(b.path, "en", { numeric: true }) ||
+          (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
+      ),
+    [sources],
+  );
+  const query = fileQuery.toLowerCase();
+  const matches = useMemo(
+    () =>
+      query
+        ? ordered.filter((f) => f.path.toLowerCase().includes(query))
+        : ordered,
+    [ordered, query],
+  );
+  const folders = useMemo(
+    () => byFolder(matches.slice(0, fileLimit)),
+    [matches, fileLimit],
+  );
   const workspace = project
     ? (project.workspace?.name ?? basename(project.root))
     : "Your project";
@@ -62,18 +84,7 @@ export function FileExplorer({
             setFileLimit(200);
           }}
         />
-        {byFolder(
-          (project?.files ?? [])
-            .filter((f) =>
-              f.path.toLowerCase().includes(fileQuery.toLowerCase()),
-            )
-            .sort(
-              (a, b) =>
-                a.path.localeCompare(b.path, "en", { numeric: true }) ||
-                (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
-            )
-            .slice(0, fileLimit),
-        ).map(([folder, files]) => (
+        {folders.map(([folder, files]) => (
           <div key={folder} className="file-folder">
             {folder && <div className="file-folder-name">{folder}/</div>}
             <ul
@@ -99,9 +110,7 @@ export function FileExplorer({
             </ul>
           </div>
         ))}
-        {(project?.files.filter((f) =>
-          f.path.toLowerCase().includes(fileQuery.toLowerCase()),
-        ).length ?? 0) > fileLimit && (
+        {matches.length > fileLimit && (
           <button onClick={() => setFileLimit((n) => n + 200)}>
             Show 200 more files
           </button>
@@ -118,7 +127,9 @@ function byFolder<T extends { path: string }>(files: readonly T[]) {
     const folder = f.path.includes("/")
       ? f.path.slice(0, f.path.lastIndexOf("/"))
       : "";
-    folders.set(folder, [...(folders.get(folder) ?? []), f]);
+    const group = folders.get(folder);
+    if (group) group.push(f);
+    else folders.set(folder, [f]);
   }
   return [...folders].sort(([a], [b]) => (a ? (b ? 0 : 1) : b ? -1 : 0));
 }
