@@ -320,7 +320,22 @@ export function Editor(props: {
             color: "var(--ink)",
             borderColor: "var(--border)",
           },
-          ".cm-gotoLine": { paddingRight: "44px" },
+          // CodeMirror positions Close over the right edge of each panel.
+          ".cm-panel.cm-gotoLine": { paddingRight: "44px" },
+          "@media (pointer: coarse)": {
+            ".cm-panel.cm-search": { paddingRight: "44px" },
+            ".cm-search button": { minWidth: "36px", minHeight: "36px" },
+            ".cm-search .cm-textfield": {
+              width: "8em",
+              minHeight: "36px",
+              fontSize: "16px",
+            },
+            ".cm-search label": {
+              display: "inline-flex",
+              alignItems: "center",
+              minHeight: "36px",
+            },
+          },
           ".cm-gotoLine button": { minWidth: "36px", minHeight: "36px" },
           ".cm-gotoLine input": {
             width: "7em",
