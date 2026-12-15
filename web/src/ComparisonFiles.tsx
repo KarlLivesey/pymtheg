@@ -11,8 +11,15 @@ function sources(run: StudioRun) {
   return new Map(run.report?.snapshot.files.map((f) => [f.file, f.text]));
 }
 
-// Compare only the two sources the user opens. Treat LF and CRLF alike
-// while keeping each side's original offsets for the snapshot editor.
+function lineAt(text: string, start: number) {
+  const newline = text.indexOf("\n", start);
+  if (newline < 0) return { end: text.length, next: text.length + 1 };
+  const end = text[newline - 1] === "\r" ? newline - 1 : newline;
+  return { end, next: newline + 1 };
+}
+
+// Compare one line at a time on demand. Each side keeps its own original
+// offsets even when one source uses CRLF and the other uses LF.
 function firstDifference(
   file: string,
   text: string,
@@ -20,22 +27,23 @@ function firstDifference(
 ): Span {
   const top = { file, start: 0, end: 0 };
   if (!other || text === other) return top;
-  let start = 0;
-  let i = 0,
-    j = 0;
-  while (i < text.length && j < other.length) {
-    if (text.startsWith("\r\n", i)) i++;
-    if (other.startsWith("\r\n", j)) j++;
-    if (text[i] !== other[j]) break;
-    if (text[i] === "\n") start = i + 1;
-    i++;
-    j++;
+  let start = 0,
+    from = 0;
+  while (start <= text.length) {
+    const { end, next } = lineAt(text, start);
+    const prior = lineAt(other, from);
+    if (
+      from > other.length ||
+      text.slice(start, end) !== other.slice(from, prior.end)
+    )
+      return { file, start, end };
+    start = next;
+    from = prior.next;
   }
-  if (i === text.length && j === other.length) return top;
-  const newline = text.indexOf("\n", start);
-  let end = newline < 0 ? text.length : newline;
-  if (end > start && text[end - 1] === "\r") end--;
-  return { file, start, end };
+  // Only the other source has more lines. Leave the cursor at this one's end.
+  if (from <= other.length)
+    return { file, start: text.length, end: text.length };
+  return top;
 }
 
 export function ComparisonFiles({
