@@ -36,7 +36,9 @@ problems of their own.
    then Up or Down to move and Enter to open it. From a file, Home and End
    jump to the first and last files shown. Press End then Tab to reach
    **Show 200 more files** when available. Escape returns to the search field,
-   where Enter opens a single match and Escape clears the search.
+   where Enter opens a single match and Escape clears the search. If several
+   files match, enter the exact project-relative path, including case, and
+   press Enter to open it.
    If opening or reloading a file takes time, choose **Cancel file load**
    to keep editing the current buffer. Choosing another file also stops the read.
 2. Use **Blocks** to edit inputs, outputs and steps, or switch to **Text**.
