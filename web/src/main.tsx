@@ -670,6 +670,14 @@ function App() {
         onOpen={(path) => void openFile(path)}
       />
       <main className="main-workspace" inert={modalOpen}>
+        {source.readProgress && (
+          <div className="message" role="status">
+            <span>{source.readProgress.message}</span>
+            <button onClick={source.readProgress.cancel}>
+              Cancel file load
+            </button>
+          </div>
+        )}
         {reportImport.message}
         {connectionMessage && (
           <div className="message notice-message" role="status">
