@@ -39,7 +39,12 @@ try {
   await page.keyboard.press("Enter");
   await page.keyboard.insertText("call fet");
   await page.keyboard.press("Control+Space");
-  await page.getByRole("option", { name: /fetch/ }).first().click();
+  // Control+Space can refresh an automatic list that stays visible but ignores clicks.
+  await page
+    .locator(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)")
+    .getByRole("option", { name: /fetch/ })
+    .first()
+    .click();
   await expect(editor).toContainText(
     'call fetch(unknown "Value for x", valid) as result;',
   );

@@ -45,7 +45,11 @@ try {
   await page.keyboard.insertText("call res");
   await page.keyboard.press("Control+Space");
   console.log("Completion requested");
-  await page.getByRole("option", { name: /reserve/ }).click();
+  // Control+Space can refresh an automatic list that stays visible but ignores clicks.
+  await page
+    .locator(".cm-tooltip-autocomplete:not(.cm-tooltip-autocomplete-disabled)")
+    .getByRole("option", { name: /reserve/ })
+    .click();
   console.log("Completion applied");
   await expect(page.locator(".cm-content")).toContainText(
     'call reserve(unknown "Value for sku") as result;',
