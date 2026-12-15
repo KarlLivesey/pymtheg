@@ -472,13 +472,31 @@ try {
   const suggested = linked.getByRole("region", { name: "Candidate code" });
   const candidate = suggested.getByRole("listitem");
   await expect(candidate).toContainText("start (function) in app.ts:1");
-  // Why it is suggested on a line of its own, apart from where it is.
+  // Retry a failed preview in place, without linking or losing focus.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.route(
+    /\/api\/code-graph\/source\?/,
+    (route) => route.fulfill({ status: 503, json: { error: "Read failed" } }),
+    { times: 1 },
+  );
   await candidate
     .getByRole("button", { name: "Preview source for start in app.ts" })
-    .click();
+    .press("Enter");
+  await expect(candidate.getByRole("alert")).toContainText("Read failed");
+  const retry = candidate.getByRole("button", { name: "Retry preview" });
+  await page.keyboard.press("Tab"); // Link start
+  await page.keyboard.press("Tab");
+  await expect(retry).toBeFocused();
+  await expect(retry).toBeInViewport({ ratio: 1 });
+  await page.keyboard.press("Enter");
   await expect(candidate.getByRole("region", { name: "Source" })).toContainText(
     "return n + 1;",
   );
+  await expect(
+    candidate.getByRole("button", { name: "Hide source for start in app.ts" }),
+  ).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  // Why it is suggested on a line of its own, apart from where it is.
   await expect(candidate.locator("small")).toHaveText("name has start");
   const selector = await candidate
     .getByRole("button", { name: "Copy selector (app.ts:1)" })
