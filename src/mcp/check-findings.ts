@@ -37,21 +37,37 @@ export function findingPages(root: string) {
   };
 }
 
+export type FindingFilters = {
+  file?: string | undefined;
+  severity?: Finding["severity"] | undefined;
+  findingCode?: string | undefined;
+};
+
+export function matchesFinding(
+  root: string,
+  diagnostic: Finding,
+  { file, severity, findingCode }: FindingFilters,
+) {
+  return (
+    (findingCode === undefined || diagnostic.code === findingCode) &&
+    (severity === undefined || diagnostic.severity === severity) &&
+    (file === undefined || agentSource(root, diagnostic.span.file) === file)
+  );
+}
+
 export function readFindings(
   root: string,
   report: Report,
   summary: ReturnType<typeof runSummary>,
   section: "findings" | "consumer_findings",
-  page: {
+  page: FindingFilters & {
     offset: number;
     limit: number;
-    file?: string | undefined;
-    severity?: Finding["severity"] | undefined;
     findingIndex?: number | undefined;
   },
   findingsFor: ReturnType<typeof findingPages>,
 ) {
-  const { offset, limit, file, severity, findingIndex } = page;
+  const { offset, limit, file, severity, findingCode, findingIndex } = page;
   const diagnostics =
     section === "findings"
       ? report.diagnostics
@@ -82,15 +98,13 @@ export function readFindings(
   }
 
   // Keep positions in the full list, including the next matching offset.
-  const filtered = file !== undefined || severity !== undefined;
+  const filtered =
+    file !== undefined || severity !== undefined || findingCode !== undefined;
   const total = diagnostics.length;
   const indices: number[] = [];
   let nextOffset: number | null = null;
   for (let i = offset; i < total; i++) {
-    const diagnostic = diagnostics[i]!;
-    if (severity !== undefined && diagnostic.severity !== severity) continue;
-    if (file !== undefined && agentSource(root, diagnostic.span.file) !== file)
-      continue;
+    if (!matchesFinding(root, diagnostics[i]!, page)) continue;
     if (indices.length === limit) {
       nextOffset = i;
       break;
@@ -112,9 +126,9 @@ export function readFindings(
     }
   }
   return output(
-    { summary, file, severity, total, offset, items, nextOffset },
+    { summary, file, severity, findingCode, total, offset, items, nextOffset },
     false,
-    `request a smaller page. For one large finding, use section ${section} with findingIndex=${indices[0] ?? offset} and offset=0${filtered ? " without file or severity" : ""} to page its related locations.`,
+    `request a smaller page. For one large finding, use section ${section} with findingIndex=${indices[0] ?? offset} and offset=0${filtered ? " without filters" : ""} to page its related locations.`,
   );
 }
 

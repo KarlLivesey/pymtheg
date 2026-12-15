@@ -14,11 +14,15 @@ import {
 } from "../reporting/event-comparison.js";
 import { searchDifferences } from "../reporting/search-comparison.js";
 import type { Report } from "../reporting/report.js";
-import { json, type Finding } from "../shared/identity.js";
+import { json } from "../shared/identity.js";
 import { eventLocation, sourceDifference } from "./run-source.js";
 import { agentLimits } from "./limits.js";
 import { responseBytes } from "./server-shared.js";
-import type { findingPages } from "./check-findings.js";
+import {
+  type FindingFilters,
+  type findingPages,
+  matchesFinding,
+} from "./check-findings.js";
 import { agentSource, interfaceOutput } from "./identities.js";
 import type { AgentRun } from "./workspace.js";
 
@@ -38,12 +42,10 @@ export const fileChangeKinds = [
   "currentOnly",
   "previousOnly",
 ] as const;
-type ComparisonPage = {
+type ComparisonPage = FindingFilters & {
   offset: number;
   limit: number;
   eventName?: string | undefined;
-  file?: string | undefined;
-  severity?: Finding["severity"] | undefined;
   findingChange?: (typeof findingChangeKinds)[number] | undefined;
   fileChange?: (typeof fileChangeKinds)[number] | undefined;
 };
@@ -376,9 +378,10 @@ function findingChanges(
   current: AgentRun,
   previous: AgentRun,
   section: "comparison" | "comparison_index",
-  { offset, limit, file, severity, findingChange }: ComparisonPage,
+  page: ComparisonPage,
   findingsFor: FindingsFor,
 ) {
+  const { offset, limit, findingChange } = page;
   const changes = findingIndices(previous, current);
   const added = changes.added.length;
   const notReported = changes.notReported.length;
@@ -393,8 +396,7 @@ function findingChanges(
     const run = i < added ? current : previous;
     const findingIndex = changes[change][i < added ? i : i - added]!;
     const d = run.report.diagnostics[findingIndex]!;
-    if (severity !== undefined && d.severity !== severity) continue;
-    if (file !== undefined && agentSource(root, d.span.file) !== file) continue;
+    if (!matchesFinding(root, d, page)) continue;
     if (items.length === limit) {
       nextOffset = i;
       break;

@@ -299,6 +299,13 @@ export function registerResultTools(
             .describe(
               "For comparison or comparison_index, select added or no longer reported findings. Combine with file and severity. Counts and offsets cover all changes.",
             ),
+          findingCode: z
+            .string()
+            .min(1)
+            .optional()
+            .describe(
+              "Match an exact diagnostic code in findings, consumer_findings, comparison or comparison_index. Combine with file and severity. Omit all filters when reading a findingIndex.",
+            ),
           severity: z
             .enum(["error", "warning", "info"])
             .optional()
@@ -328,9 +335,11 @@ export function registerResultTools(
         throw Error(
           "Use findingChange only with comparison or comparison_index.",
         );
-      if (a.severity !== undefined && !findingSection && !findingComparison)
+      const byDiagnostic =
+        a.severity !== undefined || a.findingCode !== undefined;
+      if (byDiagnostic && !findingSection && !findingComparison)
         throw Error(
-          "Use severity only with findings, consumer_findings, comparison or comparison_index.",
+          "Use severity or findingCode only with findings, consumer_findings, comparison or comparison_index.",
         );
       if (
         a.file !== undefined &&
@@ -343,11 +352,11 @@ export function registerResultTools(
         );
       if (
         findingSection &&
-        (a.file !== undefined || a.severity !== undefined) &&
+        (a.file !== undefined || byDiagnostic) &&
         (a.findingIndex !== undefined || a.propertyId !== undefined)
       )
         throw Error(
-          "Filter findings by file or severity without findingIndex or propertyId.",
+          "Filter findings by file, severity or findingCode without findingIndex or propertyId.",
         );
       if (a.fileChange !== undefined && a.section !== "file_comparison")
         throw Error("Use fileChange only with file_comparison.");

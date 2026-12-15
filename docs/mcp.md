@@ -100,8 +100,8 @@ that finding and page its related locations.
 In the `comparison` and `comparison_index` sections of `read_run`, set `file`
 to an exact project-relative path to match the finding’s primary location.
 Set `findingChange` to `added` for new findings or `notReported` for findings
-the current run no longer reports. Use `file`, `findingChange` and `severity`
-(`error`, `warning` or `info`) separately or together.
+the current run no longer reports. Combine these filters with an exact
+`findingCode` such as `T002` or a `severity` (`error`, `warning` or `info`).
 Counts and offsets cover all changes. Follow `nextOffset` to the next match.
 
 Use `section: "file_comparison"` with the same run IDs to page through
@@ -121,10 +121,11 @@ The first check response includes up to 10 findings with reason, location and
 nextStep, bounded by a 32 KiB preview budget; `findings.nextOffset` continues with
 read_run. Full findings stay immutable there. In the `findings` or
 `consumer_findings` section, set `file` to an exact project-relative path
-to match the primary location. Filter by `severity` (`error`, `warning` or
-`info`) alone or together with `file`. Each match includes its original `findingIndex`.
+to match the primary location. Filter by exact `findingCode`, `severity`
+(`error`, `warning` or `info`) or both, with or without `file`.
+Each match includes its original `findingIndex`.
 Offsets and `total` refer to the full list. Follow `nextOffset` to the next match.
-To read one finding, omit both filters and set `findingIndex` to its zero-based
+To read one finding, omit all filters and set `findingIndex` to its zero-based
 position. The reply gives the explanation in `finding`. Use
 `offset`, `limit` and `nextOffset` to page its related locations in `items`.
 In the `findings` section, a finding that identifies one recorded counterexample
@@ -170,6 +171,7 @@ const finding = await call("read_run", {
   runId: bad.runId,
   section: "findings",
   file: "counter.pym",
+  findingCode: "T002",
   severity: "error",
 });
 expect(finding.items.some((d) => d.code === "T002" && d.nextStep)); // diagnostic + action/hint
@@ -191,6 +193,7 @@ const changeIndex = await call("read_run", {
   section: "comparison_index",
   findingChange: "notReported",
   file: "counter.pym",
+  findingCode: "T002",
   severity: "error",
   runId: checked.runId,
   previousRunId: bad.runId,
