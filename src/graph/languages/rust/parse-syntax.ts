@@ -200,6 +200,9 @@ export function arity(list: Node | null) {
     optional = false;
   for (const child of list?.namedChildren ?? []) {
     if (child.type.endsWith("comment")) continue;
+    // A trailing C variadic accepts zero or more additional arguments.
+    if (child.type === "variadic_parameter")
+      return { minimum, maximum: Number.MAX_SAFE_INTEGER };
     if (child.type === "attribute_item") {
       optional ||= /\bcfg(?:_attr)?\b/.test(child.text);
       continue;

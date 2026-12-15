@@ -185,6 +185,15 @@ export function methods(
             m.argumentSyntax,
           );
   };
+  const arityMismatch = (symbol: GraphSymbol) => {
+    const { arity, arityMinimum } = data(symbol);
+    const self = instance ? 1 : 0;
+    return (
+      typeof arity === "number" &&
+      (arity < argumentMinimum + self ||
+        Number(arityMinimum ?? arity) > argumentCount + self)
+    );
+  };
   const matches = type.symbols
     .flatMap((t) => st.methodIndex.get(`${t.id}|${name}`) ?? [])
     .filter((m) => {
@@ -199,13 +208,7 @@ export function methods(
           !visible(st, str(data(m.symbol).visibility), m.declarationPlace, loc))
       )
         return false;
-      if (
-        typeof data(m.symbol).arity === "number" &&
-        (Number(data(m.symbol).arity) < argumentMinimum + (instance ? 1 : 0) ||
-          Number(data(m.symbol).arityMinimum ?? data(m.symbol).arity) >
-            argumentCount + (instance ? 1 : 0))
-      )
-        return false;
+      if (arityMismatch(m.symbol)) return false;
       if (!instance) return true;
       const receiver = compact(str(data(m.symbol).receiverKind));
       if (!receiver || receiver === "none") return false;
@@ -424,6 +427,16 @@ export function methods(
               conditions(m)[0] === `not(${conditions(n)[0]})`),
         ),
     );
+  // For a path call, an impl with an unknown self type can still have a
+  // known signature. Keep it if the argument counts can overlap in any
+  // configuration, or if placement or attributes leave the signature open.
+  const competingPathImpl = (m: GraphSymbol) => {
+    const roots = st.unknownInherent.get(m.id);
+    if (!roots) return false;
+    return (
+      roots.has("*") || !arityMismatch(m) || itemPresence(st, m).length > 0
+    );
+  };
   const pathInherent =
     inherent.length > 0 &&
     type.symbols.every((t) =>
@@ -432,11 +445,12 @@ export function methods(
       ),
     ) &&
     covered &&
-    !unknownInherentExists &&
-    inherent.every((m) => !m.uncertain) &&
-    inherent.every((m) => !itemPresence(st, m.symbol).length) &&
-    ((inherent.length === 1 && !withoutLifetimes(typeName).includes("<")) ||
-      inherent.every((m) => applicable(m) === "yes"));
+    ((proven.length === inherent.length && !unknown.some(competingPathImpl)) ||
+      (!unknownInherentExists &&
+        inherent.length === 1 &&
+        !withoutLifetimes(typeName).includes("<") &&
+        !inherent[0]!.uncertain &&
+        !itemPresence(st, inherent[0]!.symbol).length));
   if (pathInherent)
     return { symbols: unique(inherent.map((m) => m.symbol)), complete: true };
   if (sole()) return { symbols: [inherent[0]!.symbol], complete: true };
