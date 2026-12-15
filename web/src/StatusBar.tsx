@@ -1,8 +1,54 @@
 // SPDX-License-Identifier: MIT
 // The status bar: the running or selected run, its snapshot, the buffer
 // revision and whether recovery has saved the unsaved work.
+import { useMemo, useState } from "react";
+import { reportStatus } from "../../src/reporting/status";
 import type { StudioRun } from "../../src/studio/protocol";
+import type { useRunCancellation } from "./WorkspaceToolbar";
 import { runKind, snapshotLabel } from "./app-helpers";
+
+// Mounted only outside the editor. Remember the run seen in progress here,
+// without keeping a report alive after it leaves History.
+export function BackgroundRun({
+  active,
+  runs,
+  cancellation,
+  onInspect,
+}: {
+  active: StudioRun | undefined;
+  runs: StudioRun[];
+  cancellation: ReturnType<typeof useRunCancellation>;
+  onInspect: (run: StudioRun) => void;
+}) {
+  const [seen, setSeen] = useState(active?.id);
+  if (active && active.id !== seen) setSeen(active.id);
+  const run = active ?? runs.find((item) => item.id === seen);
+  const report = run?.status === "completed" ? run.report : null;
+  const outcome = useMemo(() => report && reportStatus(report), [report]);
+  if (!run || run.status === "superseded") return null;
+  return (
+    <div className="message">
+      <span role="status">
+        {active ? "Running " : "Run · "}
+        {run.request.kind} · {run.request.file} ·{" "}
+        {active ? active.phase : (outcome ?? run.status)}
+      </span>
+      {cancellation ? (
+        <button
+          onClick={cancellation.cancel}
+          aria-disabled={cancellation.pending}
+        >
+          {cancellation.pending ? "Cancelling…" : "Cancel design run"}
+        </button>
+      ) : (
+        <>
+          <button onClick={() => onInspect(run)}>Inspect run</button>
+          <button onClick={() => setSeen(undefined)}>Dismiss run status</button>
+        </>
+      )}
+    </div>
+  );
+}
 
 export function StatusBar({
   current,

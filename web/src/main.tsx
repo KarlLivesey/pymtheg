@@ -62,7 +62,7 @@ import {
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
 import { SourcePane } from "./SourcePane";
-import { StatusBar } from "./StatusBar";
+import { BackgroundRun, StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
 import { useDeclarationForms } from "./useDeclarationForms";
 import { useDialogFocus } from "./useDialogFocus";
@@ -130,6 +130,13 @@ function App() {
   }
   const graphOpen = codeGraphOpen || designGraphOpen;
   const editorOpen = !overviewOpen && !architectureOpen && !graphOpen;
+  function openDesignEditor() {
+    workspaceViewChosen.current = true;
+    setOverviewOpen(false);
+    setCodeGraph(null);
+    leaveDesignGraph();
+    setArchitectureOpen(false);
+  }
   // The record stays mounted behind the graph. A refresh may have
   // replaced its button, in which case focus stays on the view switch.
   const graphOpener = useRef<HTMLButtonElement | null>(null);
@@ -223,7 +230,7 @@ function App() {
     [referenceSymbol, setReferenceSymbol] = useState<SymbolView | null>(null);
   const current = runs.find((r) => r.id === selectedRun) ?? runs[0] ?? null,
     report = current?.report ?? null;
-  const selection = useAnalysisSelection(current?.id);
+  const selection = useAnalysisSelection(current?.id, editorOpen);
   const { tab, setTab, resetFindingFilters } = selection;
   const scenarioState = useScenarioSettings();
   const { settings, setSettings, settingsOpen, closeScenario } = scenarioState;
@@ -671,13 +678,7 @@ function App() {
           setArchitectureOpen(false);
           setOverviewOpen(true);
         }}
-        onDesignEditor={() => {
-          workspaceViewChosen.current = true;
-          setOverviewOpen(false);
-          setCodeGraph(null);
-          leaveDesignGraph();
-          setArchitectureOpen(false);
-        }}
+        onDesignEditor={openDesignEditor}
         onArchitecture={() => {
           workspaceViewChosen.current = true;
           setCodeGraph(null);
@@ -703,19 +704,18 @@ function App() {
         onOpen={(path) => void openFile(path)}
       />
       <main className="main-workspace" inert={modalOpen}>
-        {!editorOpen && active && cancellation && (
-          <div className="message">
-            <span role="status">
-              Running {active.request.kind} · {active.request.file} ·{" "}
-              {active.phase}
-            </span>
-            <button
-              onClick={cancellation.cancel}
-              aria-disabled={cancellation.pending}
-            >
-              {cancellation.pending ? "Cancelling…" : "Cancel design run"}
-            </button>
-          </div>
+        {!editorOpen && (
+          <BackgroundRun
+            active={active}
+            runs={runs}
+            cancellation={cancellation}
+            onInspect={(run) => {
+              openDesignEditor();
+              navigation.onHistoryInspect(run);
+              resetFindingFilters();
+              selection.selectTab("findings", true);
+            }}
+          />
         )}
         {cancellation?.error && (
           <div className="message error-message" role="alert">

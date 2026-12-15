@@ -267,7 +267,10 @@ export function useComparisonSettings(
   };
 }
 
-export function useAnalysisSelection(runId: string | undefined) {
+export function useAnalysisSelection(
+  runId: string | undefined,
+  editorOpen: boolean,
+) {
   const contentRef = useRef<HTMLDivElement>(null);
   const revealAnalysis = useRef(false);
   const returnSource = useRef<string | undefined>(undefined);
@@ -297,7 +300,7 @@ export function useAnalysisSelection(runId: string | undefined) {
     setTraceIndex(0);
   }
   useLayoutEffect(() => {
-    if (!revealAnalysis.current) return;
+    if (!editorOpen || !revealAnalysis.current) return;
     revealAnalysis.current = false;
     const source = returnSource.current;
     returnSource.current = undefined;
@@ -315,10 +318,10 @@ export function useAnalysisSelection(runId: string | undefined) {
       }
     }
     focusAnalysis();
-  }, [tab]);
+  }, [tab, editorOpen]);
   function selectTab(id: string, focusContent = false) {
     if (focusContent || window.matchMedia("(max-width: 920px)").matches) {
-      if (tab === id) focusAnalysis();
+      if (tab === id && editorOpen) focusAnalysis();
       else revealAnalysis.current = true;
     }
     setTab(id);
