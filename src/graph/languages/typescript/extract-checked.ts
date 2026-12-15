@@ -375,7 +375,7 @@ export function checkedResolution(state: ExtractionState) {
               (globals.hasInstalledTypes &&
                 receiver &&
                 importer.installedUnit(source) === unit &&
-                importer.returnedMemberTarget(declaration, unit, checker)));
+                importer.inlineMemberTarget(declaration, unit, checker)));
           if (proved) {
             if (meaning === "type" && importer.installedUnit(source))
               installedType = true;

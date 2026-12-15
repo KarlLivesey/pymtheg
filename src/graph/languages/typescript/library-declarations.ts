@@ -117,8 +117,8 @@ export function declaredSymbol(declaration: ts.Declaration, bundled: boolean) {
   return { symbol, member, namedOwner, literal };
 }
 
-/** A named member written directly in a named installed factory's return type. */
-export function returnedMemberName(
+/** A member of an inline type in an installed alias or factory return. */
+export function inlineMemberName(
   declaration: ts.Declaration,
   checker: ts.TypeChecker,
 ): string | undefined {
@@ -128,9 +128,32 @@ export function returnedMemberName(
   )
     return undefined;
   const type = declaration.parent;
-  const factory = type.parent;
+  const member = nameOf(declaration);
+  if (!member || !ts.isTypeLiteralNode(type)) return undefined;
+  const parent = type.parent;
+  if (ts.isTypeReferenceNode(parent)) {
+    // A wrapper can nest or replace its argument's properties. Name the
+    // alias only when it exposes this very declaration as its own member.
+    const alias = parent.parent;
+    if (
+      !ts.isTypeAliasDeclaration(alias) ||
+      alias.type !== parent ||
+      !ts.isSourceFile(alias.parent) ||
+      !ts.isExternalModule(alias.parent)
+    )
+      return undefined;
+    const owner = checker.getSymbolAtLocation(alias.name);
+    if (owner?.declarations?.length !== 1) return undefined;
+    const selected = checker.getPropertyOfType(
+      checker.getDeclaredTypeOfSymbol(owner),
+      member,
+    )?.declarations;
+    return selected?.length === 1 && selected[0] === declaration
+      ? `${alias.name.text}.${member}`
+      : undefined;
+  }
+  const factory = parent;
   if (
-    !ts.isTypeLiteralNode(type) ||
     !ts.isFunctionDeclaration(factory) ||
     type !== factory.type ||
     !factory.name ||
@@ -138,14 +161,9 @@ export function returnedMemberName(
     !(ts.getCombinedModifierFlags(factory) & ts.ModifierFlags.Export)
   )
     return undefined;
-  const member = nameOf(declaration);
   const owner = checker.getSymbolAtLocation(factory.name);
   const property = checker.getSymbolAtLocation(declaration.name);
-  if (
-    !member ||
-    owner?.declarations?.length !== 1 ||
-    property?.declarations?.length !== 1
-  )
+  if (owner?.declarations?.length !== 1 || property?.declarations?.length !== 1)
     return undefined;
   return `ReturnType<typeof ${factory.name.text}>.${member}`;
 }

@@ -12,7 +12,7 @@ import {
   inModuleAugmentation,
   mappedMemberOwner,
   moduleExportsOwner,
-  returnedMemberName,
+  inlineMemberName,
 } from "./library-declarations.js";
 import {
   bundledLibraryUnit,
@@ -440,13 +440,13 @@ export function libraryReader(
             return !symbol || !symbols?.has(symbol);
           });
         },
-        returnedMemberTarget(
+        inlineMemberTarget(
           declaration: ts.Declaration,
           unit: Unit,
           checker: ts.TypeChecker,
         ) {
           if (!unit.installedRoot) return undefined;
-          const name = returnedMemberName(declaration, checker);
+          const name = inlineMemberName(declaration, checker);
           return name && qualifiedTarget(declaration, unit, name, checker);
         },
         /** A mapped member: the top-level alias of its mapping, with the key. */
