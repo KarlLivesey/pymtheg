@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from "react";
+import type { RecordCodeLinks } from "../../src/shared/record-code-links";
 import { canSuggestSelector } from "../../src/shared/selector-suggestions";
 import type { SearchHit } from "../../src/studio/code-graph-detail";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { GraphReadError } from "./GraphReadError";
-import { api } from "./api";
+import { api, ApiError } from "./api";
 import { SelectorLimit } from "./SelectorLimit";
 
 type Hit = SearchHit & { node: { type: "symbol"; id: string } };
+const targetKey = (link: RecordCodeLinks["links"][number]) =>
+  `${link.id}:${link.target}`;
 
 /** Find a declaration in the code graph and link it to a planning record. */
 export function LinkCodeSearch({
   record,
+  missing,
   readKey,
   indexed = true,
   onOpenCode,
   onLinked,
 }: {
   record: string;
+  /** Undefined while the record's links are being refreshed. */
+  missing: RecordCodeLinks["links"] | undefined;
   /** Refresh open searches together with the record's linked code. */
   readKey: string;
   /** Whether the code has been indexed; with no index nothing can match. */
@@ -26,6 +32,10 @@ export function LinkCodeSearch({
   onLinked: () => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
+  // A refresh must never silently switch a replacement to an add or a new target.
+  const [target, setTarget] = useState("");
+  const replacing = missing?.find((link) => targetKey(link) === target);
+  const unavailable = !!target && !replacing;
   const [attempt, setAttempt] = useState(0);
   const [bySelector, setBySelector] = useState(false);
   // A refresh tries the exact selector again, even after showing suggestions.
@@ -106,15 +116,23 @@ export function LinkCodeSearch({
       : null;
   const hits = current?.hits ?? [];
   async function link(hit: Hit) {
+    if (busy || unavailable) return;
     setBusy(true);
-    setMessage("");
+    setMessage(replacing ? "Replacing link…" : "Linking code…");
     try {
-      const result = (await api("architecture/code-links/add", {
-        record,
-        selector: hit.node.id,
-      })) as { status: string; message: string };
+      const result = (await (replacing
+        ? api("architecture/code-links/refresh", {
+            link: replacing.id,
+            expectedTarget: replacing.target,
+            to: hit.node.id,
+          })
+        : api("architecture/code-links/add", {
+            record,
+            selector: hit.node.id,
+          }))) as { status: string; message: string };
       setMessage(result.message);
-      if (result.status === "created") {
+      if (result.status === "created" || result.status === "refreshed") {
+        setTarget("");
         setFound(null);
         setSuggestAt(undefined);
         setQuery("");
@@ -122,12 +140,49 @@ export function LinkCodeSearch({
       }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : String(e));
+      if (replacing && e instanceof ApiError && e.status === 409) onLinked();
     } finally {
       setBusy(false);
     }
   }
   return (
     <div className="link-code-search">
+      {(!!missing?.length || target) && (
+        <label>
+          Link action{" "}
+          <select
+            value={target}
+            disabled={busy || !missing}
+            onChange={(e) => {
+              setTarget(e.target.value);
+              setMessage("");
+            }}
+          >
+            <option value="">Add a new link</option>
+            {unavailable && (
+              <option value={target} disabled>
+                Link unavailable
+              </option>
+            )}
+            {missing?.map((link) => (
+              <option key={link.id} value={targetKey(link)}>
+                Replace {link.name} ({link.kind}) in {link.path}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      {unavailable && missing && !busy && (
+        <p role="status">
+          The selected link is unavailable. Choose a link action.
+        </p>
+      )}
+      {replacing && (
+        <p>
+          Replace the missing link to {replacing.name} in {replacing.path} and
+          keep its history.
+        </p>
+      )}
       <label>
         Link code
         <input
@@ -191,12 +246,17 @@ export function LinkCodeSearch({
                   type="button"
                   className="button secondary"
                   aria-label={
-                    hit.at ? `Link ${hit.name} in ${hit.at}` : undefined
+                    replacing
+                      ? `Replace ${replacing.name} with ${hit.name} in ${hit.at ?? hit.file}`
+                      : hit.at
+                        ? `Link ${hit.name} in ${hit.at}`
+                        : undefined
                   }
-                  disabled={busy}
+                  disabled={busy || unavailable}
                   onClick={() => void link(hit)}
                 >
-                  Link {hit.name}
+                  {replacing ? `Replace ${replacing.name} with` : "Link"}{" "}
+                  {hit.name}
                 </button>
               </CodeLinkActions>
             </li>

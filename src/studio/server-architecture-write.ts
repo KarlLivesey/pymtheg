@@ -83,7 +83,7 @@ export async function architectureWriteRoutes({
       return send(await withConflicts(service, { status: "removed" }));
     }
     if (url.pathname === "/api/architecture/code-links/refresh") {
-      // Accept the current code (and record) of a link after review.
+      // A replacement must name the exact search hit and the target reviewed.
       if (
         !object(data) ||
         typeof data.link !== "string" ||
@@ -91,10 +91,18 @@ export async function architectureWriteRoutes({
           typeof data.expectedTarget !== "string")
       )
         throw new StudioError(400, "Choose the link to accept.");
+      if (
+        data.to !== undefined &&
+        (typeof data.to !== "string" ||
+          !/^symbol:[a-f0-9]{64}$/.test(data.to) ||
+          !data.expectedTarget)
+      )
+        throw new StudioError(400, "Choose the link and its replacement.");
       // The link's target as the page showed it: a changed link is kept.
       const result = await refreshCodeLink({
         root: service.root,
         link: data.link,
+        ...(data.to !== undefined ? { to: data.to } : {}),
         noSync: true,
         ...(data.expectedTarget !== undefined
           ? { expectedTarget: data.expectedTarget }
