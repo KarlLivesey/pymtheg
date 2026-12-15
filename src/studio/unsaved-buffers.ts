@@ -6,20 +6,27 @@ type DiskSource = {
   loaded?: boolean | undefined;
 };
 
-/** Cached source is not an edit. Share this distinction across checks, recovery and imports. */
+/** Missing and unloaded files have no disk text to compare, even for an empty draft. */
+export function isUnsavedBuffer(
+  text: string | undefined,
+  original: DiskSource | undefined,
+) {
+  return (
+    text !== undefined &&
+    (!original ||
+      original.exists === false ||
+      original.loaded === false ||
+      original.text !== text)
+  );
+}
+
 export function unsavedBufferEntries(
   buffers: Readonly<Record<string, string>>,
   byPath: ReadonlyMap<string, DiskSource>,
 ) {
-  return Object.entries(buffers).filter(([path, text]) => {
-    const original = byPath.get(path);
-    return (
-      !original ||
-      original.exists === false ||
-      original.loaded === false ||
-      original.text !== text
-    );
-  });
+  return Object.entries(buffers).filter(([path, text]) =>
+    isUnsavedBuffer(text, byPath.get(path)),
+  );
 }
 
 export function unsavedBuffers(
