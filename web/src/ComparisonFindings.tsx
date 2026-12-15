@@ -11,10 +11,25 @@ import {
 } from "./FindingFilters";
 import { AnalysisList } from "./AnalysisList";
 import { relativePath } from "./app-helpers";
+import { narrowingSearch } from "./narrowing-search";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
 const severityLabels = { error: "Error", warning: "Warning", info: "Info" };
+
+function comparedFindingSearch(rows: Finding[], root: string | undefined) {
+  return narrowingSearch(rows, (candidates, needle) => {
+    if (!needle) return { rows: candidates };
+    return {
+      rows: candidates.filter(
+        ({ code, message, span }) =>
+          code.toLowerCase().includes(needle) ||
+          message.toLowerCase().includes(needle) ||
+          relativePath(root, span.file).toLowerCase().includes(needle),
+      ),
+    };
+  });
+}
 
 export function ComparisonFindings({
   searchRef,
@@ -49,27 +64,20 @@ export function ComparisonFindings({
     [added, notReported],
   );
   const filterFile = multipleFiles && file === null ? onFilterFile : undefined;
-  const selected = useMemo(
+  const search = useMemo(
     () => ({
-      added: selectFindings(added, severity, file),
-      notReported: selectFindings(notReported, severity, file),
+      added: comparedFindingSearch(selectFindings(added, severity, file), root),
+      notReported: comparedFindingSearch(
+        selectFindings(notReported, severity, file),
+        root,
+      ),
     }),
-    [added, notReported, severity, file],
+    [added, notReported, severity, file, root],
   );
-  const matches = useMemo(() => {
-    if (!needle) return selected;
-    function include({ code, message, span }: Finding) {
-      return (
-        code.toLowerCase().includes(needle) ||
-        message.toLowerCase().includes(needle) ||
-        relativePath(root, span.file).toLowerCase().includes(needle)
-      );
-    }
-    return {
-      added: selected.added.filter(include),
-      notReported: selected.notReported.filter(include),
-    };
-  }, [selected, root, needle]);
+  const matches = {
+    added: search.added(needle).rows,
+    notReported: search.notReported(needle).rows,
+  };
   const count = matches.added.length + matches.notReported.length;
   return (
     <>
