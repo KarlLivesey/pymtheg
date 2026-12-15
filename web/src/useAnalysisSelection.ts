@@ -156,7 +156,7 @@ export function useComparisonSettings(
     showUnchanged: false,
     showFiles: false,
     showScope: false,
-    fileQuery: "",
+    fileFilter: { query: "", change: "" },
     workQuery: "",
     eventFilter: { query: "", exact: false },
     eventDifferences: false,
@@ -200,8 +200,8 @@ export function useComparisonSettings(
       setSettings({ ...settings, showFiles }),
     setShowScope: (showScope: boolean) =>
       setSettings({ ...settings, showScope }),
-    setFileQuery: (fileQuery: string) =>
-      setSettings({ ...settings, fileQuery, starts: { ...starts, files: 0 } }),
+    setFileFilter: (fileFilter: typeof defaults.fileFilter) =>
+      setSettings({ ...settings, fileFilter, starts: { ...starts, files: 0 } }),
     setEventDifferences: (eventDifferences: boolean) =>
       setSettings({
         ...settings,
