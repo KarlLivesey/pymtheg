@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { api } from "./api";
 
 interface IndexRun {
@@ -10,6 +10,22 @@ interface IndexRun {
   autoSync?: { mode: string; pending: boolean; reason?: string };
 }
 
+function indexStatus(run: IndexRun) {
+  if (run.state === "running") {
+    const p = run.progress;
+    return p ? ` ${p.phase}: ${p.done} of ${p.total}` : " Starting…";
+  }
+  if (run.state === "complete") {
+    const files = run.counts?.files;
+    if (files === undefined) return " Indexing complete.";
+    return ` Indexed ${files} ${files === 1 ? "file" : "files"}.`;
+  }
+  if (run.state === "error")
+    return ` The index did not finish: ${run.error ?? "unknown error"}`;
+  if (run.state === "cancelled") return " Indexing cancelled.";
+  return "";
+}
+
 /**
  * Re-index the project's code from Studio, showing the run's progress. While
  * auto-sync keeps the index current the button is not offered; when it is off
@@ -17,30 +33,54 @@ interface IndexRun {
  */
 export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
   const [run, setRun] = useState<IndexRun | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [readError, setReadError] = useState("");
+  const indexed = useEffectEvent(onIndexed);
   const [autoSync, setAutoSync] = useState<IndexRun["autoSync"]>();
-  useEffect(() => {
-    let live = true;
-    api("code-index")
-      .then((value) => live && setAutoSync((value as IndexRun).autoSync))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, []);
   const running = run?.state === "running";
   useEffect(() => {
-    if (!running) return;
-    const timer = setInterval(() => {
-      api("code-index")
-        .then((value) => {
-          const next = value as IndexRun;
-          setRun(next);
-          if (next.state === "complete") onIndexed();
-        })
-        .catch(() => {});
-    }, 500);
-    return () => clearInterval(timer);
-  }, [running, onIndexed]);
+    if (run && run.state !== "running") return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    let timer: number | undefined;
+    async function read() {
+      let next: IndexRun;
+      try {
+        next = (await api("code-index", undefined, signal)) as IndexRun;
+      } catch (error) {
+        if (signal.aborted) return;
+        setReadError(error instanceof Error ? error.message : String(error));
+        timer = window.setTimeout(() => void read(), 3000);
+        return;
+      }
+      if (signal.aborted) return;
+      setReadError("");
+      setAutoSync(next.autoSync);
+      setRun(next);
+      if (run && next.state === "complete") indexed();
+    }
+    // Rejoin an active job on entry. Only schedule another read after a reply.
+    if (run) timer = window.setTimeout(() => void read(), 500);
+    else void read();
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [run]);
+
+  async function start() {
+    setStarting(true);
+    try {
+      setRun((await api("code-index", {})) as IndexRun);
+    } catch (error) {
+      setRun({
+        state: "error",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    } finally {
+      setStarting(false);
+    }
+  }
   if (
     !running &&
     (autoSync?.mode === "watching" || autoSync?.mode === "reading")
@@ -62,30 +102,15 @@ export function ReindexCode({ onIndexed }: { onIndexed: () => void }) {
       <button
         type="button"
         className="button secondary"
-        disabled={running}
-        onClick={() =>
-          void api("code-index", {})
-            .then((value) => setRun(value as IndexRun))
-            .catch((e: unknown) =>
-              setRun({
-                state: "error",
-                error: e instanceof Error ? e.message : String(e),
-              }),
-            )
-        }
+        disabled={!run || starting || running}
+        onClick={() => void start()}
       >
-        {running ? "Re-indexing code…" : "Re-index code"}
+        {starting || running ? "Re-indexing code…" : "Re-index code"}
       </button>
       <span role="status">
-        {running
-          ? run.progress
-            ? ` ${run.progress.phase}: ${run.progress.done} of ${run.progress.total}`
-            : " starting"
-          : run?.state === "complete"
-            ? ` Indexed ${run.counts?.files ?? 0} ${run.counts?.files === 1 ? "file" : "files"}.`
-            : run?.state === "error"
-              ? ` The index did not finish: ${run.error ?? "unknown error"}`
-              : ""}
+        {!run && !readError && " Checking index status…"}
+        {starting ? " Starting…" : run && indexStatus(run)}
+        {readError && ` Cannot read index progress. Retrying… ${readError}`}
       </span>
     </div>
   );
