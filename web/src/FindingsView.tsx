@@ -86,18 +86,18 @@ export function FindingsView({
       ),
     [diagnostics],
   );
+  const selected = useMemo(
+    () =>
+      filter === "all" ? ordered : ordered.filter((d) => d.severity === filter),
+    [ordered, filter],
+  );
+  const needle = query.toLowerCase();
   const findings = useMemo(() => {
-    if (filter === "all" && !query) return ordered;
-    const needle = query.toLowerCase();
-    return ordered.filter(
-      (d) =>
-        (filter === "all" || d.severity === filter) &&
-        (!needle ||
-          `${d.code} ${d.message} ${d.span.file}`
-            .toLowerCase()
-            .includes(needle)),
+    if (!needle) return selected;
+    return selected.filter((d) =>
+      `${d.code} ${d.message} ${d.span.file}`.toLowerCase().includes(needle),
     );
-  }, [ordered, filter, query]);
+  }, [selected, needle]);
   const explain = useMemo(
     () =>
       report
