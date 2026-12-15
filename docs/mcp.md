@@ -100,6 +100,8 @@ that finding and page its related locations.
 
 Use `section: "file_comparison"` with the same run IDs to page through
 project-relative paths. Each item is `changed`, `currentOnly` or `previousOnly`.
+Set `fileChange` to one of those values to filter the page. `total` and
+`offset` count all changed paths. `nextOffset` points to the next match.
 A null `currentHash` or `previousHash` means that run did not capture the
 file. Different coverage can explain this. Pass the path and a run ID that
 includes it to `read_source` to inspect that version.
@@ -178,6 +180,7 @@ expect(removed.runId === bad.runId && removed.change === "notReported");
 expect(finding.items[removed.findingIndex].code === removed.code);
 const files = await call("read_run", {
   section: "file_comparison",
+  fileChange: "changed",
   runId: checked.runId,
   previousRunId: bad.runId,
 });

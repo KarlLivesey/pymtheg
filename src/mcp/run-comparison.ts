@@ -32,10 +32,16 @@ export const comparisonSections = [
   "event_comparison",
 ] as const;
 type ComparisonSection = (typeof comparisonSections)[number];
+export const fileChangeKinds = [
+  "changed",
+  "currentOnly",
+  "previousOnly",
+] as const;
 type ComparisonPage = {
   offset: number;
   limit: number;
   eventName?: string | undefined;
+  fileChange?: (typeof fileChangeKinds)[number] | undefined;
 };
 type FindingsFor = ReturnType<typeof findingPages>;
 
@@ -134,9 +140,9 @@ export function compareRuns(
       ...header,
       ...differencePage(root, section, previous, current, header, page),
     };
-  const result = files
-    ? fileChanges(root, files, offset, limit)
-    : section === "comparison" || section === "comparison_index"
+  if (files) return { ...header, ...fileChanges(root, files, page) };
+  const result =
+    section === "comparison" || section === "comparison_index"
       ? findingChanges(
           root,
           current,
@@ -254,23 +260,36 @@ function differencePage(
 function fileChanges(
   root: string,
   { before, after, changedFiles }: FileChanges,
-  offset: number,
-  limit: number,
+  { offset, limit, fileChange }: ComparisonPage,
 ) {
-  return {
-    total: changedFiles.length,
-    items: changedFiles.slice(offset, offset + limit).map((file) => ({
+  const items = [];
+  let nextOffset: number | null = null;
+  for (let i = offset; i < changedFiles.length; i++) {
+    const file = changedFiles[i]!;
+    const change = !before.has(file)
+      ? "currentOnly"
+      : !after.has(file)
+        ? "previousOnly"
+        : "changed";
+    if (fileChange !== undefined && change !== fileChange) continue;
+    if (items.length === limit) {
+      nextOffset = i;
+      break;
+    }
+    items.push({
       file: relative(root, file),
-      change: !before.has(file)
-        ? "currentOnly"
-        : !after.has(file)
-          ? "previousOnly"
-          : "changed",
+      change,
       previousHash: before.get(file) ?? null,
       currentHash: after.get(file) ?? null,
-    })),
+    });
+  }
+  return {
+    total: changedFiles.length,
+    items,
     meaning:
       "A file captured by only one run can reflect different check coverage. Use read_source with the file and a runId whose hash is present.",
+    offset,
+    nextOffset,
   };
 }
 
