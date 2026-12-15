@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { SearchHit } from "../../src/studio/code-graph-detail";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
+import { GraphReadError } from "./GraphReadError";
 import { api } from "./api";
 import { SelectorLimit } from "./SelectorLimit";
 
@@ -23,6 +24,8 @@ export function LinkCodeSearch({
   onOpenCode: OpenCode;
   onLinked: () => void;
 }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [attempt, setAttempt] = useState(0);
   const [bySelector, setBySelector] = useState(false);
   const scope = bySelector ? "selector" : "declarations";
   const [query, setQuery] = useState(""),
@@ -84,7 +87,7 @@ export function LinkCodeSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [record, text, readKey, scope, indexed]);
+  }, [record, text, readKey, scope, indexed, attempt]);
   const current =
     indexed &&
     found?.record === record &&
@@ -119,6 +122,7 @@ export function LinkCodeSearch({
       <label>
         Link code
         <input
+          ref={input}
           className="text-input"
           aria-label="Find code to link"
           value={query}
@@ -188,7 +192,19 @@ export function LinkCodeSearch({
             : "This search will run once code is indexed."}
         </p>
       )}
-      {current?.error && <p role="alert">Search failed: {current.error}</p>}
+      {current?.error && (
+        <div role="alert">
+          <GraphReadError
+            error={`Search failed: ${current.error}`}
+            label="Retry search"
+            retry={() => {
+              input.current?.focus();
+              setFound(null);
+              setAttempt((n) => n + 1);
+            }}
+          />
+        </div>
+      )}
       {current && !current.error && !hits.length && (
         <p className="muted">
           No declaration matches. The code graph answers from its last index.
