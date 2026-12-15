@@ -16,7 +16,12 @@ import {
 import { namedDeclaration } from "./resolve-identity.js";
 import { lookupName, scopeLookup } from "./resolve-scope.js";
 import { selectName } from "./resolve-select.js";
-import { stdQualified, stdSelect, withStd } from "./resolve-std.js";
+import {
+  embeddedMember,
+  stdQualified,
+  stdSelect,
+  withStd,
+} from "./resolve-std.js";
 import {
   callResult,
   sameType,
@@ -236,6 +241,17 @@ export function select(
   if (type.kind !== "project") return NONE;
   const found = selectName(r, type.syms, desc.n, from);
   if (found.kind === "failed") return { e: "unknown", cause: found.cause };
+  // Keep an embedded library method's results for the next selector.
+  if (!fields && found.kind === "unknown") {
+    const method = embeddedMember(r, type.syms, desc.n, from);
+    if (method?.kind === "method") {
+      return {
+        e: "external",
+        name: `${method.ownerPkg}.${method.ownerType}.${method.name}`,
+        std: { t: "func", results: method.results ?? [] },
+      };
+    }
+  }
   if (found.kind !== "found") return NONE;
   if (!fields && found.syms.every((symbol) => symbol.kind === "field"))
     return {

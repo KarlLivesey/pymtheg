@@ -439,6 +439,8 @@ Source-only unless the Go toolchain route is on.
   Members of standard-library types get their declaring owner from a table of
   Go's exported API shipped with the package (no Go needed at run time); a
   member released after the module's `go` directive is not resolved.
+  When a project interface embeds only standard-library interfaces, an
+  inherited method with one proven owner also resolves to that owner.
 - **Unresolved:** receivers whose type the source does not show; members of
   third-party types (`library-member-unproven`; the Go route can settle them);
   imports Go forbids or two modules provide (`import-destination-uncertain`);

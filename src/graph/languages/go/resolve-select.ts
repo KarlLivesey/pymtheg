@@ -25,7 +25,7 @@ import {
   pkgOf,
   visible,
 } from "./resolve-scope.js";
-import { goDirective, stdEmbedded } from "./resolve-std.js";
+import { goDirective, stdEmbedded, stdInterfaceMethod } from "./resolve-std.js";
 import { typeFromRef } from "./resolve-typeof.js";
 import { cut, kept, memoGet, memoSet, over } from "./resolve-memo.js";
 import type { GoResolver } from "./resolve.js";
@@ -423,8 +423,14 @@ export function selectIn(
         // A project declaration of the name is the method even if an embedded
         // external interface also has it (identical methods merge).
         if (flat.syms.length) found.push(...flat.syms);
-        else if (flat.unknown)
-          externalAt = Math.min(externalAt ?? depth, depth);
+        else if (flat.unknown) {
+          const method =
+            std && !skipExternal && ifaces.length === 1
+              ? stdInterfaceMethod(r, ifaces[0]!, name, from)
+              : undefined;
+          if (method) library.push({ at: depth, member: method });
+          else externalAt = Math.min(externalAt ?? depth, depth);
+        }
       }
       const structural = views.filter((item) => !item.iface);
       found.push(

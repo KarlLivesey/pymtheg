@@ -146,6 +146,12 @@ test("project types embedding a standard-library type follow Go's depth rule", a
     "a/a.go": lines(
       "package a",
       'import "sync"',
+      'import "net/http"',
+      'import "net"',
+      'import "io"',
+      "type Writer interface { http.ResponseWriter; http.Flusher }",
+      "type Overlap interface { io.Closer; net.Conn }",
+      'func write(w Writer, c Overlap) { w.Header().Set("a", "b"); c.Close() }',
       "type Guarded struct {",
       "\tsync.Mutex",
       "\tn int",
@@ -178,6 +184,15 @@ test("project types embedding a standard-library type follow Go's depth rule", a
     ),
   });
   const file = "a/a.go";
+  assert.equal(
+    outcome(at(links, file, "w.Header")),
+    std("net/http", "ResponseWriter.Header"),
+  );
+  assert.equal(
+    outcome(at(links, file, "w.Header().Set")),
+    std("net/http", "Header.Set"),
+  );
+  assert.equal(outcome(at(links, file, "c.Close")), "unresolved");
   assert.equal(outcome(at(links, file, "g.Lock")), std("sync", "Mutex.Lock"));
   assert.match(outcome(at(links, file, "o.Lock")), /^checkout /);
   assert.equal(
