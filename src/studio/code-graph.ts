@@ -4,6 +4,7 @@
 // the declarations of one file (here). Links between the shown nodes are
 // counted, never listed; a file's level reads only that file's own links.
 import { lineOf, lineStarts } from "../shared/lines.js";
+import { fileSummaryIndex } from "../graph/store-schema.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 
@@ -123,17 +124,22 @@ interface Declaration {
   note: string | null;
 }
 
+/** Read status and module without parsing the file body on current stores. */
+export function fileSummary(store: SqliteGraphStore, path: string) {
+  const db = store.db;
+  return db
+    .prepare(
+      `SELECT status,json_extract(body,'$.module') AS module
+       FROM graph_files${fileSummaryIndex(db)} WHERE path=?`,
+    )
+    .get(path);
+}
+
 export function fileView(store: SqliteGraphStore, path: string): FileView {
   checkedPath(path);
   const db = store.db;
   store.readCheckpoint?.();
-  // The status and module from the file's summary index: the stored body
-  // (the whole source text) is not parsed for them.
-  const file = db
-    .prepare(
-      "SELECT status,json_extract(body,'$.module') AS module FROM graph_files INDEXED BY graph_file_summary WHERE path=?",
-    )
-    .get(path);
+  const file = fileSummary(store, path);
   const snapshot = graphStore.fileSnapshot(store, path);
   const length = snapshot?.text.length ?? 0;
   const starts = lineStarts(snapshot?.text ?? "");
