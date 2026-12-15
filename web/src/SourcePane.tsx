@@ -26,6 +26,7 @@ export function SourcePane({
   value,
   frozen,
   dirty,
+  checkedText,
   checkedCurrent,
   editorMode,
   setEditorMode,
@@ -67,6 +68,7 @@ export function SourcePane({
   value: string;
   frozen: boolean;
   dirty: boolean;
+  checkedText: string | undefined;
   // The checked snapshot holds the open buffer as it is now.
   checkedCurrent: boolean;
   editorMode: "text" | "blocks";
@@ -105,7 +107,6 @@ export function SourcePane({
 }) {
   // The edited document: the buffer, or the selected run's frozen snapshot.
   const documentId = `${path}:${frozen ? current?.id : "buffer"}`;
-  const snapshot = current?.report?.snapshot.files.find((s) => s.file === path);
   const ownCheck = current?.request.clientId === clientId;
   const editorActions = useRef<{ undo: () => void; redo: () => void } | null>(
     null,
@@ -232,7 +233,7 @@ export function SourcePane({
           value={value}
           readonly={frozen}
           range={range}
-          checkedText={snapshot?.text}
+          checkedText={checkedText}
           completions={completions}
           onChange={onChange}
           onCheck={onCheck}
@@ -328,7 +329,7 @@ export function SourcePane({
           }}
         />
       )}
-      {frozen && snapshot && !snapshot.text && (
+      {frozen && checkedText === "" && (
         <div className="source-empty">
           This shared report contains no source text.
         </div>

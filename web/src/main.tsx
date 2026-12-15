@@ -319,9 +319,13 @@ function App() {
     },
     [file, setEntry, setSettings],
   );
-  const snapshot = report?.snapshot.files.find((s) => s.file === sourcePath);
+  const snapshotFiles = report?.snapshot.files;
+  const checkedText = useMemo(
+    () => snapshotFiles?.find((s) => s.file === sourcePath)?.text,
+    [snapshotFiles, sourcePath],
+  );
   const value = frozen
-    ? (snapshot?.text ?? "")
+    ? (checkedText ?? "")
     : (buffers[file] ??
       project?.files.find((f) => f.path === file)?.text ??
       "");
@@ -366,10 +370,16 @@ function App() {
     () => reachableOperations(symbols, outgoingCalls, selectedEntry?.id),
     [symbols, outgoingCalls, selectedEntry?.id],
   );
-  // The checked snapshot holds the open buffer as it is now.
-  const checkedCurrent = !!report?.snapshot.files.some(
-    (s) => s.file === sourcePath && s.text === value,
+  // An import can list a path more than once. Only look for other copies
+  // when the buffer differs from the first, and reuse them across edits.
+  const differs = checkedText !== undefined && checkedText !== value;
+  const copies = useMemo(
+    () =>
+      differs ? snapshotFiles?.filter((s) => s.file === sourcePath) : undefined,
+    [differs, snapshotFiles, sourcePath],
   );
+  const checkedCurrent =
+    checkedText === value || !!copies?.some((s) => s.text === value);
   const { authoringSymbol, symbolAt, navigate } = useSymbolNavigation({
     symbols,
     path: sourcePath,
@@ -915,6 +925,7 @@ function App() {
                   value={value}
                   frozen={frozen}
                   dirty={dirty}
+                  checkedText={checkedText}
                   checkedCurrent={checkedCurrent}
                   editorMode={editorMode}
                   setEditorMode={setEditorMode}
