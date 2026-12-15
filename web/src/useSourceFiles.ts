@@ -129,14 +129,16 @@ export function useSourceFiles({
         };
       })
     : [];
-  function edit(text: string) {
-    if (frozen) return;
-    setBuffers((old) => ({ ...old, [file]: text }));
-    buffersRef.current = { ...buffersRef.current, [file]: text };
+  function replaceBuffer(path: string, text: string) {
+    setBuffers((old) => ({ ...old, [path]: text }));
+    buffersRef.current = { ...buffersRef.current, [path]: text };
     const next = revisionRef.current + 1;
     revisionRef.current = next;
     setRevision(next);
-    setRange(null);
+    if (path === fileRef.current && !frozen) setRange(null);
+  }
+  function edit(text: string) {
+    if (!frozen) replaceBuffer(file, text);
   }
   function rememberDeletedFile(path: string) {
     const prior = sourceFilesRef.current.find((source) => source.path === path);
@@ -459,9 +461,15 @@ export function useSourceFiles({
           }
         : p,
     );
-    edit(disk.text);
-    setAppliedFocus({ file: disk.path, text: disk.text });
+    // An earlier open can finish while the conflict dialog is visible.
+    replaceBuffer(disk.path, disk.text);
     setDiskConflict(null);
+    if (disk.path !== fileRef.current || frozen) {
+      setError("");
+      setNotice("Used disk version of " + disk.path);
+      return;
+    }
+    setAppliedFocus({ file: disk.path, text: disk.text });
     void runCheck("check", disk.path);
   }
   return {
