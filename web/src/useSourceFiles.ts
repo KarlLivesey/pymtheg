@@ -26,6 +26,7 @@ import {
   type ScenarioSettings,
 } from "./app-helpers";
 import * as bufferBase from "../../src/studio/buffer-base";
+import { mergeSavedFile } from "../../src/studio/state";
 import { useSourceRead } from "./useSourceRead";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
@@ -251,20 +252,12 @@ export function useSourceFiles({
   }
   function acknowledgeSave(saved: StudioFile, expectedHash: string | null) {
     bufferBase.acknowledged(bufferBases, saved.path, expectedHash, saved.hash);
-    setProject((old) => {
-      if (!old) return old;
-      const known = old.files.find((file) => file.path === saved.path);
-      // A late response must not replace a newer disk event in the file list.
-      if (known && known.hash !== expectedHash && known.hash !== saved.hash)
-        return { ...old };
-      return {
-        ...old,
-        files: [
-          ...old.files.filter((file) => file.path !== saved.path),
-          saved,
-        ].sort((a, b) => a.path.localeCompare(b.path)),
-      };
-    });
+    // Refresh the buffer base in the UI even if the list is unchanged.
+    setProject((old) =>
+      old
+        ? { ...old, files: mergeSavedFile(old.files, saved, expectedHash) }
+        : old,
+    );
   }
   async function save() {
     if (!project || frozen) return;
