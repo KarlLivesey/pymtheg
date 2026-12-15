@@ -109,21 +109,25 @@ export function RecordCodeLinks({
     | Links["proposal"]
     | RecordCandidates["candidates"][number]
   >(null);
+  // An edit can fail after a newer read has already shown the saved links.
+  // Its error belongs to this record, not to any particular read.
+  const [editError, setEditError] = useState("");
   const [notice, setNotice] = useState("");
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const reload = useCallback(() => {
+    setEditError("");
+    setVersion((v) => v + 1);
+  }, []);
   const codeIndex = useCodeIndex(changes + version);
   // A link changed elsewhere since it was shown (409): say so and show it
-  // as it is now; any other failure replaces the links with the error.
+  // as it is now.
   const failed = (e: unknown) => {
     if (e instanceof ApiError && e.status === 409) {
       setNotice(e.message);
-      setVersion((v) => v + 1);
+      reload();
       return;
     }
-    setLoaded({
-      key,
-      error: `Could not update linked code: ${errorMessage(e)}`,
-    });
+    setNotice("");
+    setEditError(`Could not update linked code: ${errorMessage(e)}`);
   };
   // A done change is told by the code's name, not the link's ID; any other
   // answer (unchanged, refused) as the server words it.
@@ -132,7 +136,7 @@ export function RecordCodeLinks({
     (value: unknown) => {
       const answer = value as { status: string; message: string };
       setNotice(answer.status === done ? notice(name) : answer.message);
-      setVersion((v) => v + 1);
+      reload();
     };
   // Accept a changed link after review (the CLI and MCP refresh), as shown.
   const accept = (link: string, expectedTarget: string, name: string) =>
@@ -149,12 +153,10 @@ export function RecordCodeLinks({
   const linkSymbol = (ref: string, name: string) =>
     api("architecture/code-links/add", { record, selector: ref })
       .then(told("created", name, (n) => `Linked ${n} to this record.`))
-      .catch((e: unknown) =>
-        setLoaded({
-          key,
-          error: `Could not link code: ${errorMessage(e)}`,
-        }),
-      );
+      .catch((e: unknown) => {
+        setNotice("");
+        setEditError(`Could not link code: ${errorMessage(e)}`);
+      });
   // Removing asks first: the link whose removal is being confirmed.
   const [confirming, setConfirming] = useState("");
   // With the target shown: a link changed elsewhere since is kept (409).
@@ -162,7 +164,7 @@ export function RecordCodeLinks({
     api("architecture/code-links/remove", { link, expectedTarget })
       .then(() => {
         setConfirming("");
-        setVersion((v) => v + 1);
+        reload();
       })
       .catch((e: unknown) => {
         setConfirming("");
@@ -173,7 +175,7 @@ export function RecordCodeLinks({
     reading = !current,
     shownLinks = (current ?? previous)?.links ?? null,
     links = reading && !shownLinks?.links.length ? null : shownLinks,
-    error = current?.error ?? "";
+    error = [editError, current?.error].filter(Boolean).join(" ");
   const proposal = links?.proposal;
   const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
   return (
@@ -181,20 +183,22 @@ export function RecordCodeLinks({
       <h3 id="record-code-links" ref={heading} tabIndex={-1}>
         Linked code
       </h3>
-      {error ? (
+      {error && (
         <div role="alert">
           <GraphReadError
             error={error}
             label="Reload linked code"
             retry={() => {
               heading.current?.focus();
+              setEditError("");
               setLoaded({ key });
               setLinksAttempt((n) => n + 1);
             }}
           />
         </div>
-      ) : !links ? (
-        <p role="status">Reading linked code…</p>
+      )}
+      {!links ? (
+        !current?.error && <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
         <>
           <p className="muted">
@@ -402,7 +406,7 @@ export function RecordCodeLinks({
           readKey={key}
           record={record}
           indexed={codeIndex.indexExists ?? true}
-          onLinked={() => setVersion((v) => v + 1)}
+          onLinked={reload}
         />
       )}
     </section>
