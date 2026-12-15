@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { canSuggestSelector } from "../../src/shared/selector-suggestions";
 import type {
   SearchHit,
@@ -15,6 +15,12 @@ const scopes: Record<GraphSearchScope, string> = {
   notes: "Notes",
   selector: "Selector",
 };
+
+// Some browsers blur the input without focusing the pressed button.
+// Keep the search open until the click reaches its target.
+function keepSearchOpen(event: MouseEvent) {
+  event.preventDefault();
+}
 
 /** Keep typing and navigating results local to the search box. Only
  * opening a result changes the graph and its selection. */
@@ -195,6 +201,7 @@ export function CodeGraphSearch({
           <button
             type="button"
             className="text-link"
+            onMouseDown={keepSearchOpen}
             onClick={() => {
               input.current?.focus();
               setAnswer(undefined);
@@ -214,6 +221,7 @@ export function CodeGraphSearch({
               <button
                 type="button"
                 className="text-link"
+                onMouseDown={keepSearchOpen}
                 onClick={() => {
                   input.current?.focus();
                   setSuggestAt(codeChanges);
@@ -226,10 +234,7 @@ export function CodeGraphSearch({
         </p>
       )}
       {expanded && (
-        <div
-          className="code-graph-results"
-          onMouseDown={(e) => e.preventDefault()}
-        >
+        <div className="code-graph-results" onMouseDown={keepSearchOpen}>
           <SelectorLimit hits={hits} />
           {suggesting && (
             <p role="status" className="muted">
