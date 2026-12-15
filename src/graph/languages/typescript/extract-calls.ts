@@ -4,6 +4,7 @@ import type { Json } from "../../types.js";
 import { JUDGE_BOUND_REASON, JudgeLimit } from "./judge.js";
 import { NAMES } from "./rename.js";
 import { anchorOf, keyOf, returnedFunction, unwrap } from "./symbols.js";
+import { constantFunction } from "./symbols-syntax.js";
 import {
   type Causes,
   causesOf,
@@ -199,7 +200,12 @@ export function callLinks(state: ExtractionState) {
       checked.declarations?.length !== 1
     )
       return undefined;
-    const result = returnedFunction(checked.declarations[0]!);
+    const declaration = checked.declarations[0]!;
+    const result =
+      returnedFunction(declaration) ??
+      (call.arguments.length === 0
+        ? omittedArgumentResult(declaration)
+        : undefined);
     const target = checked.targets[0]!;
     if (!result || anchorOf(result) !== result) return undefined;
     return {
@@ -207,6 +213,42 @@ export function callLinks(state: ExtractionState) {
       targets: [{ file: target.file, key: keyOf(result) }],
     };
   }
+
+  /** In `x => x ? ... : fn`, an omitted plain parameter is undefined.
+   * Only name an immutable function in the factory's own module. */
+  function omittedArgumentResult(declaration: ts.Node) {
+    const source = declaration.getSourceFile();
+    if (!ts.isExternalModule(source)) return undefined;
+    const moduleFunction = (node: ts.Node) =>
+      ts.isVariableDeclaration(node) &&
+      ts.isVariableStatement(node.parent.parent) &&
+      node.parent.parent.parent === source &&
+      constantFunction(node);
+    const factory = moduleFunction(declaration);
+    if (
+      !factory ||
+      !ts.isArrowFunction(factory) ||
+      factory.parameters.length !== 1
+    )
+      return undefined;
+    const parameter = factory.parameters[0]!;
+    if (
+      parameter.initializer ||
+      parameter.dotDotDotToken ||
+      !ts.isIdentifier(parameter.name) ||
+      !ts.isConditionalExpression(factory.body) ||
+      !ts.isIdentifier(factory.body.condition) ||
+      factory.body.condition.text !== parameter.name.text ||
+      !ts.isIdentifier(factory.body.whenFalse)
+    )
+      return undefined;
+    const declarations = ex.symbolOf(factory.body.whenFalse)?.declarations;
+    const result = declarations?.[0];
+    return declarations?.length === 1 && result && moduleFunction(result)
+      ? result
+      : undefined;
+  }
+
   function selectedMergedDeclaration(
     found: Lookup,
     call: ts.CallExpression | ts.NewExpression,

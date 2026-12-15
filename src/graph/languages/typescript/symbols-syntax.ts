@@ -179,8 +179,8 @@ export function directlyInvoked(
   );
 }
 
-/** An immutable factory with one written function literal as its result. */
-export function returnedFunction(declaration: ts.Node) {
+/** A synchronous function literal bound to a constant. */
+export function constantFunction(declaration: ts.Node) {
   if (
     !ts.isVariableDeclaration(declaration) ||
     !(declaration.parent.flags & ts.NodeFlags.Const) ||
@@ -196,6 +196,13 @@ export function returnedFunction(declaration: ts.Node) {
     )
   )
     return undefined;
+  return factory;
+}
+
+/** An immutable factory with one written function literal as its result. */
+export function returnedFunction(declaration: ts.Node) {
+  const factory = constantFunction(declaration);
+  if (!factory) return undefined;
   let expression: ts.Expression | undefined;
   if (ts.isBlock(factory.body)) {
     const [statement] = factory.body.statements;
