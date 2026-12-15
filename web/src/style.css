@@ -2168,6 +2168,16 @@ select {
   margin: 8px 0;
   line-height: 1.6;
 }
+.comparison-finding > [data-comparison-source] {
+  display: block;
+  width: 100%;
+  text-align: left;
+  overflow-wrap: anywhere;
+  background: none;
+  border: 0;
+  padding: 0;
+  line-height: inherit;
+}
 .comparison-finding span {
   display: block;
   color: var(--accent);
