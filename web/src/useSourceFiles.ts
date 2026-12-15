@@ -31,6 +31,12 @@ import { useSourceRead } from "./useSourceRead";
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 export type SourceFiles = ReturnType<typeof useSourceFiles>;
 
+async function fetchSource(path: string, signal?: AbortSignal) {
+  return readSourceFile(
+    await api("source?file=" + encodeURIComponent(path), undefined, signal),
+  );
+}
+
 export function useSourceFiles({
   frozen,
   setFrozen,
@@ -151,13 +157,7 @@ export function useSourceFiles({
     if (sourceFilesRef.current.find((f) => f.path === path)?.exists !== false) {
       const { signal, finish } = read.start(`Opening ${path}…`, parent);
       try {
-        const loaded = readSourceFile(
-          await api(
-            "source?file=" + encodeURIComponent(path),
-            undefined,
-            signal,
-          ),
-        );
+        const loaded = await fetchSource(path, signal);
         if (signal.aborted) return;
         const prior = sourceFilesRef.current.find((f) => f.path === path);
         const buffer = buffersRef.current[path];
@@ -286,10 +286,14 @@ export function useSourceFiles({
       }
       if (String(e).includes("File changed on disk")) {
         try {
-          const latest = readProject(await api("project")).files.find(
-            (f) => f.path === target,
-          );
-          if (latest) setDiskConflict(latest);
+          // The project listing can omit the text of a file outside its preload limit.
+          const latest = await fetchSource(target);
+          if (
+            latest.path === target &&
+            fileRef.current === target &&
+            pendingSaves.current.get(target) === pending
+          )
+            setDiskConflict(latest);
         } catch {
           /* Original save error remains visible. */
         }
@@ -308,14 +312,7 @@ export function useSourceFiles({
       let fresh = data.files.find((f) => f.path === target);
       if (!fresh)
         throw Error("File no longer exists on disk; your buffer is preserved.");
-      if (fresh.loaded === false)
-        fresh = readSourceFile(
-          await api(
-            "source?file=" + encodeURIComponent(target),
-            undefined,
-            signal,
-          ),
-        );
+      if (fresh.loaded === false) fresh = await fetchSource(target, signal);
       if (signal.aborted || target !== fileRef.current) return;
       if (
         isUnsavedBuffer(
