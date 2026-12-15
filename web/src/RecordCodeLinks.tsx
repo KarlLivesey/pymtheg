@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   recordCandidatesSchema,
   recordCodeLinksSchema,
@@ -7,10 +7,14 @@ import {
   type RecordCodeLinks as Links,
 } from "../../src/shared/record-code-links";
 import { api, ApiError } from "./api";
+import { GraphReadError } from "./GraphReadError";
 import { LinkedCodeDifference } from "./LinkedCodeDifference";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { LinkCodeSearch } from "./LinkCodeSearch";
 import { IndexStatusError, ReindexCode, useCodeIndex } from "./ReindexCode";
+
+const errorMessage = (e: unknown) =>
+  e instanceof Error ? e.message : String(e);
 
 const stateLabel: Record<string, string> = {
   ok: "unchanged",
@@ -37,6 +41,11 @@ export function RecordCodeLinks({
   // Keyed by record and read. While a newer read runs, the record's last
   // links stay shown (marked as updating), but never an older "No code".
   const key = `${record}\n${version}\n${changes}`;
+  // Retry just the failed read. A version bump would also refresh the
+  // index status, the other read and the user's code search.
+  const heading = useRef<HTMLHeadingElement>(null);
+  const [linksAttempt, setLinksAttempt] = useState(0);
+  const [candidateAttempt, setCandidateAttempt] = useState(0);
   const [loaded, setLoaded] = useState<{
     key: string;
     links?: Links;
@@ -51,20 +60,22 @@ export function RecordCodeLinks({
       undefined,
       request.signal,
     )
-      .then((value) =>
-        setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
+      .then(
+        (value) =>
+          !request.signal.aborted &&
+          setLoaded({ key, links: recordCodeLinksSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
           !request.signal.aborted &&
           setLoaded({
             key,
-            error: e instanceof Error ? e.message : String(e),
+            error: `Linked code could not be read: ${errorMessage(e)}`,
           }),
       );
     return () => request.abort();
-  }, [record, key]);
-  // Code that may be this record's: read after its links, for this read.
+  }, [record, key, linksAttempt]);
+  // Suggestions are independent of the linked code.
   const [candidates, setCandidates] = useState<{
     key: string;
     found?: RecordCandidates;
@@ -77,19 +88,21 @@ export function RecordCodeLinks({
       undefined,
       request.signal,
     )
-      .then((value) =>
-        setCandidates({ key, found: recordCandidatesSchema.parse(value) }),
+      .then(
+        (value) =>
+          !request.signal.aborted &&
+          setCandidates({ key, found: recordCandidatesSchema.parse(value) }),
       )
       .catch(
         (e: unknown) =>
           !request.signal.aborted &&
           setCandidates({
             key,
-            error: e instanceof Error ? e.message : String(e),
+            error: errorMessage(e),
           }),
       );
     return () => request.abort();
-  }, [record, key]);
+  }, [record, key, candidateAttempt]);
   // Replacing a row closes its preview even if the id is unchanged.
   const [preview, setPreview] = useState<
     | Links["links"][number]
@@ -107,7 +120,10 @@ export function RecordCodeLinks({
       setVersion((v) => v + 1);
       return;
     }
-    setLoaded({ key, error: e instanceof Error ? e.message : String(e) });
+    setLoaded({
+      key,
+      error: `Could not update linked code: ${errorMessage(e)}`,
+    });
   };
   // A done change is told by the code's name, not the link's ID; any other
   // answer (unchanged, refused) as the server words it.
@@ -136,7 +152,7 @@ export function RecordCodeLinks({
       .catch((e: unknown) =>
         setLoaded({
           key,
-          error: e instanceof Error ? e.message : String(e),
+          error: `Could not link code: ${errorMessage(e)}`,
         }),
       );
   // Removing asks first: the link whose removal is being confirmed.
@@ -162,9 +178,21 @@ export function RecordCodeLinks({
   const proposedId = proposal?.status === "proposed" ? proposal.ref : null;
   return (
     <section aria-labelledby="record-code-links">
-      <h3 id="record-code-links">Linked code</h3>
+      <h3 id="record-code-links" ref={heading} tabIndex={-1}>
+        Linked code
+      </h3>
       {error ? (
-        <p role="alert">Linked code could not be read: {error}</p>
+        <div role="alert">
+          <GraphReadError
+            error={error}
+            label="Reload linked code"
+            retry={() => {
+              heading.current?.focus();
+              setLoaded({ key });
+              setLinksAttempt((n) => n + 1);
+            }}
+          />
+        </div>
       ) : !links ? (
         <p role="status">Reading linked code…</p>
       ) : !links.links.length ? (
@@ -311,10 +339,20 @@ export function RecordCodeLinks({
       )}
       {candidates?.key === key &&
         (candidates.error ? (
-          <p className="muted">
-            Candidate code could not be read: {candidates.error}
-          </p>
-        ) : candidates.found?.candidates.length ? (
+          <div role="alert">
+            <GraphReadError
+              error={`Candidate code could not be read: ${candidates.error}`}
+              label="Retry suggestions"
+              retry={() => {
+                heading.current?.focus();
+                setCandidates({ key });
+                setCandidateAttempt((n) => n + 1);
+              }}
+            />
+          </div>
+        ) : !candidates.found ? (
+          <p role="status">Reading code suggestions…</p>
+        ) : candidates.found.candidates.length ? (
           <section aria-label="Candidate code">
             <h4>Code that may be this record&apos;s</h4>
             {/* Each suggestion says why it is suggested (its reason). */}
