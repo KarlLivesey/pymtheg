@@ -303,9 +303,8 @@ export function keyOf(anchor: ts.Node): string {
 
 /**
  * The segment a type node adds to a nested type literal's identity (C-41):
- * empty for a wrapper, the position in a union, intersection, tuple or type
- * argument list, `[]` for an array element; undefined when `holder` is not
- * a type that holds `value`.
+ * empty for a wrapper, the position in a composite type, or `[]` for an
+ * array element. Unsupported positions have no segment.
  */
 function typeSegment(holder: ts.Node, value: ts.Node): string | undefined {
   if (
@@ -315,6 +314,20 @@ function typeSegment(holder: ts.Node, value: ts.Node): string | undefined {
   )
     return "";
   if (ts.isArrayTypeNode(holder)) return "[]";
+  if (ts.isConditionalTypeNode(holder)) {
+    // On a deferred conditional the checker can drop an `any` branch and
+    // name only the other branch's member. Require the opposite result to
+    // be visibly an object or never, even when an alias might hide `any`.
+    let other = value === holder.trueType ? holder.falseType : holder.trueType;
+    while (ts.isParenthesizedTypeNode(other)) other = other.type;
+    if (
+      !ts.isTypeLiteralNode(other) &&
+      other.kind !== ts.SyntaxKind.NeverKeyword
+    )
+      return undefined;
+    if (value === holder.trueType) return "[true]";
+    if (value === holder.falseType) return "[false]";
+  }
   if (ts.isUnionTypeNode(holder))
     return `[|${holder.types.indexOf(value as ts.TypeNode)}]`;
   if (ts.isIntersectionTypeNode(holder))

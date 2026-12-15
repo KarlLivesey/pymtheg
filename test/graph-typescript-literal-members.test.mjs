@@ -151,6 +151,15 @@ test("type literals with the same member names stay distinct; a written union is
         "either.run();",
         "declare const both: { run(): void } & { stop(): void };",
         "both.stop();",
+        "type Service<T> = T extends true ? { run(): void } : { run(): void };",
+        "declare const yes: Service<true>, no: Service<false>, mixed: Service<boolean>;",
+        "yes.run();",
+        "no.run();",
+        "mixed.run();",
+        "type Open<T> = T extends true ? any : { run(): void };",
+        "function call<T>(service: Open<T>) {",
+        "  service.run();",
+        "}",
         "",
       ].join("\n"),
     },
@@ -164,6 +173,13 @@ test("type literals with the same member names stay distinct; a written union is
       "src/use.ts#either.[type].[|1].run",
     ],
     "both.stop();": "src/use.ts#both.[type].[&1].stop",
+    "yes.run();": "src/use.ts#Service.[type].[true].run",
+    "no.run();": "src/use.ts#Service.[type].[false].run",
+    "mixed.run();": [
+      "src/use.ts#Service.[type].[false].run",
+      "src/use.ts#Service.[type].[true].run",
+    ],
+    "service.run();": "unresolved:local",
   });
 });
 
