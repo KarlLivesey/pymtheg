@@ -13,6 +13,25 @@ import { basename } from "./app-helpers";
 
 const fileOrder = new Intl.Collator("en", { numeric: true });
 
+function comparePaths(a: string, b: string) {
+  return fileOrder.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
+}
+
+// Filtering preserves path order. Locate the current file without scanning
+// every match or building another index for the explorer.
+function filePosition(files: readonly { path: string }[], path: string) {
+  let start = 0;
+  let end = files.length;
+  while (start < end) {
+    const middle = Math.floor((start + end) / 2);
+    const order = comparePaths(files[middle]!.path, path);
+    if (order === 0) return middle;
+    if (order < 0) start = middle + 1;
+    else end = middle;
+  }
+  return -1;
+}
+
 export function FileExplorer({
   project,
   file,
@@ -35,12 +54,7 @@ export function FileExplorer({
     [fileLimit, setFileLimit] = useState(200);
   const sources = project?.files;
   const ordered = useMemo(
-    () =>
-      [...(sources ?? [])].sort(
-        (a, b) =>
-          fileOrder.compare(a.path, b.path) ||
-          (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
-      ),
+    () => [...(sources ?? [])].sort((a, b) => comparePaths(a.path, b.path)),
     [sources],
   );
   const query = fileQuery.toLowerCase();
@@ -66,6 +80,14 @@ export function FileExplorer({
     () => byFolder(matches.slice(0, fileLimit)),
     [matches, fileLimit],
   );
+  // Keep a matching current file reachable without expanding all prior pages.
+  const currentIndex = useMemo(
+    () => filePosition(matches, file),
+    [matches, file],
+  );
+  const pinned = currentIndex >= fileLimit;
+  const nextFile =
+    matches[currentIndex === fileLimit ? fileLimit + 1 : fileLimit];
   const singleMatch = query && matches.length === 1 ? matches[0] : undefined;
   // The pager disappears on the last page. Follow the first new path even
   // when folder grouping inserts it above previously visible files.
@@ -76,6 +98,23 @@ export function FileExplorer({
       row.focus();
     }
   }, []);
+  function fileButton(path: string, label = basename(path)) {
+    return (
+      <button
+        ref={focusNewRow}
+        className={`file-row ${file === path ? "selected" : ""}`}
+        onClick={() => onOpen(path)}
+        aria-current={file === path ? "true" : undefined}
+        title={path}
+        aria-label={path}
+      >
+        <strong>{label}</strong>
+        {draftPaths.has(path) && (
+          <i className="dirty-dot" aria-label="Unsaved changes" />
+        )}
+      </button>
+    );
+  }
   function matchSummary() {
     if (!matches.length)
       return query ? "No matching files." : "No unsaved files.";
@@ -185,6 +224,12 @@ export function FileExplorer({
             <p className="file-filter">{matchSummary()}</p>
           )}
         </div>
+        {pinned && (
+          <div className="file-folder">
+            <div className="file-folder-name">Current file</div>
+            {fileButton(file, file)}
+          </div>
+        )}
         {folders.map(([folder, files]) => (
           <div key={folder} className="file-folder">
             {folder && <div className="file-folder-name">{folder}/</div>}
@@ -193,29 +238,16 @@ export function FileExplorer({
               aria-label={`${folder || "Project"} files`}
             >
               {files.map((f) => (
-                <li key={f.path}>
-                  <button
-                    ref={focusNewRow}
-                    className={`file-row ${file === f.path ? "selected" : ""}`}
-                    onClick={() => onOpen(f.path)}
-                    title={f.path}
-                    aria-label={f.path}
-                  >
-                    <strong>{basename(f.path)}</strong>
-                    {draftPaths.has(f.path) && (
-                      <i className="dirty-dot" aria-label="Unsaved changes" />
-                    )}
-                  </button>
-                </li>
+                <li key={f.path}>{fileButton(f.path)}</li>
               ))}
             </ul>
           </div>
         ))}
-        {matches.length > fileLimit && (
+        {nextFile && (
           <button
             onClick={(event) => {
               pageFocus.current =
-                event.detail === 0 ? matches[fileLimit]?.path : undefined;
+                event.detail === 0 ? nextFile.path : undefined;
               setFileLimit((n) => n + 200);
             }}
           >
