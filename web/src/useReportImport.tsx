@@ -21,6 +21,7 @@ export function useReportImport(
   const projectButton = useRef<HTMLButtonElement>(null);
   const reportInput = useRef<HTMLInputElement>(null);
   const previousInput = useRef<HTMLInputElement>(null);
+  const previousButton = useRef<HTMLButtonElement>(null);
   const [previous, setPrevious] = useState(false);
   const notice = useRef<HTMLDivElement>(null);
   const active = useRef<ImportJob | null>(null);
@@ -44,13 +45,15 @@ export function useReportImport(
     setError("");
   }
 
-  function restoreFocus() {
-    if (notice.current?.contains(document.activeElement))
-      projectButton.current?.focus();
+  function restoreFocus(asPrevious: boolean) {
+    if (!notice.current?.contains(document.activeElement)) return;
+    // Compare may have closed while the worker was reading the report.
+    const opener = asPrevious ? previousButton.current : null;
+    (opener ?? projectButton.current)?.focus();
   }
 
   function dismiss() {
-    restoreFocus();
+    restoreFocus(previous);
     stop();
     setReading("");
     setError("");
@@ -62,7 +65,7 @@ export function useReportImport(
     const asPrevious = event.currentTarget === previousInput.current;
     setPrevious(asPrevious);
     event.currentTarget.value = "";
-    restoreFocus();
+    restoreFocus(asPrevious);
     stop();
     setReading("");
     if (file.size > reportImportLimit) {
@@ -86,12 +89,12 @@ export function useReportImport(
     };
     const finish = (result: ImportResult) => {
       if (active.current !== job) return;
+      restoreFocus(job.previous);
       stop();
       setReading("");
       if ("error" in result) {
         setError("Could not import " + file.name + ". " + result.error);
       } else {
-        restoreFocus();
         onReady({ ...result.run, importName: file.name }, job.previous);
       }
     };
@@ -182,6 +185,14 @@ export function useReportImport(
         onChange={onImport}
       />
     ),
-    choosePrevious: () => previousInput.current?.click(),
+    importPreviousButton: (
+      <button
+        ref={previousButton}
+        className="text-link"
+        onClick={() => previousInput.current?.click()}
+      >
+        Import previous report
+      </button>
+    ),
   };
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The analysis pane beside the source: run state and summary, the recipe
 // coach, input trials and the selected analysis view; and the view tabs.
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import { reportStatus, uncheckedMachines } from "../../src/reporting/status";
 import type { Span } from "../../src/shared/identity";
 import type {
@@ -70,7 +70,7 @@ export function AnalysisPane({
   onOpenSnapshot,
   onHistoryInspect,
   onCompareInspect,
-  onImportPrevious,
+  importPreviousButton,
   backToComparison,
 }: {
   project: ProjectView | null;
@@ -103,7 +103,7 @@ export function AnalysisPane({
   // Show an earlier run's frozen snapshot, from History or at a compared span.
   onHistoryInspect: (run: StudioRun) => void;
   onCompareInspect: (run: StudioRun, span: Span) => void;
-  onImportPrevious: () => void;
+  importPreviousButton: ReactNode;
   backToComparison: (() => void) | undefined;
 }) {
   const {
@@ -439,7 +439,7 @@ export function AnalysisPane({
             runs={runs}
             baseline={baseline}
             onBaseline={setBaseline}
-            onImportPrevious={onImportPrevious}
+            importPreviousButton={importPreviousButton}
             onSelectRun={onHistoryInspect}
             onInspect={onCompareInspect}
           />

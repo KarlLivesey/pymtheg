@@ -1024,7 +1024,7 @@ function App() {
                   onRecipeDraft={setRecipeDraft}
                   selection={selection}
                   scaffold={scaffold}
-                  onImportPrevious={reportImport.choosePrevious}
+                  importPreviousButton={reportImport.importPreviousButton}
                   runCheck={runCheck}
                   onVerifyEvent={
                     connected && !active && !scopes.needsScope
