@@ -619,6 +619,8 @@ on a linked declaration or in a preview. Opening a preview does not create
 a link. Return to **Architecture** to continue with the same record.
 In **Link code**, search names and notes or check **Use a graph selector**
 to paste a copied symbol ID, qualified name or `path:line[:column]`.
+If there is no index yet, Studio keeps your search and runs it when the
+index becomes available.
 Choose **Link** on the matching declaration to add it.
 When auto-sync is off or unavailable, choose **Re-index code**. You can
 leave and return to see progress or choose **Cancel indexing** to stop
