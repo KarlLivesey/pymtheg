@@ -4906,6 +4906,10 @@ label.file-filter {
   }
 }
 
+.reindex-code {
+  overflow-wrap: anywhere;
+}
+
 /* Code graph */
 .code-graph-view {
   display: flex;
