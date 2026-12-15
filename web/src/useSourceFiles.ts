@@ -81,7 +81,10 @@ export function useSourceFiles({
   // flag stale buffers.
   const [bufferBases] = useState(() => bufferBase.createSourceBufferBases());
   const pendingSaves = useRef(
-    new Map<string, { text: string; expectedHash: string | null }>(),
+    new Map<
+      string,
+      { text: string; expectedHash: string | null; writing: boolean }
+    >(),
   );
   const revisionRef = useRef(0),
     buffersRef = useRef(buffers),
@@ -261,10 +264,7 @@ export function useSourceFiles({
   }
   async function save() {
     if (!project || frozen) return;
-    setError("");
     const target = file;
-    // A reload started against the old save base could discard a later undo.
-    read.cancelReload(target);
     const original = project.files.find((f) => f.path === target);
     const text = buffersRef.current[target] ?? original?.text ?? "";
     const expectedHash = bufferBase.expected(
@@ -272,12 +272,24 @@ export function useSourceFiles({
       target,
       original?.exists === false ? null : (original?.hash ?? null),
     );
-    const pending = { text, expectedHash };
+    // Repeating the same write would conflict with our own first save.
+    const current = pendingSaves.current.get(target);
+    if (
+      current?.writing &&
+      current.expectedHash === expectedHash &&
+      current.text === text
+    )
+      return;
+    setError("");
+    // A reload started against the old save base could discard a later undo.
+    read.cancelReload(target);
+    const pending = { text, expectedHash, writing: true };
     pendingSaves.current.set(target, pending);
     const isLatest = () => pendingSaves.current.get(target) === pending;
     // The write ends before any follow-up conflict comparison.
     setSavingPaths((paths) => new Set(paths).add(target));
     function finishWrite() {
+      pending.writing = false;
       if (!isLatest()) return;
       setSavingPaths((paths) => {
         const remaining = new Set(paths);
