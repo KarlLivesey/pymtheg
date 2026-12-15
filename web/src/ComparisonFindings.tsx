@@ -2,6 +2,11 @@
 import { useMemo, type RefObject } from "react";
 import type { Finding, Span } from "../../src/shared/identity";
 import type { StudioRun } from "../../src/studio/protocol";
+import {
+  FindingFileFilter,
+  multipleFindingFiles,
+  startsFindingFile,
+} from "./FindingFileFilter";
 import { AnalysisList } from "./AnalysisList";
 import { relativePath } from "./app-helpers";
 import { useSnapshotLocation } from "./useSnapshotLocation";
@@ -31,11 +36,10 @@ export function ComparisonFindings({
   const { findingQuery: query, findingFile: file } = settings;
   const needle = query.trim().toLowerCase();
   const filtered = file !== null || !!needle;
-  const multipleFiles = useMemo(() => {
-    const first = (added[0] ?? notReported[0])?.span.file;
-    const other = ({ span }: Finding) => span.file !== first;
-    return added.some(other) || notReported.some(other);
-  }, [added, notReported]);
+  const multipleFiles = useMemo(
+    () => multipleFindingFiles(added, notReported),
+    [added, notReported],
+  );
   const filterFile = multipleFiles && file === null ? onFilterFile : undefined;
   const selected = useMemo(() => {
     if (file === null) return { added, notReported };
@@ -74,18 +78,13 @@ export function ComparisonFindings({
         />
       )}
       {file !== null && (
-        <div className="comparison-file">
-          <strong>{relativePath(root, file)}</strong>
-          <button
-            className="text-link"
-            onClick={() => {
-              settings.setFindingFile(null);
-              searchRef.current?.focus();
-            }}
-          >
-            Clear file filter
-          </button>
-        </div>
+        <FindingFileFilter
+          path={relativePath(root, file)}
+          onClear={() => {
+            settings.setFindingFile(null);
+            searchRef.current?.focus();
+          }}
+        />
       )}
       <div role="status">
         {filtered &&
@@ -157,9 +156,11 @@ function FindingRows({
     <AnalysisList label={label} rows={findings} {...settings.paging(side)}>
       {({ code, message, span }, i) => {
         const location = locate(span);
-        const startsFile =
-          i === settings.starts[side] ||
-          findings[i - 1]?.span.file !== span.file;
+        const startsFile = startsFindingFile(
+          findings,
+          i,
+          settings.starts[side],
+        );
         const content = (
           <>
             {code}: {message}

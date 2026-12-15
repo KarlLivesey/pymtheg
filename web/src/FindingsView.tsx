@@ -1,14 +1,19 @@
 // SPDX-License-Identifier: MIT
 // The Findings analysis view: caller findings, the severity filter and
 // search, and each finding explained with a link to its source.
-import { useMemo, type ReactNode } from "react";
+import { useMemo, useRef, type ReactNode } from "react";
 import {
   findingPresenter,
   scenarioGuidance,
 } from "../../src/reporting/explain";
 import type { Report } from "../../src/reporting/report";
 import type { Finding, Span } from "../../src/shared/identity";
-import { basename } from "./app-helpers";
+import { basename, relativePath } from "./app-helpers";
+import {
+  FindingFileFilter,
+  multipleFindingFiles,
+  startsFindingFile,
+} from "./FindingFileFilter";
 import { FindingCard } from "./FindingCard";
 import { AnalysisList } from "./AnalysisList";
 import { findingTraces, TraceLink } from "./TraceLink";
@@ -49,7 +54,7 @@ function FindingList({
   findings: Report["diagnostics"];
   paging?: FindingPaging;
   explain: ReturnType<typeof findingPresenter>;
-  actions?: (finding: Finding) => ReactNode;
+  actions?: (finding: Finding, index: number) => ReactNode;
   onJump: (span: Span) => void;
 }) {
   return (
@@ -58,7 +63,7 @@ function FindingList({
         <FindingCard
           key={`${d.code}-${d.span.start}-${i}`}
           diagnostic={d}
-          actions={actions?.(d)}
+          actions={actions?.(d, i)}
           explain={explain}
           relatedLabel={`Related declarations for ${d.code} in ${label}, item ${i + 1}`}
           onJump={onJump}
@@ -75,6 +80,8 @@ export function FindingsView({
   file,
   filter,
   onFilter,
+  findingFile,
+  onFindingFile,
   query,
   onQuery,
   onJump,
@@ -88,6 +95,8 @@ export function FindingsView({
   file: string;
   filter: string;
   onFilter: (filter: string) => void;
+  findingFile: string | null;
+  onFindingFile: (path: string | null) => void;
   query: string;
   onQuery: (query: string) => void;
   onJump: (span: Span) => void;
@@ -105,11 +114,21 @@ export function FindingsView({
       ),
     [diagnostics],
   );
-  const selected = useMemo(
-    () =>
-      filter === "all" ? ordered : ordered.filter((d) => d.severity === filter),
-    [ordered, filter],
-  );
+  const searchRef = useRef<HTMLInputElement>(null);
+  const multipleFiles = useMemo(() => multipleFindingFiles(ordered), [ordered]);
+  const selected = useMemo(() => {
+    if (filter === "all" && findingFile === null) return ordered;
+    return ordered.filter(
+      (d) =>
+        (filter === "all" || d.severity === filter) &&
+        (findingFile === null || d.span.file === findingFile),
+    );
+  }, [ordered, filter, findingFile]);
+  function selectFile(path: string | null) {
+    onFindingFile(path);
+    if (path !== null) onQuery("");
+    searchRef.current?.focus();
+  }
   const search = useMemo(() => findingSearch(selected), [selected]);
   const findings = search(query.toLowerCase());
   const explain = useMemo(
@@ -173,6 +192,7 @@ export function FindingsView({
           ))}
         </div>
         <input
+          ref={searchRef}
           className="search"
           aria-label="Search findings"
           placeholder="Search findings…"
@@ -180,14 +200,30 @@ export function FindingsView({
           onChange={(e) => onQuery(e.target.value)}
         />
       </div>
+      {findingFile !== null && (
+        <FindingFileFilter
+          path={relativePath(root, findingFile)}
+          onClear={() => selectFile(null)}
+        />
+      )}
       {explain && findings.length > 0 && (
         <FindingList
           label="Findings"
           findings={findings}
           paging={paging}
           explain={explain}
-          actions={(d) => (
+          actions={(d, i) => (
             <>
+              {multipleFiles &&
+                findingFile === null &&
+                startsFindingFile(findings, i, paging.initialRow) && (
+                  <button
+                    className="text-link finding-file"
+                    onClick={() => selectFile(d.span.file)}
+                  >
+                    Only this file · {relativePath(root, d.span.file)}
+                  </button>
+                )}
               <TraceLink result={traceFor(d)} onTrace={onTrace} />
               {onEditScenario && scenarioGuidance(d) && (
                 <button className="text-link" onClick={onEditScenario}>

@@ -141,7 +141,8 @@ export function AnalysisPane({
   );
   const workSettings = useResultListSettings(current?.id);
   const [findingStart, setFindingStart] = useState(0);
-  if (useChanged([current?.id, filter, query])) setFindingStart(0);
+  if (useChanged([current?.id, filter, query, selection.findingFile]))
+    setFindingStart(0);
   const [summaryVisit, setSummaryVisit] = useState(0);
   function showSummary(view: "findings" | "evidence" | "costs") {
     if (view === "findings") {
@@ -359,6 +360,8 @@ export function AnalysisPane({
             file={file}
             filter={filter}
             onFilter={setFilter}
+            findingFile={selection.findingFile}
+            onFindingFile={selection.setFindingFile}
             query={query}
             onQuery={setQuery}
             onJump={onJump}
