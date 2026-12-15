@@ -13,12 +13,12 @@ export function BackgroundRun({
   active,
   runs,
   cancellation,
-  onInspect,
+  onOpen,
 }: {
   active: StudioRun | undefined;
   runs: StudioRun[];
   cancellation: ReturnType<typeof useRunCancellation>;
-  onInspect: (run: StudioRun) => void;
+  onOpen: (run: StudioRun, tab: "findings" | "compare") => void;
 }) {
   const [seen, setSeen] = useState(active?.id);
   if (active && active.id !== seen) setSeen(active.id);
@@ -42,7 +42,10 @@ export function BackgroundRun({
         </button>
       ) : (
         <>
-          <button onClick={() => onInspect(run)}>Inspect run</button>
+          <button onClick={() => onOpen(run, "findings")}>Inspect run</button>
+          {run.report && (
+            <button onClick={() => onOpen(run, "compare")}>Compare run</button>
+          )}
           <button onClick={() => setSeen(undefined)}>Dismiss run status</button>
         </>
       )}
