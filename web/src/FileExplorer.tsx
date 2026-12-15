@@ -8,7 +8,7 @@ import { basename } from "./app-helpers";
 export function FileExplorer({
   project,
   file,
-  buffers,
+  unsavedPaths,
   modalOpen,
   architectureOpen,
   onNewDesign,
@@ -16,13 +16,14 @@ export function FileExplorer({
 }: {
   project: ProjectView | null;
   file: string;
-  buffers: Record<string, string>;
+  unsavedPaths: ReadonlySet<string>;
   modalOpen: boolean;
   architectureOpen: boolean;
   onNewDesign: () => void;
   onOpen: (path: string) => void;
 }) {
   const [fileQuery, setFileQuery] = useState(""),
+    [unsavedOnly, setUnsavedOnly] = useState(false),
     [fileLimit, setFileLimit] = useState(200);
   const sources = project?.files;
   const ordered = useMemo(
@@ -35,12 +36,19 @@ export function FileExplorer({
     [sources],
   );
   const query = fileQuery.toLowerCase();
-  const matches = useMemo(
+  const pathMatches = useMemo(
     () =>
       query
         ? ordered.filter((f) => f.path.toLowerCase().includes(query))
         : ordered,
     [ordered, query],
+  );
+  const matches = useMemo(
+    () =>
+      unsavedOnly
+        ? pathMatches.filter((f) => unsavedPaths.has(f.path))
+        : pathMatches,
+    [pathMatches, unsavedOnly, unsavedPaths],
   );
   const folders = useMemo(
     () => byFolder(matches.slice(0, fileLimit)),
@@ -84,6 +92,24 @@ export function FileExplorer({
             setFileLimit(200);
           }}
         />
+        {(!!sources?.length || unsavedOnly) && (
+          <label className="auto-label file-filter">
+            <input
+              type="checkbox"
+              checked={unsavedOnly}
+              onChange={(e) => {
+                setUnsavedOnly(e.target.checked);
+                setFileLimit(200);
+              }}
+            />
+            Unsaved only
+          </label>
+        )}
+        {(unsavedOnly || query) && matches.length === 0 && (
+          <p className="file-filter" role="status">
+            {unsavedOnly && !query ? "No unsaved files." : "No matching files."}
+          </p>
+        )}
         {folders.map(([folder, files]) => (
           <div key={folder} className="file-folder">
             {folder && <div className="file-folder-name">{folder}/</div>}
@@ -100,10 +126,9 @@ export function FileExplorer({
                     aria-label={f.path}
                   >
                     <strong>{basename(f.path)}</strong>
-                    {buffers[f.path] !== undefined &&
-                      buffers[f.path] !== f.text && (
-                        <i className="dirty-dot" aria-label="Unsaved changes" />
-                      )}
+                    {unsavedPaths.has(f.path) && (
+                      <i className="dirty-dot" aria-label="Unsaved changes" />
+                    )}
                   </button>
                 </li>
               ))}

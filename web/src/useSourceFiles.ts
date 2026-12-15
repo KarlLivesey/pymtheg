@@ -102,6 +102,10 @@ export function useSourceFiles({
     () => unsavedBufferEntries(buffers, sourceByPath),
     [buffers, sourceByPath],
   );
+  const unsavedPaths = useMemo(
+    () => new Set(unsaved.map(([path]) => path)),
+    [unsaved],
+  );
   // Save acknowledgements can advance the base without replacing the buffer.
   const unsavedDrafts = project
     ? unsaved.map(([path, text]) => {
@@ -452,5 +456,6 @@ export function useSourceFiles({
     dirty,
     staleBuffer,
     unsavedDrafts,
+    unsavedPaths,
   };
 }
