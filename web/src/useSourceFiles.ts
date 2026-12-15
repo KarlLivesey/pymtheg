@@ -26,7 +26,7 @@ import {
   type ScenarioSettings,
 } from "./app-helpers";
 import * as bufferBase from "../../src/studio/buffer-base";
-import { mergeSavedFile } from "../../src/studio/state";
+import { mergeSavedFile, sameStudioFile } from "../../src/studio/state";
 import { useSourceRead } from "./useSourceRead";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
@@ -184,11 +184,16 @@ export function useSourceFiles({
           setDiskConflict(loaded);
           if (!check) return false;
         } else {
-          const update = (files: typeof sourceFilesRef.current) =>
-            files.some((f) => f.path === path)
-              ? files.map((f) => (f.path === path ? loaded : f))
-              : [...files, loaded];
-          sourceFilesRef.current = update(sourceFilesRef.current);
+          const current = sourceFilesRef.current;
+          const update = (files: StudioFile[]) => {
+            // A queued disk event may have changed the project since the read.
+            const known =
+              files === current ? prior : files.find((f) => f.path === path);
+            if (!known) return [...files, loaded];
+            if (sameStudioFile(known, loaded)) return files;
+            return files.map((f) => (f.path === path ? loaded : f));
+          };
+          sourceFilesRef.current = update(current);
           setProject((old) =>
             old ? { ...old, files: update(old.files) } : old,
           );
