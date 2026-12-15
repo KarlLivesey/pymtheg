@@ -82,7 +82,11 @@ import {
   RecoveryReviewDialog,
 } from "./WorkspaceDialogs";
 import { WorkspaceNotices } from "./WorkspaceNotices";
-import { useRunScopes, WorkspaceToolbar } from "./WorkspaceToolbar";
+import {
+  useRunCancellation,
+  useRunScopes,
+  WorkspaceToolbar,
+} from "./WorkspaceToolbar";
 import "./theme.css";
 import "./style.css";
 
@@ -122,6 +126,7 @@ function App() {
     setDesignGraphOpen(false);
   }
   const graphOpen = codeGraphOpen || designGraphOpen;
+  const editorOpen = !overviewOpen && !architectureOpen && !graphOpen;
   // The record stays mounted behind the graph. A refresh may have
   // replaced its button, in which case focus stays on the view switch.
   const graphOpener = useRef<HTMLButtonElement | null>(null);
@@ -361,6 +366,7 @@ function App() {
     [current, root, buffers, clientId, historical],
   );
   const active = runs.find((r) => r.status === "running");
+  const cancellation = useRunCancellation(active);
   const outgoingCalls = useMemo(() => callGraph(report), [report]);
   const scenarioOperations = useMemo(
     () => reachableOperations(symbols, outgoingCalls, selectedEntry?.id),
@@ -639,9 +645,7 @@ function App() {
     current,
   });
   return (
-    <div
-      className={`app-shell ${overviewOpen || architectureOpen || graphOpen ? "architecture-mode" : ""}`}
-    >
+    <div className={`app-shell ${editorOpen ? "" : "architecture-mode"}`}>
       <TopBar
         project={project}
         connected={connected}
@@ -694,6 +698,25 @@ function App() {
         onOpen={(path) => void openFile(path)}
       />
       <main className="main-workspace" inert={modalOpen}>
+        {!editorOpen && active && cancellation && (
+          <div className="message">
+            <span role="status">
+              Running {active.request.kind} · {active.request.file} ·{" "}
+              {active.phase}
+            </span>
+            <button
+              onClick={cancellation.cancel}
+              disabled={cancellation.pending}
+            >
+              {cancellation.pending ? "Cancelling…" : "Cancel design run"}
+            </button>
+          </div>
+        )}
+        {cancellation?.error && (
+          <div className="message error-message" role="alert">
+            Could not cancel the design run. {cancellation.error} Try again.
+          </div>
+        )}
         {source.readProgress && (
           <div className="message" role="status">
             <span>{source.readProgress.message}</span>
@@ -847,7 +870,7 @@ function App() {
             />
           </div>
         )}
-        {!overviewOpen && !architectureOpen && !graphOpen && (
+        {editorOpen && (
           <>
             {(!!file || !project || project.files.length > 0) && (
               <AnalysisTabs
@@ -898,12 +921,7 @@ function App() {
                   })
                 }
                 connected={connected}
-                active={active}
-                onCancel={(run) =>
-                  void api("cancel", { id: run.id }).catch((e) =>
-                    setError(String(e)),
-                  )
-                }
+                cancellation={cancellation}
               />
             )}
             <WorkspaceNotices

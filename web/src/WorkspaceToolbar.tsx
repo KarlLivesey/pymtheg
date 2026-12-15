@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 // The toolbar above the open design: file name and save state, the behaviour
 // entry point and the check, simulate, verify and cancel controls.
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { Scenario } from "../../src/shared/config";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { basename, object } from "./app-helpers";
+import { api } from "./api";
 
 // Count only explicitly supplied whole input domains. Nested examples
 // and source-derived domains need the engine to determine their size.
@@ -59,6 +60,28 @@ export function useRunScopes(
   return { saved, needsScope };
 }
 
+// The editor and other workspace views share one cancellation request.
+// A successful reply acknowledges the request. Run events tell us when it stops.
+export function useRunCancellation(active: StudioRun | undefined) {
+  const [request, setRequest] = useState<{ id: string; error: string }>();
+  if (!active) return;
+  const id = active.id;
+  const current = request?.id === id ? request : undefined;
+  return {
+    pending: !!current && !current.error,
+    error: current?.error,
+    cancel: () => {
+      const attempt = { id, error: "" };
+      setRequest(attempt);
+      void api("cancel", { id }).catch((error) => {
+        setRequest((latest) =>
+          latest === attempt ? { id, error: String(error) } : latest,
+        );
+      });
+    },
+  };
+}
+
 export function WorkspaceToolbar({
   file,
   modalOpen,
@@ -80,8 +103,7 @@ export function WorkspaceToolbar({
   onRun,
   onCheckDeadlocks,
   connected,
-  active,
-  onCancel,
+  cancellation,
 }: {
   file: string;
   modalOpen: boolean;
@@ -103,8 +125,7 @@ export function WorkspaceToolbar({
   onRun: (kind?: "check" | "simulate" | "verify") => void;
   onCheckDeadlocks: () => void;
   connected: boolean;
-  active: StudioRun | undefined;
-  onCancel: (run: StudioRun) => void;
+  cancellation: ReturnType<typeof useRunCancellation>;
 }) {
   // Reuse the whole select so cursor moves do not make React scan every
   // option to restore the same controlled value.
@@ -247,9 +268,13 @@ export function WorkspaceToolbar({
             </button>
           )}
         </div>
-        {active && (
-          <button className="button stop" onClick={() => onCancel(active)}>
-            ■ Cancel
+        {cancellation && (
+          <button
+            className="button stop"
+            onClick={cancellation.cancel}
+            disabled={cancellation.pending}
+          >
+            {cancellation.pending ? "Cancelling…" : "■ Cancel"}
           </button>
         )}
       </div>
