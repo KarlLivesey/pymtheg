@@ -18,7 +18,7 @@ import {
 } from "./code-graph-plan.js";
 import { pageArgument } from "../architecture/plan-version-status.js";
 import { StudioError } from "./service.js";
-import { abortOnClose, body, type StudioRoute } from "./server-http.js";
+import { abortOnClose, body, object, type StudioRoute } from "./server-http.js";
 import { planVersionStudioError } from "./server-plan-versions.js";
 import {
   applyDriftChange,
@@ -222,12 +222,19 @@ export function codeGraphRoutes(
     if (!read) return false;
     try {
       const answer = await readCodeGraph(jobs, read);
-      return send(
-        read.op === "status" && answer && typeof answer === "object"
-          ? { ...answer, autoSync: await autoSync() }
-          : answer,
-      );
+      if (object(answer)) {
+        if (read.op === "status")
+          return send({ ...answer, autoSync: await autoSync() });
+        // Only status can use a missing index as a successful result.
+        if (answer.indexExists === false)
+          throw new StudioError(
+            409,
+            "No code index is available. Run pymtheg graph index in the project folder, then retry.",
+          );
+      }
+      return send(answer);
     } catch (error) {
+      if (error instanceof StudioError) throw error;
       const message = error instanceof Error ? error.message : String(error);
       throw new StudioError(
         /project-relative|^Selector line and column/.test(message) ? 400 : 500,
