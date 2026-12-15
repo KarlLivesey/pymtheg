@@ -116,8 +116,8 @@ export async function startStudio(options: {
   };
   // A new code index revision (auto-sync, or any index) tells open screens
   // to read code-link states and graph views again.
-  const code = watchCode(root, (revision) => {
-    const line = JSON.stringify({ kind: "code", revision }) + "\n";
+  const code = watchCode(root, (state) => {
+    const line = JSON.stringify({ kind: "code", ...state }) + "\n";
     for (const stream of streams) if (!stream.destroyed) stream.write(line);
   });
   let origin = "";

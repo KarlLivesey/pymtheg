@@ -2017,7 +2017,9 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(run.state, "complete", JSON.stringify(run));
       return run;
     };
-    assert.equal((await reindex()).counts.files, 1);
+    const indexed = await reindex();
+    assert.equal(indexed.counts.files, 1);
+    assert.ok(Number.isSafeInteger(indexed.completedRevision));
     // With no code link, Needs attention makes no code checks (nothing to
     // check, no record with code for drift) and takes no kept answer's key:
     // no graph is read for them.
@@ -2619,7 +2621,7 @@ test("a planning record shows its requirement links to code and their state afte
         for (let end; (end = text.indexOf("\n")) >= 0; ) {
           const event = JSON.parse(text.slice(0, end));
           text = text.slice(end + 1);
-          if (event.kind === "code") announced.push(event.revision);
+          if (event.kind === "code") announced.push(event);
         }
       }
     })().catch(() => {});
@@ -2653,11 +2655,15 @@ test("a planning record shows its requirement links to code and their state afte
       );
       const claimed = graphStore.indexRevision(store);
       graphStore.close(store);
-      const times = () => announced.filter((r) => r === claimed).length;
-      await until(() => times() === 1);
+      const claimEvents = () => announced.filter((e) => e.revision === claimed);
+      await until(() => claimEvents().length === 1);
       await writeFile(go, "");
       await exited;
-      await until(() => times() === 2);
+      await until(() => claimEvents().length === 2);
+      assert.deepEqual(
+        claimEvents().map((e) => e.unfinished),
+        [true, false],
+      );
     } finally {
       listening.abort();
       index.kill();

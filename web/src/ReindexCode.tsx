@@ -13,6 +13,7 @@ import { GraphReadError } from "./GraphReadError";
 
 interface IndexRun {
   id?: string;
+  completedRevision?: number;
   state: "none" | "running" | "complete" | "error" | "cancelled";
   progress?: { phase: string; done: number; total: number } | null;
   counts?: { files?: number; symbols?: number };
@@ -87,7 +88,7 @@ export function ReindexCode({
   focusTarget,
   manualOnly = false,
 }: {
-  onIndexed: () => void;
+  onIndexed: (completedRevision?: number) => void;
   /** In the graph header, leave room for search when sync is automatic. */
   manualOnly?: boolean;
   focusTarget?: RefObject<HTMLElement | null>;
@@ -147,7 +148,7 @@ export function ReindexCode({
         cancelButton.current !== null &&
         document.activeElement === cancelButton.current;
       setRun(next);
-      if (run && next.state === "complete") indexed();
+      if (run && next.state === "complete") indexed(next.completedRevision);
     }
     // Rejoin an active job on entry. Only schedule another read after a reply.
     if (run?.state === "running")

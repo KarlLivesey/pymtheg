@@ -35,18 +35,21 @@ async function fileState(path: string): Promise<string> {
   }
 }
 
-function revisionOf(
-  path: string,
-): { revision: number; unfinished: boolean } | null {
+interface IndexState {
+  revision: number;
+  unfinished: boolean;
+}
+
+function revisionOf(path: string): IndexState | null {
   try {
     const store = graphStore.openSqliteGraphStore(path, undefined, {
       readOnly: true,
     });
     try {
-      return {
+      return graphStore.readCommandSnapshot(store, () => ({
         revision: graphStore.indexRevision(store),
         unfinished: graphStore.unfinishedIndexRun(store),
-      };
+      }));
     } finally {
       graphStore.close(store);
     }
@@ -60,7 +63,7 @@ function revisionOf(
  * revision each time the revision or the run state changes. */
 export function watchCode(
   root: string,
-  changed: (revision: number) => void,
+  changed: (state: IndexState) => void,
   intervalMs = 1000,
 ): CodeWatch {
   const path = storagePath(root, "graph");
@@ -87,7 +90,7 @@ export function watchCode(
       const read = now && `${now.revision}|${now.unfinished}`;
       if (!now || read === watch.read) return;
       watch.read = read;
-      if (!first) changed(now.revision);
+      if (!first) changed(now);
     } catch {
       // An unreadable store is reported by the reads that need it.
     } finally {
