@@ -286,6 +286,7 @@ function App() {
       setRange(location);
     },
   );
+  const jumpToSource = onSnapshotJump ?? jump;
   const symbols = useMemo(() => current?.symbols ?? [], [current?.symbols]);
   const entries = useMemo(
     () =>
@@ -382,7 +383,7 @@ function App() {
     cursor,
     selectedEntry,
     resolved: !(historical && !frozen),
-    onJump: jump,
+    onJump: jumpToSource,
     onReferences: setReferenceSymbol,
     onUnresolved: setNotice,
   });
@@ -1029,7 +1030,7 @@ function App() {
                       : undefined
                   }
                   edit={edit}
-                  onJump={onSnapshotJump ?? jump}
+                  onJump={jumpToSource}
                   onOpenSnapshot={(path) => {
                     if (!current) return;
                     setEditorMode("text");
@@ -1061,7 +1062,7 @@ function App() {
           root={root}
           symbol={referenceSymbol}
           report={report}
-          onJump={jump}
+          onJump={jumpToSource}
           onClose={() => setReferenceSymbol(null)}
         />
       )}
