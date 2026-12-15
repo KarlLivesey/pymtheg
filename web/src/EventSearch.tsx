@@ -16,8 +16,20 @@ export function useEventMatch(query: string, exact: boolean) {
   const term = eventTerm({ query, exact });
   return useMemo(() => {
     if (!term) return;
-    return (name: string) =>
-      exact ? name === term : name.toLowerCase().includes(term);
+    if (exact) return (name: string) => name === term;
+    // Traces often cycle through a few operations. Drop the cache when
+    // many distinct names or bindings make reuse less likely.
+    let results: Map<string, boolean> | undefined = new Map();
+    return (name: string) => {
+      const known = results?.get(name);
+      if (known !== undefined) return known;
+      const matched = name.toLowerCase().includes(term);
+      if (results) {
+        if (results.size < 32) results.set(name, matched);
+        else results = undefined;
+      }
+      return matched;
+    };
   }, [term, exact]);
 }
 
