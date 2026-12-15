@@ -8,7 +8,7 @@ import { basename } from "./app-helpers";
 export function FileExplorer({
   project,
   file,
-  buffers,
+  draftPaths,
   modalOpen,
   architectureOpen,
   onNewDesign,
@@ -16,13 +16,14 @@ export function FileExplorer({
 }: {
   project: ProjectView | null;
   file: string;
-  buffers: Record<string, string>;
+  draftPaths: ReadonlySet<string>;
   modalOpen: boolean;
   architectureOpen: boolean;
   onNewDesign: () => void;
   onOpen: (path: string) => void;
 }) {
   const [fileQuery, setFileQuery] = useState(""),
+    [filterPaths, setFilterPaths] = useState<ReadonlySet<string> | null>(null),
     [fileLimit, setFileLimit] = useState(200);
   const sources = project?.files;
   const ordered = useMemo(
@@ -35,12 +36,23 @@ export function FileExplorer({
     [sources],
   );
   const query = fileQuery.toLowerCase();
-  const matches = useMemo(
+  const pathMatches = useMemo(
     () =>
       query
         ? ordered.filter((f) => f.path.toLowerCase().includes(query))
         : ordered,
     [ordered, query],
+  );
+  // While typing, keep the filter stable until the set of draft paths changes.
+  const unsavedOnly = filterPaths !== null;
+  if (filterPaths && !samePaths(filterPaths, draftPaths))
+    setFilterPaths(draftPaths);
+  const matches = useMemo(
+    () =>
+      filterPaths
+        ? pathMatches.filter((f) => filterPaths.has(f.path))
+        : pathMatches,
+    [pathMatches, filterPaths],
   );
   const folders = useMemo(
     () => byFolder(matches.slice(0, fileLimit)),
@@ -84,6 +96,24 @@ export function FileExplorer({
             setFileLimit(200);
           }}
         />
+        {(!!sources?.length || unsavedOnly) && (
+          <label className="auto-label file-filter">
+            <input
+              type="checkbox"
+              checked={unsavedOnly}
+              onChange={(e) => {
+                setFilterPaths(e.target.checked ? draftPaths : null);
+                setFileLimit(200);
+              }}
+            />
+            Unsaved only
+          </label>
+        )}
+        {(unsavedOnly || query) && matches.length === 0 && (
+          <p className="file-filter" role="status">
+            {unsavedOnly && !query ? "No unsaved files." : "No matching files."}
+          </p>
+        )}
         {folders.map(([folder, files]) => (
           <div key={folder} className="file-folder">
             {folder && <div className="file-folder-name">{folder}/</div>}
@@ -100,10 +130,9 @@ export function FileExplorer({
                     aria-label={f.path}
                   >
                     <strong>{basename(f.path)}</strong>
-                    {buffers[f.path] !== undefined &&
-                      buffers[f.path] !== f.text && (
-                        <i className="dirty-dot" aria-label="Unsaved changes" />
-                      )}
+                    {draftPaths.has(f.path) && (
+                      <i className="dirty-dot" aria-label="Unsaved changes" />
+                    )}
                   </button>
                 </li>
               ))}
@@ -118,6 +147,13 @@ export function FileExplorer({
       </div>
     </aside>
   );
+}
+
+function samePaths(a: ReadonlySet<string>, b: ReadonlySet<string>) {
+  if (a === b) return true;
+  if (a.size !== b.size) return false;
+  for (const path of a) if (!b.has(path)) return false;
+  return true;
 }
 
 /** Files under their folder, the project root's first, in the given order. */

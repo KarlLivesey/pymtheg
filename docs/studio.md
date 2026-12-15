@@ -29,6 +29,8 @@ problems of their own.
    requirement or decision, or **Start with a recipe** for a small checked design.
    With existing source, choose a file in the explorer. A file argument opens it
    first; project configuration can also set `defaultFile`.
+   **Unsaved only** shows files with unsaved edits, including recovered drafts.
+   You can narrow that list by typing part of a path.
 2. Use **Blocks** to edit inputs, outputs and steps, or switch to **Text**.
    **Add to this design** creates components, external operations, data shapes
    and resource lifecycles. Check with Ctrl/⌘ Enter. Declared network/filesystem

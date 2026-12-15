@@ -2183,6 +2183,13 @@ select {
   font-size: 14px;
   min-width: 0;
 }
+.file-filter {
+  margin: 0 12px 6px;
+  font-size: 14px;
+}
+label.file-filter {
+  min-height: 32px;
+}
 .evidence-card h4 {
   font-size: 14px;
   margin-bottom: 6px;
