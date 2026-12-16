@@ -220,11 +220,14 @@ search, choose **Filter names by path** or **Filter notes by path** and type
 part of a file or folder path. This searches all matching paths, including files
 outside the first results. Both filters are also available when linking code
 to a planning record.
-**All** and **Files** mark failed and partially indexed files. Open a marked
-file to focus its indexing problem. Choose **Problems** to list up to 40 such
-files with a preview of the first diagnostic, when available. Choose **Failed**
-or **Partial** to list just those files, even if they fall outside the first
-40 problems. Filter by path and press Enter to read the full diagnostic.
+Below the project root, **Files in this folder** shows up to 40 matching paths
+in the current folder and its subfolders, including files with no declarations.
+It marks failed and partially indexed files, as do **All** and **Files**.
+Open a marked file to focus its indexing problem. Choose **Problems** to list
+up to 40 such files with a preview of the first diagnostic, when available.
+Choose **Failed** or **Partial** to list just those files, even if they fall
+outside the first 40 problems. Filter by path and press Enter to read the
+full diagnostic.
 **Previous problem** and **Next problem** move through all problem files in
 project path order, including those outside the search results.
 If a search fails, **Retry search** keeps your text and search scope.

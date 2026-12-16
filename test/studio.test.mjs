@@ -411,6 +411,13 @@ test("the code graph shows a folder's children with their links counted, a file'
       ["service/pricing/total.go"],
     );
     assert.deepEqual(await inFolder("pricing"), []);
+    const files = (text) =>
+      get(`search?scope=folder-files&path=service/pricing&text=${text}`);
+    assert.deepEqual(
+      (await files("total.go")).map((hit) => hit.file),
+      ["service/pricing/total.go"],
+    );
+    assert.deepEqual(await files("service/main.go"), []);
     assert.deepEqual(
       folder.nodes.map((n) => [n.label, n.type, n.files]),
       [

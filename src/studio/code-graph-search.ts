@@ -171,19 +171,26 @@ function literalPattern(text: string) {
   return "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
 }
 
+export interface FileFilter {
+  problems?: ProblemScope;
+  folder?: string;
+}
+
 export function fileRows(
   store: SqliteGraphStore,
   text: string,
   limit: number,
-  problems?: ProblemScope,
+  { problems, folder }: FileFilter = {},
 ) {
   store.readCheckpoint?.();
   // Look up the exact path by key even when the substring scan stops early.
   // UNION removes a duplicate. One extra row tells the user to filter.
-  // Apply the same status filter to both paths before limiting the scan.
-  const filter = problems ? ` ${problemFilters[problems]} AND` : "";
+  // Apply the same filters to both paths before limiting the scan.
+  const range = folder ? folderRange(folder) : undefined;
+  const status = problems ? ` ${problemFilters[problems]} AND` : "";
+  const within = range ? " path>=:prefix AND path<:end AND" : "";
   const select = (index = "") =>
-    `SELECT path,status FROM graph_files${index} WHERE${filter}`;
+    `SELECT path,status FROM graph_files${index} WHERE${status}${within}`;
   // LIKE folds ASCII without copying each path to lower case. SQLite
   // stops patterns at NUL, limits them to 50,000 bytes by default and
   // can treat distinct Unicode characters as the replacement character.
@@ -211,7 +218,7 @@ export function fileRows(
     : paths;
   return store.db
     .prepare(query)
-    .all({ text, limit, ...(useLike && { pattern }) });
+    .all({ text, limit, ...range, ...(useLike && { pattern }) });
 }
 
 // SQLite counts code points from one. Keep the match in view even near

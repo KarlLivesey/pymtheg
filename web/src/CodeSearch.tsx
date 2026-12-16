@@ -18,8 +18,10 @@ export interface PathFilter {
 
 export function isLocalSearch(
   scope: string,
-): scope is "this-file" | "this-folder" {
-  return scope === "this-file" || scope === "this-folder";
+): scope is "this-file" | "this-folder" | "folder-files" {
+  return (
+    scope === "this-file" || scope === "this-folder" || scope === "folder-files"
+  );
 }
 
 export function noPathMatches(filter: PathFilter, text: string) {
@@ -57,6 +59,7 @@ export function SearchLimit({
       </p>
     );
   }
+  if (scope === "files" || scope === "folder-files") return null;
   if (
     scope === "names" ||
     scope === "notes" ||
@@ -75,7 +78,7 @@ export function SearchLimit({
       </>
     );
   }
-  if (scope === "files" || !hits.at(-1)?.moreMatches) return null;
+  if (!hits.at(-1)?.moreMatches) return null;
   return (
     <p role="status" className="muted">
       Showing the first {hits.length} matches.{" "}
