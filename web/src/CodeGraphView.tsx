@@ -280,7 +280,7 @@ export function CodeGraphView({
             </p>
           )}
           {status?.indexExists && (
-            <ReindexCode manualOnly focusTarget={graph} onIndexed={onIndexed} />
+            <ReindexCode hideIdle focusTarget={graph} onIndexed={onIndexed} />
           )}
         </div>
         <CodeGraphSearch
