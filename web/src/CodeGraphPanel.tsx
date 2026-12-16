@@ -2,6 +2,7 @@
 // The side panel of the code graph: what the selected node is, its note,
 // how connected it is (links in and out by kind) and, for a declaration,
 // its source. With nothing selected it ranks this level's nodes and ties.
+import { useRef } from "react";
 import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
@@ -78,6 +79,25 @@ export function CodeGraphPanel({
     onOpenRecord?: ((item: string) => void) | undefined;
   };
 }) {
+  const problemFocus = useRef<{ path: string; from: Element | null } | null>(
+    null,
+  );
+  function problemButton(path: string | undefined, label: string) {
+    if (!path || !onShowInFile) return null;
+    return (
+      <button
+        type="button"
+        className="text-link"
+        title={path}
+        onClick={() => {
+          onShowInFile(path, "@file");
+          problemFocus.current = { path, from: document.activeElement };
+        }}
+      >
+        {label}
+      </button>
+    );
+  }
   const details = usePanelRead<NodeDetail>(
     selected?.type === "symbol"
       ? "code-graph/detail?id=" + encodeURIComponent(selected.id) + "&source=1"
@@ -265,7 +285,22 @@ export function CodeGraphPanel({
       )}
       {detail?.node.type === "file" &&
         (detail.status === "failed" || detail.status === "partial") && (
-          <section className="code-graph-warning" aria-label="Indexing problem">
+          <section
+            className="code-graph-warning"
+            aria-label="Indexing problem"
+            tabIndex={-1}
+            ref={(section) => {
+              // The graph holds focus during the read. Respect a move elsewhere.
+              const target = problemFocus.current;
+              if (!section || !target) return;
+              problemFocus.current = null;
+              if (
+                target.path === detail.file &&
+                document.activeElement === target.from
+              )
+                section.focus();
+            }}
+          >
             <h3>
               {detail.status === "failed"
                 ? "File indexing failed"
@@ -276,6 +311,12 @@ export function CodeGraphPanel({
               Declarations and links may be missing. Fix the problem and
               re-index the project.
             </p>
+            {(detail.previousProblem || detail.nextProblem) && (
+              <div className="code-graph-actions">
+                {problemButton(detail.previousProblem, "Previous problem")}
+                {problemButton(detail.nextProblem, "Next problem")}
+              </div>
+            )}
           </section>
         )}
       {selected.type === "group" && (

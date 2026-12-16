@@ -41,6 +41,9 @@ export interface NodeDetail extends LinkHints {
   status: string | null;
   /** First recorded problem for a failed or partially indexed file. */
   diagnostic?: string;
+  /** Adjacent failed or partial files in project path order. */
+  previousProblem?: string;
+  nextProblem?: string;
   line: number | null;
   /** The declaration's own documentation, when its language module records one. */
   note: string | null;
@@ -236,6 +239,8 @@ export function nodeDetail(
     ...(typeof file?.diagnostic === "string" && {
       diagnostic: file.diagnostic,
     }),
+    ...((file?.status === "failed" || file?.status === "partial") &&
+      adjacentProblems(store, path)),
     line: null,
     note: (note?.doc as string | undefined) ?? null,
     fan,
@@ -381,6 +386,30 @@ function matchingNames(store: SqliteGraphStore, text: string) {
   return found;
 }
 
+function problemFiles(store: SqliteGraphStore) {
+  return `FROM graph_files${store.fileStatusIndex} WHERE status IN ('failed','partial')`;
+}
+
+/** Seek from the current path in either direction, past any search cutoff. */
+function adjacentProblems(store: SqliteGraphStore, path: string) {
+  const files = problemFiles(store);
+  const row = store.db
+    .prepare(
+      `SELECT
+         (SELECT path ${files} AND path<:path ORDER BY path DESC LIMIT 1) AS previousProblem,
+         (SELECT path ${files} AND path>:path ORDER BY path LIMIT 1) AS nextProblem`,
+    )
+    .get({ path })!;
+  return {
+    ...(typeof row.previousProblem === "string" && {
+      previousProblem: row.previousProblem,
+    }),
+    ...(typeof row.nextProblem === "string" && {
+      nextProblem: row.nextProblem,
+    }),
+  };
+}
+
 function matchingFiles(
   store: SqliteGraphStore,
   text: string,
@@ -391,8 +420,7 @@ function matchingFiles(
   // Look up the exact path by key even when the substring scan stops early.
   // UNION removes a duplicate. One extra row tells the user to filter.
   const select = problems
-    ? `SELECT path,status FROM graph_files${store.fileStatusIndex}
-       WHERE status IN ('failed','partial') AND`
+    ? `SELECT path,status ${problemFiles(store)} AND`
     : "SELECT path FROM graph_files WHERE";
   const scan = `${select} (:text='' OR instr(lower(path),lower(:text))>0)
                 ORDER BY path LIMIT :limit`;
