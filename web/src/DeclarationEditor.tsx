@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useDraftState, type DraftEdit } from "./useDraftUpdate";
-import { useFocusOnRemoval } from "./useFocusOnRemoval";
+import { useDeclarationFocus } from "./useDeclarationFocus";
 import { ProjectTypeContext } from "./ProjectTypeSearch";
 import { declarationTypeReferences } from "../../src/studio/declaration-references";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
@@ -59,8 +59,6 @@ export function DeclarationEditor({
   loadError?: string | undefined;
 }) {
   const [resumed] = useState(!!initialDraft);
-  const firstChoice = useRef<HTMLButtonElement>(null);
-  const retry = useFocusOnRemoval(firstChoice);
   const [declaration, setDeclaration, readDeclaration] =
     useDraftState<NewDeclaration | null>(initialDraft?.declaration ?? null);
   const [importedTypes, setImportedTypes] = useState(
@@ -71,6 +69,8 @@ export function DeclarationEditor({
   const [resourceConflict, setResourceConflict] =
     useState<ResourceDescription | null>(null);
   const editingResource = !!(resourceName || initialDraft?.resourceEdit);
+  const { retry, firstChoice, choices, fields } =
+    useDeclarationFocus(editingResource);
   const [context, setContext] = useState<z.infer<typeof contextSchema> | null>(
     null,
   );
@@ -324,7 +324,7 @@ export function DeclarationEditor({
           )}
           {!declaration ? (
             !editingResource && (
-              <div className="declaration-choices">
+              <div ref={choices} className="declaration-choices">
                 {declarationKinds.map((kind, index) => (
                   <button
                     ref={index === 0 ? firstChoice : undefined}
@@ -345,7 +345,11 @@ export function DeclarationEditor({
                   ? "Form saved locally."
                   : "Saving unfinished form locally…"}
               </p>
-              <fieldset disabled={busy} className="declaration-fields">
+              <fieldset
+                ref={fields}
+                disabled={busy}
+                className="declaration-fields"
+              >
                 <legend>{declarationInfo[declaration.kind].label}</legend>
                 <p>{declarationInfo[declaration.kind].guidance}</p>
                 {!editingResource && (

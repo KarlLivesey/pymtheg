@@ -53,8 +53,12 @@ try {
   }
 
   console.log("Opening declaration form");
-  await dialog.getByRole("button", { name: /External operation/ }).click();
-  await dialog.getByLabel("Component name", { exact: true }).fill("send");
+  await dialog
+    .getByRole("button", { name: /External operation/ })
+    .press("Enter");
+  const name = dialog.getByLabel("Component name", { exact: true });
+  await expect(name).toBeFocused();
+  await name.fill("send");
   await dialog
     .getByRole("button", { name: "Add an input", exact: true })
     .click();
