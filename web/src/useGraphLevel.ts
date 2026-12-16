@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useMemo, useState } from "react";
 import type { AutoSyncStatus } from "../../src/graph/auto-sync";
+import { matchesFilePage } from "../../src/shared/graph-pages";
 import type { FileView } from "../../src/studio/code-graph";
 import type {
   FolderLinks,
@@ -53,12 +54,24 @@ export function useGraphLevel(level: Level, codeChanges: number) {
   const [statusTick, setStatusTick] = useState(0);
   const [levelTick, setLevelTick] = useState(0);
   const levelKey = JSON.stringify(level);
-  // Each answer and selection belongs to the level it was made on.
   const [loaded, setLoaded] = useState<{
     key: string;
     data: LevelData;
+    codeChanges?: number;
     refreshingLinks?: boolean;
   } | null>(null);
+  const file =
+    level.type === "file" &&
+    loaded &&
+    "symbols" in loaded.data &&
+    loaded.data.path === level.path
+      ? loaded.data
+      : null;
+  // Keep the jump's anchor in history. A reindex can move it to another
+  // page, so keep the drawing mounted but ask again on a new revision.
+  const page =
+    level.type === "file" && file && matchesFilePage(file, level) ? file : null;
+  const reuseFile = page !== null && loaded?.codeChanges === codeChanges;
   const planItem = level.type === "plan" ? level.item : null;
   const data = useMemo<LevelData | null>(
     () =>
@@ -66,8 +79,8 @@ export function useGraphLevel(level: Level, codeChanges: number) {
         ? { planItem }
         : loaded?.key === levelKey
           ? loaded.data
-          : null,
-    [planItem, loaded, levelKey],
+          : page,
+    [planItem, loaded, levelKey, page],
   );
   // Status, level and plan reads can finish in any order. A successful
   // read only clears its own error.
@@ -76,7 +89,8 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     key: string;
     error: string;
   } | null>(null);
-  const levelError = levelFailed?.key === levelKey ? levelFailed.error : "";
+  if (levelFailed && levelFailed.key !== levelKey) setLevelFailed(null);
+  const levelError = levelFailed?.error ?? "";
 
   useEffect(() => {
     const abort = new AbortController();
@@ -84,6 +98,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
       .then((s) => {
         if (abort.signal.aborted) return;
         setStatusError("");
+        if (!(s as Status).indexExists) setLoaded(null);
         setStatus({ ...(s as Status), codeChanges });
       })
       .catch((e) => {
@@ -95,7 +110,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     return () => abort.abort();
   }, [codeChanges, statusTick]);
   useEffect(() => {
-    if (!status?.indexExists) return;
+    if (!status?.indexExists || reuseFile) return;
     const abort = new AbortController();
     let rechecking = false;
     const fail = (e: unknown) => {
@@ -113,7 +128,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     const show = (data: LevelData) => {
       if (abort.signal.aborted) return;
       setLevelFailed(null);
-      setLoaded({ key: levelKey, data });
+      setLoaded({ key: levelKey, data, codeChanges });
     };
     // A planned item's parts come from the plan the view already has.
     if (level.type === "plan") return;
@@ -205,7 +220,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
       void loadFolder().catch(fail);
     }
     return () => abort.abort();
-  }, [level, levelKey, status?.indexExists, codeChanges, levelTick]);
+  }, [level, levelKey, status?.indexExists, codeChanges, levelTick, reuseFile]);
 
   function retryStatus() {
     setStatusError("");
@@ -228,13 +243,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     data,
     // A file plan covers every page. Keep its request live between pages,
     // but only draw the graph with the requested page's own data.
-    dataForPlan:
-      level.type === "file" &&
-      loaded &&
-      "symbols" in loaded.data &&
-      loaded.data.path === level.path
-        ? loaded.data
-        : data,
+    dataForPlan: file ?? data,
     levelError,
     retryLevel,
     refreshingLinks: loaded?.key === levelKey && loaded.refreshingLinks,

@@ -457,7 +457,11 @@ export function CodeGraphView({
             nodes={drawn.nodes}
             edges={drawn.edges}
             selected={selected}
-            reveal={level.type === "folder" ? (level.anchor ?? null) : null}
+            reveal={
+              level.type === "folder" || level.type === "file"
+                ? (level.anchor ?? null)
+                : null
+            }
             showOpen={showOpen}
             planOnly={!!overlay && planOnly}
             onSelect={setSelected}

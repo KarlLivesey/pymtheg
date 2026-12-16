@@ -79,7 +79,7 @@ export function CodeGraphCanvas({
   /** With no node selected, the node a panel beside shows: marked as the
    * chosen one, without dimming the rest as a selection does. */
   shown?: string | null;
-  /** Bring a breadcrumb's child into view without opening its panel. */
+  /** The target of a breadcrumb or declaration jump on this page. */
   reveal?: string | null;
   showOpen: boolean;
   /** Dim the nodes that hold no planned item. */

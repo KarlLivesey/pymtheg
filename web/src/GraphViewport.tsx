@@ -58,9 +58,11 @@ export function GraphViewport({
   const controls = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const panned = useRef(false);
-  const previous = useRef<{ placed: Layout; selected: string | null } | null>(
-    null,
-  );
+  const previous = useRef<{
+    placed: Layout;
+    selected: string | null;
+    reveal: string | null;
+  } | null>(null);
 
   function zoom(factor: number, point?: { x: number; y: number }) {
     const area = box.current;
@@ -85,10 +87,11 @@ export function GraphViewport({
     // A refresh can replace the data without moving any nodes. Keep the
     // user's zoom and pan, even if they panned away from the selection.
     const last = previous.current;
-    previous.current = { placed, selected };
+    previous.current = { placed, selected, reveal };
     const changed = !last || !sameLayout(last.placed, placed);
     if (changed) setView(fitted(area, placed));
-    else if (last.selected === selected) return;
+    // A jump can bring the already selected declaration back into view.
+    else if (last.selected === selected && last.reveal === reveal) return;
 
     // Reveal a breadcrumb's child when fitting the layout. Clearing a
     // selection afterwards should leave the user's pan and zoom alone.
