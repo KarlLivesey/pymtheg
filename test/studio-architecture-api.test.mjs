@@ -2842,8 +2842,8 @@ test("a planning record shows its requirement links to code and their state afte
     // last 21 declarations a note to go just past the note limit.
     await writeFile(
       join(root, "drift.ts"),
-      Array.from({ length: 102 }, (_, i) => {
-        const note = i >= 81 ? "\n/** Drift example. */\n" : "";
+      Array.from({ length: 121 }, (_, i) => {
+        const note = i >= 100 ? "\n/** Drift example. */\n" : "";
         return `${note}export function d${i}() { return ${i}; }`;
       }).join(" "),
     );
@@ -2857,6 +2857,17 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(matches.length, limit);
       assert.equal(matches.at(-1).moreMatches, true);
     }
+    const lastPage = await ok("code-graph/file?path=drift.ts&page=2");
+    assert.deepEqual(
+      lastPage.symbols.map((s) => s.name),
+      ["d120"],
+    );
+    assert.equal(lastPage.more, 120);
+    const anchor = encodeURIComponent(lastPage.symbols[0].id);
+    assert.equal(
+      (await ok("code-graph/file?path=drift.ts&anchor=" + anchor)).page,
+      2,
+    );
     // Prefix hits in drift.ts must not crowd out the substring in locked.ts.
     const filtered = await ok("code-graph/search?scope=names&text=d&path=LOCK");
     assert.ok(filtered.some((hit) => hit.name === "locked"));

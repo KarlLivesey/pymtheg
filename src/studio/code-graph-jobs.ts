@@ -7,7 +7,7 @@ import type { NodeRef, SearchScope } from "./code-graph-detail.js";
 export type CodeGraphRequest =
   | { op: "status"; existsOnly?: boolean }
   | { op: "folder" | "folder-links"; dir: string; offset: number }
-  | { op: "file"; path: string }
+  | { op: "file"; path: string; page: number; anchor: string }
   | { op: "source"; id: string }
   | { op: "detail"; node: NodeRef; includeSource?: boolean }
   | { op: "search"; text: string; scope: SearchScope; path: string }

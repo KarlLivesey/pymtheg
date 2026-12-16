@@ -92,7 +92,13 @@ function read(
         store.readCheckpoint,
       );
     case "file":
-      return fileView(store, request.path, state.source);
+      return fileView(
+        store,
+        request.path,
+        state.source,
+        request.page,
+        request.anchor,
+      );
     case "source":
       return symbolSource(store, request.id, state.source);
     case "detail":

@@ -128,7 +128,13 @@ export function useGraphLevel(level: Level, codeChanges: number) {
         .catch(fail);
     else if (level.type === "file")
       api(
-        "code-graph/file?path=" + encodeURIComponent(level.path),
+        "code-graph/file?path=" +
+          encodeURIComponent(level.path) +
+          (level.anchor
+            ? "&anchor=" + encodeURIComponent(level.anchor)
+            : level.page
+              ? `&page=${level.page}`
+              : ""),
         undefined,
         abort.signal,
       )

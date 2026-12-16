@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
-import { FOLDER_PAGE_SIZE } from "../shared/graph-folders.js";
+import { FILE_PAGE_SIZE, FOLDER_PAGE_SIZE } from "../shared/graph-pages.js";
 import { isProblemScope } from "../shared/graph-problems.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
@@ -56,6 +56,17 @@ function parameter(url: URL, name: string): string {
   return value;
 }
 
+function pageNumber(url: URL, size: number) {
+  const page = Number(url.searchParams.get("page") ?? 1);
+  if (
+    !Number.isInteger(page) ||
+    page < 1 ||
+    !Number.isSafeInteger((page - 1) * size)
+  )
+    throw new StudioError(400, "Choose a whole page number starting at 1");
+  return page;
+}
+
 function request(url: URL): CodeGraphRequest | null {
   switch (url.pathname) {
     case "/api/code-graph/status":
@@ -65,21 +76,24 @@ function request(url: URL): CodeGraphRequest | null {
       };
     case "/api/code-graph/folder":
     case "/api/code-graph/folder-links": {
-      const page = Number(url.searchParams.get("page") ?? 1);
-      const offset = (page - 1) * FOLDER_PAGE_SIZE;
-      if (!Number.isInteger(page) || page < 1 || !Number.isSafeInteger(offset))
-        throw new StudioError(
-          400,
-          "Choose a whole folder page number starting at 1",
-        );
+      const offset = (pageNumber(url, FOLDER_PAGE_SIZE) - 1) * FOLDER_PAGE_SIZE;
       return {
         op: url.pathname.endsWith("-links") ? "folder-links" : "folder",
         dir: parameter(url, "dir"),
         offset,
       };
     }
-    case "/api/code-graph/file":
-      return { op: "file", path: parameter(url, "path") };
+    case "/api/code-graph/file": {
+      const anchor = parameter(url, "anchor");
+      if (anchor && url.searchParams.has("page"))
+        throw new StudioError(400, "Choose either a page or a declaration");
+      return {
+        op: "file",
+        path: parameter(url, "path"),
+        page: pageNumber(url, FILE_PAGE_SIZE),
+        anchor,
+      };
+    }
     case "/api/code-graph/source":
       return { op: "source", id: parameter(url, "id") };
     case "/api/code-graph/focus":
