@@ -42,7 +42,11 @@ import {
   type ToolchainNote,
   type ToolchainRoute,
 } from "./toolchain-route.js";
-import { buildTogetherOrdinary, calledVariants } from "./resolve-build.js";
+import {
+  buildTogetherOrdinary,
+  calledVariants,
+  eachVariantReachable,
+} from "./resolve-build.js";
 import { denote, select } from "./resolve-denote.js";
 import { implementsLinks } from "./resolve-implements.js";
 import { compareText, index } from "./resolve-index.js";
@@ -375,12 +379,24 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     // (before the cap), and of those, the ones in an ordinary build of it
     // (a real port) when there are any.
     const variants = distinct.length > 1 && buildAlternatives(r, distinct);
+    let verifiedVariants = false;
     if (variants) {
       const members = distinct.map((id) => r.symbolsById.get(id)!);
-      const reached = calledVariants(r, members, link.file) ?? members;
+      const covered = calledVariants(r, members, link.file);
+      const reached = covered ?? members;
       const ordinary = reached.filter(
         (symbol) => buildTogetherOrdinary(r, link.file, symbol.file) !== false,
       );
+      // The cap protects uncertain lookups. Keep a larger set only with
+      // full coverage and a build witnessing each target on its own.
+      verifiedVariants =
+        ordinary.length > limit &&
+        !!covered &&
+        definite &&
+        !dispatch &&
+        !decision.unseen &&
+        !openReasons(r, link, distinct, open).length &&
+        eachVariantReachable(r, link.file, members, ordinary);
       distinct = (ordinary.length ? ordinary : reached)
         .map((symbol) => symbol.id)
         .sort();
@@ -412,6 +428,8 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     }
     if (distinct.length === 1 && (definite || variants))
       resolutions.push({ linkId: link.id, targetId: distinct[0]! });
+    else if (verifiedVariants)
+      resolutions.push({ linkId: link.id, candidateIds: distinct });
     else if (distinct.length > 1 && distinct.length <= limit) {
       // A verified implementer set (toolchain) carries only its own reasons.
       const reasons = decision.toolchain
