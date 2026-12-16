@@ -34,7 +34,7 @@ import {
   relativePath,
   scenarioLimits,
 } from "./app-helpers";
-import { ArchitectureWorkspace } from "./ArchitectureWorkspace";
+import { ArchitectureWorkspace, SourcePane } from "./WorkspaceViews";
 import type { RecordAction, RecordRequest } from "./useGraphEditor";
 import { CodeGraphView } from "./CodeGraphView";
 import type { GraphStart } from "./code-graph-history";
@@ -46,7 +46,6 @@ import {
   type DesignPosition,
 } from "./design-position";
 import { DiskConflictDialog } from "./DiskConflictDialog";
-import { editorCompletions } from "./editor-completions";
 import { FileExplorer } from "./FileExplorer";
 import { FirstUse } from "./FirstUse";
 import { Overview, type OverviewTarget } from "./Overview";
@@ -61,7 +60,6 @@ import {
   useRunSelection,
 } from "./run-navigation";
 import { ScenarioDialog } from "./ScenarioDialog";
-import { SourcePane } from "./SourcePane";
 import { BackgroundRun, StatusBar } from "./StatusBar";
 import { TopBar } from "./TopBar";
 import { useDeclarationForms } from "./useDeclarationForms";
@@ -1008,9 +1006,7 @@ function App() {
                     setFrozen(false);
                     setRange(null);
                   }}
-                  completions={(site) =>
-                    editorCompletions(symbols, sourcePath, site)
-                  }
+                  symbols={symbols}
                   hover={(offset) => symbolAt(offset)?.signature ?? null}
                   onChange={edit}
                   onCheck={() => void runCheck()}
