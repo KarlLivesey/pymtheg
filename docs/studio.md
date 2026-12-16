@@ -213,8 +213,9 @@ If Studio cannot read an older graph, **Re-index code** can upgrade it.
 **Retry status** checks again without starting an index.
 Search everything or choose Names, Files or Notes to narrow the search.
 **All** and **Files** mark failed and partially indexed files. Open a marked
-file to focus its indexing problem. Choose **Problems** to list up to 40 such files.
-Filter by path and press Enter to see the first recorded diagnostic, if available.
+file to focus its indexing problem. Choose **Problems** to list up to 40 such
+files with a preview of the first diagnostic, when available. Filter by path
+and press Enter to read the full diagnostic.
 **Previous problem** and **Next problem** move through all problem files in
 project path order, including those outside the search results.
 If a search fails, **Retry search** keeps your text and search scope.

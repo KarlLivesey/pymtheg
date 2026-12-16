@@ -9,7 +9,7 @@ import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { problemStatus } from "../graph/store-schema.js";
-import { fileRows, noteRows } from "./code-graph-search.js";
+import { fileRows, noteRows, searchExcerpt } from "./code-graph-search.js";
 import {
   checkedPath,
   FILE_SYMBOL,
@@ -83,6 +83,8 @@ export interface SearchHit {
   at?: string;
   /** A file to open with its indexing problem selected. */
   problem?: "failed" | "partial";
+  /** The start of the first diagnostic in Problems results. */
+  diagnosticExcerpt?: string;
   /** Set on the last hit of a limited group, e.g. the last file in All. */
   moreMatches?: true;
 }
@@ -429,6 +431,9 @@ function matchingFiles(
         file: path,
         ...((row.status === "failed" || row.status === "partial") && {
           problem: row.status,
+        }),
+        ...(typeof row.diagnostic === "string" && {
+          diagnosticExcerpt: searchExcerpt(row.diagnostic),
         }),
       };
     })

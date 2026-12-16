@@ -129,14 +129,17 @@ interface Declaration {
   note: string | null;
 }
 
-/** The summary index also holds the first diagnostic, without the source. */
+/** Match the expression stored in the summary index to avoid reading source. */
+export const firstDiagnostic =
+  "json_extract(json_extract(body,'$.result.diagnostics[0]'),'$.message')";
+
 export function fileSummary(store: SqliteGraphStore, path: string) {
   const db = store.db;
   return db
     .prepare(
       `SELECT status,json_extract(body,'$.module') AS module,
          CASE WHEN status IN ('failed','partial') THEN
-           json_extract(json_extract(body,'$.result.diagnostics[0]'),'$.message')
+           ${firstDiagnostic}
          END AS diagnostic
        FROM graph_files${fileSummaryIndex(db)} WHERE path=?`,
     )

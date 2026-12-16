@@ -636,7 +636,10 @@ try {
     .getByRole("button", { name: "Show files with indexing problems (2)" })
     .press("Enter");
   await expect(search).toBeFocused();
-  await expect(results).toContainText("broken.ts Indexing failed");
+  await expect(results.getByRole("option")).toHaveText([
+    /broken\.ts Indexing failed.*Syntax error at line 1/,
+    /second\.ts Indexing failed.*Syntax error at line 2/,
+  ]);
   await search.press("Enter");
   const problem = graph.getByRole("region", { name: "Indexing problem" });
   await expect(problem).toContainText("Syntax error at line 1");
