@@ -11,7 +11,7 @@ import type { SqliteGraphStore } from "../graph/store.js";
 import { fileView, type FileView, type SourceCache } from "./code-graph.js";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import { FOLDER_PAGE_SIZE } from "../shared/graph-pages.js";
+import { FOLDER_PAGE_SIZE, matchesFilePage } from "../shared/graph-pages.js";
 import { storagePath } from "../storage/local.js";
 import { rollupCurrent } from "../graph/store-rollup.js";
 import {
@@ -218,17 +218,10 @@ function answerForVersion(
   const cached = state.answers.get(key);
   if (cached && "result" in cached) return cached.result;
   if (request.op === "file") {
-    // Different jumps can open the same page. Only visible declarations
-    // identify it directly. Folded ones still need their owner's page.
     for (const entry of state.answers.values()) {
       if (!("file" in entry)) continue;
       const { file } = entry;
-      if (!file || file.path !== request.path) continue;
-      if (
-        request.anchor
-          ? file.symbols.some((symbol) => symbol.id === request.anchor)
-          : file.page === request.page
-      )
+      if (file && file.path === request.path && matchesFilePage(file, request))
         return file;
     }
   }
