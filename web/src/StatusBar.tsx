@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The status bar: the running or selected run, its snapshot, the buffer
 // revision and whether recovery has saved the unsaved work.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { reportStatus } from "../../src/reporting/status";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { useRunCancellation } from "./WorkspaceToolbar";
@@ -20,6 +21,8 @@ export function BackgroundRun({
   cancellation: ReturnType<typeof useRunCancellation>;
   onOpen: (run: StudioRun, tab: "findings" | "compare") => void;
 }) {
+  const status = useRef<HTMLSpanElement>(null);
+  const cancelButton = useFocusOnRemoval(status);
   const [seen, setSeen] = useState(active?.id);
   if (active && active.id !== seen) setSeen(active.id);
   const run = active ?? runs.find((item) => item.id === seen);
@@ -28,13 +31,14 @@ export function BackgroundRun({
   if (!run || run.status === "superseded") return null;
   return (
     <div className="message">
-      <span role="status">
+      <span ref={status} role="status" tabIndex={-1}>
         {active ? "Running " : "Run · "}
         {run.request.kind} · {run.request.file} ·{" "}
         {active ? active.phase : (outcome ?? run.status)}
       </span>
       {cancellation ? (
         <button
+          ref={cancelButton}
           onClick={cancellation.cancel}
           aria-disabled={cancellation.pending}
         >
