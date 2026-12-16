@@ -1018,6 +1018,7 @@ function App() {
                   onCheck={() => void runCheck()}
                   onSave={() => void save()}
                   onNavigate={navigate}
+                  onTrace={selection.openTrace}
                   onFormat={() => void formatBuffer()}
                   onReload={() => void reloadFile()}
                   onReviewDeleted={() => source.rememberDeletedFile(file)}
