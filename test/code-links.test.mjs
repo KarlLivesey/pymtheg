@@ -878,7 +878,8 @@ test("a genuine file move is moved; check fails until refreshed unless --allow-m
       requirementsFor({ root, writer }),
       (e) => e.code === "invalid-input",
     );
-    const removed = await pym(root, "link", "remove", "deadbeef-x", "--json");
+    // A missing ID can contain the name of a SQLite error.
+    const removed = await pym(root, "link", "remove", "SQLITE_BUSY", "--json");
     assert.equal(removed.code, 3);
     assert.equal(JSON.parse(removed.stdout).error.code, "link-not-found");
     await assert.rejects(

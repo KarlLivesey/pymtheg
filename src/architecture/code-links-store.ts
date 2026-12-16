@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 /** Project root, planning store and stored-link access for the code-link commands. */
 import { lstat, realpath } from "node:fs/promises";
+import { sqliteFailure } from "../storage/sqlite-errors.js";
+import { errorMessage } from "../shared/error-message.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import { initializeBeforeWrite } from "../project/workspace.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
@@ -36,16 +38,10 @@ import {
 
 /** SQLite busy/locked after the store's bounded writer wait → `locked`. */
 export function lockError(error: unknown): unknown {
-  const e = error as { errcode?: number; message?: string };
-  if (
-    e &&
-    (e.errcode === 5 ||
-      e.errcode === 6 ||
-      /database is locked|SQLITE_BUSY/i.test(String(e.message)))
-  )
+  if (sqliteFailure(error) === "locked")
     return new CodeLinkError(
       "locked",
-      `A database stayed locked by another writer beyond the bounded wait; nothing was changed. Retry. (${String(e.message)})`,
+      `A database stayed locked by another writer beyond the bounded wait; nothing was changed. Retry. (${errorMessage(error)})`,
     );
   return error;
 }
