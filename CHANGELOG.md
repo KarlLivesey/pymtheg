@@ -1,5 +1,22 @@
 # Changes
 
+## 0.8.2
+
+**Re-index after a Cargo cache change.** If you download a locked Rust dependency or clear its cached source, `pymtheg graph index` now updates affected links even when you haven’t edited the project (#2250).
+
+### Find and fix indexing problems in Studio
+
+- When auto-sync is off or unavailable, choose **Re-index code** and keep browsing the graph. If the index is incomplete, Studio reports failed or partially indexed files and can tell you which input changed during the run (#2235, #2238, #2243, #2246).
+- Open **Problems** to filter affected files by path. Press Enter to read the first recorded diagnostic, if available. The list keeps paths in order even when there are more than 40 matches (#2240, #2242, #2247).
+- Jump to an affected declaration from a missing TypeScript types hint. For Go, Studio distinguishes unavailable dependency source from an ambiguous package name (#2234, #2248).
+- A declaration that spans its whole file stays visible. Studio reads source text only when file details need it and avoids refreshing twice for the same completed index (#2233, #2236, #2237).
+
+### Code graph
+
+- TypeScript follows more members declared in conditional type results. Rust recognises more method calls when a dependency trait is re-exported (#2232, #2245).
+- Go reuses module and import lookups. On chi, resolving imports took 708 scans instead of 6,012 and returned the same 9,539 links (#2244, #2249).
+- Graph counts come from a single snapshot. If another writer starts during verification, a repeat index reports the revision it verified (#2239, #2241).
+
 ## 0.8.1
 
 **Studio checks that you reviewed the code you’re accepting.** If a declaration changes again while **Accept change** is in progress, Studio asks you to review the latest change before accepting it (#2210).
