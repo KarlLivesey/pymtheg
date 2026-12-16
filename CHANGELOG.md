@@ -1,5 +1,20 @@
 # Changes
 
+## 0.8.6
+
+**Browse large code graphs in Studio.** Page through folders and file declarations, or jump to a page by number. Opening a search result takes you to the declaration’s page. Choose **This file** to search names and notes across every page of the file you’re viewing (#2310, #2314, #2316, #2325, #2326).
+
+### Navigate the code graph
+
+- Follow a breadcrumb to return to the page containing the child you just visited. Clearing a selection keeps your zoom and position. Keyboard focus stays in the graph when a page fails to load or disappears (#2312, #2322, #2324).
+- Studio cancels abandoned reads, streams folder link counts and reuses pages on return visits. Opening a folder also takes fewer database queries (#2308, #2309, #2311, #2315, #2320, #2323).
+- Folders with characters such as emoji show their files and links correctly. If indexing changes a folder while it loads, Studio retries to keep the drawing and links consistent (#2307, #2313).
+
+### Diagnose problems
+
+- `pymtheg doctor` reports a busy planning store sooner. Names resembling database errors no longer hide missing links or failed selections (#2317, #2318).
+- Studio explains recovery failures, reports the applicable request size limit and suggests exporting one revision only when a whole-history export is too large (#2319, #2321).
+
 ## 0.8.5
 
 **Check private design sources before sharing.** `pymtheg doctor` now fails if it cannot verify the active source registry. A missing document body elsewhere in the planning store can no longer hide a warning about a private file in the shared design folder (#2305).
