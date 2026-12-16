@@ -25,6 +25,7 @@ import * as bufferBase from "../../src/studio/buffer-base";
 import { sameStudioFile } from "../../src/studio/state";
 import { useSourceRead } from "./useSourceRead";
 import { useSourceSaves } from "./useSourceSaves";
+import type { SourceRange } from "./run-navigation";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
 export type SourceFiles = ReturnType<typeof useSourceFiles>;
@@ -43,7 +44,7 @@ export function useSourceFiles({
 }: {
   frozen: boolean;
   setFrozen: SetState<boolean>;
-  setRange: SetState<{ start: number; end: number } | null>;
+  setRange: SetState<SourceRange | null>;
   setEntry: (name: string) => void;
   setSettings: SetState<ScenarioSettings>;
   setNotice: SetState<string>;
@@ -279,7 +280,7 @@ export function useSourceFiles({
         ? checkedText
         : snapshotFiles?.find((s) => s.file === span.file)?.text;
     setFrozen(original !== buffersRef.current[path]);
-    setRange({ start: span.start, end: span.end });
+    setRange({ start: span.start, end: span.end, finding: span });
   }
   const saves = useSourceSaves({
     bufferBases,

@@ -262,6 +262,7 @@ export function SourcePane({
           offsets={offsets}
           readonly={frozen}
           range={range}
+          focusRange={!!range?.focus || !!findings?.selected}
           checkedText={checkedText}
           completions={(site) => editorCompletions(symbols, path, site)}
           onChange={(value, lines) => {
@@ -350,10 +351,10 @@ export function SourcePane({
           </div>
         </div>
       )}
-      {findings?.selected && range?.finding !== undefined && (
+      {findings?.selected && findings.index !== undefined && (
         <div className="message">
           <span role="status">
-            Finding {range.finding + 1} of {findings.total} ·{" "}
+            Finding {findings.index + 1} of {findings.total} ·{" "}
             {findings.selected.code} · {findings.selected.message}
           </span>
           <TraceLink
