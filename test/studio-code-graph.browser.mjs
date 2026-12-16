@@ -26,7 +26,7 @@ try {
     join(root, "sample.ts"),
     '/// <reference types="missing-env" />\n' +
       "export function readValue() { return Math.max(1, 2) + Math.min(3, 4); }\n" +
-      "export function other() { unknownCall(); }",
+      'export function other() { unknownCall(); return import("./missing"); }',
   );
   await executeGraph({ command: "index", root });
   app = await startStudio({ path: root });
@@ -52,7 +52,7 @@ try {
   const back = history.getByRole("button", { name: "Back" });
   const forward = history.getByRole("button", { name: "Forward" });
   await expect(back).toBeDisabled();
-  // One example per selection, only for links missing global declarations.
+  // The example follows the selection, with missing globals first.
   const hint = graph.getByRole("region", { name: "Missing global types" });
   await node("sample.ts").press("Space");
   await expect(hint).toContainText("Math.max on line 2");
@@ -68,6 +68,9 @@ try {
     "unknownCall",
   );
   await expect(hint).toHaveCount(0);
+  await expect(
+    graph.getByRole("region", { name: "Unresolved module import" }),
+  ).toContainText("./missing on line 3");
   await back.click();
   await expect(showAffected).toBeVisible();
   // Search with the keyboard, keeping focus in the field while choosing.

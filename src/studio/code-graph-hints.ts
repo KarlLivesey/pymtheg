@@ -13,6 +13,9 @@ interface LinkExample {
 export interface LinkHints {
   /** First unresolved use with the missing-global-types reason in this selection. */
   missingGlobalTypes?: LinkExample;
+  tsImport?: LinkExample & {
+    reason: "missing-module" | "unresolved-alias";
+  };
   goImport?: LinkExample & {
     reason: "qualifier-package-unproven" | "dependency-not-downloaded";
   };
@@ -46,19 +49,25 @@ function unresolvedExample(
   // Go records why an import is uncertain on the open set of targets.
   const go = module === "go";
   const reason = go ? "$.data.open.reason" : "$.data.reason";
+  // Only the module link has the specifier. Its imported bindings can
+  // carry the same reason with an unrelated target name such as "default".
   const match = go
-    ? "IN ('qualifier-package-unproven','dependency-not-downloaded')"
-    : "='missing-global-types'";
+    ? "hint IN ('qualifier-package-unproven','dependency-not-downloaded')"
+    : `(hint='missing-global-types' OR
+        (kind='imports' AND hint IN ('missing-module','unresolved-alias')
+         AND typeof(specifier)='text'))`;
   // Keep the lookup on the source or file index, not all unresolved links.
   return store.db
     .prepare(
-      `SELECT source,json_extract(body,'$.targetName') AS name,
+      `SELECT source,json_extract(body,'$.sourceKey') AS owner,
+              json_extract(body,'$.data.specifier') AS specifier,
+              json_extract(body,'$.targetName') AS name,
               json_extract(body,'$.range.start') AS start,
               json_extract(body,'${reason}') AS hint
        FROM graph_links WHERE ${node.type === "symbol" ? "source" : "file"}=?
        AND +resolution='unresolved' AND kind<>'${STRUCTURE}'
-       AND hint ${match}
-       ORDER BY start,id LIMIT 1`,
+       AND ${match}
+       ORDER BY ${go ? "" : "(hint='missing-global-types') DESC,"}start,id LIMIT 1`,
     )
     .get(node.type === "symbol" ? node.id : node.path);
 }
@@ -77,18 +86,22 @@ export function linkHints(
   else if (module === "go" || module === "typescript")
     row = unresolvedExample(store, node, module);
   if (!row) return {};
+  const { hint } = row;
+  const tsImport = hint === "missing-module" || hint === "unresolved-alias";
   const example = {
-    name: row.name as string,
+    name: (tsImport ? row.specifier : row.name) as string,
     line: lineAt(Number(row.start)),
     ...(node.type === "file" &&
+      (!tsImport || row.owner !== "module") &&
       typeof row.source === "string" && {
         sourceId: row.source,
       }),
   };
+  if (tsImport) return { tsImport: { ...example, reason: hint } };
   if (typeof row.crate === "string")
     return { rustDependency: { ...example, crate: row.crate } };
-  return row.hint === "dependency-not-downloaded" ||
-    row.hint === "qualifier-package-unproven"
-    ? { goImport: { ...example, reason: row.hint } }
+  return hint === "dependency-not-downloaded" ||
+    hint === "qualifier-package-unproven"
+    ? { goImport: { ...example, reason: hint } }
     : { missingGlobalTypes: example };
 }
