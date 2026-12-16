@@ -40,6 +40,11 @@ function view(job: GraphJob | null) {
   const summary = job.view?.summary;
   // Includes context and capture failures outside the source file counts.
   const failure = job.view?.tables.failed_files?.[0];
+  // Use the bounded example from this job. The warning detail also contains
+  // every partial path, which can be large and need not be parsed here.
+  const partial = job.view?.tables.warnings?.find(
+    (warning) => warning.code === "partial-files",
+  )?.example;
   const counts = summary?.counts as Record<string, number> | undefined;
   const sync = summary?.sync as
     | { complete?: boolean; revision?: number }
@@ -69,7 +74,9 @@ function view(job: GraphJob | null) {
           firstFailedPath: failure.path,
           firstFailedReason: failureReason(job, failure.detailRef),
         }
-      : {}),
+      : partial
+        ? { firstPartial: partial }
+        : {}),
     ...(job.error
       ? {
           error: typeof job.error === "string" ? job.error : job.error.message,

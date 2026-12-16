@@ -368,6 +368,7 @@ export function createGraphView(response: GraphResponse): GraphView {
   view.tables.warnings = response.warnings.map((w, i) => ({
     code: w.code,
     message: clip(w.message, 400),
+    ...(w.example && { example: w.example }),
     fileCount: w.files.length,
     detailRef: detail(view, `warning:${i}`, w),
   }));

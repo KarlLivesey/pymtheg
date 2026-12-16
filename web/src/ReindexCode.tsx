@@ -24,6 +24,7 @@ interface IndexRun {
   failedFileCount?: number;
   firstFailedPath?: string;
   firstFailedReason?: string;
+  firstPartial?: { path: string; reason: string };
   error?: string;
   autoSync?: { mode: string; pending: boolean; reason?: string };
 }
@@ -87,6 +88,8 @@ function indexStatus(run: IndexView) {
     const failed = run.failedFileCount ?? run.counts?.failed ?? 0;
     const partial = run.counts?.partial ?? 0;
     if (failed || partial) {
+      const path = run.firstFailedPath ?? run.firstPartial?.path;
+      const reason = run.firstFailedReason ?? run.firstPartial?.reason;
       const problems = [];
       if (failed)
         problems.push(`${failed} ${failed === 1 ? "file" : "files"} failed`);
@@ -98,12 +101,12 @@ function indexStatus(run: IndexView) {
         <>
           {" "}
           {problems.join(" and ")} in the last Studio run.{" "}
-          {run.firstFailedPath && (
+          {path && (
             <>
-              Check <code>{run.firstFailedPath}</code>.{" "}
-              {run.firstFailedReason && (
+              Check <code>{path}</code>.{" "}
+              {reason && (
                 <>
-                  {run.firstFailedReason} <br />
+                  {reason} <br />
                 </>
               )}
             </>

@@ -210,16 +210,24 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     });
   const partial = files.filter((file) => file.status === "partial");
   if (partial.length) {
+    const file =
+      request.command === "index" || request.command === "status"
+        ? partial.find((item) => item.diagnostic?.message)
+        : undefined;
+    const example = file?.diagnostic
+      ? {
+          path: preview(file.path, 100),
+          reason: preview(file.diagnostic.message, 240),
+        }
+      : undefined;
     let message = "Partial files may have missing declarations.";
-    if (request.command === "index" || request.command === "status") {
-      const example = partial.find((file) => file.diagnostic?.message);
-      if (example?.diagnostic)
-        message += ` For ${preview(example.path, 100)} the index reported ${preview(example.diagnostic.message, 240)}`;
-    }
+    if (example)
+      message += ` For ${JSON.stringify(example.path)} the index reported ${JSON.stringify(example.reason)}`;
     response.warnings.push({
       code: "partial-files",
       incomplete: true,
       message,
+      ...(example && { example }),
       files: partial.map((file) => file.path),
     });
   }
@@ -442,10 +450,10 @@ function reusedReport(
   };
 }
 
-/** A bounded example in a warning printed verbatim by the CLI. */
+/** Clip before quoting for the CLI so Studio can show the original text. */
 function preview(value: string, limit: number) {
   const { text, nextOffset } = textPage(value, 0, limit);
-  return JSON.stringify(nextOffset === null ? text : text + "…");
+  return nextOffset === null ? text : text + "…";
 }
 
 /** Each failed source, context capture and inventory read, by path. */
