@@ -84,13 +84,22 @@ const languages = new Map([
   ["typescript", "TypeScript/JavaScript"],
 ]);
 
-function indexProgress({ phase, done, total, module }: GraphProgress) {
+const filePhases = new Set(["inventory", "parse", "analyze"]);
+
+function fileCount(progress?: GraphProgress | null) {
+  if (!progress || !filePhases.has(progress.phase)) return;
+  const { phase, done, total } = progress;
+  // Some analysers only report the start and end of the whole project.
+  if (phase === "analyze" && done === 0) return;
+  if (total > 0 && done >= 0 && done <= total)
+    return { value: done, max: total };
+}
+
+function indexProgress(progress: GraphProgress) {
+  const { phase, done, total, module } = progress;
   const language = module && languages.get(module);
   const files = total === 1 ? "file" : "files";
-  const count =
-    total > 0 && done >= 0 && done <= total
-      ? ` · ${done} of ${total} ${files}`
-      : "…";
+  const count = fileCount(progress) ? ` · ${done} of ${total} ${files}` : "…";
   switch (phase) {
     case "inventory":
       return `Checking for changes${count}`;
@@ -98,6 +107,8 @@ function indexProgress({ phase, done, total, module }: GraphProgress) {
       // The parse count spans languages. Analysis restarts for each one.
       return `Parsing${count}`;
     case "analyze":
+      if (done === 0 && total > 0)
+        return `Analysing ${language || "code"} across ${total} ${files}…`;
       return `Analysing ${language || "code"}${count}`;
     case "resolve": {
       // Resolution reports only its start and end, with the project total.
@@ -118,19 +129,19 @@ function indexProgress({ phase, done, total, module }: GraphProgress) {
 
 // File updates report the last file processed. Other phases may put
 // command output in path. Keep frequent path changes outside the live status.
-function lastFile(progress?: GraphProgress | null) {
-  if (
-    !progress?.path ||
-    !["inventory", "parse", "analyze"].includes(progress.phase)
-  )
-    return null;
+function progressDetails(progress?: GraphProgress | null) {
   return (
-    <div className="index-last-file muted">
-      Last file
-      <span title={progress.path}>
-        <bdi dir="ltr">{progress.path}</bdi>
-      </span>
-    </div>
+    <>
+      <progress aria-label="Current indexing phase" {...fileCount(progress)} />
+      {progress?.path && filePhases.has(progress.phase) && (
+        <div className="index-last-file muted">
+          Last file
+          <span title={progress.path}>
+            <bdi dir="ltr">{progress.path}</bdi>
+          </span>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -341,7 +352,7 @@ export function ReindexCode({
               : "Code index: kept current as files change."}
           {retry}
         </span>
-        {syncing && lastFile(autoSync.progress)}
+        {syncing && progressDetails(autoSync.progress)}
       </div>
     );
   }
@@ -367,7 +378,7 @@ export function ReindexCode({
         {starting ? " Starting…" : run && indexStatus(run, statusError)}
         {retry}
       </span>
-      {running && lastFile(run.progress)}
+      {running && progressDetails(run.progress)}
     </div>
   );
 }
