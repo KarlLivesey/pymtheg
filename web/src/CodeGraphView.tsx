@@ -161,7 +161,11 @@ export function CodeGraphView({
         <h1 className="view-title">Code graph</h1>
         <h2>No code graph yet</h2>
         {statusFailure}
-        <ReindexCode onIndexed={retryStatus} focusTarget={graph} />
+        <ReindexCode
+          graphSync={status.autoSync}
+          onIndexed={retryStatus}
+          focusTarget={graph}
+        />
         <p>
           The graph will appear here once the project is indexed. You can also
           run <code>pymtheg graph index</code> in the project folder or ask your
@@ -280,7 +284,12 @@ export function CodeGraphView({
             </p>
           )}
           {status?.indexExists && (
-            <ReindexCode hideIdle focusTarget={graph} onIndexed={onIndexed} />
+            <ReindexCode
+              graphSync={status.autoSync}
+              hideIdle
+              focusTarget={graph}
+              onIndexed={onIndexed}
+            />
           )}
         </div>
         <CodeGraphSearch

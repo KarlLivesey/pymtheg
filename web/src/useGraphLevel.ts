@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useMemo, useState } from "react";
+import type { AutoSyncStatus } from "../../src/graph/auto-sync";
 import type { FileView } from "../../src/studio/code-graph";
 import type {
   FolderLinks,
@@ -11,6 +12,7 @@ import { api, ApiError } from "./api";
 
 interface Status {
   indexExists: boolean;
+  autoSync?: AutoSyncStatus;
   firstProblem?: string;
   counts?: {
     files: number;
