@@ -132,8 +132,9 @@ function folderBounds(dir: string) {
   checkedPath(dir);
   const prefix = dir ? dir + "/" : "";
   return {
-    // '0' follows '/': [prefix, end) is every path under the folder.
-    values: { prefix, width: prefix.length, end: dir ? dir + "0" : "" },
+    // SQLite substr counts Unicode code points. '0' follows '/', so
+    // [prefix, end) covers every path under the folder.
+    values: { prefix, width: [...prefix].length, end: dir ? dir + "0" : "" },
     inside: (column: string) =>
       dir ? `${column}>=:prefix AND ${column}<:end` : "1",
   };
