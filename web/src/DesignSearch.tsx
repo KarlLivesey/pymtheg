@@ -21,6 +21,11 @@ export function DesignSearch({ follow }: { follow: (id: string) => void }) {
       !(target instanceof HTMLElement)
     )
       return;
+    // Moving focus must not let the same held key open a match or clear the query.
+    if (event.repeat && (key === "Enter" || key === "Escape")) {
+      event.preventDefault();
+      return;
+    }
     if (target instanceof HTMLInputElement) {
       if (key === "Escape") change("");
       else if (key === "Enter" || key === "ArrowDown")
