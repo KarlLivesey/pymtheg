@@ -16,6 +16,7 @@ export interface PickedRecord {
   owner: string;
   document: string;
 }
+export type MatchAction = "first" | "open-single" | null;
 interface Page {
   items: PickedRecord[];
   total: number;
@@ -34,6 +35,7 @@ export function RecordPicker({
   placeholder,
   autoFocus = false,
   requireQuery = false,
+  action = null,
 }: {
   label: string;
   scope: PickerScope;
@@ -46,6 +48,7 @@ export function RecordPicker({
   placeholder?: string;
   autoFocus?: boolean;
   requireQuery?: boolean;
+  action?: MatchAction;
 }) {
   const [own, setOwn] = useState("");
   const text = value ?? own;
@@ -79,6 +82,7 @@ export function RecordPicker({
           key={search}
           list={list}
           search={search}
+          action={action}
           onPick={(record) => {
             onPick(record);
             setOpen(false);
@@ -94,10 +98,12 @@ export function RecordPicker({
 function Matches({
   list,
   search,
+  action,
   onPick,
 }: {
   list: string;
   search: string;
+  action: MatchAction;
   onPick: (record: PickedRecord) => void;
 }) {
   const [page, setPage] = useState<(Page & { start: number }) | null>(null);
@@ -106,6 +112,15 @@ function Matches({
   const results = useRef<HTMLDivElement>(null);
   const firstNew = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLButtonElement>(null);
+  // Enter or Down can precede the first reply. The search clears the
+  // action when its input changes or loses focus.
+  useLayoutEffect(() => {
+    if (!action || !page) return;
+    const first = results.current?.querySelector("li button");
+    if (!(first instanceof HTMLButtonElement)) return;
+    if (action === "open-single" && page.total === 1) first.click();
+    else first.focus();
+  }, [action, page]);
   useLayoutEffect(() => {
     if (offset !== null || document.activeElement !== results.current) return;
     (error ? more.current : firstNew.current)?.focus();

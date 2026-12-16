@@ -401,8 +401,13 @@ try {
   await expect(record).toContainText("Line amounts");
   await expect(record).toContainText("Their sum");
   await design.getByRole("button", { name: "← Back" }).click();
-  await design.getByLabel("Search the design graph").fill("Check the refund");
-  await design.getByRole("button", { name: /R3 Check the refund/ }).click();
+  const designSearch = design.getByLabel("Search the design graph");
+  await designSearch.fill("Check the refund");
+  await designSearch.press("ArrowDown");
+  await expect(
+    design.getByRole("button", { name: /R3 Check the refund/ }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await design
     .getByRole("region", { name: "Incoming" })
     .getByRole("button", { name: /Refunds/ })
@@ -811,7 +816,7 @@ try {
   await expect(zones).toContainText("Zone 01");
   await expect(network).toHaveAttribute("aria-pressed", "true");
   // Paging through a function's links keeps the keyboard in the list.
-  await design.getByLabel("Search the design graph").fill("Compute the total");
+  await designSearch.fill("Compute the total");
   await design.getByRole("button", { name: /TOTAL Compute the total/ }).click();
   const incoming = design.getByRole("region", { name: "Incoming" });
   const nextLinks = incoming.getByRole("button", { name: "Next" });

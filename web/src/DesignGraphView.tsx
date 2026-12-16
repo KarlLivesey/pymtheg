@@ -24,7 +24,7 @@ import {
 } from "./design-position";
 import { canAddFunction, type RecordAction } from "./useGraphEditor";
 import { DesignFocusView, useDesignFocus } from "./DesignFocus";
-import { RecordPicker } from "./RecordPicker";
+import { DesignSearch } from "./DesignSearch";
 import "./design-graph.css";
 import {
   CodeGraphCanvas,
@@ -553,33 +553,5 @@ export function DesignGraphView({
         ) : null}
       </div>
     </section>
-  );
-}
-
-function DesignSearch({ follow }: { follow: (id: string) => void }) {
-  const [query, setQuery] = useState("");
-  return (
-    <div
-      className="design-search"
-      onKeyDown={(e) => {
-        if (e.key === "Escape") setQuery("");
-      }}
-      onBlur={(e) => {
-        if (!e.currentTarget.contains(e.relatedTarget)) setQuery("");
-      }}
-    >
-      <RecordPicker
-        requireQuery
-        label="Search the design graph"
-        scope="planning"
-        placeholder="Find a function, module or type…"
-        value={query}
-        onChange={setQuery}
-        onPick={(record) => {
-          setQuery("");
-          follow(record.id);
-        }}
-      />
-    </div>
   );
 }
