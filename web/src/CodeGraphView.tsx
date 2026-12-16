@@ -44,6 +44,7 @@ export function CodeGraphView({
     statusError,
     retryStatus,
     data,
+    dataForPlan,
     levelError,
     retryLevel,
     refreshingLinks,
@@ -76,11 +77,11 @@ export function CodeGraphView({
   // Folder nodes and links arrive separately. Read the plan once for the
   // same nodes and version, even when a refresh replaces their objects.
   const planShape = useMemo(() => {
-    const ask = planRequest(level, data);
+    const ask = planRequest(level, dataForPlan);
     return (
       ask && JSON.stringify({ level: ask, version: planVersion || undefined })
     );
-  }, [level, data, planVersion]);
+  }, [level, dataForPlan, planVersion]);
   const planKey = JSON.stringify([
     planShape,
     planTick,
