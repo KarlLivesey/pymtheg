@@ -515,7 +515,10 @@ may be UTF-8 or UTF-16 with a byte-order mark.
   expressions or 200 steps at most).
 - **Checkout packages:** npm, Yarn, Bun and pnpm workspaces and `file:`/`link:`
   dependencies, with TypeScript's own export conditions, `paths` and project
-  references. An unbuilt workspace package can be mapped through its compiler
+  references. For a package’s own `imports` and `exports`, TypeScript can map
+  output paths back to source when the project sets `rootDir` and either
+  `outDir` or `declarationDir` inside the checkout.
+  An unbuilt workspace package can be mapped through its compiler
   output settings (`ts-unbuilt-entry-is-compiler-emit` in `data.assumes`).
 - **Library targets:** web and JavaScript declarations, installed package
   declarations (pnpm, npm and Yarn `node_modules` layouts) with the package
