@@ -12,6 +12,7 @@ import * as graphStore from "../graph/store.js";
 import { problemStatus } from "../graph/store-schema.js";
 import {
   fileRows,
+  folderSearch,
   nameTiers,
   noteRows,
   searchExcerpt,
@@ -22,7 +23,6 @@ import {
   FILE_SYMBOL,
   fileSummary,
   fileSource,
-  folderRange,
   type GraphSource,
   sourceLines,
   type SourceCache,
@@ -325,7 +325,7 @@ export function searchNodes(
     scope === "this-file"
       ? { file: path }
       : scope === "this-folder"
-        ? folderRange(path)
+        ? folderSearch(store, path)
         : path;
   const names = matchingNames(store, text, within);
   if (scope === "names") return [...names.values()];
