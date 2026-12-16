@@ -1,6 +1,47 @@
 // SPDX-License-Identifier: MIT
 import type { SqliteGraphStore } from "../graph/store.js";
+import { problemStatus } from "../graph/store-schema.js";
 import { hasNotes } from "../graph/store-notes.js";
+
+function literalPattern(text: string) {
+  return "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+}
+
+export function fileRows(
+  store: SqliteGraphStore,
+  text: string,
+  limit: number,
+  problems: boolean,
+) {
+  store.readCheckpoint?.();
+  // Look up the exact path by key even when the substring scan stops early.
+  // UNION removes a duplicate. One extra row tells the user to filter.
+  // Every file hit carries its indexing problem, if any. Only Problems
+  // filters by status, so its scan can use the smaller partial index.
+  const filter = problems ? ` ${problemStatus} AND` : "";
+  const select = (index = "") =>
+    `SELECT path,status FROM graph_files${index} WHERE${filter}`;
+  // LIKE folds ASCII without copying each path to lower case. SQLite
+  // stops patterns at NUL, limits them to 50,000 bytes by default and
+  // can treat distinct Unicode characters as the replacement character.
+  const pattern = literalPattern(text);
+  const useLike =
+    pattern.length <= 50_000 &&
+    !text.includes("\0") &&
+    /^\p{ASCII}*$/u.test(text);
+  const match = useLike
+    ? "path LIKE :pattern ESCAPE '\\'"
+    : "instr(lower(path),lower(:text))>0";
+  const scan = `${select()} (:text='' OR ${match})
+                ORDER BY path LIMIT :limit`;
+  return store.db
+    .prepare(
+      text
+        ? `${select(store.fileStatusIndex)} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
+        : scan,
+    )
+    .all({ text, limit, ...(useLike && { pattern }) });
+}
 
 // SQLite counts code points from one. Keep the match in view even near
 // the end of a long note, and read one extra character to detect clipping.
@@ -70,7 +111,7 @@ export function noteRows(store: SqliteGraphStore, text: string, limit: number) {
   // Older stores and common matches scan the JSON bodies. Escape for
   // JSON before LIKE so the prefilter keeps quotes and control characters.
   const encoded = JSON.stringify(text).slice(1, -1);
-  const like = "%" + encoded.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+  const like = literalPattern(encoded);
   return db
     .prepare(
       `SELECT id,name,kind,file,${passage("json_extract(body,'$.data.doc')")}

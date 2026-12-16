@@ -9,7 +9,7 @@ import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { problemStatus } from "../graph/store-schema.js";
-import { noteRows } from "./code-graph-notes.js";
+import { fileRows, noteRows } from "./code-graph-search.js";
 import {
   checkedPath,
   FILE_SYMBOL,
@@ -415,23 +415,7 @@ function matchingFiles(
   limit: number,
   problems = false,
 ) {
-  store.readCheckpoint?.();
-  // Look up the exact path by key even when the substring scan stops early.
-  // UNION removes a duplicate. One extra row tells the user to filter.
-  // Every file hit carries its indexing problem, if any. Only Problems
-  // filters by status, so its scan can use the smaller partial index.
-  const filter = problems ? ` ${problemStatus} AND` : "";
-  const select = (index = "") =>
-    `SELECT path,status FROM graph_files${index} WHERE${filter}`;
-  const scan = `${select()} (:text='' OR instr(lower(path),lower(:text))>0)
-                ORDER BY path LIMIT :limit`;
-  const rows = store.db
-    .prepare(
-      text
-        ? `${select(store.fileStatusIndex)} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
-        : scan,
-    )
-    .all({ text, limit: limit + 1 });
+  const rows = fileRows(store, text, limit + 1, problems);
   // Keep the extra row out of length ranking. An exact path always
   // competes, even when it was found beyond the scanned page.
   const hits = rows
