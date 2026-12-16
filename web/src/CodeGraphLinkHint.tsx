@@ -9,7 +9,10 @@ export function CodeGraphLinkHint({
   onShowInFile: ((path: string, id: string) => void) | null;
 }) {
   const example =
-    detail.rustDependency ?? detail.goImport ?? detail.missingGlobalTypes;
+    detail.rustDependency ??
+    detail.goImport ??
+    detail.missingGlobalTypes ??
+    detail.tsImport;
   if (!example) return null;
   const { name, line, sourceId } = example;
   const { title, reason, advice } = guidance(detail);
@@ -17,8 +20,11 @@ export function CodeGraphLinkHint({
     <section className="code-graph-warning" aria-label={title}>
       <h3>{title}</h3>
       <p>
-        The graph couldn’t confirm <code>{name}</code> on line {line} because{" "}
-        {reason}
+        {detail.tsImport
+          ? "The graph couldn’t resolve"
+          : "The graph couldn’t confirm"}{" "}
+        <code>{name}</code> on line {line}
+        {reason ? <> because {reason}</> : "."}
       </p>
       {sourceId && onShowInFile && (
         <button
@@ -37,7 +43,25 @@ export function CodeGraphLinkHint({
   );
 }
 
-function guidance({ rustDependency, goImport: go }: NodeDetail) {
+function guidance({ rustDependency, goImport: go, tsImport }: NodeDetail) {
+  if (tsImport?.reason === "unresolved-alias")
+    return {
+      title: "Unresolved import alias",
+      reason: null,
+      advice: (
+        <>
+          Check the alias in <code>tsconfig.json</code> or{" "}
+          <code>package.json</code>. Make sure it points to the intended file.
+        </>
+      ),
+    };
+  if (tsImport)
+    return {
+      title: "Unresolved module import",
+      reason: null,
+      advice:
+        "Check the path and its spelling. For assets, check the project’s module declarations.",
+    };
   if (rustDependency)
     return {
       title: "Missing Rust dependency source",
