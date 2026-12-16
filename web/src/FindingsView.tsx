@@ -8,7 +8,7 @@ import {
 } from "../../src/reporting/explain";
 import type { Report } from "../../src/reporting/report";
 import type { Finding, Span } from "../../src/shared/identity";
-import { basename, relativePath } from "./app-helpers";
+import { absolutePath, basename, relativePath } from "./app-helpers";
 import {
   FindingFileFilter,
   FindingSeverityFilter,
@@ -119,6 +119,15 @@ export function FindingsView({
     const rows = selectFindings(ordered, filter, findingFile);
     return tracedOnly ? rows.filter(traceFor) : rows;
   }, [ordered, filter, findingFile, tracedOnly, traceFor]);
+  const openPath = absolutePath(root, file);
+  const offerOpenFile = useMemo(
+    () =>
+      multipleFiles &&
+      findingFile === null &&
+      !!file &&
+      selected.some((d) => d.span.file === openPath),
+    [multipleFiles, findingFile, file, selected, openPath],
+  );
   function selectFile(path: string | null) {
     onFindingFile(path);
     if (path !== null) onQuery("");
@@ -183,6 +192,14 @@ export function FindingsView({
           value={query}
           onChange={(e) => onQuery(e.target.value)}
         />
+        {offerOpenFile && (
+          <button
+            className="text-link finding-file"
+            onClick={() => selectFile(openPath)}
+          >
+            Open file only · {file}
+          </button>
+        )}
         {traceTargets(results).size > 0 && (
           <label className="compare-toggle">
             <input

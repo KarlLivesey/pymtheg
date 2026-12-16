@@ -56,8 +56,10 @@ in the current view.
 3. Select a finding to see the relevant source. When a finding identifies
    a single recorded counterexample, **Open trace** shows its steps.
    Choose **With a trace** to show only findings with that button.
-   When findings span several files, choose **Only this file** to show
-   findings on that exact path. This clears the search and keeps the severity.
+   When findings span several files, choose **Open file only** to see findings
+   for the file in the editor, even on later pages. **Only this file** on a
+   finding selects its exact path. Both clear the search and keep the severity
+   and trace filters.
    **Clear file filter** keeps your search. Returning to the Findings tab in
    the same run keeps your page.
    Select the Findings count to clear the filters and start at the first page.
