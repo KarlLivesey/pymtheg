@@ -64,6 +64,7 @@ export function CodeGraphSearch({
   // A refreshed list may have different declarations at the same positions.
   const active = highlight ? hits.indexOf(highlight) : -1;
   const expanded = focused && hits.length > 0;
+  const files = hits.filter((hit) => hit.node.type === "file");
 
   useEffect(() => {
     if (!text && lookup !== "problems") return;
@@ -112,6 +113,12 @@ export function CodeGraphSearch({
     setHighlight(undefined);
     if (value.trim() !== text) setAnswer(undefined);
   }
+  function changeScope(next: GraphSearchScope) {
+    setScope(next);
+    setSuggestAt(undefined);
+    setAnswer(undefined);
+    setHighlight(undefined);
+  }
   function clear() {
     change("");
     if (scope === "problems") setScope("all");
@@ -135,12 +142,7 @@ export function CodeGraphSearch({
           className="text-input"
           aria-label="Search in"
           value={scope}
-          onChange={(e) => {
-            setScope(e.target.value as GraphSearchScope);
-            setSuggestAt(undefined);
-            setAnswer(undefined);
-            setHighlight(undefined);
-          }}
+          onChange={(e) => changeScope(e.target.value as GraphSearchScope)}
         >
           {Object.entries(scopes).map(([value, label]) => (
             <option key={value} value={value}>
@@ -259,7 +261,27 @@ export function CodeGraphSearch({
       )}
       {expanded && (
         <div className="code-graph-results" onMouseDown={keepSearchOpen}>
-          <SelectorLimit hits={hits} />
+          {scope !== "problems" && files.at(-1)?.moreMatches ? (
+            <p role="status" className="muted">
+              Showing {files.length} matching files.{" "}
+              {scope === "all" ? (
+                <button
+                  type="button"
+                  className="text-link"
+                  onClick={() => {
+                    input.current?.focus();
+                    changeScope("files");
+                  }}
+                >
+                  Show more files
+                </button>
+              ) : (
+                "More files match. Narrow the search by path."
+              )}
+            </p>
+          ) : (
+            <SelectorLimit hits={hits} />
+          )}
           {suggesting && (
             <p role="status" className="muted">
               No exact match. Choose a suggested declaration to open it.

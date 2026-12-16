@@ -74,7 +74,7 @@ export interface SearchHit {
   at?: string;
   /** A file to open with its indexing problem selected. */
   problem?: "failed" | "partial";
-  /** Set on the last returned hit when more matches exist. */
+  /** Set on the last hit of a limited group, e.g. the last file in All. */
   moreMatches?: true;
 }
 
@@ -406,20 +406,24 @@ function matchingFiles(
 ) {
   store.readCheckpoint?.();
   // Look up the exact path by key even when the substring scan stops early.
-  // UNION removes a duplicate. One extra problem row tells the user to filter.
+  // UNION removes a duplicate. One extra row tells the user to filter.
   const select = problems
     ? `SELECT path,status FROM graph_files${store.fileStatusIndex}
        WHERE status IN ('failed','partial') AND`
     : "SELECT path FROM graph_files WHERE";
   const scan = `${select} (:text='' OR instr(lower(path),lower(:text))>0)
                 ORDER BY path LIMIT :limit`;
-  const hits = store.db
+  const rows = store.db
     .prepare(
       text
         ? `${select} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
         : scan,
     )
-    .all({ text, limit: problems ? limit + 1 : limit })
+    .all({ text, limit: limit + 1 });
+  // Keep the extra row out of length ranking. An exact path always
+  // competes, even when it was found beyond the scanned page.
+  const hits = rows
+    .filter((row, i) => i < limit || row.path === text)
     .map((row): SearchHit => {
       const path = row.path as string;
       return {
@@ -434,11 +438,11 @@ function matchingFiles(
     })
     .sort((a, b) => {
       const exact = Number(b.name === text) - Number(a.name === text);
-      // Keep the problem list in path order so the extra row stays last.
+      // Keep the problem list in path order after any exact match.
       if (exact || problems) return exact;
       return a.name.length - b.name.length || a.name.localeCompare(b.name);
     });
-  if (problems && hits.length > limit) hits[limit - 1]!.moreMatches = true;
+  if (rows.length > limit) hits[limit - 1]!.moreMatches = true;
   return hits.slice(0, limit);
 }
 
