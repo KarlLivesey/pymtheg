@@ -119,6 +119,26 @@ export function CodeGraphView({
   );
   const crumbs = useMemo(() => crumbsOf(level), [level]);
   const graph = useRef<HTMLElement>(null);
+  // The graph holds focus only until this visit's file detail arrives.
+  const [problem, setProblem] = useState<{
+    path: string;
+    codeChanges: number;
+  } | null>(null);
+  if (
+    problem &&
+    (level.type !== "file" ||
+      level.path !== problem.path ||
+      selected !== "@file" ||
+      codeChanges !== problem.codeChanges ||
+      levelError ||
+      status?.indexExists === false)
+  )
+    setProblem(null);
+  function openProblem(path: string) {
+    setLevel({ type: "file", path }, "@file");
+    graph.current?.focus({ preventScroll: true });
+    setProblem({ path, codeChanges });
+  }
   const statusFailure = (
     <GraphReadError
       error={statusError}
@@ -194,6 +214,9 @@ export function CodeGraphView({
       ref={graph}
       tabIndex={-1}
       className="code-graph-view"
+      onBlur={(event) => {
+        if (event.target === event.currentTarget) setProblem(null);
+      }}
       aria-label="Code graph"
     >
       <header className="code-graph-header">
@@ -251,11 +274,9 @@ export function CodeGraphView({
             (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0)
           }
           onOpen={(hit) => {
-            if (hit.node.type === "file")
-              setLevel(
-                { type: "file", path: hit.node.path },
-                hit.problem ? "@file" : null,
-              );
+            if (hit.problem) openProblem(hit.file);
+            else if (hit.node.type === "file")
+              setLevel({ type: "file", path: hit.node.path });
             else setLevel({ type: "file", path: hit.file }, hit.node.id);
           }}
         />
@@ -407,6 +428,16 @@ export function CodeGraphView({
             edges={drawn?.edges ?? []}
             onSelect={setSelected}
             onFocus={focusOn}
+            onOpenProblem={openProblem}
+            onProblemRead={
+              problem
+                ? (section) => {
+                    setProblem(null);
+                    if (document.activeElement === graph.current)
+                      section?.focus();
+                  }
+                : null
+            }
             onShowInFile={
               panelNode?.type === "file" ||
               level.type === "focus" ||

@@ -638,6 +638,10 @@ try {
   await search.press("Enter");
   const problem = graph.getByRole("region", { name: "Indexing problem" });
   await expect(problem).toContainText("Syntax error at line 1");
+  await expect(problem).toBeFocused();
+  await expect(problem).toHaveAccessibleDescription(
+    /broken\.ts.*Syntax error at line 1/,
+  );
   await problem.getByRole("button", { name: "Next problem" }).press("Enter");
   await expect(problem).toContainText("Syntax error at line 2");
   await expect(problem).toBeFocused();

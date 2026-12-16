@@ -2,7 +2,7 @@
 // The side panel of the code graph: what the selected node is, its note,
 // how connected it is (links in and out by kind) and, for a declaration,
 // its source. With nothing selected it ranks this level's nodes and ties.
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
@@ -44,6 +44,8 @@ export function CodeGraphPanel({
   onSelect,
   onFocus,
   onShowInFile,
+  onOpenProblem,
+  onProblemRead,
   pathStart,
   onPathStart,
   onPath,
@@ -59,6 +61,8 @@ export function CodeGraphPanel({
   onOpen: (() => void) | null;
   onSelect: (id: string) => void;
   onFocus: (node: FocusTarget, direction: "out" | "in") => void;
+  onOpenProblem: (path: string) => void;
+  onProblemRead: ((section: HTMLElement | null) => void) | null;
   onShowInFile: ((path: string, id: string) => void) | null;
   pathStart: FocusTarget | null;
   onPathStart: (node: FocusTarget) => void;
@@ -79,20 +83,15 @@ export function CodeGraphPanel({
     onOpenRecord?: ((item: string) => void) | undefined;
   };
 }) {
-  const problemFocus = useRef<{ path: string; from: Element | null } | null>(
-    null,
-  );
+  const problemSection = useRef<HTMLElement>(null);
   function problemButton(path: string | undefined, label: string) {
-    if (!path || !onShowInFile) return null;
+    if (!path) return null;
     return (
       <button
         type="button"
         className="text-link"
         title={path}
-        onClick={() => {
-          onShowInFile(path, "@file");
-          problemFocus.current = { path, from: document.activeElement };
-        }}
+        onClick={() => onOpenProblem(path)}
       >
         {label}
       </button>
@@ -107,6 +106,10 @@ export function CodeGraphPanel({
     codeChanges,
   );
   const { data: detail, error } = details;
+  // A failed read or a file repaired in the meantime also ends the request.
+  useEffect(() => {
+    if (detail || error) onProblemRead?.(problemSection.current);
+  }, [detail, error, onProblemRead]);
   const source = detail?.source;
   // Records linked to this code in any version: a version that finished
   // keeps its planned items and notes beside the code it built.
@@ -289,17 +292,10 @@ export function CodeGraphPanel({
             className="code-graph-warning"
             aria-label="Indexing problem"
             tabIndex={-1}
-            ref={(section) => {
-              // The graph holds focus during the read. Respect a move elsewhere.
-              const target = problemFocus.current;
-              if (!section || !target) return;
-              problemFocus.current = null;
-              if (
-                target.path === detail.file &&
-                document.activeElement === target.from
-              )
-                section.focus();
-            }}
+            ref={problemSection}
+            aria-description={[detail.file, detail.diagnostic]
+              .filter(Boolean)
+              .join(". ")}
           >
             <h3>
               {detail.status === "failed"
