@@ -184,6 +184,8 @@ export function useGraphLevel(level: Level, codeChanges: number) {
   }
   return {
     status,
+    // After a failed first read, keep the job controls mounted during retries.
+    initialStatusPending: !status && !statusError && statusTick === 0,
     firstProblem:
       status?.codeChanges === codeChanges && !statusError
         ? status.firstProblem

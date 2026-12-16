@@ -37,6 +37,7 @@ export function CodeGraphView({
     useGraphHistory(start);
   const {
     status,
+    initialStatusPending,
     firstProblem,
     statusError,
     retryStatus,
@@ -283,9 +284,10 @@ export function CodeGraphView({
               )}
             </p>
           )}
-          {status?.indexExists && (
+          {statusFailure}
+          {!initialStatusPending && (
             <ReindexCode
-              graphSync={status.autoSync}
+              graphSync={status?.autoSync}
               hideIdle
               focusTarget={graph}
               onIndexed={onIndexed}
@@ -391,7 +393,6 @@ export function CodeGraphView({
           </>
         )}
       </div>
-      {statusFailure}
       <GraphReadError
         error={levelError}
         label="Retry level"
