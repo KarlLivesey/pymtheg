@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The workspace session: load the project with its recovered drafts and
 // context once, then follow run, recovery and disk events until unmount.
+import { useState } from "react";
 import type React from "react";
 import type { ProjectView, StudioRun } from "../../src/studio/protocol";
 import { mergeRun, mergeSavedFile } from "../../src/studio/state";
@@ -53,7 +54,10 @@ export function useWorkspaceSession({
     setBuffers,
     setFile,
   } = source;
-  return useWorkspaceConnection(
+  // Code indexing changes graph links, but not the records a search can
+  // match. A reconnect may have missed a planning event.
+  const [recordChanges, setRecordChanges] = useState(0);
+  const connection = useWorkspaceConnection(
     (data) => {
       const files = [...data.files];
       const recovered = Object.fromEntries(
@@ -158,13 +162,16 @@ export function useWorkspaceSession({
       });
       setRuns((old) => data.runs.reduceRight(mergeRun, old));
       observeExternal({ revision: data.recovery.revision });
+      setRecordChanges((count) => count + 1);
       observeCode();
     },
     (event) => {
       if (event.kind === "recovery") observeExternal(event);
       else if (event.kind === "run") setRuns((old) => mergeRun(old, event.run));
-      else if (event.kind === "planning") observePlanning(event.revision);
-      else if (event.kind === "code")
+      else if (event.kind === "planning") {
+        setRecordChanges((count) => count + 1);
+        observePlanning(event.revision);
+      } else if (event.kind === "code")
         observeCode(event.unfinished ? undefined : event.revision);
       else {
         const pending = pendingSaves.current.get(event.file.path);
@@ -187,4 +194,5 @@ export function useWorkspaceSession({
       }
     },
   );
+  return { ...connection, recordChanges };
 }

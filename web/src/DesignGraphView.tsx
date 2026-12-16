@@ -122,6 +122,7 @@ function designFilesLevel(
 
 export function DesignGraphView({
   start,
+  recordChanges,
   planningChanges,
   symbols,
   dependencies,
@@ -130,7 +131,8 @@ export function DesignGraphView({
   onOpenDeclaration,
 }: {
   start: DesignPosition | null;
-  /** Counts planning store changes: a change reads the level again. */
+  recordChanges: number;
+  /** A plan or code-link change refreshes the graph and record card. */
   planningChanges: number;
   /** The design files' declarations and dependencies, from the latest run. */
   symbols: readonly SymbolView[];
@@ -465,7 +467,7 @@ export function DesignGraphView({
             </button>
           </div>
         )}
-        <DesignSearch follow={follow} planningChanges={planningChanges} />
+        <DesignSearch follow={follow} planningChanges={recordChanges} />
       </header>
       {focus && (
         <DesignFocusView
