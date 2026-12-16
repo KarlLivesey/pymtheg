@@ -1,10 +1,19 @@
 // SPDX-License-Identifier: MIT
 import { useState, type KeyboardEvent } from "react";
 import { RecordPicker, type MatchAction } from "./RecordPicker";
+import { useChanged } from "./useChanged";
 
-export function DesignSearch({ follow }: { follow: (id: string) => void }) {
+export function DesignSearch({
+  follow,
+  planningChanges,
+}: {
+  follow: (id: string) => void;
+  planningChanges: number;
+}) {
   const [query, setQuery] = useState("");
   const [action, setAction] = useState<MatchAction>(null);
+  // A pending Enter must not open a different record after a plan edit.
+  if (useChanged([planningChanges]) && action) setAction(null);
   function change(text: string) {
     setAction(null);
     setQuery(text);
@@ -66,6 +75,7 @@ export function DesignSearch({ follow }: { follow: (id: string) => void }) {
     >
       <RecordPicker
         requireQuery
+        planningChanges={planningChanges}
         action={action}
         label="Search the design graph"
         scope="planning"

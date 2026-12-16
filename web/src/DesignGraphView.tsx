@@ -465,7 +465,7 @@ export function DesignGraphView({
             </button>
           </div>
         )}
-        <DesignSearch follow={follow} />
+        <DesignSearch follow={follow} planningChanges={planningChanges} />
       </header>
       {focus && (
         <DesignFocusView

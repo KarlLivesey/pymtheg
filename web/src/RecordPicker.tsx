@@ -6,6 +6,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { shownRecordId } from "./display";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import type { PickerScope } from "../../src/studio/service-record-picker";
 
 export interface PickedRecord {
@@ -35,6 +36,7 @@ export function RecordPicker({
   placeholder,
   autoFocus = false,
   requireQuery = false,
+  planningChanges,
   action = null,
 }: {
   label: string;
@@ -48,6 +50,7 @@ export function RecordPicker({
   placeholder?: string;
   autoFocus?: boolean;
   requireQuery?: boolean;
+  planningChanges?: number;
   action?: MatchAction;
 }) {
   const [own, setOwn] = useState("");
@@ -56,6 +59,7 @@ export function RecordPicker({
   const [open, setOpen] = useState(false);
   const showing = open && (!requireQuery || !!text.trim());
   const list = useId();
+  const input = useRef<HTMLInputElement>(null);
   const params = new URLSearchParams({ scope, q: text, limit: "20" });
   if (revision) params.set("revision", revision);
   if (notInVersion) params.set("notInVersion", notInVersion);
@@ -64,6 +68,7 @@ export function RecordPicker({
   return (
     <div className="record-picker">
       <input
+        ref={input}
         className="text-input"
         autoFocus={autoFocus}
         aria-label={label}
@@ -79,7 +84,8 @@ export function RecordPicker({
       />
       {showing && (
         <Matches
-          key={search}
+          key={`${planningChanges}:${search}`}
+          focusTarget={planningChanges === undefined ? undefined : input}
           list={list}
           search={search}
           action={action}
@@ -93,15 +99,17 @@ export function RecordPicker({
   );
 }
 
-/** Each search owns its pages. A new query or a closed picker cancels
- * the outstanding read, including a request for more matches. */
+/** A new query or plan starts at the first page. Offsets from the old
+ * plan can skip matches or show a record twice. */
 function Matches({
   list,
+  focusTarget,
   search,
   action,
   onPick,
 }: {
   list: string;
+  focusTarget: React.RefObject<HTMLInputElement | null> | undefined;
   search: string;
   action: MatchAction;
   onPick: (record: PickedRecord) => void;
@@ -110,6 +118,7 @@ function Matches({
   const [offset, setOffset] = useState<number | null>(0);
   const [error, setError] = useState("");
   const results = useRef<HTMLDivElement>(null);
+  const focusOnRemoval = useFocusOnRemoval(focusTarget, results);
   const firstNew = useRef<HTMLButtonElement>(null);
   const more = useRef<HTMLButtonElement>(null);
   // Enter or Down can precede the first reply. The search clears the
@@ -150,7 +159,7 @@ function Matches({
   return (
     <div
       id={list}
-      ref={results}
+      ref={focusOnRemoval}
       tabIndex={-1}
       role="group"
       aria-label="Search results"
