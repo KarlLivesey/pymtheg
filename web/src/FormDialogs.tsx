@@ -20,6 +20,37 @@ import type { useInterfaceForm } from "./useInterfaceForm";
 import type { useTypeForm } from "./useTypeForm";
 import { OpeningTypeDialog } from "./WorkspaceDialogs";
 
+// A form can only load from the check it requested. Another tab can
+// cancel that check or start a new one while this dialog stays open.
+function formCheck(
+  runs: StudioRun[],
+  { runId, error }: { runId?: string; error?: string },
+) {
+  if (!runId || error) return { runId: undefined, loadError: error };
+  const run = runs.find((item) => item.id === runId);
+  switch (run?.status) {
+    case "completed":
+      return { runId };
+    case "running":
+      return { runId: undefined };
+    case "failed":
+      error = run.error || "The check failed.";
+      break;
+    case "cancelled":
+      error = "The check was cancelled.";
+      break;
+    case "superseded":
+      error = "A newer run replaced this check.";
+      break;
+    default:
+      error = "This check is no longer in History.";
+  }
+  return {
+    runId: undefined,
+    loadError: error + " Choose Check current source to try again.",
+  };
+}
+
 export function FormDialogs({
   project,
   runs,
@@ -160,17 +191,7 @@ export function FormDialogs({
           symbolId={
             absolute(operationSession.file) + "#" + operationSession.name
           }
-          runId={
-            runs.find((r) => r.id === operationSession.runId)?.status ===
-            "completed"
-              ? operationSession.runId
-              : undefined
-          }
-          loadError={
-            operationSession.error ??
-            runs.find((r) => r.id === operationSession.runId)?.error ??
-            undefined
-          }
+          {...formCheck(runs, operationSession)}
           initialDraft={operationDraft}
           recoverySaved={recoverySaved}
           onDraft={(draft) =>
@@ -194,17 +215,7 @@ export function FormDialogs({
         <DeclarationEditor
           file={declarationSession.file}
           resourceName={declarationSession.resourceName}
-          runId={
-            runs.find((r) => r.id === declarationSession.runId)?.status ===
-            "completed"
-              ? declarationSession.runId
-              : undefined
-          }
-          loadError={
-            declarationSession.error ??
-            runs.find((r) => r.id === declarationSession.runId)?.error ??
-            undefined
-          }
+          {...formCheck(runs, declarationSession)}
           initialDraft={declarationDraft}
           onDraft={(draft) =>
             setDeclarationDraft(declarationDraftSchema.parse(draft))
