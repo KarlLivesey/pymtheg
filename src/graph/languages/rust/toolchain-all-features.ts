@@ -4,7 +4,7 @@
  * default features, so a module behind a non-default feature
  * (`#[cfg(feature = "x")] mod m;`) is never indexed and its links get no
  * answer. When the default pass leaves Rust files unindexed, the route runs
- * again with every feature on and answers only those files, each answer
+ * again with every feature on and fills missing files and sites, each answer
  * recording that configuration (D17 clarified: an answer holds for the
  * configuration it records). Features that cannot be on together may make
  * a build script fail; that withholds only what depends on it (#349), and
@@ -31,6 +31,7 @@ export function joinPass(
   files: Files,
   projectId: string,
   standardImpls: ReadonlyMap<string, string>,
+  missingSites?: Map<string, number[]>,
 ) {
   const withheld = { ...run.withheld };
   const gapSymbols = new Set<string>();
@@ -57,6 +58,8 @@ export function joinPass(
         symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
       })),
     { ...run.facts, standardImpls },
+    false,
+    missingSites,
   );
   const scriptWithheld = withoutScriptOutputs(
     joined,
@@ -64,6 +67,48 @@ export function joinPass(
     gapSymbols,
   );
   return { joined, withheld, scriptWithheld };
+}
+
+function group<T>(groups: Map<string, T>, file: string, create: () => T): T {
+  let value = groups.get(file);
+  if (value === undefined) groups.set(file, (value = create()));
+  return value;
+}
+
+/** Only absent occurrences qualify. A rejected or ambiguous occurrence stays
+ * rejected and an existing answer keeps the default pass's trace. */
+function fillMissingSites(
+  joined: JoinOutcome,
+  extra: JoinOutcome,
+  missing: ReadonlyMap<string, readonly number[]>,
+  configuration: string,
+) {
+  for (const [file, indices] of missing) {
+    if (extra.duplicateDocuments.has(file)) continue;
+    for (const index of indices) {
+      const trace = extra.traces.get(file)?.get(index);
+      if (!trace) continue;
+      const target = extra.answers.get(file)?.get(index);
+      const library = extra.libraryAnswers.get(file)?.get(index);
+      if (target) {
+        group(joined.answers, file, () => new Map()).set(index, target);
+        if (extra.localAnswers.get(file)?.has(index))
+          group(joined.localAnswers, file, () => new Set<number>()).add(index);
+      } else if (library) {
+        group(joined.libraryAnswers, file, () => new Map()).set(index, library);
+      } else continue;
+      // Different sites in one function can use different compiler traces.
+      // Keep the graph id for selection checks and use a separate lookup key.
+      const fn = trace.enclosing && extra.functionTraces.get(trace.enclosing);
+      const functionKey = fn && `all-features:${trace.enclosing}`;
+      if (fn && functionKey) joined.functionTraces.set(functionKey, fn);
+      group(joined.traces, file, () => new Map()).set(index, {
+        ...trace,
+        configuration,
+        ...(functionKey ? { functionKey } : {}),
+      });
+    }
+  }
 }
 
 /** The `degraded` report entries of a pass. */
@@ -81,6 +126,7 @@ export async function allFeaturesPass(
     install: RustInstallation;
     rust: Files;
     files: Files;
+    missingSites: ReadonlyMap<string, readonly number[]>;
     contexts: readonly { path: string; text?: string | undefined }[];
     workDir: string;
     base: Awaited<ReturnType<typeof routeKey>>;
@@ -143,7 +189,7 @@ export async function allFeaturesPass(
       reason: partial[0]!,
       partial: partial.slice(0, 20),
     };
-  // Every file supplies definitions; only `files` take this pass's answers.
+  // Every file supplies definitions. Take whole files skipped in the default pass.
   const pass = joinPass(run, args.rust, args.projectId, args.standardImpls);
   const answered = new Set(files.map((file) => file.path));
   for (const [file, group] of pass.joined.answers)
@@ -163,6 +209,7 @@ export async function allFeaturesPass(
   // A receiver's trace is its enclosing function's, kept by function id.
   for (const [id, trace] of pass.joined.functionTraces)
     if (!joined.functionTraces.has(id)) joined.functionTraces.set(id, trace);
+  fillMissingSites(joined, pass.joined, args.missingSites, configuration);
   return {
     ...common,
     state: "used",

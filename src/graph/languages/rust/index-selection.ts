@@ -230,9 +230,11 @@ function receiverSelection(
   l: AnalyzedFile["result"]["links"][number],
   rest: Record<string, Json>,
   site: readonly string[],
-  trace: { enclosing?: string; upTo?: number },
+  trace: { enclosing?: string; functionKey?: string; upTo?: number },
 ): string | null {
-  const fn = trace.enclosing ? functionTraces?.[trace.enclosing] : undefined;
+  const fn = trace.enclosing
+    ? functionTraces?.[trace.functionKey ?? trace.enclosing]
+    : undefined;
   if (!fn || trace.upTo === undefined) return "trace-incomplete";
   const entries = fn.entries.slice(0, trace.upTo) as Entry[];
   const verdict = traceVerdict(selection, entries, site, true);

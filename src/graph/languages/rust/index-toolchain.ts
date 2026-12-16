@@ -72,6 +72,10 @@ export function decideToolchain(
   // the sample is the first by position (pruned as it grows).
   let disagreements: Disagreement[] = [];
   const bump = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
+  const configuration = (file: string, trace: Json | undefined) =>
+    (trace as { configuration?: string } | undefined)?.configuration ??
+    toolchain.configurations?.[file] ??
+    toolchain.configuration;
   /**
    * D24: a library answer is offered here and decided in the resolve phase.
    * The analysis cannot see source-only library targets: the resolver proves
@@ -150,8 +154,7 @@ export function decideToolchain(
           // The path the code writes, beside the declaring path the key uses.
           written: l.targetName,
           rustAnalyzer: toolchain.rustAnalyzer,
-          configuration:
-            toolchain.configurations?.[file] ?? toolchain.configuration,
+          configuration: configuration(file, tcTrace),
           selection: selection ? "seen" : "none-seen",
           ...(selection ? { selectionReason: selection } : {}),
           // The complete route-off data (D17 clarified).
@@ -302,8 +305,7 @@ export function decideToolchain(
       decided.toolchain = {
         origin: "toolchain",
         rustAnalyzer: toolchain.rustAnalyzer,
-        configuration:
-          toolchain.configurations?.[f.path] ?? toolchain.configuration,
+        configuration: configuration(f.path, tcTrace),
         upgrade: "definite",
         from,
         ...(from === "definite" ? {} : { target }),

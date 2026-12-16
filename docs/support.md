@@ -597,7 +597,9 @@ no claim about other features, targets or cfgs, and each carries
 `selection: "seen"` or `"none-seen"`. A file only a non-default feature
 compiles gets no route answer (`toolchainOutcome: "none:feature-off"`, naming
 the feature); `"rustAllFeatures": true` under `graph` adds a second run with
-every feature on for those files, at the cost of that run. Running it runs the project's build
+every feature on for those files. That pass can also fill gaps where the
+default index had no occurrence at a name in an indexed file. Each link
+records the configuration that supplied its answer. Running it runs the project's build
 scripts and proc macros, as a build would; there is no sandbox. It runs in a
 throwaway copy outside the project. Bounds: `cargo metadata` and `cargo tree`
 ten minutes, `rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
