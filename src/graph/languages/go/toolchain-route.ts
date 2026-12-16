@@ -39,6 +39,7 @@ export interface ToolchainRoute {
   readonly files: readonly ResolutionFile[];
   readonly moduleId: string;
   symbolsByFile?: Map<string, GraphSymbol[]>;
+  packageIds?: Map<string, string | undefined>;
   outside?: Set<string>;
 }
 
@@ -48,6 +49,24 @@ export function createToolchainRoute(
   moduleId: string,
 ): ToolchainRoute {
   return { symbolsById, files, moduleId };
+}
+
+/** Only a unique non-test package can confirm an import in this directory. */
+function packageId(
+  route: ToolchainRoute,
+  directory: string,
+): string | undefined {
+  if (!route.packageIds) {
+    const ids = new Map<string, string | undefined>();
+    for (const symbol of route.symbolsById.values()) {
+      if (symbol.kind !== "package" || symbol.name.endsWith("_test")) continue;
+      const dir = (symbol.data as { directory?: string } | undefined)
+        ?.directory;
+      if (dir !== undefined) ids.set(dir, ids.has(dir) ? undefined : symbol.id);
+    }
+    route.packageIds = ids;
+  }
+  return route.packageIds.get(directory === "." ? "" : directory);
 }
 
 /** The symbols declared in a file, in the build's order. */
@@ -149,20 +168,14 @@ export function toolchainDecide(
   if (fact.dir !== undefined) {
     // The package go compiles for this import, in the project's own tree
     // (for a vendored module, its vendor/ directory).
-    const pkgs = [...route.symbolsById.values()].filter(
-      (symbol) =>
-        symbol.kind === "package" &&
-        (symbol.data as { directory?: string } | undefined)?.directory ===
-          (fact.dir === "." ? "" : fact.dir) &&
-        !symbol.name.endsWith("_test"),
-    );
-    if (pkgs.length !== 1) return undefined;
+    const id = packageId(route, fact.dir);
+    if (id === undefined) return undefined;
     return {
-      ids: [pkgs[0]!.id],
+      ids: [id],
       definite: true,
       toolchain: "definite",
       from,
-      ...(sourceTarget && sourceTarget !== pkgs[0]!.id
+      ...(sourceTarget && sourceTarget !== id
         ? { sourceOnly: describeId(route, sourceTarget) }
         : {}),
     };
