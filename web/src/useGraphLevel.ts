@@ -226,6 +226,15 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     statusError,
     retryStatus,
     data,
+    // A file plan covers every page. Keep its request live between pages,
+    // but only draw the graph with the requested page's own data.
+    dataForPlan:
+      level.type === "file" &&
+      loaded &&
+      "symbols" in loaded.data &&
+      loaded.data.path === level.path
+        ? loaded.data
+        : data,
     levelError,
     retryLevel,
     refreshingLinks: loaded?.key === levelKey && loaded.refreshingLinks,
