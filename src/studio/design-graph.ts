@@ -8,7 +8,7 @@
 // dropped for being off the page: what is not shown is drawn as a node that
 // stands for it (other pages, other groups), with its counts and edges.
 import type { DatabaseSync } from "node:sqlite";
-import { planRowsFresh } from "../architecture/plan-rows.js";
+import { readFresh } from "../architecture/plan-rows.js";
 import { hash } from "../shared/identity.js";
 import { designPageSize } from "./protocol.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
@@ -86,29 +86,55 @@ tree(document, position, id, grp, root_document, root_position) AS (
 INSERT OR IGNORE INTO temp.design_groups
 SELECT document, position, id, grp FROM tree ORDER BY root_document, root_position`;
 
+const dropGroups =
+  "DROP TABLE IF EXISTS temp.design_group_snapshot; DROP TABLE IF EXISTS temp.design_groups";
+
 /**
  * Runs `use` with each row's group (`groups`) in the temp table
- * `design_groups`, keyed by place and indexed by ID and by group, made once
- * for the level: joined as a CTE instead, each link would scan every record.
- * Include the group in the ID index so link targets need no table lookup.
- * Made and dropped inside one `try`, with nothing awaited in between, so no
- * other read of the connection sees it and a failure leaves none behind.
+ * `design_groups`, keyed by place and indexed by ID and by group. Studio
+ * can reuse it inside readFresh while the plan rows name the same snapshot.
+ * Keep that marker in SQLite too, so a rollback restores both together.
+ * Unversioned reads build their own groups and leave nothing behind.
  */
-function withGroups<T>(db: DatabaseSync, use: () => T): T {
+function withGroups<T>(db: DatabaseSync, use: () => T, reuse = false): T {
+  let keep = false;
   try {
-    db.exec(
-      `DROP TABLE IF EXISTS temp.design_groups;
-       CREATE TEMP TABLE design_groups (document TEXT, position INTEGER, id TEXT NOT NULL, grp TEXT NOT NULL, PRIMARY KEY (document, position)) WITHOUT ROWID;
-       ${groups};
-       CREATE INDEX temp.design_groups_id ON design_groups (id, grp);
-       CREATE INDEX temp.design_groups_grp ON design_groups (grp);`,
-    );
+    if (!reuse || !groupsCurrent(db)) {
+      db.exec(
+        `${dropGroups};
+         CREATE TEMP TABLE design_groups (document TEXT, position INTEGER, id TEXT NOT NULL, grp TEXT NOT NULL, PRIMARY KEY (document, position)) WITHOUT ROWID;
+         ${groups};
+         CREATE INDEX temp.design_groups_id ON design_groups (id, grp);
+         CREATE INDEX temp.design_groups_grp ON design_groups (grp);`,
+      );
+      if (reuse)
+        db.exec(
+          "CREATE TEMP TABLE design_group_snapshot AS SELECT value AS snapshot FROM meta WHERE key = 'plan_rows'",
+        );
+    }
+    keep = reuse;
     return use();
   } finally {
+    if (!keep) db.exec(dropGroups);
     db.exec(
-      "DROP TABLE IF EXISTS temp.design_groups; DROP TABLE IF EXISTS temp.design_page; DROP TABLE IF EXISTS temp.design_shown",
+      "DROP TABLE IF EXISTS temp.design_page; DROP TABLE IF EXISTS temp.design_shown",
     );
   }
+}
+
+function groupsCurrent(db: DatabaseSync): boolean {
+  return (
+    !!db
+      .prepare(
+        "SELECT 1 FROM sqlite_temp_master WHERE name = 'design_group_snapshot'",
+      )
+      .get() &&
+    !!db
+      .prepare(
+        "SELECT 1 FROM temp.design_group_snapshot WHERE snapshot = (SELECT value FROM meta WHERE key = 'plan_rows')",
+      )
+      .get()
+  );
 }
 
 /** A link's target row, when it names a record defined once: a reference to
@@ -218,9 +244,7 @@ export function designGraphTop(
   offset = 0,
   anchor = "",
 ): DesignLevel {
-  return withGroups(db, () =>
-    topLevel(db, anchor ? groupOffset(db, anchor) : offset),
-  );
+  return withGroups(db, () => topLevel(db, offset, anchor));
 }
 
 // Count groups ahead of the breadcrumb target in the overview's order.
@@ -236,7 +260,12 @@ function groupOffset(db: DatabaseSync, anchor: string): number {
   return Math.floor(Number(row?.ahead) / GROUP_LIMIT) * GROUP_LIMIT;
 }
 
-function topLevel(db: DatabaseSync, offset: number): DesignLevel {
+function topLevel(
+  db: DatabaseSync,
+  requested: number,
+  anchor: string,
+): DesignLevel {
+  const offset = anchor ? groupOffset(db, anchor) : requested;
   // The page's groups, and the totals, from SQL: nothing per group beyond
   // the page is read.
   const shown = db
@@ -578,19 +607,20 @@ export async function designGraphLevel(
   const store = await architectureAccess.open(architecture);
   if (!store) return { planned: false };
   const db = store.db;
-  if (
-    !hasTable(db, "plan_records") ||
-    !hasTable(db, "plan_record_links") ||
-    !planRowsFresh(db)
-  )
-    return { planned: true, current: false };
-  if (!db.prepare("SELECT 1 FROM plan_records LIMIT 1").get())
-    return { planned: false };
-  return {
-    planned: true,
-    current: true,
-    level: group
-      ? designGraphGroup(db, group, offset)
-      : designGraphTop(db, offset, anchor),
-  };
+  return readFresh(db, (fresh) => {
+    if (!fresh || !hasTable(db, "plan_record_links"))
+      return { planned: true, current: false };
+    if (!db.prepare("SELECT 1 FROM plan_records LIMIT 1").get())
+      return { planned: false };
+    return {
+      planned: true,
+      current: true,
+      level: withGroups(
+        db,
+        () =>
+          group ? groupLevel(db, group, offset) : topLevel(db, offset, anchor),
+        true,
+      ),
+    };
+  });
 }
