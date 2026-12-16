@@ -163,6 +163,7 @@ export function CodeGraphView({
         <h2>No code graph yet</h2>
         {statusFailure}
         <ReindexCode
+          statusError={statusError}
           graphSync={status.autoSync}
           onIndexed={retryStatus}
           focusTarget={graph}
@@ -287,6 +288,7 @@ export function CodeGraphView({
           {statusFailure}
           {!initialStatusPending && (
             <ReindexCode
+              statusError={statusError}
               graphSync={status?.autoSync}
               hideIdle
               focusTarget={graph}

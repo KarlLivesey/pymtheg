@@ -83,7 +83,10 @@ export function useGraphLevel(level: Level, codeChanges: number) {
         setStatus({ ...(s as Status), codeChanges });
       })
       .catch((e) => {
-        if (!abort.signal.aborted) setStatusError(String(e));
+        if (!abort.signal.aborted)
+          setStatusError(
+            e instanceof Error && e.message ? e.message : String(e),
+          );
       });
     return () => abort.abort();
   }, [codeChanges, statusTick]);

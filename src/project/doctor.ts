@@ -27,6 +27,7 @@ import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
 import { indexProject } from "../graph/indexer.js";
 import { openSqliteGraphStore } from "../graph/store.js";
+import { graphDamageError } from "../graph/store-errors.js";
 import { readGraphProject } from "../graph/store-schema.js";
 import * as graphStore from "../graph/store.js";
 export type Check = {
@@ -218,7 +219,9 @@ function projectGraph(root: string): Check | undefined {
     return {
       name,
       status: "failed",
-      detail: `${layout.graph} cannot be read: ${errorMessage(error)}`,
+      detail:
+        graphDamageError(error, layout.graph)?.message ??
+        `${layout.graph} cannot be read: ${errorMessage(error)}`,
     };
   }
 }

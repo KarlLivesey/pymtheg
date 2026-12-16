@@ -227,10 +227,10 @@ export function readGraphProject(db: DatabaseSync): string {
       )
       .get()!;
   } catch (error) {
-    // SQLITE_ERROR (missing table/column), SQLITE_CORRUPT or SQLITE_NOTADB.
-    // Leave lock, permission and I/O errors intact.
+    // SQLITE_ERROR here means a missing table or column. The opener
+    // handles database damage for both readers and writers.
     const code = ((error as { errcode?: number }).errcode ?? 0) & 0xff;
-    if (error instanceof Error && [1, 11, 26].includes(code))
+    if (error instanceof Error && code === 1)
       throw Error(
         `Cannot read graph metadata (${error.message}); rebuild the index`,
         { cause: error },
