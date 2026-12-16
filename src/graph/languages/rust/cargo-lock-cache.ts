@@ -182,16 +182,17 @@ type Kept = { names: string[]; state: string; written: Written };
 /**
  * `resolve` (Cargo's offline resolution of `root`), or the answer it gave
  * before for the same Cargo files, Cargo and registry cache state.
+ * Without a resolver, only read the cache and return null on a miss.
  */
 export async function keptOfflineLock(
   root: string,
   contexts: readonly Context[],
   home: string,
   cargo: HostCargo,
-  resolve: () => Promise<Written | null>,
+  resolve?: () => Promise<Written | null>,
 ): Promise<Written | null> {
   const place = folder();
-  if (!place) return resolve();
+  if (!place) return resolve ? resolve() : null;
   const files = contexts
     .map((c) => [c.path, c.status, c.text])
     .sort(([a], [b]) => ((a as string) < (b as string) ? -1 : 1));
@@ -204,8 +205,9 @@ export async function keptOfflineLock(
     const kept = JSON.parse(readFileSync(path, "utf8")) as Kept;
     if (kept.state === state(kept.names)) return kept.written;
   } catch {
-    // Not kept yet, unreadable or stale: Cargo is asked below.
+    // Not kept yet, unreadable or stale.
   }
+  if (!resolve) return null;
   const names = dependencyNames(contexts);
   const before = state(names);
   const written = await resolve();

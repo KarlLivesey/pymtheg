@@ -55,7 +55,10 @@ import {
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
 import { knownDerivedLocks } from "../dist/graph/languages/rust/cargo-derived-lock.js";
-import { keptDerived } from "../dist/graph/languages/rust/cargo-lock-cache.js";
+import {
+  keptDerived,
+  keptOfflineLock,
+} from "../dist/graph/languages/rust/cargo-lock-cache.js";
 import { hostCargo } from "../dist/graph/languages/rust/cargo-run.js";
 import { registrySource } from "./graph-rust-macro-lock.ts";
 import { startProjectSync, stopProjectSync } from "../dist/mcp/graph-sync.js";
@@ -699,7 +702,15 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
         await knownDerivedLocks(unlocked, home, cargo, true),
         derived,
       );
+      // With downloads off only Cargo's offline answer can be reused.
+      const offline = () => knownDerivedLocks(unlocked, home, cargo, false);
+      assert.equal(await offline(), undefined);
+      await keptOfflineLock("Cargo.toml", unlocked, home, cargo, async () => ({
+        lock: "version = 4\n",
+      }));
+      assert.equal((await offline())?.[1]?.path, "Cargo.lock");
       write(home, "registry/cache/index/ext-1.0.1.crate", "a newer archive");
+      assert.equal(await offline(), undefined);
       assert.equal(
         await knownDerivedLocks(unlocked, home, cargo, true),
         undefined,
