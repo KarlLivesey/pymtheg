@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import {
-  useCallback,
   useEffect,
   useEffectEvent,
   useRef,
@@ -13,6 +12,7 @@ import type { StaleFile } from "../../src/graph/command-snapshot";
 import type { GraphProgress } from "../../src/graph/commands";
 import { api } from "./api";
 import { GraphReadError } from "./GraphReadError";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 
 interface IndexRun {
   id?: string;
@@ -233,18 +233,7 @@ export function ReindexCode({
   const idle = !running && !checking && !syncing && !starting;
   const notice = idle && graphSync?.pending ? graphSync : undefined;
   const handled = useRef<AutoSyncStatus | undefined>(undefined);
-  // The graph can replace these controls on a server update before the
-  // next progress read. Keep focus there only if it is still on a control.
-  const controls = useCallback(
-    (node: HTMLDivElement | null) => {
-      if (!node || !focusTarget) return;
-      return () => {
-        if (node.contains(document.activeElement))
-          focusTarget.current?.focus({ preventScroll: true });
-      };
-    },
-    [focusTarget],
-  );
+  const controls = useFocusOnRemoval(focusTarget);
   useEffect(() => {
     if (restoreFocus.current) {
       restoreFocus.current = false;

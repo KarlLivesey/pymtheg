@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { useCallback, useRef, type RefObject } from "react";
+import { useRef, type RefObject } from "react";
 import { GraphReadError } from "./GraphReadError";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { FILE_PAGE_SIZE, FOLDER_PAGE_SIZE } from "../../src/shared/graph-pages";
 import type { FileView } from "../../src/studio/code-graph";
 import type { FolderNodes } from "../../src/studio/code-graph-folders";
@@ -24,28 +25,9 @@ export function GraphPages({
   graph: RefObject<HTMLElement | null>;
 }) {
   const nav = useRef<HTMLElement>(null);
-  // A refresh can remove the last page and then the controls themselves.
-  // Leave focus alone if the user moved elsewhere while the read ran.
-  const controls = useCallback(
-    (node: HTMLElement | null) => {
-      nav.current = node;
-      if (!node) return;
-      return () => {
-        if (node.contains(document.activeElement))
-          graph.current?.focus({ preventScroll: true });
-        nav.current = null;
-      };
-    },
-    [graph],
-  );
-  // After a reindex only two pages may remain, with no need to jump.
-  const jumpForm = useCallback((form: HTMLFormElement | null) => {
-    if (!form) return;
-    return () => {
-      if (form.contains(document.activeElement))
-        nav.current?.focus({ preventScroll: true });
-    };
-  }, []);
+  // A reindex can remove just the jump form or the whole set of controls.
+  const controls = useFocusOnRemoval(graph, nav);
+  const jumpForm = useFocusOnRemoval(nav);
   const file = kind === "file";
   const total = data
     ? ("symbols" in data ? data.symbols.length : data.nodes.length) + data.more
@@ -72,6 +54,7 @@ export function GraphPages({
           <GraphReadError
             error={error}
             label="Retry level"
+            focusTarget={nav}
             retry={() => {
               nav.current?.focus();
               retry();

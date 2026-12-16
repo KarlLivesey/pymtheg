@@ -147,6 +147,7 @@ export function CodeGraphView({
     <GraphReadError
       error={statusError}
       label="Retry status"
+      focusTarget={graph}
       retry={() => {
         graph.current?.focus();
         retryStatus();
@@ -409,6 +410,7 @@ export function CodeGraphView({
         <GraphReadError
           error={levelError}
           label="Retry level"
+          focusTarget={graph}
           retry={() => {
             graph.current?.focus({ preventScroll: true });
             retryLevel();
@@ -418,6 +420,7 @@ export function CodeGraphView({
       <GraphReadError
         error={planError}
         label="Retry plan"
+        focusTarget={graph}
         retry={() => {
           graph.current?.focus({ preventScroll: true });
           setPlanTick((tick) => tick + 1);
