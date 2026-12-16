@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: MIT
+import type { ProblemScope } from "../shared/graph-problems.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { fileSummaryIndex, problemStatus } from "../graph/store-schema.js";
 import { hasNotes } from "../graph/store-notes.js";
 import { firstDiagnostic } from "./code-graph.js";
+
+const problemFilters: Record<ProblemScope, string> = {
+  problems: problemStatus,
+  failed: "status='failed'",
+  partial: "status='partial'",
+};
 
 function literalPattern(text: string) {
   return "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
@@ -12,14 +19,13 @@ export function fileRows(
   store: SqliteGraphStore,
   text: string,
   limit: number,
-  problems: boolean,
+  problems?: ProblemScope,
 ) {
   store.readCheckpoint?.();
   // Look up the exact path by key even when the substring scan stops early.
   // UNION removes a duplicate. One extra row tells the user to filter.
-  // Every file hit carries its indexing problem, if any. Only Problems
-  // filters by status, so its scan can use the smaller partial index.
-  const filter = problems ? ` ${problemStatus} AND` : "";
+  // Apply the same status filter to both paths before limiting the scan.
+  const filter = problems ? ` ${problemFilters[problems]} AND` : "";
   const select = (index = "") =>
     `SELECT path,status FROM graph_files${index} WHERE${filter}`;
   // LIKE folds ASCII without copying each path to lower case. SQLite
@@ -38,7 +44,7 @@ export function fileRows(
   const paths = text
     ? `${select(store.fileStatusIndex)} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
     : scan;
-  // Only Problems needs the first diagnostic. Limit the paths before
+  // Only problem searches need the first diagnostic. Limit the paths before
   // looking it up, especially on older stores without the summary index.
   const query = problems
     ? `WITH hits AS MATERIALIZED (${paths})

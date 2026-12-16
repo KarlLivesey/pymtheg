@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import { isProblemScope } from "../../src/shared/graph-problems";
 import { canSuggestSelector } from "../../src/shared/selector-suggestions";
 import type {
   SearchHit,
@@ -15,6 +16,8 @@ const scopes: Record<GraphSearchScope, string> = {
   notes: "Notes",
   selector: "Selector",
   problems: "Problems",
+  failed: "Failed",
+  partial: "Partial",
 };
 
 // Some browsers blur the input without focusing the pressed button.
@@ -38,6 +41,7 @@ export function CodeGraphSearch({
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLLIElement>(null);
   const [scope, setScope] = useState<GraphSearchScope>("all");
+  const listingProblems = isProblemScope(scope);
   const [query, setQuery] = useState("");
   const [attempt, setAttempt] = useState(0);
   const [focused, setFocused] = useState(false);
@@ -67,7 +71,7 @@ export function CodeGraphSearch({
   const files = hits.filter((hit) => hit.node.type === "file");
 
   useEffect(() => {
-    if (!text && lookup !== "problems") return;
+    if (!text && !isProblemScope(lookup)) return;
     const abort = new AbortController();
     const delay = lookup === "suggestions" ? 0 : 200;
     const timer = setTimeout(() => {
@@ -121,11 +125,19 @@ export function CodeGraphSearch({
   }
   function clear() {
     change("");
-    if (scope === "problems") setScope("all");
+    if (listingProblems) setScope("all");
   }
   function open(hit: SearchHit) {
     clear();
     onOpen(hit);
+  }
+
+  function emptyMessage() {
+    if (text)
+      return `${suggesting ? "No suggestions for" : "Nothing matches"} “${text}”.`;
+    if (scope === "failed") return "No files failed to index.";
+    if (scope === "partial") return "No partially indexed files.";
+    return "No failed or partially indexed files.";
   }
 
   return (
@@ -167,7 +179,7 @@ export function CodeGraphSearch({
               ? "Search names, files and notes…"
               : scope === "selector"
                 ? "Name, symbol ID or path:line:column…"
-                : scope === "problems"
+                : listingProblems
                   ? "Filter by file path…"
                   : "Search " + scopes[scope].toLowerCase() + "…"
           }
@@ -182,7 +194,7 @@ export function CodeGraphSearch({
               e.shiftKey
             )
               return;
-            if (e.key === "Escape" && (query || scope === "problems")) {
+            if (e.key === "Escape" && (query || listingProblems)) {
               e.preventDefault();
               clear();
             } else if (expanded) {
@@ -201,7 +213,7 @@ export function CodeGraphSearch({
           }}
         />
       </div>
-      {problems > 0 && scope !== "problems" && (
+      {problems > 0 && !listingProblems && (
         <button
           type="button"
           className="text-link"
@@ -214,7 +226,7 @@ export function CodeGraphSearch({
           Show files with indexing problems ({problems})
         </button>
       )}
-      {focused && (text || scope === "problems") && !current && (
+      {focused && (text || listingProblems) && !current && (
         <p role="status" className="muted">
           Searching…
         </p>
@@ -238,9 +250,7 @@ export function CodeGraphSearch({
       )}
       {focused && current && !current.error && !hits.length && (
         <p role="status" className="muted">
-          {!text
-            ? "No failed or partially indexed files."
-            : `${suggesting ? "No suggestions for" : "Nothing matches"} “${text}”.`}
+          {emptyMessage()}
           {lookup === "selector" && canSuggestSelector(text) && (
             <>
               {" "}
@@ -261,7 +271,7 @@ export function CodeGraphSearch({
       )}
       {expanded && (
         <div className="code-graph-results" onMouseDown={keepSearchOpen}>
-          {scope !== "problems" && files.at(-1)?.moreMatches ? (
+          {!listingProblems && files.at(-1)?.moreMatches ? (
             <p role="status" className="muted">
               Showing {files.length} matching files.{" "}
               {scope === "all" ? (

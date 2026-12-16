@@ -640,6 +640,11 @@ try {
     /broken\.ts Indexing failed.*Syntax error at line 1/,
     /second\.ts Indexing failed.*Syntax error at line 2/,
   ]);
+  await scope.selectOption("partial");
+  await expect(graph.getByText("No partially indexed files.")).toBeVisible();
+  await scope.selectOption("failed");
+  await search.focus();
+  await expect(results.getByRole("option")).toHaveCount(2);
   await search.press("Enter");
   const problem = graph.getByRole("region", { name: "Indexing problem" });
   await expect(problem).toContainText("Syntax error at line 1");
