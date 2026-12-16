@@ -155,6 +155,20 @@ export function readConfigs(
   const configs = contexts
     .filter((file) => isConfig(file.path))
     .sort((a, b) => compare(a.path, b.path));
+  // Only captured context files can supply a base. The virtual file system
+  // also includes ordinary source files. Index once on the first local lookup.
+  let byPath: Map<string, ContextFile> | undefined;
+  function contextAt(path: string | undefined) {
+    if (path === undefined) return undefined;
+    if (!byPath) {
+      byPath = new Map();
+      for (const file of contexts) {
+        const key = file.path;
+        if (!byPath.has(key)) byPath.set(key, file);
+      }
+    }
+    return byPath.get(path);
+  }
   const syntaxError = (source: ts.TsConfigSourceFile) => {
     const diagnostics = (
       source as ts.TsConfigSourceFile & {
@@ -272,7 +286,7 @@ export function readConfigs(
         )
           target += ".json";
         const path = fromVirtual(target);
-        const context = contexts.find((file) => file.path === path);
+        const context = contextAt(path);
         if (!context && path !== undefined && !isContextPath(path)) {
           // A followed base can be missing or excluded by the project walk.
           group.limitations.push(
