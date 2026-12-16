@@ -2,8 +2,24 @@
 import { useMemo } from "react";
 import type { Report } from "../../src/reporting/report";
 import { snapshotSources } from "../../src/reporting/snapshot-source";
+import type { Finding } from "../../src/shared/identity";
 import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { SourceRange } from "./run-navigation";
+
+// At a shared start, enter the group at its first finding going forward
+// or its last going backward. Wrap if the caret is past that end.
+function findingFromCaret(rows: Finding[], at: number, backwards: boolean) {
+  let low = 0,
+    high = rows.length;
+  while (low < high) {
+    const mid = (low + high) >>> 1;
+    const start = rows[mid]!.span.start;
+    if (backwards ? start <= at : start < at) low = mid + 1;
+    else high = mid;
+  }
+  if (backwards) return low === 0 ? rows.length - 1 : low - 1;
+  return low === rows.length ? 0 : low;
+}
 
 export function useFindingNavigation(
   report: Report | null | undefined,
@@ -42,11 +58,7 @@ export function useFindingNavigation(
     ) {
       next = (index + (backwards ? -1 : 1) + rows.length) % rows.length;
     } else {
-      const at = offsets.source(position);
-      next = backwards
-        ? rows.findLastIndex(({ span }) => span.start <= at)
-        : rows.findIndex(({ span }) => span.start >= at);
-      if (next < 0) next = backwards ? rows.length - 1 : 0;
+      next = findingFromCaret(rows, offsets.source(position), backwards);
     }
     const { start, end } = rows[next]!.span;
     setRange({ ...range, start, end, focus: true, finding: next });
