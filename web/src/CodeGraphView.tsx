@@ -396,23 +396,30 @@ export function CodeGraphView({
           </>
         )}
       </div>
-      <GraphReadError
-        error={levelError}
-        label="Retry level"
-        retry={retryLevel}
-      />
+      {level.type === "folder" ? (
+        <FolderPages
+          page={level.page}
+          folder={data && "linksReady" in data ? data : null}
+          onPage={(page) => setLevel({ ...level, page })}
+          error={levelError}
+          retry={retryLevel}
+          graph={graph}
+        />
+      ) : (
+        <GraphReadError
+          error={levelError}
+          label="Retry level"
+          retry={() => {
+            graph.current?.focus({ preventScroll: true });
+            retryLevel();
+          }}
+        />
+      )}
       <GraphReadError
         error={planError}
         label="Retry plan"
         retry={() => setPlanTick((tick) => tick + 1)}
       />
-      {level.type === "folder" && (data || (level.page && !levelError)) && (
-        <FolderPages
-          page={level.page ?? 1}
-          folder={data && "linksReady" in data ? data : null}
-          onPage={(page) => setLevel({ ...level, page })}
-        />
-      )}
       {level.type === "focus" && (
         <label className="code-graph-depth">
           Links away{" "}
