@@ -427,7 +427,9 @@ function matchingNotes(
   names?: ReadonlyMap<string, SearchHit>,
 ) {
   const shown = names ? [...names.keys()] : [];
-  return noteRows(store, text, SEARCH_LIMIT / 2, shown).map(
+  const limit = SEARCH_LIMIT / 2;
+  const rows = noteRows(store, text, limit + 1, shown);
+  const hits = rows.slice(0, limit).map(
     (row): SearchHit => ({
       node: { type: "symbol", id: row.id },
       name: row.name,
@@ -436,4 +438,6 @@ function matchingNotes(
       file: row.file,
     }),
   );
+  if (rows.length > limit) hits.at(-1)!.moreMatches = true;
+  return hits;
 }

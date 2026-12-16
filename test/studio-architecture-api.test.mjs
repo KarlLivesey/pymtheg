@@ -2835,21 +2835,23 @@ test("a planning record shows its requirement links to code and their state afte
     // Drift is read one page at a time (100 of a kind, a hang backstop):
     // the gaps it lists say how many there are in all. D0 supports 101
     // records, each with its own code, and no code connects them.
-    // Keep them on one line so a line selector also exceeds its limit.
+    // Keep enough on line one to exceed the selector limit. Give the
+    // last 21 declarations a note to go just past the note limit.
     await writeFile(
       join(root, "drift.ts"),
-      Array.from(
-        { length: 102 },
-        (_, i) => `export function d${i}() { return ${i}; }`,
-      ).join(" "),
+      Array.from({ length: 102 }, (_, i) => {
+        const note = i >= 81 ? "\n/** Drift example. */\n" : "";
+        return `${note}export function d${i}() { return ${i}; }`;
+      }).join(" "),
     );
     await reindex();
-    for (const query of [
-      "scope=selector&text=drift.ts:1",
-      "scope=names&text=d",
+    for (const [query, limit] of [
+      ["scope=selector&text=drift.ts:1", 40],
+      ["scope=names&text=d", 40],
+      ["scope=notes&text=example", 20],
     ]) {
       const matches = await ok("code-graph/search?" + query);
-      assert.equal(matches.length, 40);
+      assert.equal(matches.length, limit);
       assert.equal(matches.at(-1).moreMatches, true);
     }
     // Prefix hits in drift.ts must not crowd out the substring in locked.ts.
