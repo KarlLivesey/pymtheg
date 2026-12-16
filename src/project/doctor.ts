@@ -27,7 +27,7 @@ import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
 import { indexProject } from "../graph/indexer.js";
 import { openSqliteGraphStore } from "../graph/store.js";
-import { graphDamageError } from "../graph/store-errors.js";
+import { graphDamageError, sqlitePrimaryCode } from "../graph/store-errors.js";
 import { readGraphProject } from "../graph/store-schema.js";
 import * as graphStore from "../graph/store.js";
 export type Check = {
@@ -216,6 +216,14 @@ function projectGraph(root: string): Check | undefined {
     }
   } catch (error) {
     if (error instanceof graphStore.GraphIndexUnborn) return undefined;
+    const code = sqlitePrimaryCode(error);
+    // SQLITE_BUSY and SQLITE_LOCKED leave the metadata unchecked.
+    if (code === 5 || code === 6)
+      return {
+        name,
+        status: "failed",
+        detail: `${layout.graph} is busy (${errorMessage(error)}). Wait for the other operation to finish, then run pymtheg doctor again.`,
+      };
     return {
       name,
       status: "failed",

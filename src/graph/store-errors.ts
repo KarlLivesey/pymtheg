@@ -2,12 +2,21 @@
 import { normalize, sep } from "node:path";
 import { layout } from "../storage/layout.js";
 
+/** SQLite extended codes carry the primary result in the low byte. */
+export function sqlitePrimaryCode(error: unknown): number | undefined {
+  if (
+    error instanceof Error &&
+    "errcode" in error &&
+    typeof error.errcode === "number"
+  )
+    return error.errcode & 0xff;
+}
+
 /** Only a damaged project graph warrants moving files. Keep lock, I/O
  * and permission errors intact, and leave explicit scratch paths alone. */
 export function graphDamageError(error: unknown, path: string) {
   if (!(error instanceof Error)) return;
-  // SQLite extended codes carry the primary result in the low byte.
-  const code = ((error as { errcode?: number }).errcode ?? 0) & 0xff;
+  const code = sqlitePrimaryCode(error);
   if (code !== 11 && code !== 26) return; // SQLITE_CORRUPT, SQLITE_NOTADB
   if (path !== layout.graph && !path.endsWith(sep + normalize(layout.graph)))
     return;
