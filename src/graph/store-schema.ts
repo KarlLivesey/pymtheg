@@ -49,6 +49,9 @@ const libraryTables = `CREATE TABLE IF NOT EXISTS graph_library_targets(link TEX
       WHERE id=OLD.link AND resolution IS NOT ${resolutionOf("OLD.link", "target")};
   END;`;
 
+// Keep this as OR so SQLite can also use the partial index for status='failed' alone.
+export const problemStatus = "(status='failed' OR status='partial')";
+
 /** Every table, index and trigger a writable connection creates when missing. */
 const graphTables = `CREATE TABLE IF NOT EXISTS graph_files(path TEXT PRIMARY KEY,body TEXT NOT NULL,status TEXT NOT NULL);
   CREATE TABLE IF NOT EXISTS graph_parse_failures(path TEXT PRIMARY KEY REFERENCES graph_files(path) ON DELETE CASCADE,hash TEXT,module TEXT,version TEXT);
@@ -73,6 +76,7 @@ const graphTables = `CREATE TABLE IF NOT EXISTS graph_files(path TEXT PRIMARY KE
   CREATE INDEX IF NOT EXISTS graph_link_source ON graph_links(source,kind);
   CREATE INDEX IF NOT EXISTS graph_link_target ON graph_links(target,kind);
   CREATE INDEX IF NOT EXISTS graph_file_status ON graph_files(path,status);
+  CREATE INDEX IF NOT EXISTS graph_file_problems ON graph_files(path,status) WHERE ${problemStatus};
   CREATE INDEX IF NOT EXISTS graph_file_summary ON graph_files(path,status,json_extract(body,'$.module'),json_extract(body,'$.hash'),json_extract(body,'$.version'),json_extract(body,'$.result.failureKind'),json_extract(body,'$.result.diagnostics[0]'));`;
 const graphObjects = [
   ...graphTables.matchAll(
