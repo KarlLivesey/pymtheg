@@ -14,6 +14,10 @@ import {
   HANDLED,
 } from "./judge-model.js";
 import { type JudgeScope } from "./judge-scope.js";
+import {
+  argumentParameters,
+  parameterForArgument,
+} from "./parameter-syntax.js";
 
 // ---------------- declarations ----------------
 interface DeclarationContext {
@@ -180,7 +184,8 @@ export function createJudgeDeclarations(
   // ---------------- contextual parameters ----------------
   function contextual(parameter: ts.ParameterDeclaration): Judged {
     const fn = parameter.parent;
-    const index = fn.parameters.indexOf(parameter);
+    const index = argumentParameters(fn).indexOf(parameter);
+    if (index < 0) return CLEAN;
     if (!ts.isFunctionExpression(fn) && !ts.isArrowFunction(fn))
       // A declared function's or class method's own parameters are not
       // contextually typed (implicitly any); an object literal's method's are.
@@ -243,11 +248,7 @@ export function createJudgeDeclarations(
         const signature = fn.decls[0];
         if (!signature)
           return judge.unhandled(DENY_CONTEXTUAL, "contextual", "no signature");
-        const parameter =
-          signature.parameters[index] ??
-          (signature.parameters.at(-1)?.dotDotDotToken
-            ? signature.parameters.at(-1)
-            : undefined);
+        const parameter = parameterForArgument(signature, index);
         if (!parameter?.type) return CLEAN;
         const judged = judge.type(parameter.type, {
           env: fn.env,
