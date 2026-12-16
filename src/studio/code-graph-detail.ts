@@ -416,12 +416,11 @@ function matchingFiles(
   store.readCheckpoint?.();
   // Look up the exact path by key even when the substring scan stops early.
   // UNION removes a duplicate. One extra row tells the user to filter.
-  // Let scans use the partial index when available. Keep the exact lookup
-  // on the covering status index to avoid reading a large file body by key.
+  // Every file hit carries its indexing problem, if any. Only Problems
+  // filters by status, so its scan can use the smaller partial index.
+  const filter = problems ? ` ${problemStatus} AND` : "";
   const select = (index = "") =>
-    problems
-      ? `SELECT path,status FROM graph_files${index} WHERE ${problemStatus} AND`
-      : "SELECT path FROM graph_files WHERE";
+    `SELECT path,status FROM graph_files${index} WHERE${filter}`;
   const scan = `${select()} (:text='' OR instr(lower(path),lower(:text))>0)
                 ORDER BY path LIMIT :limit`;
   const rows = store.db
