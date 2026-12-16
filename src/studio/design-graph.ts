@@ -513,13 +513,14 @@ function groupLevel(
     if (typeof there === "string")
       addEdge(edges, nodes[i]!.id, there, "part of", 1);
   });
+  // The page already holds each parent's ID. Joining the groups again
+  // can make SQLite scan the whole plan before checking page membership.
   for (const r of db
     .prepare(
-      `SELECT pg.node, COUNT(*) AS n FROM temp.design_page pg
-       JOIN temp.design_groups t ON t.document = pg.document AND t.position = pg.position
-       JOIN plan_records c ON c.parent = 'plan:' || pg.id
+      `SELECT t.node, COUNT(*) AS n FROM temp.design_page t
+       JOIN plan_records c ON c.parent = 'plan:' || t.id
        LEFT JOIN temp.design_page cp ON cp.document = c.document AND cp.position = c.position
-       WHERE cp.node IS NULL AND ${onceDefined} GROUP BY pg.node`,
+       WHERE cp.node IS NULL AND ${onceDefined} GROUP BY t.node`,
     )
     .all())
     addEdge(edges, MORE, String(r.node), "part of", Number(r.n));
