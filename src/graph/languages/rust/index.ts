@@ -230,17 +230,14 @@ function carryReads(kept: KeptState | undefined, reads: Reads = []) {
   );
 }
 
-/**
- * `derivedInputsCurrent`: whether the Cargo resolution a sync's analysis
- * would read is the recorded one, known without asking Cargo
- * (`knownDerivedLocks`). The module is not trusted here: one with a
- * toolchain route always runs, so no rustc is asked either.
- */
+/** Check the recorded resolution without asking Cargo. A sync skipping a
+ * module during an edit also needs its session's proof of source reads. */
 async function cargoResolutionHolds({
   root,
   contextFiles,
   recorded,
   fetchDependencies,
+  explicitIndex,
   kept,
 }: DerivedInputCheck): Promise<boolean> {
   const derived = recorded.filter((entry) =>
@@ -249,20 +246,14 @@ async function cargoResolutionHolds({
   if (derived.length !== 1 || derived[0]!.path !== CARGO_RESOLUTION)
     return false;
   const resolutionStamp = derived[0]!.dependency!.stamp;
-  // What the stored analysis read from Cargo's cache reads the same now
-  // (unknown outside a session, or until a full pass kept a list: it
-  // runs). A list an
-  // earlier session saved arrives as a kept one and passes the same check:
-  // nothing is skipped unless every file it names reads the same.
-  const reads = kept?.get(CARGO_SOURCES, readsKey()) as
-    | [string, string][]
-    | undefined;
-  if (!reads || !readsHold(reads)) return false;
+  const reads = kept?.get(CARGO_SOURCES, readsKey()) as Reads | undefined;
+  if (!explicitIndex && (!reads || !readsHold(reads))) return false;
+  const trusted = explicitIndex?.toolchain ?? false;
   const home = cargoHome(process.env);
   const contexts = await knownDerivedLocks(
     cargoInputs(contextFiles),
     home,
-    await hostCargo(root, false),
+    await hostCargo(root, trusted),
     fetchDependencies,
   );
   if (!contexts) return false;
@@ -274,11 +265,12 @@ async function cargoResolutionHolds({
     derivedStamp(
       resolutionDigest(resolution, dependencySources(contexts, home), {
         fetch: fetchDependencies,
-        trusted: false,
+        trusted,
       }),
     );
   // Kept for the next sync: the stored analysis still rests on these reads.
-  if (holds) kept!.set(CARGO_SOURCES, readsKey(), reads, { save: true });
+  if (holds && reads)
+    kept!.set(CARGO_SOURCES, readsKey(), reads, { save: true });
   return holds;
 }
 

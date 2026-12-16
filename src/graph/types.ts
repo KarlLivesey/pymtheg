@@ -605,8 +605,8 @@ export interface LanguageModule {
    * Optional, for a module that records derived inputs (`derivedInput`):
    * whether every one it recorded still holds, decided from what is kept
    * and on disk, without running anything its analysis would run (a
-   * package manager). A sync asks it when such an input is the only reason
-   * to run the unchanged module; anything but `true`, or a throw, runs it.
+   * package manager). A sync asks before skipping an unchanged module and
+   * an explicit index before reusing a completion. Only true permits reuse.
    */
   derivedInputsCurrent?: (
     check: DerivedInputCheck,
@@ -614,6 +614,8 @@ export interface LanguageModule {
 }
 /** What `derivedInputsCurrent` is given. */
 export interface DerivedInputCheck {
+  /** Verifying a completed index, including whether the module used a toolchain. */
+  explicitIndex?: { toolchain: boolean };
   root: string;
   /** The module's captured context files, as its analysis is given them. */
   contextFiles: readonly ContextFile[];
