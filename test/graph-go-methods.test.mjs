@@ -476,8 +476,15 @@ test("calling an element of a function container is not a call of the container"
   assert.equal(call(links, "p/p.go", "dep.Zero[*int]").resolution, "library");
   const reference = (at) =>
     links.find((link) => link.kind === "references" && link.at === at);
-  assert.equal(reference("handlers").target, "p/p.go:var:handlers");
-  assert.equal(reference("fns").target, "p/p.go:var:fns");
+  for (const name of ["table", "list", "handlers", "fns"])
+    assert.equal(reference(name)?.target, `p/p.go:var:${name}`, name);
+  for (const name of ["handlers", "dep.Actions"])
+    assert.equal(
+      links.filter((link) => link.kind === "references" && link.at === name)
+        .length,
+      2,
+      name,
+    );
   // Positive: an explicit generic instantiation calls the function.
   const generic = links.find(
     (link) => link.kind === "calls" && link.at.startsWith("Map"),

@@ -396,15 +396,20 @@ function walkCall(ex: GoExtractor, node: Node): void {
       typeArguments &&
       (isName(callee) || callee.type === "selector_expression")
     ) {
+      const f = indexedCallee(
+        ex.scopes,
+        describe(ex.scopes, callee),
+        typeArguments,
+      );
       addLink(ex, "calls", compact(callee), range(callee), {
-        expr: indexedCallee(
-          ex.scopes,
-          describe(ex.scopes, callee),
-          typeArguments,
-        ) as unknown as Json,
+        expr: f as unknown as Json,
       });
-      const operand = fieldOf(callee, "operand");
-      if (operand && operand.type !== "identifier") walk(ex, operand);
+      // As for an index expression above, the base is also read.
+      if (f.k === "inst") walk(ex, callee);
+      else {
+        const operand = fieldOf(callee, "operand");
+        if (operand && operand.type !== "identifier") walk(ex, operand);
+      }
     } else if (callee.type === "func_literal") walk(ex, callee);
     else if (isName(callee)) {
       const bound = lookupLocal(ex.scopes, callee.text);
@@ -485,6 +490,12 @@ function walkConversion(ex: GoExtractor, node: Node): void {
     addLink(ex, "calls", compact(base), range(base), {
       expr: f as unknown as Json,
     });
+    // The grammar gives the base a type node even for table[key](v).
+    // Use its expression so a variable can resolve. Locals have no symbol.
+    if (f.k === "inst" && f.x.k !== "ref")
+      addLink(ex, "references", compact(base), range(base), {
+        expr: f.x as unknown as Json,
+      });
     if (args) walk(ex, args);
   } else if (type) walk(ex, type);
   if (operand) walk(ex, operand);
