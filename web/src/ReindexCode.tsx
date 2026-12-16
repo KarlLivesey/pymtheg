@@ -304,7 +304,7 @@ export function useCodeIndex(changes: number) {
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    api("code-graph/status", undefined, signal)
+    api("code-graph/status?only=exists", undefined, signal)
       .then((value) => {
         if (signal.aborted) return;
         const exists = (value as { indexExists?: unknown } | null)?.indexExists;
