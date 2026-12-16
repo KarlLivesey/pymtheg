@@ -4,7 +4,6 @@ import type {
   AddedLink,
   GraphLink,
   GraphSymbol,
-  LibraryTarget,
   LinkResolution,
   ResolutionContext,
   ResolutionResult,
@@ -49,6 +48,7 @@ import { implementsLinks } from "./resolve-implements.js";
 import { compareText, index } from "./resolve-index.js";
 import {
   dependencyName,
+  type LibraryBinding,
   libraryMember,
   libraryOf,
   toolchainLibrary,
@@ -172,8 +172,8 @@ export interface GoResolver extends HopBudget {
   dependencyNames: Map<string, PackageName | undefined>;
   /** go.sum hashes, and the module cache (read lazily). */
   dependencySums?: { cache: string | undefined; sums: Map<string, string> };
-  /** Unproven qualifier links that a not-downloaded module's source would decide. */
-  notDownloaded: Set<string>;
+  /** Import qualifiers in the file whose links are being resolved. */
+  libraryBindings: Map<string, LibraryBinding | undefined>;
   /** Dependency packages' APIs from their own source (dependency-table.ts). */
   dependencies: DependencyReader;
   importMemo: Map<string, ImportTargets>;
@@ -243,7 +243,7 @@ export function createGoResolver(
     stdPackages: new Map(),
     originMemo: new Map(),
     dependencyNames: new Map(),
-    notDownloaded: new Set(),
+    libraryBindings: new Map(),
     importMemo: new Map(),
     buildableMemo: new Map(),
     variantMemo: new Map(),
@@ -278,6 +278,7 @@ export function createGoResolver(
 function beginDecisionFile(r: GoResolver, path: string): void {
   if (path === r.decisionFile) return;
   r.decisionFile = path;
+  r.libraryBindings.clear();
   for (const memo of [
     r.memo,
     r.values,
@@ -344,7 +345,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     // checkout target, candidate set or failure: the toolchain's selection
     // when it has one, else what the source proves.
     if (!decision.invalid?.length && !decision.ids.length) {
-      let library: LibraryTarget | LibraryTarget[] | undefined;
+      let library: ReturnType<typeof libraryOf>;
       let fromToolchain = false;
       try {
         library = toolchainLibrary(r, link);
@@ -361,15 +362,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
             link.id,
             toolchainLibraryNote(r.toolchainRoute, source),
           );
-        if (Array.isArray(library))
-          // Several imports may declare the qualifier, and only one does:
-          // which is not proven, so the link is unresolved with that reason
-          // (a module whose source would prove it is not downloaded).
-          r.open.set(link.id, [
-            r.notDownloaded.has(link.id)
-              ? "dependency-not-downloaded"
-              : "qualifier-package-unproven",
-          ]);
+        if (typeof library === "string") r.open.set(link.id, [library]);
         else resolutions.push({ linkId: link.id, library });
         continue;
       }
