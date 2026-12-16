@@ -14,6 +14,7 @@ import {
   analysisViews,
   object,
   reportCounts,
+  runProgress,
   type RunCheck,
 } from "./app-helpers";
 import { CompareView } from "./CompareView";
@@ -229,7 +230,7 @@ export function AnalysisPane({
       <div className="analysis-heading">
         <div>
           <h2>{analysisViews.find(([id]) => id === tab)?.[1] ?? "Findings"}</h2>
-          {active && <p>Checking: {active.phase}</p>}
+          {active && <p>{runProgress(active)}</p>}
           {evidence && <p className="run-scope">{evidence.scope}</p>}
         </div>
         <span

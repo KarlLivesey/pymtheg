@@ -49,6 +49,30 @@ export function runKind(run: StudioRun) {
     ? (studioKind(run.report?.session.requested) ?? "report")
     : run.request.kind;
 }
+// Worker messages mark the stage just completed. Describe what the run is
+// doing next, since even "done" can precede a simulation or verification.
+export function runProgress({ phase, request }: StudioRun) {
+  switch (phase) {
+    case "loading":
+      return "Reading design files…";
+    case "snapshot":
+      return "Checking types…";
+    case "partial":
+      return "Analysing the design…";
+    case "done":
+      return "Preparing results…";
+    case "preparing input controls":
+      return "Preparing input controls…";
+    case "backend":
+      return request.kind === "simulate"
+        ? "Sampling behaviour…"
+        : "Exploring possible states…";
+    case "failed":
+      return "Reporting an error…";
+    default:
+      return "Run in progress…";
+  }
+}
 export function machineCheckLabels({ request }: StudioRun) {
   const labels: string[] = [];
   if (request.cover) labels.push(`required event ${request.cover}`);
@@ -77,7 +101,7 @@ export function snapshotLabel(
   const id = run.report?.snapshot.id;
   if (id && id !== "unavailable")
     return style === "detail" ? `Snapshot ${id.slice(0, 12)}` : id.slice(0, 8);
-  return run.status === "running" ? run.phase : "No snapshot";
+  return run.status === "running" ? runProgress(run) : "No snapshot";
 }
 export function comparisonLabel(runs: readonly StudioRun[], run: StudioRun) {
   return [
