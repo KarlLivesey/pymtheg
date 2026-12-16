@@ -47,8 +47,13 @@ export function installNotes(db: DatabaseSync) {
       INSERT INTO graph_notes(id,doc)
       SELECT id,${noteOf("body")} FROM graph_symbols WHERE ${noteOf("body")} IS NOT NULL;`);
   }
+  // Older concurrent openers could both fill the index. Keep each
+  // declaration's first occurrence and remove only the extra copies.
   db.exec(`CREATE TABLE graph_note_rows(id TEXT PRIMARY KEY,note INTEGER NOT NULL) WITHOUT ROWID;
-    INSERT INTO graph_note_rows SELECT id,rowid FROM graph_notes;
+    INSERT INTO graph_note_rows SELECT id,rowid FROM graph_notes ORDER BY rowid
+      ON CONFLICT(id) DO NOTHING;
+    DELETE FROM graph_notes WHERE rowid<>(
+      SELECT note FROM graph_note_rows WHERE id=graph_notes.id);
     ${triggers}`);
 }
 
