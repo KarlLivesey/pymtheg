@@ -9,6 +9,7 @@ import {
   type RefObject,
 } from "react";
 import type { StaleFile } from "../../src/graph/command-snapshot";
+import type { GraphProgress } from "../../src/graph/commands";
 import { api } from "./api";
 import { GraphReadError } from "./GraphReadError";
 
@@ -16,7 +17,7 @@ interface IndexRun {
   id?: string;
   completedRevision?: number;
   state: "none" | "running" | "complete" | "error" | "cancelled";
-  progress?: { phase: string; done: number; total: number } | null;
+  progress?: GraphProgress | null;
   counts?: { files?: number; failed?: number; partial?: number };
   incomplete?: boolean;
   staleFileCount?: number;
@@ -76,14 +77,50 @@ const staleReason: Record<StaleFile["change"], string> = {
   unreadable: "could not be read",
 };
 
+const languages = new Map([
+  ["go", "Go"],
+  ["rust", "Rust"],
+  ["typescript", "TypeScript/JavaScript"],
+]);
+
+function indexProgress({ phase, done, total, module }: GraphProgress) {
+  const language = module && languages.get(module);
+  const files = total === 1 ? "file" : "files";
+  const count =
+    total > 0 && done >= 0 && done <= total
+      ? ` · ${done} of ${total} ${files}`
+      : "…";
+  switch (phase) {
+    case "inventory":
+      return `Checking for changes${count}`;
+    case "parse":
+      // The parse count spans languages. Analysis restarts for each one.
+      return `Parsing${count}`;
+    case "analyze":
+      return `Analysing ${language || "code"}${count}`;
+    case "resolve": {
+      // Resolution reports only its start and end, with the project total.
+      const links = language ? `${language} links` : "links";
+      return total > 0
+        ? `Resolving ${links} across ${total} ${files}…`
+        : `Resolving ${links}…`;
+    }
+    case "download":
+      return "Downloading dependencies…";
+    case "complete":
+      // The worker can still be finishing after the last progress message.
+      return "Finishing the index…";
+    default:
+      return "Indexing code…";
+  }
+}
+
 function indexStatus(run: IndexView) {
   if (run.state === "checking") return " Checking whether indexing started…";
   if (run.state === "unconfirmed")
     return ` Could not confirm indexing started. Try again. ${run.error}`;
-  if (run.state === "running") {
-    const p = run.progress;
-    return p ? ` ${p.phase}: ${p.done} of ${p.total}` : " Starting…";
-  }
+  if (run.state === "running")
+    return run.progress ? " " + indexProgress(run.progress) : " Starting…";
   if (run.state === "complete") {
     const failed = run.failedFileCount ?? run.counts?.failed ?? 0;
     const partial = run.counts?.partial ?? 0;
