@@ -120,8 +120,13 @@ export function refreshRollup(
   }
 }
 
-/** The node a path belongs to in the folder (`:prefix` is `dir/` or empty), as SQL. */
-const childOf = (column: string) =>
+/** At the root every path is in scope. A NULL destination stays NULL. */
+const rootChild = (column: string) =>
+  `CASE WHEN instr(${column},'/')>0
+    THEN substr(${column},1,instr(${column},'/')-1)
+    ELSE ${column} END`;
+
+const folderChild = (column: string) =>
   `CASE WHEN ${column} IS NULL THEN NULL
     WHEN substr(${column},1,:width)<>:prefix THEN '${OUTSIDE}'
     WHEN instr(substr(${column},:width+1),'/')>0
@@ -131,34 +136,24 @@ const childOf = (column: string) =>
 function folderBounds(dir: string) {
   checkedPath(dir);
   const prefix = dir ? dir + "/" : "";
+  // SQLite substr counts Unicode code points. '0' follows '/', so
+  // [prefix, end) covers every path under the folder.
+  const values: Record<string, string | number> = dir
+    ? { prefix, width: [...prefix].length, end: dir + "0" }
+    : {};
   return {
-    // SQLite substr counts Unicode code points. '0' follows '/', so
-    // [prefix, end) covers every path under the folder.
-    values: { prefix, width: [...prefix].length, end: dir ? dir + "0" : "" },
+    prefix,
+    values,
+    childOf: dir ? folderChild : rootChild,
     inside: (column: string) =>
       dir ? `${column}>=:prefix AND ${column}<:end` : "1",
   };
 }
 
-/** SQLite refuses named values a statement does not use. */
-function run(
-  db: DatabaseSync,
-  sql: string,
-  values: Record<string, string | number>,
-) {
-  return db
-    .prepare(sql)
-    .all(
-      Object.fromEntries(
-        Object.entries(values).filter(([name]) => sql.includes(":" + name)),
-      ),
-    );
-}
-
 /** Rank all children by size, breaking ties by ID so pages never overlap. */
 function shownChildren(
   db: DatabaseSync,
-  { values, inside }: ReturnType<typeof folderBounds>,
+  { values, inside, childOf }: ReturnType<typeof folderBounds>,
   view: "nodes" | "links",
   offset: number,
 ) {
@@ -167,13 +162,13 @@ function shownChildren(
     view === "nodes"
       ? ",count(*) AS files,min(path) AS first,max(path) AS last"
       : "";
-  return run(
-    db,
-    `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols${details}
-     FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id
-     ORDER BY symbols DESC,id LIMIT ${FOLDER_PAGE_SIZE} OFFSET :offset`,
-    { ...values, offset },
-  );
+  return db
+    .prepare(
+      `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols${details}
+       FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id
+       ORDER BY symbols DESC,id LIMIT ${FOLDER_PAGE_SIZE} OFFSET :offset`,
+    )
+    .all({ ...values, offset });
 }
 
 export function folderNodes(
@@ -182,18 +177,17 @@ export function folderNodes(
   offset = 0,
 ): FolderNodes {
   const bounds = folderBounds(dir);
-  const { values, inside } = bounds;
-  const { prefix } = values;
+  const { prefix, values, inside, childOf } = bounds;
   const rows = shownChildren(db, bounds, "nodes", offset);
   // A short last page hides exactly the previous pages. An empty page
   // after a re-index may be past the end, so count again in that case.
   let more = offset;
   if (rows.length === FOLDER_PAGE_SIZE || (offset && !rows.length)) {
-    const [{ n }] = run(
-      db,
-      `SELECT count(DISTINCT ${childOf("path")}) AS n FROM graph_rollup_files WHERE ${inside("path")}`,
-      values,
-    ) as [{ n: number }];
+    const { n } = db
+      .prepare(
+        `SELECT count(DISTINCT ${childOf("path")}) AS n FROM graph_rollup_files WHERE ${inside("path")}`,
+      )
+      .get(values) as { n: number };
     more = Number(n) - rows.length;
   }
   const nodes = rows
@@ -224,7 +218,7 @@ export function folderLinks(
   check?: () => void,
 ): FolderLinks {
   const bounds = folderBounds(dir);
-  const { values, inside } = bounds;
+  const { values, inside, childOf } = bounds;
   const shown = new Set(
     shownChildren(db, bounds, "links", offset).map((row) => row.id as string),
   );
@@ -240,8 +234,7 @@ export function folderLinks(
        FROM graph_rollup_pairs WHERE ${where} GROUP BY a,b,kind,class`,
     );
     rows.setReturnArrays(true);
-    const { prefix, width } = values;
-    const pairs = rows.iterate(dir ? values : { prefix, width }) as Iterable<
+    const pairs = rows.iterate(values) as Iterable<
       | [string, string, string, EdgeClass, number]
       | [string, null, string, OpenCount["resolution"], number]
     >;
