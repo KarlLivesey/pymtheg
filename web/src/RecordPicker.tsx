@@ -3,7 +3,7 @@
  * matching records (`/api/architecture/records`), so no picker lists a whole
  * plan. The text is the caller's when `value` is given (a typed ID still
  * works), the picker's own otherwise. */
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { shownRecordId } from "./display";
 import type { PickerScope } from "../../src/studio/service-record-picker";
@@ -100,9 +100,16 @@ function Matches({
   search: string;
   onPick: (record: PickedRecord) => void;
 }) {
-  const [page, setPage] = useState<Page | null>(null);
+  const [page, setPage] = useState<(Page & { start: number }) | null>(null);
   const [offset, setOffset] = useState<number | null>(0);
   const [error, setError] = useState("");
+  const results = useRef<HTMLDivElement>(null);
+  const firstNew = useRef<HTMLButtonElement>(null);
+  const more = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (offset !== null || document.activeElement !== results.current) return;
+    (error ? more.current : firstNew.current)?.focus();
+  }, [offset, error]);
   useEffect(() => {
     if (offset === null) return;
     const request = new AbortController();
@@ -110,9 +117,11 @@ function Matches({
       .then((raw) => {
         if (request.signal.aborted) return;
         const next = raw as Page;
-        setPage((old) =>
-          old ? { ...next, items: [...old.items, ...next.items] } : next,
-        );
+        setPage((old) => ({
+          ...next,
+          start: old?.items.length ?? 0,
+          items: old ? [...old.items, ...next.items] : next.items,
+        }));
         setOffset(null);
       })
       .catch((e: unknown) => {
@@ -126,6 +135,8 @@ function Matches({
   return (
     <div
       id={list}
+      ref={results}
+      tabIndex={-1}
       role="group"
       aria-label="Search results"
       aria-busy={offset !== null}
@@ -137,9 +148,10 @@ function Matches({
             {page.total} {page.total === 1 ? "match" : "matches"}
           </p>
           <ul className="record-picker-results">
-            {page.items.map((r) => (
+            {page.items.map((r, index) => (
               <li key={r.id}>
                 <button
+                  ref={index === page.start ? firstNew : undefined}
                   type="button"
                   className="text-link"
                   onClick={() => onPick(r)}
@@ -153,10 +165,13 @@ function Matches({
       )}
       {next !== null && (
         <button
+          ref={more}
           type="button"
           className="button secondary"
           disabled={offset !== null}
           onClick={() => {
+            // Keep focus inside the picker while the button is disabled.
+            results.current?.focus({ preventScroll: true });
             setError("");
             setOffset(next);
           }}
