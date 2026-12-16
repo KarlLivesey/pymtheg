@@ -5,7 +5,7 @@
 // (overview-protocol.ts); rows still to come show as placeholders, and a
 // part that could not be read says why. The design files and
 // declarations come from the workspace and its latest check.
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Report } from "../../src/reporting/report";
 import type { SymbolView } from "../../src/studio/protocol";
 import type {
@@ -199,10 +199,14 @@ export function Overview({
     round,
     countsRead,
   );
-  const checked = reportCounts(report);
-  const declarations = new Map<string, number>();
-  for (const s of symbols)
-    declarations.set(s.kind, (declarations.get(s.kind) ?? 0) + 1);
+  // Planning cards arrive separately from the selected design run.
+  const checked = useMemo(() => reportCounts(report), [report]);
+  const declarations = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const { kind } of symbols)
+      counts.set(kind, (counts.get(kind) ?? 0) + 1);
+    return [...counts].map(([kind, count]) => counted(count, kind)).join(", ");
+  }, [symbols]);
   const failed = (part: string) => {
     const why =
       data?.errors[part] ??
@@ -369,12 +373,10 @@ export function Overview({
           ))}
         </ul>
         {!data && <Pending error={overview.error} />}
-        {declarations.size > 0 && (
+        {declarations && (
           <p className="overview-line">
             {evidence?.warning ? "Previous run" : "Selected run"} ·{" "}
-            {[...declarations]
-              .map(([kind, count]) => counted(count, kind))
-              .join(", ")}
+            {declarations}
           </p>
         )}
         {failed("plan")}
