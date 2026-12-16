@@ -1,16 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { normalize, sep } from "node:path";
 import { layout } from "../storage/layout.js";
-
-/** SQLite extended codes carry the primary result in the low byte. */
-export function sqlitePrimaryCode(error: unknown): number | undefined {
-  if (
-    error instanceof Error &&
-    "errcode" in error &&
-    typeof error.errcode === "number"
-  )
-    return error.errcode & 0xff;
-}
+import { sqlitePrimaryCode } from "../storage/sqlite-errors.js";
 
 /** Only a damaged project graph warrants moving files. Keep lock, I/O
  * and permission errors intact, and leave explicit scratch paths alone. */

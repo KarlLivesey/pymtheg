@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
+import { sqlitePrimaryCode } from "../storage/sqlite-errors.js";
 import { beginImmediate } from "../storage/write-lock.js";
-import { GraphIndexUnborn, sqlitePrimaryCode } from "./store-errors.js";
+import { GraphIndexUnborn } from "./store-errors.js";
 import { count } from "./work.js";
 import { rollupTables } from "./store-rollup.js";
 import { installNotes } from "./store-notes.js";

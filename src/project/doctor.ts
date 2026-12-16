@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { sqlitePrimaryCode } from "../storage/sqlite-errors.js";
 import { printLegacyNotice } from "../storage/legacy.js";
 import {
   findProjectRoot,
@@ -27,7 +28,7 @@ import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
 import { indexProject } from "../graph/indexer.js";
 import { openSqliteGraphStore } from "../graph/store.js";
-import { graphDamageError, sqlitePrimaryCode } from "../graph/store-errors.js";
+import { graphDamageError } from "../graph/store-errors.js";
 import { readGraphProject } from "../graph/store-schema.js";
 import * as graphStore from "../graph/store.js";
 export type Check = {

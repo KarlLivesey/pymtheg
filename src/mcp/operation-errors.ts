@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Presentation of operational failures shared by owned MCP workers. Never retries writes. */
+import { sqliteFailure } from "../storage/sqlite-errors.js";
 import {
   fileErrorText,
   isFileError,
@@ -30,7 +31,6 @@ export function operationError(
 ) {
   const e = error as {
     code?: string;
-    errcode?: number;
     message?: string;
     action?: string;
     retryable?: boolean;
@@ -52,28 +52,12 @@ export function operationError(
     roots,
   );
   const code = typeof e?.code === "string" ? e.code : fallback;
-  // A library code is authoritative; user-supplied identifiers in its message
-  // can contain words such as SQLITE_BUSY without being database failures.
-  const libraryCode = [
-    "invalid-input",
-    "link-not-found",
-    "link-ambiguous",
-    "ambiguous-selector",
-    "selector-not-found",
-    "record-conflict",
-    "graph-changed",
-  ].includes(code);
-  const locked =
-    code === "locked" ||
-    e?.errcode === 5 ||
-    e?.errcode === 6 ||
-    (!libraryCode &&
-      /database (?:is )?locked|SQLITE_(?:BUSY|LOCKED)/i.test(message));
+  const failure = sqliteFailure(error);
+  const locked = code === "locked" || failure === "locked";
   const collision =
-    (typeof e?.errcode === "number" && (e.errcode & 255) === 19) ||
-    /(?:UNIQUE|FOREIGN KEY) constraint failed|Invalid or duplicate added link origin\/key/i.test(
-      message,
-    );
+    failure === "constraint" ||
+    (e?.code === undefined &&
+      message === "Invalid or duplicate added link origin/key");
   if (locked || collision)
     return {
       code: locked ? "locked" : "concurrent-update",
