@@ -53,6 +53,8 @@ export interface InventoryListing {
   discovered: number;
   unclaimed: string[];
   ignoredSymlinks: string[];
+  /** A freshness check needs only these unclaimed paths, not a full report. */
+  only?: ReadonlySet<string>;
 }
 export const needsContext = (
   registry: { readonly modules: readonly LanguageClaims[] },
@@ -114,7 +116,7 @@ export async function captureTree(
   for (const entry of entries.sort((a, b) => compare(a.name, b.name))) {
     const path = relative ? `${relative}/${entry.name}` : entry.name;
     if (entry.isSymbolicLink()) {
-      listing?.ignoredSymlinks.push(path);
+      if (listing && !listing.only) listing.ignoredSymlinks.push(path);
       continue;
     }
     const decision = walkEntry(
@@ -180,7 +182,8 @@ export async function captureFile(
   const context = needsContext(registry, path);
   const utf16 = utf16Source && !context;
   if (!module && !context && !reason) {
-    listing?.unclaimed.push(path);
+    if (listing && (!listing.only || listing.only.has(path)))
+      listing.unclaimed.push(path);
     return undefined;
   }
   // A file read before is checked by its stat key alone: one lstat, not

@@ -170,11 +170,17 @@ export async function captureSources(
   // Context files that captured context names (a config's `extends`),
   // until no module names a further walked, uncaptured, unclaimed file.
   const walked = new Set(paths);
+  const missing = new Map<ContextFile, Set<string>>();
+  const remember = (from: ContextFile, path: string) => {
+    const paths = missing.get(from) ?? new Set<string>();
+    paths.add(path);
+    missing.set(from, paths);
+  };
   for (const module of registry.modules) {
     if (!module.followContexts) continue;
     for (;;) {
       const own = contexts.filter((file) => ownsContext(module, file));
-      const next = [...new Set(module.followContexts(own, walked))]
+      const next = [...new Set(module.followContexts(own, walked, remember))]
         .filter(
           (path) =>
             walked.has(path) && !captures.has(path) && !claims.has(path),
@@ -188,6 +194,8 @@ export async function captureSources(
       }
     }
   }
+  for (const [file, paths] of missing)
+    file.missingContexts = [...paths].sort(compare);
   contexts.sort((a, b) => compare(a.path, b.path));
   return { captures, undecodable, contexts };
 }
@@ -254,7 +262,9 @@ export function verifyCapture(
   // Only paths a module claims or reads as context can change what the
   // run writes: a file of no module (a store kept in the tree, its
   // journal) may come and go.
+  const named = new Set(contexts.flatMap((file) => file.missingContexts ?? []));
   const relevant = (path: string): boolean => {
+    if (named.has(path) || captures.get(path)?.followedBy) return true;
     try {
       if (claimLanguage(registry, path)) return true;
     } catch {

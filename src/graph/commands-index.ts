@@ -14,7 +14,7 @@ import { type CapturedPath, type StaleFile } from "./command-snapshot.js";
 import { toolchainState, type ToolchainState } from "./command-toolchain.js";
 import type { GraphExecutionOptions, GraphRequest } from "./commands.js";
 import { inventoryOf } from "./live-inventory.js";
-import { staleFilesOf } from "./commands-freshness.js";
+import { contextListing, staleFilesOf } from "./commands-freshness.js";
 import {
   analysisSettingsKey,
   type CommandSettings,
@@ -268,21 +268,28 @@ export async function runCommandIndex(
         invalidatedRustKey = rustRefresh.key;
     }
     const durationMs = performance.now() - started;
+    metadata = await stage("command.metadata", () =>
+      readMetadata(currentStore, readCounts),
+    );
+    const scan = contextListing(metadata);
     // A second hash check reports edits made during a long index instead of claiming freshness.
     inventory = await stage("command.inventory", () =>
       inventoryOf(
         root,
         registry,
         signal,
-        undefined,
+        scan.collect,
         input.sourceFilter,
         options.inventory,
       ),
     );
-    metadata = await stage("command.metadata", () =>
-      readMetadata(currentStore, readCounts),
+    const { stale } = staleFilesOf(
+      root,
+      inventory,
+      metadata,
+      registry,
+      scan.arrivals(),
     );
-    const { stale } = staleFilesOf(root, inventory, metadata, registry);
     if (
       !stale.length &&
       input.rustSettingsCurrent() &&
