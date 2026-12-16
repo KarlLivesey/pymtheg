@@ -1,5 +1,23 @@
 # Changes
 
+## 0.8.3
+
+**TypeScript no longer links a call using the wrong base config.** If a relative `extends` points above the indexed project, a same-named file inside it could supply unrelated aliases. Pymtheg now marks affected files as partial and explains how to include the base (#2266).
+
+### Find indexing problems in Studio
+
+- After a manual re-index, see the first failure reason. Open a result in **Problems** to focus its diagnostic, then use **Previous problem** and **Next problem** to move between files in path order (#2259, #2260, #2262).
+- See which Rust dependency source is missing or which TypeScript import path or alias could not be resolved (#2253, #2257).
+- Choose **Show more files** to keep your search text and switch to file results (#2255).
+- Studio reuses source text and line positions while you browse a file. A dedicated index speeds up finding failed and partial files (#2254, #2258, #2261).
+
+### Code graph
+
+- Adding a previously missing TypeScript base config inside the project now triggers a refresh on the next synced query. `graph index` and `graph status` show an example diagnostic for partial files (#2263, #2264).
+- Go recognises more calls through local variables with an explicit function type (#2256).
+- Repeat Rust indexes can reuse an offline Cargo lock when the inputs and cache still match (#2252).
+- If a download creates a lockfile and packages are still missing, the suggested install command takes the new lockfile into account. Ordinary queries skip copying file paths for dependency checks (#2265).
+
 ## 0.8.2
 
 **Re-index after a Cargo cache change.** If you download a locked Rust dependency or clear its cached source, `pymtheg graph index` now updates affected links even when you haven’t edited the project (#2250).
