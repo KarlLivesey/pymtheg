@@ -89,6 +89,7 @@ function read(
         rollup(state, store, "pairs"),
         request.dir,
         request.offset,
+        store.readCheckpoint,
       );
     case "file":
       return fileView(store, request.path, state.source);
