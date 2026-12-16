@@ -25,6 +25,7 @@ function run() {}
         "function",
       );
       assert.equal(call.targetId, literal.id);
+      assert.deepEqual(graph.links("direct.ts", "run", "references"), []);
       assert.equal(
         graph.link("direct.ts", "local", "calls").sourceId,
         literal.id,
@@ -61,6 +62,7 @@ test("calls to a constant factory can select its single returned literal", async
     {
       "api.ts": `export const make = <N extends number>(n: N) => (delta: number) => n + delta;
 export const block = (n: number) => { return (delta: number) => n + delta; };
+export const setup = (n: number) => { const base = n + 1; return () => base; };
 export const wrapped = function(n: number) { return function(delta: number) { return n + delta; }; };
 export let mutable = () => () => 1;
 export const choice = (flag: boolean) => flag ? () => 1 : () => 2;
@@ -84,6 +86,7 @@ import { make, wrapped } from "./api";
 api.make(1)(2);
 make(3)(4);
 api.block(5)(6);
+api.setup(2)();
 wrapped(7)(8);
 api.mutable()();
 api.choice(true)();
@@ -119,6 +122,7 @@ api.branches(true)();`,
       );
       for (const [call, factory] of [
         ["api.block(5)", "block"],
+        ["api.setup(2)", "setup"],
         ["wrapped(7)", "wrapped"],
       ])
         assert.equal(
