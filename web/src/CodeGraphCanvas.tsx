@@ -105,9 +105,10 @@ export function CodeGraphCanvas({
   const selected =
     selection && placed.positions.has(selection) ? selection : null;
   // A selected node also shows its weaker ties, in input order.
-  const drawn = [...strong];
-  const near = new Set<string>();
-  if (selected) {
+  const { drawn, near } = useMemo(() => {
+    const near = new Set<string>();
+    if (!selected) return { drawn: strong, near };
+    const drawn = [...strong];
     const shownEdges = new Set(strong.map(({ edge }) => edge));
     for (const edge of edges) {
       if (edge.from !== selected && edge.to !== selected) continue;
@@ -115,7 +116,8 @@ export function CodeGraphCanvas({
       near.add(edge.to);
       if (!shownEdges.has(edge)) drawn.push({ edge, weight: weightOf(edge) });
     }
-  }
+    return { drawn, near };
+  }, [edges, selected, strong]);
   const position = (id: string) => placed.positions.get(id)!;
   return (
     <div className="code-graph-stage">

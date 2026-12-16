@@ -2,7 +2,7 @@
 // The side panel of the code graph: what the selected node is, its note,
 // how connected it is (links in and out by kind) and, for a declaration,
 // its source. With nothing selected it ranks this level's nodes and ties.
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import type { FanCount, NodeDetail } from "../../src/studio/code-graph-detail";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { usePanelRead } from "./usePanelRead";
@@ -151,17 +151,23 @@ export function CodeGraphPanel({
   const moreLinks = linkedNow.items.length < linkedNow.total;
   const first = linked.previous;
   const browse = first && (first.total > 3 || plannedHere.length > 3);
-  if (!selected) {
+  // Only the level summary needs the rankings. A display change leaves
+  // the same code links in place.
+  const summaryEdges = selected ? null : edges;
+  const { degree, ties } = useMemo(() => {
     const degree = new Map<string, number>();
     // Code links only: planned connections are not links in the code.
     const ties: WeightedTie[] = [];
-    for (const edge of edges) {
+    for (const edge of summaryEdges ?? []) {
       if (edge.planned || edge.from === edge.to) continue;
       const weight = addTie(ties, edge, SUMMARY_TIES);
       for (const id of [edge.from, edge.to])
         degree.set(id, (degree.get(id) ?? 0) + weight);
     }
     keepStrongest(ties, SUMMARY_TIES);
+    return { degree, ties };
+  }, [summaryEdges]);
+  if (!selected) {
     const ranked = nodes
       .filter((n) => n.type !== "elsewhere")
       .sort((a, b) => (degree.get(b.id) ?? 0) - (degree.get(a.id) ?? 0));
