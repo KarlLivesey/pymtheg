@@ -20,22 +20,37 @@ export function SearchLimit({
   scope: SearchScope;
   onFilter: (() => void) | undefined;
 }) {
-  if (scope === "names" || scope === "all" || scope === "declarations") {
+  if (
+    scope === "names" ||
+    scope === "notes" ||
+    scope === "all" ||
+    scope === "declarations"
+  ) {
     const names = hits.filter(
       (hit) => hit.node.type === "symbol" && hit.noteExcerpt === undefined,
     );
-    if (!names.at(-1)?.moreMatches) return null;
+    const notes = hits.filter((hit) => hit.noteExcerpt !== undefined);
     return (
-      <p role="status" className="muted">
-        Showing the first {names.length} name matches.{" "}
-        {onFilter ? (
-          <button type="button" className="text-link" onClick={onFilter}>
-            Filter names by path
-          </button>
-        ) : (
-          "Type more of the name or path."
+      <>
+        {names.at(-1)?.moreMatches && (
+          <p role="status" className="muted">
+            Showing the first {names.length} name matches.{" "}
+            {onFilter ? (
+              <button type="button" className="text-link" onClick={onFilter}>
+                Filter names by path
+              </button>
+            ) : (
+              "Type more of the name or path."
+            )}
+          </p>
         )}
-      </p>
+        {notes.at(-1)?.moreMatches && (
+          <p role="status" className="muted">
+            Showing the first {notes.length} note matches. Type more of the note
+            to narrow the list.
+          </p>
+        )}
+      </>
     );
   }
   if (scope === "files" || !hits.at(-1)?.moreMatches) return null;

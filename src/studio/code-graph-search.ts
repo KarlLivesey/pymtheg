@@ -202,19 +202,19 @@ export function noteRows(
       .all({ ...params, phrase: '"' + text.replaceAll('"', '""') + '"' })
       .map((row) => result(row, excerpt(row)));
 
-  // A short query has no trigram. Scan just the notes for up to one
-  // page plus one. Edits can change note order, so only use this set if
-  // it is complete, and restore declaration order before returning it.
+  // A short query has no trigram. The limit includes the lookahead row.
+  // Edits can change note order, so only use this set if it is complete,
+  // and restore declaration order before returning it.
   if (indexed) {
     const matches = db
       .prepare(
         `SELECT id,${passage("doc")} FROM graph_notes
          WHERE matchAt>0${unseen("id")} LIMIT :limit`,
       )
-      .all({ ...params, limit: limit + 1 });
+      .all(params);
     if (!matches.length) return [];
     store.readCheckpoint?.();
-    if (matches.length <= limit) {
+    if (matches.length < limit) {
       const excerpts = new Map(matches.map((row) => [row.id, excerpt(row)]));
       return db
         .prepare(
