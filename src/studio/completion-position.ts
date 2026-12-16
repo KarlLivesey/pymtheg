@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { ChangeSet, Text } from "@codemirror/state";
-import { sourceOffsets } from "./editor-offsets.js";
+import { editorOffsets } from "./editor-offsets.js";
 import type { SymbolView } from "./protocol.js";
 
 export interface CompletionSite {
@@ -58,7 +58,7 @@ export function site(
     positions.baseline = {
       source: checked,
       doc: Text.of(checked.split(/\r\n?|\n/)),
-      sourceOffset: sourceOffsets(checked),
+      sourceOffset: editorOffsets(checked).source,
     };
   const { doc: baseline, sourceOffset } = positions.baseline;
   if (current.eq(baseline))

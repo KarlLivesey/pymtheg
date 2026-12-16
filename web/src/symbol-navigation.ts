@@ -2,15 +2,14 @@
 // Resolved symbols at editor positions: the declaration or reference at an
 // offset, the callable being authored at the cursor, and go-to-definition or
 // find-references navigation.
-import { useMemo } from "react";
 import type { Span } from "../../src/shared/identity";
-import { sourceOffsets } from "../../src/studio/editor-offsets";
 import type { SymbolView } from "../../src/studio/protocol";
 
 export function useSymbolNavigation({
   symbols,
   path,
   value,
+  sourceOffset,
   cursor,
   selectedEntry,
   resolved,
@@ -22,6 +21,7 @@ export function useSymbolNavigation({
   // Absolute path of the open file.
   path: string;
   value: string;
+  sourceOffset: (position: number) => number;
   cursor: number;
   selectedEntry: SymbolView | undefined;
   // The symbols describe the text shown in the editor.
@@ -30,7 +30,6 @@ export function useSymbolNavigation({
   onReferences: (symbol: SymbolView) => void;
   onUnresolved: (message: string) => void;
 }) {
-  const sourceOffset = useMemo(() => sourceOffsets(value), [value]);
   function authoringSymbol() {
     const prefix = value.slice(0, sourceOffset(cursor)),
       call = prefix.match(/\bcall\s+([A-Za-z_]\w*)\s*\([^;{}]*$/);

@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { CompletionSite } from "../../src/studio/completion-position";
 import {
   gotoLine,
@@ -95,22 +96,6 @@ const language = StreamLanguage.define({
     return null;
   },
 });
-// Source spans count both characters in CRLF. CodeMirror counts one break.
-function editorRange(text: string, length: number, start: number, end: number) {
-  let from = start,
-    to = end;
-  if (text.length !== length) {
-    for (
-      let i = text.indexOf("\r\n");
-      i >= 0 && i < end;
-      i = text.indexOf("\r\n", i + 2)
-    ) {
-      if (i < start) from--;
-      to--;
-    }
-  }
-  return { from: Math.min(from, length), to: Math.min(to, length) };
-}
 
 // Serialized editor state with its history, keyed by document.
 type SavedEditor = { doc: string } & Record<string, unknown>;
@@ -129,6 +114,7 @@ export function Editor(props: {
   insertion?: { serial: number; template: string; documentId: string } | null;
   onInsertionHandled?: (serial: number) => void;
   value: string;
+  offsets: EditorOffsets;
   readonly: boolean;
   range: { start: number; end: number; focus?: boolean } | null;
   checkedText: string | undefined;
@@ -485,13 +471,14 @@ export function Editor(props: {
   useEffect(() => {
     const editor = view.current;
     if (!editor) return;
+    const length = editor.state.doc.length;
+    const position = (offset: number) =>
+      Math.min(
+        length,
+        props.value.length === length ? offset : props.offsets.editor(offset),
+      );
     const range = props.range
-      ? editorRange(
-          props.value,
-          editor.state.doc.length,
-          props.range.start,
-          props.range.end,
-        )
+      ? { from: position(props.range.start), to: position(props.range.end) }
       : null;
     editor.dispatch({
       effects: [
@@ -502,7 +489,7 @@ export function Editor(props: {
       ],
       ...(range ? { selection: { anchor: range.from, head: range.to } } : {}),
     });
-  }, [props.range, props.value]);
+  }, [props.range, props.value, props.offsets]);
   useEffect(() => {
     if (props.range?.focus) view.current?.focus();
   }, [props.range]);
