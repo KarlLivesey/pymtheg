@@ -939,10 +939,32 @@ try {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.getByRole("button", { name: view, exact: true }).click();
     if (view === "Design graph") await network.click();
-    await expect(page.locator(".code-graph-canvas")).toBeVisible();
+    const canvas = page.locator(".code-graph-canvas");
+    await canvas.getByRole("button", { name: "Fit", exact: true }).click();
     for (const width of [360, 390, 425, 460]) {
       await page.setViewportSize({ width, height: 844 });
-      await expect(page.locator(".code-graph-canvas")).toBeVisible();
+      await expect(canvas).toBeVisible();
+      // The canvas can fit the page while the drawing is entirely clipped.
+      await expect
+        .poll(() =>
+          canvas.evaluate((area) => {
+            const bounds = area.getBoundingClientRect();
+            const nodes = [...area.querySelectorAll(".code-graph-node rect")];
+            return (
+              nodes.length > 0 &&
+              nodes.every((node) => {
+                const box = node.getBoundingClientRect();
+                return (
+                  box.left >= bounds.left &&
+                  box.right <= bounds.right &&
+                  box.top >= bounds.top &&
+                  box.bottom <= bounds.bottom
+                );
+              })
+            );
+          }),
+        )
+        .toBe(true);
       const fit = await page.evaluate(() => {
         const main = document.querySelector("main");
         return {

@@ -3,6 +3,13 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NODE_HEIGHT, NODE_WIDTH, type layout } from "./code-graph-layout";
 
 type Layout = ReturnType<typeof layout>;
+type View = {
+  x: number;
+  y: number;
+  k: number;
+  width: number;
+  mode: "width" | "fit" | "manual";
+};
 
 function sameLayout(a: Layout, b: Layout) {
   if (a === b) return true;
@@ -23,7 +30,7 @@ function fitted(
   area: HTMLDivElement,
   graph: Layout,
   controls?: HTMLDivElement | null,
-) {
+): View {
   const width = area.clientWidth || graph.width;
   let k = Math.min(1, width / graph.width);
   if (controls && area.clientHeight) {
@@ -35,7 +42,13 @@ function fitted(
     )
       k = Math.min(k, controls.offsetTop / graph.height);
   }
-  return { x: (width - graph.width * k) / 2, y: 0, k };
+  return {
+    x: (width - graph.width * k) / 2,
+    y: 0,
+    k,
+    width,
+    mode: controls ? "fit" : "width",
+  };
 }
 
 /** Pan and zoom change the transform. The parent supplies the drawing as
@@ -53,7 +66,13 @@ export function GraphViewport({
   onClear: () => void;
   children: ReactNode;
 }) {
-  const [view, setView] = useState({ x: 0, y: 0, k: 1 });
+  const [view, setView] = useState<View>({
+    x: 0,
+    y: 0,
+    k: 1,
+    width: 0,
+    mode: "width",
+  });
   const box = useRef<HTMLDivElement>(null);
   const controls = useRef<HTMLDivElement>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
@@ -74,6 +93,8 @@ export function GraphViewport({
       // After a resize, zooming out must never enlarge a previously fitted graph.
       const k = Math.min(3, Math.max(Math.min(minimum, v.k), v.k * factor));
       return {
+        ...v,
+        mode: "manual",
         k,
         x: anchor.x - ((anchor.x - v.x) * k) / v.k,
         y: anchor.y - ((anchor.y - v.y) * k) / v.k,
@@ -110,11 +131,32 @@ export function GraphViewport({
         ? v
         : {
             ...v,
+            mode: "manual",
             x: area.clientWidth / 2 - (p.x + NODE_WIDTH / 2) * v.k,
             y: area.clientHeight / 2 - (p.y + NODE_HEIGHT / 2) * v.k,
           };
     });
   }, [selected, placed, reveal]);
+
+  useEffect(() => {
+    const area = box.current;
+    if (!area) return;
+    const observer = new ResizeObserver(() => {
+      const graph = previous.current?.placed;
+      const width = area.clientWidth;
+      if (!graph || !width || !area.clientHeight) return;
+      setView((v) => {
+        if (v.mode === "fit") return fitted(area, graph, controls.current);
+        if (v.width === width) return v;
+        if (v.mode === "width") return fitted(area, graph);
+        // Keep the same graph point at the horizontal centre after a pan,
+        // zoom or jump to a node. The vertical origin stays at the top.
+        return { ...v, width, x: v.x + (width - v.width) / 2 };
+      });
+    });
+    observer.observe(area);
+    return () => observer.disconnect();
+  }, []);
   return (
     <div
       ref={box}
@@ -137,6 +179,7 @@ export function GraphViewport({
           panned.current = true;
           setView({
             ...view,
+            mode: "manual",
             x: e.clientX - drag.current.x,
             y: e.clientY - drag.current.y,
           });
