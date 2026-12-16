@@ -62,7 +62,6 @@ export function DesignBoard({
   follow,
   open,
   onOpenCode,
-  move,
   canvas,
 }: {
   data: DesignLevel;
@@ -71,10 +70,9 @@ export function DesignBoard({
   follow: (id: string) => void;
   open: (id: string) => void;
   onOpenCode: () => void;
-  move: (offset: number) => void;
   canvas: ReactNode;
 }) {
-  const { nodes, edges, group, nextOffset, offset } = data;
+  const { nodes, edges } = data;
   const chosen = nodes.find((n) => n.id === shownId);
   const incoming: Neighbours = new Map(),
     outgoing: Neighbours = new Map();
@@ -205,20 +203,6 @@ export function DesignBoard({
         )}
         {network && internal}
         {network && list}
-        {(nextOffset !== null || offset > 0) && (
-          <div className="design-pages">
-            {offset > 0 && (
-              <button className="text-link" onClick={() => move(0)}>
-                Back to the first page
-              </button>
-            )}
-            {nextOffset !== null && (
-              <button className="text-link" onClick={() => move(nextOffset)}>
-                {group ? "Next records" : "Next groups"}
-              </button>
-            )}
-          </div>
-        )}
         {!network && chosen && (
           <div className="design-neighbours" key={chosen.id}>
             {internal}

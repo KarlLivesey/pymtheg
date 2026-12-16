@@ -180,6 +180,8 @@ counts links between its records by kind. Choose **Explore** to open an
 example target and follow its links in either direction.
 Use the arrow beside its name to open it. **Network** shows the same page
 as a diagram. Search for a function or select it inside a group.
+Use **Previous** and **Next** to browse groups, records or declarations.
+With three or more pages, enter a page number and press Enter to jump there.
 If a page fails to load, **Retry level** keeps your group, page and layout.
 On a module or component card, choose **Edit module** or **Edit component**
 to change its name or purpose. Saving returns to the same card.

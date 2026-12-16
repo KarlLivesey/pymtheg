@@ -437,12 +437,6 @@
   font-size: 14px;
   margin: 4px 0 12px;
 }
-.design-pages {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  padding: 10px 16px;
-}
 .design-neighbours {
   overflow: auto;
   padding: 0 16px 12px;
