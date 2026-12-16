@@ -7,7 +7,7 @@ import type {
   GraphSearchScope,
 } from "../../src/studio/code-graph-detail";
 import { api } from "./api";
-import { SelectorLimit } from "./SelectorLimit";
+import { SearchLimit } from "./SearchLimit";
 
 const scopes: Record<GraphSearchScope, string> = {
   all: "All",
@@ -271,7 +271,7 @@ export function CodeGraphSearch({
       )}
       {expanded && (
         <div className="code-graph-results" onMouseDown={keepSearchOpen}>
-          {!listingProblems && files.at(-1)?.moreMatches ? (
+          {!listingProblems && files.at(-1)?.moreMatches && (
             <p role="status" className="muted">
               Showing {files.length} matching files.{" "}
               {scope === "all" ? (
@@ -289,9 +289,8 @@ export function CodeGraphSearch({
                 "More files match. Narrow the search by path."
               )}
             </p>
-          ) : (
-            <SelectorLimit hits={hits} />
           )}
+          <SearchLimit hits={hits} scope={lookup} />
           {suggesting && (
             <p role="status" className="muted">
               No exact match. Choose a suggested declaration to open it.
