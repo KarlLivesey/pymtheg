@@ -4,7 +4,8 @@
 // counted by kind, then one group's records a page at a time; beside them
 // the design files' declarations (machines, interfaces, flows, …) with the
 // dependencies the latest check found. Both layouts use the same level.
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { DesignGraphAnswer } from "../../src/studio/design-graph";
 import type { Report } from "../../src/reporting/report";
 import type { Span } from "../../src/shared/identity";
 import {
@@ -12,6 +13,8 @@ import {
   type SymbolView,
 } from "../../src/studio/protocol";
 import { api, rememberView } from "./api";
+import { GraphReadError } from "./GraphReadError";
+import { useChanged } from "./useChanged";
 import {
   followRecord,
   type DesignPosition,
@@ -29,10 +32,6 @@ import {
 
 import { DesignBoard, type DesignLevel, type DesignNode } from "./DesignBoard";
 
-type Answer =
-  | { planned: false }
-  | { planned: true; current: false }
-  | { planned: true; current: true; level: DesignLevel };
 type Level = DesignPosition["level"];
 const top: Level = { group: "", label: "All groups", offset: 0 };
 /** The group of the design files' declarations, made here from the run. */
@@ -45,7 +44,7 @@ const MORE = "@more",
  * at the top level, before adding the separate Design files card. */
 function availableLevel(
   level: Level,
-  answer: Answer | null,
+  answer: DesignGraphAnswer | null,
   declarations: number,
 ): Level {
   let total: number;
@@ -161,9 +160,11 @@ export function DesignGraphView({
         },
       ]);
   }
-  const [answer, setAnswer] = useState<{ key: string; value: Answer } | null>(
-    null,
-  );
+  const graph = useRef<HTMLElement>(null);
+  const [answer, setAnswer] = useState<{
+    key: string;
+    value: DesignGraphAnswer;
+  } | null>(null);
   const [error, setError] = useState("");
   // The node a user chose, with the level and page it was chosen on.
   const page = `${level.group}\u0000${level.offset}`;
@@ -190,8 +191,11 @@ export function DesignGraphView({
   // Grouping walks the whole plan. Wait until the map is visible and
   // reuse its current page when returning from an unchanged record.
   const needsPage = !focus && level.group !== DESIGN && answer?.key !== key;
+  // Pause after failure until the user retries or leaves this page.
+  if (useChanged([key, needsPage]) && error) setError("");
+  const loading = needsPage && !error;
   useEffect(() => {
-    if (!needsPage) return;
+    if (!loading) return;
     const cancel = new AbortController();
     const query = new URLSearchParams({
       group: level.group,
@@ -199,15 +203,16 @@ export function DesignGraphView({
     });
     api(`architecture/design-graph?${query}`, undefined, cancel.signal)
       .then((value) => {
-        setAnswer({ key, value: value as Answer });
-        setError("");
+        if (!cancel.signal.aborted)
+          setAnswer({ key, value: value as DesignGraphAnswer });
       })
       .catch((e: unknown) => {
-        if (!cancel.signal.aborted)
-          setError(e instanceof Error ? e.message : String(e));
+        if (cancel.signal.aborted) return;
+        const message = e instanceof Error ? e.message : String(e);
+        setError(message || "Could not load this level.");
       });
     return () => cancel.abort();
-  }, [key, level, needsPage]);
+  }, [key, level, loading]);
   const shown = answer?.key === key ? answer.value : null;
   if (!focus) {
     const available = availableLevel(level, shown, declared.length);
@@ -330,6 +335,8 @@ export function DesignGraphView({
   if (addModule && !data)
     return (
       <section
+        ref={graph}
+        tabIndex={-1}
         className="code-graph-view design-graph"
         aria-label="Design graph"
       >
@@ -346,7 +353,12 @@ export function DesignGraphView({
     );
 
   return (
-    <section className="code-graph-view design-graph" aria-label="Design graph">
+    <section
+      ref={graph}
+      tabIndex={-1}
+      className="code-graph-view design-graph"
+      aria-label="Design graph"
+    >
       <header className="code-graph-header">
         <div className="design-heading">
           <h1 className="view-title">Design graph</h1>
@@ -419,7 +431,16 @@ export function DesignGraphView({
         />
       )}
       <div className="design-map" hidden={!!focus}>
-        {error && <p className="message error-message">{error}</p>}
+        {error && (
+          <div role="alert">
+            <GraphReadError
+              error={error}
+              label="Retry level"
+              focusTarget={graph}
+              retry={() => setError("")}
+            />
+          </div>
+        )}
         {shown && shown.planned && !shown.current && (
           <p className="message notice-message">
             The plan's stored rows are being brought up to date; they are read
@@ -453,12 +474,9 @@ export function DesignGraphView({
               )
             }
           />
-        ) : (
-          !error &&
-          !(shown && (!shown.planned || !shown.current)) && (
-            <p aria-busy="true">Loading this level…</p>
-          )
-        )}
+        ) : loading ? (
+          <p role="status">Loading this level…</p>
+        ) : null}
       </div>
     </section>
   );
