@@ -11,6 +11,7 @@ import { api, ApiError } from "./api";
 
 interface Status {
   indexExists: boolean;
+  firstProblem?: string;
   counts?: {
     files: number;
     symbols: number;
@@ -40,7 +41,9 @@ function sameChildren(a: FolderNodes, b: FolderNodes) {
 /** Load the current level once an index exists. Retrying a failed read
  * keeps the user's location, selection and open planning forms. */
 export function useGraphLevel(level: Level, codeChanges: number) {
-  const [status, setStatus] = useState<Status | null>(null);
+  const [status, setStatus] = useState<
+    (Status & { codeChanges: number }) | null
+  >(null);
   const [statusTick, setStatusTick] = useState(0);
   const [levelTick, setLevelTick] = useState(0);
   const levelKey = JSON.stringify(level);
@@ -75,7 +78,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
       .then((s) => {
         if (abort.signal.aborted) return;
         setStatusError("");
-        setStatus(s as Status);
+        setStatus({ ...(s as Status), codeChanges });
       })
       .catch((e) => {
         if (!abort.signal.aborted) setStatusError(String(e));
@@ -179,6 +182,10 @@ export function useGraphLevel(level: Level, codeChanges: number) {
   }
   return {
     status,
+    firstProblem:
+      status?.codeChanges === codeChanges && !statusError
+        ? status.firstProblem
+        : undefined,
     statusError,
     retryStatus,
     data,

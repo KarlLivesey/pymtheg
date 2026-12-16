@@ -73,7 +73,7 @@ function read(
 ): unknown {
   switch (request.op) {
     case "status":
-      return { indexExists: true, counts: graphStore.counts(store) };
+      return { indexExists: true, ...graphStore.countsWithFirstProblem(store) };
     case "folder":
       return folderNodes(rollup(state, store, "files"), request.dir);
     case "folder-links":
