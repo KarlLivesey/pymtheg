@@ -172,7 +172,57 @@ function calleeDesc(
   }
   return null;
 }
-export function typeNameDesc(local: LocalScopes, type: Node): Desc | null {
+/** The grammar can parse table[key](v) as a generic conversion, a call
+ * with type arguments or a call on an index expression. Only a single
+ * argument that could also be a value needs disambiguating. */
+export function indexedCallee(
+  local: LocalScopes,
+  x: Desc,
+  index: Node | null,
+): Desc {
+  if (index?.type === "type_arguments") {
+    const args = named(index);
+    if (args.length !== 1) return x;
+    index = named(args[0])[0] ?? null;
+  }
+  // A star may be a pointer type or a dereference.
+  while (
+    index?.type === "pointer_type" ||
+    (index?.type === "unary_expression" && index.child(0)?.text === "*")
+  )
+    index = named(index)[0] ?? null;
+  if (index?.type === "identifier" || index?.type === "type_identifier") {
+    const bound = lookupLocal(local, index.text);
+    if (bound?.k === "localtype") return x;
+    if (!bound) return { k: "inst", x, arg: { k: "name", n: index.text } };
+  } else if (index?.type === "qualified_type") {
+    const arg = typeNameDesc(local, index);
+    if (arg?.k === "sel" && arg.x.k === "name" && !lookupLocal(local, arg.x.n))
+      return { k: "inst", x, arg };
+  } else if (
+    index &&
+    TYPE_NODES.has(index.type) &&
+    index.type !== "generic_type"
+  )
+    return x;
+  return { k: "inst", x };
+}
+
+export function conversionCallee(
+  local: LocalScopes,
+  base: Node,
+  args: Node | null,
+): Desc | null {
+  const f = typeNameDesc(local, base);
+  if (!args) return f;
+  const binding = lookupLocal(local, base.text);
+  if (binding?.k === "ref") return { k: "inst", x: binding };
+  if (f?.k === "sel" && f.x.k === "name" && lookupLocal(local, f.x.n))
+    return { k: "opaque" };
+  return f && indexedCallee(local, f, args);
+}
+
+function typeNameDesc(local: LocalScopes, type: Node): Desc | null {
   const current =
     type.type === "generic_type" ? (fieldOf(type, "type") ?? type) : type;
   if (current.type === "type_identifier") {

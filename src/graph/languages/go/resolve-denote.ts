@@ -130,12 +130,16 @@ export function denote(
     case "call":
       return { e: "value", type: callResult(r, desc, from, depth) };
     case "inst": {
-      // Only a generic function is called through `x[…]`; an element of a
-      // map/slice/array of funcs is a value whose identity is not tracked.
+      // A function call or type conversion can name the declaration.
+      // Calling an element never calls the container itself.
       const base = denote(r, desc.x, from, depth);
+      if (base.e === "unknown") return base;
       return base.e === "syms" &&
         base.syms.every(
-          (symbol) => symbol.kind === "function" || symbol.kind === "method",
+          (symbol) =>
+            symbol.kind === "function" ||
+            symbol.kind === "method" ||
+            isTypeSymbol(symbol),
         )
         ? base
         : NONE;

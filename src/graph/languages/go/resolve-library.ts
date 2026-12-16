@@ -2,7 +2,12 @@
 import type { GraphLink, LibraryTarget } from "../../types.js";
 import { type LibraryOrigin, libraryOrigin, moduleOf } from "./gomod.js";
 import { dependencyPackage } from "./dependency-table.js";
-import { BUILTIN_FUNCTIONS, type Desc, type TypeRef } from "./model.js";
+import {
+  BUILTIN_FUNCTIONS,
+  PREDECLARED_TYPES,
+  type Desc,
+  type TypeRef,
+} from "./model.js";
 import { conventionalName, plausibleNames } from "./import-names.js";
 import {
   cachedPackageName,
@@ -19,6 +24,7 @@ import {
   type TypeValue,
 } from "./resolver-types.js";
 import type { ToolchainFact } from "./toolchain-facts.js";
+import { stdQualified } from "./resolve-std.js";
 import { denote } from "./resolve-denote.js";
 import { importTargets, lookupName } from "./resolve-scope.js";
 import { sameType, valueType } from "./resolve-typeof.js";
@@ -280,6 +286,25 @@ export function libraryOf(
         : data.expr;
     const expr = written.k === "inst" ? written.x : written;
     if (expr.k !== "sel" || expr.x.k !== "name") return undefined;
+    if (written.k === "inst") {
+      // An import alone cannot tell a generic callee from a table of funcs.
+      const object = stdQualified(r, expr, link.file);
+      if (object?.t === "value") return undefined;
+      if (!object) {
+        if (!written.arg) return undefined;
+        const arg = denote(r, written.arg, link.file, 0);
+        if (
+          !(
+            arg.e === "none" &&
+            written.arg.k === "name" &&
+            PREDECLARED_TYPES.has(written.arg.n)
+          ) &&
+          !(arg.e === "external" && arg.std?.t === "type") &&
+          !(arg.e === "syms" && arg.syms.length && arg.syms.every(isTypeSymbol))
+        )
+          return undefined;
+      }
+    }
     qualifier = expr.x.n;
     name = expr.n;
   } else return undefined;

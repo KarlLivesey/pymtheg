@@ -438,14 +438,23 @@ test("a type-switch variable has the type of its case", async () => {
 
 test("calling an element of a function container is not a call of the container", async () => {
   const { links } = await project({
-    "go.mod": MOD,
+    "go.mod": MOD + "\nrequire example.com/dep v1.0.0\n",
     "p/p.go": lines(
       "package p",
+      'import "example.com/dep"',
       "func A() {}",
       "func B() {}",
       'var handlers = map[string]func(){"a": A}',
       "var fns = []func(){A, B}",
       "func Map[T any](v T) T { return v }",
+      "type Count[T any] int",
+      "var table map[string]func(int)",
+      "var list []func(int)",
+      "func Indexed(key string, i int, item struct{ key string }) {",
+      "  handlers[item.key](); dep.Zero[*int]()",
+      "  table[key](1); list[i](2); dep.Actions[key](3)",
+      '  dep.Actions["start"](4); _ = Count[int](5); dep.Run[int](6)',
+      "}",
       'func Use() { handlers["a"](); fns[0](); Map[int](1) }',
     ),
   });
@@ -454,6 +463,17 @@ test("calling an element of a function container is not a call of the container"
     assert.equal(link.target, null, at);
     assert.deepEqual(link.candidates, [], at);
   }
+  for (const at of [
+    "table",
+    "list",
+    "handlers",
+    "dep.Actions",
+    'dep.Actions["start"]',
+  ])
+    assert.equal(call(links, "p/p.go", at).resolution, "unresolved", at);
+  assert.equal(call(links, "p/p.go", "Count").target, "p/p.go:type:Count");
+  assert.equal(call(links, "p/p.go", "dep.Run").resolution, "library");
+  assert.equal(call(links, "p/p.go", "dep.Zero[*int]").resolution, "library");
   const reference = (at) =>
     links.find((link) => link.kind === "references" && link.at === at);
   assert.equal(reference("handlers").target, "p/p.go:var:handlers");

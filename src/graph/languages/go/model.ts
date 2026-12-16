@@ -30,8 +30,9 @@ export type Desc =
    * result if `f` turns out to be the builtin itself (`new`, `make`, `append`).
    */
   | { k: "call"; f: Desc; i: number; b?: Desc }
-  /** The callee `x[…]` of a call: a generic instantiation when x is a function, else an element. */
-  | { k: "inst"; x: Desc }
+  /** Ambiguous x[…]: a function or type instantiation, or an element.
+   * arg is a possible type name to check at package scope. */
+  | { k: "inst"; x: Desc; arg?: Desc }
   /** An element (`elem`) or key (`key`) of a slice/map/channel/array value: range, index, receive. */
   | { k: "elem"; x: Desc }
   | { k: "key"; x: Desc }

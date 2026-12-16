@@ -62,7 +62,7 @@ export function finalize(desc: Desc, stack: Binding[] = []): Desc {
     case "sel":
       return { k: "sel", x: next(desc.x), n: desc.n };
     case "inst":
-      return { k: "inst", x: next(desc.x) };
+      return { ...desc, x: next(desc.x) };
     case "local":
       return desc.m || desc.f
         ? {

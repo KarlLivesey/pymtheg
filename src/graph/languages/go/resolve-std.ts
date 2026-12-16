@@ -316,8 +316,8 @@ export function stdMemberTarget(
   r: GoResolver,
   link: GraphLink,
 ): LibraryTarget | undefined {
-  let desc = (link.data as { expr?: Desc } | undefined)?.expr;
-  if (desc?.k === "inst") desc = desc.x;
+  const written = (link.data as { expr?: Desc } | undefined)?.expr;
+  const desc = written?.k === "inst" ? written.x : written;
   if (desc?.k !== "sel" || !exported(desc.n)) return undefined;
   const base = denote(r, staticDesc(desc.x), link.file, 0);
   let type: TypeValue | undefined;
@@ -329,15 +329,13 @@ export function stdMemberTarget(
       r,
       base.syms.map((symbol) => valueType(r, symbol, 1)),
     );
-  if (type?.kind === "external" && type.std && !type.shadowable) {
-    const member = stdMember(r, type.std, desc.n, link.file);
-    return member && stdTarget(r, member, link.file);
-  }
-  if (type?.kind === "project") {
-    const member = embeddedMember(r, type.syms, desc.n, link.file);
-    return member && stdTarget(r, member, link.file);
-  }
-  return undefined;
+  let member: StdMember | undefined;
+  if (type?.kind === "external" && type.std && !type.shadowable)
+    member = stdMember(r, type.std, desc.n, link.file);
+  else if (type?.kind === "project")
+    member = embeddedMember(r, type.syms, desc.n, link.file);
+  if (written?.k === "inst" && member?.kind === "field") return undefined;
+  return member && stdTarget(r, member, link.file);
 }
 
 export function embeddedMember(

@@ -30,7 +30,12 @@ import {
   localStruct,
   typeSpec,
 } from "./extract-type-declarations.js";
-import { describe, typeNameDesc, undescribed } from "./extract-describe.js";
+import {
+  conversionCallee,
+  describe,
+  indexedCallee,
+  undescribed,
+} from "./extract-describe.js";
 import {
   compact,
   fieldOf,
@@ -378,11 +383,28 @@ function walkCall(ex: GoExtractor, node: Node): void {
       const operand = fieldOf(callee, "operand");
       addLink(ex, "calls", compact(callee), range(callee), {
         expr: (operand
-          ? { k: "inst", x: describe(ex.scopes, operand) }
+          ? indexedCallee(
+              ex.scopes,
+              describe(ex.scopes, operand),
+              fieldOf(callee, "index"),
+            )
           : { k: "unknown" }) as unknown as Json,
       });
       // The container (or generic function) itself is referenced.
       walk(ex, callee);
+    } else if (
+      typeArguments &&
+      (isName(callee) || callee.type === "selector_expression")
+    ) {
+      addLink(ex, "calls", compact(callee), range(callee), {
+        expr: indexedCallee(
+          ex.scopes,
+          describe(ex.scopes, callee),
+          typeArguments,
+        ) as unknown as Json,
+      });
+      const operand = fieldOf(callee, "operand");
+      if (operand && operand.type !== "identifier") walk(ex, operand);
     } else if (callee.type === "func_literal") walk(ex, callee);
     else if (isName(callee)) {
       const bound = lookupLocal(ex.scopes, callee.text);
@@ -455,18 +477,15 @@ function predeclaredPointer(ex: GoExtractor, callee: Node): Node | undefined {
 function walkConversion(ex: GoExtractor, node: Node): void {
   const type = fieldOf(node, "type");
   const operand = fieldOf(node, "operand");
-  const f = type ? typeNameDesc(ex.scopes, type) : null;
-  if (type && f) {
-    // T(x) is a conversion, F[int](x) a generic call: the grammar cannot tell; resolution can.
-    const base =
-      type.type === "generic_type" ? (fieldOf(type, "type") ?? type) : type;
+  const args =
+    type?.type === "generic_type" ? fieldOf(type, "type_arguments") : null;
+  const base = args ? fieldOf(type, "type") : type;
+  const f = base ? conversionCallee(ex.scopes, base, args) : null;
+  if (base && f) {
     addLink(ex, "calls", compact(base), range(base), {
       expr: f as unknown as Json,
     });
-    if (type.type === "generic_type") {
-      const args = fieldOf(type, "type_arguments");
-      if (args) walk(ex, args);
-    }
+    if (args) walk(ex, args);
   } else if (type) walk(ex, type);
   if (operand) walk(ex, operand);
 }
