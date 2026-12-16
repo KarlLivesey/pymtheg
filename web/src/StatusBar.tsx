@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The status bar: the running or selected run, its snapshot, the buffer
 // revision and whether recovery has saved the unsaved work.
-import { useMemo, useRef, useState } from "react";
+import { type RefObject, useMemo, useRef, useState } from "react";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { reportStatus } from "../../src/reporting/status";
 import type { StudioRun } from "../../src/studio/protocol";
@@ -14,29 +14,43 @@ const runNames = {
   verify: "Verification",
 };
 
-// Mounted only outside the editor. Remember the run seen in progress here,
+// Remember just the ID of the run seen in progress in this view,
 // without keeping a report alive after it leaves History.
 export function BackgroundRun({
   active,
   runs,
+  editor,
   cancellation,
   onOpen,
 }: {
   active: StudioRun | undefined;
   runs: StudioRun[];
+  editor:
+    | {
+        selectedId: string | undefined;
+        content: RefObject<HTMLDivElement | null>;
+      }
+    | undefined;
   cancellation: ReturnType<typeof useRunCancellation>;
   onOpen: (run: StudioRun, tab: "findings" | "compare") => void;
 }) {
   const status = useRef<HTMLSpanElement>(null);
   const cancelButton = useFocusOnRemoval(status);
+  const message = useFocusOnRemoval(editor?.content);
   const [seen, setSeen] = useState(active?.id);
   if (active && active.id !== seen) setSeen(active.id);
-  const run = active ?? runs.find((item) => item.id === seen);
+  // The toolbar already shows progress. Offer only a different result,
+  // and forget it once selected so going back in History cannot revive it.
+  let run = editor ? undefined : active;
+  if (!active && seen) {
+    if (seen === editor?.selectedId) setSeen(undefined);
+    else run = runs.find((item) => item.id === seen);
+  }
   const report = run?.status === "completed" ? run.report : null;
   const outcome = useMemo(() => report && reportStatus(report), [report]);
   if (!run || run.status === "superseded") return null;
   return (
-    <div className="message">
+    <div className="message" ref={message}>
       <span ref={status} role="status" tabIndex={-1}>
         {active ? runNames[active.request.kind] : `Run · ${run.request.kind}`} ·{" "}
         {run.request.file} ·{" "}

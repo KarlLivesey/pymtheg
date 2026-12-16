@@ -719,24 +719,29 @@ function App() {
         onOpen={(path) => void openFile(path)}
       />
       <main className="main-workspace" inert={modalOpen}>
-        {!editorOpen && (
-          <BackgroundRun
-            active={active}
-            runs={runs}
-            cancellation={cancellation}
-            onOpen={(run, view) => {
-              openDesignEditor();
-              navigation.onHistoryInspect(run);
-              if (view === "compare") {
-                // Choose a baseline for this run, even if Compare was open before.
-                selection.compareWith("");
-              } else {
-                resetFindingFilters();
-                selection.selectTab("findings", true);
-              }
-            }}
-          />
-        )}
+        <BackgroundRun
+          key={editorOpen ? "editor" : "background"}
+          active={active}
+          runs={runs}
+          editor={
+            editorOpen
+              ? { selectedId: current?.id, content: selection.contentRef }
+              : undefined
+          }
+          cancellation={cancellation}
+          onOpen={(run, view) => {
+            if (!editorOpen) openDesignEditor();
+            navigation.onHistoryInspect(run);
+            if (view === "compare") {
+              selection.setBaseline(
+                editorOpen && current?.report ? current.id : "",
+              );
+            } else {
+              resetFindingFilters();
+            }
+            selection.selectTab(view, true);
+          }}
+        />
         {cancellation?.error && (
           <div className="message error-message" role="alert">
             Could not cancel the design run. {cancellation.error} Try again.

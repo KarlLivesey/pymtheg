@@ -25,7 +25,9 @@ problems of their own.
 
 If the editor shows a different file or run, **Active run** beside **Cancel**
 identifies the file being checked. If you’re viewing an earlier report, it
-stays open when you cancel.
+stays open when you cancel. When another run finishes, **Inspect run**
+opens its result. **Compare run** uses the report you were reading as the
+baseline. **Dismiss run status** leaves the result in History.
 
 While a check, simulation or verification runs, you can switch to Overview,
 Architecture or either graph. The file and current phase stay visible there.
