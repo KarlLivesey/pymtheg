@@ -368,7 +368,7 @@ export async function architectureReadRoutes({
       signal: cancel.signal,
     }).catch((error: unknown) => {
       // An unknown or ambiguous record is a bad request, not a crash.
-      if (error instanceof CodeLinkError)
+      if (error instanceof CodeLinkError && error.code === "invalid-input")
         throw new StudioError(400, error.message);
       throw error;
     });

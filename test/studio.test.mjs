@@ -93,6 +93,9 @@ test("the local API needs the token, refuses other origins and keeps saves insid
       const recovery = (await studio.project(app.service)).recovery;
       assert.equal(recovery.enabled, false);
       assert.match(recovery.error, /Recovery unavailable/);
+      const unavailable = await api(app, "/api/recovery");
+      assert.equal(unavailable.status, 503);
+      assert.equal((await unavailable.json()).error, recovery.error);
       const buffers = {
         "main.pym": source.replace("call read();", "call read(); call read();"),
       };
