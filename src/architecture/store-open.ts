@@ -36,6 +36,7 @@ export interface SnapshotSource {
 export async function prepareStorageFile(
   root: string,
   readOnly: boolean | undefined,
+  wait: { timeout?: number },
 ) {
   const dir = storageDirectory(root, "planning", !readOnly);
   if (!readOnly)
@@ -62,7 +63,8 @@ export async function prepareStorageFile(
   // Closed WAL-format backups need sidecars even for ordinary read-only opens.
   // Freeze those bytes in our own temporary workspace, never mutate the backup.
   if (readOnly) {
-    if (!(await walFormat(file))) await recoverHotJournal(file);
+    if (!(await walFormat(file, wait.timeout)))
+      await recoverHotJournal(file, wait);
     else {
       try {
         if ((await stat(file + "-wal")).size > 0)
@@ -101,7 +103,7 @@ export async function prepareStorageFile(
  * running writer's transaction is waited out, never undone. A file this
  * process cannot write is left as it is.
  */
-async function recoverHotJournal(file: string) {
+async function recoverHotJournal(file: string, wait: { timeout?: number }) {
   try {
     if ((await stat(file + "-journal")).size === 0) return;
   } catch (error) {
@@ -110,7 +112,7 @@ async function recoverHotJournal(file: string) {
   }
   let db: Database;
   try {
-    db = openDatabase(file);
+    db = openDatabase(file, wait);
   } catch {
     return;
   }
@@ -267,11 +269,14 @@ const busy = 5;
  * answer says nothing of the format, and is asked again after a timer, so
  * the connection of this process that holds the lock can run and let it go.
  * A connection that keeps its lock as long as it stays open (another
- * process's, in exclusive locking mode) is waited for as long as the graph
+ * process's, in exclusive locking mode) is normally waited for as long as the graph
  * waits for connections to leave its write-ahead log; then the open fails
  * with SQLite's own "database is locked".
  */
-async function walFormat(file: string): Promise<boolean> {
+async function walFormat(
+  file: string,
+  timeout = leaveLogWaitMs,
+): Promise<boolean> {
   if (process.platform === "win32") {
     const header = Buffer.alloc(100);
     const handle = await open(file, "r");
@@ -282,7 +287,7 @@ async function walFormat(file: string): Promise<boolean> {
     }
     return header[18] === 2;
   }
-  const deadline = performance.now() + leaveLogWaitMs;
+  const deadline = performance.now() + timeout;
   for (let wait = 1; ; wait = Math.min(wait * 2, 100)) {
     const answer = askWalFormat(file);
     if (typeof answer === "boolean") return answer;
