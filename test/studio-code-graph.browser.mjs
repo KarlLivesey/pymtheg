@@ -645,6 +645,15 @@ try {
   await problem.getByRole("button", { name: "Next problem" }).press("Enter");
   await expect(problem).toContainText("Syntax error at line 2");
   await expect(problem).toBeFocused();
+  await graph
+    .getByRole("button", { name: "Open first indexing problem" })
+    .press("Enter");
+  await expect(problem).toHaveAccessibleDescription(
+    /broken\.ts.*Syntax error at line 1/,
+  );
+  await expect(problem).toBeFocused();
+  await back.click();
+  await expect(problem).toContainText("Syntax error at line 2");
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,

@@ -646,6 +646,15 @@ export function contextInventoryUnhooked(
   return fileRows.contextInventory(store.db);
 }
 export function counts(store: SqliteGraphStore) {
+  return readCounts(store, false).counts;
+}
+
+/** Studio starts problem navigation in the same path order as its Problems list. */
+export function countsWithFirstProblem(store: SqliteGraphStore) {
+  return readCounts(store, true);
+}
+
+function readCounts(store: SqliteGraphStore, includeFirstProblem: boolean) {
   store.readCheckpoint?.();
   // One statement keeps every total on the same snapshot while another
   // connection indexes. Count all files by key and scan only problem rows
@@ -653,6 +662,7 @@ export function counts(store: SqliteGraphStore) {
   const row = store.db
     .prepare(
       `SELECT (SELECT count(*) FROM graph_files) AS files,
+         ${includeFirstProblem ? "min(path)" : "NULL"} AS firstProblem,
          count(*) FILTER (WHERE status='failed') AS failed,
          count(*) FILTER (WHERE status='partial') AS partial,
          (SELECT count(*) FROM graph_symbols) AS symbols,
@@ -662,7 +672,7 @@ export function counts(store: SqliteGraphStore) {
        FROM graph_files WHERE ${problemStatus}`,
     )
     .get()!;
-  return {
+  const counts = {
     files: Number(row.files),
     symbols: Number(row.symbols),
     links: Number(row.links),
@@ -670,6 +680,12 @@ export function counts(store: SqliteGraphStore) {
     partial: Number(row.partial),
     unresolved: Number(row.unresolved),
     library: Number(row.library),
+  };
+  return {
+    counts,
+    ...(typeof row.firstProblem === "string" && {
+      firstProblem: row.firstProblem,
+    }),
   };
 }
 /**

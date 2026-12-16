@@ -37,6 +37,7 @@ export function CodeGraphView({
     useGraphHistory(start);
   const {
     status,
+    firstProblem,
     statusError,
     retryStatus,
     data,
@@ -262,6 +263,20 @@ export function CodeGraphView({
               {short(status.counts.files)} files ·{" "}
               {short(status.counts.symbols)} declarations ·{" "}
               {short(status.counts.links)} links (from the last index)
+              {firstProblem && (
+                <>
+                  {" "}
+                  <button
+                    type="button"
+                    className="text-link"
+                    title={firstProblem}
+                    aria-description={firstProblem}
+                    onClick={() => openProblem(firstProblem)}
+                  >
+                    Open first indexing problem
+                  </button>
+                </>
+              )}
             </p>
           )}
           {status?.indexExists && (
