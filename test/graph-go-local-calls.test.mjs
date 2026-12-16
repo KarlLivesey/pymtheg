@@ -138,10 +138,17 @@ func NamedTypeWritten() {
 
 func Other() int { return 7 }
 
+func Identity[T any](v T) T { return v }
+
 func VarNamed() int {
 	var f = Other
 	var g func() int = Other
-	return f() + g()
+	pick := Identity[int]
+	var typed func(int) int = Identity[int]
+	clone := typed
+	slice := Identity[[]int]
+	indexed := []func() int{Other}[0]
+	return pick(f()) + clone(g()) + slice([]int{indexed()})[0]
 }
 
 func Ranged(fs []func()) {
@@ -314,6 +321,13 @@ test("calls through one local func literal target the enclosing function; parame
         ["g", "Other", null],
       ],
     );
+    for (const name of ["pick", "clone", "slice"])
+      assert.deepEqual(
+        by("VarNamed", name).map((call) => call.target),
+        ["Identity"],
+        name,
+      );
+    assert.equal(by("VarNamed", "indexed")[0].target, null);
     // A func literal, then a write the extractor cannot follow (a range or
     // receive `=`): no claim, as main.
     for (const [from, name] of [

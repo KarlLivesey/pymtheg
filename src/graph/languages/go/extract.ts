@@ -31,6 +31,7 @@ import {
   typeSpec,
 } from "./extract-type-declarations.js";
 import {
+  callInitializers,
   conversionCallee,
   describe,
   indexedCallee,
@@ -134,6 +135,7 @@ function walkNode(ex: GoExtractor, node: Node): void {
       const right = named(fieldOf(node, "right"));
       for (const value of right) walk(ex, value);
       const descs = specDescs(ex, left, null, right);
+      const initializers = callInitializers(ex.scopes, right, descs, null);
       left.forEach((name, index) => {
         if (!isName(name)) return;
         // `a, err := …` redeclares nothing already in this scope: it writes it.
@@ -143,6 +145,7 @@ function walkNode(ex: GoExtractor, node: Node): void {
         else
           declare(ex, name.text, descs[index]!, {
             at: name,
+            initializer: initializers?.[index],
             initialized: true,
             literal,
           });
@@ -277,15 +280,11 @@ function walkNode(ex: GoExtractor, node: Node): void {
         if (type) walk(ex, type);
         for (const value of values) walk(ex, value);
         const descs = specDescs(ex, names, type, values);
-        // All initializers see the outer bindings, even in a grouped declaration.
-        const initializers =
-          type?.type === "function_type" && values.length === names.length
-            ? values.map((value) => describe(ex.scopes, value))
-            : undefined;
+        const initializers = callInitializers(ex.scopes, values, descs, type);
         names.forEach((name, index) =>
           declare(ex, name.text, descs[index]!, {
             at: name,
-            ...(initializers && { initializer: initializers[index]! }),
+            initializer: initializers?.[index],
             initialized: values.length > 0,
             literal: isFuncLiteral(values, names.length, index),
             namedType: !!type && unparen(type).type !== "function_type",

@@ -185,6 +185,11 @@ export function indexedCallee(
     if (args.length !== 1) return x;
     index = named(args[0])[0] ?? null;
   }
+  if (index?.type === "type_instantiation_expression") {
+    const [base, argument, more] = named(index);
+    if (!base || more) return x;
+    index = argument ?? null;
+  }
   // A star may be a pointer type or a dereference.
   while (
     index?.type === "pointer_type" ||
@@ -206,6 +211,43 @@ export function indexedCallee(
   )
     return x;
   return { k: "inst", x };
+}
+
+/** Keep a possible call target separate from the declared or element type.
+ * Capture every right-hand side before a grouped declaration binds any name. */
+export function callInitializers(
+  local: LocalScopes,
+  values: Node[],
+  descs: Desc[],
+  type: Node | null,
+): (Desc | undefined)[] | undefined {
+  const typed = type?.type === "function_type";
+  if (values.length !== descs.length || (type && !typed)) return;
+  if (
+    !typed &&
+    !values.some(
+      (value) =>
+        value.type === "index_expression" ||
+        value.type === "type_instantiation_expression",
+    )
+  )
+    return;
+  return values.map((value, i) => {
+    if (value.type === "type_instantiation_expression") {
+      const base = fieldOf(value, "type");
+      return base
+        ? (conversionCallee(local, base, value) ?? undefined)
+        : undefined;
+    }
+    const d = typed ? describe(local, value) : descs[i]!;
+    if (
+      value.type === "index_expression" &&
+      d.k === "elem" &&
+      (d.x.k === "name" || (d.x.k === "sel" && d.x.x.k === "name"))
+    )
+      return indexedCallee(local, d.x, fieldOf(value, "index"));
+    return typed ? d : undefined;
+  });
 }
 
 export function conversionCallee(
