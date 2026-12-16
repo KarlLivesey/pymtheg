@@ -8,6 +8,7 @@ import {
   type Ref,
   type RefObject,
 } from "react";
+import type { AutoSyncStatus } from "../../src/graph/auto-sync";
 import type { StaleFile } from "../../src/graph/command-snapshot";
 import type { GraphProgress } from "../../src/graph/commands";
 import { api } from "./api";
@@ -27,7 +28,7 @@ interface IndexRun {
   firstFailedReason?: string;
   firstPartial?: { path: string; reason: string };
   error?: string;
-  autoSync?: { mode: string; pending: boolean; reason?: string };
+  autoSync?: AutoSyncStatus;
 }
 
 type IndexView =
@@ -200,11 +201,11 @@ function indexStatus(run: IndexView) {
 export function ReindexCode({
   onIndexed,
   focusTarget,
-  manualOnly = false,
+  hideIdle = false,
 }: {
   onIndexed: (completedRevision?: number) => void;
-  /** In the graph header, leave room for search when sync is automatic. */
-  manualOnly?: boolean;
+  /** In the graph header, leave room for search when auto-sync is idle. */
+  hideIdle?: boolean;
   focusTarget?: RefObject<HTMLElement | null>;
 }) {
   const [run, setRun] = useState<IndexView | null>(null);
@@ -215,6 +216,9 @@ export function ReindexCode({
   const restoreFocus = useRef(false);
   const indexed = useEffectEvent(onIndexed);
   const [autoSync, setAutoSync] = useState<IndexRun["autoSync"]>();
+  const automatic =
+    autoSync?.mode === "watching" || autoSync?.mode === "reading";
+  const syncing = automatic && autoSync.pending;
   const running = run?.state === "running";
   const checking = run?.state === "checking";
   // The graph can replace these controls on a server update before the
@@ -234,7 +238,7 @@ export function ReindexCode({
       restoreFocus.current = false;
       startButton.current?.focus();
     }
-    if (run && run.state !== "running" && run.state !== "checking") return;
+    if (run && !running && !checking && !syncing) return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number | undefined;
@@ -262,17 +266,20 @@ export function ReindexCode({
         cancelButton.current !== null &&
         document.activeElement === cancelButton.current;
       setRun(next);
-      if (run && next.state === "complete") indexed(next.completedRevision);
+      // Automatic updates have their own workspace notification. The last
+      // manual job can still say "complete" on every progress read.
+      if ((running || checking) && next.state === "complete")
+        indexed(next.completedRevision);
     }
     // Rejoin an active job on entry. Only schedule another read after a reply.
-    if (run?.state === "running")
-      timer = window.setTimeout(() => void read(), 500);
+    if (running || syncing)
+      timer = window.setTimeout(() => void read(), running ? 500 : 1000);
     else void read();
     return () => {
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [run]);
+  }, [run, running, checking, syncing]);
 
   async function start() {
     if (document.activeElement === startButton.current)
@@ -290,18 +297,20 @@ export function ReindexCode({
       setStarting(false);
     }
   }
-  if (manualOnly && !run && !readError) return null;
-  if (
-    !running &&
-    (autoSync?.mode === "watching" || autoSync?.mode === "reading")
-  ) {
-    if (manualOnly) return null;
+  const retry =
+    readError && ` Cannot read index progress. Retrying… ${readError}`;
+  if (hideIdle && !run && !readError) return null;
+  if (!running && automatic) {
+    if (hideIdle && !syncing) return null;
     return (
       <div className="reindex-code">
         <span role="status">
-          {autoSync.pending
-            ? "Code index: updating for recent changes."
-            : "Code index: kept current as files change."}
+          {syncing && autoSync.progress
+            ? indexProgress(autoSync.progress)
+            : syncing
+              ? "Code index: updating for recent changes."
+              : "Code index: kept current as files change."}
+          {retry}
         </span>
       </div>
     );
@@ -326,7 +335,7 @@ export function ReindexCode({
       <span role="status">
         {!run && !readError && " Checking index status…"}
         {starting ? " Starting…" : run && indexStatus(run)}
-        {readError && ` Cannot read index progress. Retrying… ${readError}`}
+        {retry}
       </span>
     </div>
   );
