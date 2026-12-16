@@ -14,7 +14,7 @@ import { plannedNode, STATE_LABEL, type PlanOverlay } from "./code-graph-plan";
 import type { PanelNode } from "./CodeGraphPanel";
 
 export type Level =
-  | { type: "folder"; dir: string; page?: number }
+  | { type: "folder"; dir: string; page?: number; anchor?: string }
   | { type: "file"; path: string; page?: number; anchor?: string }
   | {
       type: "focus";

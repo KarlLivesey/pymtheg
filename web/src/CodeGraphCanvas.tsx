@@ -67,6 +67,7 @@ export function CodeGraphCanvas({
   edges,
   selected: selection,
   shown = null,
+  reveal = null,
   showOpen,
   planOnly,
   onSelect,
@@ -78,6 +79,8 @@ export function CodeGraphCanvas({
   /** With no node selected, the node a panel beside shows: marked as the
    * chosen one, without dimming the rest as a selection does. */
   shown?: string | null;
+  /** Bring a breadcrumb's child into view without opening its panel. */
+  reveal?: string | null;
   showOpen: boolean;
   /** Dim the nodes that hold no planned item. */
   planOnly: boolean;
@@ -124,7 +127,7 @@ export function CodeGraphCanvas({
       )}
       <GraphViewport
         placed={placed}
-        selected={selected}
+        selected={selected ?? reveal}
         onClear={() => onSelect(null)}
       >
         {drawn.map(({ edge, weight: count }) => {
