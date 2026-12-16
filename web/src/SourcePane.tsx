@@ -8,6 +8,7 @@ import type { RangeDraft } from "../../src/studio/range-data";
 import { BlockEditor } from "./BlockEditor";
 import { blocks } from "./blocks";
 import { Editor, type EditorActions } from "./Editor";
+import { editorCompletions } from "./editor-completions";
 import { InterfaceHint } from "./InterfaceHint";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
@@ -40,7 +41,7 @@ export function SourcePane({
   auto,
   setAuto,
   onUnfreeze,
-  completions,
+  symbols,
   hover,
   onChange,
   onCheck,
@@ -85,7 +86,7 @@ export function SourcePane({
   // Leave a frozen run snapshot for the editable buffer.
   onUnfreeze: () => void;
 
-  completions: React.ComponentProps<typeof Editor>["completions"];
+  symbols: SymbolView[];
   hover: (offset: number) => string | null;
   onChange: (text: string) => void;
   onCheck: () => void;
@@ -245,7 +246,7 @@ export function SourcePane({
           readonly={frozen}
           range={range}
           checkedText={checkedText}
-          completions={completions}
+          completions={(site) => editorCompletions(symbols, path, site)}
           onChange={(value, lines) => {
             setEdit({ value, lines });
             onChange(value);
