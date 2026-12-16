@@ -233,6 +233,11 @@ serial(
   async () => {
     await scratch(async (root) => {
       await withTrustedTools(root, {}, undefined, async (project, tools) => {
+        writeProject(project, {
+          "src/lib.rs":
+            GATES["src/lib.rs"] + '\n#[cfg(feature = "x")] mod x;\n',
+          "src/x.rs": "pub fn extra() {}\n",
+        });
         const first = await executeGraph({
           command: "index",
           root: project,
@@ -258,6 +263,26 @@ serial(
         assert.equal(cached.toolchain.rust.state, "used");
         assert.equal(cached.toolchain.rust.cached, true);
         assert.equal(runs(tools), 1);
+        // Only the default pass is cached when the user enables all features.
+        writeFileSync(
+          join(project, ".pymtheg/settings.json"),
+          JSON.stringify({
+            version: 1,
+            scenarios: {},
+            graph: { rustAllFeatures: true },
+          }),
+        );
+        const request = { command: "index", root: project };
+        const pending = await executeGraph({
+          ...request,
+          rustSourceFirst: true,
+        });
+        assert.equal(pending.toolchain.rust.state, "stale");
+        assert.equal(pending.toolchain.rust.pending, true);
+        assert.equal(runs(tools), 1);
+        const all = await executeGraph(request);
+        assert.equal(all.toolchain.rust.allFeatures.state, "used");
+        assert.equal(runs(tools), 2);
         const before = readFileSync(tools.processCalls, "utf8");
         await rm(join(project, "src"), { recursive: true });
         // A Go-only checkout with Go explicitly off has no active route.

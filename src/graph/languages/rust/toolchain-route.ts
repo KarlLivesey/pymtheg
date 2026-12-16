@@ -100,6 +100,16 @@ export function resolvedRustRouteKey(
   );
 }
 
+function pendingRoute(request: ToolchainRequest): undefined {
+  request.note({
+    status: "stale",
+    pending: true,
+    reason:
+      "Rust toolchain answers are pending: the route runs after this index",
+  });
+  return undefined;
+}
+
 const stale = (request: ToolchainRequest, reason: string) =>
   request.note({ status: "stale", reason });
 
@@ -267,15 +277,7 @@ async function route(
     sub.onPending();
     return unavailable("the root's index is not cached; an index runs it");
   }
-  if ("pending" in run) {
-    request.note({
-      status: "stale",
-      pending: true,
-      reason:
-        "Rust toolchain answers are pending: the route runs after this index",
-    });
-    return undefined;
-  }
+  if ("pending" in run) return pendingRoute(request);
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
   const standardImpls = await verifiedStandardImpls(install, request.signal);
@@ -385,6 +387,9 @@ async function route(
           configurations,
         )
       : undefined;
+  // A cached default pass alone cannot satisfy an all-features request.
+  // The CLI and MCP schedule the missing work only for a stale route.
+  if (allFeatures?.state === "pending") return pendingRoute(request);
   request.note({
     status: "available",
     rustAnalyzer: install.analyzer,
@@ -629,15 +634,7 @@ async function rootlessRoute(
   // Joined in root order, whatever order the runs finished in.
   const order = (part: { covers: string[] }) => roots.indexOf(part.covers[0]!);
   parts.sort((a, b) => order(a) - order(b));
-  if (sourceFirst && pending) {
-    request.note({
-      status: "stale",
-      pending: true,
-      reason:
-        "Rust toolchain answers are pending: the route runs after this index",
-    });
-    return undefined;
-  }
+  if (sourceFirst && pending) return pendingRoute(request);
   const keyOf = (f: { reason: string; key?: string }) =>
     f.key ?? `unavailable:${f.reason}`;
   if (!parts.length) {
