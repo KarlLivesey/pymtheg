@@ -16,7 +16,9 @@ export function CopyId({
   const button = useRef<HTMLButtonElement>(null);
   const manual = useRef<HTMLInputElement>(null);
   const latest = useRef(0);
-  const [result, setResult] = useState<{ mode: "copied" | "manual" }>();
+  const [result, setResult] = useState<
+    { mode: "copied"; attempt: number } | { mode: "manual" }
+  >();
   // Each failed attempt can select the ID, unless the user has moved on
   // while the browser was asking for clipboard access.
   useLayoutEffect(() => {
@@ -28,7 +30,7 @@ export function CopyId({
     const attempt = ++latest.current;
     try {
       await navigator.clipboard.writeText(id);
-      if (attempt === latest.current) setResult({ mode: "copied" });
+      if (attempt === latest.current) setResult({ mode: "copied", attempt });
     } catch {
       if (attempt === latest.current) setResult({ mode: "manual" });
     }
@@ -48,6 +50,11 @@ export function CopyId({
       >
         {result?.mode === "copied" ? "Copied" : label}
       </button>
+      <span className="sr-only" aria-live="polite">
+        {result?.mode === "copied" && (
+          <span key={result.attempt}>Copied to clipboard</span>
+        )}
+      </span>
       {result?.mode === "manual" && (
         <label>
           {manualLabel}{" "}
