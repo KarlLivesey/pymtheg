@@ -430,6 +430,9 @@ export class RustResolver {
 
   readonly extensionNames = new Set<string>();
 
+  /** Checkout traits declaring each method, including methods without bodies. */
+  readonly traitsByMethod = new Map<string, GraphSymbol[]>();
+
   readonly allMembers = new Map<string, GraphSymbol[]>();
 
   readonly defaultMembers = new Map<string, GraphSymbol[]>();
@@ -447,7 +450,6 @@ export class RustResolver {
 
   readonly riskCache = new Map<string, TraitRisk>();
 
-  checkoutTraitMethodNames: Set<string> | undefined;
   /** Checkout traits by `file|scope` of their declaration. */
   traitsByScope: Map<string, GraphSymbol[]> | undefined;
   /** An impl's one checkout trait, "std", or null (trait-risk). */

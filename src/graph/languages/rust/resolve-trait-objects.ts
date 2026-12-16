@@ -397,14 +397,7 @@ export function laterStepClear(
     referenceMethodNames().has(name)
   )
     return false;
-  if (
-    st.symbols.some(
-      (s) =>
-        s.kind === "trait" &&
-        !own.has(s) &&
-        scopedMembers(st, s).some((m) => m.name === name),
-    )
-  )
+  if (st.traitsByMethod.get(name)?.some((trait) => !own.has(trait)))
     return false;
   if (unknownMethods(st, loc.crate.root, name).length) return false;
   if (relevantFailures(st, loc.crate.root).length) return false;

@@ -56,9 +56,13 @@ export function indexMembers(st: RustResolver) {
       st.memberOwners.set(m.id, owner);
       if (owner.kind === "trait" || data(owner).trait)
         st.extensionNames.add(m.name);
-      if (owner.kind === "trait" && !data(m).defaultBody) continue;
-      if (owner.kind === "trait")
+      if (owner.kind === "trait") {
+        const traits = st.traitsByMethod.get(m.name) ?? [];
+        traits.push(owner);
+        st.traitsByMethod.set(m.name, traits);
+        if (!data(m).defaultBody) continue;
         appendUnique(positions, st.defaultMembers, m.name, [m]);
+      }
       appendUnique(positions, st.allMembers, m.name, [m]);
     }
 
