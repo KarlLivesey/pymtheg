@@ -105,7 +105,7 @@ function read(
 function answer(
   state: WorkerState,
   request: CodeGraphRequest,
-  check?: () => void,
+  check: () => void,
 ): unknown {
   try {
     state.store ??= openGraph(state.root);
@@ -114,22 +114,19 @@ function answer(
   }
   const store = state.store;
   if (!store) return { indexExists: false };
-  // Pin the version check and the selection together. A concurrent index
-  // must not mix offsets and source, or note matches and declarations.
-  const snapshot = () =>
-    graphStore.readCommandSnapshot(store, () =>
-      answerForVersion(state, store, request),
-    );
-  if (
-    request.op === "file" ||
-    request.op === "detail" ||
-    request.op === "source" ||
-    request.op === "search"
-  )
-    return check
-      ? graphStore.withReadCheckpoint(store, check, snapshot)
-      : snapshot();
-  return answerForVersion(state, store, request);
+  const current = () => answerForVersion(state, store, request);
+  return graphStore.withReadCheckpoint(store, check, () => {
+    // Pin the version check and the selection together. A concurrent index
+    // must not mix offsets and source, or note matches and declarations.
+    if (
+      request.op === "file" ||
+      request.op === "detail" ||
+      request.op === "source" ||
+      request.op === "search"
+    )
+      return graphStore.readCommandSnapshot(store, current);
+    return current();
+  });
 }
 
 function answerForVersion(
@@ -156,14 +153,14 @@ function answerForVersion(
 parentPort!.on("message", (job: CodeGraphJob) => {
   const { id, cancelled } = job;
   // The server has already settled a disconnected caller. Skip queued
-  // searches before opening the store and never send abandoned results.
-  const abandoned = () => cancelled && Atomics.load(cancelled, 0);
+  // reads before opening the store and never send abandoned results.
+  const abandoned = () => Atomics.load(cancelled, 0);
   const check = () => {
-    if (abandoned()) throw Error("Search cancelled");
+    if (abandoned()) throw Error("Code graph read cancelled");
   };
   if (abandoned()) return;
   try {
-    const result = answer(state, job.request, cancelled ? check : undefined);
+    const result = answer(state, job.request, check);
     if (!abandoned()) parentPort!.postMessage({ id, result });
   } catch (error) {
     if (abandoned()) return;

@@ -232,10 +232,10 @@ export function codeGraphRoutes(
     const read = request(url);
     if (!read) return false;
     try {
-      const signal =
-        read.op === "search" ? abortOnClose(res).signal : undefined;
+      if (res.destroyed) return true;
+      const { signal } = abortOnClose(res);
       const answer = await readCodeGraph(jobs, read, signal);
-      if (signal?.aborted) return true;
+      if (signal.aborted) return true;
       if (object(answer)) {
         if (read.op === "status") {
           if (read.existsOnly) return send(answer);
