@@ -148,6 +148,18 @@ test("settings from a base config the extends chain names: moduleResolution", as
         'import { work as local } from "#feature";',
         "go(); work(); local();",
       ].join("\n"),
+      "base.json": '{"compilerOptions":{"composite":true,"module":"NodeNext"}}',
+      "lib/tsconfig.json": JSON.stringify({
+        extends: "../base.json",
+        compilerOptions: { outDir: "nested/dist" },
+        include: ["**/*.ts"],
+      }),
+      "lib/package.json": '{"imports":{"#task":"./nested/dist/task.js"}}',
+      "lib/task.ts": "export function task() {}",
+      "lib/use.ts": 'import { task } from "#task"; task();',
+      // The same output path cannot map through a config outside this package.
+      "lib/nested/package.json": '{"imports":{"#task":"./dist/task.js"}}',
+      "lib/nested/use.ts": 'import { task } from "#task"; task();',
     },
     async (graph) => {
       assert.equal(
@@ -159,6 +171,14 @@ test("settings from a base config the extends chain names: moduleResolution", as
           graph.target(graph.link("app/use.ts", name, "calls")),
           "app/feature.ts#work",
         );
+      assert.equal(
+        graph.target(graph.link("lib/use.ts", "task", "calls")),
+        "lib/task.ts#task",
+      );
+      assert.equal(
+        graph.link("lib/nested/use.ts", "task", "calls").resolution,
+        "unresolved",
+      );
     },
   );
 });

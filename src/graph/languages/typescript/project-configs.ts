@@ -54,16 +54,24 @@ export function forced(
   ])
     delete result[key];
   // TypeScript maps a package's own imports and exports back to source.
-  // Require an explicit root and keep the non-enumerable config file that
-  // limits this lookup to the package containing the config.
+  // Composite projects default to the config directory. Preserve that fixed
+  // root even though analysis turns off composite builds. Never infer a root
+  // from the set of files currently being analysed.
+  const rootDir =
+    options.rootDir ??
+    (options.composite && typeof options.configFilePath === "string"
+      ? posix.dirname(options.configFilePath)
+      : undefined);
   const config = Object.getOwnPropertyDescriptor(options, "configFile");
   if (
     scopedEmit &&
     config &&
-    options.rootDir &&
+    rootDir &&
     (options.outDir || options.declarationDir) &&
     !options.outFile
   ) {
+    result.rootDir = rootDir;
+    // The non-enumerable config file limits lookup to its own package.
     Object.defineProperty(result, "configFile", config);
   } else {
     delete result.rootDir;
