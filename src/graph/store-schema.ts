@@ -5,7 +5,7 @@ import { beginImmediate } from "../storage/write-lock.js";
 import { GraphIndexUnborn } from "./store-errors.js";
 import { count } from "./work.js";
 import { rollupTables } from "./store-rollup.js";
-import { fillNotes, hasNotes, noteTables } from "./store-notes.js";
+import { installNotes } from "./store-notes.js";
 
 /**
  * Resolution derived from the stored target, set-member and library rows
@@ -335,13 +335,7 @@ export function createGraphSchema(
         "INSERT OR IGNORE INTO graph_rollup_dirty SELECT path FROM graph_files",
       );
     });
-  // The notes index (store-notes.ts): a store that gets it now indexes the
-  // notes it already has.
-  if (!hasNotes(db))
-    migrate(() => {
-      db.exec(noteTables);
-      db.exec(fillNotes);
-    });
+  migrate(() => installNotes(db));
   // Path-only markers from early W2-M builds have unknown provenance. Adding
   // nullable columns makes them cache misses until a successful parse stamps them.
   const markerColumns = new Set(
@@ -391,6 +385,7 @@ export function schemaCurrent(db: DatabaseSync): boolean {
       names.has("graph_index_dirty_graph_files_INSERT") &&
       names.has("graph_rollup_member_removed") &&
       names.has("graph_notes_changed") &&
+      names.has("graph_note_rows") &&
       ["hash", "module", "version"].every((name) => columns.has(name))
     );
   } catch {
