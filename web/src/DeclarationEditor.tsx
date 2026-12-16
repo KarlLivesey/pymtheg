@@ -44,7 +44,7 @@ export function DeclarationEditor({
   onRefresh,
   onApply,
   recoverySaved,
-  loadError,
+  loadError: checkError,
 }: {
   file: string;
   resourceName?: string | undefined;
@@ -72,6 +72,8 @@ export function DeclarationEditor({
     null,
   );
   const [preview, setPreview] = useState<SourceEditPreview | null>(null);
+  const [contextError, setContextError] = useState("");
+  const loadError = checkError || contextError;
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const generation = useRef(0),
@@ -88,6 +90,7 @@ export function DeclarationEditor({
   if (shownFor !== loadedFor) {
     setShownFor(loadedFor);
     setContext(null);
+    setContextError("");
     setPreview(null);
     setError("");
     setBusy(false);
@@ -142,7 +145,7 @@ export function DeclarationEditor({
         }
       })
       .catch((error) => {
-        if (!abort.signal.aborted) setError(String(error));
+        if (!abort.signal.aborted) setContextError(String(error));
       });
   });
   useEffect(() => {
