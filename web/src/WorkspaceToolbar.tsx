@@ -5,7 +5,7 @@ import { useMemo, useRef, useState } from "react";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import type { Scenario } from "../../src/shared/config";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
-import { basename, object } from "./app-helpers";
+import { basename, object, runProgress } from "./app-helpers";
 import { api } from "./api";
 
 // Count only explicitly supplied whole input domains. Nested examples
@@ -107,6 +107,7 @@ export function WorkspaceToolbar({
   onRun,
   onCheckDeadlocks,
   connected,
+  otherRun,
   cancellation,
 }: {
   file: string;
@@ -129,6 +130,7 @@ export function WorkspaceToolbar({
   onRun: (kind?: "check" | "simulate" | "verify") => void;
   onCheckDeadlocks: () => void;
   connected: boolean;
+  otherRun: StudioRun | undefined;
   cancellation: ReturnType<typeof useRunCancellation>;
 }) {
   const controls = useRef<HTMLDivElement>(null);
@@ -280,10 +282,20 @@ export function WorkspaceToolbar({
             </button>
           )}
         </div>
+        {otherRun && (
+          <span className="run-scope muted">
+            Active run · {otherRun.request.file} · {runProgress(otherRun)}
+          </span>
+        )}
         {cancellation && (
           <button
             ref={cancelButton}
             className="button stop"
+            aria-label={
+              otherRun
+                ? `${cancellation.pending ? "Cancelling" : "Cancel"} run for ${otherRun.request.file}`
+                : undefined
+            }
             onClick={cancellation.cancel}
             aria-disabled={cancellation.pending}
           >

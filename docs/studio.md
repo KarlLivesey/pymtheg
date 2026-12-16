@@ -23,6 +23,10 @@ known changes to files in that snapshot. Choose **Check current source**
 to check the open design again. Files outside the snapshot may have
 problems of their own.
 
+If the editor shows a different file or run, **Active run** beside **Cancel**
+identifies the file being checked. If you’re viewing an earlier report, it
+stays open when you cancel.
+
 While a check, simulation or verification runs, you can switch to Overview,
 Architecture or either graph. The file and current phase stay visible there.
 Choose **Cancel design run** to stop it without leaving that view.
