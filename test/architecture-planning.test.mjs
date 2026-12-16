@@ -67,6 +67,16 @@ test("edits that would overwrite, duplicate or silently break records are refuse
       "Link",
       signal,
     );
+    const matches = await recordPickerPage(app.architecture, {
+      scope: "planning",
+      query: "r1 reasoning",
+      offset: 0,
+      limit: 1,
+    });
+    assert.deepEqual(
+      matches.items.map((i) => i.id),
+      ["plan:R1"],
+    );
     state = await studioService.importArchitecture(
       app,
       "Other plan",
