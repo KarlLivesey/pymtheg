@@ -83,12 +83,13 @@ export function stdPackage(
     try {
       const bound = info ? libraryImport(r, qualifier, info) : undefined;
       if (
-        bound?.length === 1 &&
-        (bound[0]!.origin.ecosystem === "go-std"
-          ? stdTable().hasPackage(bound[0]!.path)
-          : !!dependencyTable(r, bound[0]!.path, from))
+        bound &&
+        typeof bound !== "string" &&
+        (bound.origin.ecosystem === "go-std"
+          ? stdTable().hasPackage(bound.path)
+          : !!dependencyTable(r, bound.path, from))
       )
-        found = bound[0]!.path;
+        found = bound.path;
     } catch {
       found = null;
     }

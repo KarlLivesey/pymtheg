@@ -65,6 +65,27 @@ export function testdataProvides(
   return false;
 }
 
+type UncertainImport =
+  | "dependency-not-downloaded"
+  | "qualifier-package-unproven";
+export type LibraryBinding =
+  | { path: string; origin: LibraryOrigin }
+  | UncertainImport;
+
+/** A qualifier has one meaning throughout the file after local names are bound. */
+export function libraryImport(
+  r: GoResolver,
+  qualifier: string,
+  info: FileInfo,
+): LibraryBinding | undefined {
+  // Type lookups can visit other files, including during global indexing.
+  if (info.path !== r.decisionFile)
+    return findLibraryImport(r, qualifier, info);
+  if (!r.libraryBindings.has(qualifier))
+    r.libraryBindings.set(qualifier, findLibraryImport(r, qualifier, info));
+  return r.libraryBindings.get(qualifier);
+}
+
 /**
  * The library packages a qualifier written in `info` may bind: the
  * qualifier is no package-level or local declaration (locals are bound at
@@ -81,12 +102,11 @@ export function testdataProvides(
  * path (`plausibleNames`). One binder: the target; several possible:
  * unresolved, since only one binds it.
  */
-export function libraryImport(
+function findLibraryImport(
   r: GoResolver,
-
   qualifier: string,
   info: FileInfo,
-): { path: string; origin: LibraryOrigin }[] | undefined {
+): LibraryBinding | undefined {
   const entity = lookupName(r, qualifier, info.path);
   if (!(entity.e === "none" || (entity.e === "pkg" && !entity.pkgs.length)))
     return undefined;
@@ -146,7 +166,13 @@ export function libraryImport(
       if (!bound.some((other) => other.path === item.path))
         bound.push({ path: item.path, origin: item.origin });
     }
-  return bound.length ? bound : undefined;
+  // Only one package can bind the name. Keep the reason, not a list of
+  // unverified targets for every qualifier in the file.
+  if (bound.length > 1)
+    return bound.some(({ origin }) => origin.notDownloaded)
+      ? "dependency-not-downloaded"
+      : "qualifier-package-unproven";
+  return bound[0];
 }
 
 /**
@@ -205,7 +231,7 @@ export function libraryOf(
   r: GoResolver,
 
   link: GraphLink,
-): LibraryTarget | LibraryTarget[] | undefined {
+): LibraryTarget | UncertainImport | undefined {
   const info = r.files.get(link.file);
   if (!info) return undefined;
   const data = (link.data ?? {}) as {
@@ -260,13 +286,8 @@ export function libraryOf(
   // Another package's unexported name is not accessible.
   if (!exported(name)) return undefined;
   const bound = libraryImport(r, qualifier, info);
-  if (!bound) return undefined;
-  if (bound.length > 1 && bound.some(({ origin }) => origin.notDownloaded))
-    r.notDownloaded.add(link.id);
-  const targets = bound.map((item) =>
-    libraryTarget(r, item.origin, item.path, name, "import-binding"),
-  );
-  return targets.length === 1 ? targets[0]! : targets;
+  if (!bound || typeof bound === "string") return bound;
+  return libraryTarget(r, bound.origin, bound.path, name, "import-binding");
 }
 
 /**
