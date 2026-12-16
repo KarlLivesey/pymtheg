@@ -103,7 +103,12 @@ function read(
 }
 
 function answer(state: WorkerState, request: CodeGraphRequest): unknown {
-  const store = (state.store ??= openGraph(state.root));
+  try {
+    state.store ??= openGraph(state.root);
+  } catch (error) {
+    if (!(error instanceof graphStore.GraphIndexUnborn)) throw error;
+  }
+  const store = state.store;
   if (!store) return { indexExists: false };
   // Pin the version check and the selection together. A concurrent index
   // must not mix offsets and source, or note matches and declarations.

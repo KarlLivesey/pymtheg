@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { accessSync, constants, statSync } from "node:fs";
 import { beginImmediate } from "../storage/write-lock.js";
 import { totalmem } from "node:os";
-import { GraphIndexUnborn, GraphIndexTakenOver } from "./store-errors.js";
+import { GraphIndexTakenOver } from "./store-errors.js";
 import {
   advanceSequence,
   checkClaimedCapture,
@@ -27,9 +27,8 @@ import {
   dropDeferredIndexes,
   fileStatusIndex,
   forgetStatements,
-  graphSchema,
+  readGraphProject,
   schemaCurrent,
-  readableSchema,
 } from "./store-schema.js";
 import { storeHooks, storeSettings } from "./store-hooks.js";
 import type { ContextFile } from "./types.js";
@@ -276,28 +275,9 @@ export function openSqliteGraphStore(
   };
   try {
     if (options.readOnly) {
-      // An older schema stored sets of possible targets that read as
-      // resolved here; a writable open migrates it (see createGraphSchema).
-      let schema: unknown, saved: unknown;
-      try {
-        schema = graphSchema(db);
-        saved = db
-          .prepare("SELECT value FROM graph_meta WHERE key='project'")
-          .get()?.value;
-      } catch {
-        // No metadata table yet: another process has just created the file.
-        throw new GraphIndexUnborn();
-      }
-      if (schema === undefined || saved === undefined)
-        throw new GraphIndexUnborn();
-      if (!readableSchema(schema))
-        throw Error("Unsupported graph schema; rebuild the index");
-      if (
-        typeof saved !== "string" ||
-        (projectId !== undefined && saved !== projectId)
-      )
+      store.projectId = readGraphProject(db);
+      if (projectId !== undefined && store.projectId !== projectId)
         throw Error("Graph belongs to a different project or has no identity");
-      store.projectId = saved;
       store.fileStatusIndex = fileStatusIndex(db);
       store.libraryKnown = true;
       return store;

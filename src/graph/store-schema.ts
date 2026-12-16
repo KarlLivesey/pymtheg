@@ -2,6 +2,7 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { beginImmediate } from "../storage/write-lock.js";
+import { GraphIndexUnborn } from "./store-errors.js";
 import { count } from "./work.js";
 import { rollupTables } from "./store-rollup.js";
 import { fillNotes, hasNotes, noteTables } from "./store-notes.js";
@@ -203,11 +204,48 @@ export const GRAPH_SCHEMA = "6";
  * A schema 5 body still reads as the same link, so a schema 5 store is
  * read as it is and needs no rewrite.
  */
-export const readableSchema = (schema: unknown): boolean =>
+const readableSchema = (schema: unknown): boolean =>
   schema === GRAPH_SCHEMA || schema === "5";
 /** The schema version a graph records, if it records one. */
-export const graphSchema = (db: DatabaseSync): unknown =>
+const graphSchema = (db: DatabaseSync): unknown =>
   db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
+
+/** Read the identity without mistaking a failed read for a new index. */
+export function readGraphProject(db: DatabaseSync): string {
+  let metadata;
+  try {
+    // createGraphSchema starts with graph_meta and saves the project last.
+    if (!db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get())
+      throw new GraphIndexUnborn();
+    // Read both keys together so a concurrent first index cannot split them.
+    metadata = db
+      .prepare(
+        `SELECT
+      (SELECT value FROM graph_meta WHERE key='schema') AS schema,
+      (SELECT value FROM graph_meta WHERE key='project') AS project,
+      EXISTS(SELECT 1 FROM graph_meta WHERE key<>'schema') AS hasOtherKeys`,
+      )
+      .get()!;
+  } catch (error) {
+    // SQLITE_ERROR (missing table/column), SQLITE_CORRUPT or SQLITE_NOTADB.
+    // Leave lock, permission and I/O errors intact.
+    const code = ((error as { errcode?: number }).errcode ?? 0) & 0xff;
+    if (error instanceof Error && [1, 11, 26].includes(code))
+      throw Error(
+        `Cannot read graph metadata (${error.message}); rebuild the index`,
+        { cause: error },
+      );
+    throw error;
+  }
+  const { schema, project, hasOtherKeys } = metadata;
+  if (!hasOtherKeys && (schema === null || schema === GRAPH_SCHEMA))
+    throw new GraphIndexUnborn();
+  if (!readableSchema(schema))
+    throw Error("Unsupported graph schema; rebuild the index");
+  if (typeof project !== "string")
+    throw Error("Graph has no project identity; rebuild the index");
+  return project;
+}
 
 /**
  * " INDEXED BY graph_file_status" when that covering index exists, else "".
