@@ -11,7 +11,7 @@ export type CodeGraphRequest =
   | { op: "file"; path: string }
   | { op: "source"; id: string }
   | { op: "detail"; node: NodeRef; includeSource?: boolean }
-  | { op: "search"; text: string; scope: SearchScope }
+  | { op: "search"; text: string; scope: SearchScope; path: string }
   | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
   | { op: "path"; from: string; to: string };
 

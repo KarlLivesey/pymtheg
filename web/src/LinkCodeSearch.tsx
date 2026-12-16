@@ -6,7 +6,7 @@ import type { SearchHit } from "../../src/studio/code-graph-detail";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { GraphReadError } from "./GraphReadError";
 import { api, ApiError } from "./api";
-import { SearchLimit } from "./SearchLimit";
+import { NamePathFilter, SearchLimit, searchUrl } from "./CodeSearch";
 
 type Hit = SearchHit & { node: { type: "symbol"; id: string } };
 const targetKey = (link: RecordCodeLinks["links"][number]) =>
@@ -37,6 +37,7 @@ export function LinkCodeSearch({
   const replacing = missing?.find((link) => targetKey(link) === target);
   const unavailable = !!target && !replacing;
   const [attempt, setAttempt] = useState(0);
+  const [path, setPath] = useState<string>();
   const [bySelector, setBySelector] = useState(false);
   // A refresh tries the exact selector again, even after showing suggestions.
   const [suggestAt, setSuggestAt] = useState<string>();
@@ -45,13 +46,14 @@ export function LinkCodeSearch({
     ? "suggestions"
     : bySelector
       ? "selector"
-      : "declarations";
+      : path !== undefined
+        ? "names"
+        : "declarations";
   const [query, setQuery] = useState(""),
     [found, setFound] = useState<{
       record: string;
       readKey: string;
-      scope: typeof scope;
-      text: string;
+      url: string;
       hits: Hit[];
       preview?: Hit | undefined;
       error?: string;
@@ -59,15 +61,12 @@ export function LinkCodeSearch({
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   const text = query.trim();
+  const url = searchUrl(scope, text, path);
   useEffect(() => {
     if (!text || !indexed) return;
     const abort = new AbortController();
     const timer = setTimeout(() => {
-      api(
-        `code-graph/search?scope=${scope}&text=${encodeURIComponent(text)}`,
-        undefined,
-        abort.signal,
-      )
+      api(url, undefined, abort.signal)
         .then((value) => {
           if (abort.signal.aborted) return;
           const hits = Array.isArray(value)
@@ -80,8 +79,7 @@ export function LinkCodeSearch({
           setFound((previous) => ({
             record,
             readKey,
-            scope,
-            text,
+            url,
             hits,
             preview:
               previous?.record === record && previous.preview
@@ -94,8 +92,7 @@ export function LinkCodeSearch({
             setFound({
               record,
               readKey,
-              scope,
-              text,
+              url,
               hits: [],
               error: e instanceof Error ? e.message : String(e),
             });
@@ -105,13 +102,12 @@ export function LinkCodeSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [record, text, readKey, scope, indexed, attempt]);
+  }, [record, text, readKey, url, indexed, attempt]);
   const current =
     indexed &&
     found?.record === record &&
     found.readKey === readKey &&
-    found.scope === scope &&
-    found.text === text
+    found.url === url
       ? found
       : null;
   const hits = current?.hits ?? [];
@@ -135,6 +131,7 @@ export function LinkCodeSearch({
         setTarget("");
         setFound(null);
         setSuggestAt(undefined);
+        setPath(undefined);
         setQuery("");
         onLinked();
       }
@@ -193,7 +190,9 @@ export function LinkCodeSearch({
           placeholder={
             bySelector
               ? "Symbol ID, name or path:line:column"
-              : "Search names and notes"
+              : path !== undefined
+                ? "Search names"
+                : "Search names and notes"
           }
           disabled={busy}
           onChange={(e) => {
@@ -213,12 +212,28 @@ export function LinkCodeSearch({
           onChange={(e) => {
             setFound(null);
             setSuggestAt(undefined);
+            setPath(undefined);
             setBySelector(e.target.checked);
           }}
         />{" "}
         Use a graph selector
       </label>
-      <SearchLimit hits={hits} scope={scope} />
+      {path !== undefined && (
+        <NamePathFilter
+          path={path}
+          disabled={busy}
+          onChange={setPath}
+          onClose={() => {
+            setPath(undefined);
+            input.current?.focus();
+          }}
+        />
+      )}
+      <SearchLimit
+        hits={hits}
+        scope={scope}
+        onFilter={path === undefined && !busy ? () => setPath("") : undefined}
+      />
       {suggesting && !!hits.length && (
         <p role="status" className="muted">
           No exact match. Preview a suggested declaration before linking it.
