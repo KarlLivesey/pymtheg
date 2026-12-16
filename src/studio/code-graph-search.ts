@@ -61,12 +61,15 @@ function passage(doc: string) {
   return `${at} AS matchAt,substr(${doc},max(1,${at}-${before}),${width + 1}) AS passage`;
 }
 
+// UTF-16 length is an upper bound on the number of code points. For
+// longer passages, count code points across newlines as SQLite does.
+const prefix = new RegExp(`^.{0,${width}}`, "su");
 export function searchExcerpt(passage: string, matchAt = 1) {
-  const chars = [...passage];
+  const visible = passage.length <= width ? passage : prefix.exec(passage)![0];
   return (
     (matchAt > before + 1 ? "…" : "") +
-    chars.slice(0, width).join("").replace(/\s+/gu, " ").trim() +
-    (chars.length > width ? "…" : "")
+    visible.replace(/\s+/gu, " ").trim() +
+    (visible.length < passage.length ? "…" : "")
   );
 }
 
