@@ -55,6 +55,7 @@ export function trackedRegistry(
   inModule: ModuleCall,
   progress: GraphExecutionOptions["progress"],
   parseTotal: number,
+  comparedFiles: () => number,
   rustRefresh: () => ToolchainRequest["rustRefresh"],
 ): LanguageRegistry {
   let parsed = 0;
@@ -170,9 +171,9 @@ export function trackedRegistry(
               context: Parameters<NonNullable<typeof module.resolve>>[0],
             ) => {
               signal.throwIfAborted();
-              // Paged resolution input carries no count: such a phase, like
-              // a module with no files, reports nothing rather than 0/0.
-              const total = context.files.length;
+              // A resolver can read by page or use only links and symbols.
+              // The comparison pass has already counted the project's files.
+              const total = context.files.length || comparedFiles();
               const report = (done: number) =>
                 total &&
                 progress?.({

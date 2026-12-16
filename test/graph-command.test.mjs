@@ -78,6 +78,16 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
         (p) => p.phase === "parse" && p.done > 0 && p.total >= p.done,
       ),
     );
+    // TypeScript resolves without file records. The test suite can replay
+    // resolution with all symbols, so check each start and finish.
+    const resolving = progress.filter(
+      (p) => p.phase === "resolve" && p.module === "typescript",
+    );
+    assert.ok(resolving.length > 0 && resolving.length % 2 === 0);
+    for (const [i, p] of resolving.entries()) {
+      assert.equal(p.total, index.counts.files);
+      assert.equal(p.done, i % 2 === 0 ? 0 : p.total);
+    }
     assert.ok(
       progress.some((p) => p.phase === "complete" && p.done === p.total),
     );
