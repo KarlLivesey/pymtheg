@@ -43,11 +43,13 @@ function fitted(
 export function GraphViewport({
   placed,
   selected,
+  reveal,
   onClear,
   children,
 }: {
   placed: Layout;
   selected: string | null;
+  reveal: string | null;
   onClear: () => void;
   children: ReactNode;
 }) {
@@ -84,12 +86,14 @@ export function GraphViewport({
     // user's zoom and pan, even if they panned away from the selection.
     const last = previous.current;
     previous.current = { placed, selected };
-    if (!last || !sameLayout(last.placed, placed))
-      setView(fitted(area, placed));
+    const changed = !last || !sameLayout(last.placed, placed);
+    if (changed) setView(fitted(area, placed));
     else if (last.selected === selected) return;
 
-    // Bring a new selection into view, also after fitting a new layout.
-    const p = selected ? placed.positions.get(selected) : undefined;
+    // Reveal a breadcrumb's child when fitting the layout. Clearing a
+    // selection afterwards should leave the user's pan and zoom alone.
+    const target = selected ?? (changed ? reveal : null);
+    const p = target ? placed.positions.get(target) : undefined;
     if (!p) return;
     setView((v) => {
       const x = v.x + p.x * v.k,
@@ -107,7 +111,7 @@ export function GraphViewport({
             y: area.clientHeight / 2 - (p.y + NODE_HEIGHT / 2) * v.k,
           };
     });
-  }, [selected, placed]);
+  }, [selected, placed, reveal]);
   return (
     <div
       ref={box}
