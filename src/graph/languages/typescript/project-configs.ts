@@ -77,17 +77,12 @@ function scopedConfigPath(config: string, from: string, value: unknown) {
     /^[A-Za-z]:/.test(value)
   )
     return false;
-  const checkout = "/__checkout__";
   const token = "${configDir}";
   const path =
     value === token || value.startsWith(token + "/")
-      ? posix.resolve(
-          checkout,
-          posix.dirname(config),
-          "." + value.slice(token.length),
-        )
-      : posix.resolve(checkout, posix.dirname(from), value);
-  return path === checkout || path.startsWith(checkout + "/");
+      ? posix.join(posix.dirname(config), "." + value.slice(token.length))
+      : posix.join(posix.dirname(from), value);
+  return path !== ".." && !path.startsWith("../");
 }
 
 function scopedEmitOptions(
@@ -217,6 +212,7 @@ export function readConfigs(
     // Follow the extends chain ourselves first so missing bases are classified, not ignored.
     const pending: [string, unknown][] = [[config.path, object.extends]];
     const seen = new Set<string>();
+    const outsideBases = new Set<string>();
     while (pending.length && !group.failure) {
       const [from, value] = pending.pop()!;
       for (const base of (Array.isArray(value)
@@ -232,15 +228,23 @@ export function readConfigs(
           group.limitations.push(
             `${from} extends "${base}" ${detail}; node_modules is never captured, so those settings are missing`,
           );
-        if (!isRelativeReference(base)) {
+        const specifier = base.replaceAll("\\", "/");
+        if (!isRelativeReference(specifier)) {
           emitPathsScoped = false;
           outside("from an external package");
           continue;
         }
-        emitPathsScoped &&= scopedConfigPath(config.path, from, base);
-        let target = posix.normalize(
-          posix.join(posix.dirname(toVirtual(from)), base),
-        );
+        let target = posix.resolve(posix.dirname(toVirtual(from)), specifier);
+        if (!scopedConfigPath(config.path, from, specifier)) {
+          // TypeScript normalizes against the virtual root before reading.
+          // An unrelated checkout file there must not supply even the file list.
+          outsideBases.add(target);
+          if (!target.endsWith(".json")) outsideBases.add(target + ".json");
+          group.limitations.push(
+            `${from} extends "${base}" outside the project. Index the directory containing both configs.`,
+          );
+          continue;
+        }
         if (hasNodeModulesSegment(target)) {
           outside("inside node_modules");
           continue;
@@ -331,7 +335,13 @@ export function readConfigs(
       const jsconfig = posix.basename(config.path).startsWith("jsconfig");
       const parsed = ts.parseJsonSourceFileConfigFileContent(
         source,
-        parseHost,
+        outsideBases.size
+          ? {
+              ...parseHost,
+              readFile: (path) =>
+                outsideBases.has(path) ? undefined : parseHost.readFile(path),
+            }
+          : parseHost,
         posix.dirname(toVirtual(config.path)),
         jsconfig
           ? {
