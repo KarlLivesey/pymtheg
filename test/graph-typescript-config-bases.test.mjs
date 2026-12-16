@@ -21,7 +21,12 @@ test("settings from a base config the extends chain names: paths alias", async (
       }),
       "base.json": JSON.stringify({
         compilerOptions: { paths: { service: ["right.ts"] } },
+        files: ["use.ts", "right.ts", "service.ts"],
       }),
+      // The base above the checkout must not inherit the local base's
+      // aliases or file list, which would exclude this nested source.
+      "nested/tsconfig.json": JSON.stringify({ extends: "../../base.json" }),
+      "nested/use.ts": 'import { run } from "service"; run();',
       "service.ts": "export function run() {}\n",
       "right.ts": "export function run() {}\n",
       "use.ts":
@@ -29,6 +34,8 @@ test("settings from a base config the extends chain names: paths alias", async (
     },
     async (graph, report) => {
       assert.ok(!report.partial.includes("use.ts"));
+      assert.ok(report.partial.includes("nested/use.ts"));
+      incomplete(graph, "nested/use.ts", "run", "calls");
       assert.equal(
         graph.target(graph.link("use.ts", "run", "calls")),
         "right.ts#run",
