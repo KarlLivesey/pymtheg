@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { useDraftState, type DraftEdit } from "./useDraftUpdate";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { ProjectTypeContext } from "./ProjectTypeSearch";
 import { declarationTypeReferences } from "../../src/studio/declaration-references";
 import { useEffect, useRef, useState, useEffectEvent } from "react";
@@ -58,6 +59,8 @@ export function DeclarationEditor({
   loadError?: string | undefined;
 }) {
   const [resumed] = useState(!!initialDraft);
+  const firstChoice = useRef<HTMLButtonElement>(null);
+  const retry = useFocusOnRemoval(firstChoice);
   const [declaration, setDeclaration, readDeclaration] =
     useDraftState<NewDeclaration | null>(initialDraft?.declaration ?? null);
   const [importedTypes, setImportedTypes] = useState(
@@ -240,6 +243,7 @@ export function DeclarationEditor({
   }
   const resource = declaration?.kind === "resource" ? declaration : null;
   const knownTypes = knownDeclarationTypes(context?.types ?? [], importedTypes);
+  const checking = "Checking the current source and its available types…";
   return (
     <ProjectTypeContext.Provider
       value={
@@ -302,19 +306,28 @@ export function DeclarationEditor({
               onResolve={resolveConflict}
             />
           )}
-          {editingResource && !declaration && (
+          {!declaration && !context && (
             <div>
               <p role={error || loadError ? "alert" : "status"}>
-                {error || loadError || "Loading the current lifecycle…"}
+                {error ||
+                  loadError ||
+                  (editingResource
+                    ? "Loading the current lifecycle…"
+                    : checking)}
               </p>
-              <button onClick={onRefresh}>Check current source</button>
+              {(editingResource || loadError) && (
+                <button ref={retry} onClick={onRefresh}>
+                  Check current source
+                </button>
+              )}
             </div>
           )}
           {!declaration ? (
             !editingResource && (
               <div className="declaration-choices">
-                {declarationKinds.map((kind) => (
+                {declarationKinds.map((kind, index) => (
                   <button
+                    ref={index === 0 ? firstChoice : undefined}
                     className="button secondary"
                     key={kind}
                     onClick={() => change(initialDeclaration(kind))}
@@ -419,11 +432,7 @@ export function DeclarationEditor({
                   {loadError}
                 </p>
               )}
-              {!context && !loadError && (
-                <p role="status">
-                  Checking the current source and its available types…
-                </p>
-              )}
+              {!context && !loadError && <p role="status">{checking}</p>}
               {context?.notice && <p className="message">{context.notice}</p>}
               {error && (
                 <p role="alert" className="message error-message">
