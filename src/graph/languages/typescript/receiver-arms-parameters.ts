@@ -349,11 +349,29 @@ export function parameterSteps(w: Walk) {
       const signature = checker.getSignatureFromDeclaration(declaration);
       if (!signature?.parameters.length) return undefined;
       const position = parent.arguments.indexOf(at as ts.Expression);
-      const parameter =
-        signature.parameters[
-          Math.min(position, signature.parameters.length - 1)
-        ]!;
+      const last = signature.parameters.length - 1;
+      const parameter = signature.parameters[Math.min(position, last)]!;
       let type: ts.Type | undefined = checker.getTypeOfSymbol(parameter);
+      const binding = parameter.valueDeclaration;
+      if (binding && ts.isParameter(binding) && binding.dotDotDotToken) {
+        // A rest parameter describes the whole tail. Only follow the
+        // callback at a known position in its declared array or tuple.
+        noteRead(binding);
+        const first = fn.parameters[0]?.name;
+        if (
+          parent.arguments.some(ts.isSpreadElement) ||
+          (first && ts.isIdentifier(first) && first.text === "this")
+        )
+          return undefined;
+        if (checker.isTupleType(type)) {
+          const tuple = type as ts.TupleTypeReference;
+          if (tuple.target.hasRestElement) return undefined;
+          type = checker.getTypeArguments(tuple)[position - last];
+        } else if (checker.isArrayType(type)) {
+          type = type.getNumberIndexType();
+        } else return undefined;
+        if (!type) return undefined;
+      }
       for (const key of path) {
         const plain = checker.getNonNullableType(type);
         if (key === null) {
