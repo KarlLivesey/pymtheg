@@ -654,6 +654,13 @@ try {
   await expect(problem).toBeFocused();
   await back.click();
   await expect(problem).toContainText("Syntax error at line 2");
+  await search.fill("broken.ts");
+  await expect(results).toContainText("broken.ts Indexing failed");
+  await scope.selectOption("files");
+  await expect(results).toContainText("broken.ts Indexing failed");
+  await search.press("Enter");
+  await expect(problem).toContainText("Syntax error at line 1");
+  await expect(problem).toBeFocused();
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,

@@ -210,7 +210,8 @@ unavailable, choose **Re-index code** to build or refresh the graph. You can
 keep browsing an existing graph, cancel indexing or leave and return to see
 progress. Your selection and search refresh when indexing finishes.
 Search everything or choose Names, Files or Notes to narrow the search.
-Choose **Problems** to list up to 40 failed or partially indexed source files.
+**All** and **Files** mark failed and partially indexed files. Open a marked
+file to focus its indexing problem. Choose **Problems** to list up to 40 such files.
 Filter by path and press Enter to see the first recorded diagnostic, if available.
 **Previous problem** and **Next problem** move through all problem files in
 project path order, including those outside the search results.
