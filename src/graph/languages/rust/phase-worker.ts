@@ -34,7 +34,12 @@ const send = (message: PhaseMessage) => parentPort!.postMessage(message);
 try {
   const result =
     request.phase === "analyze"
-      ? rustPhases.analyze(request.context)
+      ? rustPhases.analyze(
+          request.context,
+          request.reportLinks
+            ? (done, total) => send({ kind: "links", done, total })
+            : undefined,
+        )
       : request.phase === "analyzeScoped"
         ? rustPhases.analyzeScoped(request.context)
         : rustPhases.resolve(request.context);

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { Worker } from "node:worker_threads";
-import type { AddedLink, LinkResolution } from "../../types.js";
+import type {
+  AddedLink,
+  LinkResolution,
+  ProjectAnalysisContext,
+} from "../../types.js";
 import type { rustPhases } from "./index.js";
 
 type Phases = typeof rustPhases;
@@ -9,7 +13,8 @@ export type PhaseRequest<P extends Phase = Phase> = {
   [K in P]: { phase: K; context: Parameters<Phases[K]>[0] };
 }[P] & {
   /** The context's lists arrive after the worker starts, in parts. */
-  parts?: true;
+  parts?: boolean;
+  reportLinks?: boolean;
   /**
    * The result's `files` are sent back a page at a time before it, and the
    * result arrives without them.
@@ -29,6 +34,7 @@ export interface DecisionGroup {
   links: AddedLink[];
 }
 export type PhaseMessage =
+  | { kind: "links"; done: number; total: number }
   | { kind: "done"; result: ReturnType<Phases[Phase]> }
   | { kind: "files"; files: unknown[] }
   | { kind: "decisions"; groups: DecisionGroup[] }
@@ -49,14 +55,19 @@ export async function runRustPhase<P extends Phase>(
   request: PhaseRequest<P>,
   signal: AbortSignal,
   parts?: AsyncIterable<PhasePart>,
-  /** With `pagedFiles`: each page of the result's files, in order. */
-  onFiles?: (files: unknown[]) => void,
-  /** With `pagedDecisions`: each page of decision groups, in order. */
-  onDecisions?: (groups: DecisionGroup[]) => void,
+  handlers?: {
+    onFiles?: ((files: unknown[]) => void) | undefined;
+    onDecisions?: ((groups: DecisionGroup[]) => void) | undefined;
+    linkProgress?: ProjectAnalysisContext["linkProgress"];
+  },
 ): Promise<ReturnType<Phases[P]>> {
   signal.throwIfAborted();
   const worker = new Worker(new URL("./phase-worker.js", import.meta.url), {
-    workerData: parts ? { ...request, parts: true } : request,
+    workerData: {
+      ...request,
+      parts: !!parts,
+      reportLinks: !!handlers?.linkProgress,
+    },
   });
   let abort!: () => void;
   try {
@@ -71,14 +82,18 @@ export async function runRustPhase<P extends Phase>(
       worker.on("message", (message: PhaseMessage) => {
         if (message.kind === "done")
           resolve(message.result as ReturnType<Phases[P]>);
-        else if (message.kind === "files" || message.kind === "decisions") {
+        else if (message.kind === "error") reject(Error(message.message));
+        else {
           try {
-            if (message.kind === "files") onFiles?.(message.files);
-            else onDecisions?.(message.groups);
+            if (message.kind === "files") handlers?.onFiles?.(message.files);
+            else if (message.kind === "decisions")
+              handlers?.onDecisions?.(message.groups);
+            else if (!signal.aborted)
+              handlers?.linkProgress?.(message.done, message.total);
           } catch (error) {
             reject(error instanceof Error ? error : Error(String(error)));
           }
-        } else reject(Error(message.message));
+        }
       });
       signal.addEventListener("abort", abort, { once: true });
       if (signal.aborted) abort();

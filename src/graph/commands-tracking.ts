@@ -137,6 +137,15 @@ export function trackedRegistry(
               context = {
                 ...context,
                 progress: (path) => report(Math.min(++analyzed, total), path),
+                linkProgress: progress
+                  ? (done, total) =>
+                      progress({
+                        phase: "check-links",
+                        module: module.id,
+                        done,
+                        total,
+                      })
+                  : undefined,
               };
               const result = await inModule(() => {
                 const refresh = rustRefresh();

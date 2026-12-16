@@ -7,6 +7,7 @@ import type {
   GraphLink,
   Json,
   LinkResolution,
+  ProjectAnalysisContext,
   ResolutionResult,
 } from "../../types.js";
 import { contentHash, fileFacts } from "../../identity.js";
@@ -286,7 +287,10 @@ export const rustPhases = {
       }),
     };
   },
-  analyze(encoded: RustAnalysisInput): {
+  analyze(
+    encoded: RustAnalysisInput,
+    linkProgress?: ProjectAnalysisContext["linkProgress"],
+  ): {
     files: AnalyzedFile[];
     toolchain?: ToolchainDecisions;
     /** The whole project's resolution, when this pass is the resolve phase's too. */
@@ -543,6 +547,7 @@ export const rustPhases = {
       {
         projectId,
         files: resolverFiles,
+        linkProgress: inScope ? undefined : linkProgress,
         contextFiles,
         ...(reader ? { dependencyReader: reader } : {}),
         symbols: symbolOrder(facts.flatMap((f) => f.symbols)),

@@ -86,9 +86,14 @@ const languages = new Map([
 
 const filePhases = new Set(["inventory", "parse", "analyze"]);
 
-function fileCount(progress?: GraphProgress | null) {
-  if (!progress || !filePhases.has(progress.phase)) return;
+function phaseCount(progress?: GraphProgress | null) {
+  if (!progress) return;
   const { phase, done, total } = progress;
+  if (phase === "check-links") {
+    if (done >= 0 && done < total) return { value: done, max: total };
+    return;
+  }
+  if (!filePhases.has(phase)) return;
   // Some analysers only report the start and end of the whole project.
   if (phase === "analyze" && done === 0) return;
   if (total > 0 && done >= 0 && done <= total)
@@ -99,10 +104,15 @@ function indexProgress(progress: GraphProgress) {
   const { phase, done, total, module } = progress;
   const language = module && languages.get(module);
   const files = total === 1 ? "file" : "files";
-  const count = fileCount(progress) ? ` · ${done} of ${total} ${files}` : "…";
+  const counted = phaseCount(progress);
+  const count = counted ? ` · ${done} of ${total} ${files}` : "…";
   switch (phase) {
     case "inventory":
       return `Checking for changes${count}`;
+    case "check-links":
+      return counted
+        ? `Checking ${language || "code"} links · ${done} of ${total}`
+        : `Finishing ${language || "code"} analysis…`;
     case "parse":
       // The parse count spans languages. Analysis restarts for each one.
       return `Parsing${count}`;
@@ -132,7 +142,7 @@ function indexProgress(progress: GraphProgress) {
 function progressDetails(progress?: GraphProgress | null) {
   return (
     <>
-      <progress aria-label="Current indexing phase" {...fileCount(progress)} />
+      <progress aria-label="Current indexing phase" {...phaseCount(progress)} />
       {progress?.path && filePhases.has(progress.phase) && (
         <div className="index-last-file muted">
           Last file

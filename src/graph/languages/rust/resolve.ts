@@ -7,6 +7,7 @@ import type {
   Json,
   LinkResolution,
   ParseResult,
+  ProjectAnalysisContext,
   ResolutionContext,
 } from "../../types.js";
 import type { crates } from "./cargo.js";
@@ -53,6 +54,7 @@ export const rustDecisionOrder: {
 
 export function resolveRust(
   ctx: Pick<ResolutionContext, "projectId" | "symbols" | "links"> & {
+    linkProgress?: ProjectAnalysisContext["linkProgress"];
     contextFiles: Parameters<typeof crates>[0];
     /** Locked dependency source of this index (dependency-source.ts). */
     dependencyReader?: DependencyReader;
