@@ -610,6 +610,15 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
       "First",
       signal,
     );
+    const search = () =>
+      recordPickerPage(app.architecture, {
+        scope: "planning",
+        query: "REQ-1",
+        exactFirst: true,
+        offset: 0,
+        limit: 1,
+      });
+    assert.equal((await search()).items[0].id, "plan:REQ-1");
     state = await studioService.importArchitecture(
       app,
       "Copied plan",
@@ -621,14 +630,7 @@ test("duplicate plan IDs keep every definition visible until one is resolved", (
         (e) => e.conflictOf === "plan:REQ-1",
       ).length;
     assert.equal(await conflicts(), 2);
-    const search = await recordPickerPage(app.architecture, {
-      scope: "planning",
-      query: "REQ-1",
-      exactFirst: true,
-      offset: 0,
-      limit: 1,
-    });
-    assert.deepEqual(search.items, []);
+    assert.deepEqual((await search()).items, []);
     state = await studioService.savePlanItem(
       app,
       state.id,
