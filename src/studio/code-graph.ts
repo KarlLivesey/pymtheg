@@ -3,6 +3,7 @@
 // the folders and files directly inside a folder (code-graph-folders.ts), or
 // the declarations of one file (here). Links between the shown nodes are
 // counted, never listed; a file's level reads only that file's own links.
+import { FILE_PAGE_SIZE } from "../shared/graph-pages.js";
 import { extendLineStarts, lineOf } from "../shared/lines.js";
 import { fileSummaryIndex } from "../graph/store-schema.js";
 import type { SqliteGraphStore } from "../graph/store.js";
@@ -52,7 +53,8 @@ export interface FileView {
   module: string | null;
   status: string | null;
   symbols: SymbolNode[];
-  /** Declarations beyond the node limit, merged into the node `@more`. */
+  page: number;
+  /** Declarations on other pages, merged into the node `@more`. */
   more: number;
   /** Other files this file's links reach or come from (`file:` ids). */
   files: FileNode[];
@@ -83,8 +85,7 @@ const BODY_KINDS = new Set([
 ]);
 /** Members that are data, folded into the declaration that holds them. */
 const FOLDED_KINDS = new Set(["field", "property", "parameter", "variant"]);
-const SYMBOL_LIMIT = 120,
-  FILE_LIMIT = 24;
+const FILE_LIMIT = 24;
 
 /** A project-relative folder: empty for the root; no `.`, `..` or empty segments. */
 export function checkedPath(path: string): string {
@@ -177,10 +178,79 @@ export function sourceLines(file: GraphSource, through = file.text.length) {
   return file.starts;
 }
 
+/** Fold before paging. A nested declaration follows its owner, including
+ * when search opens it directly or an edge leads to a different page. */
+function declarationPage(
+  declarations: Declaration[],
+  starts: number[],
+  page: number,
+  anchor: string,
+) {
+  const owner = new Map<string, string>();
+  const folded = new Map<string, number>();
+  const visible: Declaration[] = [];
+  const enclosing: Declaration[] = [];
+  for (const d of declarations) {
+    while (enclosing.length && enclosing.at(-1)!.end <= d.start)
+      enclosing.pop();
+    if (
+      d.scoped ||
+      FOLDED_KINDS.has(d.kind) ||
+      enclosing.some((c) => BODY_KINDS.has(c.kind))
+    ) {
+      const parent = enclosing.at(-1);
+      const id = parent ? owner.get(parent.id)! : FILE_ITSELF;
+      owner.set(d.id, id);
+      folded.set(id, (folded.get(id) ?? 0) + 1);
+    } else {
+      owner.set(d.id, d.id);
+      visible.push(d);
+    }
+    enclosing.push(d);
+  }
+  if (anchor) {
+    const target = owner.get(anchor);
+    const index = visible.findIndex((d) => d.id === target);
+    page = 1 + Math.floor(Math.max(0, index) / FILE_PAGE_SIZE);
+  }
+  const offset = (page - 1) * FILE_PAGE_SIZE;
+  const slice = visible.slice(offset, offset + FILE_PAGE_SIZE);
+  const shown = new Set(slice.map((d) => d.id));
+  const stack: Declaration[] = [];
+  const symbols = slice.map((d): SymbolNode => {
+    while (stack.length && stack.at(-1)!.end <= d.start) stack.pop();
+    const parent = stack.at(-1)?.id ?? null;
+    stack.push(d);
+    return {
+      id: d.id,
+      name: d.name,
+      identity: d.identity,
+      kind: d.kind,
+      line: lineOf(starts, d.start),
+      parent,
+      folded: folded.get(d.id) ?? 0,
+      note: d.note,
+    };
+  });
+  function local(id: string | null) {
+    const target = id && owner.get(id);
+    if (!target || target === FILE_ITSELF) return FILE_ITSELF;
+    return shown.has(target) ? target : MORE;
+  }
+  return {
+    symbols,
+    more: visible.length - symbols.length,
+    current: page,
+    local,
+  };
+}
+
 export function fileView(
   store: SqliteGraphStore,
   path: string,
   cache?: SourceCache,
+  page = 1,
+  anchor = "",
 ): FileView {
   checkedPath(path);
   const db = store.db;
@@ -211,45 +281,12 @@ export function fileView(
       };
     })
     .sort((a, b) => a.start - b.start || b.end - a.end);
-  // Folded: what a function body declares, members that are data (fields,
-  // properties, parameters, variants) and scoped declarations.
-  const hidden = new Set<string>();
-  const enclosing: Declaration[] = [];
-  for (const d of declarations) {
-    while (enclosing.length && enclosing.at(-1)!.end <= d.start)
-      enclosing.pop();
-    if (
-      d.scoped ||
-      FOLDED_KINDS.has(d.kind) ||
-      enclosing.some((c) => BODY_KINDS.has(c.kind))
-    )
-      hidden.add(d.id);
-    enclosing.push(d);
-  }
-  const visible = declarations.filter((d) => !hidden.has(d.id));
-  const shown = new Set(visible.slice(0, SYMBOL_LIMIT).map((d) => d.id));
-  const owner = new Map<string, string>();
-  const folded = new Map<string, number>();
-  const stack: Declaration[] = [];
-  for (const d of declarations) {
-    while (stack.length && stack.at(-1)!.end <= d.start) stack.pop();
-    const container = stack.findLast((c) => shown.has(c.id));
-    const own = shown.has(d.id)
-      ? d.id
-      : hidden.has(d.id)
-        ? (container?.id ?? FILE_ITSELF)
-        : MORE;
-    owner.set(d.id, own);
-    if (own !== d.id) folded.set(own, (folded.get(own) ?? 0) + 1);
-    if (shown.has(d.id)) stack.push(d);
-  }
-  const parents = new Map<string, string | null>();
-  const open: Declaration[] = [];
-  for (const d of visible) {
-    while (open.length && open.at(-1)!.end <= d.start) open.pop();
-    parents.set(d.id, open.findLast((c) => shown.has(c.id))?.id ?? null);
-    if (shown.has(d.id)) open.push(d);
-  }
+  const { symbols, more, current, local } = declarationPage(
+    declarations,
+    starts,
+    page,
+    anchor,
+  );
   const fileCounts = new Map<string, number>();
   const edges = new Map<string, CodeGraphEdge>();
   const add = (
@@ -265,7 +302,6 @@ export function fileView(
     if (edge) edge.count += count;
     else edges.set(key, { from, to, kind, class: edgeClass, count });
   };
-  const local = (id: string | null) => (id && owner.get(id)) || FILE_ITSELF;
   const pending: [string, string, string, EdgeClass, number][] = [];
   const outside = (other: string, from: string, to: string) => {
     fileCounts.set(other, (fileCounts.get(other) ?? 0) + 1);
@@ -373,19 +409,9 @@ export function fileView(
     exists: !!file,
     module: (file?.module as string | undefined) ?? null,
     status: (file?.status as string | undefined) ?? null,
-    symbols: visible
-      .filter((d) => shown.has(d.id))
-      .map((d) => ({
-        id: d.id,
-        name: d.name,
-        identity: d.identity,
-        kind: d.kind,
-        line: lineOf(starts, d.start),
-        parent: parents.get(d.id) ?? null,
-        folded: folded.get(d.id) ?? 0,
-        note: d.note,
-      })),
-    more: visible.length - shown.size,
+    symbols,
+    page: current,
+    more,
     files: files.map((other) => ({ id: "file:" + other, path: other })),
     // Files linked either way beyond those shown (in, out, or both).
     otherFiles: Math.max(

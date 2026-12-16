@@ -5,7 +5,7 @@
 // by one, so a large project stays responsive.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGraphHistory, type GraphStart } from "./code-graph-history";
-import { FolderPages } from "./FolderPages";
+import { GraphPages } from "./GraphPages";
 import { CodeGraphSearch } from "./CodeGraphSearch";
 import { draw, panelFor, type Level } from "./code-graph-draw";
 import { apiJson } from "./api";
@@ -396,11 +396,20 @@ export function CodeGraphView({
           </>
         )}
       </div>
-      {level.type === "folder" ? (
-        <FolderPages
+      {level.type === "folder" || level.type === "file" ? (
+        <GraphPages
+          kind={level.type}
           page={level.page}
-          folder={data && "linksReady" in data ? data : null}
-          onPage={(page) => setLevel({ ...level, page })}
+          data={
+            data && ("linksReady" in data || "symbols" in data) ? data : null
+          }
+          onPage={(page) =>
+            setLevel(
+              level.type === "folder"
+                ? { ...level, page }
+                : { type: "file", path: level.path, page },
+            )
+          }
           error={levelError}
           retry={retryLevel}
           graph={graph}
@@ -556,11 +565,9 @@ export function CodeGraphView({
           />
         </OneAction>
       </div>
-      {data && "more" in data && !("linksReady" in data) && data.more > 0 && (
+      {data && "focus" in data && data.more > 0 && (
         <p className="muted">
-          {"focus" in data
-            ? `${data.more} more declarations are further away than the ${data.nodes.length} shown.`
-            : `${data.more} smaller declarations are combined into one node.`}
+          {`${data.more} more declarations are further away than the ${data.nodes.length} shown.`}
         </p>
       )}
     </section>

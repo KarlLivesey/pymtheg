@@ -8,7 +8,7 @@
 // largest, up to a limit) and the counted links between them.
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
-import { FOLDER_PAGE_SIZE } from "../shared/graph-folders.js";
+import { FOLDER_PAGE_SIZE } from "../shared/graph-pages.js";
 import { rollupData, rollupStatements } from "../graph/store-rollup.js";
 import {
   checkedPath,

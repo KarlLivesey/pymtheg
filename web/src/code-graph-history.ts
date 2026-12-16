@@ -20,7 +20,10 @@ export function useGraphHistory(start: GraphStart = "project") {
     visits: [
       start === "project"
         ? { level: { type: "folder", dir: "" }, selected: null }
-        : { level: { type: "file", path: start.file }, selected: start.id },
+        : {
+            level: { type: "file", path: start.file, anchor: start.id },
+            selected: start.id,
+          },
     ],
     index: 0,
   });
@@ -37,6 +40,10 @@ export function useGraphHistory(start: GraphStart = "project") {
   }
 
   function setLevel(level: Level, selected: string | null = null) {
+    // Only a jump requests the page containing a declaration. Selecting
+    // another node on that page must not trigger another file read.
+    if (level.type === "file" && selected?.startsWith("symbol:"))
+      level = { type: "file", path: level.path, anchor: selected };
     if (level.type === "focus") selected = level.id;
     if (level.type === "path") selected = level.from;
     // Enter selects a node and opens it in one event. Keep that selection

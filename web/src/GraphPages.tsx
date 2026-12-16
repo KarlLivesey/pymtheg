@@ -1,20 +1,23 @@
 // SPDX-License-Identifier: MIT
 import { useCallback, useRef, type RefObject } from "react";
 import { GraphReadError } from "./GraphReadError";
-import { FOLDER_PAGE_SIZE } from "../../src/shared/graph-folders";
+import { FILE_PAGE_SIZE, FOLDER_PAGE_SIZE } from "../../src/shared/graph-pages";
+import type { FileView } from "../../src/studio/code-graph";
 import type { FolderNodes } from "../../src/studio/code-graph-folders";
 
 /** Keep focus near the controls while the graph loads the chosen page. */
-export function FolderPages({
+export function GraphPages({
+  kind,
   page: requested,
-  folder,
+  data,
   onPage,
   error,
   retry,
   graph,
 }: {
   page: number | undefined;
-  folder: FolderNodes | null;
+  kind: "folder" | "file";
+  data: FolderNodes | FileView | null;
   onPage: (page: number) => void;
   error: string;
   retry: () => void;
@@ -35,11 +38,14 @@ export function FolderPages({
     },
     [graph],
   );
-  const total = folder ? folder.nodes.length + folder.more : 0;
-  const pages = Math.ceil(total / FOLDER_PAGE_SIZE);
-  const page = requested ?? 1;
-  const loading = !folder && requested !== undefined && !error;
-  const paged = folder && (pages > 1 || page > 1);
+  const file = kind === "file";
+  const total = data
+    ? ("symbols" in data ? data.symbols.length : data.nodes.length) + data.more
+    : 0;
+  const pages = Math.ceil(total / (file ? FILE_PAGE_SIZE : FOLDER_PAGE_SIZE));
+  const page = data && "symbols" in data ? data.page : (requested ?? 1);
+  const loading = !data && requested !== undefined && !error;
+  const paged = data && (pages > 1 || page > 1);
   if (!loading && !paged && !error) return null;
 
   function browse(next: number) {
@@ -51,7 +57,7 @@ export function FolderPages({
       ref={controls}
       tabIndex={-1}
       className="code-graph-legend"
-      aria-label="Folder pages"
+      aria-label={file ? "Declaration pages" : "Folder pages"}
     >
       {error && (
         <div role="alert">
@@ -84,7 +90,7 @@ export function FolderPages({
             Previous page
           </button>
           <span role="status">
-            Page {page} of {pages} · {total} entries
+            Page {page} of {pages} · {total} {file ? "declarations" : "entries"}
           </span>
           <button
             className="button secondary"
