@@ -135,6 +135,11 @@ export function createCallLinks(cx: ParseContext) {
         implType,
         implScope,
         implKey: implNode ? `item:${implNode.startIndex}` : "",
+        ...(anchor.type === "identifier" &&
+        path === head &&
+        call.start === anchor.startIndex
+          ? localData(fn, owner, anchor, head)
+          : {}),
         ...macroData,
       },
       range,

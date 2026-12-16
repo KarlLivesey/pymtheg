@@ -112,6 +112,10 @@ test("calls in macro arguments resolve only where the macro is known to evaluate
 fn helper() -> u8 { 1 }
 macro_rules! log_it { ($($t:tt)*) => { eprintln!($($t)*); } }
 fn run(s: &S) -> bool {
+    let check = |v: u8| v == 1;
+    assert!(check(1));
+    let hidden = || 2;
+    let _ = stringify!(hidden());
     println!("{} {}", helper(), s.name());
     let _x = format!("{v}", v = crate::helper());
     assert_eq!(helper(), 1, "{}", helper());
@@ -123,6 +127,8 @@ fn main(){ run(&S); }`);
   g.one("helper", "helper");
   g.one("crate::helper", "helper");
   g.one("s.name", "impl S::name");
+  g.one("check", "run");
+  g.unresolved("hidden", "calls", /macro-argument-unverified/);
   g.none("Some");
   for (const source of [
     "fn helper() -> u8 { 1 }\nfn run() { let _ = some_crate::json!(helper()); }\nfn main(){ run() }",
