@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { NODE_HEIGHT, NODE_WIDTH, type layout } from "./code-graph-layout";
 
 type Layout = ReturnType<typeof layout>;
@@ -102,6 +108,38 @@ export function GraphViewport({
     });
   }
 
+  const showNode = useCallback(
+    (target: string) => {
+      const area = box.current;
+      const buttons = controls.current;
+      const p = placed.positions.get(target);
+      if (!area || !p) return;
+      setView((v) => {
+        const x = v.x + p.x * v.k,
+          y = v.y + p.y * v.k;
+        const right = x + NODE_WIDTH * v.k;
+        const bottom = y + NODE_HEIGHT * v.k;
+        if (
+          x >= 0 &&
+          y >= 0 &&
+          right <= area.clientWidth &&
+          bottom <= area.clientHeight &&
+          (!buttons ||
+            right <= buttons.offsetLeft ||
+            bottom <= buttons.offsetTop)
+        )
+          return v;
+        return {
+          ...v,
+          mode: "manual",
+          x: area.clientWidth / 2 - (p.x + NODE_WIDTH / 2) * v.k,
+          y: area.clientHeight / 2 - (p.y + NODE_HEIGHT / 2) * v.k,
+        };
+      });
+    },
+    [placed],
+  );
+
   useEffect(() => {
     const area = box.current;
     if (!area) return;
@@ -117,26 +155,8 @@ export function GraphViewport({
     // Reveal a breadcrumb's child when fitting the layout. Clearing a
     // selection afterwards should leave the user's pan and zoom alone.
     const target = selected ?? (changed ? reveal : null);
-    const p = target ? placed.positions.get(target) : undefined;
-    if (!p) return;
-    setView((v) => {
-      const x = v.x + p.x * v.k,
-        y = v.y + p.y * v.k;
-      const inside =
-        x >= 0 &&
-        y >= 0 &&
-        x + NODE_WIDTH * v.k <= area.clientWidth &&
-        y + NODE_HEIGHT * v.k <= area.clientHeight;
-      return inside
-        ? v
-        : {
-            ...v,
-            mode: "manual",
-            x: area.clientWidth / 2 - (p.x + NODE_WIDTH / 2) * v.k,
-            y: area.clientHeight / 2 - (p.y + NODE_HEIGHT / 2) * v.k,
-          };
-    });
-  }, [selected, placed, reveal]);
+    if (target) showNode(target);
+  }, [selected, placed, reveal, showNode]);
 
   useEffect(() => {
     const area = box.current;
@@ -200,6 +220,11 @@ export function GraphViewport({
         width="100%"
         height="100%"
         role="group"
+        onFocus={(e) => {
+          // Keep a pointer target still between press and click.
+          const id = e.target.getAttribute("data-node");
+          if (id && e.target.matches(":focus-visible")) showNode(id);
+        }}
         aria-label="Code graph; the same nodes are listed beside it"
       >
         <defs>

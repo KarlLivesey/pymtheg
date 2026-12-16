@@ -157,8 +157,14 @@ try {
   await expect(
     graph.locator(".code-graph-node.dim, .code-graph-edge.dim"),
   ).toHaveCount(0);
-  // Zoom controls leave the selected declaration and its source open.
-  await graph.getByRole("button", { name: "Zoom in" }).click();
+  // Tabbing back into the zoomed graph reveals the focused node without
+  // replacing the selected declaration or its source.
+  const zoomIn = graph.getByRole("button", { name: "Zoom in" });
+  await zoomIn.click({ clickCount: 6 });
+  await zoomIn.press("Shift+Tab");
+  await expect(graph.locator(".code-graph-node:focus rect")).toBeInViewport({
+    ratio: 1,
+  });
   await graph.getByRole("button", { name: "Fit", exact: true }).click();
   await expect(graph.locator(".code-graph-source")).toContainText(
     "items []int",
