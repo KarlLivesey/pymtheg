@@ -133,14 +133,13 @@ export function useGraphLevel(level: Level, codeChanges: number) {
         .catch(fail);
     else {
       // Nodes first; the links between them follow when counted.
-      const dir = encodeURIComponent(level.dir);
-      const nodes = api(
-        "code-graph/folder?dir=" + dir,
-        undefined,
-        abort.signal,
-      );
+      const query =
+        "?dir=" +
+        encodeURIComponent(level.dir) +
+        (level.page ? `&page=${level.page}` : "");
+      const nodes = api("code-graph/folder" + query, undefined, abort.signal);
       const links = api(
-        "code-graph/folder-links?dir=" + dir,
+        "code-graph/folder-links" + query,
         undefined,
         abort.signal,
       ).catch((error: unknown) => {

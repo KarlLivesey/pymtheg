@@ -8,6 +8,7 @@
 // largest, up to a limit) and the counted links between them.
 import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
+import { FOLDER_PAGE_SIZE } from "../shared/graph-folders.js";
 import { rollupData, rollupStatements } from "../graph/store-rollup.js";
 import {
   checkedPath,
@@ -32,7 +33,7 @@ export interface FolderNode {
 export interface FolderNodes {
   dir: string;
   nodes: FolderNode[];
-  /** Children beyond the node limit, merged into the node `@more`. */
+  /** Children on other pages, merged into the node `@more`. */
   more: number;
 }
 export interface FolderLinks {
@@ -41,7 +42,6 @@ export interface FolderLinks {
   open: OpenCount[];
 }
 
-const NODE_LIMIT = 80;
 const ROLLUP_VERSION = "2";
 
 /**
@@ -155,11 +155,12 @@ function run(
     );
 }
 
-/** The children shown at this level: the largest, up to the node limit. */
+/** Rank all children by size, breaking ties by ID so pages never overlap. */
 function shownChildren(
   db: DatabaseSync,
   { values, inside }: ReturnType<typeof folderBounds>,
   view: "nodes" | "links",
+  offset: number,
 ) {
   // Links need only the IDs, ranked exactly as the nodes are.
   const details =
@@ -170,19 +171,24 @@ function shownChildren(
     db,
     `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols${details}
      FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id
-     ORDER BY symbols DESC,id LIMIT ${NODE_LIMIT}`,
-    values,
+     ORDER BY symbols DESC,id LIMIT ${FOLDER_PAGE_SIZE} OFFSET :offset`,
+    { ...values, offset },
   );
 }
 
-export function folderNodes(db: DatabaseSync, dir: string): FolderNodes {
+export function folderNodes(
+  db: DatabaseSync,
+  dir: string,
+  offset = 0,
+): FolderNodes {
   const bounds = folderBounds(dir);
   const { values, inside } = bounds;
   const { prefix } = values;
-  const rows = shownChildren(db, bounds, "nodes");
-  // Only a full page can have hidden children.
-  let more = 0;
-  if (rows.length === NODE_LIMIT) {
+  const rows = shownChildren(db, bounds, "nodes", offset);
+  // A short last page hides exactly the previous pages. An empty page
+  // after a re-index may be past the end, so count again in that case.
+  let more = offset;
+  if (rows.length === FOLDER_PAGE_SIZE || (offset && !rows.length)) {
     const [{ n }] = run(
       db,
       `SELECT count(DISTINCT ${childOf("path")}) AS n FROM graph_rollup_files WHERE ${inside("path")}`,
@@ -211,11 +217,15 @@ export function folderNodes(db: DatabaseSync, dir: string): FolderNodes {
   return { dir, nodes, more };
 }
 
-export function folderLinks(db: DatabaseSync, dir: string): FolderLinks {
+export function folderLinks(
+  db: DatabaseSync,
+  dir: string,
+  offset = 0,
+): FolderLinks {
   const bounds = folderBounds(dir);
   const { values, inside } = bounds;
   const shown = new Set(
-    shownChildren(db, bounds, "links").map((row) => row.id as string),
+    shownChildren(db, bounds, "links", offset).map((row) => row.id as string),
   );
   const node = (id: string) => (id === OUTSIDE || shown.has(id) ? id : MORE);
   const sums = `SELECT ${childOf("src")} AS a,${childOf("dst")} AS b,kind,class,sum(n) AS n FROM graph_rollup_pairs`;
