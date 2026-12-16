@@ -45,7 +45,6 @@ test("graph index names the packages that aren't downloaded and the command for 
         workspaces: ["packages/*"],
         dependencies: { "left-pad": "^1.3.0", "is-odd": "^3.0.0" },
       }),
-      "package-lock.json": "{}",
       "node_modules/is-odd/package.json": "{}",
       "packages/lib/package.json": JSON.stringify({
         name: "lib",
@@ -56,7 +55,21 @@ test("graph index names the packages that aren't downloaded and the command for 
         "module example.com/tools\n\nrequire (\n\texample.com/There v1.0.0\n\texample.com/missing v0.2.0\n\texample.com/side v1.0.0 // indirect\n\texample.com/local v1.0.0\n)\n\nreplace example.com/local => ../local\n",
       "tools/main.go": "package main\n\nfunc main() {}\n",
     });
-    const response = await executeGraph({ command: "index", root });
+    // A download can create a lockfile even when some packages remain
+    // missing. Model that write without running a package manager.
+    const response = await executeGraph(
+      { command: "index", root },
+      {
+        settleDependencies: async (_, gaps) => {
+          assert.equal(
+            gaps.find((gap) => gap.language === "typescript").command,
+            "npm install",
+          );
+          writeFileSync(join(root, "package-lock.json"), "{}");
+          return { typescript: "yes" };
+        },
+      },
+    );
     assert.deepEqual(
       response.dependencies.map(
         ({ language, directory, missing, command }) => ({
