@@ -201,6 +201,14 @@ export function historySummary(
   };
 }
 
+export class HistoryArchiveTooLarge extends Error {
+  constructor() {
+    super(
+      `Portable history exceeds the ${limits.archiveBytes / 2 ** 20} MiB archive limit. Existing history was not changed.`,
+    );
+  }
+}
+
 /** Normalize old archives before validating content. Checkpoints and content identity are distinct. */
 export function validateHistory(raw: unknown): ArchitectureHistory {
   const source = raw as { schema?: unknown } | null;
@@ -255,9 +263,7 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
         })
       : historySchema.parse(raw);
   if (Buffer.byteLength(JSON.stringify(raw)) > limits.archiveBytes)
-    throw Error(
-      "Portable history exceeds the 64 MiB archive limit. Existing history was not changed.",
-    );
+    throw new HistoryArchiveTooLarge();
   const sizes = new Map<string, number>();
   const content = new Map<string, string>();
   for (const blob of archive.blobs) {
