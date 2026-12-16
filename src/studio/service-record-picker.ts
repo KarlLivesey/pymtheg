@@ -73,6 +73,10 @@ function picked({
   return { id, name, kind, status, owner, document };
 }
 
+// A revision's IDs never change. Remember only whether they repeat,
+// without keeping the view alive after Studio moves to another revision.
+const repeatedIds = new WeakMap<ArchitectureView, boolean>();
+
 /** Count and page with the same filter. search_pre contains the lower-cased
  * title twice, then the description. A word cannot cross the spaces between
  * them. SQLite lower handles ASCII. For other IDs use the store's JavaScript
@@ -89,15 +93,17 @@ function planningPage(
   const db = store.db;
   return readFresh(db, (fresh) => {
     if (!fresh || storeActiveRevisionId(store) !== view.id) return;
-    // Leave renamed identities and text SQLite cannot represent to the view.
-    if (
-      db
+    // Leave renamed identities to the view.
+    let repeated = repeatedIds.get(view);
+    if (repeated === undefined) {
+      repeated = !!db
         .prepare(
           "SELECT 1 FROM plan_records GROUP BY id HAVING COUNT(*) > 1 LIMIT 1",
         )
-        .get()
-    )
-      return;
+        .get();
+      repeatedIds.set(view, repeated);
+    }
+    if (repeated) return;
     const conditions: string[] = [];
     const args: string[] = [];
     if (first) {
