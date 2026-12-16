@@ -2617,7 +2617,10 @@ test("a planning record shows its requirement links to code and their state afte
     // it started writing: held after its claim it is announced once, and
     // again, with the same revision, once it has finished.
     const locked = join(root, "locked.ts");
-    await writeFile(locked, "export const locked = 1;\n");
+    await writeFile(
+      locked,
+      "/** Another example. */\nexport const locked = 1;\n",
+    );
     await chmod(locked, 0);
     await writeFile(
       file,
@@ -2858,6 +2861,13 @@ test("a planning record shows its requirement links to code and their state afte
     const filtered = await ok("code-graph/search?scope=names&text=d&path=LOCK");
     assert.ok(filtered.some((hit) => hit.name === "locked"));
     assert.ok(filtered.every((hit) => hit.file === "locked.ts"));
+    const notes = await ok(
+      "code-graph/search?scope=notes&text=example&path=LOCK",
+    );
+    assert.deepEqual(
+      notes.map((hit) => hit.file),
+      ["locked.ts"],
+    );
     await changePlanVersion({
       root,
       action: "plan",

@@ -4944,14 +4944,14 @@ label.file-filter {
   position: relative;
   width: min(420px, 45%);
 }
-.name-path-filter {
+.search-path-filter {
   margin-top: var(--space-2);
   align-items: center;
 }
-.name-path-filter button {
+.search-path-filter button {
   flex-shrink: 0;
 }
-.name-path-filter,
+.search-path-filter,
 .code-graph-query {
   display: flex;
   gap: var(--space-2);

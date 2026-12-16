@@ -7,7 +7,13 @@ import type {
   GraphSearchScope,
 } from "../../src/studio/code-graph-detail";
 import { api } from "./api";
-import { NamePathFilter, SearchLimit, searchUrl } from "./CodeSearch";
+import {
+  SearchPathFilter,
+  SearchLimit,
+  searchUrl,
+  noPathMatches,
+  type PathFilter,
+} from "./CodeSearch";
 
 const scopes: Record<GraphSearchScope, string> = {
   all: "All",
@@ -41,8 +47,8 @@ export function CodeGraphSearch({
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLLIElement>(null);
   const [selectedScope, setScope] = useState<GraphSearchScope>("all");
-  const [path, setPath] = useState<string>();
-  const scope = path === undefined ? selectedScope : "names";
+  const [filter, setFilter] = useState<PathFilter>();
+  const scope = filter?.scope ?? selectedScope;
   const listingProblems = isProblemScope(scope);
   const [query, setQuery] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -59,7 +65,7 @@ export function CodeGraphSearch({
     error?: string;
   }>();
   const text = query.trim();
-  const url = searchUrl(lookup, text, path);
+  const url = searchUrl(lookup, text, filter?.path);
   const current =
     answer?.codeChanges === codeChanges && answer.url === url
       ? answer
@@ -112,14 +118,14 @@ export function CodeGraphSearch({
   }
   function changeScope(next: GraphSearchScope) {
     setScope(next);
-    setPath(undefined);
+    setFilter(undefined);
     setSuggestAt(undefined);
     setAnswer(undefined);
     setHighlight(undefined);
   }
   function clear() {
     change("");
-    setPath(undefined);
+    setFilter(undefined);
     if (listingProblems) setScope("all");
   }
   function open(hit: SearchHit) {
@@ -128,7 +134,7 @@ export function CodeGraphSearch({
   }
 
   function emptyMessage() {
-    if (path) return `No names match “${text}” in paths containing “${path}”.`;
+    if (filter?.path) return noPathMatches(filter, text);
     if (text)
       return `${suggesting ? "No suggestions for" : "Nothing matches"} “${text}”.`;
     if (scope === "failed") return "No files failed to index.";
@@ -190,7 +196,7 @@ export function CodeGraphSearch({
               e.shiftKey
             )
               return;
-            if (e.key === "Escape" && (query || listingProblems)) {
+            if (e.key === "Escape" && (query || filter || listingProblems)) {
               e.preventDefault();
               clear();
             } else if (expanded) {
@@ -209,10 +215,10 @@ export function CodeGraphSearch({
           }}
         />
       </div>
-      {path !== undefined && (
-        <NamePathFilter
-          path={path}
-          onChange={setPath}
+      {filter && (
+        <SearchPathFilter
+          filter={filter}
+          onChange={setFilter}
           onOpen={() => {
             if (hits[0]) {
               input.current?.focus();
@@ -220,7 +226,7 @@ export function CodeGraphSearch({
             }
           }}
           onClose={() => {
-            setPath(undefined);
+            setFilter(undefined);
             input.current?.focus();
           }}
         />
@@ -305,7 +311,7 @@ export function CodeGraphSearch({
           <SearchLimit
             hits={hits}
             scope={lookup}
-            onFilter={path === undefined ? () => setPath("") : undefined}
+            onFilter={filter ? undefined : setFilter}
           />
           {suggesting && (
             <p role="status" className="muted">

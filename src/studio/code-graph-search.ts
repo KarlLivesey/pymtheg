@@ -18,6 +18,10 @@ const MEMBER_KINDS = [
   .map((kind) => `'${kind}'`)
   .join(",");
 
+function pathFilter(path: string) {
+  return path ? " AND instr(lower(file),lower(:path))>0" : "";
+}
+
 /** Read only the next tier needed to fill the result page. */
 export function* nameTiers(
   store: SqliteGraphStore,
@@ -28,7 +32,7 @@ export function* nameTiers(
   const db = store.db;
   // Apply the path before every cutoff. Only filtered scans need the
   // wider covering indexes that include the declaration's file.
-  const filter = path ? " AND instr(lower(file),lower(:path))>0" : "";
+  const filter = pathFilter(path);
   const suffix = path ? "_file" : "";
   const params = path ? { text, path } : { text };
   function prepare(sql: string) {
@@ -177,6 +181,7 @@ export function noteRows(
   text: string,
   limit: number,
   shown: readonly string[],
+  path: string,
 ) {
   const db = store.db;
   store.readCheckpoint?.();
@@ -190,15 +195,21 @@ export function noteRows(
     limit,
     ...(shown.length && { shown: JSON.stringify(shown) }),
   };
+  const filter = pathFilter(path);
+  const byPath = path ? { path } : {};
   const indexed = hasNotes(db);
   if (indexed && [...text].length >= 3)
     return db
       .prepare(
         `SELECT s.id,s.name,s.kind,s.file,${passage("graph_notes.doc")}
          FROM graph_notes JOIN graph_symbols s ON s.id=graph_notes.id
-         WHERE graph_notes MATCH :phrase AND matchAt>0${unseen("graph_notes.id")} LIMIT :limit`,
+         WHERE graph_notes MATCH :phrase AND matchAt>0${unseen("graph_notes.id")}${filter} LIMIT :limit`,
       )
-      .all({ ...params, phrase: '"' + text.replaceAll('"', '""') + '"' })
+      .all({
+        ...params,
+        ...byPath,
+        phrase: '"' + text.replaceAll('"', '""') + '"',
+      })
       .map(noteResult);
 
   // A short query has no trigram. Collect a bounded set of matching IDs
@@ -225,13 +236,15 @@ export function noteRows(
     }
     if (!ids.length) return [];
     store.readCheckpoint?.();
+    // The notes index has no file column. Filter the complete set of
+    // IDs at the declaration lookup, before taking the first page.
     if (complete)
       return db
         .prepare(
           `${noteSymbols} WHERE id IN (SELECT value FROM json_each(:ids))
-           AND matchAt>0 ORDER BY rowid LIMIT :limit`,
+           AND matchAt>0${filter} ORDER BY rowid LIMIT :limit`,
         )
-        .all({ ids: JSON.stringify(ids), text, limit })
+        .all({ ids: JSON.stringify(ids), text, limit, ...byPath })
         .map(noteResult);
   }
   // Older stores and common matches scan the JSON bodies. Escape for
@@ -241,8 +254,8 @@ export function noteRows(
   return db
     .prepare(
       `${noteSymbols} WHERE body LIKE :like ESCAPE '\\'
-         AND matchAt>0${unseen("id")} LIMIT :limit`,
+         AND matchAt>0${unseen("id")}${filter} LIMIT :limit`,
     )
-    .all({ ...params, like })
+    .all({ ...params, ...byPath, like })
     .map(noteResult);
 }

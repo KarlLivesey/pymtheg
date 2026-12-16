@@ -11,6 +11,15 @@ export function searchUrl(scope: SearchScope, text: string, path?: string) {
   return "code-graph/search?" + params.toString();
 }
 
+export interface PathFilter {
+  scope: "names" | "notes";
+  path: string;
+}
+
+export function noPathMatches(filter: PathFilter, text: string) {
+  return `No ${filter.scope} match “${text}” in paths containing “${filter.path}”.`;
+}
+
 export function SearchLimit({
   hits,
   scope,
@@ -18,8 +27,28 @@ export function SearchLimit({
 }: {
   hits: SearchHit[];
   scope: SearchScope;
-  onFilter: (() => void) | undefined;
+  onFilter: ((filter: PathFilter) => void) | undefined;
 }) {
+  function notice(group: PathFilter["scope"], matches: SearchHit[]) {
+    if (!matches.at(-1)?.moreMatches) return null;
+    const kind = group === "names" ? "name" : "note";
+    return (
+      <p role="status" className="muted">
+        Showing the first {matches.length} {kind} matches.{" "}
+        {onFilter ? (
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => onFilter({ scope: group, path: "" })}
+          >
+            Filter {group} by path
+          </button>
+        ) : (
+          `Type more of the ${kind} or path.`
+        )}
+      </p>
+    );
+  }
   if (
     scope === "names" ||
     scope === "notes" ||
@@ -32,24 +61,8 @@ export function SearchLimit({
     const notes = hits.filter((hit) => hit.noteExcerpt !== undefined);
     return (
       <>
-        {names.at(-1)?.moreMatches && (
-          <p role="status" className="muted">
-            Showing the first {names.length} name matches.{" "}
-            {onFilter ? (
-              <button type="button" className="text-link" onClick={onFilter}>
-                Filter names by path
-              </button>
-            ) : (
-              "Type more of the name or path."
-            )}
-          </p>
-        )}
-        {notes.at(-1)?.moreMatches && (
-          <p role="status" className="muted">
-            Showing the first {notes.length} note matches. Type more of the note
-            to narrow the list.
-          </p>
-        )}
+        {notice("names", names)}
+        {notice("notes", notes)}
       </>
     );
   }
@@ -64,31 +77,31 @@ export function SearchLimit({
   );
 }
 
-/** Shown on request when a name search has more than one page. */
-export function NamePathFilter({
-  path,
+/** Shown on request when a name or note search has more than one page. */
+export function SearchPathFilter({
+  filter,
   onChange,
   onClose,
   onOpen,
   disabled,
 }: {
-  path: string;
-  onChange: (path: string) => void;
+  filter: PathFilter;
+  onChange: (filter: PathFilter) => void;
   onClose: () => void;
   onOpen?: () => void;
   disabled?: boolean;
 }) {
   return (
-    <div className="name-path-filter">
+    <div className="search-path-filter">
       <input
         autoFocus
         type="search"
         className="text-input"
-        aria-label="Filter names by path"
+        aria-label={`Filter ${filter.scope} by path`}
         placeholder="Part of a file path…"
-        value={path}
+        value={filter.path}
         disabled={disabled}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => onChange({ ...filter, path: e.target.value })}
         onKeyDown={(e) => {
           if (e.nativeEvent.isComposing) return;
           if (e.key === "Enter" && onOpen) {
