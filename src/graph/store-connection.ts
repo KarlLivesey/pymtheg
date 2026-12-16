@@ -11,7 +11,7 @@ import { dirname } from "node:path";
 import { accessSync, constants, statSync } from "node:fs";
 import { beginImmediate } from "../storage/write-lock.js";
 import { totalmem } from "node:os";
-import { GraphIndexTakenOver } from "./store-errors.js";
+import { GraphIndexTakenOver, graphDamageError } from "./store-errors.js";
 import {
   advanceSequence,
   checkClaimedCapture,
@@ -328,7 +328,7 @@ export function openSqliteGraphStore(
     return store;
   } catch (error) {
     release(store);
-    throw error;
+    throw graphDamageError(error, path) ?? error;
   }
 }
 export function openTurnstile(store: SqliteGraphStore): DatabaseSync | null {

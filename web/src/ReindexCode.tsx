@@ -116,7 +116,7 @@ function indexProgress({ phase, done, total, module }: GraphProgress) {
   }
 }
 
-function indexStatus(run: IndexView) {
+function indexStatus(run: IndexView, statusError?: string) {
   if (run.state === "checking") return " Checking whether indexing started…";
   if (run.state === "unconfirmed")
     return ` Could not confirm indexing started. Try again. ${run.error}`;
@@ -187,8 +187,11 @@ function indexStatus(run: IndexView) {
     if (files === undefined) return " Indexing complete.";
     return ` Indexed ${files} ${files === 1 ? "file" : "files"}.`;
   }
-  if (run.state === "error")
+  if (run.state === "error") {
+    if (statusError && run.error === statusError)
+      return " The index did not finish.";
     return ` The index did not finish: ${run.error ?? "unknown error"}`;
+  }
   if (run.state === "cancelled") return " Indexing cancelled.";
   return "";
 }
@@ -203,12 +206,15 @@ export function ReindexCode({
   focusTarget,
   hideIdle = false,
   graphSync,
+  statusError,
 }: {
   onIndexed: (completedRevision?: number) => void;
   /** In the graph header, leave room for search when auto-sync is idle. */
   hideIdle?: boolean;
   /** A graph refresh can notice an automatic update while this view is idle. */
   graphSync?: AutoSyncStatus | undefined;
+  /** The graph may already show the same recovery steps beside Retry status. */
+  statusError?: string;
   focusTarget?: RefObject<HTMLElement | null>;
 }) {
   const [run, setRun] = useState<IndexView | null>(null);
@@ -350,7 +356,7 @@ export function ReindexCode({
       )}
       <span role="status">
         {!run && !readError && " Checking index status…"}
-        {starting ? " Starting…" : run && indexStatus(run)}
+        {starting ? " Starting…" : run && indexStatus(run, statusError)}
         {retry}
       </span>
     </div>

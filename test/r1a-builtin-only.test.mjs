@@ -355,7 +355,10 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
     assert.equal(checks["Project store"].status, "failed");
     assert.match(checks["Project store"].detail, /newer Pymtheg/);
     assert.equal(checks["Project code graph"].status, "failed");
-    assert.match(checks["Project code graph"].detail, /graph\.sqlite.*rebuild/);
+    assert.match(
+      checks["Project code graph"].detail,
+      /graph\.sqlite.*backup folder.*pymtheg graph index.*saved code links/,
+    );
     assert.equal(checks["Project design"].status, "failed");
     assert.match(checks["Project design"].detail, /plan\/order names gone/);
     assert.equal(report.ready, false);

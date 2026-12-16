@@ -1,4 +1,22 @@
 // SPDX-License-Identifier: MIT
+import { normalize, sep } from "node:path";
+import { layout } from "../storage/layout.js";
+
+/** Only a damaged project graph warrants moving files. Keep lock, I/O
+ * and permission errors intact, and leave explicit scratch paths alone. */
+export function graphDamageError(error: unknown, path: string) {
+  if (!(error instanceof Error)) return;
+  // SQLite extended codes carry the primary result in the low byte.
+  const code = ((error as { errcode?: number }).errcode ?? 0) & 0xff;
+  if (code !== 11 && code !== 26) return; // SQLITE_CORRUPT, SQLITE_NOTADB
+  if (path !== layout.graph && !path.endsWith(sep + normalize(layout.graph)))
+    return;
+  return Error(
+    `Cannot read the code graph (${error.message}). Stop all Pymtheg processes for this project. Move ${layout.graph} and any matching -wal, -shm and -journal files to a backup folder. Run pymtheg graph index to rebuild the index, then check saved code links.`,
+    { cause: error },
+  );
+}
+
 /**
  * Another graph index run started on the same store and took it over (C-22):
  * this run stopped before writing anything more.
