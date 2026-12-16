@@ -5,6 +5,7 @@
 // by one, so a large project stays responsive.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGraphHistory, type GraphStart } from "./code-graph-history";
+import { FolderPages } from "./FolderPages";
 import { CodeGraphSearch } from "./CodeGraphSearch";
 import { draw, panelFor, type Level } from "./code-graph-draw";
 import { apiJson } from "./api";
@@ -405,6 +406,13 @@ export function CodeGraphView({
         label="Retry plan"
         retry={() => setPlanTick((tick) => tick + 1)}
       />
+      {level.type === "folder" && (data || (level.page && !levelError)) && (
+        <FolderPages
+          page={level.page ?? 1}
+          folder={data && "linksReady" in data ? data : null}
+          onPage={(page) => setLevel({ ...level, page })}
+        />
+      )}
       {level.type === "focus" && (
         <label className="code-graph-depth">
           Links away{" "}
@@ -541,11 +549,11 @@ export function CodeGraphView({
           />
         </OneAction>
       </div>
-      {data && "more" in data && data.more > 0 && (
+      {data && "more" in data && !("linksReady" in data) && data.more > 0 && (
         <p className="muted">
           {"focus" in data
             ? `${data.more} more declarations are further away than the ${data.nodes.length} shown.`
-            : `${data.more} smaller ${"nodes" in data ? "entries" : "declarations"} are combined into one node.`}
+            : `${data.more} smaller declarations are combined into one node.`}
         </p>
       )}
     </section>

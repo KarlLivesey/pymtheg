@@ -238,6 +238,9 @@ paths. File graph opens the diagram. Where available, File source opens
 the stored code.
 Use ↑ and ↓ to choose a result, Enter to open it and Esc to clear the search.
 With a node focused, press Space to select it or Esc to clear the selection.
+Folders show up to 80 entries per page, largest first by declaration count.
+Use **Next page** and **Previous page** to browse the rest. Links to entries
+on other pages are grouped together.
 Double-click a node or press Enter to open it. The path above the graph goes
 back out. Back and Forward retrace your last 50 graph views, including the
 selected node, until you leave the code graph. Arrows count the links between

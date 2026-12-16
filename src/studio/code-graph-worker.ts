@@ -77,11 +77,19 @@ function read(
       if (request.existsOnly) return { indexExists: true };
       return { indexExists: true, ...graphStore.countsWithFirstProblem(store) };
     case "folder":
-      return folderNodes(rollup(state, store, "files"), request.dir);
+      return folderNodes(
+        rollup(state, store, "files"),
+        request.dir,
+        request.offset,
+      );
     case "folder-links":
       // Links name the children shown, so both parts are needed.
       rollup(state, store, "files");
-      return folderLinks(rollup(state, store, "pairs"), request.dir);
+      return folderLinks(
+        rollup(state, store, "pairs"),
+        request.dir,
+        request.offset,
+      );
     case "file":
       return fileView(store, request.path, state.source);
     case "source":

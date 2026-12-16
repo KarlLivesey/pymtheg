@@ -408,6 +408,10 @@ test("the code graph shows a folder's children with their links counted, a file'
         ["pricing", "dir", 3],
       ],
     );
+    // Returning to a page after the folder shrinks still counts its entries.
+    const pastEnd = await get("folder?dir=service&page=2");
+    assert.deepEqual(pastEnd.nodes, []);
+    assert.equal(pastEnd.more, folder.nodes.length);
     const links = await get("folder-links?dir=service");
     const calls = links.edges.find(
       (e) => e.from === "main.go" && e.to === "pricing" && e.kind === "calls",

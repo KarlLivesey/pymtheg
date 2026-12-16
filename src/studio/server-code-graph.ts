@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
+import { FOLDER_PAGE_SIZE } from "../shared/graph-folders.js";
 import { isProblemScope } from "../shared/graph-problems.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
@@ -63,9 +64,20 @@ function request(url: URL): CodeGraphRequest | null {
         existsOnly: url.searchParams.get("only") === "exists",
       };
     case "/api/code-graph/folder":
-      return { op: "folder", dir: parameter(url, "dir") };
-    case "/api/code-graph/folder-links":
-      return { op: "folder-links", dir: parameter(url, "dir") };
+    case "/api/code-graph/folder-links": {
+      const page = Number(url.searchParams.get("page") ?? 1);
+      const offset = (page - 1) * FOLDER_PAGE_SIZE;
+      if (!Number.isInteger(page) || page < 1 || !Number.isSafeInteger(offset))
+        throw new StudioError(
+          400,
+          "Choose a whole folder page number starting at 1",
+        );
+      return {
+        op: url.pathname.endsWith("-links") ? "folder-links" : "folder",
+        dir: parameter(url, "dir"),
+        offset,
+      };
+    }
     case "/api/code-graph/file":
       return { op: "file", path: parameter(url, "path") };
     case "/api/code-graph/source":
