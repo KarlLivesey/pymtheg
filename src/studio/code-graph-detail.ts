@@ -9,7 +9,7 @@ import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { problemStatus } from "../graph/store-schema.js";
-import { hasNotes } from "../graph/store-notes.js";
+import { noteRows } from "./code-graph-notes.js";
 import {
   checkedPath,
   FILE_SYMBOL,
@@ -77,6 +77,8 @@ export interface SearchHit {
   name: string;
   kind: string;
   file: string;
+  /** A short passage around the first match in a declaration note. */
+  noteExcerpt?: string;
   /** Start of a selector match in the stored source. */
   at?: string;
   /** A file to open with its indexing problem selected. */
@@ -456,67 +458,20 @@ function matchingFiles(
   return hits.slice(0, limit);
 }
 
-function noteRows(store: SqliteGraphStore, text: string) {
-  const db = store.db;
-  const limit = SEARCH_LIMIT / 2;
-  store.readCheckpoint?.();
-  const indexed = hasNotes(db);
-  if (indexed && [...text].length >= 3)
-    return db
-      .prepare(
-        `SELECT s.id AS id,s.name AS name,s.kind AS kind,s.file AS file
-         FROM graph_notes JOIN graph_symbols s ON s.id=graph_notes.id
-         WHERE graph_notes MATCH :phrase
-           AND instr(lower(graph_notes.doc),lower(:text))>0 LIMIT :limit`,
-      )
-      .all({ text, phrase: '"' + text.replaceAll('"', '""') + '"', limit });
-
-  // A short query has no trigram. Scan just the notes for up to one
-  // page plus one. Edits can change note order, so only use this set if
-  // it is complete, and restore declaration order before returning it.
-  if (indexed) {
-    const matches = db
-      .prepare(
-        `SELECT id FROM graph_notes
-         WHERE instr(lower(doc),lower(?))>0 LIMIT ?`,
-      )
-      .all(text, limit + 1);
-    if (!matches.length) return [];
-    store.readCheckpoint?.();
-    if (matches.length <= limit)
-      return db
-        .prepare(
-          `SELECT id,name,kind,file FROM graph_symbols
-           WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid`,
-        )
-        .all(JSON.stringify(matches.map((row) => row.id)));
-  }
-  // Older stores and common matches scan the JSON bodies. Escape for
-  // JSON before LIKE so the prefilter keeps quotes and control characters.
-  const encoded = JSON.stringify(text).slice(1, -1);
-  const like = "%" + encoded.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
-  return db
-    .prepare(
-      `SELECT id,name,kind,file FROM graph_symbols
-       WHERE body LIKE :like ESCAPE '\\'
-         AND instr(lower(json_extract(body,'$.data.doc')),lower(:text))>0 LIMIT :limit`,
-    )
-    .all({ text, like, limit });
-}
-
 function matchingNotes(
   store: SqliteGraphStore,
   text: string,
   names?: ReadonlyMap<string, SearchHit>,
 ) {
-  return noteRows(store, text)
-    .filter((row) => !names?.has(row.id as string))
+  return noteRows(store, text, SEARCH_LIMIT / 2)
+    .filter((row) => !names?.has(row.id))
     .map(
       (row): SearchHit => ({
-        node: { type: "symbol", id: row.id as string },
-        name: row.name as string,
-        kind: `${row.kind as string}, note mentions it`,
-        file: row.file as string,
+        node: { type: "symbol", id: row.id },
+        name: row.name,
+        kind: `${row.kind}, note mentions it`,
+        noteExcerpt: row.noteExcerpt,
+        file: row.file,
       }),
     );
 }
