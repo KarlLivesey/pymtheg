@@ -12,6 +12,8 @@ import {
   checkedPath,
   FILE_SYMBOL,
   fileSummary,
+  fileText,
+  type SourceCache,
   STRUCTURE,
 } from "./code-graph.js";
 import { linkHints, type LinkHints } from "./code-graph-hints.js";
@@ -120,6 +122,7 @@ export function nodeDetail(
   store: SqliteGraphStore,
   node: NodeRef,
   includeSource = false,
+  cache?: SourceCache,
 ): NodeDetail {
   const db = store.db;
   store.readCheckpoint?.();
@@ -139,7 +142,7 @@ export function nodeDetail(
         fan: [],
         isolated: true,
       };
-    const text = graphStore.fileSnapshot(store, symbol.file)?.text ?? "";
+    const text = fileText(store, symbol.file, cache);
     const position = declarationLine(text, symbol.range.start);
     const fan = [
       ...fanRows(
@@ -242,11 +245,7 @@ export function nodeDetail(
       node,
       module,
       fan,
-      (offset) =>
-        declarationLine(
-          graphStore.fileSnapshot(store, path)?.text ?? "",
-          offset,
-        ).line,
+      (offset) => declarationLine(fileText(store, path, cache), offset).line,
     ),
     isolated: fan.length === 0,
   };
@@ -256,10 +255,11 @@ export function nodeDetail(
 export function symbolSource(
   store: SqliteGraphStore,
   id: string,
+  cache?: SourceCache,
 ): SymbolSource | null {
   const symbol = graphStore.getSymbol(store, id);
   if (!symbol) return null;
-  const text = graphStore.fileSnapshot(store, symbol.file)?.text ?? "";
+  const text = fileText(store, symbol.file, cache);
   return excerpt(symbol, text, declarationLine(text, symbol.range.start));
 }
 
