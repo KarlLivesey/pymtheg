@@ -31,6 +31,7 @@ export interface PickerRecord {
   status: string;
   owner: string;
   document: string;
+  exact?: true;
 }
 /** Which records a picker offers: the native plan's records, the ones a
  * version plans (`plan`); every planning record with its own identity, the
@@ -42,6 +43,8 @@ export interface PickerQuery {
   revision?: string;
   query: string;
   scope: PickerScope;
+  /** Design search puts an exact planning ID before the other matches. */
+  exactFirst?: boolean;
   /** Leave out the records planned in this version. */
   notInVersion?: string;
   /** Leave out these record IDs (`plan:R1`). */
@@ -79,6 +82,7 @@ function planningPage(
   view: ArchitectureView,
   q: PickerQuery,
   words: readonly string[],
+  first: PickerRecord | undefined,
 ) {
   if (!jsonReadable(q.query) || q.exclude?.some((id) => !jsonReadable(id)))
     return;
@@ -96,6 +100,10 @@ function planningPage(
       return;
     const conditions: string[] = [];
     const args: string[] = [];
+    if (first) {
+      conditions.push("id <> ?");
+      args.push(first.id.slice(5));
+    }
     if (q.scope === "functions") {
       conditions.push("kind IN (SELECT value FROM json_each(?))");
       args.push(JSON.stringify(planKinds.filter(isFunctionKind)));
@@ -121,8 +129,8 @@ function planningPage(
        FROM plan_records WHERE document = ? AND ${where}
        ORDER BY position LIMIT ? OFFSET ?`,
     );
-    const items: PickerRecord[] = [];
-    let total = 0;
+    const items = first && !q.offset ? [first] : [];
+    let total = first ? 1 : 0;
     for (const { path } of view.documents) {
       if (!jsonDocument(path)) continue;
       const tally = count.get(...args, path)!;
@@ -194,9 +202,18 @@ export async function recordPickerPage(
     const text = `${fields.name} ${fields.summary}`.toLowerCase();
     return words.every((word) => key.includes(word) || text.includes(word));
   }
+  // As in the record browser, only an ID with its own identity can
+  // come first. Count it once, before applying the requested offset.
+  let first: PickerRecord | undefined;
+  if (q.exactFirst && q.scope === "planning" && !q.notInVersion && q.query) {
+    const id = "plan:" + q.query.replace(/^plan:/, "");
+    const record = view.entity(id);
+    if (record?.id === id && !record.conflictOf && !leftOut.has(id))
+      first = { ...picked(record), exact: true };
+  }
   const unique = q.scope === "planning" || q.scope === "functions";
   if (view.nativeRows && !q.notInVersion && unique) {
-    const page = planningPage(store, view, q, words);
+    const page = planningPage(store, view, q, words, first);
     if (page) return result(page.items, page.total);
   }
   function* candidates() {
@@ -206,14 +223,14 @@ export async function recordPickerPage(
       if (q.scope !== "targets" && !planned) continue;
       if (native && !native.has(r.document)) continue;
       if (unique && r.conflictOf) continue;
-      if (matches(r.id, r.kind, r)) yield r;
+      if (r.id !== first?.id && matches(r.id, r.kind, r)) yield r;
     }
   }
   const records = q.notInVersion
     ? outsideVersion(store.db, q.notInVersion, candidates())
     : candidates();
-  const items: PickerRecord[] = [];
-  let total = 0;
+  const items = first && !q.offset ? [first] : [];
+  let total = first ? 1 : 0;
   for (const r of records) {
     if (total >= q.offset && items.length < q.limit) items.push(picked(r));
     total++;

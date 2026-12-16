@@ -181,7 +181,8 @@ counts links between its records by kind. Choose **Explore** to open an
 example target and follow its links in either direction.
 Use the arrow beside its name to open it. **Network** shows the same page
 as a diagram. Search for a function or select it inside a group.
-In search, Enter opens a single match or focuses the first of several.
+In search, Enter opens an exact, case-sensitive record ID (with or without
+`plan:`). Otherwise it opens a single match or focuses the first of several.
 Use Down and Up to move through matches, Home and End to reach the first
 and last shown, and Escape to return to the field. Escape there clears it.
 On a record card, choose **Show in group** to open the page containing

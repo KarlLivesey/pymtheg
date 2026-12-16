@@ -285,6 +285,7 @@ export async function architectureReadRoutes({
         revision: url.searchParams.get("revision") ?? "",
         query: url.searchParams.get("q") ?? "",
         scope,
+        exactFirst: url.searchParams.get("exactFirst") === "1",
         ...(notInVersion ? { notInVersion } : {}),
         exclude: url.searchParams.getAll("exclude"),
         offset: Number(url.searchParams.get("offset") ?? 0),
