@@ -21,6 +21,14 @@ import {
   WRITTEN,
 } from "./receiver-arms-walk.js";
 
+/** An explicit `this` is absent from both call arguments and signature parameters. */
+function argumentIndex(declaration: ts.ParameterDeclaration): number {
+  const { parameters } = declaration.parent;
+  const first = parameters[0]?.name;
+  const explicitThis = first && ts.isIdentifier(first) && first.text === "this";
+  return parameters.indexOf(declaration) - (explicitThis ? 1 : 0);
+}
+
 export function parameterSteps(w: Walk) {
   const { typeAt, checker, merge } = w;
 
@@ -55,16 +63,18 @@ export function parameterSteps(w: Walk) {
       // A default is one producer; every call site's argument is another.
       return callSiteArms(declaration);
     }
-    const own = callbackElement(declaration);
+    const index = argumentIndex(declaration);
+    const own = index === 0 ? callbackElement(declaration) : null;
     if (own !== null) return own;
     if (typeAt(declaration.name).flags & ts.TypeFlags.Any) {
       const supplied = callbackArgument(w, declaration);
       if (supplied) return supplied;
     }
-    if (contextOf(fn) || agreedCallbackParameter(declaration)) return WRITTEN;
+    if (contextOf(fn) || agreedCallbackParameter(declaration, index))
+      return WRITTEN;
     // Typed by a generic call whose instantiation the walk cannot prove
     // unreduced: the parameter keeps its type as the signature declares it.
-    const declared = contextualDeclared(fn, fn.parameters.indexOf(declaration));
+    const declared = contextualDeclared(fn, index);
     return declared
       ? [{ type: typeAt(declaration.name), generic: declared }]
       : undefined;
@@ -73,6 +83,7 @@ export function parameterSteps(w: Walk) {
   /** Every callee arm writes the same type for this direct callback parameter. */
   function agreedCallbackParameter(
     declaration: ts.ParameterDeclaration,
+    index: number,
   ): boolean {
     const fn = declaration.parent;
     const argument = w.outerOf(fn);
@@ -82,10 +93,6 @@ export function parameterSteps(w: Walk) {
     if (position < 0 || call.arguments.some(ts.isSpreadElement)) return false;
     const callees = w.arms(call.expression);
     if (!callees || callees.length < 2) return false;
-    const first = fn.parameters[0]?.name;
-    const explicitThis =
-      first && ts.isIdentifier(first) && first.text === "this";
-    const index = fn.parameters.indexOf(declaration) - (explicitThis ? 1 : 0);
     const expected = typeAt(declaration.name);
     return callees.every((arm) => {
       if (arm.generic || arm.type.isUnionOrIntersection()) return false;
@@ -138,7 +145,8 @@ export function parameterSteps(w: Walk) {
       ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Export
     )
       return undefined;
-    const index = fn.parameters.indexOf(declaration);
+    const index = argumentIndex(declaration);
+    if (index < 0) return undefined;
     const own = checker.getSymbolAtLocation(fn.name);
     if (!own) return undefined;
     // Its call sites in its own file (scanned by name below).
@@ -220,7 +228,6 @@ export function parameterSteps(w: Walk) {
    */
   function callbackElement(declaration: ts.ParameterDeclaration): Arms | null {
     const fn = declaration.parent;
-    if (fn.parameters[0] !== declaration) return null;
     let at: ts.Node = fn;
     while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
     const call = at.parent;
@@ -357,12 +364,7 @@ export function parameterSteps(w: Walk) {
         // A rest parameter describes the whole tail. Only follow the
         // callback at a known position in its declared array or tuple.
         noteRead(binding);
-        const first = fn.parameters[0]?.name;
-        if (
-          parent.arguments.some(ts.isSpreadElement) ||
-          (first && ts.isIdentifier(first) && first.text === "this")
-        )
-          return undefined;
+        if (parent.arguments.some(ts.isSpreadElement)) return undefined;
         if (checker.isTupleType(type)) {
           const tuple = type as ts.TupleTypeReference;
           if (tuple.target.hasRestElement) return undefined;
