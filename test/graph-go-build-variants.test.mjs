@@ -74,8 +74,22 @@ test("a field or method promoted differently per variant resolves to each varian
 test("a link in a constrained file sees only the variants built with it", async () => {
   // ebpf internal/testutils/netns_linux.go: NetNS is also declared in a
   // `//go:build !linux` file; inside the Linux file it is the Linux NetNS.
+  // More choices than the unknown-receiver limit, each selected on its own.
+  const tags = Array.from({ length: 21 }, (_, i) => `option${i}`);
   const { links } = await project({
     "go.mod": MOD,
+    ...Object.fromEntries(
+      tags.map((tag) => [
+        `v/${tag}.go`,
+        lines(`//go:build ${tag}`, "", "package v", "func pick() {}"),
+      ]),
+    ),
+    "v/use.go": lines(
+      `//go:build ${tags.join(" || ")}`,
+      "",
+      "package v",
+      "func use() { pick() }",
+    ),
     "t/netns_linux.go": lines(
       "package t",
       "type NetNS struct{ f int }",
@@ -135,6 +149,12 @@ test("a link in a constrained file sees only the variants built with it", async 
   assert.equal(
     at(links, "u/frame.go", "frame", "references").target,
     "u/frame.go:struct:frame",
+  );
+  const picked = at(links, "v/use.go", "pick");
+  assert.equal(picked.resolution, "resolved");
+  assert.deepEqual(
+    picked.candidates,
+    tags.map((tag) => `v/${tag}.go:function:pick`).sort(),
   );
   const openbsd = at(links, "u/use_openbsd.go", "addr");
   assert.equal(openbsd.resolution, "resolved");

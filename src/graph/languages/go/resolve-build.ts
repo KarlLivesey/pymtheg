@@ -79,6 +79,29 @@ export function computeCalledVariants(
   return reached.length ? reached : undefined;
 }
 
+/** Each retained declaration must be the sole one in some ordinary build
+ * of the caller. A missing constraint or an inconclusive search proves nothing. */
+export function eachVariantReachable(
+  r: GoResolver,
+  from: string,
+  members: GraphSymbol[],
+  retained: GraphSymbol[],
+): boolean {
+  const caller = constraintOf(r, from);
+  if (!caller) return false;
+  const excluded: Formula[] = [];
+  for (const symbol of members) {
+    const constraint = constraintOf(r, symbol.file);
+    if (!constraint) return false;
+    excluded.push({ k: "not", x: constraint });
+  }
+  return retained.every((symbol) => {
+    const only = excluded.slice();
+    only[members.indexOf(symbol)] = constraintOf(r, symbol.file)!;
+    return satisfiableOrdinary([caller, ...only]) === true;
+  });
+}
+
 /** A file's build constraint (TRUE: none); undefined when not readable. */
 export function constraintOf(r: GoResolver, path: string): Formula | undefined {
   if (!r.constraints.has(path)) {
