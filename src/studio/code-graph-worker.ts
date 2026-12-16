@@ -8,7 +8,7 @@ import { parentPort, threadId, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
-import { fileView, type SourceCache } from "./code-graph.js";
+import { fileView, type FileView, type SourceCache } from "./code-graph.js";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { storagePath } from "../storage/local.js";
@@ -27,7 +27,7 @@ interface WorkerState {
   root: string;
   store: SqliteGraphStore | null;
   version: number | null;
-  answers: Map<string, unknown>;
+  answers: Map<string, { result: unknown; file: FileView | null }>;
   source: SourceCache;
   /** The folder rollup, opened on first use, and its parts checked for this data version. */
   rollup: DatabaseSync | null;
@@ -157,7 +157,21 @@ function answerForVersion(
     state.fresh.clear();
   }
   const key = JSON.stringify(request);
-  if (state.answers.has(key)) return state.answers.get(key);
+  const cached = state.answers.get(key);
+  if (cached) return cached.result;
+  if (request.op === "file") {
+    // Different jumps can open the same page. Only visible declarations
+    // identify it directly. Folded ones still need their owner's page.
+    for (const { file } of state.answers.values()) {
+      if (!file || file.path !== request.path) continue;
+      if (
+        request.anchor
+          ? file.symbols.some((symbol) => symbol.id === request.anchor)
+          : file.page === request.page
+      )
+        return file;
+    }
+  }
   const value = read(state, store, request);
   let result: unknown = value;
   if (request.op === "folder" || request.op === "folder-links") {
@@ -169,7 +183,8 @@ function answerForVersion(
   }
   if (state.answers.size >= ANSWERS)
     state.answers.delete(state.answers.keys().next().value!);
-  state.answers.set(key, result);
+  const file = value && "page" in value ? value : null;
+  state.answers.set(key, { result, file });
   return result;
 }
 
