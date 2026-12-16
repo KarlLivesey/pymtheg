@@ -362,6 +362,9 @@ export class RustResolver {
 
   macroSites!: Map<string, GraphLink>;
 
+  /** File-level invocations whose input can supply an item name. */
+  readonly macroItemNameSites = new Set<string>();
+
   // A captured `macro_rules!` definition binds a bare name only where it is
   // in textual scope, or through a path or import (checked by
   // importedStandardName). Other macro bindings stay project-wide (R1-K).
