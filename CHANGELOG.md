@@ -1,5 +1,23 @@
 # Changes
 
+## 0.8.7
+
+**Find a record in a large design.** In Studio’s Design graph, open a record from search or follow a link, then choose **Show in group** to see it selected on the right page. **All groups** takes you back to the page containing that group (#2338, #2340).
+
+### Browse the design graph
+
+- Page through groups, records and declarations with **Previous** and **Next**. With three or more pages, jump to a page by number. If a read fails, **Retry level** keeps your group, page and layout (#2335, #2336).
+- In search, press Enter to open a single match. With several matches, Enter focuses the first. Use the arrow keys to move through results and Escape to return to the field. Confirming text with an input method leaves your search open (#2344, #2347).
+- You can keep typing in search while a record card loads. **Show more matches** moves keyboard focus to the first new result if you’re still waiting in the results list (#2341, #2343).
+- Studio counts matching planning records in the database and loads just the requested page, making searches faster in large plans. Open searches refresh after a plan edit so that paging doesn’t skip a match (#2345, #2346).
+- Studio builds groups faster and reuses them while the plan stays the same. It counts parts on other pages starting from the records on screen (#2337, #2339, #2342).
+
+### Search the code graph
+
+- Choose **This folder** to search names and notes in a folder and its subfolders. **Files in this folder** also finds files with no declarations and marks indexing problems. Searches in large folders do less work for common names and short notes (#2330, #2331, #2333).
+- Jump to a declaration on the current page without reloading it. Moving between pages of a file reuses its plan. Keyboard focus stays in the graph when you retry a plan read or a failed read recovers automatically (#2328, #2329, #2332, #2334).
+
+
 ## 0.8.6
 
 **Browse large code graphs in Studio.** Page through folders and file declarations, or jump to a page by number. Opening a search result takes you to the declaration’s page. Choose **This file** to search names and notes across every page of the file you’re viewing (#2310, #2314, #2316, #2325, #2326).
