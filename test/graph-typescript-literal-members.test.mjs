@@ -484,6 +484,11 @@ test("an unverified receiver keeps the interface declaration and withholds the c
         "declare const list: Unsubscribable[];",
         "list.reduce((x, y) => y).unsubscribe();",
         "declare const stores: Store[];",
+        "declare function listen<T>(x: T, ...hooks: ((s: Store) => void)[]): void;",
+        "declare function pair<T>(x: T, ...hooks: [() => void, (s: Store) => void]): void;",
+        "declare const input: boolean;",
+        "listen(input ? {} : {}, s => s.getState());",
+        "pair(input ? {} : {}, () => {}, s => s.getState());",
         "Array.from(stores)[0]!.getState();",
         "async function inspect() {",
         "  for await (const store of stores) store.getState();",
@@ -504,6 +509,11 @@ test("an unverified receiver keeps the interface declaration and withholds the c
     got["list.reduce((x, y) => y).unsubscribe(); @(expression).unsubscribe"],
     "src/use.ts#Unsubscribable.unsubscribe",
   );
+  for (const line of [
+    "listen(input ? {} : {}, s => s.getState());",
+    "pair(input ? {} : {}, () => {}, s => s.getState());",
+  ])
+    assert.equal(got[`${line} @s.getState`], "src/use.ts#Store.getState");
   assert.equal(
     got["Array.from(stores)[0]!.getState(); @(expression).getState"],
     "src/use.ts#Store.getState",
