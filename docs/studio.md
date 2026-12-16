@@ -236,7 +236,8 @@ Reloading the tab keeps your place in the graph and reads the latest design.
 folders and files to the declarations in a file. When auto-sync is off or
 unavailable, choose **Re-index code** to build or refresh the graph. You can
 keep browsing an existing graph, cancel indexing or leave and return to see
-progress. Your selection and search refresh when indexing finishes.
+progress. File counts show the last file processed when available.
+Your selection and search refresh when indexing finishes.
 If Studio cannot read an older graph, **Re-index code** can upgrade it.
 **Retry status** checks again without starting an index.
 Search everything or choose Names, Files or Notes to narrow the search.

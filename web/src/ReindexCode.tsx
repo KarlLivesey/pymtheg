@@ -116,6 +116,24 @@ function indexProgress({ phase, done, total, module }: GraphProgress) {
   }
 }
 
+// File updates report the last file processed. Other phases may put
+// command output in path. Keep frequent path changes outside the live status.
+function lastFile(progress?: GraphProgress | null) {
+  if (
+    !progress?.path ||
+    !["inventory", "parse", "analyze"].includes(progress.phase)
+  )
+    return null;
+  return (
+    <div className="index-last-file muted">
+      Last file
+      <span title={progress.path}>
+        <bdi dir="ltr">{progress.path}</bdi>
+      </span>
+    </div>
+  );
+}
+
 function indexStatus(run: IndexView, statusError?: string) {
   if (run.state === "checking") return " Checking whether indexing started…";
   if (run.state === "unconfirmed")
@@ -323,6 +341,7 @@ export function ReindexCode({
               : "Code index: kept current as files change."}
           {retry}
         </span>
+        {syncing && lastFile(autoSync.progress)}
       </div>
     );
   }
@@ -348,6 +367,7 @@ export function ReindexCode({
         {starting ? " Starting…" : run && indexStatus(run, statusError)}
         {retry}
       </span>
+      {running && lastFile(run.progress)}
     </div>
   );
 }
