@@ -6,7 +6,13 @@ import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { reportStatus } from "../../src/reporting/status";
 import type { StudioRun } from "../../src/studio/protocol";
 import type { useRunCancellation } from "./WorkspaceToolbar";
-import { runKind, snapshotLabel } from "./app-helpers";
+import { runKind, runProgress, snapshotLabel } from "./app-helpers";
+
+const runNames = {
+  check: "Check",
+  simulate: "Simulation",
+  verify: "Verification",
+};
 
 // Mounted only outside the editor. Remember the run seen in progress here,
 // without keeping a report alive after it leaves History.
@@ -32,9 +38,9 @@ export function BackgroundRun({
   return (
     <div className="message">
       <span ref={status} role="status" tabIndex={-1}>
-        {active ? "Running " : "Run · "}
-        {run.request.kind} · {run.request.file} ·{" "}
-        {active ? active.phase : (outcome ?? run.status)}
+        {active ? runNames[active.request.kind] : `Run · ${run.request.kind}`} ·{" "}
+        {run.request.file} ·{" "}
+        {active ? runProgress(active) : (outcome ?? run.status)}
       </span>
       {cancellation ? (
         <button
@@ -83,10 +89,10 @@ export function StatusBar({
       data-recovery-revision={recovery.acknowledgedRevision ?? ""}
       data-recovery-current={recovery.currentAcknowledged}
     >
-      <span>
+      <span aria-live="polite">
         <i className={active || previous ? "status-busy" : "status-ready"} />
         {active
-          ? `Running ${active.request.kind} · ${active.phase}`
+          ? `${runNames[active.request.kind]} · ${runProgress(active)}`
           : current
             ? `${previous ? "Previous run · " : ""}${current.status} · ${runKind(current)}`
             : "Ready"}
