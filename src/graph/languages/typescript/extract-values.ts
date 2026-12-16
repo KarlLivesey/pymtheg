@@ -47,6 +47,7 @@ export function valueReferences(state: ExtractionState) {
       return parent.name === node && !insideWith(node);
     return (
       syntax.isInExpressionContext(node) &&
+      !(ts.isFunctionExpression(parent) && parent.name === node) &&
       !(ts.isPropertyAccessExpression(parent) && parent.name === node) &&
       !(
         (ts.isCallExpression(parent) || ts.isNewExpression(parent)) &&

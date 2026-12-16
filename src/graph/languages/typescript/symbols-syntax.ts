@@ -205,13 +205,15 @@ export function returnedFunction(declaration: ts.Node) {
   if (!factory) return undefined;
   let expression: ts.Expression | undefined;
   if (ts.isBlock(factory.body)) {
-    const [statement] = factory.body.statements;
-    if (
-      statement &&
-      factory.body.statements.length === 1 &&
-      ts.isReturnStatement(statement)
-    )
-      expression = statement.expression;
+    const statements = factory.body.statements;
+    const last = statements.at(-1);
+    if (!last || !ts.isReturnStatement(last)) return undefined;
+    // Local declarations can throw, but cannot return a different function.
+    for (const statement of statements) {
+      if (statement === last) break;
+      if (!ts.isVariableStatement(statement)) return undefined;
+    }
+    expression = last.expression;
   } else expression = factory.body;
   if (!expression) return undefined;
   const result = unwrap(expression);
