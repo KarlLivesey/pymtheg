@@ -174,7 +174,8 @@ state bounds still use Text.
 ## Explore a planned function
 
 In **Design graph**, choose **Add module** and give it a short title.
-Saving opens the module with **Add function** ready. **Back** shows all groups.
+Saving opens the module with **Add function** ready. **All groups** returns
+to the page containing the group you opened and selects it.
 Select a group to see its incoming and outgoing links. **Within this group**
 counts links between its records by kind. Choose **Explore** to open an
 example target and follow its links in either direction.

@@ -72,15 +72,18 @@ export async function architectureReadRoutes({
     url.pathname === "/api/architecture/design-graph"
   ) {
     const group = url.searchParams.get("group") ?? "";
+    const anchor = url.searchParams.get("anchor") ?? "";
+    const id = group || anchor;
     const offset = Number(url.searchParams.get("offset") ?? 0);
     if (
-      group.length > 4096 ||
-      (group && !/^(plan|folder):/.test(group)) ||
+      (anchor && (group || offset)) ||
+      id.length > 4096 ||
+      (id && !/^(plan|folder):/.test(id)) ||
       !Number.isSafeInteger(offset) ||
       offset < 0
     )
       throw new StudioError(400, "Invalid design graph level");
-    return send(await studio.designGraph(service, group, offset));
+    return send(await studio.designGraph(service, group, offset, anchor));
   }
   if (
     req.method === "GET" &&

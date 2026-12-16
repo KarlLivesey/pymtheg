@@ -37,6 +37,8 @@ type Level = DesignPosition["level"];
 const top: Level = { group: "", label: "All groups", offset: 0 };
 /** The group of the design files' declarations, made here from the run. */
 const DESIGN = "design:files";
+const pageKey = (level: Level) =>
+  JSON.stringify([level.group, level.offset, level.anchor]);
 /** The server's nodes standing for what a level does not draw itself. */
 const MORE = "@more",
   OTHERS = "@others";
@@ -168,7 +170,7 @@ export function DesignGraphView({
   } | null>(null);
   const [error, setError] = useState("");
   // The node a user chose, with the level and page it was chosen on.
-  const page = `${level.group}\u0000${level.offset}`;
+  const page = pageKey(level);
   const [selected, setSelected] = useState<{ at: string; id: string } | null>(
     start?.selectedId ? { at: page, id: start.selectedId } : null,
   );
@@ -184,7 +186,7 @@ export function DesignGraphView({
   }, [level, network, trail, selectedId]);
   const inspect = (action: RecordAction) =>
     onOpenRecord(action, { level, network, trail, selectedId });
-  const key = `${level.group}\u0000${level.offset}\u0000${planningChanges}`;
+  const key = `${page}\u0000${planningChanges}`;
   const declared = useMemo(
     () => symbols.filter((s) => s.kind !== "type"),
     [symbols],
@@ -202,6 +204,8 @@ export function DesignGraphView({
       group: level.group,
       offset: String(level.offset),
     });
+    if (!level.group && !level.offset && level.anchor)
+      query.set("anchor", level.anchor);
     api(`architecture/design-graph?${query}`, undefined, cancel.signal)
       .then((value) => {
         if (!cancel.signal.aborted)
@@ -291,12 +295,28 @@ export function DesignGraphView({
     () => new Map((data?.nodes ?? []).map((n) => [n.id, n])),
     [data],
   );
+  const pendingReturn = useRef<Level | null>(null);
+  function allGroups() {
+    const target =
+      level.group === DESIGN
+        ? { ...top, offset: level.fromOffset ?? 0 }
+        : { ...top, anchor: level.group };
+    graph.current?.focus({ preventScroll: true });
+    pendingReturn.current = target;
+    setSelected({ at: pageKey(target), id: level.group });
+    setLevel(target);
+  }
   const open = (id: string) => {
     const node = byId.get(id);
     if (!node || !data) return;
     setSelected(null);
     if (node.type === "group")
-      setLevel({ group: node.id, label: node.label, offset: 0 });
+      setLevel({
+        group: node.id,
+        label: node.label,
+        offset: 0,
+        ...(node.id === DESIGN ? { fromOffset: data.offset } : {}),
+      });
     else if (node.type === "record") {
       if (node.conflict) inspect({ id: node.id });
       else follow(node.id);
@@ -314,6 +334,18 @@ export function DesignGraphView({
   // The node the panel shows: the one chosen on this level and page, else
   // the page's first, so the panel always offers its node's next step.
   const choice = selectedId && byId.has(selectedId) ? selectedId : null;
+  // The breadcrumb is gone. Only move focus if it stayed on the graph
+  // during this return, including a retry of the same read.
+  useEffect(() => {
+    if (pendingReturn.current !== level) return;
+    if (!focus && !data && !shown) return;
+    pendingReturn.current = null;
+    if (focus || !choice || graph.current !== document.activeElement) return;
+    const selector = network
+      ? '[data-node][aria-pressed="true"]'
+      : '.code-graph-list button[aria-pressed="true"]';
+    graph.current?.querySelector<HTMLElement | SVGElement>(selector)?.focus();
+  }, [level, focus, data, shown, choice, network]);
   const choose = (id: string | null) => {
     setSelected(id === null ? null : { at: page, id });
     const node = id ? byId.get(id) : undefined;
@@ -380,7 +412,7 @@ export function DesignGraphView({
             <nav aria-label="Graph level" className="code-graph-crumbs">
               {level.group ? (
                 <>
-                  <button className="text-link" onClick={() => setLevel(top)}>
+                  <button className="text-link" onClick={allGroups}>
                     {top.label}
                   </button>
                   {" / "}
@@ -443,9 +475,14 @@ export function DesignGraphView({
                 ? "records"
                 : "groups"
           }
-          page={Math.floor(level.offset / PAGE) + 1}
+          page={Math.floor((data?.offset ?? level.offset) / PAGE) + 1}
           pages={pageTotal === null ? null : Math.ceil(pageTotal / PAGE)}
-          onPage={(next) => setLevel({ ...level, offset: (next - 1) * PAGE })}
+          onPage={(next) =>
+            setLevel({
+              ...(level.group ? level : top),
+              offset: (next - 1) * PAGE,
+            })
+          }
           loading={loading ? "Loading this level…" : ""}
         />
         {error && (

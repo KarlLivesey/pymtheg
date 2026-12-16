@@ -213,9 +213,29 @@ function addEdge(
  * by kind. Connections are summed in SQL with every group not shown as
  * `OTHERS`, so what is read grows with the groups shown, not the graph.
  */
-export function designGraphTop(db: DatabaseSync, offset = 0): DesignLevel {
-  return withGroups(db, () => topLevel(db, offset));
+export function designGraphTop(
+  db: DatabaseSync,
+  offset = 0,
+  anchor = "",
+): DesignLevel {
+  return withGroups(db, () =>
+    topLevel(db, anchor ? groupOffset(db, anchor) : offset),
+  );
 }
+
+// Count groups ahead of the breadcrumb target in the overview's order.
+// If the group disappeared, the join is empty and we open the first page.
+function groupOffset(db: DatabaseSync, anchor: string): number {
+  const row = db
+    .prepare(
+      `WITH sizes AS (SELECT grp, COUNT(*) AS n FROM temp.design_groups GROUP BY grp)
+     SELECT COUNT(*) AS ahead FROM sizes s JOIN sizes target ON target.grp = ?
+     WHERE s.n > target.n OR (s.n = target.n AND s.grp < target.grp)`,
+    )
+    .get(anchor);
+  return Math.floor(Number(row?.ahead) / GROUP_LIMIT) * GROUP_LIMIT;
+}
+
 function topLevel(db: DatabaseSync, offset: number): DesignLevel {
   // The page's groups, and the totals, from SQL: nothing per group beyond
   // the page is read.
@@ -553,6 +573,7 @@ export async function designGraphLevel(
   architecture: ArchitectureAccess,
   group: string,
   offset: number,
+  anchor = "",
 ): Promise<DesignGraphAnswer> {
   const store = await architectureAccess.open(architecture);
   if (!store) return { planned: false };
@@ -570,6 +591,6 @@ export async function designGraphLevel(
     current: true,
     level: group
       ? designGraphGroup(db, group, offset)
-      : designGraphTop(db, offset),
+      : designGraphTop(db, offset, anchor),
   };
 }
