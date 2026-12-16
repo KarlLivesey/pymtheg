@@ -198,8 +198,9 @@ export async function designGraph(
   service: StudioService,
   group: string,
   offset: number,
+  anchor = "",
 ) {
-  return designGraphLevel(service.architecture, group, offset);
+  return designGraphLevel(service.architecture, group, offset, anchor);
 }
 
 export async function architectureRecordsPage(

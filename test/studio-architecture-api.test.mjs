@@ -1297,6 +1297,8 @@ test("plan saves refuse source choices the user did not review and concurrent pl
           );
         for (let offset = 0; offset !== null; ) {
           const top = designGraphTop(db, offset);
+          if (offset)
+            assert.deepEqual(designGraphTop(db, 0, top.nodes[0].id), top);
           ends(top);
           const where = `top@${offset}`;
           assert.equal(sum(top.nodes, "records"), model.records.length, where);

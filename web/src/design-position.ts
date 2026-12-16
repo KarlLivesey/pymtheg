@@ -19,6 +19,13 @@ const position = z.object({
       .regex(/^(?:$|design:files$|plan:|folder:)/),
     label: z.string(),
     offset,
+    // A group to find in the overview, or the page that opened Design files.
+    anchor: z
+      .string()
+      .max(4096)
+      .regex(/^(plan|folder):/)
+      .optional(),
+    fromOffset: offset.optional(),
   }),
   network: z.boolean(),
   trail: z.array(stop).max(historyLimit),
@@ -47,7 +54,11 @@ export function afterDesignEdit(
   return {
     ...position,
     level:
-      level.group === original ? { ...level, group: id, label: title } : level,
+      level.group === original
+        ? { ...level, group: id, label: title }
+        : level.anchor === original
+          ? { ...level, anchor: id }
+          : level,
     selectedId: selectedId === original ? id : selectedId,
     trail: trail.map((stop) => (stop.id === original ? { ...stop, id } : stop)),
   };
