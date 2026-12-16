@@ -12,6 +12,7 @@ import { Editor, type EditorActions } from "./Editor";
 import { editorCompletions } from "./editor-completions";
 import { useFindingNavigation } from "./finding-navigation";
 import type { SourceRange } from "./run-navigation";
+import { findingTraces, TraceLink } from "./TraceLink";
 import { InterfaceHint } from "./InterfaceHint";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
@@ -51,6 +52,7 @@ export function SourcePane({
   onCheck,
   onSave,
   onNavigate,
+  onTrace,
   onFormat,
   onReload,
   onReviewDeleted,
@@ -97,6 +99,7 @@ export function SourcePane({
   onCheck: () => void;
   onSave: () => void;
   onNavigate: (offset: number, references: boolean) => void;
+  onTrace: (propertyId: string) => void;
   onFormat: () => void;
   onReload: () => void;
   onReviewDeleted: () => void;
@@ -348,9 +351,15 @@ export function SourcePane({
         </div>
       )}
       {findings?.selected && range?.finding !== undefined && (
-        <div className="message" role="status">
-          Finding {range.finding + 1} of {findings.total} ·{" "}
-          {findings.selected.code} · {findings.selected.message}
+        <div className="message">
+          <span role="status">
+            Finding {range.finding + 1} of {findings.total} ·{" "}
+            {findings.selected.code} · {findings.selected.message}
+          </span>
+          <TraceLink
+            result={findingTraces(current?.report?.results)(findings.selected)}
+            onTrace={onTrace}
+          />
         </div>
       )}
       {editorMode === "text" && (

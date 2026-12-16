@@ -335,8 +335,7 @@ export function useAnalysisSelection(
   function openTrace(propertyId: string, owner = runId) {
     setTrace({ runId: owner, propertyId });
     setTraceIndex(0);
-    revealAnalysis.current = true;
-    setTab("trace");
+    selectTab("trace", true);
   }
   function compareWith(runId: string, source?: string) {
     returnSource.current = source;

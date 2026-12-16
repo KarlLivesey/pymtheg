@@ -69,7 +69,9 @@ in the current view.
    Choose **Go to line**, enter a line number and press Enter to jump there.
    **Next finding** (F8) and **Previous finding** (Shift+F8) step through all
    findings in the open file in source order and wrap at either end. These
-   controls appear when the text matches the checked snapshot.
+   controls appear when the text matches the checked snapshot and the file
+   has findings. If the selected finding identifies a single recorded
+   counterexample, choose **Open trace** beside its message in the editor.
    Definition/F12 and
    References/Shift-F12 use resolved symbols from the current checked snapshot.
    Search references by file or line (for example, `orders.pym:42`) or page
