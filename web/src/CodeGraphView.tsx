@@ -417,7 +417,10 @@ export function CodeGraphView({
       <GraphReadError
         error={planError}
         label="Retry plan"
-        retry={() => setPlanTick((tick) => tick + 1)}
+        retry={() => {
+          graph.current?.focus({ preventScroll: true });
+          setPlanTick((tick) => tick + 1);
+        }}
       />
       {level.type === "focus" && (
         <label className="code-graph-depth">
