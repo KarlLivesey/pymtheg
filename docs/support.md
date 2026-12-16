@@ -477,7 +477,9 @@ definite only where they hold in every build that can contain the site.
   `impl Trait for Type`; local bindings, parameters and generic parameters
   (recorded in `data.localBinding` or `data.typeParameter`); macros from
   `macro_rules!` in scope, `#[macro_export]` across the project, and calls
-  inside clean workspace macro bodies and standard format macros.
+  inside clean workspace macro bodies and standard format macros. A single-arm
+  macro that generates a test function can also resolve a direct `crate::`
+  call in a `let` initializer, with the test condition recorded on the link.
 - **Dot calls** are definite only for a unique inherent method of a proven
   receiver type when no trait method could come first. Trait methods, `Box`,
   `Rc`, `Arc` and `Deref` receivers stay unresolved with a reason. Standard

@@ -1,21 +1,25 @@
 // SPDX-License-Identifier: MIT
 /** Calls written in macro bodies, derived at each invocation. */
-import type { AddedLink, GraphSymbol } from "../../types.js";
+import type { AddedLink, GraphLink, GraphSymbol } from "../../types.js";
+import type { MacroProfile } from "./macro-rules.js";
+import { conditionalAttributes } from "./parse-attribute-rules.js";
 import { decided } from "./resolve-attributes.js";
 import { compact, data, str, unique } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
 import { ownerPlace } from "./resolve-layout.js";
-import { itemPresence } from "./resolve-lazy.js";
+import { itemPresence, possible } from "./resolve-lazy.js";
 import {
   definingMacroPlace,
   definiteMacro,
   expansionProved,
   profileOf,
   rebound,
+  standardAt,
   standardSafe,
 } from "./resolve-macro-safety.js";
 import { methods } from "./resolve-methods.js";
 import { merge } from "./resolve-scope-reads.js";
+import { opaqueAttribute } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Place } from "./resolve-types.js";
 
@@ -71,6 +75,60 @@ export function bodyCall(
       reason: "item-under-opaque-attribute",
     };
   return result;
+}
+
+/**
+ * The generated function binds a value in the invoking module. Require
+ * a direct declaration in a different module, so even a generated name
+ * competing with a glob import cannot change the answer.
+ */
+function initializerGate(
+  st: RustResolver,
+  site: GraphLink,
+  loc: Place,
+  macro: GraphSymbol,
+  profile: MacroProfile,
+  call: MacroProfile["calls"][number],
+  target: GraphSymbol,
+): string | undefined {
+  const attribute = call.functionAttribute;
+  if (!attribute || call.repeated || call.within.length) return;
+  const gate = conditionalAttributes.get(attribute);
+  if (
+    !gate ||
+    site.sourceKey !== "file" ||
+    data(site).scope !== "" ||
+    (profile.scope.inputCanBind &&
+      !st.macroItemNameSites.has(`${site.file}|${site.range.start}`)) ||
+    loc.uncertain ||
+    loc.directoryUnverified ||
+    loc.noImplicitPrelude ||
+    data(macro).localInnerMacros ||
+    itemPresence(st, site).length ||
+    target.kind !== "function" ||
+    !possible(st, [...(loc.conditions ?? []), gate])
+  )
+    return;
+  const owners = ownerPlace(st, target.file, str(data(target).scope));
+  const owner = owners[0];
+  if (
+    owners.length !== 1 ||
+    !owner ||
+    owner.crate.root !== loc.crate.root ||
+    owner.uncertain ||
+    owner.directoryUnverified ||
+    owner.scope === loc.scope ||
+    call.path !== `crate::${owner.scope}::${target.name}`
+  )
+    return;
+  if (
+    !opaqueAttribute(st, attribute, loc, "") &&
+    standardAt(st, attribute, site, loc, "") &&
+    profile.bodyMacros.every(({ name }) =>
+      standardSafe(st, name, site, loc, ""),
+    )
+  )
+    return gate;
 }
 
 /**
@@ -158,7 +216,15 @@ export function macroBodyCalls(
         )
           reasons.push("macro-body-name-unverified");
         if (!single) reasons.push("macro-arm-unverified");
-        if (!proved) reasons.push("macro-expansion-unverified");
+        const gate =
+          m === first &&
+          single &&
+          call.functionAttribute &&
+          found.complete &&
+          targets.length === 1
+            ? initializerGate(st, site, loc, m, profile, call, targets[0]!)
+            : undefined;
+        if (!proved && !gate) reasons.push("macro-expansion-unverified");
         if (call.repeated || pathRepeated)
           reasons.push("macro-repetition-unverified");
         // Read as an argument of a standard-looking macro: only if it is
@@ -188,7 +254,9 @@ export function macroBodyCalls(
           scope,
           macroBody: true,
           macro: `${m.file}|${m.identity}`,
-          conditions: (d.conditions ?? []) as string[],
+          conditions: gate
+            ? [...new Set([...((d.conditions ?? []) as string[]), gate])]
+            : ((d.conditions ?? []) as string[]),
         };
         if (found.failedFiles?.length) {
           emit({

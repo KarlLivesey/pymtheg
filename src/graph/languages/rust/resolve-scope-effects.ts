@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Macro opacity of scopes, and the end of setup. */
 import type { GraphSymbol } from "../../types.js";
+import type { StandardMacroScope } from "./parse-context.js";
 import type { MacroInput } from "./macro-rules.js";
 import { identifierComponents, type MacroScopeEffect } from "./macro-scope.js";
 import { standardMacroName } from "./resolve-standard-names.js";
@@ -27,11 +28,10 @@ export function prepareScopeEffects(st: RustResolver) {
   st.earlyLookupEpoch = !st.scopeAudit && !st.libraryAudit;
 
   for (const f of st.ctx.files)
-    for (const entry of (data(f.result).standardMacroScopes ?? []) as {
-      name: string;
-      scope: string;
-      start?: number;
-    }[])
+    for (const entry of (data(f.result).standardMacroScopes ??
+      []) as StandardMacroScope[]) {
+      if (!entry.scope && !entry.block && entry.input?.hasItemIdentifier)
+        st.macroItemNameSites.add(`${f.path}|${entry.start}`);
       if (
         ownerPlace(st, f.path, entry.scope).every((loc) => {
           if (standardMacroName(st, entry.name)) {
@@ -63,6 +63,7 @@ export function prepareScopeEffects(st: RustResolver) {
         })
       )
         ecosystemSafe.add(`${f.path}|${entry.start}`);
+    }
 
   if (st.earlyLookupEpoch) clearIncompleteLookups(st);
 
@@ -74,13 +75,8 @@ export function prepareScopeEffects(st: RustResolver) {
 
   for (const f of st.ctx.files)
     for (const loc of ownerPlace(st, f.path, "")) {
-      for (const entry of (data(f.result).standardMacroScopes ?? []) as {
-        name: string;
-        scope: string;
-        start?: number;
-        input?: MacroInput;
-        block?: true;
-      }[])
+      for (const entry of (data(f.result).standardMacroScopes ??
+        []) as StandardMacroScope[])
         if (
           !standardMacroName(st, entry.name)
             ? !ecosystemSafe.has(`${f.path}|${entry.start}`)

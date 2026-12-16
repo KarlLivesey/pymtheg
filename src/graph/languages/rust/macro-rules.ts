@@ -23,6 +23,7 @@ import {
   word,
 } from "./macro-rules-tokens.js";
 import { attributeRules } from "./parse-attribute-rules.js";
+import { functionAttribute, letInitializer } from "./macro-rules-function.js";
 import {
   implSequence,
   inspectScope,
@@ -77,6 +78,8 @@ export type MacroProfile = {
   /** Path calls written in code positions of the transcribers. */
   calls: {
     path: string;
+    /** Direct initializer in a single function with this conditional attribute. */
+    functionAttribute?: string;
     argumentCount: number;
     shadow: string[];
     /** A one-segment name in an arm that binds locals, or in a macro defined
@@ -256,6 +259,10 @@ export function macroProfile(definition: Node): MacroProfile {
     let armForwards = false;
     // Neutrality: inspect the top level of the transcriber.
     const transcriber = inner(body);
+    const attribute =
+      rules.length === 1 &&
+      !blockLocal &&
+      functionAttribute(transcriber, kinds);
     scopeImplOnly &&= implSequence(transcriber);
     const top = flat(transcriber);
     const scope = inspectScope(top, kinds, scopeNames);
@@ -404,6 +411,11 @@ export function macroProfile(definition: Node): MacroProfile {
               !(before && ITEM_WORDS.has(word(before)))
             )
               armCalls.push({
+                ...(attribute &&
+                path.segments[0] === "crate" &&
+                letInitializer(seq, path.start, i)
+                  ? { functionAttribute: attribute }
+                  : {}),
                 repeated,
                 within,
                 local:

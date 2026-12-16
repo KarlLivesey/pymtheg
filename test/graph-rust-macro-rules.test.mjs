@@ -188,7 +188,19 @@ fn main(){m!();println!("end");}`,
   for (const [source, expected] of cases)
     assert.deepEqual(derivedState(await main(source), "helper"), expected);
   // A nested item-defining macro rebinds forwarded and body names (prints 2 2).
-  const nested = await main(`fn helper()->u8 { 1 }
+  const nested =
+    await main(`mod support { pub fn make(_: &str) -> (u8, u8) { (2, 3) } }
+macro_rules! check {
+    ($name:ident, $run:expr) => {
+        #[test]
+        fn $name() {
+            let (x, y) = crate::support::make(stringify!($name));
+            $run(x, y);
+        }
+    };
+}
+check!(sum, |x, y| assert_eq!(x + y, 5));
+fn helper()->u8 { 1 }
 macro_rules! bind {()=>{fn helper()->u8 { 2 }}}
 macro_rules! m {($($t:tt)*)=>{{ bind!(); println!($($t)*); println!("{}",helper()); }}}
 fn main(){m!("{}",helper());}`);
@@ -196,6 +208,11 @@ fn main(){m!("{}",helper());}`);
   const body = nested.derivedTo("helper");
   assert.equal(body.length, 1);
   assert.match(body[0].data.uncertainty, /macro-expansion-unverified/);
+  const generated = nested.derivedTo("crate::support::make");
+  assert.deepEqual(
+    generated.map((l) => [l.target?.name, l.data.conditions]),
+    [["make", ["test"]]],
+  );
   // A multi-arm macro's body calls are possible, not definite.
   const arms =
     await main(`macro_rules! m { () => { crate::a(); }; ($e:expr) => { crate::b(); } }
