@@ -1,5 +1,21 @@
 # Changes
 
+## 0.8.4
+
+**Follow indexing in Studio.** Leave the Code graph open while you edit. When Studio notices an automatic update, it shows progress and refreshes the graph when the update finishes. Manual indexing also shows the current phase and file counts where available (#2280, #2281, #2283, #2285).
+
+### Find code and diagnose problems
+
+- Open the first indexing problem from the graph. See a reason for a partially indexed file, or open a marked result in **All** or **Files** to see its diagnostic (#2269, #2270, #2272).
+- Note results show the matching passage. Short searches now find text next to quotes and backslashes (#2277, #2278).
+- Studio loads the editor on demand, skips graph totals when checking whether an index exists, and speeds up file path and short note searches (#2268, #2271, #2276, #2279).
+- Studio recognises an index still being created. `pymtheg doctor` reports unreadable project graph metadata and runs independent checks together (#2282, #2286, #2287).
+
+### Code graph
+
+- Go records references to function containers without treating the container as the call target. Calls through unchanged local copies of instantiated generic functions can now resolve to the declaration (#2273, #2274, #2275).
+- The CLI sends fewer progress messages between threads while keeping the same progress output (#2284).
+
 ## 0.8.3
 
 **TypeScript no longer links a call using the wrong base config.** If a relative `extends` points above the indexed project, a same-named file inside it could supply unrelated aliases. Pymtheg now marks affected files as partial and explains how to include the base (#2266).
