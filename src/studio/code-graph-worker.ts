@@ -106,11 +106,12 @@ function answer(state: WorkerState, request: CodeGraphRequest): unknown {
   const store = (state.store ??= openGraph(state.root));
   if (!store) return { indexExists: false };
   // Pin the version check and the selection together. A concurrent index
-  // must never pair new declaration offsets with text from the old graph.
+  // must not mix offsets and source, or note matches and declarations.
   if (
     request.op === "file" ||
     request.op === "detail" ||
-    request.op === "source"
+    request.op === "source" ||
+    request.op === "search"
   )
     return graphStore.readCommandSnapshot(store, () =>
       answerForVersion(state, store, request),
