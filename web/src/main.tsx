@@ -502,6 +502,7 @@ function App() {
     connected,
     message: connectionMessage,
     retry: retryConnection,
+    recordChanges,
   } = useWorkspaceSession({
     source,
     workspaceViewChosen,
@@ -829,6 +830,7 @@ function App() {
         {designGraphOpen && (
           <DesignGraphView
             start={designPosition}
+            recordChanges={recordChanges}
             planningChanges={planningChange.count}
             symbols={symbols}
             dependencies={report?.dependencies ?? []}
