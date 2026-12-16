@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The toolbar above the open design: file name and save state, the behaviour
 // entry point and the check, simulate, verify and cancel controls.
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import type { Scenario } from "../../src/shared/config";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
 import { basename, object } from "./app-helpers";
@@ -130,6 +131,8 @@ export function WorkspaceToolbar({
   connected: boolean;
   cancellation: ReturnType<typeof useRunCancellation>;
 }) {
+  const controls = useRef<HTMLDivElement>(null);
+  const cancelButton = useFocusOnRemoval(controls);
   // Reuse the whole select so cursor moves do not make React scan every
   // option to restore the same controlled value.
   const entryPicker = useMemo(
@@ -195,7 +198,13 @@ export function WorkspaceToolbar({
           Save
         </button>
       </div>
-      <div className="run-controls">
+      <div
+        ref={controls}
+        className="run-controls"
+        role="group"
+        aria-label="Design run controls"
+        tabIndex={-1}
+      >
         <button
           className="button primary"
           onClick={() => onRun()}
@@ -273,6 +282,7 @@ export function WorkspaceToolbar({
         </div>
         {cancellation && (
           <button
+            ref={cancelButton}
             className="button stop"
             onClick={cancellation.cancel}
             aria-disabled={cancellation.pending}
