@@ -3,7 +3,7 @@ import type { ProblemScope } from "../shared/graph-problems.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { fileSummaryIndex, problemStatus } from "../graph/store-schema.js";
 import { hasNotes } from "../graph/store-notes.js";
-import { firstDiagnostic, type folderRange } from "./code-graph.js";
+import { firstDiagnostic, folderRange } from "./code-graph.js";
 
 /** Kinds searched after the others: what a declaration holds, not declares. */
 const MEMBER_KINDS = [
@@ -22,7 +22,32 @@ const MEMBER_KINDS = [
 export type SearchPath =
   | string
   | { file: string }
-  | ReturnType<typeof folderRange>;
+  | ReturnType<typeof folderSearch>;
+
+/** Probe the file index only when a scan is needed. For a folder holding
+ * over a quarter of the declarations, prefer scans in result order.
+ * Gaps in rowids can only make us choose the file range more often. */
+export function folderSearch(store: SqliteGraphStore, dir: string) {
+  const range = folderRange(dir);
+  let wide: boolean | undefined;
+  function broad() {
+    if (wide === undefined) {
+      store.readCheckpoint?.();
+      wide = !!store.db
+        .prepare(
+          `SELECT 1 FROM graph_symbols WHERE file>=:prefix AND file<:end
+           LIMIT 1 OFFSET (SELECT coalesce(max(rowid),0)/4 FROM graph_symbols)`,
+        )
+        .get(range);
+    }
+    return wide;
+  }
+  return { range, broad };
+}
+
+function scanByFile(path: SearchPath) {
+  return typeof path !== "string" && ("file" in path || !path.broad());
+}
 
 function pathFilter(path: SearchPath) {
   if (typeof path !== "string")
@@ -33,7 +58,7 @@ function pathFilter(path: SearchPath) {
 }
 
 function pathParameters(path: SearchPath) {
-  if (typeof path !== "string") return path;
+  if (typeof path !== "string") return "file" in path ? path : path.range;
   return path ? { path } : {};
 }
 
@@ -78,7 +103,7 @@ export function* nameTiers(
 
   const contains = "instr(lower(name),lower(:text))>0";
   const preferred = `kind NOT IN (${MEMBER_KINDS})`;
-  if (typeof path !== "string") {
+  if (scanByFile(path)) {
     // Read preferred names first in their usual order. When the whole
     // result fits, the detail lookup orders the remaining IDs for us.
     const rows = prepare(
@@ -103,12 +128,17 @@ export function* nameTiers(
   // already gives the preferred tier in its usual order. For a short
   // result the other tier fits too, regardless of its index order.
   const byKind = `FROM graph_symbols INDEXED BY graph_symbol_name_kind${suffix}`;
+  // Folder ties are broken by id, even when the index groups them by file.
+  const byKindOrder = typeof path === "string" ? "" : " ORDER BY name,kind,id";
   const first: string[] = [];
   const members: string[] = [];
+  // One of the two tiers must fill by this point. Bound the sort even
+  // when many files declare the same name and kind.
   const rows = prepare(
-    `SELECT id,${preferred} AS preferred ${byKind} WHERE ${contains}${filter}`,
+    `SELECT id,${preferred} AS preferred ${byKind} WHERE ${contains}${filter}${byKindOrder}
+     LIMIT :scanLimit`,
   );
-  for (const row of rows.iterate(params)) {
+  for (const row of rows.iterate({ ...params, scanLimit: 2 * limit - 1 })) {
     const tier = row.preferred ? first : members;
     tier.push(row.id as string);
     if (tier.length === limit) break;
@@ -116,13 +146,17 @@ export function* nameTiers(
 
   // A page of members may hide preferred declarations further on.
   if (members.length === limit)
-    yield read(`SELECT id ${byKind} WHERE ${contains} AND ${preferred}`);
+    yield read(
+      `SELECT id ${byKind} WHERE ${contains} AND ${preferred}`,
+      byKindOrder,
+    );
   else yield first;
 
   // When the cutoff matters, take exactly the usual page by name and ID.
   if (first.length + members.length >= limit)
     yield read(
       `SELECT id FROM graph_symbols INDEXED BY graph_symbol_name${suffix} WHERE ${contains}`,
+      order,
     );
   else yield members;
 }
@@ -253,20 +287,13 @@ export function noteRows(
       })
       .map(noteResult);
 
-  if (typeof path !== "string")
-    return db
-      .prepare(
-        `${noteSymbols} WHERE matchAt>0${filter}${unseen("id")} ORDER BY rowid LIMIT :limit`,
-      )
-      .all({ ...params, ...byPath })
-      .map(noteResult);
-
+  const byFile = scanByFile(path);
   // A short query has no trigram. Collect a bounded set of matching IDs
   // so a few pages of notes need no scan of all the declaration bodies.
   // If the first page fills early enough to predict a full buffer, switch
   // to the body scan straight away. Row numbers only guide that choice:
   // edits move notes, so only a complete set can be put in declaration order.
-  if (indexed) {
+  if (indexed && !byFile) {
     const capacity = 128;
     const rows = db.prepare(
       `SELECT id, rowid <= (SELECT rowid FROM graph_notes ORDER BY rowid DESC LIMIT 1)
@@ -295,6 +322,17 @@ export function noteRows(
         )
         .all({ ids: JSON.stringify(ids), text, limit, ...byPath })
         .map(noteResult);
+  }
+  if (typeof path !== "string") {
+    // On a broad range read in row order and stop as soon as the page fills.
+    const scan = byFile ? "" : " NOT INDEXED";
+    return db
+      .prepare(
+        `${noteSymbols}${scan} WHERE 1${filter} AND matchAt>0${unseen("id")}
+         ORDER BY rowid LIMIT :limit`,
+      )
+      .all({ ...params, ...byPath })
+      .map(noteResult);
   }
   // Older stores and common matches scan the JSON bodies. Escape for
   // JSON before LIKE so the prefilter keeps quotes and control characters.
