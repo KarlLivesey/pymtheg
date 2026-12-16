@@ -2243,6 +2243,7 @@ test("a planning record shows its requirement links to code and their state afte
       "export function total(n: number) { return n + 2; }\n",
     );
     await reindex();
+    assert.deepEqual(await ok("code-graph/search?scope=notes&text=x%22"), []);
     // A graph store copied in place over another with the same project and
     // completion sequence is read as itself, not as the record kept from
     // the one it replaced.
