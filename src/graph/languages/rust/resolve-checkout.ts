@@ -93,6 +93,25 @@ export function checkoutFound(st: RustResolver, l: GraphLink, d: Data): Found {
                   ? "crate-placement-unavailable"
                   : emptyReason,
             };
+    // Local bindings bypass the path lookup below. They still need proof
+    // that the macro evaluates this argument in every possible placement.
+    if (d.macroArguments && found.complete && found.symbols.length) {
+      const places = sitePlaces(
+        st,
+        l.file,
+        str(d.scope),
+        (d.conditions ?? []) as string[],
+      );
+      if (
+        !places.length ||
+        !places.every((loc) => argumentsProven(st, l, d, loc))
+      )
+        found = {
+          ...found,
+          complete: false,
+          reason: "macro-argument-unverified",
+        };
+    }
   } else if (
     (!d.blocked || !!d.method || !!d.conditionalBinding) &&
     !(l.kind === "imports" && d.glob)
