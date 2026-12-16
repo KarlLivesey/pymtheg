@@ -21,7 +21,7 @@ import {
 } from "./code-graph-folders.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import { focusView, pathView } from "./code-graph-focus.js";
-import type { CodeGraphRequest } from "./code-graph-jobs.js";
+import type { CodeGraphJob, CodeGraphRequest } from "./code-graph-jobs.js";
 
 interface WorkerState {
   root: string;
@@ -102,7 +102,11 @@ function read(
   }
 }
 
-function answer(state: WorkerState, request: CodeGraphRequest): unknown {
+function answer(
+  state: WorkerState,
+  request: CodeGraphRequest,
+  check?: () => void,
+): unknown {
   try {
     state.store ??= openGraph(state.root);
   } catch (error) {
@@ -112,15 +116,19 @@ function answer(state: WorkerState, request: CodeGraphRequest): unknown {
   if (!store) return { indexExists: false };
   // Pin the version check and the selection together. A concurrent index
   // must not mix offsets and source, or note matches and declarations.
+  const snapshot = () =>
+    graphStore.readCommandSnapshot(store, () =>
+      answerForVersion(state, store, request),
+    );
   if (
     request.op === "file" ||
     request.op === "detail" ||
     request.op === "source" ||
     request.op === "search"
   )
-    return graphStore.readCommandSnapshot(store, () =>
-      answerForVersion(state, store, request),
-    );
+    return check
+      ? graphStore.withReadCheckpoint(store, check, snapshot)
+      : snapshot();
   return answerForVersion(state, store, request);
 }
 
@@ -145,16 +153,23 @@ function answerForVersion(
   return result;
 }
 
-parentPort!.on(
-  "message",
-  ({ id, request }: { id: number; request: CodeGraphRequest }) => {
-    try {
-      parentPort!.postMessage({ id, result: answer(state, request) });
-    } catch (error) {
-      parentPort!.postMessage({
-        id,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  },
-);
+parentPort!.on("message", (job: CodeGraphJob) => {
+  const { id, cancelled } = job;
+  // The server has already settled a disconnected caller. Skip queued
+  // searches before opening the store and never send abandoned results.
+  const abandoned = () => cancelled && Atomics.load(cancelled, 0);
+  const check = () => {
+    if (abandoned()) throw Error("Search cancelled");
+  };
+  if (abandoned()) return;
+  try {
+    const result = answer(state, job.request, cancelled ? check : undefined);
+    if (!abandoned()) parentPort!.postMessage({ id, result });
+  } catch (error) {
+    if (abandoned()) return;
+    parentPort!.postMessage({
+      id,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
+});
