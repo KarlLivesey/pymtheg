@@ -103,8 +103,7 @@ function indexStatus(run: IndexView) {
               Check <code>{run.firstFailedPath}</code>.{" "}
               {run.firstFailedReason && (
                 <>
-                  {run.firstFailedReason}
-                  <br />
+                  {run.firstFailedReason} <br />
                 </>
               )}
             </>
