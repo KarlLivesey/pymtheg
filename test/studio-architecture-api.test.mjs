@@ -2012,6 +2012,13 @@ test("a planning record shows its requirement links to code and their state afte
     );
     const indexStatus = "code-graph/status?only=exists";
     assert.deepEqual(await ok(indexStatus), { indexExists: false });
+    // An unreadable index is an error. A newly created file is not ready yet.
+    const indexPath = storagePath(root, "graph", true);
+    await writeFile(indexPath, "not a database");
+    assert.equal((await call(indexStatus)).status, 500);
+    await writeFile(indexPath, "");
+    assert.equal((await ok("code-graph/status")).indexExists, false);
+    assert.deepEqual(await ok(indexStatus), { indexExists: false });
     // Re-index from Studio: one run, followed until it reports done.
     const reindex = async () => {
       let run = await ok("code-index", {});
