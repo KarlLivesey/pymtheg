@@ -69,9 +69,11 @@ fn run(a: A, b: B, t: &dyn Speak) { A::new(); B::new(); A::missing(); a.method()
     "trait objects and impl Trait reach the trait's method unless another method competes",
     lib(`trait Base { fn base(&self); } trait Speak: Base { fn f(&self); }
 impl dyn Base { fn base(&self) {} }
+impl dyn Speak { fn base() {} }
 trait Speak2 { fn g(&self); } trait Ext { fn g(&self) {} } impl<T: ?Sized> Ext for T {}
 trait Read { fn read(&self); }
 impl dyn Read { fn read(&self) {} }
+impl dyn Read + Send + Sync { fn base(&self) {} }
 fn run(t: &dyn Speak, b: Box<dyn Speak>, i: impl Speak, x: Box<dyn Speak2>) { t.base(); b.f(); i.f(); x.g(); }
 fn clash(r: &'static dyn Read, value: &impl Read) { r.read(); value.read(); }`),
     undefined,

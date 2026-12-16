@@ -361,6 +361,7 @@ function inherentOnObject(
   name: string,
 ): boolean {
   for (const member of st.allMembers.get(name) ?? []) {
+    if (data(member).receiverKind === "none") continue;
     const owner = st.memberOwners.get(member.id);
     if (owner?.kind !== "impl" || data(owner).trait) continue;
     // Check the keyword before removing spaces: `dyn Read` and `dynRead` differ.
@@ -371,19 +372,12 @@ function inherentOnObject(
     const bounds = splitBounds(type.slice(3));
     const place = declarationPlace(st, owner);
     if (!bounds || !place) return true;
+    const scope = str(data(owner).scope);
     for (const bound of bounds) {
-      const target = find(
-        st,
-        bound.replace(/<.*$/, ""),
-        place,
-        str(data(owner).scope),
-        "type",
-      );
-      if (
-        !target.complete ||
-        !target.symbols.length ||
-        target.symbols.some((t) => traits.has(t))
-      )
+      const target = find(st, bound.replace(/<.*$/, ""), place, scope, "type");
+      if (!target.complete || target.failedFiles?.length) return true;
+      if (target.symbols.some((t) => traits.has(t))) return true;
+      if (!target.symbols.length && !methodlessBound(st, bound, place, scope))
         return true;
     }
   }
