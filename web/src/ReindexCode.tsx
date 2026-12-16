@@ -202,10 +202,13 @@ export function ReindexCode({
   onIndexed,
   focusTarget,
   hideIdle = false,
+  graphSync,
 }: {
   onIndexed: (completedRevision?: number) => void;
   /** In the graph header, leave room for search when auto-sync is idle. */
   hideIdle?: boolean;
+  /** A graph refresh can notice an automatic update while this view is idle. */
+  graphSync?: AutoSyncStatus | undefined;
   focusTarget?: RefObject<HTMLElement | null>;
 }) {
   const [run, setRun] = useState<IndexView | null>(null);
@@ -221,6 +224,9 @@ export function ReindexCode({
   const syncing = automatic && autoSync.pending;
   const running = run?.state === "running";
   const checking = run?.state === "checking";
+  const idle = !running && !checking && !syncing && !starting;
+  const notice = idle && graphSync?.pending ? graphSync : undefined;
+  const handled = useRef<AutoSyncStatus | undefined>(undefined);
   // The graph can replace these controls on a server update before the
   // next progress read. Keep focus there only if it is still on a control.
   const controls = useCallback(
@@ -238,7 +244,16 @@ export function ReindexCode({
       restoreFocus.current = false;
       startButton.current?.focus();
     }
-    if (run && !running && !checking && !syncing) return;
+    // Read once for each new pending status. Only the job reply decides
+    // whether to keep polling, even if the graph still says pending.
+    if (
+      run &&
+      !running &&
+      !checking &&
+      !syncing &&
+      (!notice || notice === handled.current)
+    )
+      return;
     const controller = new AbortController();
     const { signal } = controller;
     let timer: number | undefined;
@@ -254,6 +269,7 @@ export function ReindexCode({
       }
       if (signal.aborted) return;
       setReadError("");
+      if (notice) handled.current = notice;
       setAutoSync(next.autoSync);
       // A lost start reply may leave a job running. Don't mistake an older
       // result for the outcome of this request or send a second start.
@@ -279,7 +295,7 @@ export function ReindexCode({
       controller.abort();
       window.clearTimeout(timer);
     };
-  }, [run, running, checking, syncing]);
+  }, [run, running, checking, syncing, notice]);
 
   async function start() {
     if (document.activeElement === startButton.current)
