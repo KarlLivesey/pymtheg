@@ -60,10 +60,17 @@ export function decideLoop(st: RustResolver) {
   st.decisionCuts = st.cycleCuts;
 
   const permutation = rustDecisionOrder.permute?.(st.ctx.links.length);
+  const { linkProgress, links } = st.ctx;
+  const step = Math.max(1, Math.ceil(links.length / 100));
+  let checked = 0;
 
   for (const l of permutation
     ? permutation.map((i) => st.ctx.links[i]!)
     : st.ctx.links) {
+    // Reporting before the next link counts all exits, including early continues.
+    if (linkProgress && checked % step === 0)
+      linkProgress(checked, links.length);
+    checked++;
     if (!decided(st, l.file)) continue;
     const original = data(l);
     const selected = st.scopeAudit?.includes(l);
@@ -287,6 +294,7 @@ export function decideLoop(st: RustResolver) {
     }
   }
 
+  if (checked) linkProgress?.(checked, links.length);
   if (permutation) {
     // Back to link order: later phases visit these in the order they were found.
     const rank = new Map(st.ctx.links.map((l, i) => [l.id, i]));

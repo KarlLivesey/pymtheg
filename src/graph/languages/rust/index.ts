@@ -348,6 +348,7 @@ const rust: LanguageModule = {
     fetchDependencies,
     refreshDependencies,
     dependencyInputs,
+    linkProgress,
     emit,
     kept,
   }) {
@@ -581,13 +582,16 @@ const rust: LanguageModule = {
           { phase: "analyze", context, ...(emit ? { pagedFiles: true } : {}) },
           signal,
           undefined,
-          emit
-            ? (page) => {
-                for (const file of page as AnalyzedFile[]) emit(file);
-              }
-            : undefined,
+          {
+            linkProgress,
+            onFiles: emit
+              ? (page) => {
+                  for (const file of page as AnalyzedFile[]) emit(file);
+                }
+              : undefined,
+          },
         )
-      : rustPhases.analyze(context);
+      : rustPhases.analyze(context, linkProgress);
     count("analyze.rust.lookupCuts", output.cuts);
     keepReads(kept, output);
     if (toolchain && output.toolchain)
@@ -757,8 +761,7 @@ async function resolvePaged(
       },
       signal,
       parts(),
-      undefined,
-      emitDecisions ? emitGroups : undefined,
+      { onDecisions: emitDecisions ? emitGroups : undefined },
     );
   else {
     const input = {

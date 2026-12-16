@@ -238,6 +238,8 @@ unavailable, choose **Re-index code** to build or refresh the graph. You can
 keep browsing an existing graph, cancel indexing or leave and return to see
 progress. The bar tracks the current phase. When a phase reports individual
 files, Studio shows the count and the last file processed.
+During full Rust analysis, the bar also shows how many input links have been
+checked. Analysis continues while Pymtheg processes the results.
 Your selection and search refresh when indexing finishes.
 If Studio cannot read an older graph, **Re-index code** can upgrade it.
 **Retry status** checks again without starting an index.

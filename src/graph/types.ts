@@ -435,6 +435,8 @@ export interface ProjectAnalysisContext {
   refreshDependencies?: boolean;
   /** Reports each file whose analysis is done, for index progress. */
   progress?: (path: string) => void;
+  /** Completed input links in a whole-project pass, before derived links. */
+  linkProgress?: ((done: number, total: number) => void) | undefined;
 }
 /** A module's problem the run went on past, for the index result. */
 export interface ModuleNotice {
