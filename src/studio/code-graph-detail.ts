@@ -316,13 +316,13 @@ export function searchNodes(
     return hits;
   }
   if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
-  if (scope === "notes") return matchingNotes(store, text);
+  if (scope === "notes") return matchingNotes(store, text, path);
   const names = matchingNames(store, text, path);
   if (scope === "names") return [...names.values()];
   return [
     ...(scope === "all" ? matchingFiles(store, text, SEARCH_LIMIT / 4) : []),
     ...names.values(),
-    ...matchingNotes(store, text, names),
+    ...matchingNotes(store, text, path, names),
   ];
 }
 
@@ -424,11 +424,12 @@ function matchingFiles(
 function matchingNotes(
   store: SqliteGraphStore,
   text: string,
+  path: string,
   names?: ReadonlyMap<string, SearchHit>,
 ) {
   const shown = names ? [...names.keys()] : [];
   const limit = SEARCH_LIMIT / 2;
-  const rows = noteRows(store, text, limit + 1, shown);
+  const rows = noteRows(store, text, limit + 1, shown, path);
   const hits = rows.slice(0, limit).map(
     (row): SearchHit => ({
       node: { type: "symbol", id: row.id },

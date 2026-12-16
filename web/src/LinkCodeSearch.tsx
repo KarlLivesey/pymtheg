@@ -6,7 +6,13 @@ import type { SearchHit } from "../../src/studio/code-graph-detail";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { GraphReadError } from "./GraphReadError";
 import { api, ApiError } from "./api";
-import { NamePathFilter, SearchLimit, searchUrl } from "./CodeSearch";
+import {
+  SearchPathFilter,
+  SearchLimit,
+  searchUrl,
+  noPathMatches,
+  type PathFilter,
+} from "./CodeSearch";
 
 type Hit = SearchHit & { node: { type: "symbol"; id: string } };
 const targetKey = (link: RecordCodeLinks["links"][number]) =>
@@ -37,7 +43,7 @@ export function LinkCodeSearch({
   const replacing = missing?.find((link) => targetKey(link) === target);
   const unavailable = !!target && !replacing;
   const [attempt, setAttempt] = useState(0);
-  const [path, setPath] = useState<string>();
+  const [filter, setFilter] = useState<PathFilter>();
   const [bySelector, setBySelector] = useState(false);
   // A refresh tries the exact selector again, even after showing suggestions.
   const [suggestAt, setSuggestAt] = useState<string>();
@@ -46,9 +52,7 @@ export function LinkCodeSearch({
     ? "suggestions"
     : bySelector
       ? "selector"
-      : path !== undefined
-        ? "names"
-        : "declarations";
+      : (filter?.scope ?? "declarations");
   const [query, setQuery] = useState(""),
     [found, setFound] = useState<{
       record: string;
@@ -61,7 +65,7 @@ export function LinkCodeSearch({
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   const text = query.trim();
-  const url = searchUrl(scope, text, path);
+  const url = searchUrl(scope, text, filter?.path);
   useEffect(() => {
     if (!text || !indexed) return;
     const abort = new AbortController();
@@ -131,7 +135,7 @@ export function LinkCodeSearch({
         setTarget("");
         setFound(null);
         setSuggestAt(undefined);
-        setPath(undefined);
+        setFilter(undefined);
         setQuery("");
         onLinked();
       }
@@ -190,8 +194,8 @@ export function LinkCodeSearch({
           placeholder={
             bySelector
               ? "Symbol ID, name or path:line:column"
-              : path !== undefined
-                ? "Search names"
+              : filter
+                ? `Search ${filter.scope}`
                 : "Search names and notes"
           }
           disabled={busy}
@@ -212,19 +216,19 @@ export function LinkCodeSearch({
           onChange={(e) => {
             setFound(null);
             setSuggestAt(undefined);
-            setPath(undefined);
+            setFilter(undefined);
             setBySelector(e.target.checked);
           }}
         />{" "}
         Use a graph selector
       </label>
-      {path !== undefined && (
-        <NamePathFilter
-          path={path}
+      {filter && (
+        <SearchPathFilter
+          filter={filter}
           disabled={busy}
-          onChange={setPath}
+          onChange={setFilter}
           onClose={() => {
-            setPath(undefined);
+            setFilter(undefined);
             input.current?.focus();
           }}
         />
@@ -232,7 +236,7 @@ export function LinkCodeSearch({
       <SearchLimit
         hits={hits}
         scope={scope}
-        onFilter={path === undefined && !busy ? () => setPath("") : undefined}
+        onFilter={filter || busy ? undefined : setFilter}
       />
       {suggesting && !!hits.length && (
         <p role="status" className="muted">
@@ -303,9 +307,11 @@ export function LinkCodeSearch({
       )}
       {current && !current.error && !hits.length && (
         <p role="status" className="muted">
-          {suggesting
-            ? "No suggestions in the last index."
-            : "No declaration matches. The code graph answers from its last index."}
+          {filter?.path
+            ? noPathMatches(filter, text)
+            : suggesting
+              ? "No suggestions in the last index."
+              : "No declaration matches. The code graph answers from its last index."}
           {scope === "selector" && canSuggestSelector(text) && (
             <>
               {" "}
