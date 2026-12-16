@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { Fragment, useEffect, useRef, useState } from "react";
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
+import type { DesignRecordPage } from "../../src/studio/design-graph";
 import { usePanelRead } from "./usePanelRead";
 import { isFunctionKind } from "../../src/architecture/function-design";
 import { DesignCall, type CallChange } from "./DesignCall";
@@ -169,18 +170,66 @@ export function useDesignFocus(
   );
 }
 
+type ShowGroup = (page: DesignRecordPage, takeFocus: boolean) => void;
+
+/** Keep the card open until its page arrives. Tie the request to this
+ * card's answer so that a refresh cancels the jump. */
+function ShowInGroup({
+  record,
+  show,
+}: {
+  record: DesignFocus | undefined;
+  show: ShowGroup;
+}) {
+  const button = useRef<HTMLButtonElement>(null);
+  const [requested, setRequested] = useState<DesignFocus>();
+  const active = record && requested === record;
+  const { data, error, retry } = usePanelRead<DesignRecordPage>(
+    active
+      ? "architecture/design-graph?" +
+          new URLSearchParams({ record: record.id }).toString()
+      : "",
+    record ?? "",
+  );
+  const arrive = useEffectEvent(show);
+  useEffect(() => {
+    if (data) arrive(data, document.activeElement === button.current);
+  }, [data]);
+  const loading = active && !error;
+  return (
+    <>
+      <button
+        ref={button}
+        className="text-link"
+        aria-disabled={!record}
+        onClick={() => {
+          if (!record) return;
+          if (error) retry();
+          else setRequested(loading ? undefined : record);
+        }}
+      >
+        {loading ? "Cancel" : error ? "Retry group" : "Show in group"}
+      </button>
+      {loading && <span role="status">Opening group…</span>}
+      {error && <span role="alert">{error}</span>}
+    </>
+  );
+}
+
 export function DesignFocusView({
   stop,
   read,
   follow,
   move,
   open,
+  showGroup,
 }: {
   stop: Stop;
   read: ReturnType<typeof useDesignFocus>;
   follow: Follow;
   move: (next: Stop) => void;
   open: (action: RecordAction) => void;
+  showGroup: ShowGroup;
 }) {
   const record = read.last;
   const [change, setChange] = useState<CallChange>();
@@ -220,6 +269,7 @@ export function DesignFocusView({
           <span>
             {record.kind} · {record.id.slice(5)}
           </span>
+          <ShowInGroup record={read.data} show={showGroup} />
           <button className="text-link" onClick={() => open({ id: record.id })}>
             Open in Architecture
           </button>

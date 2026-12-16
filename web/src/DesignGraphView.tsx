@@ -39,6 +39,7 @@ const top: Level = { group: "", label: "All groups", offset: 0 };
 const DESIGN = "design:files";
 const pageKey = (level: Level) =>
   JSON.stringify([level.group, level.offset, level.anchor]);
+const readKey = (page: string, changes: number) => `${page}\u0000${changes}`;
 /** The server's nodes standing for what a level does not draw itself. */
 const MORE = "@more",
   OTHERS = "@others";
@@ -186,7 +187,7 @@ export function DesignGraphView({
   }, [level, network, trail, selectedId]);
   const inspect = (action: RecordAction) =>
     onOpenRecord(action, { level, network, trail, selectedId });
-  const key = `${page}\u0000${planningChanges}`;
+  const key = readKey(page, planningChanges);
   const declared = useMemo(
     () => symbols.filter((s) => s.kind !== "type"),
     [symbols],
@@ -296,15 +297,18 @@ export function DesignGraphView({
     [data],
   );
   const pendingReturn = useRef<Level | null>(null);
+  function reveal(target: Level, id: string, takeFocus: boolean) {
+    if (takeFocus) graph.current?.focus({ preventScroll: true });
+    pendingReturn.current = takeFocus ? target : null;
+    setSelected({ at: pageKey(target), id });
+    setLevel(target);
+  }
   function allGroups() {
     const target =
       level.group === DESIGN
         ? { ...top, offset: level.fromOffset ?? 0 }
         : { ...top, anchor: level.group };
-    graph.current?.focus({ preventScroll: true });
-    pendingReturn.current = target;
-    setSelected({ at: pageKey(target), id: level.group });
-    setLevel(target);
+    reveal(target, level.group, true);
   }
   const open = (id: string) => {
     const node = byId.get(id);
@@ -334,7 +338,7 @@ export function DesignGraphView({
   // The node the panel shows: the one chosen on this level and page, else
   // the page's first, so the panel always offers its node's next step.
   const choice = selectedId && byId.has(selectedId) ? selectedId : null;
-  // The breadcrumb is gone. Only move focus if it stayed on the graph
+  // The card or breadcrumb is gone. Only move focus if it stayed on the graph
   // during this return, including a retry of the same read.
   useEffect(() => {
     if (pendingReturn.current !== level) return;
@@ -344,7 +348,9 @@ export function DesignGraphView({
     const selector = network
       ? '[data-node][aria-pressed="true"]'
       : '.code-graph-list button[aria-pressed="true"]';
-    graph.current?.querySelector<HTMLElement | SVGElement>(selector)?.focus();
+    graph.current
+      ?.querySelector<HTMLElement | SVGElement>(selector)
+      ?.focus({ preventScroll: network });
   }, [level, focus, data, shown, choice, network]);
   const choose = (id: string | null) => {
     setSelected(id === null ? null : { at: page, id });
@@ -462,6 +468,15 @@ export function DesignGraphView({
           follow={follow}
           move={(next) => setTrail((t) => [...t.slice(0, -1), next])}
           open={inspect}
+          showGroup={({ group, label, level: result }, takeFocus) => {
+            const target = { group, label, offset: result.offset };
+            setAnswer({
+              key: readKey(pageKey(target), planningChanges),
+              value: { planned: true, current: true, level: result },
+            });
+            setTrail([]);
+            reveal(target, focus.id, takeFocus);
+          }}
         />
       )}
       <div className="design-map" hidden={!!focus}>

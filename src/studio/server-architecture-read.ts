@@ -32,6 +32,7 @@ import type {
 import { linkCandidates } from "../architecture/code-links-candidates.js";
 import { CodeLinkError } from "../architecture/code-links-types.js";
 import { designFocus } from "./design-focus.js";
+import { designRecordPage } from "./design-graph.js";
 import { recordPickerPage } from "./service-record-picker.js";
 import {
   studioOverview,
@@ -39,6 +40,10 @@ import {
   studioOverviewProgress,
 } from "./service-overview.js";
 import { entitiesById, resolveTarget } from "./service-revision-index.js";
+
+const planId = (key: string) =>
+  key.startsWith("plan:") && key.length > 5 && key.length <= 125;
+
 // Architecture reads and source-contract queries. Runs before architectureWriteRoutes, which claims every other POST under /api/architecture/.
 export async function architectureReadRoutes({
   req,
@@ -55,8 +60,6 @@ export async function architectureReadRoutes({
     const group = url.searchParams.get("group") ?? "";
     const incoming = Number(url.searchParams.get("incoming") ?? 0);
     const outgoing = Number(url.searchParams.get("outgoing") ?? 0);
-    const planId = (key: string) =>
-      key.startsWith("plan:") && key.length > 5 && key.length <= 125;
     if (
       !planId(id) ||
       (group && !planId(group)) ||
@@ -73,8 +76,14 @@ export async function architectureReadRoutes({
   ) {
     const group = url.searchParams.get("group") ?? "";
     const anchor = url.searchParams.get("anchor") ?? "";
+    const record = url.searchParams.get("record");
     const id = group || anchor;
     const offset = Number(url.searchParams.get("offset") ?? 0);
+    if (record !== null) {
+      if (!planId(record) || id || offset !== 0)
+        throw new StudioError(400, "Invalid design graph record or page");
+      return send(await designRecordPage(service.architecture, record));
+    }
     if (
       (anchor && (group || offset)) ||
       id.length > 4096 ||

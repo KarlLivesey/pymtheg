@@ -1212,6 +1212,12 @@ test("plan saves refuse source choices the user did not review and concurrent pl
         "Repaired",
       );
       await ok(`architecture/work?revision=${loaded.activeRevision}`);
+      const located = await ok("architecture/design-graph?record=plan%3AR1");
+      assert.ok(
+        located.level.nodes.some(
+          (node) => node.id === "plan:R1" && node.label === "Repaired",
+        ),
+      );
       // The design graph's pages keep two properties, checked on every page
       // of every level against a model of the stored rows: each edge ends at
       // nodes the page returns, and records, code links and connections are
