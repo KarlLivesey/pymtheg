@@ -1,5 +1,19 @@
 // SPDX-License-Identifier: MIT
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
+import { CopyId } from "./CopyId";
+
+export function CopyLocation({ source }: { source: SymbolSource }) {
+  const location = `${source.file}:${source.line}`;
+  return (
+    <CopyId
+      key={`${source.id}:${location}`}
+      id={location}
+      label="Copy location"
+      accessibleName={`Copy location (${location})`}
+      manualLabel="Copy location manually"
+    />
+  );
+}
 
 /** The same numbered excerpt in the graph and when choosing code to link. */
 export function DeclarationSource({ source }: { source: SymbolSource }) {
