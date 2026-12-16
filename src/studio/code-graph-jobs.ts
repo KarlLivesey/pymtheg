@@ -20,7 +20,7 @@ export type CodeGraphRequest =
 export interface CodeGraphJob {
   id: number;
   request: CodeGraphRequest;
-  cancelled: Uint8Array | undefined;
+  cancelled: Uint8Array;
 }
 
 export interface CodeGraphJobs {
@@ -66,26 +66,24 @@ function started(jobs: CodeGraphJobs): Worker {
 export async function readCodeGraph(
   jobs: CodeGraphJobs,
   request: CodeGraphRequest,
-  signal?: AbortSignal,
+  signal: AbortSignal,
 ): Promise<unknown> {
-  if (signal?.aborted) return;
+  if (signal.aborted) return;
   const worker = started(jobs);
   const id = jobs.next++;
-  const cancelled = signal
-    ? new Uint8Array(new SharedArrayBuffer(1))
-    : undefined;
+  const cancelled = new Uint8Array(new SharedArrayBuffer(1));
   const cancel = () => {
-    Atomics.store(cancelled!, 0, 1);
+    Atomics.store(cancelled, 0, 1);
     jobs.pending.get(id)?.resolve(undefined);
   };
   try {
     return await new Promise((resolve, reject) => {
       jobs.pending.set(id, { resolve, reject });
-      signal?.addEventListener("abort", cancel);
+      signal.addEventListener("abort", cancel);
       worker.postMessage({ id, request, cancelled } satisfies CodeGraphJob);
     });
   } finally {
-    signal?.removeEventListener("abort", cancel);
+    signal.removeEventListener("abort", cancel);
     jobs.pending.delete(id);
   }
 }
