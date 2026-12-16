@@ -197,6 +197,8 @@ export async function openArchitectureStore(
   root: string,
   options: {
     readOnly?: boolean;
+    /** Limit each lock wait for a read-only diagnostic. */
+    readLockWaitMs?: number;
     writer?: HistoryWriter;
     /** Indexes presented by checkpoint ID, shared with the project's other
      * stores of one session: a checkpoint's index never changes, so the
@@ -205,13 +207,18 @@ export async function openArchitectureStore(
   } = {},
 ) {
   const project = (await checkProjectFiles(root))?.id;
+  const wait =
+    options.readOnly && options.readLockWaitMs !== undefined
+      ? { timeout: options.readLockWaitMs }
+      : {};
   const { file, databaseFile, snapshotDirectory, snapshotSource } =
-    await prepareStorageFile(root, options.readOnly);
+    await prepareStorageFile(root, options.readOnly, wait);
   // The file the connection reads: the same before and after opening, or
   // unknown (replaced meanwhile), so nothing read from it is kept.
   const before = fileIdentity(databaseFile);
   const db = openDatabase(databaseFile, {
     readOnly: options.readOnly ?? false,
+    ...wait,
   });
   const opened = before === fileIdentity(databaseFile) ? before : null;
   try {

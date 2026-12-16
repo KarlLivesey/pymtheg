@@ -163,6 +163,16 @@ function storage(): Check {
     return { name: "Storage", status: "missing", detail: String(e) };
   }
 }
+// Diagnostics must return even if another process keeps an exclusive lock.
+const lockWaitMs = 1000;
+
+function busyDetail(error: unknown, path: string) {
+  const code = sqlitePrimaryCode(error);
+  // SQLITE_BUSY or SQLITE_LOCKED
+  if (code === 5 || code === 6)
+    return `${path} is busy (${errorMessage(error)}). Wait for the other operation to finish, then run pymtheg doctor again.`;
+}
+
 /**
  * The project's planning store: it opens with this Pymtheg (a supported
  * storage version, readable project files) and SQLite finds no damage.
@@ -175,7 +185,13 @@ async function planningStore(
   const name = "Project store";
   let store: ArchitectureStore | undefined;
   try {
-    store = await openArchitectureStore(root, { readOnly: true });
+    store = await openArchitectureStore(root, {
+      readOnly: true,
+      readLockWaitMs: lockWaitMs,
+    });
+    // Keep the same read lock through the source registry check. Closing
+    // the store releases it, including on a failed check.
+    store.db.exec("BEGIN");
     const problems = store.db
       .prepare("PRAGMA quick_check")
       .all()
@@ -202,7 +218,9 @@ async function planningStore(
       project: {
         name,
         status: "failed",
-        detail: `${storagePath(root, "planning")} cannot be read: ${errorMessage(error)}`,
+        detail:
+          busyDetail(error, layout.planning) ??
+          `${storagePath(root, "planning")} cannot be read: ${errorMessage(error)}`,
       },
     };
   } finally {
@@ -215,8 +233,7 @@ function projectGraph(root: string): Check | undefined {
   try {
     const path = storagePath(root, "graph");
     if (!existsSync(path)) return undefined;
-    // A diagnostic must return even if another process holds an exclusive lock.
-    const db = openDatabase(path, { readOnly: true, timeout: 1000 });
+    const db = openDatabase(path, { readOnly: true, timeout: lockWaitMs });
     try {
       readGraphProject(db);
       return { name, status: "ready", detail: "Graph metadata readable" };
@@ -225,18 +242,11 @@ function projectGraph(root: string): Check | undefined {
     }
   } catch (error) {
     if (error instanceof graphStore.GraphIndexUnborn) return undefined;
-    const code = sqlitePrimaryCode(error);
-    // SQLITE_BUSY and SQLITE_LOCKED leave the metadata unchecked.
-    if (code === 5 || code === 6)
-      return {
-        name,
-        status: "failed",
-        detail: `${layout.graph} is busy (${errorMessage(error)}). Wait for the other operation to finish, then run pymtheg doctor again.`,
-      };
     return {
       name,
       status: "failed",
       detail:
+        busyDetail(error, layout.graph) ??
         graphDamageError(error, layout.graph)?.message ??
         `${layout.graph} cannot be read: ${errorMessage(error)}`,
     };
