@@ -129,6 +129,7 @@ export async function runCommandIndex(
     inModule,
     options.progress,
     parseTotal,
+    () => captured,
     () => rustRefresh,
   );
   const readCounts = indexCounts(currentStore);
@@ -244,9 +245,10 @@ export async function runCommandIndex(
         : {}),
       onFileCompared: (path) => {
         signal.throwIfAborted();
+        captured++;
         options.progress?.({
           phase: "inventory",
-          done: ++captured,
+          done: captured,
           total,
           path,
         });
