@@ -7,17 +7,13 @@ import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { api } from "./api";
 import { shownRecordId } from "./display";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
-import type { PickerScope } from "../../src/studio/service-record-picker";
+import type {
+  PickerRecord,
+  PickerScope,
+} from "../../src/studio/service-record-picker";
 
-export interface PickedRecord {
-  id: string;
-  name: string;
-  kind: string;
-  status: string;
-  owner: string;
-  document: string;
-}
-export type MatchAction = "first" | "open-single" | null;
+export type PickedRecord = PickerRecord;
+export type MatchAction = "first" | "open" | null;
 interface Page {
   items: PickedRecord[];
   total: number;
@@ -36,6 +32,7 @@ export function RecordPicker({
   placeholder,
   autoFocus = false,
   requireQuery = false,
+  exactFirst = false,
   planningChanges,
   action = null,
 }: {
@@ -50,6 +47,7 @@ export function RecordPicker({
   placeholder?: string;
   autoFocus?: boolean;
   requireQuery?: boolean;
+  exactFirst?: boolean;
   planningChanges?: number;
   action?: MatchAction;
 }) {
@@ -69,6 +67,7 @@ export function RecordPicker({
   const list = useId();
   const input = useRef<HTMLInputElement>(null);
   const params = new URLSearchParams({ scope, q: text, limit: "20" });
+  if (exactFirst) params.set("exactFirst", "1");
   if (revision) params.set("revision", revision);
   if (notInVersion) params.set("notInVersion", notInVersion);
   for (const id of exclude) params.append("exclude", id);
@@ -138,7 +137,8 @@ function Matches({
     if (!action || !page) return;
     const first = results.current?.querySelector("li button");
     if (!(first instanceof HTMLButtonElement)) return;
-    if (action === "open-single" && page.total === 1) first.click();
+    if (action === "open" && (page.total === 1 || page.items[0]?.exact))
+      first.click();
     else first.focus();
   }, [action, page]);
   useLayoutEffect(() => {

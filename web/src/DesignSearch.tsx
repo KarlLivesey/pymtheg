@@ -31,7 +31,7 @@ export function DesignSearch({
     if (target instanceof HTMLInputElement) {
       if (key === "Escape") change("");
       else if (key === "Enter" || key === "ArrowDown")
-        setAction(key === "Enter" ? "open-single" : "first");
+        setAction(key === "Enter" ? "open" : "first");
       else return;
       event.preventDefault();
       return;
@@ -68,6 +68,7 @@ export function DesignSearch({
     >
       <RecordPicker
         requireQuery
+        exactFirst
         planningChanges={planningChanges}
         action={action}
         label="Search the design graph"
