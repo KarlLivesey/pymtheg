@@ -2,7 +2,7 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { randomUUID } from "node:crypto";
 import { beginImmediate } from "../storage/write-lock.js";
-import { GraphIndexUnborn } from "./store-errors.js";
+import { GraphIndexUnborn, sqlitePrimaryCode } from "./store-errors.js";
 import { count } from "./work.js";
 import { rollupTables } from "./store-rollup.js";
 import { installNotes } from "./store-notes.js";
@@ -229,8 +229,7 @@ export function readGraphProject(db: DatabaseSync): string {
   } catch (error) {
     // SQLITE_ERROR here means a missing table or column. The opener
     // handles database damage for both readers and writers.
-    const code = ((error as { errcode?: number }).errcode ?? 0) & 0xff;
-    if (error instanceof Error && code === 1)
+    if (error instanceof Error && sqlitePrimaryCode(error) === 1)
       throw Error(
         `Cannot read graph metadata (${error.message}); rebuild the index`,
         { cause: error },
