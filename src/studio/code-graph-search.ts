@@ -37,7 +37,6 @@ export function* nameTiers(
   // Apply the path before every cutoff. Only filtered scans need the
   // wider covering indexes that include the declaration's file.
   const filter = pathFilter(path);
-  const suffix = path ? "_file" : "";
   const params =
     typeof path !== "string"
       ? { text, file: path.file }
@@ -74,13 +73,26 @@ export function* nameTiers(
   const contains = "instr(lower(name),lower(:text))>0";
   const preferred = `kind NOT IN (${MEMBER_KINDS})`;
   if (typeof path !== "string") {
-    // Seek by file instead of walking the project-wide name indexes.
-    const matches = `SELECT id FROM graph_symbols WHERE ${contains}`;
-    yield read(`${matches} AND ${preferred}`, " ORDER BY name,kind,id");
-    yield read(matches, order);
+    // Read preferred names first in their usual order. When the whole
+    // result fits, the detail lookup orders the remaining IDs for us.
+    const rows = prepare(
+      `SELECT id,${preferred} AS preferred
+       FROM graph_symbols WHERE file=:file AND ${contains}
+       ORDER BY preferred DESC,name,kind,id LIMIT :limit`,
+    ).all({ text, file: path.file, limit });
+    const first: string[] = [];
+    const members: string[] = [];
+    for (const row of rows)
+      (row.preferred ? first : members).push(row.id as string);
+    yield first;
+    // At the cutoff, the final tier needs its own order across all kinds.
+    if (rows.length === limit)
+      yield read(`SELECT id FROM graph_symbols WHERE ${contains}`, order);
+    else yield members;
     return;
   }
 
+  const suffix = path ? "_file" : "";
   // Read both substring tiers together until one fills. The kind index
   // already gives the preferred tier in its usual order. For a short
   // result the other tier fits too, regardless of its index order.
