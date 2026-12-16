@@ -272,9 +272,15 @@ function walkNode(ex: GoExtractor, node: Node): void {
         if (type) walk(ex, type);
         for (const value of values) walk(ex, value);
         const descs = specDescs(ex, names, type, values);
+        // All initializers see the outer bindings, even in a grouped declaration.
+        const initializers =
+          type?.type === "function_type" && values.length === names.length
+            ? values.map((value) => describe(ex.scopes, value))
+            : undefined;
         names.forEach((name, index) =>
           declare(ex, name.text, descs[index]!, {
             at: name,
+            ...(initializers && { initializer: initializers[index]! }),
             initialized: values.length > 0,
             literal: isFuncLiteral(values, names.length, index),
             namedType: !!type && unparen(type).type !== "function_type",

@@ -33,6 +33,8 @@ func Copies(p func()) {
 		run()
 		var next = run
 		next()
+		var typedCopy func() = next
+		typedCopy()
 	}
 	changed := run
 	changed = Other1
@@ -252,7 +254,7 @@ test("calls through one local func literal target the enclosing function; parame
         ?.data?.localBinding,
       { name: "run", start, end: start + 3 },
     );
-    for (const name of ["run", "next"])
+    for (const name of ["run", "next", "typedCopy"])
       assert.deepEqual(
         by("Copies", name).map((call) => [call.target, call.localBinding]),
         [["Copies", name]],
@@ -300,8 +302,7 @@ test("calls through one local func literal target the enclosing function; parame
       by("Multi", "c").map((call) => [call.target, call.localBinding]),
       [[null, null]],
     );
-    // Declared with a value that is not a func literal: a named function,
-    // with or without a declared func type. Main's targets.
+    // The same named function with an inferred or explicit func type.
     assert.deepEqual(
       [...by("VarNamed", "f"), ...by("VarNamed", "g")].map((call) => [
         call.name,
@@ -310,7 +311,7 @@ test("calls through one local func literal target the enclosing function; parame
       ]),
       [
         ["f", "Other", null],
-        ["g", null, null],
+        ["g", "Other", null],
       ],
     );
     // A func literal, then a write the extractor cannot follow (a range or

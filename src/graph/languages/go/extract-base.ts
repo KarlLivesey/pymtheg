@@ -210,6 +210,7 @@ export function declare(
   if (name === "_" || !ex.scopes.length) return;
   const binding: Binding = {
     d: desc,
+    ...(declared.initializer && { initializer: declared.initializer }),
     writes: [],
     opaque: false,
     literalWrites: [],

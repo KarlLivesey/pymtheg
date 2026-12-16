@@ -7,6 +7,8 @@ import type { Node } from "web-tree-sitter";
 /** A local variable during extraction: its declared value and every later write. */
 export interface Binding {
   d: Desc;
+  /** An explicit func signature describes results, its initializer the callee. */
+  initializer?: Desc;
   writes: Desc[];
   /** Some write is not knowable (address taken, op-assignment, range/receive `=`). */
   opaque: boolean;
@@ -28,6 +30,7 @@ export interface Binding {
 /** Facts of a declaration, for local calls (see `localCalls`). */
 export interface Declared {
   at?: Node;
+  initializer?: Desc;
   parameter?: boolean;
   initialized?: boolean;
   literal?: boolean;
@@ -149,19 +152,29 @@ export function rootKind(desc: Desc, depth = 0): string {
  * func type can hide a write. A single later assignment proves a direct
  * recursive call, but a copy could have been made before that assignment.
  */
-export function singleLiteral(binding: Binding): boolean {
+export function localCallee(binding: Binding): "literal" | Desc | undefined {
   let current = binding;
+  let typed = false;
   while (!current.parameter && !current.opaque && !current.namedType) {
-    if (!current.initialized)
-      return (
+    if (!current.initialized) {
+      if (
         current === binding &&
         current.writes.length === 1 &&
-        current.literalWrites[0] === true
-      );
-    if (current.writes.length) return false;
-    if (current.literal) return true;
-    if (current.d.k !== "ref") return false;
-    current = current.d.b as Binding;
+        current.literalWrites[0]
+      )
+        return "literal";
+      return;
+    }
+    if (current.writes.length) return;
+    if (current.literal) return "literal";
+    // Only an explicit func type hides the initializer from finalize().
+    // Follow copies without replacing the static type used by f().Method().
+    if (current.initializer) typed = true;
+    const value = current.initializer ?? current.d;
+    if (value.k !== "ref")
+      return typed && (value.k === "name" || value.k === "sel")
+        ? value
+        : undefined;
+    current = value.b as Binding;
   }
-  return false;
 }

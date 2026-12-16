@@ -6,7 +6,7 @@ import { basename } from "node:path";
 import type { Node } from "web-tree-sitter";
 import type { Json } from "../../types.js";
 import type { Desc, ImportFact } from "./model.js";
-import { finalize, singleLiteral } from "./extract-bindings.js";
+import { finalize, localCallee } from "./extract-bindings.js";
 import { describe } from "./extract-describe.js";
 import { fieldOf, fieldsOf, named, range, unparen } from "./extract-syntax.js";
 import { typedValue } from "./extract-types.js";
@@ -66,10 +66,15 @@ export function extractGoFile(ex: GoExtractor, root: Node): void {
   // caller.
   for (const { link, binding } of ex.localCalls) {
     const data = link.data as { [key: string]: Json };
-    if (binding.parameter && binding.name) data.localParameter = binding.name;
+    if (binding.parameter && binding.name) {
+      data.localParameter = binding.name;
+      continue;
+    }
+    const callee = localCallee(binding);
+    if (!callee) continue;
+    if (callee !== "literal") data.expr = callee as unknown as Json;
     else if (
       binding.name &&
-      singleLiteral(binding) &&
       // Inside a function or method: a literal in a package-level
       // initializer has no enclosing function to target.
       ["function", "method"].includes(
