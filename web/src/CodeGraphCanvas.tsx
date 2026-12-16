@@ -127,7 +127,8 @@ export function CodeGraphCanvas({
       )}
       <GraphViewport
         placed={placed}
-        selected={selected ?? reveal}
+        selected={selected}
+        reveal={reveal}
         onClear={() => onSelect(null)}
       >
         {drawn.map(({ edge, weight: count }) => {
