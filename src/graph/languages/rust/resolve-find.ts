@@ -224,6 +224,17 @@ const ownPathHere = (st: RustResolver, name: string) => {
     : undefined;
 };
 
+// A lookup often sees one condition twice, from the site and its module.
+// Keep the same sorted, distinct strings for lookup and both memo keys.
+function lookupConditions(conditions: string[]): string[] {
+  if (conditions.length < 2) return conditions;
+  if (conditions.length > 2) return [...new Set(conditions)].sort();
+  const first = conditions[0]!;
+  const second = conditions[1]!;
+  if (first === second) return [first];
+  return first < second ? conditions : [second, first];
+}
+
 export function find(
   st: RustResolver,
   raw: string,
@@ -237,8 +248,10 @@ export function find(
   // do not compete with that crate there (see useHeadHasOuterBinding).
   useHead = false,
 ): Found {
-  if (loc.conditions?.length)
-    loc = { ...loc, conditions: [...new Set(loc.conditions)].sort() };
+  if (loc.conditions?.length) {
+    const conditions = lookupConditions(loc.conditions);
+    if (conditions !== loc.conditions) loc = { ...loc, conditions };
+  }
   if (st.failedFiles.has(loc.file)) return broken(st, [loc.file]);
   if (ns === "import")
     return merge(
@@ -296,7 +309,7 @@ export function find(
     // where that filter can read them.
     accessFrom?.conditions?.length &&
     st.accessSensitiveCrates.has(accessFrom.crate.root)
-      ? [...new Set(accessFrom.conditions)].sort()
+      ? lookupConditions(accessFrom.conditions)
       : undefined,
     useHead,
   ]);
@@ -344,7 +357,7 @@ export function find(
         !!loc.uncertain,
         !!loc.directoryUnverified,
         accessFrom.conditions?.length
-          ? [...new Set(accessFrom.conditions)].sort()
+          ? lookupConditions(accessFrom.conditions)
           : undefined,
         st.helperBusy.size ? [...st.helperBusy].sort() : undefined,
       ])
