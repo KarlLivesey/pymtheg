@@ -26,7 +26,7 @@ export type OverviewTarget =
   | { to: "record"; id: string }
   | { to: "code-graph" }
   | { to: "design-graph" }
-  | { to: "editor" };
+  | { to: "editor"; view?: "findings" | "evidence" };
 
 const words = (s: string) => s.replaceAll("_", " ").replaceAll("-", " ");
 /** Declaration kinds as a sentence names them. */
@@ -584,7 +584,7 @@ export function Overview({
             <br />
             <button
               className="overview-link"
-              onClick={() => onOpen({ to: "editor" })}
+              onClick={() => onOpen({ to: "editor", view: "findings" })}
             >
               <span
                 className={
@@ -597,8 +597,13 @@ export function Overview({
               >
                 {checked.findings} design{" "}
                 {checked.findings === 1 ? "finding" : "findings"}
-              </span>{" "}
-              ·{" "}
+              </span>
+            </button>{" "}
+            ·{" "}
+            <button
+              className="overview-link"
+              onClick={() => onOpen({ to: "editor", view: "evidence" })}
+            >
               <span className={checked.pending ? "overview-warn" : ""}>
                 {checked.pending} pending{" "}
                 {checked.pending === 1 ? "check" : "checks"}

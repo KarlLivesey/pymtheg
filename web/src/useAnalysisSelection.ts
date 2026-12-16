@@ -59,7 +59,10 @@ export function useTraceSettings(runId: string | undefined, property: string) {
 export type TraceSettings = ReturnType<typeof useTraceSettings>;
 
 // Work and Evidence each keep their own search and page for the current run.
-export function useResultListSettings(runId: string | undefined) {
+export function useResultListSettings(
+  runId: string | undefined,
+  initialFilter = "all",
+) {
   const defaults = {
     runId,
     query: "",
@@ -68,7 +71,10 @@ export function useResultListSettings(runId: string | undefined) {
     start: 0,
     includeScope: false,
   };
-  const [settings, setSettings] = useState(defaults);
+  const [settings, setSettings] = useState(() => ({
+    ...defaults,
+    filter: initialFilter,
+  }));
   if (settings.runId !== runId) setSettings(defaults);
   return {
     ...settings,
@@ -109,8 +115,9 @@ export type EventControls = {
 export function useEvidenceSettings(
   runId: string | undefined,
   results: AnalysisResult[] | undefined,
+  initialFilter: string,
 ) {
-  const settings = useResultListSettings(runId);
+  const settings = useResultListSettings(runId, initialFilter);
   const [events, setEvents] = useState(
     () => new WeakMap<AnalysisResult, EventControls>(),
   );
@@ -332,6 +339,16 @@ export function useAnalysisSelection(
     setFindingFile(null);
     setTracedOnly(false);
   }
+  // Evidence owns its filters while the editor is open. Only seed them
+  // for the visit that starts from the pending count on Overview.
+  const [pendingRun, setPendingRun] = useState<string>();
+  if (pendingRun && (!editorOpen || pendingRun !== runId))
+    setPendingRun(undefined);
+  function openOverviewResults(view: "findings" | "evidence") {
+    if (view === "findings") resetFindingFilters();
+    else setPendingRun(runId);
+    selectTab(view, true);
+  }
   function openTrace(propertyId: string, owner = runId) {
     setTrace({ runId: owner, propertyId });
     setTraceIndex(0);
@@ -350,6 +367,8 @@ export function useAnalysisSelection(
     setTab,
     selectTab,
     resetFindingFilters,
+    openOverviewResults,
+    initialEvidenceFilter: pendingRun ? "unresolved" : "all",
     openTrace,
     compareWith,
     query,
