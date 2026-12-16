@@ -4,6 +4,7 @@
 import type React from "react";
 import { useMemo, useRef, useState } from "react";
 import type { StudioRun, SymbolView } from "../../src/studio/protocol";
+import type { EditorOffsets } from "../../src/studio/editor-offsets";
 import type { RangeDraft } from "../../src/studio/range-data";
 import { BlockEditor } from "./BlockEditor";
 import { blocks } from "./blocks";
@@ -30,6 +31,7 @@ export function SourcePane({
   current,
   clientId,
   value,
+  offsets,
   frozen,
   dirty,
   checkedText,
@@ -72,6 +74,7 @@ export function SourcePane({
   // Identifies runs started by this window.
   clientId: string;
   value: string;
+  offsets: EditorOffsets;
   frozen: boolean;
   dirty: boolean;
   checkedText: string | undefined;
@@ -130,6 +133,7 @@ export function SourcePane({
     editorMode === "text" && checkedCurrent ? current?.report : undefined,
     path,
     value,
+    offsets,
     range,
     setRange,
   );
@@ -252,6 +256,7 @@ export function SourcePane({
           }
           documentId={documentId}
           value={value}
+          offsets={offsets}
           readonly={frozen}
           range={range}
           checkedText={checkedText}

@@ -21,6 +21,7 @@ import type {
   StudioRun,
   SymbolView,
 } from "../../src/studio/protocol";
+import { editorOffsets } from "../../src/studio/editor-offsets";
 import type { RecoveryView } from "../../src/studio/recovery";
 import { mergeRun } from "../../src/studio/state";
 import { AnalysisPane, AnalysisTabs } from "./AnalysisPane";
@@ -391,10 +392,12 @@ function App() {
   );
   const checkedCurrent =
     checkedText === value || !!copies?.some((s) => s.text === value);
+  const offsets = useMemo(() => editorOffsets(value), [value]);
   const { authoringSymbol, symbolAt, navigate } = useSymbolNavigation({
     symbols,
     path: sourcePath,
     value,
+    sourceOffset: offsets.source,
     cursor,
     selectedEntry,
     resolved: !(historical && !frozen),
@@ -992,6 +995,7 @@ function App() {
                   current={current}
                   clientId={clientId}
                   value={value}
+                  offsets={offsets}
                   frozen={frozen}
                   dirty={dirty}
                   checkedText={checkedText}
