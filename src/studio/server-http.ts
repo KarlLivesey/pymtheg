@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { errorMessage } from "../shared/error-message.js";
 import { ZodError } from "zod";
+import { CodeLinkError } from "../architecture/code-links-types.js";
+import { sqliteFailure } from "../storage/sqlite-errors.js";
 import { ArchitectureConflict } from "../architecture/import-merge.js";
 import { json } from "../shared/identity.js";
 import { StudioError, type StudioService } from "./service.js";
@@ -111,36 +113,41 @@ export function sendError(res: ServerResponse, error: unknown): void {
     res.end();
     return;
   }
-  const status =
-    error instanceof StudioError || error instanceof ArchitectureConflict
-      ? error.status
-      : error instanceof ZodError
-        ? 400
-        : error instanceof Error &&
-            /database is locked|SQLITE_BUSY/i.test(error.message)
-          ? 503
-          : /Invalid data:/.test(errorMessage(error))
-            ? 400
-            : /64 MiB archive limit/.test(errorMessage(error))
-              ? 413
-              : 500;
+  let status: number;
+  let message: string;
+  if (error instanceof StudioError || error instanceof ArchitectureConflict) {
+    status = error.status;
+    message = errorMessage(error);
+  } else if (error instanceof ZodError) {
+    status = 400;
+    message =
+      "Invalid request: " +
+      error.issues
+        .slice(0, 4)
+        .map(
+          (issue) => `${issue.path.join(".") || "request"}: ${issue.message}`,
+        )
+        .join("; ");
+  } else if (
+    (error instanceof CodeLinkError && error.code === "locked") ||
+    sqliteFailure(error) === "locked"
+  ) {
+    status = 503;
+    message =
+      "The architecture store is busy with another writer. Retry after that operation finishes; your request was not saved.";
+  } else {
+    message = errorMessage(error);
+    status = /Invalid data:/.test(message)
+      ? 400
+      : /64 MiB archive limit/.test(message)
+        ? 413
+        : 500;
+  }
+  if (status === 413)
+    message +=
+      " Export an individual revision from the selected snapshot instead. Whole-history export has no revision-subset option; existing history is preserved.";
   const failure = {
-    error:
-      error instanceof ZodError
-        ? "Invalid request: " +
-          error.issues
-            .slice(0, 4)
-            .map(
-              (issue) =>
-                `${issue.path.join(".") || "request"}: ${issue.message}`,
-            )
-            .join("; ")
-        : status === 503
-          ? "The architecture store is busy with another writer. Retry after that operation finishes; your request was not saved."
-          : errorMessage(error) +
-            (status === 413
-              ? " Export an individual revision from the selected snapshot instead. Whole-history export has no revision-subset option; existing history is preserved."
-              : ""),
+    error: message,
     ...(status === 409
       ? {
           conflictKind:
