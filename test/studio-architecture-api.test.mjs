@@ -1510,7 +1510,7 @@ test("a planning record shows its requirement links to code and their state afte
     const file = join(root, "total.ts");
     await writeFile(
       file,
-      "export function total(n: number) { return n + 1; }\n",
+      '/** Add "tax" here. */\nexport function total(n: number) { return n + 1; }\n',
     );
     // The first planning write made outside Studio after it starts is
     // announced: Studio serves no one before its watcher holds the state it
@@ -2058,6 +2058,11 @@ test("a planning record shows its requirement links to code and their state afte
       all.filter((h) => h.node.type === "symbol"),
     );
     const hit = declarations.find((h) => h.name === "total");
+    const quoted = await ok("code-graph/search?scope=notes&text=x%22");
+    assert.deepEqual(
+      quoted.map((h) => h.node),
+      [hit.node],
+    );
     assert.equal(
       (
         await ok("architecture/code-links/add", {
