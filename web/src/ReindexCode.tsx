@@ -23,6 +23,7 @@ interface IndexRun {
   firstStaleFile?: StaleFile;
   failedFileCount?: number;
   firstFailedPath?: string;
+  firstFailedReason?: string;
   error?: string;
   autoSync?: { mode: string; pending: boolean; reason?: string };
 }
@@ -100,6 +101,12 @@ function indexStatus(run: IndexView) {
           {run.firstFailedPath && (
             <>
               Check <code>{run.firstFailedPath}</code>.{" "}
+              {run.firstFailedReason && (
+                <>
+                  {run.firstFailedReason}
+                  <br />
+                </>
+              )}
             </>
           )}
           Run <code>pymtheg graph status</code> for details, then fix the issues

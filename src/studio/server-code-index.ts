@@ -7,6 +7,7 @@
 // nothing (C-62), and the next sync after this index finds nothing changed.
 import * as graphJobs from "../mcp/graph-jobs.js";
 import type { GraphJobs, GraphJob } from "../mcp/graph-jobs.js";
+import { textPage } from "../shared/text-pages.js";
 import { StudioError } from "./service.js";
 import { body, object, type StudioRoute } from "./server-http.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
@@ -22,12 +23,23 @@ export const codeIndex = (root: string): CodeIndex => ({
   root,
 });
 
+/** Use the same job as the path, even if a newer index has replaced the file. */
+function failureReason(job: GraphJob, ref: unknown) {
+  if (typeof ref !== "string") return;
+  const detail = job.view?.details.get(ref);
+  if (!detail) return;
+  const { reason } = JSON.parse(detail) as { reason?: unknown };
+  if (typeof reason !== "string" || !reason) return;
+  const { text, nextOffset } = textPage(reason, 0, 400);
+  return nextOffset === null ? text : text + "…";
+}
+
 /** What Studio shows of an index run: its state, phase and counts. */
 function view(job: GraphJob | null) {
   if (!job) return { state: "none" as const };
   const summary = job.view?.summary;
   // Includes context and capture failures outside the source file counts.
-  const firstFailedPath = job.view?.tables.failed_files?.[0]?.path;
+  const failure = job.view?.tables.failed_files?.[0];
   const counts = summary?.counts as Record<string, number> | undefined;
   const sync = summary?.sync as
     | { complete?: boolean; revision?: number }
@@ -51,8 +63,12 @@ function view(job: GraphJob | null) {
           firstStaleFile: job.view?.tables.stale_files?.[0],
         }
       : {}),
-    ...(typeof firstFailedPath === "string"
-      ? { failedFileCount: summary?.failedFileCount, firstFailedPath }
+    ...(typeof failure?.path === "string"
+      ? {
+          failedFileCount: summary?.failedFileCount,
+          firstFailedPath: failure.path,
+          firstFailedReason: failureReason(job, failure.detailRef),
+        }
       : {}),
     ...(job.error
       ? {

@@ -627,7 +627,7 @@ try {
   await expect(search).toBeFocused();
   await expect(excerpt).toContainText(/return sum\n/);
   await expect(graph.locator(".reindex-code [role=status]")).toContainText(
-    "1 file failed in the last Studio run. Check broken.ts.",
+    "1 file failed in the last Studio run. Check broken.ts. Syntax error at line 1",
   );
   await graph
     .getByRole("button", { name: "Show files with indexing problems (1)" })
