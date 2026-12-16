@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isComposing } from "./search-keys";
 import type {
   SearchHit,
   SearchScope,
@@ -115,7 +116,7 @@ export function SearchPathFilter({
         disabled={disabled}
         onChange={(e) => onChange({ ...filter, path: e.target.value })}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return;
+          if (isComposing(e)) return;
           if (e.key === "Enter" && onOpen) {
             e.preventDefault();
             onOpen();

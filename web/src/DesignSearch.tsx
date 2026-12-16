@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isPlainKey } from "./search-keys";
 import { useState, type KeyboardEvent } from "react";
 import { RecordPicker, type MatchAction } from "./RecordPicker";
 import { useChanged } from "./useChanged";
@@ -21,15 +22,7 @@ export function DesignSearch({
 
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     const { key, target, currentTarget } = event;
-    if (
-      event.nativeEvent.isComposing ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
-      !(target instanceof HTMLElement)
-    )
-      return;
+    if (!isPlainKey(event) || !(target instanceof HTMLElement)) return;
     // Moving focus must not let the same held key open a match or clear the query.
     if (event.repeat && (key === "Enter" || key === "Escape")) {
       event.preventDefault();

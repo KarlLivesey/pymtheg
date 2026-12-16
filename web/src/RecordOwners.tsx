@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isComposing } from "./search-keys";
 import { useMemo, useState } from "react";
 import { useChanged } from "./useChanged";
 
@@ -52,7 +53,7 @@ export function RecordOwners({
         onKeyDown={(event) => {
           if (
             event.key === "Enter" &&
-            !event.nativeEvent.isComposing &&
+            !isComposing(event) &&
             matches.length === 1
           )
             choose(matches[0]![0]);
