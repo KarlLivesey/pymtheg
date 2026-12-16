@@ -2884,6 +2884,11 @@ test("a planning record shows its requirement links to code and their state afte
       notes.map((hit) => hit.file),
       ["locked.ts"],
     );
+    const inFile = (text, path) =>
+      ok(`code-graph/search?scope=this-file&text=${text}&path=${path}`);
+    assert.deepEqual(await inFile("d", "locked.ts"), filtered);
+    assert.deepEqual(await inFile("example", "locked.ts"), notes);
+    assert.deepEqual(await inFile("d", "locked"), []);
     await changePlanVersion({
       root,
       action: "plan",

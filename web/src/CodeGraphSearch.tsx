@@ -17,6 +17,7 @@ import {
 
 const scopes: Record<GraphSearchScope, string> = {
   all: "All",
+  "this-file": "This file",
   names: "Names",
   files: "Files",
   notes: "Notes",
@@ -35,10 +36,12 @@ function keepSearchOpen(event: MouseEvent) {
 /** Keep typing and navigating results local to the search box. Only
  * opening a result changes the graph and its selection. */
 export function CodeGraphSearch({
+  file,
   codeChanges,
   problems,
   onOpen,
 }: {
+  file: string | null;
   codeChanges: number;
   problems: number;
   onOpen: (hit: SearchHit) => void;
@@ -47,6 +50,7 @@ export function CodeGraphSearch({
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLLIElement>(null);
   const [selectedScope, setScope] = useState<GraphSearchScope>("all");
+  if (selectedScope === "this-file" && !file) setScope("all");
   const [filter, setFilter] = useState<PathFilter>();
   const scope = filter?.scope ?? selectedScope;
   const listingProblems = isProblemScope(scope);
@@ -65,7 +69,11 @@ export function CodeGraphSearch({
     error?: string;
   }>();
   const text = query.trim();
-  const url = searchUrl(lookup, text, filter?.path);
+  const url = searchUrl(
+    lookup,
+    text,
+    lookup === "this-file" ? (file ?? undefined) : filter?.path,
+  );
   const current =
     answer?.codeChanges === codeChanges && answer.url === url
       ? answer
@@ -134,6 +142,8 @@ export function CodeGraphSearch({
   }
 
   function emptyMessage() {
+    if (scope === "this-file")
+      return `No names or notes match “${text}” in this file.`;
     if (filter?.path) return noPathMatches(filter, text);
     if (text)
       return `${suggesting ? "No suggestions for" : "Nothing matches"} “${text}”.`;
@@ -158,11 +168,14 @@ export function CodeGraphSearch({
           value={scope}
           onChange={(e) => changeScope(e.target.value as GraphSearchScope)}
         >
-          {Object.entries(scopes).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
-          ))}
+          {Object.entries(scopes).map(
+            ([value, label]) =>
+              (value !== "this-file" || file) && (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ),
+          )}
         </select>
         <input
           ref={input}
@@ -179,11 +192,13 @@ export function CodeGraphSearch({
           placeholder={
             scope === "all"
               ? "Search names, files and notes…"
-              : scope === "selector"
-                ? "Name, symbol ID or path:line:column…"
-                : listingProblems
-                  ? "Filter by file path…"
-                  : "Search " + scopes[scope].toLowerCase() + "…"
+              : scope === "this-file"
+                ? "Search names and notes in this file…"
+                : scope === "selector"
+                  ? "Name, symbol ID or path:line:column…"
+                  : listingProblems
+                    ? "Filter by file path…"
+                    : "Search " + scopes[scope].toLowerCase() + "…"
           }
           value={query}
           onChange={(e) => change(e.target.value)}
@@ -311,7 +326,7 @@ export function CodeGraphSearch({
           <SearchLimit
             hits={hits}
             scope={lookup}
-            onFilter={filter ? undefined : setFilter}
+            onFilter={filter || scope === "this-file" ? undefined : setFilter}
           />
           {suggesting && (
             <p role="status" className="muted">

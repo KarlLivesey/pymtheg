@@ -43,6 +43,8 @@ export function SearchLimit({
           >
             Filter {group} by path
           </button>
+        ) : scope === "this-file" ? (
+          `Type more of the ${kind}.`
         ) : (
           `Type more of the ${kind} or path.`
         )}
@@ -52,6 +54,7 @@ export function SearchLimit({
   if (
     scope === "names" ||
     scope === "notes" ||
+    scope === "this-file" ||
     scope === "all" ||
     scope === "declarations"
   ) {

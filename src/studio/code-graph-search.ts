@@ -18,7 +18,11 @@ const MEMBER_KINDS = [
   .map((kind) => `'${kind}'`)
   .join(",");
 
-function pathFilter(path: string) {
+/** A path fragment across the project, or a single open file. */
+export type SearchPath = string | { file: string };
+
+function pathFilter(path: SearchPath) {
+  if (typeof path !== "string") return " AND file=:file";
   return path ? " AND instr(lower(file),lower(:path))>0" : "";
 }
 
@@ -27,14 +31,19 @@ export function* nameTiers(
   store: SqliteGraphStore,
   text: string,
   limit: number,
-  path: string,
+  path: SearchPath,
 ) {
   const db = store.db;
   // Apply the path before every cutoff. Only filtered scans need the
   // wider covering indexes that include the declaration's file.
   const filter = pathFilter(path);
   const suffix = path ? "_file" : "";
-  const params = path ? { text, path } : { text };
+  const params =
+    typeof path !== "string"
+      ? { text, file: path.file }
+      : path
+        ? { text, path }
+        : { text };
   function prepare(sql: string) {
     store.readCheckpoint?.();
     // During the first index, fall back to the table until the indexes exist.
@@ -45,25 +54,36 @@ export function* nameTiers(
       return db.prepare(sql.replace(/INDEXED BY \w+/, ""));
     }
   }
-  function read(sql: string) {
-    return prepare(`${sql}${filter} LIMIT :limit`)
+  function read(sql: string, order = "") {
+    return prepare(`${sql}${filter}${order} LIMIT :limit`)
       .all({ ...params, limit })
       .map((row) => row.id as string);
   }
 
-  yield read("SELECT id FROM graph_symbols WHERE name=:text");
+  const order = typeof path !== "string" ? " ORDER BY name,id" : "";
+  yield read("SELECT id FROM graph_symbols WHERE name=:text", order);
   yield read(
     "SELECT id FROM graph_symbols WHERE json_extract(body,'$.identity')=:text",
+    order,
   );
   yield read(
     "SELECT id FROM graph_symbols WHERE name>=:text AND name<:text||char(1114111)",
+    order,
   );
+
+  const contains = "instr(lower(name),lower(:text))>0";
+  const preferred = `kind NOT IN (${MEMBER_KINDS})`;
+  if (typeof path !== "string") {
+    // Seek by file instead of walking the project-wide name indexes.
+    const matches = `SELECT id FROM graph_symbols WHERE ${contains}`;
+    yield read(`${matches} AND ${preferred}`, " ORDER BY name,kind,id");
+    yield read(matches, order);
+    return;
+  }
 
   // Read both substring tiers together until one fills. The kind index
   // already gives the preferred tier in its usual order. For a short
   // result the other tier fits too, regardless of its index order.
-  const contains = "instr(lower(name),lower(:text))>0";
-  const preferred = `kind NOT IN (${MEMBER_KINDS})`;
   const byKind = `FROM graph_symbols INDEXED BY graph_symbol_name_kind${suffix}`;
   const first: string[] = [];
   const members: string[] = [];
@@ -181,7 +201,7 @@ export function noteRows(
   text: string,
   limit: number,
   shown: readonly string[],
-  path: string,
+  path: SearchPath,
 ) {
   const db = store.db;
   store.readCheckpoint?.();
@@ -195,6 +215,13 @@ export function noteRows(
     limit,
     ...(shown.length && { shown: JSON.stringify(shown) }),
   };
+  if (typeof path !== "string")
+    return db
+      .prepare(
+        `${noteSymbols} WHERE file=:file AND matchAt>0${unseen("id")} ORDER BY rowid LIMIT :limit`,
+      )
+      .all({ ...params, file: path.file })
+      .map(noteResult);
   const filter = pathFilter(path);
   const byPath = path ? { path } : {};
   const indexed = hasNotes(db);
