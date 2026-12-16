@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
 import type { NodeDetail } from "../../src/studio/code-graph-detail";
 
-export function UnresolvedLinkHint({
+export function CodeGraphLinkHint({
   detail,
   onShowInFile,
 }: {
   detail: NodeDetail;
   onShowInFile: ((path: string, id: string) => void) | null;
 }) {
-  const go = detail.goImport;
-  const example = go ?? detail.missingGlobalTypes;
+  const example =
+    detail.rustDependency ?? detail.goImport ?? detail.missingGlobalTypes;
   if (!example) return null;
   const { name, line, sourceId } = example;
-  const { title, reason, advice } = guidance(go);
+  const { title, reason, advice } = guidance(detail);
   return (
     <section className="code-graph-warning" aria-label={title}>
       <h3>{title}</h3>
@@ -37,7 +37,23 @@ export function UnresolvedLinkHint({
   );
 }
 
-function guidance(go: NodeDetail["goImport"]) {
+function guidance({ rustDependency, goImport: go }: NodeDetail) {
+  if (rustDependency)
+    return {
+      title: "Missing Rust dependency source",
+      reason: (
+        <>
+          the source for the <code>{rustDependency.crate}</code> crate was
+          unavailable during indexing.
+        </>
+      ),
+      advice: (
+        <>
+          If you trust this workspace, run <code>cargo fetch</code> in its
+          directory.
+        </>
+      ),
+    };
   if (!go)
     return {
       title: "Missing global types",
