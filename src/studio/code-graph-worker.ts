@@ -8,7 +8,7 @@ import { parentPort, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
-import { fileView } from "./code-graph.js";
+import { fileView, type SourceCache } from "./code-graph.js";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import { storagePath } from "../storage/local.js";
@@ -28,6 +28,7 @@ interface WorkerState {
   store: SqliteGraphStore | null;
   version: number | null;
   answers: Map<string, unknown>;
+  source: SourceCache;
   /** The folder rollup, opened on first use, and its parts checked for this data version. */
   rollup: DatabaseSync | null;
   fresh: Set<"files" | "pairs">;
@@ -38,24 +39,10 @@ const state: WorkerState = {
   store: null,
   version: null,
   answers: new Map(),
+  source: {},
   rollup: null,
   fresh: new Set(),
 };
-
-function current(state: WorkerState): SqliteGraphStore | null {
-  state.store ??= openGraph(state.root);
-  if (!state.store) return null;
-  // data_version changes when another connection (an index) commits.
-  const version = Number(
-    state.store.db.prepare("PRAGMA data_version").get()!.data_version,
-  );
-  if (version !== state.version) {
-    state.version = version;
-    state.answers.clear();
-    state.fresh.clear();
-  }
-  return state.store;
-}
 
 /**
  * The folder rollup: the graph's own when an index has kept it current, or
@@ -94,11 +81,16 @@ function read(
       rollup(state, store, "files");
       return folderLinks(rollup(state, store, "pairs"), request.dir);
     case "file":
-      return fileView(store, request.path);
+      return fileView(store, request.path, state.source);
     case "source":
-      return symbolSource(store, request.id);
+      return symbolSource(store, request.id, state.source);
     case "detail":
-      return nodeDetail(store, request.node, request.includeSource);
+      return nodeDetail(
+        store,
+        request.node,
+        request.includeSource,
+        state.source,
+      );
     case "focus":
       return focusView(store, request.id, request.direction, request.depth);
     case "path":
@@ -109,8 +101,33 @@ function read(
 }
 
 function answer(state: WorkerState, request: CodeGraphRequest): unknown {
-  const store = current(state);
+  const store = (state.store ??= openGraph(state.root));
   if (!store) return { indexExists: false };
+  // Pin the version check and the selection together. A concurrent index
+  // must never pair new declaration offsets with text from the old graph.
+  if (
+    request.op === "file" ||
+    request.op === "detail" ||
+    request.op === "source"
+  )
+    return graphStore.readCommandSnapshot(store, () =>
+      answerForVersion(state, store, request),
+    );
+  return answerForVersion(state, store, request);
+}
+
+function answerForVersion(
+  state: WorkerState,
+  store: SqliteGraphStore,
+  request: CodeGraphRequest,
+): unknown {
+  const version = graphStore.commandDataVersion(store);
+  if (version !== state.version) {
+    state.version = version;
+    state.answers.clear();
+    state.source = {};
+    state.fresh.clear();
+  }
   const key = JSON.stringify(request);
   if (state.answers.has(key)) return state.answers.get(key);
   const result = read(state, store, request);

@@ -143,13 +143,32 @@ export function fileSummary(store: SqliteGraphStore, path: string) {
     .get(path);
 }
 
-export function fileView(store: SqliteGraphStore, path: string): FileView {
+/** The last file opened in one data version of the graph. */
+export interface SourceCache {
+  file?: { path: string; text: string };
+}
+
+export function fileText(
+  store: SqliteGraphStore,
+  path: string,
+  cache?: SourceCache,
+): string {
+  if (cache?.file?.path === path) return cache.file.text;
+  const text = graphStore.fileSnapshot(store, path)?.text ?? "";
+  if (cache) cache.file = { path, text };
+  return text;
+}
+
+export function fileView(
+  store: SqliteGraphStore,
+  path: string,
+  cache?: SourceCache,
+): FileView {
   checkedPath(path);
   const db = store.db;
   store.readCheckpoint?.();
   const file = fileSummary(store, path);
-  const snapshot = graphStore.fileSnapshot(store, path);
-  const starts = lineStarts(snapshot?.text ?? "");
+  const starts = lineStarts(fileText(store, path, cache));
   const declarations: Declaration[] = db
     .prepare(
       // One parse of each body for all the fields read from it.
