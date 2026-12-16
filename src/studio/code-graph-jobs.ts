@@ -15,6 +15,14 @@ export type CodeGraphRequest =
   | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
   | { op: "path"; from: string; to: string };
 
+// Keep cancellation per caller, outside the request used as the cache key.
+// A second worker message could only run after the synchronous read finished.
+export interface CodeGraphJob {
+  id: number;
+  request: CodeGraphRequest;
+  cancelled: Uint8Array | undefined;
+}
+
 export interface CodeGraphJobs {
   root: string;
   worker: Worker | null;
@@ -40,7 +48,6 @@ function started(jobs: CodeGraphJobs): Worker {
     "message",
     (message: { id: number; result?: unknown; error?: string }) => {
       const job = jobs.pending.get(message.id);
-      jobs.pending.delete(message.id);
       if (message.error !== undefined) job?.reject(Error(message.error));
       else job?.resolve(message.result);
     },
@@ -56,16 +63,31 @@ function started(jobs: CodeGraphJobs): Worker {
   return worker;
 }
 
-export function readCodeGraph(
+export async function readCodeGraph(
   jobs: CodeGraphJobs,
   request: CodeGraphRequest,
+  signal?: AbortSignal,
 ): Promise<unknown> {
+  if (signal?.aborted) return;
   const worker = started(jobs);
   const id = jobs.next++;
-  return new Promise((resolve, reject) => {
-    jobs.pending.set(id, { resolve, reject });
-    worker.postMessage({ id, request });
-  });
+  const cancelled = signal
+    ? new Uint8Array(new SharedArrayBuffer(1))
+    : undefined;
+  const cancel = () => {
+    Atomics.store(cancelled!, 0, 1);
+    jobs.pending.get(id)?.resolve(undefined);
+  };
+  try {
+    return await new Promise((resolve, reject) => {
+      jobs.pending.set(id, { resolve, reject });
+      signal?.addEventListener("abort", cancel);
+      worker.postMessage({ id, request, cancelled } satisfies CodeGraphJob);
+    });
+  } finally {
+    signal?.removeEventListener("abort", cancel);
+    jobs.pending.delete(id);
+  }
 }
 
 export async function closeCodeGraph(jobs: CodeGraphJobs): Promise<void> {

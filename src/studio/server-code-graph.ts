@@ -229,7 +229,10 @@ export function codeGraphRoutes(
     const read = request(url);
     if (!read) return false;
     try {
-      const answer = await readCodeGraph(jobs, read);
+      const signal =
+        read.op === "search" ? abortOnClose(res).signal : undefined;
+      const answer = await readCodeGraph(jobs, read, signal);
+      if (signal?.aborted) return true;
       if (object(answer)) {
         if (read.op === "status") {
           if (read.existsOnly) return send(answer);
