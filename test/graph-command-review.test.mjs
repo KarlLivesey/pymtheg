@@ -264,6 +264,11 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
       formatGraph(indexed),
       /Warning \[partial-files\].*code\.ts.*tsconfig\.json.*missing\.json/,
     );
+    const example = indexed.warnings.find(
+      (w) => w.code === "partial-files",
+    ).example;
+    assert.equal(example.path, "code.ts");
+    assert.match(example.reason, /tsconfig\.json.*missing\.json/);
     await writeFile(join(root, "missing.json"), "{}");
     const repaired = await executeGraph({
       command: "search",

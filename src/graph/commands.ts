@@ -158,6 +158,8 @@ export interface GraphResponse {
     code: string;
     message: string;
     files: string[];
+    /** Bounded display text from one file in this warning, never a selector. */
+    example?: { path: string; reason: string };
     incomplete?: boolean;
   }[];
   truncated: boolean;
