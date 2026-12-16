@@ -265,7 +265,12 @@ export function AnalysisPane({
           </button>
         </div>
       )}
-      {current?.error && (
+      {current?.phase === "interrupted" && current.error && (
+        <div className="snapshot-banner" role="status">
+          {current.error}
+        </div>
+      )}
+      {current?.status === "failed" && current.error && (
         <div className="message error-message" role="alert">
           Run failed: {current.error}
         </div>
@@ -384,6 +389,10 @@ export function AnalysisPane({
                 ? () => onDraftFromRun(currentScenario)
                 : undefined
             }
+            onReviewResults={() => {
+              evidenceSettings.reset();
+              selection.selectTab("evidence", true);
+            }}
             onCheck={() => void runCheck()}
           />
         )}
