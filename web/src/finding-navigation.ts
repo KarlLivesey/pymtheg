@@ -39,8 +39,18 @@ export function useFindingNavigation(
       .sort((a, b) => a.span.start - b.span.start);
   }, [report, path, value]);
 
+  const target = range?.finding;
+  const index = useMemo(() => {
+    if (typeof target === "number") return target;
+    if (!target || !rows?.length) return;
+    // Several findings or related links can point to identical text.
+    // Only the original span from this report identifies the clicked row.
+    const first = findingFromCaret(rows, target.start, false);
+    for (let i = first; rows[i]?.span.start === target.start; i++) {
+      if (rows[i]!.span === target) return i;
+    }
+  }, [rows, target]);
   if (!rows?.length) return;
-  const index = range?.finding;
   const row = index === undefined ? undefined : rows[index];
   // A new report can arrive while a finding is selected.
   const selected =
@@ -63,5 +73,5 @@ export function useFindingNavigation(
     const { start, end } = rows[next]!.span;
     setRange({ ...range, start, end, focus: true, finding: next });
   };
-  return { move, selected, total: rows.length };
+  return { move, selected, index, total: rows.length };
 }

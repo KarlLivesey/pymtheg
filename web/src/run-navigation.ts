@@ -35,7 +35,8 @@ export type SourceRange = {
   start: number;
   end: number;
   focus?: boolean;
-  finding?: number;
+  // F8 stores an index. A source link can identify a finding by its span.
+  finding?: number | Span;
   comparison?: {
     inspected: string;
     baseline: string;
@@ -107,7 +108,7 @@ export function runNavigation(
       ? (span: Span) =>
           show(
             { ...view, file: relative(span.file) },
-            { start: span.start, end: span.end, comparison },
+            { start: span.start, end: span.end, finding: span, comparison },
           )
       : undefined;
   return {

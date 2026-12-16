@@ -116,7 +116,8 @@ export function Editor(props: {
   value: string;
   offsets: EditorOffsets;
   readonly: boolean;
-  range: { start: number; end: number; focus?: boolean } | null;
+  range: { start: number; end: number } | null;
+  focusRange: boolean;
   checkedText: string | undefined;
   completions: (site: CompletionSite | undefined) => Completion[];
   onChange: (text: string, lines: number) => void;
@@ -491,7 +492,8 @@ export function Editor(props: {
     });
   }, [props.range, props.value, props.offsets]);
   useEffect(() => {
-    if (props.range?.focus) view.current?.focus();
+    // Only a new jump should move focus, not a later change of report.
+    if (props.range && latest.current.focusRange) view.current?.focus();
   }, [props.range]);
   return (
     <div

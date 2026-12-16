@@ -172,6 +172,9 @@ try {
   await page
     .getByRole("button", { name: /T002.*main\.pym:2:10/ })
     .press("Enter");
+  await expect(source).toBeFocused();
+  await page.keyboard.press("F8");
+  await expect(page.locator(".source-finding")).toHaveText("call need(x);");
   await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
   await expect(search).toHaveValue("t002");
   await expect(errors).toHaveAttribute("aria-pressed", "true");
