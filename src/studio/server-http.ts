@@ -69,7 +69,8 @@ export async function body(
   for await (const chunk of req as AsyncIterable<Buffer | string>) {
     const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += buffer.length;
-    if (size > maxBytes) throw new StudioError(413, "Request exceeds 8 MiB");
+    if (size > maxBytes)
+      throw new StudioError(413, `Request exceeds ${maxBytes / 2 ** 20} MiB`);
     chunks.push(buffer);
   }
   try {
@@ -143,9 +144,6 @@ export function sendError(res: ServerResponse, error: unknown): void {
         ? 413
         : 500;
   }
-  if (status === 413)
-    message +=
-      " Export an individual revision from the selected snapshot instead. Whole-history export has no revision-subset option; existing history is preserved.";
   const failure = {
     error: message,
     ...(status === 409

@@ -4,6 +4,7 @@ import {
   sourceTargetsSchema,
 } from "../shared/source-contracts.js";
 import { StudioError } from "./service.js";
+import { HistoryArchiveTooLarge } from "../architecture/history.js";
 import { draftKeySchema } from "../architecture/draft.js";
 import {
   object,
@@ -508,16 +509,20 @@ export async function architectureReadRoutes({
         Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0),
       ),
     );
-  if (req.method === "GET" && url.pathname === "/api/architecture/history")
-    return send(
-      (
-        await withVerificationRuns(
-          service,
-          await studio.storageHooks.exportArchitectureHistory(service),
-          false,
-        )
-      ).archive,
-    );
+  if (req.method === "GET" && url.pathname === "/api/architecture/history") {
+    const history = await studio.storageHooks
+      .exportArchitectureHistory(service)
+      .catch((error: unknown) => {
+        if (error instanceof HistoryArchiveTooLarge)
+          throw new StudioError(
+            413,
+            error.message +
+              " Export an individual revision from the selected snapshot instead. Whole-history export has no revision-subset option; existing history is preserved.",
+          );
+        throw error;
+      });
+    return send((await withVerificationRuns(service, history, false)).archive);
+  }
   if (req.method === "GET" && url.pathname === "/api/architecture/export")
     return send(
       await studio.exportArchitecture(

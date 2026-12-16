@@ -30,6 +30,7 @@ import { until } from "./until.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";
+import { HistoryArchiveTooLarge } from "../dist/architecture/history.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import { changePlanVersion } from "../dist/architecture/plan-versions-store.js";
 import * as studio from "../dist/studio/service.js";
@@ -605,13 +606,17 @@ test("invalid requests, missing content and busy stores return actionable errors
       original = { ...hooks };
     try {
       hooks.exportArchitectureHistory = async () => {
-        throw Error(
-          "Portable history exceeds the 64 MiB archive limit. Existing history was not changed.",
-        );
+        throw new HistoryArchiveTooLarge();
       };
       const quota = await call("architecture/history");
       assert.equal(quota.status, 413);
       assert.match(quota.body.error, /individual revision/);
+      hooks.exportArchitectureHistory = async () => {
+        throw new studio.StudioError(413, "Source exceeds 2 MiB");
+      };
+      const source = await call("architecture/history");
+      assert.equal(source.status, 413);
+      assert.equal(source.body.error, "Source exceeds 2 MiB");
       hooks.exportArchitectureHistory = async () => {
         throw Error("database is locked");
       };
