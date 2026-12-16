@@ -2,6 +2,7 @@
 import { printLegacyNotice } from "../storage/legacy.js";
 import {
   findProjectRoot,
+  layout,
   openDatabase,
   storagePath,
 } from "../storage/local.js";
@@ -26,6 +27,7 @@ import { runBackend, type BackendOptions } from "../backends/adapter.js";
 import { discoverLanguages } from "../graph/registry.js";
 import { indexProject } from "../graph/indexer.js";
 import { openSqliteGraphStore } from "../graph/store.js";
+import { readGraphProject } from "../graph/store-schema.js";
 import * as graphStore from "../graph/store.js";
 export type Check = {
   name: string;
@@ -197,6 +199,29 @@ async function planningStore(root: string): Promise<Check | undefined> {
     if (store) closeArchitectureStore(store);
   }
 }
+/** Check the same metadata a graph reader needs, without scanning the index. */
+function projectGraph(root: string): Check | undefined {
+  const name = "Project code graph";
+  try {
+    const path = storagePath(root, "graph");
+    if (!existsSync(path)) return undefined;
+    // A diagnostic must return even if another process holds an exclusive lock.
+    const db = openDatabase(path, { readOnly: true, timeout: 1000 });
+    try {
+      readGraphProject(db);
+      return { name, status: "ready", detail: "Graph metadata readable" };
+    } finally {
+      db.close();
+    }
+  } catch (error) {
+    if (error instanceof graphStore.GraphIndexUnborn) return undefined;
+    return {
+      name,
+      status: "failed",
+      detail: `${layout.graph} cannot be read: ${errorMessage(error)}`,
+    };
+  }
+}
 /**
  * The project's design folder: readable, and loadable as a command loads
  * it (no merge conflicts, a consistent plan, whole records). Absent while
@@ -366,18 +391,19 @@ export async function doctor(
   signal: AbortSignal,
   options: { nodeVersion?: string } = {},
 ) {
-  printLegacyNotice(findProjectRoot(process.cwd()));
+  const root = findProjectRoot(process.cwd());
+  printLegacyNotice(root);
   const checks: Check[] = [nodeCheck(options.nodeVersion)];
   checks.push(...(await engines(signal)));
   checks.push(storage());
-  const project = await planningStore(findProjectRoot(process.cwd()));
+  const project = await planningStore(root);
   if (project) checks.push(project);
-  const design = designFolder(findProjectRoot(process.cwd()));
+  const graph = projectGraph(root);
+  if (graph) checks.push(graph);
+  const design = designFolder(root);
   if (design) checks.push(design);
   try {
-    const privateDesign = await privateDesignCheck(
-      findProjectRoot(process.cwd()),
-    );
+    const privateDesign = await privateDesignCheck(root);
     if (privateDesign) checks.push(privateDesign);
   } catch {
     // The planning store's own check reports a store that cannot be read.
@@ -385,7 +411,7 @@ export async function doctor(
   checks.push(...(await codeGraph()));
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);
-  const route = await rustRouteCheck(findProjectRoot(process.cwd()), signal);
+  const route = await rustRouteCheck(root, signal);
   if (route) checks.push(route);
   checks.push(await dependencyDownloads());
   try {

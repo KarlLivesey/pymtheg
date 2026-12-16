@@ -340,6 +340,11 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
     );
     newer.exec("CREATE TABLE meta (key TEXT); PRAGMA user_version=99;");
     newer.close();
+    await mkdir(join(project, ".pymtheg/rebuildable"));
+    await writeFile(
+      join(project, ".pymtheg/rebuildable/graph.sqlite"),
+      "not SQLite",
+    );
     // A design folder a command would refuse to load is reported too.
     await mkdir(join(project, ".pymtheg/design/plan"), { recursive: true });
     await writeFile(join(project, ".pymtheg/design/plan/order"), "gone\n");
@@ -349,6 +354,8 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
     assert.equal(checks["Go code graph"].status, "ready");
     assert.equal(checks["Project store"].status, "failed");
     assert.match(checks["Project store"].detail, /newer Pymtheg/);
+    assert.equal(checks["Project code graph"].status, "failed");
+    assert.match(checks["Project code graph"].detail, /graph\.sqlite.*rebuild/);
     assert.equal(checks["Project design"].status, "failed");
     assert.match(checks["Project design"].detail, /plan\/order names gone/);
     assert.equal(report.ready, false);
