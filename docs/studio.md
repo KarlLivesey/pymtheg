@@ -273,6 +273,8 @@ Use **Copy selector** in a declaration's panel to reuse its exact symbol ID
 in this search, a graph command or an MCP request. **Copy location** copies
 the project-relative path and first line of the indexed declaration as
 `path:line`. Several declarations can share a line.
+**Copy excerpt** copies the displayed source without line numbers, up to
+400 lines. If clipboard access is blocked, Studio selects the text for you.
 An exact project-relative path comes first. Files shows up to 40 matching
 paths. File graph opens the diagram. Where available, File source opens
 the stored code.
@@ -691,6 +693,7 @@ declaration, a suggestion or a **Link code** search result. For changed or
 moved code, the preview shows the current declaration without accepting it.
 In the preview, choose **Copy selector** for the exact symbol ID or
 **Copy location** for the project-relative `path:line`.
+**Copy excerpt** copies the displayed source without line numbers.
 To explore a declaration's file and calls, choose **Open in code graph**
 on a linked declaration or in a preview. Opening a preview does not create
 a link. Return to **Architecture** to continue with the same record.

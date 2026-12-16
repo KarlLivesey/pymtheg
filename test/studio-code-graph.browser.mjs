@@ -147,6 +147,16 @@ try {
   const location = graph.getByLabel("Copy location manually");
   await expect(location).toBeFocused();
   await expect(location).toHaveValue("service/pricing/total.go:4");
+  await graph.getByRole("button", { name: "Copy excerpt" }).press("Enter");
+  const copied = graph.getByLabel("Copy excerpt manually");
+  await expect(copied).toBeFocused();
+  const pricing = await readFile(
+    join(root, "service/pricing/total.go"),
+    "utf8",
+  );
+  await expect(copied).toHaveValue(
+    pricing.split("\n").slice(3).join("\n").trimEnd(),
+  );
   await search.fill(await location.inputValue());
   await expect(results).toContainText("ComputeTotal");
   await search.press("Escape");
