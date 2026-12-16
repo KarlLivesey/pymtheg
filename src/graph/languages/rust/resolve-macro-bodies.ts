@@ -82,15 +82,14 @@ export function bodyCall(
  * a direct declaration in a different module, so even a generated name
  * competing with a glob import cannot change the answer.
  */
-function initializerGate(
+function initializerCall(
   st: RustResolver,
   site: GraphLink,
   loc: Place,
   macro: GraphSymbol,
   profile: MacroProfile,
   call: MacroProfile["calls"][number],
-  target: GraphSymbol,
-): string | undefined {
+): { gate: string; found: Found } | undefined {
   const attribute = call.functionAttribute;
   if (!attribute || call.repeated || call.within.length) return;
   const gate = conditionalAttributes.get(attribute);
@@ -105,10 +104,27 @@ function initializerGate(
     loc.noImplicitPrelude ||
     data(macro).localInnerMacros ||
     itemPresence(st, site).length ||
-    target.kind !== "function" ||
-    !possible(st, [...(loc.conditions ?? []), gate])
+    opaqueAttribute(st, attribute, loc, "") ||
+    !standardAt(st, attribute, site, loc, "") ||
+    !profile.bodyMacros.every(({ name }) =>
+      standardSafe(st, name, site, loc, ""),
+    )
   )
     return;
+  // The call exists only in builds containing the generated function.
+  // Its helper may have a different definition in other builds.
+  const conditions = [...(loc.conditions ?? []), gate];
+  if (!possible(st, conditions)) return;
+  const found = bodyCall(
+    st,
+    call.path,
+    call.argumentCount,
+    { ...loc, conditions },
+    "",
+  );
+  if (!found.complete || found.failedFiles?.length) return;
+  const [target, other] = unique(found.symbols);
+  if (target?.kind !== "function" || other) return;
   const owners = ownerPlace(st, target.file, str(data(target).scope));
   const owner = owners[0];
   if (
@@ -121,14 +137,7 @@ function initializerGate(
     call.path !== `crate::${owner.scope}::${target.name}`
   )
     return;
-  if (
-    !opaqueAttribute(st, attribute, loc, "") &&
-    standardAt(st, attribute, site, loc, "") &&
-    profile.bodyMacros.every(({ name }) =>
-      standardSafe(st, name, site, loc, ""),
-    )
-  )
-    return gate;
+  return { gate, found };
 }
 
 /**
@@ -201,7 +210,14 @@ export function macroBodyCalls(
         // Sysroot paths have no workspace target; dropping a derived link
         // loses nothing a caller query could use.
         if (["std", "core", "alloc"].includes(head)) continue;
-        const found = bodyCall(st, path, call.argumentCount, at, from);
+        const initializer =
+          m === first && single && call.functionAttribute
+            ? initializerCall(st, site, loc, m, profile, call)
+            : undefined;
+        const gate = initializer?.gate;
+        const found =
+          initializer?.found ??
+          bodyCall(st, path, call.argumentCount, at, from);
         const targets = unique(found.symbols);
         const reasons: string[] = [];
         if (!found.complete)
@@ -216,14 +232,6 @@ export function macroBodyCalls(
         )
           reasons.push("macro-body-name-unverified");
         if (!single) reasons.push("macro-arm-unverified");
-        const gate =
-          m === first &&
-          single &&
-          call.functionAttribute &&
-          found.complete &&
-          targets.length === 1
-            ? initializerGate(st, site, loc, m, profile, call, targets[0]!)
-            : undefined;
         if (!proved && !gate) reasons.push("macro-expansion-unverified");
         if (call.repeated || pathRepeated)
           reasons.push("macro-repetition-unverified");
