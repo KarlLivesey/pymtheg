@@ -156,26 +156,40 @@ function run(
 }
 
 /** The children shown at this level: the largest, up to the node limit. */
-function shownChildren(db: DatabaseSync, dir: string) {
-  const { values, inside } = folderBounds(dir);
-  const rows = run(
+function shownChildren(
+  db: DatabaseSync,
+  { values, inside }: ReturnType<typeof folderBounds>,
+  view: "nodes" | "links",
+) {
+  // Links need only the IDs, ranked exactly as the nodes are.
+  const details =
+    view === "nodes"
+      ? ",count(*) AS files,min(path) AS first,max(path) AS last"
+      : "";
+  return run(
     db,
-    `SELECT ${childOf("path")} AS id,count(*) AS files,sum(symbols) AS symbols,
-       min(path) AS first,max(path) AS last
+    `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols${details}
      FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id
      ORDER BY symbols DESC,id LIMIT ${NODE_LIMIT}`,
     values,
   );
-  const [{ n }] = run(
-    db,
-    `SELECT count(DISTINCT ${childOf("path")}) AS n FROM graph_rollup_files WHERE ${inside("path")}`,
-    values,
-  ) as [{ n: number }];
-  return { rows, total: Number(n), prefix: values.prefix };
 }
 
 export function folderNodes(db: DatabaseSync, dir: string): FolderNodes {
-  const { rows, total, prefix } = shownChildren(db, dir);
+  const bounds = folderBounds(dir);
+  const { values, inside } = bounds;
+  const { prefix } = values;
+  const rows = shownChildren(db, bounds, "nodes");
+  // Only a full page can have hidden children.
+  let more = 0;
+  if (rows.length === NODE_LIMIT) {
+    const [{ n }] = run(
+      db,
+      `SELECT count(DISTINCT ${childOf("path")}) AS n FROM graph_rollup_files WHERE ${inside("path")}`,
+      values,
+    ) as [{ n: number }];
+    more = Number(n) - rows.length;
+  }
   const nodes = rows
     .map((row): FolderNode => {
       const id = row.id as string,
@@ -194,13 +208,14 @@ export function folderNodes(db: DatabaseSync, dir: string): FolderNodes {
       };
     })
     .sort((a, b) => a.label.localeCompare(b.label));
-  return { dir, nodes, more: total - nodes.length };
+  return { dir, nodes, more };
 }
 
 export function folderLinks(db: DatabaseSync, dir: string): FolderLinks {
-  const { values, inside } = folderBounds(dir);
+  const bounds = folderBounds(dir);
+  const { values, inside } = bounds;
   const shown = new Set(
-    shownChildren(db, dir).rows.map((row) => row.id as string),
+    shownChildren(db, bounds, "links").map((row) => row.id as string),
   );
   const node = (id: string) => (id === OUTSIDE || shown.has(id) ? id : MORE);
   const sums = `SELECT ${childOf("src")} AS a,${childOf("dst")} AS b,kind,class,sum(n) AS n FROM graph_rollup_pairs`;
