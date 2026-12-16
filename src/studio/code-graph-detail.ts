@@ -10,7 +10,12 @@ import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { problemStatus } from "../graph/store-schema.js";
-import { fileRows, noteRows, searchExcerpt } from "./code-graph-search.js";
+import {
+  fileRows,
+  nameTiers,
+  noteRows,
+  searchExcerpt,
+} from "./code-graph-search.js";
 import {
   checkedPath,
   FILE_SYMBOL,
@@ -92,18 +97,6 @@ export interface SearchHit {
 
 const SOURCE_LINES = 400,
   SEARCH_LIMIT = 40;
-/** Kinds searched after the others: what a declaration holds, not declares. */
-const MEMBER_KINDS = [
-  "parameter",
-  "property",
-  "field",
-  "variable",
-  "variant",
-  "getter",
-  "setter",
-]
-  .map((kind) => `'${kind}'`)
-  .join(",");
 
 /** How a link reaches its target, as SQL over `l`. */
 const linkClass = `CASE WHEN l.target IS NOT NULL THEN 'resolved'
@@ -334,11 +327,6 @@ export function searchNodes(
 
 function matchingNames(store: SqliteGraphStore, text: string) {
   const db = store.db;
-  // Declarations in tiers, each a bounded read that stops at the limit:
-  // the exact name or identity and names starting with the text (through
-  // their indexes), then names containing it anywhere (any case), first
-  // among declarations that are not locals or members. No tier reads every
-  // declaration to rank them.
   const found = new Map<string, SearchHit>();
   const take = (rows: Record<string, unknown>[]) => {
     for (const row of rows) {
@@ -353,32 +341,8 @@ function matchingNames(store: SqliteGraphStore, text: string) {
         });
     }
   };
-  // Substring tiers scan the covering name indexes, not the declarations'
-  // rows; the few found are then read in full.
-  const contains = "instr(lower(name),lower(:text))>0";
-  for (const read of [
-    "SELECT id FROM graph_symbols WHERE name=:text LIMIT :limit",
-    "SELECT id FROM graph_symbols WHERE json_extract(body,'$.identity')=:text LIMIT :limit",
-    "SELECT id FROM graph_symbols WHERE name>=:text AND name<:text||char(1114111) LIMIT :limit",
-    `SELECT id FROM graph_symbols INDEXED BY graph_symbol_name_kind
-     WHERE ${contains} AND kind NOT IN (${MEMBER_KINDS}) LIMIT :limit`,
-    `SELECT id FROM graph_symbols INDEXED BY graph_symbol_name WHERE ${contains} LIMIT :limit`,
-  ]) {
-    if (found.size >= SEARCH_LIMIT) break;
-    store.readCheckpoint?.();
-    // A first index builds the name indexes as it finishes: until then
-    // the same read scans the table.
-    let statement;
-    try {
-      statement = db.prepare(read);
-    } catch (error) {
-      if (!/no such index/.test(String(error))) throw error;
-      statement = db.prepare(read.replace(/INDEXED BY \w+/, ""));
-    }
-    const ids = statement
-      .all({ text, limit: SEARCH_LIMIT })
-      .map((row) => row.id as string)
-      .filter((id) => !found.has(id));
+  for (const tier of nameTiers(store, text, SEARCH_LIMIT)) {
+    const ids = tier.filter((id) => !found.has(id));
     if (ids.length)
       take(
         db
@@ -388,6 +352,7 @@ function matchingNames(store: SqliteGraphStore, text: string) {
           )
           .all(JSON.stringify(ids)),
       );
+    if (found.size >= SEARCH_LIMIT) break;
   }
   return found;
 }

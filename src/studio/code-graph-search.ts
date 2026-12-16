@@ -5,6 +5,82 @@ import { fileSummaryIndex, problemStatus } from "../graph/store-schema.js";
 import { hasNotes } from "../graph/store-notes.js";
 import { firstDiagnostic } from "./code-graph.js";
 
+/** Kinds searched after the others: what a declaration holds, not declares. */
+const MEMBER_KINDS = [
+  "parameter",
+  "property",
+  "field",
+  "variable",
+  "variant",
+  "getter",
+  "setter",
+]
+  .map((kind) => `'${kind}'`)
+  .join(",");
+
+/** Read only the next tier needed to fill the result page. */
+export function* nameTiers(
+  store: SqliteGraphStore,
+  text: string,
+  limit: number,
+) {
+  const db = store.db;
+  function prepare(sql: string) {
+    store.readCheckpoint?.();
+    // During the first index, fall back to the table until the indexes exist.
+    try {
+      return db.prepare(sql);
+    } catch (error) {
+      if (!/no such index/.test(String(error))) throw error;
+      return db.prepare(sql.replace(/INDEXED BY \w+/, ""));
+    }
+  }
+  function read(sql: string) {
+    return prepare(sql)
+      .all({ text, limit })
+      .map((row) => row.id as string);
+  }
+
+  yield read("SELECT id FROM graph_symbols WHERE name=:text LIMIT :limit");
+  yield read(
+    "SELECT id FROM graph_symbols WHERE json_extract(body,'$.identity')=:text LIMIT :limit",
+  );
+  yield read(
+    "SELECT id FROM graph_symbols WHERE name>=:text AND name<:text||char(1114111) LIMIT :limit",
+  );
+
+  // Read both substring tiers together until one fills. The kind index
+  // already gives the preferred tier in its usual order. For a short
+  // result the other tier fits too, regardless of its index order.
+  const contains = "instr(lower(name),lower(:text))>0";
+  const preferred = `kind NOT IN (${MEMBER_KINDS})`;
+  const byKind = "FROM graph_symbols INDEXED BY graph_symbol_name_kind";
+  const first: string[] = [];
+  const members: string[] = [];
+  const rows = prepare(
+    `SELECT id,${preferred} AS preferred ${byKind} WHERE ${contains}`,
+  );
+  for (const row of rows.iterate({ text })) {
+    const tier = row.preferred ? first : members;
+    tier.push(row.id as string);
+    if (tier.length === limit) break;
+  }
+
+  // A page of members may hide preferred declarations further on.
+  if (members.length === limit)
+    yield read(
+      `SELECT id ${byKind} WHERE ${contains} AND ${preferred} LIMIT :limit`,
+    );
+  else yield first;
+
+  // When the cutoff matters, take exactly the usual page by name and ID.
+  if (first.length + members.length >= limit)
+    yield read(
+      `SELECT id FROM graph_symbols INDEXED BY graph_symbol_name WHERE ${contains} LIMIT :limit`,
+    );
+  else yield members;
+}
+
 const problemFilters: Record<ProblemScope, string> = {
   problems: problemStatus,
   failed: "status='failed'",
