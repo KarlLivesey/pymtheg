@@ -9,10 +9,12 @@ import { BlockEditor } from "./BlockEditor";
 import { blocks } from "./blocks";
 import { Editor, type EditorActions } from "./Editor";
 import { editorCompletions } from "./editor-completions";
+import { useFindingNavigation } from "./finding-navigation";
+import type { SourceRange } from "./run-navigation";
 import { InterfaceHint } from "./InterfaceHint";
 
 type SetState<T> = React.Dispatch<React.SetStateAction<T>>;
-type Range = { start: number; end: number } | null;
+type Range = SourceRange | null;
 
 function lineCount(value: string) {
   let lines = 1;
@@ -124,6 +126,13 @@ export function SourcePane({
         : `${value.length.toLocaleString()} characters`;
     return `${lineLabel} · ${characters}`;
   }, [edit, value]);
+  const findings = useFindingNavigation(
+    editorMode === "text" && checkedCurrent ? current?.report : undefined,
+    path,
+    value,
+    range,
+    setRange,
+  );
   const editorActions = useRef<EditorActions | null>(null);
   const blockPicker = useRef<HTMLDialogElement>(null);
   const [blockInsertion, setBlockInsertion] = useState<{
@@ -254,6 +263,7 @@ export function SourcePane({
           onCheck={onCheck}
           onSave={onSave}
           onNavigate={onNavigate}
+          onFinding={findings?.move}
           onCursor={setCursor}
           hover={hover}
           onActions={(actions) => {
@@ -277,6 +287,24 @@ export function SourcePane({
             >
               Go to line
             </button>
+            {findings && (
+              <>
+                <button
+                  className="text-link"
+                  aria-keyshortcuts="Shift+F8"
+                  onClick={() => editorActions.current?.finding(true)}
+                >
+                  Previous finding
+                </button>
+                <button
+                  className="text-link"
+                  aria-keyshortcuts="F8"
+                  onClick={() => editorActions.current?.finding(false)}
+                >
+                  Next finding
+                </button>
+              </>
+            )}
             <button className="text-link" disabled={frozen} onClick={onFormat}>
               Format
             </button>
@@ -312,6 +340,12 @@ export function SourcePane({
               </label>
             )}
           </div>
+        </div>
+      )}
+      {findings?.selected && range?.finding !== undefined && (
+        <div className="message" role="status">
+          Finding {range.finding + 1} of {findings.total} ·{" "}
+          {findings.selected.code} · {findings.selected.message}
         </div>
       )}
       {editorMode === "text" && (
