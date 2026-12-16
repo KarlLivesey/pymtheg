@@ -117,6 +117,7 @@ function request(url: URL): CodeGraphRequest | null {
       const scope = parameter(url, "scope") || "all";
       if (
         scope !== "all" &&
+        scope !== "this-file" &&
         scope !== "declarations" &&
         scope !== "files" &&
         !isProblemScope(scope) &&
@@ -127,7 +128,14 @@ function request(url: URL): CodeGraphRequest | null {
       )
         throw new StudioError(400, "Unknown code graph search scope");
       const path = parameter(url, "path");
-      if (path && scope !== "names" && scope !== "notes")
+      if (scope === "this-file" && !path)
+        throw new StudioError(400, "Choose a file to search");
+      if (
+        path &&
+        scope !== "this-file" &&
+        scope !== "names" &&
+        scope !== "notes"
+      )
         throw new StudioError(
           400,
           "Choose Names or Notes to filter by file path",

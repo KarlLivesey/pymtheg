@@ -15,6 +15,7 @@ import {
   nameTiers,
   noteRows,
   searchExcerpt,
+  type SearchPath,
 } from "./code-graph-search.js";
 import {
   checkedPath,
@@ -71,6 +72,7 @@ export interface SymbolSource {
 }
 export type GraphSearchScope =
   | "all"
+  | "this-file"
   | "files"
   | "names"
   | "notes"
@@ -317,16 +319,21 @@ export function searchNodes(
   }
   if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
   if (scope === "notes") return matchingNotes(store, text, path);
-  const names = matchingNames(store, text, path);
+  const within = scope === "this-file" ? { file: path } : path;
+  const names = matchingNames(store, text, within);
   if (scope === "names") return [...names.values()];
   return [
     ...(scope === "all" ? matchingFiles(store, text, SEARCH_LIMIT / 4) : []),
     ...names.values(),
-    ...matchingNotes(store, text, path, names),
+    ...matchingNotes(store, text, within, names),
   ];
 }
 
-function matchingNames(store: SqliteGraphStore, text: string, path: string) {
+function matchingNames(
+  store: SqliteGraphStore,
+  text: string,
+  path: SearchPath,
+) {
   const db = store.db;
   const found = new Map<string, SearchHit>();
   const take = (rows: Record<string, unknown>[]) => {
@@ -424,7 +431,7 @@ function matchingFiles(
 function matchingNotes(
   store: SqliteGraphStore,
   text: string,
-  path: string,
+  path: SearchPath,
   names?: ReadonlyMap<string, SearchHit>,
 ) {
   const shown = names ? [...names.keys()] : [];
