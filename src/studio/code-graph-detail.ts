@@ -2,6 +2,7 @@
 // One node of Studio's code graph in detail: its links in and out counted by
 // kind and class, its note, and its stored source. Every count is an indexed
 // SQL aggregate of the node's own links.
+import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
 import { lineOf } from "../shared/lines.js";
 import { nearMatches, selectSymbols } from "../graph/command-queries-select.js";
 import { queryView } from "../graph/command-queries-view.js";
@@ -69,7 +70,7 @@ export type GraphSearchScope =
   | "names"
   | "notes"
   | "selector"
-  | "problems";
+  | ProblemScope;
 /** Linking code uses both declaration names and notes, without file paths. */
 export type SearchScope = GraphSearchScope | "declarations" | "suggestions";
 export interface SearchHit {
@@ -301,8 +302,8 @@ export function searchNodes(
   text: string,
   scope: SearchScope = "all",
 ): SearchHit[] {
-  if (scope === "problems")
-    return matchingFiles(store, text.trim(), SEARCH_LIMIT, true);
+  if (isProblemScope(scope))
+    return matchingFiles(store, text.trim(), SEARCH_LIMIT, scope);
   if (!text.trim()) return [];
   if (scope === "selector" || scope === "suggestions") {
     const view = queryView(store, SEARCH_LIMIT);
@@ -415,7 +416,7 @@ function matchingFiles(
   store: SqliteGraphStore,
   text: string,
   limit: number,
-  problems = false,
+  problems?: ProblemScope,
 ) {
   const rows = fileRows(store, text, limit + 1, problems);
   // Keep the extra row out of length ranking. An exact path always

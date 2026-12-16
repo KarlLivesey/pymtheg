@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Studio's code graph reads over HTTP: the stored graph one level at a time.
+import { isProblemScope } from "../shared/graph-problems.js";
 import type { AutoSyncStatus } from "../graph/auto-sync.js";
 import {
   planItemDetail,
@@ -88,7 +89,7 @@ function request(url: URL): CodeGraphRequest | null {
         scope !== "all" &&
         scope !== "declarations" &&
         scope !== "files" &&
-        scope !== "problems" &&
+        !isProblemScope(scope) &&
         scope !== "names" &&
         scope !== "selector" &&
         scope !== "suggestions" &&
