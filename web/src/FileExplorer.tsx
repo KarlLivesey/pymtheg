@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The explorer sidebar: the view's title, searchable design files with
 // unsaved markers, the new-design button and the workspace guide link.
+import { isPlainKey } from "./search-keys";
 import {
   type KeyboardEvent,
   useCallback,
@@ -139,15 +140,7 @@ export function FileExplorer({
   }
   function navigate(event: KeyboardEvent<HTMLDivElement>) {
     const { key, target, currentTarget } = event;
-    if (
-      event.nativeEvent.isComposing ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey ||
-      !(target instanceof HTMLElement)
-    )
-      return;
+    if (!isPlainKey(event) || !(target instanceof HTMLElement)) return;
     if (target.matches(".file-search")) {
       if (event.repeat) return;
       if (key === "Enter" && enterPath) {

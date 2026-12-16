@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isPlainKey } from "./search-keys";
 import type { useRecordsPage } from "./useRecordsPage";
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
@@ -34,14 +35,7 @@ export function useRecordNavigation(
 
   // Jump past the filters without changing normal Tab order.
   function navigate(event: KeyboardEvent) {
-    if (
-      event.nativeEvent.isComposing ||
-      event.altKey ||
-      event.ctrlKey ||
-      event.metaKey ||
-      event.shiftKey
-    )
-      return;
+    if (!isPlainKey(event)) return;
     const fromSearch = event.target === search.current;
     let target: HTMLElement | null | undefined;
     if (fromSearch) {

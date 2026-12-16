@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isComposing } from "./search-keys";
 import { useMemo, useRef, useState } from "react";
 import { useChanged } from "./useChanged";
 
@@ -181,7 +182,7 @@ export function EventSearch({
             if (
               event.key === "Enter" &&
               event.shiftKey &&
-              !event.nativeEvent.isComposing
+              !isComposing(event)
             ) {
               event.preventDefault();
               find(-1);

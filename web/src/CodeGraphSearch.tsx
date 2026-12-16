@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { isPlainKey } from "./search-keys";
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
 import { isProblemScope } from "../../src/shared/graph-problems";
 import { canSuggestSelector } from "../../src/shared/selector-suggestions";
@@ -215,14 +216,7 @@ export function CodeGraphSearch({
           value={query}
           onChange={(e) => change(e.target.value)}
           onKeyDown={(e) => {
-            if (
-              e.nativeEvent.isComposing ||
-              e.altKey ||
-              e.ctrlKey ||
-              e.metaKey ||
-              e.shiftKey
-            )
-              return;
+            if (!isPlainKey(e)) return;
             if (e.key === "Escape" && (query || filter || listingProblems)) {
               e.preventDefault();
               clear();
