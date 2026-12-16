@@ -6,7 +6,7 @@ import { sqliteFailure } from "../storage/sqlite-errors.js";
 import { ArchitectureConflict } from "../architecture/import-merge.js";
 import { json } from "../shared/identity.js";
 import { StudioError, type StudioService } from "./service.js";
-import type { RunRequest } from "./protocol.js";
+import { runBuffersHeader, type RunRequest } from "./protocol.js";
 import { scenario } from "../shared/config.js";
 import { parseIntegerJson } from "../shared/integer-json.js";
 import type { IncomingMessage, ServerResponse } from "node:http";
@@ -17,6 +17,10 @@ export interface StudioRoute {
   service: StudioService;
   send: (value: unknown, status?: number) => true;
 }
+export function omitRunBuffers(req: IncomingMessage) {
+  return req.headers[runBuffersHeader] === "omit";
+}
+
 export const object = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === "object" && !Array.isArray(v);
 export function request(value: unknown): RunRequest {

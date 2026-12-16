@@ -6,11 +6,12 @@ import { isCallableShape } from "../../src/studio/shapes";
 import { projectConfig } from "../../src/shared/config";
 import validateReport from "./generated/report.js";
 import { isSpan, object as record } from "../../src/shared/guards";
-import type {
-  ProjectView,
-  StudioRun,
-  StudioEvent,
-  StudioFile,
+import {
+  runBuffersHeader,
+  type ProjectView,
+  type StudioRun,
+  type StudioEvent,
+  type StudioFile,
 } from "../../src/studio/protocol";
 
 export { isSpan } from "../../src/shared/guards";
@@ -229,6 +230,9 @@ export async function apiJson(
     method: post ? "POST" : "GET",
     headers: {
       Authorization: "Bearer " + session,
+      ...(path === "project" || path === "run"
+        ? { [runBuffersHeader]: "omit" }
+        : {}),
       ...(progress ? { Accept: "application/x-ndjson" } : {}),
       ...(post ? { "Content-Type": "application/json" } : {}),
     },
@@ -279,7 +283,7 @@ export async function events(
     cache: "no-store",
     headers: {
       Authorization: "Bearer " + session,
-      "X-Studio-Run-Buffers": "omit",
+      [runBuffersHeader]: "omit",
     },
     signal,
   });

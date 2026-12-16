@@ -10,7 +10,14 @@ import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { hash } from "../shared/identity.js";
 import { StudioError } from "./service.js";
-import { object, body, abortOnClose, type StudioRoute } from "./server-http.js";
+import { withoutRunBuffers } from "./protocol.js";
+import {
+  object,
+  body,
+  abortOnClose,
+  omitRunBuffers,
+  type StudioRoute,
+} from "./server-http.js";
 import * as studio from "./service.js";
 // Project setup, project details and editor recovery. The setup preview is
 // kept between requests so an import commits only the reviewed documents.
@@ -152,8 +159,12 @@ export function projectRoutes(root: string) {
       if (capture) setupPreview = { ...capture, result };
       return send(result);
     }
-    if (req.method === "GET" && url.pathname === "/api/project")
-      return send(await studio.project(service));
+    if (req.method === "GET" && url.pathname === "/api/project") {
+      const project = await studio.project(service);
+      if (omitRunBuffers(req))
+        project.runs = project.runs.map(withoutRunBuffers);
+      return send(project);
+    }
     if (req.method === "GET" && url.pathname === "/api/recovery")
       return send(studio.readRecovery(service));
     if (req.method === "POST" && url.pathname === "/api/recovery") {

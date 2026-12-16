@@ -23,7 +23,7 @@ import { readTypeDraft, type TypeDraft } from "./type-edit-data.js";
 import { json } from "../shared/identity.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { isCallableShape } from "./shapes.js";
-import type { StudioRun } from "./protocol.js";
+import { withoutRunBuffers, type StudioRun } from "./protocol.js";
 import { rangeDraftsSchema } from "./range-data.js";
 import { operationDraftSchema } from "./operation-data.js";
 import { declarationDraftSchema } from "./declaration-data.js";
@@ -272,7 +272,7 @@ export function save(
 
 export function saveRun(store: RecoveryStore, run: StudioRun): void {
   if (!store.runsDb) return;
-  const payload = json({ ...run, request: { ...run.request, buffers: {} } });
+  const payload = json(withoutRunBuffers(run));
   if (Buffer.byteLength(payload) > 16 * 1024 * 1024)
     throw Error(
       "Run is too large for automatic history. Export its report to keep it.",

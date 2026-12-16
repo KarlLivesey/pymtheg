@@ -56,6 +56,15 @@ export interface StudioRun {
   /** Local file name for a report opened in this browser session. */
   importName?: string;
 }
+
+export const runBuffersHeader = "x-studio-run-buffers";
+
+// History and the editor use the checked snapshot. An empty request map
+// in these copies does not imply the original check had no unsaved edits.
+export function withoutRunBuffers(run: StudioRun): StudioRun {
+  return { ...run, request: { ...run.request, buffers: {} } };
+}
+
 export interface ProjectView {
   workspace?: import("../shared/workspace.js").WorkspaceIdentity | null;
   /** D22: the trust that applies on this machine, for an initialised project. */

@@ -2,6 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { Ajv } from "ajv";
+import { withoutRunBuffers } from "./protocol.js";
 import { StudioError } from "./service.js";
 import { trialScopeSchema } from "../behaviour/trial-schema.js";
 import { formatSource } from "../language/format.js";
@@ -10,6 +11,7 @@ import {
   request,
   body,
   abortOnClose,
+  omitRunBuffers,
   type StudioRoute,
 } from "./server-http.js";
 import * as studio from "./service.js";
@@ -49,7 +51,8 @@ export async function designRoutes({
     );
   if (req.method === "POST" && url.pathname === "/api/run") {
     const data = await body(req, { integersOnly: true });
-    return send(await studio.start(service, request(data)), 202);
+    const run = await studio.start(service, request(data));
+    return send(omitRunBuffers(req) ? withoutRunBuffers(run) : run, 202);
   }
   if (req.method === "POST" && url.pathname === "/api/cancel") {
     const data = await body(req);
