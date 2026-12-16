@@ -1040,7 +1040,8 @@ select {
   font-size: 14px;
 }
 .trace-jump,
-.trace-jump label {
+.trace-jump label,
+.graph-page-jump {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -1053,7 +1054,8 @@ select {
 .trace-jump + .trace-jump {
   margin-top: 8px;
 }
-.trace-jump .text-input {
+.trace-jump .text-input,
+.graph-page-jump .text-input {
   width: 8rem;
 }
 .trace-timeline {

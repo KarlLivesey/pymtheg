@@ -241,7 +241,8 @@ With a node focused, press Space to select it or Esc to clear the selection.
 Folders show up to 80 entries per page, largest first by declaration count.
 Files show up to 120 declarations per page in source order. Opening a search
 result takes you to its page. Locals and fields stay grouped with their owner.
-Use **Next page** and **Previous page** to browse the rest. Links to entries
+Use **Next page** and **Previous page** to browse. With three or more pages,
+enter a page number and press Enter or choose **Go to page**. Links to entries
 on other pages are grouped together.
 Double-click a node or press Enter to open it. The path above the graph goes
 back out. Back and Forward retrace your last 50 graph views, including the
