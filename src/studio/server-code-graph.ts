@@ -57,7 +57,10 @@ function parameter(url: URL, name: string): string {
 function request(url: URL): CodeGraphRequest | null {
   switch (url.pathname) {
     case "/api/code-graph/status":
-      return { op: "status" };
+      return {
+        op: "status",
+        existsOnly: url.searchParams.get("only") === "exists",
+      };
     case "/api/code-graph/folder":
       return { op: "folder", dir: parameter(url, "dir") };
     case "/api/code-graph/folder-links":
@@ -224,8 +227,10 @@ export function codeGraphRoutes(
     try {
       const answer = await readCodeGraph(jobs, read);
       if (object(answer)) {
-        if (read.op === "status")
+        if (read.op === "status") {
+          if (read.existsOnly) return send(answer);
           return send({ ...answer, autoSync: await autoSync() });
+        }
         // Only status can use a missing index as a successful result.
         if (answer.indexExists === false)
           throw new StudioError(

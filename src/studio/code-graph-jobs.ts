@@ -5,7 +5,7 @@ import { Worker } from "node:worker_threads";
 import type { NodeRef, SearchScope } from "./code-graph-detail.js";
 
 export type CodeGraphRequest =
-  | { op: "status" }
+  | { op: "status"; existsOnly?: boolean }
   | { op: "folder"; dir: string }
   | { op: "folder-links"; dir: string }
   | { op: "file"; path: string }

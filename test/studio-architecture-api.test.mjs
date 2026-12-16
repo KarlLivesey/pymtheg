@@ -2010,6 +2010,8 @@ test("a planning record shows its requirement links to code and their state afte
       (await ok("architecture/code-links?record=plan:R1")).links,
       [],
     );
+    const indexStatus = "code-graph/status?only=exists";
+    assert.deepEqual(await ok(indexStatus), { indexExists: false });
     // Re-index from Studio: one run, followed until it reports done.
     const reindex = async () => {
       let run = await ok("code-index", {});
@@ -2019,6 +2021,8 @@ test("a planning record shows its requirement links to code and their state afte
     };
     const indexed = await reindex();
     assert.equal(indexed.counts.files, 1);
+    assert.deepEqual(await ok(indexStatus), { indexExists: true });
+    assert.deepEqual((await ok("code-graph/status")).counts, indexed.counts);
     assert.ok(Number.isSafeInteger(indexed.completedRevision));
     // With no code link, Needs attention makes no code checks (nothing to
     // check, no record with code for drift) and takes no kept answer's key:

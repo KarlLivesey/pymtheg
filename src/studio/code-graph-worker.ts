@@ -73,6 +73,8 @@ function read(
 ): unknown {
   switch (request.op) {
     case "status":
+      // Planning views only need to know whether the graph opened.
+      if (request.existsOnly) return { indexExists: true };
       return { indexExists: true, ...graphStore.countsWithFirstProblem(store) };
     case "folder":
       return folderNodes(rollup(state, store, "files"), request.dir);
