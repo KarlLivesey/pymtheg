@@ -4965,6 +4965,10 @@ label.file-filter {
 .code-graph-results > [role="status"] {
   margin: var(--space-2) var(--space-3);
 }
+.search-note {
+  display: block;
+  overflow-wrap: anywhere;
+}
 .code-graph-hits {
   max-height: min(360px, 45vh);
   overflow: auto;

@@ -230,6 +230,9 @@ export function LinkCodeSearch({
             <li key={hit.node.id}>
               <code>{hit.name}</code> ({hit.kind}) in{" "}
               <code>{hit.at ?? hit.file}</code>{" "}
+              {hit.noteExcerpt && (
+                <q className="search-note">{hit.noteExcerpt}</q>
+              )}
               <CodeLinkActions
                 id={hit.node.id}
                 onOpenCode={onOpenCode}

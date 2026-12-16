@@ -110,7 +110,9 @@ try {
   await expect(results).toContainText("File source");
   await scope.selectOption("notes");
   await search.fill("sums item prices");
-  await expect(results).toContainText("ComputeTotal");
+  await expect(results).toContainText(
+    "ComputeTotal sums item prices in cents and adds tax.",
+  );
   await scope.selectOption("selector");
   await search.fill("old.ComputeTotal");
   await graph.getByRole("button", { name: "Show suggestions" }).click();
