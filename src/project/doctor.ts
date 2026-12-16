@@ -168,7 +168,9 @@ function storage(): Check {
  * storage version, readable project files) and SQLite finds no damage.
  * Absent before the first planning write.
  */
-async function planningStore(root: string): Promise<Check | undefined> {
+async function planningStore(
+  root: string,
+): Promise<{ project: Check; privateDesign?: Check | undefined } | undefined> {
   if (!existsSync(storagePath(root, "planning"))) return undefined;
   const name = "Project store";
   let store: ArchitectureStore | undefined;
@@ -179,22 +181,29 @@ async function planningStore(root: string): Promise<Check | undefined> {
       .all()
       .map((row) => String(Object.values(row)[0]))
       .filter((result) => result !== "ok");
-    return problems.length
-      ? {
+    if (problems.length)
+      return {
+        project: {
           name,
           status: "failed",
           detail: `SQLite reports damage in ${storagePath(root, "planning")}: ${problems.slice(0, 3).join("; ")}. Restore it from a backup or a history archive.`,
-        }
-      : {
-          name,
-          status: "ready",
-          detail: `Planning store readable (storage version ${store.storageVersion})`,
-        };
+        },
+      };
+    return {
+      project: {
+        name,
+        status: "ready",
+        detail: `Planning store readable (storage version ${store.storageVersion})`,
+      },
+      privateDesign: privateDesignCheck(root, store),
+    };
   } catch (error) {
     return {
-      name,
-      status: "failed",
-      detail: `${storagePath(root, "planning")} cannot be read: ${errorMessage(error)}`,
+      project: {
+        name,
+        status: "failed",
+        detail: `${storagePath(root, "planning")} cannot be read: ${errorMessage(error)}`,
+      },
     };
   } finally {
     if (store) closeArchitectureStore(store);
@@ -412,18 +421,13 @@ export async function doctor(
   ]);
   checks.push(...engineChecks);
   checks.push(storage());
-  const project = await planningStore(root);
-  if (project) checks.push(project);
+  const planning = await planningStore(root);
+  if (planning) checks.push(planning.project);
   const graph = projectGraph(root);
   if (graph) checks.push(graph);
   const design = designFolder(root);
   if (design) checks.push(design);
-  try {
-    const privateDesign = await privateDesignCheck(root);
-    if (privateDesign) checks.push(privateDesign);
-  } catch {
-    // The planning store's own check reports a store that cannot be read.
-  }
+  if (planning?.privateDesign) checks.push(planning.privateDesign);
   checks.push(...languageChecks);
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);

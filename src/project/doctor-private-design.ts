@@ -8,33 +8,56 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
-  designBoundary,
+  localPaths,
   privateConflictText,
   privateConflicts,
 } from "../architecture/design-local.js";
-import { storeHeadDocuments } from "../architecture/design-next.js";
 import {
-  closeArchitectureStore,
-  openArchitectureStore,
+  sourceRegistry,
+  sourceRegistryPath,
+} from "../architecture/import-merge.js";
+import {
+  type ArchitectureStore,
+  findStoreDocument,
+  storeActiveRevisionId,
+  storeDocumentPaths,
+  storeHasRevision,
 } from "../architecture/store.js";
 import { designFolder } from "../storage/layout.js";
-import { storagePath } from "../storage/local.js";
 
-/** Absent while the project has no private source. */
-export async function privateDesignCheck(root: string) {
-  if (!existsSync(storagePath(root, "planning"))) return undefined;
-  const store = await openArchitectureStore(root, { readOnly: true });
-  let documents;
+const name = "Private design sources";
+
+/** A readable SQLite file can still have a missing or invalid registry. */
+export function privateDesignCheck(root: string, store: ArchitectureStore) {
   try {
-    documents = storeHeadDocuments(store);
-  } finally {
-    closeArchitectureStore(store);
+    if (store.storageVersion === 0) return undefined;
+    const head = storeActiveRevisionId(store);
+    if (!head) return undefined;
+    // Check the saved paths and hashes before trusting an absent registry.
+    if (!storeHasRevision(store, head)) return unreadable;
+    const document = findStoreDocument(store, head, sourceRegistryPath);
+    if (!document) return undefined;
+    const registry = sourceRegistry([document]);
+    if (!registry.sources.some((source) => source.private)) return undefined;
+    const local = localPaths(registry, storeDocumentPaths(store, head));
+    return report(root, local, privateConflicts([document]));
+  } catch {
+    return unreadable;
   }
-  const byPath = new Map(documents.map((d) => [d.path, d.text]));
-  const { local } = designBoundary((p) => byPath.get(p), byPath.keys());
-  const conflicts = privateConflicts(documents);
+}
+
+const unreadable = {
+  name,
+  status: "failed" as const,
+  detail: `Cannot verify private design sources. Check the active planning checkpoint and its source registry before sharing ${designFolder}. Run pymtheg doctor again after recovery.`,
+};
+
+function report(
+  root: string,
+  local: Set<string>,
+  conflicts: ReturnType<typeof privateConflicts>,
+) {
   if (!local.size && !conflicts.length) return undefined;
-  const name = "Private design sources";
   // A path the shared design and a private source both hold keeps the
   // shared text; the user chooses which one keeps the path.
   if (conflicts.length)
