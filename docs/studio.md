@@ -513,6 +513,9 @@ Evidence filters isolate incomplete claims without hiding independent completed
 ones. In Compare, **Import previous report** adds a report to History and
 selects it as the previous run without switching the current run or editor.
 Changing either run cancels a pending comparison import.
+**Use last matching run** switches the previous run to the latest earlier
+completed run of the same kind on the same file. Simulation and verification
+also match the recorded entry. Imported reports are excluded from this shortcut.
 **Swap runs** makes the previous run the selected snapshot
 and reverses the comparison. In **Browse changed files**, search by path and
 use **File change** to show content changes or files present in only one run.
