@@ -56,8 +56,16 @@ export function RecordPicker({
   const [own, setOwn] = useState("");
   const text = value ?? own;
   const setText = (next: string) => (onChange ? onChange(next) : setOwn(next));
-  const [open, setOpen] = useState(false);
-  const showing = open && (!requireQuery || !!text.trim());
+  const [state, setState] = useState<"closed" | "typing" | "open">("closed");
+  const showing = state !== "closed" && (!requireQuery || !!text.trim());
+  // Each keystroke replaces the old list immediately. Wait for a pause
+  // before reading the new one, unless Enter or Down asks for it now.
+  if (state === "typing" && action) setState("open");
+  useEffect(() => {
+    if (state !== "typing" || !showing) return;
+    const timer = setTimeout(() => setState("open"), 200);
+    return () => clearTimeout(timer);
+  }, [state, showing, text]);
   const list = useId();
   const input = useRef<HTMLInputElement>(null);
   const params = new URLSearchParams({ scope, q: text, limit: "20" });
@@ -76,22 +84,23 @@ export function RecordPicker({
         aria-controls={showing ? list : undefined}
         value={text}
         placeholder={placeholder ?? "Search records by ID or title"}
-        onFocus={() => setOpen(true)}
+        onFocus={() => setState("open")}
         onChange={(e) => {
           setText(e.target.value);
-          setOpen(true);
+          setState(e.target.value ? "typing" : "open");
         }}
       />
       {showing && (
         <Matches
           key={`${planningChanges}:${search}`}
           focusTarget={planningChanges === undefined ? undefined : input}
+          waiting={state === "typing"}
           list={list}
           search={search}
           action={action}
           onPick={(record) => {
             onPick(record);
-            setOpen(false);
+            setState("closed");
           }}
         />
       )}
@@ -102,12 +111,14 @@ export function RecordPicker({
 /** A new query or plan starts at the first page. Offsets from the old
  * plan can skip matches or show a record twice. */
 function Matches({
+  waiting,
   list,
   focusTarget,
   search,
   action,
   onPick,
 }: {
+  waiting: boolean;
   list: string;
   focusTarget: React.RefObject<HTMLInputElement | null> | undefined;
   search: string;
@@ -135,7 +146,7 @@ function Matches({
     (error ? more.current : firstNew.current)?.focus();
   }, [offset, error]);
   useEffect(() => {
-    if (offset === null) return;
+    if (waiting || offset === null) return;
     const request = new AbortController();
     api(search + "&offset=" + offset, undefined, request.signal)
       .then((raw) => {
@@ -154,7 +165,7 @@ function Matches({
         setOffset(null);
       });
     return () => request.abort();
-  }, [search, offset]);
+  }, [search, offset, waiting]);
   const next = page ? page.nextOffset : 0;
   return (
     <div
