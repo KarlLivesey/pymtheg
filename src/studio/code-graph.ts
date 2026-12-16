@@ -3,7 +3,7 @@
 // the folders and files directly inside a folder (code-graph-folders.ts), or
 // the declarations of one file (here). Links between the shown nodes are
 // counted, never listed; a file's level reads only that file's own links.
-import { lineOf, lineStarts } from "../shared/lines.js";
+import { extendLineStarts, lineOf } from "../shared/lines.js";
 import { fileSummaryIndex } from "../graph/store-schema.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
@@ -143,20 +143,35 @@ export function fileSummary(store: SqliteGraphStore, path: string) {
     .get(path);
 }
 
-/** The last file opened in one data version of the graph. */
-export interface SourceCache {
-  file?: { path: string; text: string };
+export interface GraphSource {
+  path: string;
+  text: string;
+  starts: number[];
+  complete: boolean;
 }
 
-export function fileText(
+/** The last file opened in one data version of the graph. */
+export interface SourceCache {
+  file?: GraphSource;
+}
+
+export function fileSource(
   store: SqliteGraphStore,
   path: string,
   cache?: SourceCache,
-): string {
-  if (cache?.file?.path === path) return cache.file.text;
+): GraphSource {
+  if (cache?.file?.path === path) return cache.file;
   const text = graphStore.fileSnapshot(store, path)?.text ?? "";
-  if (cache) cache.file = { path, text };
-  return text;
+  const file = { path, text, starts: [0], complete: false };
+  if (cache) cache.file = file;
+  return file;
+}
+
+/** A direct jump needs only a prefix. The file view indexes every line. */
+export function sourceLines(file: GraphSource, through = file.text.length) {
+  if (!file.complete)
+    file.complete = extendLineStarts(file.text, file.starts, through);
+  return file.starts;
 }
 
 export function fileView(
@@ -168,7 +183,7 @@ export function fileView(
   const db = store.db;
   store.readCheckpoint?.();
   const file = fileSummary(store, path);
-  const starts = lineStarts(fileText(store, path, cache));
+  const starts = sourceLines(fileSource(store, path, cache));
   const declarations: Declaration[] = db
     .prepare(
       // One parse of each body for all the fields read from it.

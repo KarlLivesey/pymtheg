@@ -2,10 +2,26 @@
 /** Line starts of a text (LF lines, as editors count them). */
 export function lineStarts(text: string): number[] {
   const starts = [0];
-  for (let i = text.indexOf("\n"); i >= 0; i = text.indexOf("\n", i + 1))
-    starts.push(i + 1);
+  extendLineStarts(text, starts, text.length);
   return starts;
 }
+
+/** Include the line following offset, or return true if we reached EOF. */
+export function extendLineStarts(
+  text: string,
+  starts: number[],
+  offset: number,
+): boolean {
+  let start = starts[starts.length - 1]!;
+  while (start <= offset) {
+    const newline = text.indexOf("\n", start);
+    if (newline < 0) return true;
+    start = newline + 1;
+    starts.push(start);
+  }
+  return false;
+}
+
 export function lineOf(starts: number[], offset: number): number {
   let low = 0,
     high = starts.length - 1;

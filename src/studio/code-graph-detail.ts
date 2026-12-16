@@ -2,6 +2,7 @@
 // One node of Studio's code graph in detail: its links in and out counted by
 // kind and class, its note, and its stored source. Every count is an indexed
 // SQL aggregate of the node's own links.
+import { lineOf } from "../shared/lines.js";
 import { nearMatches, selectSymbols } from "../graph/command-queries-select.js";
 import { queryView } from "../graph/command-queries-view.js";
 import type { GraphSymbol } from "../graph/types.js";
@@ -12,7 +13,9 @@ import {
   checkedPath,
   FILE_SYMBOL,
   fileSummary,
-  fileText,
+  fileSource,
+  type GraphSource,
+  sourceLines,
   type SourceCache,
   STRUCTURE,
 } from "./code-graph.js";
@@ -142,8 +145,8 @@ export function nodeDetail(
         fan: [],
         isolated: true,
       };
-    const text = fileText(store, symbol.file, cache);
-    const position = declarationLine(text, symbol.range.start);
+    const file = fileSource(store, symbol.file, cache);
+    const line = declarationLine(file, symbol.range.start);
     const fan = [
       ...fanRows(
         db
@@ -176,16 +179,12 @@ export function nodeDetail(
       file: symbol.file,
       module: symbol.module,
       status: symbol.status,
-      line: position.line,
-      ...(includeSource ? { source: excerpt(symbol, text, position) } : {}),
+      line,
+      ...(includeSource ? { source: excerpt(symbol, file, line) } : {}),
       note: noteOf(symbol.data),
       fan,
-      ...linkHints(
-        store,
-        node,
-        symbol.module,
-        fan,
-        (offset) => declarationLine(text, offset).line,
+      ...linkHints(store, node, symbol.module, fan, (offset) =>
+        declarationLine(file, offset),
       ),
       isolated: fan.length === 0,
     };
@@ -240,12 +239,8 @@ export function nodeDetail(
     line: null,
     note: (note?.doc as string | undefined) ?? null,
     fan,
-    ...linkHints(
-      store,
-      node,
-      module,
-      fan,
-      (offset) => declarationLine(fileText(store, path, cache), offset).line,
+    ...linkHints(store, node, module, fan, (offset) =>
+      declarationLine(fileSource(store, path, cache), offset),
     ),
     isolated: fan.length === 0,
   };
@@ -259,45 +254,33 @@ export function symbolSource(
 ): SymbolSource | null {
   const symbol = graphStore.getSymbol(store, id);
   if (!symbol) return null;
-  const text = fileText(store, symbol.file, cache);
-  return excerpt(symbol, text, declarationLine(text, symbol.range.start));
+  const file = fileSource(store, symbol.file, cache);
+  return excerpt(symbol, file, declarationLine(file, symbol.range.start));
 }
 
-/** A single declaration needs only its line number and the start of that line. */
-function declarationLine(text: string, offset: number) {
-  let line = 1;
-  let start = 0;
-  let next = text.indexOf("\n");
-  while (next >= 0 && next < offset) {
-    line++;
-    start = next + 1;
-    next = text.indexOf("\n", start);
-  }
-  return { line, start, next };
+function declarationLine(file: GraphSource, offset: number) {
+  return lineOf(sourceLines(file, offset), offset);
 }
 
 function excerpt(
   symbol: GraphSymbol,
-  text: string,
-  { line, start, next }: ReturnType<typeof declarationLine>,
+  file: GraphSource,
+  line: number,
 ): SymbolSource {
-  // Ranges end just past the declaration. Keep counting to its last
-  // character even when only the first SOURCE_LINES lines are shown.
-  let endLine = line;
-  let cut: number | undefined;
-  while (next >= 0 && next < symbol.range.end - 1) {
-    endLine++;
-    if (endLine - line === SOURCE_LINES) cut = next + 1;
-    next = text.indexOf("\n", next + 1);
-  }
-  const end = cut ?? (next < 0 ? text.length : next + 1);
+  // The range ends just past the declaration, even when the excerpt is capped.
+  const endLine = declarationLine(
+    file,
+    Math.max(symbol.range.start, symbol.range.end - 1),
+  );
+  const start = file.starts[line - 1]!;
+  const end = file.starts[Math.min(endLine, line + SOURCE_LINES - 1)];
   return {
     id: symbol.id,
     file: symbol.file,
     line,
     endLine,
-    text: text.slice(start, end).replace(/\r?\n$/, ""),
-    truncated: cut !== undefined,
+    text: file.text.slice(start, end).replace(/\r?\n$/, ""),
+    truncated: endLine - line >= SOURCE_LINES,
   };
 }
 
