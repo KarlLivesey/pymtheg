@@ -1,5 +1,21 @@
 # Changes
 
+## 0.8.9
+
+**Rust indexes now respect inactive code when the cache is reached through a symlink.** Previously, a reference behind a disabled configuration could receive a compiler answer for the wrong platform. The next trusted Rust index rebuilds the compiler cache automatically (#2381).
+
+### Follow calls across build configurations
+
+- With `graph.rustAllFeatures` enabled, a cached default index no longer prevents the requested second pass. When that pass runs for feature-gated files, it can also answer references missing from the default index in other files. Each answer records its configuration (#2376, #2377).
+- Rust links calls to local bindings inside macro arguments when it can verify that the macro evaluates the arguments (#2380).
+- Go can show more than 20 build variants of one declaration when it can prove full coverage and a build that selects each variant on its own. Looking up imported packages also avoids repeated scans of all symbols (#2378, #2379).
+
+### Work with results in Studio
+
+- Choose the findings count on Overview to see all findings, or the pending count to open Evidence filtered to unresolved checks. Overview reuses the counts as its cards load (#2374, #2375).
+- Select a finding in the list, then press F8 or Shift+F8 in the editor to continue from it. Moving from the caret in a long list of findings takes fewer comparisons (#2370, #2371).
+- If a check fails while you’re choosing a declaration, choose **Check current source** to retry. When you open a form with the keyboard, focus moves to the first editable field (#2372, #2373).
+
 ## 0.8.8
 
 **Step through findings in Studio.** With the checked file open in Text mode, press F8 for the next finding or Shift+F8 for the previous one. If the finding points to a single recorded counterexample, choose **Open trace** beside its message. Studio reuses line positions when you jump through large files with Windows line endings (#2355, #2356, #2357).
