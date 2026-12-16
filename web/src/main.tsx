@@ -376,6 +376,11 @@ function App() {
     [current, root, buffers, clientId, historical],
   );
   const active = runs.find((r) => r.status === "running");
+  // A different tab can start a run while this one keeps its selected report.
+  const otherRun =
+    active && (active.id !== current?.id || active.request.file !== file)
+      ? active
+      : undefined;
   const cancellation = useRunCancellation(active);
   const outgoingCalls = useMemo(() => callGraph(report), [report]);
   const scenarioOperations = useMemo(
@@ -943,6 +948,7 @@ function App() {
                   })
                 }
                 connected={connected}
+                otherRun={otherRun}
                 cancellation={cancellation}
               />
             )}
@@ -1048,7 +1054,7 @@ function App() {
                   checkedCurrent={checkedCurrent}
                   runs={runs}
                   current={current}
-                  active={active}
+                  active={otherRun ? undefined : active}
                   evidence={evidence}
                   symbols={symbols}
                   selectedEntry={selectedEntry}
