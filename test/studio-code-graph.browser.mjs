@@ -401,8 +401,13 @@ try {
   await expect(record).toContainText("Line amounts");
   await expect(record).toContainText("Their sum");
   await design.getByRole("button", { name: "← Back" }).click();
-  await design.getByLabel("Search the design graph").fill("Check the refund");
-  await design.getByRole("button", { name: /R3 Check the refund/ }).click();
+  const designSearch = design.getByLabel("Search the design graph");
+  await designSearch.fill("Check the refund");
+  await designSearch.press("ArrowDown");
+  await expect(
+    design.getByRole("button", { name: /R3 Check the refund/ }),
+  ).toBeFocused();
+  await page.keyboard.press("Enter");
   await design
     .getByRole("region", { name: "Incoming" })
     .getByRole("button", { name: /Refunds/ })
@@ -811,8 +816,8 @@ try {
   await expect(zones).toContainText("Zone 01");
   await expect(network).toHaveAttribute("aria-pressed", "true");
   // Paging through a function's links keeps the keyboard in the list.
-  await design.getByLabel("Search the design graph").fill("Compute the total");
-  await design.getByRole("button", { name: /TOTAL Compute the total/ }).click();
+  await designSearch.fill("Compute the total");
+  await designSearch.press("Enter");
   const incoming = design.getByRole("region", { name: "Incoming" });
   const nextLinks = incoming.getByRole("button", { name: "Next" });
   await nextLinks.press("Enter");
@@ -930,13 +935,14 @@ try {
   await expect(outgoing).toContainText("No outgoing plan links");
   // At phone width neither graph view scrolls sideways, and the canvas
   // keeps a width (the side panel goes below it).
-  for (const view of ["Code graph", "Design graph"])
+  for (const view of ["Code graph", "Design graph"]) {
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await page.getByRole("button", { name: view, exact: true }).click();
+    if (view === "Design graph") await network.click();
+    await expect(page.locator(".code-graph-canvas")).toBeVisible();
     for (const width of [360, 390, 425, 460]) {
-      await page.setViewportSize({ width: 1440, height: 1000 });
-      await page.getByRole("button", { name: view, exact: true }).click();
-      if (view === "Design graph") await network.click();
-      await expect(page.locator(".code-graph-canvas")).toBeVisible();
       await page.setViewportSize({ width, height: 844 });
+      await expect(page.locator(".code-graph-canvas")).toBeVisible();
       const fit = await page.evaluate(() => {
         const main = document.querySelector("main");
         return {
@@ -952,6 +958,7 @@ try {
         `${view} at ${width}px: ${JSON.stringify(fit)}`,
       );
     }
+  }
   await page.setViewportSize({ width: 1440, height: 1000 });
   console.log(
     "The code graph opens folders, files and declarations with their source, focuses on what touches a declaration, and plans items from the graph where they will live and as parts of a planned item.",
