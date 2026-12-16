@@ -14,7 +14,7 @@
  * - Otherwise it is found at a later step, where a trait in scope with a
  *   method of that name, a standard blanket method, or unread code could
  *   come first: definite only when none can.
- * An inherent `impl dyn Trait` method of that name comes first: withheld.
+ * A same-named inherent `impl dyn Trait` method can make the call ambiguous.
  */
 import type {
   AddedLink,
@@ -294,8 +294,10 @@ export function objectMethod(
   const { loc, scope } = receiver;
   const name = compact(str(d.method));
   const traits = new Set<GraphSymbol>();
+  // Supertraits contribute methods, but `dyn Child` is not `dyn Parent`.
+  const direct = new Set<GraphSymbol>();
   let unknownBound = false;
-  const visit = (path: string, place: Place, at: string) => {
+  const visit = (path: string, place: Place, at: string, root = false) => {
     const f = find(st, path.replace(/<.*$/, ""), place, at, "type");
     const t = f.symbols[0];
     if (
@@ -310,6 +312,7 @@ export function objectMethod(
       if (!methodlessBound(st, path, place, at)) unknownBound = true;
       return;
     }
+    if (root) direct.add(t);
     if (traits.has(t)) return;
     traits.add(t);
     const place2 = declarationPlace(st, t);
@@ -320,7 +323,7 @@ export function objectMethod(
     for (const s of (data(t).supertraits ?? []) as string[])
       visit(s, place2, str(data(t).scope));
   };
-  for (const bound of shape.bounds) visit(bound, loc, scope);
+  for (const bound of shape.bounds) visit(bound, loc, scope, true);
   if (unknownBound || !traits.size) return undefined;
   const found = unique(
     [...traits].flatMap((t) =>
@@ -343,7 +346,7 @@ export function objectMethod(
       Number(data(found[0]!).arityMinimum ?? arity) > count)
   )
     return undefined;
-  if (inherentOnObject(st, [...traits], name)) return undefined;
+  if (!shape.impl && inherentOnObject(st, direct, name)) return undefined;
   // Held the way the method takes `self`: the first probe step.
   const held = shape.pointer ? "pointer" : receiver.borrow;
   const first = found.every((m) => receiverForm(m) === held);
@@ -354,24 +357,37 @@ export function objectMethod(
 /** An inherent `impl dyn Trait` with a method of this name. */
 function inherentOnObject(
   st: RustResolver,
-  traits: GraphSymbol[],
+  traits: Set<GraphSymbol>,
   name: string,
 ): boolean {
-  const names = new Set(traits.map((t) => t.name));
-  return st.symbols.some(
-    (s) =>
-      s.kind === "impl" &&
-      !data(s).trait &&
-      /^dyn\b/.test(compact(str(data(s).implType))) &&
-      names.has(
-        compact(str(data(s).implType))
-          .replace(/^dyn\s*/, "")
-          .split(/[<+\s]/)[0]!
-          .split("::")
-          .pop()!,
-      ) &&
-      scopedMembers(st, s).some((m) => m.name === name),
-  );
+  for (const member of st.allMembers.get(name) ?? []) {
+    const owner = st.memberOwners.get(member.id);
+    if (owner?.kind !== "impl" || data(owner).trait) continue;
+    // Check the keyword before removing spaces: `dyn Read` and `dynRead` differ.
+    const type = str(data(owner).implType)
+      .trim()
+      .replace(/^\(([\s\S]*)\)$/, "$1");
+    if (!/^dyn\b/.test(type)) continue;
+    const bounds = splitBounds(type.slice(3));
+    const place = declarationPlace(st, owner);
+    if (!bounds || !place) return true;
+    for (const bound of bounds) {
+      const target = find(
+        st,
+        bound.replace(/<.*$/, ""),
+        place,
+        str(data(owner).scope),
+        "type",
+      );
+      if (
+        !target.complete ||
+        !target.symbols.length ||
+        target.symbols.some((t) => traits.has(t))
+      )
+        return true;
+    }
+  }
+  return false;
 }
 
 /**
