@@ -306,7 +306,8 @@ documents view lists attachments and reads them a page at a time.
 documents, inventory and headings stay in the local planning store, which
 Git ignores, and never reach `.pymtheg/design/`. `read_architecture` and
 Studio's document list mark them local, and `doctor` reports them and fails if
-any sit in the folder. Studio's bundle and history exports and `design_history`
+any sit in the folder or it cannot verify the active source registry.
+Studio's bundle and history exports and `design_history`
 export leave them out too, naming a checkpoint that changed only them by a fixed
 label; `design_history` `includePrivate` keeps them and says so (CLI:
 `pymtheg history export|import FILE [--include-private]`, the same archive and
