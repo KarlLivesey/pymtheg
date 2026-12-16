@@ -63,28 +63,28 @@ export interface DesignLevel {
 }
 
 /**
- * Each plan row's group (`g`: `document`, `position`, `id`, `grp`): its
- * top-level record's `plan:<id>` for a module or a record with parts, otherwise
- * `folder:<the plan folder>`. A record whose parent is not a record starts
- * its own tree. Rows and trees are kept by place (`at`, `place`: the root's
- * document and position), so two definitions of one ID both count.
+ * A root is a group if it is a module or has a direct child. Decide that
+ * once at the root instead of counting every tree after the walk. Other
+ * roots belong to their folder. A missing parent starts a new tree.
+ * If duplicate IDs put a row in several trees, keep the first root in
+ * document and position order.
  */
 const groups = `WITH RECURSIVE
-up(document, position, id, root, at, place, is_module) AS (
-  SELECT p.document, p.position, p.id, 'plan:' || p.id, p.document, p.position, p.kind = 'module'
+tree(document, position, id, grp, root_document, root_position) AS (
+  SELECT p.document, p.position, p.id,
+    CASE WHEN p.kind = 'module' OR ('plan:' || p.id) IN (SELECT parent FROM plan_records)
+      THEN 'plan:' || p.id
+      ELSE 'folder:' || rtrim(p.document, replace(p.document, '/', '')) END,
+    p.document, p.position
   FROM plan_records p
   WHERE p.parent IS NULL
     OR NOT EXISTS (SELECT 1 FROM plan_records q WHERE q.id = substr(p.parent, 6))
   UNION
-  SELECT p.document, p.position, p.id, up.root, up.at, up.place, up.is_module
-  FROM up JOIN plan_records p ON p.parent = 'plan:' || up.id
-),
-g AS (
-  SELECT document, position, id,
-    CASE WHEN is_module OR COUNT(*) OVER (PARTITION BY at, place) > 1 THEN root
-      ELSE 'folder:' || rtrim(document, replace(document, '/', '')) END AS grp
-  FROM up
-)`;
+  SELECT p.document, p.position, p.id, tree.grp, tree.root_document, tree.root_position
+  FROM tree JOIN plan_records p ON p.parent = 'plan:' || tree.id
+)
+INSERT OR IGNORE INTO temp.design_groups
+SELECT document, position, id, grp FROM tree ORDER BY root_document, root_position`;
 
 /**
  * Runs `use` with each row's group (`groups`) in the temp table
@@ -99,7 +99,7 @@ function withGroups<T>(db: DatabaseSync, use: () => T): T {
     db.exec(
       `DROP TABLE IF EXISTS temp.design_groups;
        CREATE TEMP TABLE design_groups (document TEXT, position INTEGER, id TEXT NOT NULL, grp TEXT NOT NULL, PRIMARY KEY (document, position)) WITHOUT ROWID;
-       ${groups} INSERT OR IGNORE INTO temp.design_groups SELECT document, position, id, grp FROM g;
+       ${groups};
        CREATE INDEX temp.design_groups_id ON design_groups (id, grp);
        CREATE INDEX temp.design_groups_grp ON design_groups (grp);`,
     );
