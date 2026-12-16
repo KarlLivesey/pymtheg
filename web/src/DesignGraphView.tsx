@@ -16,6 +16,7 @@ import { api, rememberView } from "./api";
 import { GraphReadError } from "./GraphReadError";
 import { PageNavigation } from "./GraphPages";
 import { useChanged } from "./useChanged";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import {
   followRecord,
   type DesignPosition,
@@ -165,6 +166,7 @@ export function DesignGraphView({
       ]);
   }
   const graph = useRef<HTMLElement>(null);
+  const historyNav = useFocusOnRemoval(graph);
   const [answer, setAnswer] = useState<{
     key: string;
     value: DesignGraphAnswer;
@@ -297,9 +299,8 @@ export function DesignGraphView({
     [data],
   );
   const pendingReturn = useRef<Level | null>(null);
-  function reveal(target: Level, id: string, takeFocus: boolean) {
-    if (takeFocus) graph.current?.focus({ preventScroll: true });
-    pendingReturn.current = takeFocus ? target : null;
+  function reveal(target: Level, id: string) {
+    pendingReturn.current = target;
     setSelected({ at: pageKey(target), id });
     setLevel(target);
   }
@@ -308,7 +309,8 @@ export function DesignGraphView({
       level.group === DESIGN
         ? { ...top, offset: level.fromOffset ?? 0 }
         : { ...top, anchor: level.group };
-    reveal(target, level.group, true);
+    graph.current?.focus({ preventScroll: true });
+    reveal(target, level.group);
   }
   const open = (id: string) => {
     const node = byId.get(id);
@@ -403,7 +405,12 @@ export function DesignGraphView({
         <div className="design-heading">
           <h1 className="view-title">Design graph</h1>
           {focus ? (
-            <nav aria-label="Graph history" className="design-history">
+            <nav
+              key="history"
+              ref={historyNav}
+              aria-label="Graph history"
+              className="design-history"
+            >
               <button
                 className="text-link"
                 onClick={() => setTrail((t) => t.slice(0, -1))}
@@ -463,19 +470,20 @@ export function DesignGraphView({
       {focus && (
         <DesignFocusView
           key={focus.id}
+          graph={graph}
           stop={focus}
           read={focusRead}
           follow={follow}
           move={(next) => setTrail((t) => [...t.slice(0, -1), next])}
           open={inspect}
-          showGroup={({ group, label, level: result }, takeFocus) => {
+          showGroup={({ group, label, level: result }) => {
             const target = { group, label, offset: result.offset };
             setAnswer({
               key: readKey(pageKey(target), planningChanges),
               value: { planned: true, current: true, level: result },
             });
             setTrail([]);
-            reveal(target, focus.id, takeFocus);
+            reveal(target, focus.id);
           }}
         />
       )}
