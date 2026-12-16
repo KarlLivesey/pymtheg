@@ -394,7 +394,12 @@ export async function doctor(
   const root = findProjectRoot(process.cwd());
   printLegacyNotice(root);
   const checks: Check[] = [nodeCheck(options.nodeVersion)];
-  checks.push(...(await engines(signal)));
+  // Both probes use their own fixtures. Keep their results in report order.
+  const [engineChecks, languageChecks] = await Promise.all([
+    engines(signal),
+    codeGraph(),
+  ]);
+  checks.push(...engineChecks);
   checks.push(storage());
   const project = await planningStore(root);
   if (project) checks.push(project);
@@ -408,7 +413,7 @@ export async function doctor(
   } catch {
     // The planning store's own check reports a store that cannot be read.
   }
-  checks.push(...(await codeGraph()));
+  checks.push(...languageChecks);
   const dependencySource = await rustDependencySource();
   if (dependencySource) checks.push(dependencySource);
   const route = await rustRouteCheck(root, signal);
