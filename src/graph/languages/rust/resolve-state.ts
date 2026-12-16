@@ -219,6 +219,9 @@ export class RustResolver {
 
   byLocalKey!: Map<string, GraphSymbol>;
 
+  /** File then full variant identity. A duplicate has no unique declaration. */
+  variantsByFile: Map<string, Map<string, GraphSymbol | null>> | undefined;
+
   readonly moduleDeclarations = new Map<string, GraphSymbol[]>();
 
   units!: Map<string, GraphSymbol>;
