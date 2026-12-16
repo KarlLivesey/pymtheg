@@ -6,7 +6,6 @@ import { FILE_PAGE_SIZE, FOLDER_PAGE_SIZE } from "../../src/shared/graph-pages";
 import type { FileView } from "../../src/studio/code-graph";
 import type { FolderNodes } from "../../src/studio/code-graph-folders";
 
-/** Keep focus near the controls while the graph loads the chosen page. */
 export function GraphPages({
   kind,
   page: requested,
@@ -24,10 +23,6 @@ export function GraphPages({
   retry: () => void;
   graph: RefObject<HTMLElement | null>;
 }) {
-  const nav = useRef<HTMLElement>(null);
-  // A reindex can remove just the jump form or the whole set of controls.
-  const controls = useFocusOnRemoval(graph, nav);
-  const jumpForm = useFocusOnRemoval(nav);
   const file = kind === "file";
   const total = data
     ? ("symbols" in data ? data.symbols.length : data.nodes.length) + data.more
@@ -35,8 +30,47 @@ export function GraphPages({
   const pages = Math.ceil(total / (file ? FILE_PAGE_SIZE : FOLDER_PAGE_SIZE));
   const page = data?.page ?? requested ?? 1;
   const loading = !data && requested !== undefined && !error;
-  const paged = data && (pages > 1 || page > 1);
-  if (!loading && !paged && !error) return null;
+  return (
+    <PageNavigation
+      graph={graph}
+      label={file ? "Declaration pages" : "Folder pages"}
+      page={page}
+      pages={data ? pages : null}
+      detail={`${total} ${file ? "declarations" : "entries"}`}
+      onPage={onPage}
+      loading={loading ? `Opening page ${page}…` : ""}
+      failure={error ? { error, retry } : null}
+    />
+  );
+}
+
+/** Keep focus near the controls while either graph replaces its board. */
+export function PageNavigation({
+  graph,
+  label,
+  page,
+  pages,
+  detail,
+  unit = "page",
+  onPage,
+  loading,
+  failure,
+}: {
+  graph: RefObject<HTMLElement | null>;
+  label: string;
+  page: number;
+  pages: number | null;
+  detail?: string;
+  unit?: "page" | "groups" | "records" | "declarations";
+  onPage: (page: number) => void;
+  loading: string;
+  failure?: { error: string; retry: () => void } | null;
+}) {
+  const nav = useRef<HTMLElement>(null);
+  const controls = useFocusOnRemoval(graph, nav);
+  const focusNav = useFocusOnRemoval(nav);
+  const paged = pages !== null && (pages > 1 || page > 1);
+  if (!loading && !paged && !failure) return null;
 
   function browse(next: number) {
     nav.current?.focus();
@@ -47,22 +81,22 @@ export function GraphPages({
       ref={controls}
       tabIndex={-1}
       className="code-graph-legend"
-      aria-label={file ? "Declaration pages" : "Folder pages"}
+      aria-label={label}
     >
-      {error && (
+      {failure && (
         <div role="alert">
           <GraphReadError
-            error={error}
+            error={failure.error}
             label="Retry level"
             focusTarget={nav}
             retry={() => {
               nav.current?.focus();
-              retry();
+              failure.retry();
             }}
           />
         </div>
       )}
-      {loading && <span role="status">Opening page {page}…</span>}
+      {loading && <span role="status">{loading}</span>}
       {paged && page > pages && (
         <>
           <span role="status">This page is no longer in the index.</span>
@@ -73,26 +107,38 @@ export function GraphPages({
       )}
       {paged && page <= pages && (
         <>
+          {unit !== "page" && page > 2 && (
+            <button
+              ref={focusNav}
+              className="text-link"
+              onClick={() => browse(1)}
+            >
+              Back to the first page
+            </button>
+          )}
           <button
+            ref={focusNav}
             className="button secondary"
             disabled={page === 1}
             onClick={() => browse(page - 1)}
           >
-            Previous page
+            Previous {unit}
           </button>
           <span role="status">
-            Page {page} of {pages} · {total} {file ? "declarations" : "entries"}
+            Page {page} of {pages}
+            {detail && ` · ${detail}`}
           </span>
           <button
+            ref={focusNav}
             className="button secondary"
             disabled={page === pages}
             onClick={() => browse(page + 1)}
           >
-            Next page
+            Next {unit}
           </button>
           {pages > 2 && (
             <form
-              ref={jumpForm}
+              ref={focusNav}
               className="graph-page-jump"
               onSubmit={(event) => {
                 event.preventDefault();

@@ -14,6 +14,7 @@ import {
 } from "../../src/studio/protocol";
 import { api, rememberView } from "./api";
 import { GraphReadError } from "./GraphReadError";
+import { PageNavigation } from "./GraphPages";
 import { useChanged } from "./useChanged";
 import {
   followRecord,
@@ -40,22 +41,22 @@ const DESIGN = "design:files";
 const MORE = "@more",
   OTHERS = "@others";
 
-/** A saved page can disappear after an edit. Count only the plan's groups
- * at the top level, before adding the separate Design files card. */
-function availableLevel(
+/** The Design files card appears on every top page. Only the server's
+ * groups count towards the page limit there. */
+function pagedTotal(
   level: Level,
   answer: DesignGraphAnswer | null,
   declarations: number,
-): Level {
-  let total: number;
-  if (level.group === DESIGN) {
-    // The run's declarations may still be loading after a reload.
-    if (!declarations) return level;
-    total = declarations;
-  } else {
-    if (!answer || (answer.planned && !answer.current)) return level;
-    total = answer.planned ? answer.level.total : 0;
-  }
+): number | null {
+  // The run's declarations may still be loading after a reload.
+  if (level.group === DESIGN) return declarations || null;
+  if (!answer || (answer.planned && !answer.current)) return null;
+  return answer.planned ? answer.level.total : 0;
+}
+
+/** A saved page can disappear after an edit. */
+function availableLevel(level: Level, total: number | null): Level {
+  if (total === null) return level;
   if (!total) return level.group || level.offset ? top : level;
   if (level.offset < total) return level;
   return { ...level, offset: Math.floor((total - 1) / PAGE) * PAGE };
@@ -214,8 +215,9 @@ export function DesignGraphView({
     return () => cancel.abort();
   }, [key, level, loading]);
   const shown = answer?.key === key ? answer.value : null;
+  const pageTotal = pagedTotal(level, shown, declared.length);
   if (!focus) {
-    const available = availableLevel(level, shown, declared.length);
+    const available = availableLevel(level, pageTotal);
     if (available !== level) {
       setSelected(null);
       setLevel(available);
@@ -431,6 +433,21 @@ export function DesignGraphView({
         />
       )}
       <div className="design-map" hidden={!!focus}>
+        <PageNavigation
+          graph={graph}
+          label="Design graph pages"
+          unit={
+            level.group === DESIGN
+              ? "declarations"
+              : level.group
+                ? "records"
+                : "groups"
+          }
+          page={Math.floor(level.offset / PAGE) + 1}
+          pages={pageTotal === null ? null : Math.ceil(pageTotal / PAGE)}
+          onPage={(next) => setLevel({ ...level, offset: (next - 1) * PAGE })}
+          loading={loading ? "Loading this level…" : ""}
+        />
         {error && (
           <div role="alert">
             <GraphReadError
@@ -458,7 +475,6 @@ export function DesignGraphView({
             follow={follow}
             open={open}
             onOpenCode={onOpenCode}
-            move={(offset) => setLevel({ ...level, offset })}
             canvas={
               drawn && (
                 <CodeGraphCanvas
@@ -474,8 +490,6 @@ export function DesignGraphView({
               )
             }
           />
-        ) : loading ? (
-          <p role="status">Loading this level…</p>
         ) : null}
       </div>
     </section>
