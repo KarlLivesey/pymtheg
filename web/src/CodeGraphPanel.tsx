@@ -9,7 +9,7 @@ import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { PlanDrift, PlanProgress } from "./CodeGraphPlan";
 import { PlannedNotes, type NoteVersion } from "./PlannedNotes";
 import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
-import { UnresolvedLinkHint } from "./UnresolvedLinkHint";
+import { CodeGraphLinkHint } from "./CodeGraphLinkHint";
 import { GraphReadError } from "./GraphReadError";
 import { CopyId } from "./CopyId";
 import { DeclarationSource } from "./DeclarationSource";
@@ -362,7 +362,7 @@ export function CodeGraphPanel({
       )}
       {fan && <FanTable fan={fan} />}
       {detail && (
-        <UnresolvedLinkHint detail={detail} onShowInFile={onShowInFile} />
+        <CodeGraphLinkHint detail={detail} onShowInFile={onShowInFile} />
       )}
       <GraphReadError
         error={error}

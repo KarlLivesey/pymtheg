@@ -14,6 +14,7 @@ import {
   fileSummary,
   STRUCTURE,
 } from "./code-graph.js";
+import { linkHints, type LinkHints } from "./code-graph-hints.js";
 
 export type NodeRef =
   | { type: "symbol"; id: string }
@@ -25,13 +26,7 @@ export interface FanCount {
   class: LinkClass;
   count: number;
 }
-interface LinkExample {
-  name: string;
-  line: number;
-  /** Only a file selection can jump to the declaration containing this use. */
-  sourceId?: string;
-}
-export interface NodeDetail {
+export interface NodeDetail extends LinkHints {
   node: NodeRef;
   exists: boolean;
   name: string;
@@ -45,11 +40,6 @@ export interface NodeDetail {
   /** The declaration's own documentation, when its language module records one. */
   note: string | null;
   fan: FanCount[];
-  /** First unresolved use with the missing-global-types reason in this selection. */
-  missingGlobalTypes?: LinkExample;
-  goImport?: LinkExample & {
-    reason: "qualifier-package-unproven" | "dependency-not-downloaded";
-  };
   /** No links in or out (structure aside). */
   isolated: boolean;
   /** Included only when the caller asks for a declaration with its source. */
@@ -126,51 +116,6 @@ const noteOf = (data: unknown): string | null =>
     ? (data as { doc: string }).doc
     : null;
 
-function unresolvedExample(
-  store: SqliteGraphStore,
-  node: NodeRef,
-  module: string | null,
-  fan: FanCount[],
-  text: () => string,
-): Pick<NodeDetail, "missingGlobalTypes" | "goImport"> {
-  if (
-    (module !== "typescript" && module !== "go") ||
-    !fan.some((f) => f.class === "unresolved")
-  )
-    return {};
-  // Go records why an import is uncertain on the open set of targets.
-  const go = module === "go";
-  const reason = go ? "$.data.open.reason" : "$.data.reason";
-  const match = go
-    ? "IN ('qualifier-package-unproven','dependency-not-downloaded')"
-    : "='missing-global-types'";
-  // Keep the lookup on the source or file index, not all unresolved links.
-  const row = store.db
-    .prepare(
-      `SELECT source,json_extract(body,'$.targetName') AS name,
-              json_extract(body,'$.range.start') AS start,
-              json_extract(body,'${reason}') AS hint
-       FROM graph_links WHERE ${node.type === "symbol" ? "source" : "file"}=?
-       AND +resolution='unresolved' AND kind<>'${STRUCTURE}'
-       AND hint ${match}
-       ORDER BY start,id LIMIT 1`,
-    )
-    .get(node.type === "symbol" ? node.id : node.path);
-  if (!row) return {};
-  const example = {
-    name: row.name as string,
-    line: declarationLine(text(), Number(row.start)).line,
-    ...(node.type === "file" &&
-      typeof row.source === "string" && {
-        sourceId: row.source,
-      }),
-  };
-  return row.hint === "dependency-not-downloaded" ||
-    row.hint === "qualifier-package-unproven"
-    ? { goImport: { ...example, reason: row.hint } }
-    : { missingGlobalTypes: example };
-}
-
 export function nodeDetail(
   store: SqliteGraphStore,
   node: NodeRef,
@@ -232,7 +177,13 @@ export function nodeDetail(
       ...(includeSource ? { source: excerpt(symbol, text, position) } : {}),
       note: noteOf(symbol.data),
       fan,
-      ...unresolvedExample(store, node, symbol.module, fan, () => text),
+      ...linkHints(
+        store,
+        node,
+        symbol.module,
+        fan,
+        (offset) => declarationLine(text, offset).line,
+      ),
       isolated: fan.length === 0,
     };
   }
@@ -286,12 +237,16 @@ export function nodeDetail(
     line: null,
     note: (note?.doc as string | undefined) ?? null,
     fan,
-    ...unresolvedExample(
+    ...linkHints(
       store,
       node,
       module,
       fan,
-      () => graphStore.fileSnapshot(store, path)?.text ?? "",
+      (offset) =>
+        declarationLine(
+          graphStore.fileSnapshot(store, path)?.text ?? "",
+          offset,
+        ).line,
     ),
     isolated: fan.length === 0,
   };
