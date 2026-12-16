@@ -38,6 +38,14 @@ export function GraphPages({
     },
     [graph],
   );
+  // After a reindex only two pages may remain, with no need to jump.
+  const jumpForm = useCallback((form: HTMLFormElement | null) => {
+    if (!form) return;
+    return () => {
+      if (form.contains(document.activeElement))
+        nav.current?.focus({ preventScroll: true });
+    };
+  }, []);
   const file = kind === "file";
   const total = data
     ? ("symbols" in data ? data.symbols.length : data.nodes.length) + data.more
@@ -99,6 +107,34 @@ export function GraphPages({
           >
             Next page
           </button>
+          {pages > 2 && (
+            <form
+              ref={jumpForm}
+              className="graph-page-jump"
+              onSubmit={(event) => {
+                event.preventDefault();
+                const next = Number(
+                  new FormData(event.currentTarget).get("page"),
+                );
+                event.currentTarget.reset();
+                if (next !== page) browse(next);
+              }}
+            >
+              <input
+                className="text-input"
+                aria-label="Page number"
+                name="page"
+                type="number"
+                min={1}
+                max={pages}
+                required
+                placeholder={`1–${pages}`}
+              />
+              <button className="button secondary" type="submit">
+                Go to page
+              </button>
+            </form>
+          )}
         </>
       )}
     </nav>
