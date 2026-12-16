@@ -69,6 +69,7 @@ test("lexical references and calls use the declaration in the checker's scope", 
   // A small version of the nested submitNewProject call in CommandPalette.tsx.
   const source = [
     'import { shadow } from "./outer";',
+    "export const Panel = class Inner { static copy() { return Inner; } };",
     "export function CommandPalette(callback: () => void, { project }: { project: string }) {",
     "  const title = project;",
     "  type Title = typeof title;",
@@ -132,6 +133,9 @@ test("lexical references and calls use the declaration in the checker's scope", 
         target("render", "references"),
         "use.ts#CommandPalette.[local].render",
       );
+      const inner = graph.link("use.ts", "Inner", "references");
+      assert.equal(inner.range.start, source.lastIndexOf("Inner"));
+      assert.equal(graph.target(inner), "use.ts#Panel");
       // An imported function named as a value links to its declaration.
       assert.equal(
         graph.target(graph.link("pass.ts", "shadow", "references")),
