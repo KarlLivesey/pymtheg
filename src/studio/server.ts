@@ -15,9 +15,9 @@ import { readFile, realpath } from "node:fs/promises";
 import { resolve, extname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { json } from "../shared/identity.js";
-import type { StudioEvent } from "./protocol.js";
+import { withoutRunBuffers, type StudioEvent } from "./protocol.js";
 import { StudioService, StudioError } from "./service.js";
-import { sendError, type StudioRoute } from "./server-http.js";
+import { omitRunBuffers, sendError, type StudioRoute } from "./server-http.js";
 import { designRoutes } from "./server-design.js";
 import { authoringRoutes } from "./server-authoring.js";
 import { implementationRoutes } from "./server-implementation.js";
@@ -119,11 +119,7 @@ export async function startStudio(options: {
     for (const [stream, omitBuffers] of streams) {
       if (stream.destroyed) continue;
       if (omitBuffers && event.kind === "run") {
-        const { run } = event;
-        compact ??= eventLine({
-          ...event,
-          run: { ...run, request: { ...run.request, buffers: {} } },
-        });
+        compact ??= eventLine({ ...event, run: withoutRunBuffers(event.run) });
         stream.write(compact);
       } else {
         full ??= eventLine(event);
@@ -192,7 +188,7 @@ export async function startStudio(options: {
             if (!res.destroyed && !res.writableNeedDrain)
               res.write('{"kind":"heartbeat"}\n');
           }, 15000);
-          streams.set(res, req.headers["x-studio-run-buffers"] === "omit");
+          streams.set(res, omitRunBuffers(req));
           req.on("close", () => {
             clearInterval(heartbeat);
             streams.delete(res);
