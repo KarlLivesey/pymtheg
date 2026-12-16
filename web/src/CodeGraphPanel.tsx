@@ -13,7 +13,7 @@ import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
 import { CodeGraphLinkHint } from "./CodeGraphLinkHint";
 import { GraphReadError } from "./GraphReadError";
 import { CopyId } from "./CopyId";
-import { DeclarationSource } from "./DeclarationSource";
+import { CopyLocation, DeclarationSource } from "./DeclarationSource";
 import { CallPathActions } from "./CodeGraphPath";
 import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
@@ -346,6 +346,7 @@ export function CodeGraphPanel({
             </button>
           ))}
           <CopyId key={selected.id} id={selected.id} label="Copy selector" />
+          {source && <CopyLocation source={source} />}
           {onShowInFile && (
             <button
               type="button"

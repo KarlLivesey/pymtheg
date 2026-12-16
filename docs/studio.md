@@ -267,7 +267,9 @@ and tells you when more match. If a name has no match, **Show suggestions**
 offers up to five nearby declarations. Click one or choose it with ↑ or ↓
 and press Enter.
 Use **Copy selector** in a declaration's panel to reuse its exact symbol ID
-in this search, a graph command or an MCP request.
+in this search, a graph command or an MCP request. **Copy location** copies
+the project-relative path and first line of the indexed declaration as
+`path:line`. Several declarations can share a line.
 An exact project-relative path comes first. Files shows up to 40 matching
 paths. File graph opens the diagram. Where available, File source opens
 the stored code.
@@ -684,7 +686,8 @@ suggestions**. Neither repeats an edit or clears your search.
 Choose **Preview** to read the indexed source for a linked
 declaration, a suggestion or a **Link code** search result. For changed or
 moved code, the preview shows the current declaration without accepting it.
-Choose **Copy selector** in the preview to reuse its exact symbol ID.
+In the preview, choose **Copy selector** for the exact symbol ID or
+**Copy location** for the project-relative `path:line`.
 To explore a declaration's file and calls, choose **Open in code graph**
 on a linked declaration or in a preview. Opening a preview does not create
 a link. Return to **Architecture** to continue with the same record.

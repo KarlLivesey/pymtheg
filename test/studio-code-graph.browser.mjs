@@ -143,6 +143,13 @@ try {
     [0, selector.length],
   );
   assert.match(selector, /^symbol:[a-f0-9]{64}$/);
+  await graph.getByRole("button", { name: /^Copy location/ }).press("Enter");
+  const location = graph.getByLabel("Copy location manually");
+  await expect(location).toBeFocused();
+  await expect(location).toHaveValue("service/pricing/total.go:4");
+  await search.fill(await location.inputValue());
+  await expect(results).toContainText("ComputeTotal");
+  await search.press("Escape");
   await back.click();
   await search.fill(selector);
   await expect(results.getByRole("option")).toContainText("ComputeTotal");

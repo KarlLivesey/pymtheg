@@ -6,10 +6,12 @@ export function CopyId({
   id,
   label,
   accessibleName,
+  manualLabel = "Copy manually",
 }: {
   id: string;
   label: string;
   accessibleName?: string;
+  manualLabel?: string;
 }) {
   const button = useRef<HTMLButtonElement>(null);
   const manual = useRef<HTMLInputElement>(null);
@@ -48,7 +50,7 @@ export function CopyId({
       </button>
       {result?.mode === "manual" && (
         <label>
-          Copy manually{" "}
+          {manualLabel}{" "}
           <input
             ref={manual}
             readOnly

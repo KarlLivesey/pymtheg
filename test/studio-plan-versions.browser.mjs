@@ -502,6 +502,9 @@ try {
     .getByRole("button", { name: "Copy selector (app.ts:1)" })
     .getAttribute("title");
   assert.match(selector, /^symbol:[a-f0-9]{64}$/);
+  await expect(
+    candidate.getByRole("button", { name: "Copy location (app.ts:1)" }),
+  ).toHaveAttribute("title", "app.ts:1");
   await candidate.getByRole("button", { name: /Open in code graph/ }).click();
   await expect(graph.locator(".code-graph-node.selected")).toHaveAttribute(
     "data-node",

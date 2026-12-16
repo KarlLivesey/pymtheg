@@ -2,7 +2,7 @@
 import { useRef, type ReactNode } from "react";
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { CopyId } from "./CopyId";
-import { DeclarationSource } from "./DeclarationSource";
+import { CopyLocation, DeclarationSource } from "./DeclarationSource";
 import { GraphReadError } from "./GraphReadError";
 import { usePanelRead } from "./usePanelRead";
 
@@ -106,6 +106,7 @@ function SourcePreview({
           label="Copy selector"
           accessibleName={`Copy selector (${source.file}:${source.line})`}
         />
+        <CopyLocation source={source} />
       </div>
       <DeclarationSource source={source} />
     </div>
