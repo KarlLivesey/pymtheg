@@ -220,7 +220,8 @@ before search has no settings digest. Check completion and outcomes separately.
 Everything Pymtheg stores for a project is under `.pymtheg/`
 ([layout and what to commit](project-init.md#local-state-and-sharing)).
 `.pymtheg/shared/` holds requirements, links, decisions, history and drafts;
-`.pymtheg/rebuildable/` holds the code graph and run caches and can be deleted.
+`.pymtheg/rebuildable/` holds the code graph, run caches and local paths to
+external import sources. Keep those paths when [rebuilding the graph](#code-graph).
 Every design write also writes `.pymtheg/design/`, one file per record, plan
 version, code link and change: commit it to share the design. The next
 command after a clone, pull or branch switch loads a changed folder into the
@@ -367,6 +368,13 @@ written; any other unreadable graph is refused with a rebuild message. Nothing
 runs project code. Nothing runs a language toolchain unless the checkout is
 trusted (see [Toolchain routes](#toolchain-routes)). The `.codegraph/` folder is
 never read or written.
+
+`pymtheg doctor` checks an existing graph's schema and project identity. It
+skips a missing index or one still being created. If the graph is damaged and
+`pymtheg graph index` cannot rebuild it, stop all Pymtheg processes for the
+project, move `graph.sqlite` and any `-wal`, `-shm` and `-journal` files for it
+to a backup folder, then index again. Check saved code links afterwards because
+replacing the graph can change symbol references.
 
 **What is indexed.** Go (`*.go`), Rust (`*.rs`) and TypeScript/JavaScript
 (`.ts`, `.tsx`, `.mts`, `.cts`, `.js`, `.jsx`, `.mjs`, `.cjs`). Inside a Git

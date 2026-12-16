@@ -196,7 +196,9 @@ is created by initialization or a document preview.
 | `.pymtheg/rebuildable/graph.sqlite-turnstile` | Empty lock file: writers of the graph take turns through it (C-37)                                                     | Rebuildable; never written, only locked; present only where the store uses the write-ahead log |
 | `.pymtheg/rebuildable/runs.sqlite`            | The three most recent Studio runs                                                                                      | Rebuildable; ignores itself                                                                    |
 
-Deleting `.pymtheg/rebuildable/` loses nothing that cannot be regenerated.
+Keep `.pymtheg/rebuildable/import-locations.json` when
+[rebuilding the graph](support.md#code-graph). It locates attachments for
+sources outside the project on this machine.
 Commit `.pymtheg/project.json`, `.pymtheg/settings.json`, `.pym` files and ordinary
 design documents with the project.
 
