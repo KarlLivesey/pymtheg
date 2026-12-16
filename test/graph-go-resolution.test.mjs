@@ -367,7 +367,7 @@ test("one package unit per directory package, hosted deterministically; test fil
     "go.mod": MOD,
     "p/b.go": "//go:build linux && !race\n\npackage p\n",
     "p/a.go": "package p\n",
-    "p/c_test.go": "package p\n",
+    "p/0_test.go": "package p\n",
     "p/d_test.go": "package p_test\n",
     "p/e_windows_amd64.go": "package p\n",
   });
@@ -389,9 +389,9 @@ test("one package unit per directory package, hosted deterministically; test fil
     .map((link) => link.targetName)
     .sort();
   assert.deepEqual(contained, [
+    "0_test.go",
     "a.go",
     "b.go",
-    "c_test.go",
     "e_windows_amd64.go",
   ]);
   const file = (path) => {
@@ -408,7 +408,7 @@ test("one package unit per directory package, hosted deterministically; test fil
     package: "p",
     build: "linux && !race",
   });
-  assert.deepEqual(file("p/c_test.go"), { test: true, package: "p" });
+  assert.deepEqual(file("p/0_test.go"), { test: true, package: "p" });
   assert.deepEqual(file("p/e_windows_amd64.go"), {
     test: false,
     package: "p",

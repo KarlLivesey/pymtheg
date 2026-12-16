@@ -161,11 +161,6 @@ export async function parseGo(source: SourceInput): Promise<ParseResult> {
 }
 
 /**
- * Hosts ONE `package` symbol per (directory, package name) in a deterministic
- * file: the first non-test, clean file by path, else the first file by path.
- * Other files' facts are returned unchanged (omitted).
- */
-/**
  * The opt-in toolchain route's facts for this snapshot (W3-L), or undefined
  * with a report note saying why they are not available. Source-only links
  * stand wherever there is no fact.
@@ -270,31 +265,15 @@ async function analyze(
   if (!toolchain && scope?.size === 0)
     return { files: [], resolutionFiles: [] };
   const layout = readLayout(contextFiles);
-  const groups = new Map<string, typeof files>();
-  for (const file of files) {
-    if (file.result.status === "failed") continue;
-    const fact = (file.result.data as unknown as { go?: FileFact } | undefined)
-      ?.go;
-    if (fact?.package === undefined || !fact.packageRange) continue;
-    const key = `${directoryOf(file.path)}\u0000${fact.package}`;
-    groups.set(key, [...(groups.get(key) ?? []), file]);
-  }
-  const hosts = new Map<string, string>();
-  for (const members of groups.values()) {
-    const rank = (file: (typeof files)[number]) =>
-      (file.path.endsWith("_test.go") ? 2 : 0) +
-      (file.result.status === "clean" ? 0 : 1);
-    const host = [...members].sort(
-      (a, b) =>
-        rank(a) - rank(b) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0),
-    )[0]!;
-    hosts.set(host.path, directoryOf(host.path));
-  }
   // Package-level names, to decide whether a predeclared identifier is shadowed.
   // A `_test.go` declaration shadows only for that package's test files.
-  const packageNames = new Map<
+  const packages = new Map<
     string,
-    { plain: Set<string>; test: Set<string> }
+    {
+      plain: Set<string>;
+      test: Set<string>;
+      host?: { path: string; rank: number };
+    }
   >();
   for (const file of files) {
     if (file.result.status === "failed") continue;
@@ -302,9 +281,25 @@ async function analyze(
       ?.go;
     if (fact?.package === undefined) continue;
     const key = `${directoryOf(file.path)}\u0000${fact.package}`;
-    let names = packageNames.get(key);
-    if (!names)
-      packageNames.set(key, (names = { plain: new Set(), test: new Set() }));
+    let names = packages.get(key);
+    if (!names) {
+      names = { plain: new Set(), test: new Set() };
+      packages.set(key, names);
+    }
+    // Choose the package symbol's host without keeping or sorting its files.
+    // Prefer non-test files, then clean parses, then the earliest path.
+    if (fact.packageRange) {
+      const rank =
+        (file.path.endsWith("_test.go") ? 2 : 0) +
+        (file.result.status === "clean" ? 0 : 1);
+      const current = names.host;
+      if (
+        !current ||
+        rank < current.rank ||
+        (rank === current.rank && file.path < current.path)
+      )
+        names.host = { path: file.path, rank };
+    }
     for (const symbol of file.result.symbols)
       if (
         [
@@ -331,18 +326,27 @@ async function analyze(
     const symbols = file.result.symbols.filter(
       (symbol) => symbol.key !== PACKAGE_KEY,
     );
-    const directory = hosts.get(file.path);
-    if (directory !== undefined) {
-      const fact = (file.result.data as unknown as { go: FileFact }).go;
-      const importPath = fact.package!.endsWith("_test")
+    const directory = directoryOf(file.path);
+    const fact = (file.result.data as unknown as { go?: FileFact } | undefined)
+      ?.go;
+    const packageScope =
+      fact?.package === undefined
+        ? undefined
+        : packages.get(`${directory}\u0000${fact.package}`);
+    if (
+      fact?.package !== undefined &&
+      fact.packageRange &&
+      packageScope?.host?.path === file.path
+    ) {
+      const importPath = fact.package.endsWith("_test")
         ? undefined
         : importPathOf(layout, directory);
       symbols.unshift({
         key: PACKAGE_KEY,
-        name: fact.package!,
+        name: fact.package,
         kind: "package",
-        identity: fact.package!,
-        range: fact.packageRange!,
+        identity: fact.package,
+        range: fact.packageRange,
         data: {
           directory,
           ...(importPath === undefined ? {} : { importPath }),
@@ -355,12 +359,6 @@ async function analyze(
         !(link.data as { predeclaredName?: boolean } | undefined)
           ?.predeclaredName,
     );
-    const fact = (file.result.data as unknown as { go?: FileFact } | undefined)
-      ?.go;
-    const packageScope =
-      fact?.package === undefined
-        ? undefined
-        : packageNames.get(`${directoryOf(file.path)}\u0000${fact.package}`);
     for (const use of fact?.predeclared ?? []) {
       const shadowed =
         packageScope?.plain.has(use.n) ||
