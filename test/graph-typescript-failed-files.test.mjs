@@ -359,6 +359,12 @@ test("a file typed by a failed file: one signature still decides a call; overloa
         "gen(b).toString(); // generic-result",
         "function plain(x: Base): Local { return new Local(); }",
         "plain(b).lm(); // plain-result",
+        "declare function visit(cb: (x: Local, y: Base) => void): void;",
+        "visit(function(this: void, x, y) { x.lm(); y.m(); }); // callback",
+        "declare function send(this: void, cb: (this: void, y: Base) => void): void;",
+        "send(y => y.m()); // declared",
+        "declare function identity<T>(this: void, value: T): T;",
+        "identity(b).m(); // inferred",
         "",
       ].join("\n"),
     },
@@ -369,6 +375,9 @@ test("a file typed by a failed file: one signature still decides a call; overloa
       failedLink(at("// overloaded", "f"), bad, "overloaded");
       failedLink(at("// generic-result", "toString"), bad, "generic result");
       flagged(graph, at("// plain-result", "lm"), "use.ts#Local.lm", "plain");
+      flagged(graph, at("// callback", "lm"), "use.ts#Local.lm", "local");
+      for (const marker of ["// callback", "// declared", "// inferred"])
+        failedLink(at(marker, "m"), bad, marker);
     },
   );
 });

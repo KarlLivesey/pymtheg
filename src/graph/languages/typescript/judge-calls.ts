@@ -13,6 +13,10 @@ import {
   failed,
 } from "./judge-model.js";
 import { type JudgeScope } from "./judge-scope.js";
+import {
+  argumentParameters,
+  parameterForArgument,
+} from "./parameter-syntax.js";
 
 // ---------------- calls ----------------
 interface Prepared {
@@ -384,7 +388,7 @@ export function createJudgeCalls(
       visit(node);
       return found;
     };
-    decl.parameters.forEach((declared, index) => {
+    argumentParameters(decl).forEach((declared, index) => {
       const annotation = declared.type;
       if (!annotation) return;
       const given = declared.dotDotDotToken
@@ -510,11 +514,7 @@ export function createJudgeCalls(
         ),
       );
     });
-    const parameter =
-      decl.parameters[index] ??
-      (decl.parameters.at(-1)?.dotDotDotToken
-        ? decl.parameters.at(-1)
-        : undefined);
+    const parameter = parameterForArgument(decl, index);
     if (!parameter?.type) return CLEAN;
     const judged = judge.type(parameter.type, {
       env: fullEnv,

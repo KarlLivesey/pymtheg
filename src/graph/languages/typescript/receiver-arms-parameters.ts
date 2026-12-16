@@ -9,6 +9,7 @@
 import ts from "typescript";
 import { identifiersNamed } from "./identifier-index.js";
 import { staticName } from "./object-producers.js";
+import { argumentParameters } from "./parameter-syntax.js";
 import { callbackArgument } from "./receiver-arms-callback.js";
 import {
   type Arms,
@@ -20,14 +21,6 @@ import {
   type Walk,
   WRITTEN,
 } from "./receiver-arms-walk.js";
-
-/** An explicit `this` is absent from both call arguments and signature parameters. */
-function argumentIndex(declaration: ts.ParameterDeclaration): number {
-  const { parameters } = declaration.parent;
-  const first = parameters[0]?.name;
-  const explicitThis = first && ts.isIdentifier(first) && first.text === "this";
-  return parameters.indexOf(declaration) - (explicitThis ? 1 : 0);
-}
 
 export function parameterSteps(w: Walk) {
   const { typeAt, checker, merge } = w;
@@ -63,7 +56,7 @@ export function parameterSteps(w: Walk) {
       // A default is one producer; every call site's argument is another.
       return callSiteArms(declaration);
     }
-    const index = argumentIndex(declaration);
+    const index = argumentParameters(fn).indexOf(declaration);
     const own = index === 0 ? callbackElement(declaration) : null;
     if (own !== null) return own;
     if (typeAt(declaration.name).flags & ts.TypeFlags.Any) {
@@ -145,7 +138,7 @@ export function parameterSteps(w: Walk) {
       ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Export
     )
       return undefined;
-    const index = argumentIndex(declaration);
+    const index = argumentParameters(fn).indexOf(declaration);
     if (index < 0) return undefined;
     const own = checker.getSymbolAtLocation(fn.name);
     if (!own) return undefined;
