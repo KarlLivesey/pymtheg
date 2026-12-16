@@ -425,15 +425,14 @@ function matchingNotes(
   text: string,
   names?: ReadonlyMap<string, SearchHit>,
 ) {
-  return noteRows(store, text, SEARCH_LIMIT / 2)
-    .filter((row) => !names?.has(row.id))
-    .map(
-      (row): SearchHit => ({
-        node: { type: "symbol", id: row.id },
-        name: row.name,
-        kind: `${row.kind}, note mentions it`,
-        noteExcerpt: row.noteExcerpt,
-        file: row.file,
-      }),
-    );
+  const shown = names ? [...names.keys()] : [];
+  return noteRows(store, text, SEARCH_LIMIT / 2, shown).map(
+    (row): SearchHit => ({
+      node: { type: "symbol", id: row.id },
+      name: row.name,
+      kind: `${row.kind}, note mentions it`,
+      noteExcerpt: row.noteExcerpt,
+      file: row.file,
+    }),
+  );
 }

@@ -169,18 +169,33 @@ function result(row: Record<string, unknown>, noteExcerpt: string) {
   };
 }
 
-export function noteRows(store: SqliteGraphStore, text: string, limit: number) {
+export function noteRows(
+  store: SqliteGraphStore,
+  text: string,
+  limit: number,
+  shown: readonly string[],
+) {
   const db = store.db;
   store.readCheckpoint?.();
+  // Names already shown must not take up places on the note page.
+  const unseen = (id: string) =>
+    shown.length
+      ? ` AND ${id} NOT IN (SELECT value FROM json_each(:shown))`
+      : "";
+  const params = {
+    text,
+    limit,
+    ...(shown.length && { shown: JSON.stringify(shown) }),
+  };
   const indexed = hasNotes(db);
   if (indexed && [...text].length >= 3)
     return db
       .prepare(
         `SELECT s.id,s.name,s.kind,s.file,${passage("graph_notes.doc")}
          FROM graph_notes JOIN graph_symbols s ON s.id=graph_notes.id
-         WHERE graph_notes MATCH :phrase AND matchAt>0 LIMIT :limit`,
+         WHERE graph_notes MATCH :phrase AND matchAt>0${unseen("graph_notes.id")} LIMIT :limit`,
       )
-      .all({ text, phrase: '"' + text.replaceAll('"', '""') + '"', limit })
+      .all({ ...params, phrase: '"' + text.replaceAll('"', '""') + '"' })
       .map((row) => result(row, excerpt(row)));
 
   // A short query has no trigram. Scan just the notes for up to one
@@ -190,9 +205,9 @@ export function noteRows(store: SqliteGraphStore, text: string, limit: number) {
     const matches = db
       .prepare(
         `SELECT id,${passage("doc")} FROM graph_notes
-         WHERE matchAt>0 LIMIT :limit`,
+         WHERE matchAt>0${unseen("id")} LIMIT :limit`,
       )
-      .all({ text, limit: limit + 1 });
+      .all({ ...params, limit: limit + 1 });
     if (!matches.length) return [];
     store.readCheckpoint?.();
     if (matches.length <= limit) {
@@ -214,8 +229,8 @@ export function noteRows(store: SqliteGraphStore, text: string, limit: number) {
     .prepare(
       `SELECT id,name,kind,file,${passage("json_extract(body,'$.data.doc')")}
        FROM graph_symbols WHERE body LIKE :like ESCAPE '\\'
-         AND matchAt>0 LIMIT :limit`,
+         AND matchAt>0${unseen("id")} LIMIT :limit`,
     )
-    .all({ text, like, limit })
+    .all({ ...params, like })
     .map((row) => result(row, excerpt(row)));
 }
