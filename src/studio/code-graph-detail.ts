@@ -8,6 +8,7 @@ import { queryView } from "../graph/command-queries-view.js";
 import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
+import { problemStatus } from "../graph/store-schema.js";
 import { hasNotes } from "../graph/store-notes.js";
 import {
   checkedPath,
@@ -386,13 +387,9 @@ function matchingNames(store: SqliteGraphStore, text: string) {
   return found;
 }
 
-function problemFiles(store: SqliteGraphStore) {
-  return `FROM graph_files${store.fileStatusIndex} WHERE status IN ('failed','partial')`;
-}
-
 /** Seek from the current path in either direction, past any search cutoff. */
 function adjacentProblems(store: SqliteGraphStore, path: string) {
-  const files = problemFiles(store);
+  const files = `FROM graph_files WHERE ${problemStatus}`;
   const row = store.db
     .prepare(
       `SELECT
@@ -419,15 +416,18 @@ function matchingFiles(
   store.readCheckpoint?.();
   // Look up the exact path by key even when the substring scan stops early.
   // UNION removes a duplicate. One extra row tells the user to filter.
-  const select = problems
-    ? `SELECT path,status ${problemFiles(store)} AND`
-    : "SELECT path FROM graph_files WHERE";
-  const scan = `${select} (:text='' OR instr(lower(path),lower(:text))>0)
+  // Let scans use the partial index when available. Keep the exact lookup
+  // on the covering status index to avoid reading a large file body by key.
+  const select = (index = "") =>
+    problems
+      ? `SELECT path,status FROM graph_files${index} WHERE ${problemStatus} AND`
+      : "SELECT path FROM graph_files WHERE";
+  const scan = `${select()} (:text='' OR instr(lower(path),lower(:text))>0)
                 ORDER BY path LIMIT :limit`;
   const rows = store.db
     .prepare(
       text
-        ? `${select} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
+        ? `${select(store.fileStatusIndex)} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
         : scan,
     )
     .all({ text, limit: limit + 1 });

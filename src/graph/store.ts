@@ -16,6 +16,7 @@ import {
   writer,
   type SqliteGraphStore,
 } from "./store-connection.js";
+import { problemStatus } from "./store-schema.js";
 import * as fileRows from "./store-files.js";
 import { storeHooks } from "./store-hooks.js";
 import {
@@ -647,17 +648,18 @@ export function contextInventoryUnhooked(
 export function counts(store: SqliteGraphStore) {
   store.readCheckpoint?.();
   // One statement keeps every total on the same snapshot while another
-  // connection indexes. Read both file statuses in one covering index scan.
+  // connection indexes. Count all files by key and scan only problem rows
+  // for the two subtotals when the partial index is present.
   const row = store.db
     .prepare(
-      `SELECT count(*) AS files,
+      `SELECT (SELECT count(*) FROM graph_files) AS files,
          count(*) FILTER (WHERE status='failed') AS failed,
          count(*) FILTER (WHERE status='partial') AS partial,
          (SELECT count(*) FROM graph_symbols) AS symbols,
          (SELECT count(*) FROM graph_links) AS links,
          (SELECT count(*) FROM graph_links WHERE resolution='unresolved') AS unresolved,
          (SELECT count(*) FROM graph_links WHERE resolution='library') AS library
-       FROM graph_files`,
+       FROM graph_files WHERE ${problemStatus}`,
     )
     .get()!;
   return {
