@@ -10,6 +10,9 @@ import type { FocusView } from "../../src/studio/code-graph-focus";
 import type { FolderView, Level, LevelData } from "./code-graph-draw";
 import { api, ApiError } from "./api";
 
+/** Nodes and links arrive separately. A write during either read invalidates it. */
+type FolderRead<T> = T & { snapshot: string | null };
+
 interface Status {
   indexExists: boolean;
   autoSync?: AutoSyncStatus;
@@ -137,41 +140,58 @@ export function useGraphLevel(level: Level, codeChanges: number) {
         "?dir=" +
         encodeURIComponent(level.dir) +
         (level.page ? `&page=${level.page}` : "");
-      const nodes = api("code-graph/folder" + query, undefined, abort.signal);
-      const links = api(
-        "code-graph/folder-links" + query,
-        undefined,
-        abort.signal,
-      ).catch((error: unknown) => {
-        fail(error);
-        return null;
-      });
-      nodes
-        .then(async (value) => {
+      const loadFolder = async () => {
+        // A new index can land between these requests. Retry the pair once
+        // without waiting for the workspace notification or mixing versions.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const nodes = api(
+            "code-graph/folder" + query,
+            undefined,
+            abort.signal,
+          );
+          const links = api(
+            "code-graph/folder-links" + query,
+            undefined,
+            abort.signal,
+          ).catch((error: unknown) => {
+            fail(error);
+            return null;
+          });
+          const page = (await nodes) as FolderRead<FolderNodes>;
           if (abort.signal.aborted) return;
           const partial: FolderView = {
-            ...(value as FolderNodes),
+            ...page,
             edges: [],
             open: [],
             linksReady: false,
           };
           // Retain the whole previous drawing while its links refresh.
           // A new folder or changed children can show nodes immediately.
-          setLoaded((last) =>
-            last?.key === levelKey &&
-            "linksReady" in last.data &&
-            last.data.linksReady &&
-            sameChildren(last.data, partial)
-              ? { ...last, refreshingLinks: true }
-              : { key: levelKey, data: partial },
-          );
-          const counted = await links;
+          if (page.snapshot)
+            setLoaded((last) =>
+              last?.key === levelKey &&
+              "linksReady" in last.data &&
+              last.data.linksReady &&
+              sameChildren(last.data, partial)
+                ? { ...last, refreshingLinks: true }
+                : { key: levelKey, data: partial },
+            );
+          const counted = (await links) as FolderRead<FolderLinks> | null;
           if (abort.signal.aborted) return;
-          if (counted)
-            show({ ...partial, ...(counted as FolderLinks), linksReady: true });
-          else setLoaded({ key: levelKey, data: partial });
-        })
-        .catch(fail);
+          if (!counted) {
+            if (page.snapshot) setLoaded({ key: levelKey, data: partial });
+            return;
+          }
+          if (page.snapshot && page.snapshot === counted.snapshot) {
+            show({ ...partial, ...counted, linksReady: true });
+            return;
+          }
+        }
+        throw Error(
+          "The code index changed while loading this folder. Retry when indexing finishes.",
+        );
+      };
+      void loadFolder().catch(fail);
     }
     return () => abort.abort();
   }, [level, levelKey, status?.indexExists, codeChanges, levelTick]);

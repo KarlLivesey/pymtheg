@@ -4,7 +4,7 @@
 // store, the folder rollup beside it (rebuilt when the graph changed), and
 // the answers it gave for the store's current data version.
 import "../shared/quiet-warnings.js";
-import { parentPort, workerData } from "node:worker_threads";
+import { parentPort, threadId, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
@@ -70,7 +70,7 @@ function read(
   state: WorkerState,
   store: SqliteGraphStore,
   request: CodeGraphRequest,
-): unknown {
+) {
   switch (request.op) {
     case "status":
       // Planning views only need to know whether the graph opened.
@@ -152,7 +152,15 @@ function answerForVersion(
   }
   const key = JSON.stringify(request);
   if (state.answers.has(key)) return state.answers.get(key);
-  const result = read(state, store, request);
+  const value = read(state, store, request);
+  let result: unknown = value;
+  if (request.op === "folder" || request.op === "folder-links") {
+    // These reads can use a separate rollup connection. Discard a read
+    // spanning a write. SQLite data_version is local to one worker's store.
+    if (graphStore.commandDataVersion(store) !== version)
+      return { ...value, snapshot: null };
+    result = { ...value, snapshot: `${threadId}:${version}` };
+  }
   if (state.answers.size >= ANSWERS)
     state.answers.delete(state.answers.keys().next().value!);
   state.answers.set(key, result);

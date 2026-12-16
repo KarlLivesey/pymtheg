@@ -413,6 +413,8 @@ test("the code graph shows a folder's children with their links counted, a file'
     assert.deepEqual(pastEnd.nodes, []);
     assert.equal(pastEnd.more, folder.nodes.length);
     const links = await get("folder-links?dir=service");
+    assert.ok(folder.snapshot);
+    assert.equal(links.snapshot, folder.snapshot);
     const calls = links.edges.find(
       (e) => e.from === "main.go" && e.to === "pricing" && e.kind === "calls",
     );
@@ -458,7 +460,10 @@ test("the code graph shows a folder's children with their links counted, a file'
       ),
     );
     await executeGraph({ command: "index", root: dir });
-    const fewer = (await get("folder-links?dir=service")).edges.find(
+    const updated = await get("folder-links?dir=service");
+    assert.notEqual(updated.snapshot, folder.snapshot);
+    assert.equal(updated.snapshot, (await get("folder?dir=service")).snapshot);
+    const fewer = updated.edges.find(
       (e) => e.from === "main.go" && e.to === "pricing" && e.kind === "calls",
     );
     assert.equal(fewer.count, calls.count - 2);
