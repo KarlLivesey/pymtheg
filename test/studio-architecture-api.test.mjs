@@ -2852,6 +2852,10 @@ test("a planning record shows its requirement links to code and their state afte
       assert.equal(matches.length, 40);
       assert.equal(matches.at(-1).moreMatches, true);
     }
+    // Prefix hits in drift.ts must not crowd out the substring in locked.ts.
+    const filtered = await ok("code-graph/search?scope=names&text=d&path=LOCK");
+    assert.ok(filtered.some((hit) => hit.name === "locked"));
+    assert.ok(filtered.every((hit) => hit.file === "locked.ts"));
     await changePlanVersion({
       root,
       action: "plan",

@@ -96,7 +96,10 @@ function request(url: URL): CodeGraphRequest | null {
         scope !== "notes"
       )
         throw new StudioError(400, "Unknown code graph search scope");
-      return { op: "search", text: parameter(url, "text"), scope };
+      const path = parameter(url, "path");
+      if (path && scope !== "names")
+        throw new StudioError(400, "Choose Names to filter by file path");
+      return { op: "search", text: parameter(url, "text"), scope, path };
     }
     case "/api/code-graph/detail": {
       const id = url.searchParams.get("id");

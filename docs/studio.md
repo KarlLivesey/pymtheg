@@ -212,8 +212,10 @@ progress. Your selection and search refresh when indexing finishes.
 If Studio cannot read an older graph, **Re-index code** can upgrade it.
 **Retry status** checks again without starting an index.
 Search everything or choose Names, Files or Notes to narrow the search.
-Studio shows up to 40 name matches and tells you when more match. Type more
-of the name or choose **Selector** to find a specific declaration.
+Studio shows up to 40 name matches. When more match, choose **Filter names by
+path** and type part of a file or folder path. This searches names across
+all matching paths, including files outside the first 40 results. The same
+filter is available when linking code to a planning record.
 **All** and **Files** mark failed and partially indexed files. Open a marked
 file to focus its indexing problem. Choose **Problems** to list up to 40 such
 files with a preview of the first diagnostic, when available. Choose **Failed**

@@ -294,6 +294,7 @@ export function searchNodes(
   store: SqliteGraphStore,
   text: string,
   scope: SearchScope = "all",
+  path = "",
 ): SearchHit[] {
   if (isProblemScope(scope))
     return matchingFiles(store, text.trim(), SEARCH_LIMIT, scope);
@@ -316,7 +317,7 @@ export function searchNodes(
   }
   if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
   if (scope === "notes") return matchingNotes(store, text);
-  const names = matchingNames(store, text);
+  const names = matchingNames(store, text, path);
   if (scope === "names") return [...names.values()];
   return [
     ...(scope === "all" ? matchingFiles(store, text, SEARCH_LIMIT / 4) : []),
@@ -325,7 +326,7 @@ export function searchNodes(
   ];
 }
 
-function matchingNames(store: SqliteGraphStore, text: string) {
+function matchingNames(store: SqliteGraphStore, text: string, path: string) {
   const db = store.db;
   const found = new Map<string, SearchHit>();
   const take = (rows: Record<string, unknown>[]) => {
@@ -343,7 +344,7 @@ function matchingNames(store: SqliteGraphStore, text: string) {
   };
   // Look one ID ahead in each tier. Keep that ID out of the detail query
   // so it cannot displace a visible result when SQLite orders by ID.
-  for (const tier of nameTiers(store, text, SEARCH_LIMIT + 1)) {
+  for (const tier of nameTiers(store, text, SEARCH_LIMIT + 1, path)) {
     const ids = tier.slice(0, SEARCH_LIMIT).filter((id) => !found.has(id));
     const more =
       tier.length > SEARCH_LIMIT || found.size + ids.length > SEARCH_LIMIT;

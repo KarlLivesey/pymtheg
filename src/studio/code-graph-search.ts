@@ -23,8 +23,14 @@ export function* nameTiers(
   store: SqliteGraphStore,
   text: string,
   limit: number,
+  path: string,
 ) {
   const db = store.db;
+  // Apply the path before every cutoff. Only filtered scans need the
+  // wider covering indexes that include the declaration's file.
+  const filter = path ? " AND instr(lower(file),lower(:path))>0" : "";
+  const suffix = path ? "_file" : "";
+  const params = path ? { text, path } : { text };
   function prepare(sql: string) {
     store.readCheckpoint?.();
     // During the first index, fall back to the table until the indexes exist.
@@ -36,17 +42,17 @@ export function* nameTiers(
     }
   }
   function read(sql: string) {
-    return prepare(sql)
-      .all({ text, limit })
+    return prepare(`${sql}${filter} LIMIT :limit`)
+      .all({ ...params, limit })
       .map((row) => row.id as string);
   }
 
-  yield read("SELECT id FROM graph_symbols WHERE name=:text LIMIT :limit");
+  yield read("SELECT id FROM graph_symbols WHERE name=:text");
   yield read(
-    "SELECT id FROM graph_symbols WHERE json_extract(body,'$.identity')=:text LIMIT :limit",
+    "SELECT id FROM graph_symbols WHERE json_extract(body,'$.identity')=:text",
   );
   yield read(
-    "SELECT id FROM graph_symbols WHERE name>=:text AND name<:text||char(1114111) LIMIT :limit",
+    "SELECT id FROM graph_symbols WHERE name>=:text AND name<:text||char(1114111)",
   );
 
   // Read both substring tiers together until one fills. The kind index
@@ -54,13 +60,13 @@ export function* nameTiers(
   // result the other tier fits too, regardless of its index order.
   const contains = "instr(lower(name),lower(:text))>0";
   const preferred = `kind NOT IN (${MEMBER_KINDS})`;
-  const byKind = "FROM graph_symbols INDEXED BY graph_symbol_name_kind";
+  const byKind = `FROM graph_symbols INDEXED BY graph_symbol_name_kind${suffix}`;
   const first: string[] = [];
   const members: string[] = [];
   const rows = prepare(
-    `SELECT id,${preferred} AS preferred ${byKind} WHERE ${contains}`,
+    `SELECT id,${preferred} AS preferred ${byKind} WHERE ${contains}${filter}`,
   );
-  for (const row of rows.iterate({ text })) {
+  for (const row of rows.iterate(params)) {
     const tier = row.preferred ? first : members;
     tier.push(row.id as string);
     if (tier.length === limit) break;
@@ -68,15 +74,13 @@ export function* nameTiers(
 
   // A page of members may hide preferred declarations further on.
   if (members.length === limit)
-    yield read(
-      `SELECT id ${byKind} WHERE ${contains} AND ${preferred} LIMIT :limit`,
-    );
+    yield read(`SELECT id ${byKind} WHERE ${contains} AND ${preferred}`);
   else yield first;
 
   // When the cutoff matters, take exactly the usual page by name and ID.
   if (first.length + members.length >= limit)
     yield read(
-      `SELECT id FROM graph_symbols INDEXED BY graph_symbol_name WHERE ${contains} LIMIT :limit`,
+      `SELECT id FROM graph_symbols INDEXED BY graph_symbol_name${suffix} WHERE ${contains}`,
     );
   else yield members;
 }

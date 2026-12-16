@@ -7,7 +7,7 @@ import type {
   GraphSearchScope,
 } from "../../src/studio/code-graph-detail";
 import { api } from "./api";
-import { SearchLimit } from "./SearchLimit";
+import { NamePathFilter, SearchLimit, searchUrl } from "./CodeSearch";
 
 const scopes: Record<GraphSearchScope, string> = {
   all: "All",
@@ -40,7 +40,9 @@ export function CodeGraphSearch({
   const listId = useId();
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLLIElement>(null);
-  const [scope, setScope] = useState<GraphSearchScope>("all");
+  const [selectedScope, setScope] = useState<GraphSearchScope>("all");
+  const [path, setPath] = useState<string>();
+  const scope = path === undefined ? selectedScope : "names";
   const listingProblems = isProblemScope(scope);
   const [query, setQuery] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -52,16 +54,14 @@ export function CodeGraphSearch({
   const lookup = suggesting ? "suggestions" : scope;
   const [answer, setAnswer] = useState<{
     codeChanges: number;
-    scope: typeof lookup;
-    text: string;
+    url: string;
     hits: SearchHit[];
     error?: string;
   }>();
   const text = query.trim();
+  const url = searchUrl(lookup, text, path);
   const current =
-    answer?.codeChanges === codeChanges &&
-    answer.text === text &&
-    answer.scope === lookup
+    answer?.codeChanges === codeChanges && answer.url === url
       ? answer
       : undefined;
   const hits = current?.hits ?? [];
@@ -75,18 +75,12 @@ export function CodeGraphSearch({
     const abort = new AbortController();
     const delay = lookup === "suggestions" ? 0 : 200;
     const timer = setTimeout(() => {
-      api(
-        "code-graph/search?" +
-          new URLSearchParams({ text, scope: lookup }).toString(),
-        undefined,
-        abort.signal,
-      )
+      api(url, undefined, abort.signal)
         .then((result) => {
           if (!abort.signal.aborted)
             setAnswer({
               codeChanges,
-              scope: lookup,
-              text,
+              url,
               hits: result as SearchHit[],
             });
         })
@@ -94,8 +88,7 @@ export function CodeGraphSearch({
           if (!abort.signal.aborted)
             setAnswer({
               codeChanges,
-              scope: lookup,
-              text,
+              url,
               hits: [],
               error: e instanceof Error ? e.message : String(e),
             });
@@ -105,7 +98,7 @@ export function CodeGraphSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text, lookup, codeChanges, attempt]);
+  }, [text, lookup, url, codeChanges, attempt]);
 
   useEffect(() => {
     selected.current?.scrollIntoView({ block: "nearest" });
@@ -119,12 +112,14 @@ export function CodeGraphSearch({
   }
   function changeScope(next: GraphSearchScope) {
     setScope(next);
+    setPath(undefined);
     setSuggestAt(undefined);
     setAnswer(undefined);
     setHighlight(undefined);
   }
   function clear() {
     change("");
+    setPath(undefined);
     if (listingProblems) setScope("all");
   }
   function open(hit: SearchHit) {
@@ -133,6 +128,7 @@ export function CodeGraphSearch({
   }
 
   function emptyMessage() {
+    if (path) return `No names match “${text}” in paths containing “${path}”.`;
     if (text)
       return `${suggesting ? "No suggestions for" : "Nothing matches"} “${text}”.`;
     if (scope === "failed") return "No files failed to index.";
@@ -213,13 +209,29 @@ export function CodeGraphSearch({
           }}
         />
       </div>
+      {path !== undefined && (
+        <NamePathFilter
+          path={path}
+          onChange={setPath}
+          onOpen={() => {
+            if (hits[0]) {
+              input.current?.focus();
+              open(hits[0]);
+            }
+          }}
+          onClose={() => {
+            setPath(undefined);
+            input.current?.focus();
+          }}
+        />
+      )}
       {problems > 0 && !listingProblems && (
         <button
           type="button"
           className="text-link"
           onClick={() => {
             change("");
-            setScope("problems");
+            changeScope("problems");
             input.current?.focus();
           }}
         >
@@ -290,7 +302,11 @@ export function CodeGraphSearch({
               )}
             </p>
           )}
-          <SearchLimit hits={hits} scope={lookup} />
+          <SearchLimit
+            hits={hits}
+            scope={lookup}
+            onFilter={path === undefined ? () => setPath("") : undefined}
+          />
           {suggesting && (
             <p role="status" className="muted">
               No exact match. Choose a suggested declaration to open it.
