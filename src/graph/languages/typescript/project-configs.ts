@@ -30,7 +30,10 @@ export const INFERRED: ts.CompilerOptions = {
 };
 
 /** Options the snapshot analysis always overrides; recorded in the change note. */
-export function forced(options: ts.CompilerOptions): ts.CompilerOptions {
+export function forced(
+  options: ts.CompilerOptions,
+  scopedEmit = false,
+): ts.CompilerOptions {
   const result: ts.CompilerOptions = {
     ...options,
     allowJs: true,
@@ -46,13 +49,27 @@ export function forced(options: ts.CompilerOptions): ts.CompilerOptions {
     "incremental",
     "tsBuildInfoFile",
     "plugins",
-    "declarationDir",
-    "outDir",
     "outFile",
-    "rootDir",
     "build",
   ])
     delete result[key];
+  // TypeScript maps a package's own imports and exports back to source.
+  // Require an explicit root and keep the non-enumerable config file that
+  // limits this lookup to the package containing the config.
+  const config = Object.getOwnPropertyDescriptor(options, "configFile");
+  if (
+    scopedEmit &&
+    config &&
+    options.rootDir &&
+    (options.outDir || options.declarationDir) &&
+    !options.outFile
+  ) {
+    Object.defineProperty(result, "configFile", config);
+  } else {
+    delete result.rootDir;
+    delete result.outDir;
+    delete result.declarationDir;
+  }
   return result;
 }
 
@@ -396,7 +413,10 @@ export function readConfigs(
                 `${config.path}: ${ts.flattenDiagnosticMessageText(error.messageText, " ")}`,
             ),
         );
-        group.options = forced(parsed.options);
+        group.options = forced(
+          parsed.options,
+          emitPathsScoped && !group.limitations.length,
+        );
         group.explicitTypes = parsed.options.types !== undefined;
         if (!group.limitations.length)
           for (const output of [

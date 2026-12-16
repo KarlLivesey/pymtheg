@@ -124,20 +124,41 @@ test("settings from a base config the extends chain names: moduleResolution", as
       }),
       "packages/pkg/legacy.ts": "export function go() {}\n",
       "packages/pkg/modern.ts": "export function go() {}\n",
+      "app/package.json": JSON.stringify({
+        name: "app",
+        exports: { "./feature": "./build/feature.js" },
+        imports: { "#feature": "./build/feature.js" },
+      }),
       "app/tsconfig.json": JSON.stringify({
         extends: "./base.json",
         include: ["*.ts"],
       }),
       "app/base.json": JSON.stringify({
-        compilerOptions: { moduleResolution: "bundler", module: "esnext" },
+        compilerOptions: {
+          moduleResolution: "bundler",
+          module: "esnext",
+          rootDir: ".",
+          outDir: "build",
+        },
       }),
-      "app/use.ts": 'import { go } from "pkg";\ngo();\n',
+      "app/feature.ts": "export function work() {}\n",
+      "app/use.ts": [
+        'import { go } from "pkg";',
+        'import { work } from "app/feature";',
+        'import { work as local } from "#feature";',
+        "go(); work(); local();",
+      ].join("\n"),
     },
     async (graph) => {
       assert.equal(
         graph.target(graph.link("app/use.ts", "go", "calls")),
         "packages/pkg/modern.ts#go",
       );
+      for (const name of ["work", "local"])
+        assert.equal(
+          graph.target(graph.link("app/use.ts", name, "calls")),
+          "app/feature.ts#work",
+        );
     },
   );
 });
