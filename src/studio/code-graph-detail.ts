@@ -16,6 +16,7 @@ import {
   nameTiers,
   noteRows,
   searchExcerpt,
+  type FileFilter,
   type SearchPath,
 } from "./code-graph-search.js";
 import {
@@ -75,6 +76,7 @@ export type GraphSearchScope =
   | "all"
   | "this-file"
   | "this-folder"
+  | "folder-files"
   | "files"
   | "names"
   | "notes"
@@ -301,7 +303,7 @@ export function searchNodes(
   path = "",
 ): SearchHit[] {
   if (isProblemScope(scope))
-    return matchingFiles(store, text.trim(), SEARCH_LIMIT, scope);
+    return matchingFiles(store, text.trim(), SEARCH_LIMIT, { problems: scope });
   if (!text.trim()) return [];
   if (scope === "selector" || scope === "suggestions") {
     const view = queryView(store, SEARCH_LIMIT);
@@ -320,6 +322,8 @@ export function searchNodes(
     return hits;
   }
   if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
+  if (scope === "folder-files")
+    return matchingFiles(store, text, SEARCH_LIMIT, { folder: path });
   if (scope === "notes") return matchingNotes(store, text, path);
   const within =
     scope === "this-file"
@@ -403,9 +407,9 @@ function matchingFiles(
   store: SqliteGraphStore,
   text: string,
   limit: number,
-  problems?: ProblemScope,
+  filter?: FileFilter,
 ) {
-  const rows = fileRows(store, text, limit + 1, problems);
+  const rows = fileRows(store, text, limit + 1, filter);
   // Keep the extra row out of length ranking. An exact path always
   // competes, even when it was found beyond the scanned page.
   const hits = rows
@@ -428,7 +432,7 @@ function matchingFiles(
     .sort((a, b) => {
       const exact = Number(b.name === text) - Number(a.name === text);
       // Keep the problem list in path order after any exact match.
-      if (exact || problems) return exact;
+      if (exact || filter?.problems) return exact;
       return a.name.length - b.name.length || a.name.localeCompare(b.name);
     });
   if (rows.length > limit) hits[limit - 1]!.moreMatches = true;

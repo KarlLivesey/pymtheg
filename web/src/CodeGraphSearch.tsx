@@ -21,6 +21,7 @@ const scopes: Record<GraphSearchScope, string> = {
   all: "All",
   "this-file": "This file",
   "this-folder": "This folder",
+  "folder-files": "Files in this folder",
   names: "Names",
   files: "Files",
   notes: "Notes",
@@ -53,9 +54,11 @@ export function CodeGraphSearch({
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLLIElement>(null);
   const [selectedScope, setScope] = useState<GraphSearchScope>("all");
+  const folder = level.type === "folder" ? level.dir : undefined;
   const paths = {
     "this-file": level.type === "file" ? level.path : undefined,
-    "this-folder": level.type === "folder" ? level.dir : undefined,
+    "this-folder": folder,
+    "folder-files": folder,
   };
   if (isLocalSearch(selectedScope) && !paths[selectedScope]) setScope("all");
   const [filter, setFilter] = useState<PathFilter>();
@@ -149,6 +152,8 @@ export function CodeGraphSearch({
   }
 
   function emptyMessage() {
+    if (scope === "folder-files")
+      return `No files match “${text}” in this folder.`;
     if (isLocalSearch(scope))
       return `No names or notes match “${text}” in ${scopes[scope].toLowerCase()}.`;
     if (filter?.path) return noPathMatches(filter, text);
@@ -199,7 +204,7 @@ export function CodeGraphSearch({
           placeholder={
             scope === "all"
               ? "Search names, files and notes…"
-              : isLocalSearch(scope)
+              : scope === "this-file" || scope === "this-folder"
                 ? `Search names and notes in ${scopes[scope].toLowerCase()}…`
                 : scope === "selector"
                   ? "Name, symbol ID or path:line:column…"
