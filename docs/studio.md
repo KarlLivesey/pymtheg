@@ -272,7 +272,8 @@ An exact project-relative path comes first. Files shows up to 40 matching
 paths. File graph opens the diagram. Where available, File source opens
 the stored code.
 Use ↑ and ↓ to choose a result, Enter to open it and Esc to clear the search.
-With a node focused, press Space to select it or Esc to clear the selection.
+Tab and Shift+Tab bring the focused node into view without changing the
+zoom or selection. Press Space to select it or Esc to clear the selection.
 Folders show up to 80 entries per page, largest first by declaration count.
 Files show up to 120 declarations per page in source order. Opening a search
 result takes you to its page. Locals and fields stay grouped with their owner.
