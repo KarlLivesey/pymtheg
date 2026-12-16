@@ -1,5 +1,20 @@
 # Changes
 
+## 0.8.5
+
+**Check private design sources before sharing.** `pymtheg doctor` now fails if it cannot verify the active source registry. A missing document body elsewhere in the planning store can no longer hide a warning about a private file in the shared design folder (#2305).
+
+### Search the code graph in Studio
+
+- When a search finds more than 40 names or 20 notes, narrow the results by file path. This also works when linking code to a planning record. Declarations already shown by name leave room for other note matches (#2297, #2298, #2299, #2301, #2303).
+- Filter indexing problems by **Failed** or **Partial** and preview the first diagnostic in each result (#2293, #2295).
+- Studio skips abandoned searches and stops running searches between database reads. Short searches for uncommon names and notes do less work, and previews use fewer allocations (#2294, #2296, #2300, #2302).
+
+### Update and recover the code graph
+
+- Updating a declaration no longer scans every note. Upgrading an older graph also removes duplicate note entries (#2290, #2291).
+- Studio offers re-indexing if the first status check fails. If the graph is damaged, Studio and the CLI explain how to rebuild it. If the graph is busy, `pymtheg doctor` tells you when to retry (#2289, #2292, #2304).
+
 ## 0.8.4
 
 **Follow indexing in Studio.** Leave the Code graph open while you edit. When Studio notices an automatic update, it shows progress and refreshes the graph when the update finishes. Manual indexing also shows the current phase and file counts where available (#2280, #2281, #2283, #2285).
