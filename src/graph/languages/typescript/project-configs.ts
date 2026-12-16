@@ -11,7 +11,6 @@ import {
   virtualFileExists,
 } from "./project-files.js";
 import {
-  CONTEXT_PATTERNS,
   fromVirtual,
   hasNodeModulesSegment,
   isContextPath,
@@ -254,10 +253,9 @@ export function readConfigs(
         const path = fromVirtual(target);
         const context = contexts.find((file) => file.path === path);
         if (!context && path !== undefined && !isContextPath(path)) {
-          // Context patterns are static: a base outside them is never captured,
-          // so it may exist. Its settings are missing, which is a limitation.
+          // A followed base can be missing or excluded by the project walk.
           group.limitations.push(
-            `${from} extends "${base}", which is not captured as project context (only ${CONTEXT_PATTERNS.join(", ")} are); its settings are missing`,
+            `${from} extends "${base}", which was not captured. Check the path and project exclusions.`,
           );
           continue;
         }

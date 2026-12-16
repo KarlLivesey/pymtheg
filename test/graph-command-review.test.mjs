@@ -260,6 +260,10 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     // The newly available base matches no context glob. The next query
     // must still use its settings without an edit to the naming config.
     assert.equal(indexed.counts.partial, 1);
+    assert.match(
+      formatGraph(indexed),
+      /Warning \[partial-files\].*code\.ts.*tsconfig\.json.*missing\.json/,
+    );
     await writeFile(join(root, "missing.json"), "{}");
     const repaired = await executeGraph({
       command: "search",

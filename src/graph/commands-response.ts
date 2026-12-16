@@ -17,6 +17,7 @@ import type { IndexReport } from "./indexer.js";
 import type { LanguageRegistry } from "./registry.js";
 import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
+import { textPage } from "../shared/text-pages.js";
 import { trustAnswerHow } from "../project/trust.js";
 import { stageSync } from "./work.js";
 import { keptCheckpoint } from "./query-floor.js";
@@ -207,16 +208,21 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "Failed files can hide declarations or affect resolution. Answers are incomplete; inspect every named file.",
       files: response.failedFiles.map((f) => f.path),
     });
-  const partial = files
-    .filter((file) => file.status === "partial")
-    .map((file) => file.path);
-  if (partial.length)
+  const partial = files.filter((file) => file.status === "partial");
+  if (partial.length) {
+    let message = "Partial files may have missing declarations.";
+    if (request.command === "index" || request.command === "status") {
+      const example = partial.find((file) => file.diagnostic?.message);
+      if (example?.diagnostic)
+        message += ` For ${preview(example.path, 100)} the index reported ${preview(example.diagnostic.message, 240)}`;
+    }
     response.warnings.push({
       code: "partial-files",
       incomplete: true,
-      message: "Partial files may have missing declarations.",
-      files: partial,
+      message,
+      files: partial.map((file) => file.path),
     });
+  }
   if (stale.length)
     response.warnings.push({
       code: "stale-files",
@@ -434,6 +440,12 @@ function reusedReport(
     // took its stored results whole.
     ...(reportedPaths.length && { analysisPaths: reportedPaths }),
   };
+}
+
+/** A bounded example in a warning printed verbatim by the CLI. */
+function preview(value: string, limit: number) {
+  const { text, nextOffset } = textPage(value, 0, limit);
+  return JSON.stringify(nextOffset === null ? text : text + "…");
 }
 
 /** Each failed source, context capture and inventory read, by path. */
