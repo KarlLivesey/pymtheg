@@ -159,17 +159,16 @@ export function searchExcerpt(passage: string, matchAt = 1) {
   );
 }
 
-function excerpt(row: Record<string, unknown>) {
-  return searchExcerpt(row.passage as string, row.matchAt as number);
-}
+const noteSymbols = `SELECT id,name,kind,file,${passage("json_extract(body,'$.data.doc')")}
+                     FROM graph_symbols`;
 
-function result(row: Record<string, unknown>, noteExcerpt: string) {
+function noteResult(row: Record<string, unknown>) {
   return {
     id: row.id as string,
     name: row.name as string,
     kind: row.kind as string,
     file: row.file as string,
-    noteExcerpt,
+    noteExcerpt: searchExcerpt(row.passage as string, row.matchAt as number),
   };
 }
 
@@ -200,30 +199,40 @@ export function noteRows(
          WHERE graph_notes MATCH :phrase AND matchAt>0${unseen("graph_notes.id")} LIMIT :limit`,
       )
       .all({ ...params, phrase: '"' + text.replaceAll('"', '""') + '"' })
-      .map((row) => result(row, excerpt(row)));
+      .map(noteResult);
 
-  // A short query has no trigram. The limit includes the lookahead row.
-  // Edits can change note order, so only use this set if it is complete,
-  // and restore declaration order before returning it.
+  // A short query has no trigram. Collect a bounded set of matching IDs
+  // so a few pages of notes need no scan of all the declaration bodies.
+  // If the first page fills early enough to predict a full buffer, switch
+  // to the body scan straight away. Row numbers only guide that choice:
+  // edits move notes, so only a complete set can be put in declaration order.
   if (indexed) {
-    const matches = db
-      .prepare(
-        `SELECT id,${passage("doc")} FROM graph_notes
-         WHERE matchAt>0${unseen("id")} LIMIT :limit`,
-      )
-      .all(params);
-    if (!matches.length) return [];
+    const capacity = 128;
+    const rows = db.prepare(
+      `SELECT id, rowid <= (SELECT rowid FROM graph_notes ORDER BY rowid DESC LIMIT 1)
+                          * :limit / ${capacity} AS early
+       FROM graph_notes WHERE instr(lower(doc),lower(:text))>0${unseen("id")}
+       ORDER BY rowid LIMIT ${capacity}`,
+    );
+    const ids: string[] = [];
+    let complete = true;
+    for (const row of rows.iterate(params)) {
+      ids.push(row.id as string);
+      if (ids.length === capacity || (ids.length === limit && row.early)) {
+        complete = false;
+        break;
+      }
+    }
+    if (!ids.length) return [];
     store.readCheckpoint?.();
-    if (matches.length < limit) {
-      const excerpts = new Map(matches.map((row) => [row.id, excerpt(row)]));
+    if (complete)
       return db
         .prepare(
-          `SELECT id,name,kind,file FROM graph_symbols
-           WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid`,
+          `${noteSymbols} WHERE id IN (SELECT value FROM json_each(:ids))
+           AND matchAt>0 ORDER BY rowid LIMIT :limit`,
         )
-        .all(JSON.stringify([...excerpts.keys()]))
-        .map((row) => result(row, excerpts.get(row.id)!));
-    }
+        .all({ ids: JSON.stringify(ids), text, limit })
+        .map(noteResult);
   }
   // Older stores and common matches scan the JSON bodies. Escape for
   // JSON before LIKE so the prefilter keeps quotes and control characters.
@@ -231,10 +240,9 @@ export function noteRows(
   const like = literalPattern(encoded);
   return db
     .prepare(
-      `SELECT id,name,kind,file,${passage("json_extract(body,'$.data.doc')")}
-       FROM graph_symbols WHERE body LIKE :like ESCAPE '\\'
+      `${noteSymbols} WHERE body LIKE :like ESCAPE '\\'
          AND matchAt>0${unseen("id")} LIMIT :limit`,
     )
     .all({ ...params, like })
-    .map((row) => result(row, excerpt(row)));
+    .map(noteResult);
 }
