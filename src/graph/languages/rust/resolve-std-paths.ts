@@ -37,7 +37,7 @@ import type { RustResolver } from "./resolve-state.js";
 import { mayBeNoStd } from "./resolve-std-probe.js";
 import { implementedOutside, traitRisk } from "./resolve-trait-risk.js";
 import type { Data, Method, Place } from "./resolve-types.js";
-import { scopedMembers, unknownMethods } from "./resolve-members.js";
+import { unknownMethods } from "./resolve-members.js";
 import { declarationPlace, isGap } from "./resolve-typing-steps.js";
 import { typing } from "./resolve-typing.js";
 import { rustStdTable, stableBy, stdTraitItems } from "./std-table.js";
@@ -169,13 +169,7 @@ function scopeStdTraits(
   loc: Place,
   site: { file: string; scope: string },
 ): Set<string> | undefined {
-  st.checkoutTraitMethodNames ??= new Set(
-    st.symbols
-      .filter((s) => s.kind === "trait")
-      .flatMap((s) => scopedMembers(st, s))
-      .map((m) => m.name),
-  );
-  if (st.checkoutTraitMethodNames.has(name)) return undefined;
+  if (st.traitsByMethod.has(name)) return undefined;
   if (loc.file !== site.file || !loc.crate.edition) return undefined;
   const risk = traitRisk(st, site.scope, loc);
   if (risk.other || risk.standardGlob) return undefined;
