@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  Fragment,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
 import type { DesignFocus, Neighbour } from "../../src/studio/design-focus";
 import type { DesignRecordPage } from "../../src/studio/design-graph";
 import { usePanelRead } from "./usePanelRead";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { isFunctionKind } from "../../src/architecture/function-design";
 import { DesignCall, type CallChange } from "./DesignCall";
 import {
@@ -170,7 +178,7 @@ export function useDesignFocus(
   );
 }
 
-type ShowGroup = (page: DesignRecordPage, takeFocus: boolean) => void;
+type ShowGroup = (page: DesignRecordPage) => void;
 
 /** Keep the card open until its page arrives. Tie the request to this
  * card's answer so that a refresh cancels the jump. */
@@ -181,7 +189,6 @@ function ShowInGroup({
   record: DesignFocus | undefined;
   show: ShowGroup;
 }) {
-  const button = useRef<HTMLButtonElement>(null);
   const [requested, setRequested] = useState<DesignFocus>();
   const active = record && requested === record;
   const { data, error, retry } = usePanelRead<DesignRecordPage>(
@@ -193,13 +200,12 @@ function ShowInGroup({
   );
   const arrive = useEffectEvent(show);
   useEffect(() => {
-    if (data) arrive(data, document.activeElement === button.current);
+    if (data) arrive(data);
   }, [data]);
   const loading = active && !error;
   return (
     <>
       <button
-        ref={button}
         className="text-link"
         aria-disabled={!record}
         onClick={() => {
@@ -217,6 +223,7 @@ function ShowInGroup({
 }
 
 export function DesignFocusView({
+  graph,
   stop,
   read,
   follow,
@@ -224,6 +231,7 @@ export function DesignFocusView({
   open,
   showGroup,
 }: {
+  graph: RefObject<HTMLElement | null>;
   stop: Stop;
   read: ReturnType<typeof useDesignFocus>;
   follow: Follow;
@@ -234,15 +242,24 @@ export function DesignFocusView({
   const record = read.last;
   const [change, setChange] = useState<CallChange>();
   const [notice, setNotice] = useState("");
+  // Focus the graph on entry. When the reply arrives, leave focus alone
+  // if the user has moved elsewhere, for example to start another search.
+  const leaving = useFocusOnRemoval(graph);
+  const opening = useRef(true);
   const heading = useRef<HTMLHeadingElement>(null);
+  const retry = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    heading.current?.focus({ preventScroll: true });
-  }, [record?.id]);
+    if (opening.current || document.activeElement === graph.current)
+      (retry.current ?? heading.current ?? graph.current)?.focus({
+        preventScroll: true,
+      });
+    opening.current = false;
+  }, [graph, read.error, record?.id]);
   if (read.error)
     return (
-      <div role="alert">
+      <div key="error" ref={leaving} role="alert">
         {read.error}{" "}
-        <button className="text-link" onClick={read.retry}>
+        <button ref={retry} className="text-link" onClick={read.retry}>
           Retry
         </button>{" "}
         <button className="text-link" onClick={() => open({ id: stop.id })}>
@@ -254,7 +271,7 @@ export function DesignFocusView({
   const { id, kind } = record;
   const showAddFunction = canAddFunction(kind);
   return (
-    <div className="design-focus" aria-busy={!read.data}>
+    <div ref={leaving} className="design-focus" aria-busy={!read.data}>
       <article>
         <div className="design-context">
           {record.parent && (
