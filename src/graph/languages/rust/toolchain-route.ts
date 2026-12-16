@@ -339,11 +339,15 @@ async function route(
   }
   // Files where a proc macro failed to expand give no answers, nor do the
   // files of a package whose build script did not finish.
+  const missingSites = request.rustAllFeatures
+    ? new Map<string, number[]>()
+    : undefined;
   const { joined, withheld, scriptWithheld } = joinPass(
     run,
     rust,
     projectId,
     standardImpls.methods,
+    missingSites,
   );
   // Rust files the default configuration does not compile. One behind a
   // non-default feature is answered by a second pass with every feature on,
@@ -361,7 +365,7 @@ async function route(
       ? featureGates(unindexed, rust, contexts)
       : new Map<string, string>();
   const allFeatures =
-    request.rustAllFeatures && gates.size
+    missingSites && gates.size
       ? await allFeaturesPass(
           request,
           {
@@ -369,6 +373,7 @@ async function route(
             install,
             rust,
             files: unindexed,
+            missingSites,
             contexts,
             workDir,
             base,

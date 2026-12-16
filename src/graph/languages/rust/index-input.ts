@@ -169,6 +169,7 @@ const EARLIER_LINK_FACTS = new Set([
   // byte).
   "toolchain",
   "toolchainOutcome",
+  "featureGate",
   // D24: a previous run's library offer too; the resolve phase applies any
   // offer it finds, so a stale one must not survive a run that is partial,
   // failed or off.

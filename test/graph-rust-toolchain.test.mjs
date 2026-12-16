@@ -567,10 +567,12 @@ test("a module behind a non-default feature: off by default its links name the f
     });
     const scip = join(root, "answer.scip");
     const scipAll = join(root, "all.scip");
-    writeFileSync(scip, gateScip());
+    // The default pass indexes lib.rs but omits the first t.go() site.
+    writeFileSync(scip, gateScip([]));
     writeFileSync(
       scipAll,
       gateScip(undefined, {
+        helper: sym("b/helper()."),
         docs: {
           "src/x.rs": [
             [...at(extra, "a::helper()", "helper"), sym("a/helper()."), false],
@@ -586,6 +588,7 @@ test("a module behind a non-default feature: off by default its links name the f
     // Off by default: the default pass alone, and the link says why.
     const off = await index(project, root, {
       environment: environment(tools),
+      store: "features.sqlite",
       toolchainDirectory: "off",
     });
     // The state first, as above: a rare loaded run saw featureGated missing.
@@ -606,6 +609,7 @@ test("a module behind a non-default feature: off by default its links name the f
     );
     const dump = await index(project, root, {
       environment: environment(tools),
+      store: "features.sqlite",
       rustAllFeatures: true,
     });
     assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
@@ -622,10 +626,15 @@ test("a module behind a non-default feature: off by default its links name the f
       (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
     );
     assert.match(inX.data.toolchain.configuration, /, all features,/);
+    assert.equal(inX.data.featureGate, undefined);
     const [inLib] = dump.links.filter(
       (l) => l.file === "src/lib.rs" && l.targetName === "a::helper",
     );
     assert.match(inLib.data.toolchain.configuration, /, default features,/);
+    const calls = goLinks(dump).sort((a, b) => a.range.start - b.range.start);
+    assert.equal(calls[0].targetSymbol.name, "go");
+    assert.match(calls[0].data.toolchain.configuration, /, all features,/);
+    assert.match(calls[1].data.toolchain.configuration, /, default features,/);
   });
   // A skipped file no feature gates (test data no target compiles) does
   // not cost a second run: the pass would not index it either.

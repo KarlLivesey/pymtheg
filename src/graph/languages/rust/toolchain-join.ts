@@ -104,6 +104,9 @@ export interface LinkTrace {
   receiver: boolean;
   /** Receiver-typed: the graph id of the enclosing function, when known. */
   enclosing?: string;
+  /** A second pass can fill one missing site in an otherwise indexed file. */
+  configuration?: string;
+  functionKey?: string;
   /** A path's trace. */
   entries?: TraceEntry[];
   /** Receiver-typed: how many of the enclosing function's trace come first. */
@@ -136,6 +139,7 @@ export interface JoinOutcome {
   /** Why links took no answer, and answers not applied (library, generated). */
   counts: Record<string, number>;
   documents: number;
+  duplicateDocuments: ReadonlySet<string>;
 }
 
 /** A library answer's key (D24), before the analysis gates and the version. */
@@ -153,6 +157,8 @@ export function joinScip(
   facts: JoinFacts,
   /** Also return each link's outcome (for measurement). */
   explain = false,
+  /** Sites absent from an indexed document, for the opt-in second pass. */
+  missingSites?: Map<string, number[]>,
 ): JoinOutcome {
   const counts: Record<string, number> = {};
   const count = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
@@ -199,7 +205,14 @@ export function joinScip(
         const at: Occurrence[] = [];
         for (let i = lo; i < list.length && list[i]!.s === s; i++)
           if (list[i]!.e === e) at.push(list[i]!);
-        if (!at.length) return "none:no-occurrence-at-site";
+        if (!at.length) {
+          if (missingSites && !duplicateDocuments.has(f.path)) {
+            let missing = missingSites.get(f.path);
+            if (!missing) missingSites.set(f.path, (missing = []));
+            missing.push(index);
+          }
+          return "none:no-occurrence-at-site";
+        }
         if (new Set(at.map((o) => o.symbol)).size > 1)
           return "none:several-symbols-at-site";
         const best = at.find((o) => !o.def) ?? at[0]!;
@@ -387,6 +400,7 @@ export function joinScip(
     functionTraces: tracer.functionTraces,
     counts,
     documents: seen.size,
+    duplicateDocuments,
     ...(reasons ? { reasons } : {}),
   };
 }
