@@ -456,37 +456,59 @@ function matchingFiles(
   return hits.slice(0, limit);
 }
 
+function noteRows(store: SqliteGraphStore, text: string) {
+  const db = store.db;
+  const limit = SEARCH_LIMIT / 2;
+  store.readCheckpoint?.();
+  const indexed = hasNotes(db);
+  if (indexed && [...text].length >= 3)
+    return db
+      .prepare(
+        `SELECT s.id AS id,s.name AS name,s.kind AS kind,s.file AS file
+         FROM graph_notes JOIN graph_symbols s ON s.id=graph_notes.id
+         WHERE graph_notes MATCH :phrase
+           AND instr(lower(graph_notes.doc),lower(:text))>0 LIMIT :limit`,
+      )
+      .all({ text, phrase: '"' + text.replaceAll('"', '""') + '"', limit });
+
+  // A short query has no trigram. Scan just the notes for up to one
+  // page plus one. Edits can change note order, so only use this set if
+  // it is complete, and restore declaration order before returning it.
+  const like = "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
+  if (indexed) {
+    const matches = db
+      .prepare(
+        `SELECT id FROM graph_notes
+         WHERE instr(lower(doc),lower(?))>0 LIMIT ?`,
+      )
+      .all(text, limit + 1);
+    if (!matches.length) return [];
+    store.readCheckpoint?.();
+    if (matches.length <= limit)
+      return db
+        .prepare(
+          `SELECT id,name,kind,file FROM graph_symbols
+           WHERE id IN (SELECT value FROM json_each(?))
+             AND body LIKE ? ESCAPE '\\' ORDER BY rowid`,
+        )
+        .all(JSON.stringify(matches.map((row) => row.id)), like);
+  }
+  // Older stores and common matches can stop at the first full page.
+  return db
+    .prepare(
+      `SELECT id,name,kind,file FROM graph_symbols
+       WHERE body LIKE :like ESCAPE '\\'
+         AND instr(lower(json_extract(body,'$.data.doc')),lower(:text))>0 LIMIT :limit`,
+    )
+    .all({ text, like, limit });
+}
+
 function matchingNotes(
   store: SqliteGraphStore,
   text: string,
   names?: ReadonlyMap<string, SearchHit>,
 ) {
-  const db = store.db;
-  // Declarations whose note mentions the text (the first found):
-  // through the notes index when the store has one and the text has a
-  // trigram (any characters: the phrase is quoted), else by a pass that
-  // skips most bodies first. Both keep the same rule: the note contains the
-  // text, ignoring ASCII case.
-  store.readCheckpoint?.();
-  const indexed = hasNotes(db) && [...text].length >= 3;
-  return db
-    .prepare(
-      indexed
-        ? `SELECT s.id AS id,s.name AS name,s.kind AS kind,s.file AS file
-           FROM graph_notes JOIN graph_symbols s ON s.id=graph_notes.id
-           WHERE graph_notes MATCH :phrase
-             AND instr(lower(graph_notes.doc),lower(:text))>0 LIMIT :limit`
-        : `SELECT id,name,kind,file FROM graph_symbols
-           WHERE body LIKE :like ESCAPE '\\'
-             AND instr(lower(json_extract(body,'$.data.doc')),lower(:text))>0 LIMIT :limit`,
-    )
-    .all({
-      text,
-      ...(indexed
-        ? { phrase: '"' + text.replaceAll('"', '""') + '"' }
-        : { like: "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%" }),
-      limit: SEARCH_LIMIT / 2,
-    })
+  return noteRows(store, text)
     .filter((row) => !names?.has(row.id as string))
     .map(
       (row): SearchHit => ({
