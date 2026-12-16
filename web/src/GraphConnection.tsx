@@ -3,6 +3,7 @@ import { useRef, useState } from "react";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { planConnectionKinds } from "../../src/architecture/schema";
 import { RecordPicker } from "./RecordPicker";
+import { isComposing } from "./search-keys";
 
 export interface Choice {
   kind: string;
@@ -83,6 +84,7 @@ export function Connect({
         <div
           className="code-graph-target-search"
           onKeyDown={(e) => {
+            if (isComposing(e)) return;
             if (e.key === "Enter" && e.target instanceof HTMLInputElement)
               e.preventDefault();
             if (e.key === "Escape") {

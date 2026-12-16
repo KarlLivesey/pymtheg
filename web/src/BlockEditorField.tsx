@@ -4,6 +4,7 @@ import type {
   BlockField,
 } from "../../src/studio/block-document";
 import type { BlockCards } from "./BlockEditorContext";
+import { isComposing } from "./search-keys";
 
 /** Source text between shown blocks, retained as a read-only note. */
 export function BlockEditorNote({
@@ -79,7 +80,7 @@ export function BlockEditorField({
             disabled={!editable}
             onChange={(e) => changeField(field, e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") {
+              if (e.key === "Enter" && !isComposing(e)) {
                 e.preventDefault();
                 props.onCheck();
               }

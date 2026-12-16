@@ -3,6 +3,7 @@ import { useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { RecordPicker } from "./RecordPicker";
 import { readReviewList, reviewListText } from "./review-list";
+import { isComposing } from "./search-keys";
 
 /** A gate's definition as `define` takes it (plan_versions review). */
 export interface GateDefinition {
@@ -26,6 +27,7 @@ function TargetSearch({ add }: { add: (id: string) => void }) {
   return (
     <div
       onKeyDown={(e) => {
+        if (isComposing(e)) return;
         // Enter on a result picks it. Enter in the search must not save.
         if (e.key === "Enter" && e.target instanceof HTMLInputElement)
           e.preventDefault();
