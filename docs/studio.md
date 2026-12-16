@@ -212,12 +212,12 @@ progress. Your selection and search refresh when indexing finishes.
 If Studio cannot read an older graph, **Re-index code** can upgrade it.
 **Retry status** checks again without starting an index.
 Search everything or choose Names, Files or Notes to narrow the search.
-When viewing a file, choose **This file** to search names and notes across
-all its pages, even when other files have the same name.
+Choose **This folder** to search names and notes in the current folder and
+its subfolders, or **This file** to search across all pages of the open file.
 Studio shows up to 40 name matches and 20 note matches. If more match in
-**This file**, type more of the name or note. In a project search, you can
-choose **Filter names by path** or **Filter notes by path** and type part
-of a file or folder path. This searches all matching paths, including files
+**This folder** or **This file**, type more of the name or note. In a project
+search, choose **Filter names by path** or **Filter notes by path** and type
+part of a file or folder path. This searches all matching paths, including files
 outside the first results. Both filters are also available when linking code
 to a planning record.
 **All** and **Files** mark failed and partially indexed files. Open a marked

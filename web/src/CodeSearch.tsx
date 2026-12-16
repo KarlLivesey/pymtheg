@@ -16,6 +16,12 @@ export interface PathFilter {
   path: string;
 }
 
+export function isLocalSearch(
+  scope: string,
+): scope is "this-file" | "this-folder" {
+  return scope === "this-file" || scope === "this-folder";
+}
+
 export function noPathMatches(filter: PathFilter, text: string) {
   return `No ${filter.scope} match “${text}” in paths containing “${filter.path}”.`;
 }
@@ -43,7 +49,7 @@ export function SearchLimit({
           >
             Filter {group} by path
           </button>
-        ) : scope === "this-file" ? (
+        ) : isLocalSearch(scope) ? (
           `Type more of the ${kind}.`
         ) : (
           `Type more of the ${kind} or path.`
@@ -54,7 +60,7 @@ export function SearchLimit({
   if (
     scope === "names" ||
     scope === "notes" ||
-    scope === "this-file" ||
+    isLocalSearch(scope) ||
     scope === "all" ||
     scope === "declarations"
   ) {

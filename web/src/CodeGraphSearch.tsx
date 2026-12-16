@@ -7,9 +7,11 @@ import type {
   GraphSearchScope,
 } from "../../src/studio/code-graph-detail";
 import { api } from "./api";
+import type { Level } from "./code-graph-draw";
 import {
   SearchPathFilter,
   SearchLimit,
+  isLocalSearch,
   searchUrl,
   noPathMatches,
   type PathFilter,
@@ -18,6 +20,7 @@ import {
 const scopes: Record<GraphSearchScope, string> = {
   all: "All",
   "this-file": "This file",
+  "this-folder": "This folder",
   names: "Names",
   files: "Files",
   notes: "Notes",
@@ -36,12 +39,12 @@ function keepSearchOpen(event: MouseEvent) {
 /** Keep typing and navigating results local to the search box. Only
  * opening a result changes the graph and its selection. */
 export function CodeGraphSearch({
-  file,
+  level,
   codeChanges,
   problems,
   onOpen,
 }: {
-  file: string | null;
+  level: Level;
   codeChanges: number;
   problems: number;
   onOpen: (hit: SearchHit) => void;
@@ -50,7 +53,11 @@ export function CodeGraphSearch({
   const input = useRef<HTMLInputElement>(null);
   const selected = useRef<HTMLLIElement>(null);
   const [selectedScope, setScope] = useState<GraphSearchScope>("all");
-  if (selectedScope === "this-file" && !file) setScope("all");
+  const paths = {
+    "this-file": level.type === "file" ? level.path : undefined,
+    "this-folder": level.type === "folder" ? level.dir : undefined,
+  };
+  if (isLocalSearch(selectedScope) && !paths[selectedScope]) setScope("all");
   const [filter, setFilter] = useState<PathFilter>();
   const scope = filter?.scope ?? selectedScope;
   const listingProblems = isProblemScope(scope);
@@ -72,7 +79,7 @@ export function CodeGraphSearch({
   const url = searchUrl(
     lookup,
     text,
-    lookup === "this-file" ? (file ?? undefined) : filter?.path,
+    isLocalSearch(lookup) ? paths[lookup] : filter?.path,
   );
   const current =
     answer?.codeChanges === codeChanges && answer.url === url
@@ -142,8 +149,8 @@ export function CodeGraphSearch({
   }
 
   function emptyMessage() {
-    if (scope === "this-file")
-      return `No names or notes match “${text}” in this file.`;
+    if (isLocalSearch(scope))
+      return `No names or notes match “${text}” in ${scopes[scope].toLowerCase()}.`;
     if (filter?.path) return noPathMatches(filter, text);
     if (text)
       return `${suggesting ? "No suggestions for" : "Nothing matches"} “${text}”.`;
@@ -170,7 +177,7 @@ export function CodeGraphSearch({
         >
           {Object.entries(scopes).map(
             ([value, label]) =>
-              (value !== "this-file" || file) && (
+              (!isLocalSearch(value) || paths[value]) && (
                 <option key={value} value={value}>
                   {label}
                 </option>
@@ -192,8 +199,8 @@ export function CodeGraphSearch({
           placeholder={
             scope === "all"
               ? "Search names, files and notes…"
-              : scope === "this-file"
-                ? "Search names and notes in this file…"
+              : isLocalSearch(scope)
+                ? `Search names and notes in ${scopes[scope].toLowerCase()}…`
                 : scope === "selector"
                   ? "Name, symbol ID or path:line:column…"
                   : listingProblems
@@ -326,7 +333,7 @@ export function CodeGraphSearch({
           <SearchLimit
             hits={hits}
             scope={lookup}
-            onFilter={filter || scope === "this-file" ? undefined : setFilter}
+            onFilter={filter || isLocalSearch(scope) ? undefined : setFilter}
           />
           {suggesting && (
             <p role="status" className="muted">

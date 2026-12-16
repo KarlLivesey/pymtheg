@@ -118,6 +118,7 @@ function request(url: URL): CodeGraphRequest | null {
       if (
         scope !== "all" &&
         scope !== "this-file" &&
+        scope !== "this-folder" &&
         scope !== "declarations" &&
         scope !== "files" &&
         !isProblemScope(scope) &&
@@ -130,9 +131,12 @@ function request(url: URL): CodeGraphRequest | null {
       const path = parameter(url, "path");
       if (scope === "this-file" && !path)
         throw new StudioError(400, "Choose a file to search");
+      if (scope === "this-folder" && !path)
+        throw new StudioError(400, "Choose a folder to search");
       if (
         path &&
         scope !== "this-file" &&
+        scope !== "this-folder" &&
         scope !== "names" &&
         scope !== "notes"
       )

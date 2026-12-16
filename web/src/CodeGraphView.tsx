@@ -288,7 +288,7 @@ export function CodeGraphView({
           )}
         </div>
         <CodeGraphSearch
-          file={level.type === "file" ? level.path : null}
+          level={level}
           codeChanges={codeChanges}
           problems={
             (status?.counts?.failed ?? 0) + (status?.counts?.partial ?? 0)

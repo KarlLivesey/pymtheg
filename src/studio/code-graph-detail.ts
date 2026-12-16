@@ -22,6 +22,7 @@ import {
   FILE_SYMBOL,
   fileSummary,
   fileSource,
+  folderRange,
   type GraphSource,
   sourceLines,
   type SourceCache,
@@ -73,6 +74,7 @@ export interface SymbolSource {
 export type GraphSearchScope =
   | "all"
   | "this-file"
+  | "this-folder"
   | "files"
   | "names"
   | "notes"
@@ -319,7 +321,12 @@ export function searchNodes(
   }
   if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
   if (scope === "notes") return matchingNotes(store, text, path);
-  const within = scope === "this-file" ? { file: path } : path;
+  const within =
+    scope === "this-file"
+      ? { file: path }
+      : scope === "this-folder"
+        ? folderRange(path)
+        : path;
   const names = matchingNames(store, text, within);
   if (scope === "names") return [...names.values()];
   return [

@@ -99,6 +99,12 @@ export function checkedPath(path: string): string {
   return path;
 }
 
+/** In SQLite's binary order, '0' immediately follows '/'. The half-open
+ * range includes every descendant of a non-root folder. */
+export function folderRange(dir: string) {
+  return { prefix: checkedPath(dir) + "/", end: dir + "0" };
+}
+
 function openCounts(
   rows: Record<string, unknown>[],
   node: (id: string) => string,
