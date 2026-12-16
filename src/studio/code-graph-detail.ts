@@ -341,9 +341,13 @@ function matchingNames(store: SqliteGraphStore, text: string) {
         });
     }
   };
-  for (const tier of nameTiers(store, text, SEARCH_LIMIT)) {
-    const ids = tier.filter((id) => !found.has(id));
-    if (ids.length)
+  // Look one ID ahead in each tier. Keep that ID out of the detail query
+  // so it cannot displace a visible result when SQLite orders by ID.
+  for (const tier of nameTiers(store, text, SEARCH_LIMIT + 1)) {
+    const ids = tier.slice(0, SEARCH_LIMIT).filter((id) => !found.has(id));
+    const more =
+      tier.length > SEARCH_LIMIT || found.size + ids.length > SEARCH_LIMIT;
+    if (ids.length && found.size < SEARCH_LIMIT)
       take(
         db
           .prepare(
@@ -352,7 +356,10 @@ function matchingNames(store: SqliteGraphStore, text: string) {
           )
           .all(JSON.stringify(ids)),
       );
-    if (found.size >= SEARCH_LIMIT) break;
+    if (more) {
+      [...found.values()].at(-1)!.moreMatches = true;
+      break;
+    }
   }
   return found;
 }

@@ -6,7 +6,7 @@ import type { SearchHit } from "../../src/studio/code-graph-detail";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { GraphReadError } from "./GraphReadError";
 import { api, ApiError } from "./api";
-import { SelectorLimit } from "./SelectorLimit";
+import { SearchLimit } from "./SearchLimit";
 
 type Hit = SearchHit & { node: { type: "symbol"; id: string } };
 const targetKey = (link: RecordCodeLinks["links"][number]) =>
@@ -218,7 +218,7 @@ export function LinkCodeSearch({
         />{" "}
         Use a graph selector
       </label>
-      <SelectorLimit hits={hits} />
+      <SearchLimit hits={hits} scope={scope} />
       {suggesting && !!hits.length && (
         <p role="status" className="muted">
           No exact match. Preview a suggested declaration before linking it.

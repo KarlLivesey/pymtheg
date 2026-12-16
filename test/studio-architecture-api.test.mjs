@@ -2844,11 +2844,14 @@ test("a planning record shows its requirement links to code and their state afte
       ).join(" "),
     );
     await reindex();
-    const matches = await ok(
-      "code-graph/search?scope=selector&text=drift.ts:1",
-    );
-    assert.equal(matches.length, 40);
-    assert.equal(matches.at(-1).moreMatches, true);
+    for (const query of [
+      "scope=selector&text=drift.ts:1",
+      "scope=names&text=d",
+    ]) {
+      const matches = await ok("code-graph/search?" + query);
+      assert.equal(matches.length, 40);
+      assert.equal(matches.at(-1).moreMatches, true);
+    }
     await changePlanVersion({
       root,
       action: "plan",
