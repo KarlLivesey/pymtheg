@@ -474,7 +474,6 @@ function noteRows(store: SqliteGraphStore, text: string) {
   // A short query has no trigram. Scan just the notes for up to one
   // page plus one. Edits can change note order, so only use this set if
   // it is complete, and restore declaration order before returning it.
-  const like = "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   if (indexed) {
     const matches = db
       .prepare(
@@ -488,12 +487,14 @@ function noteRows(store: SqliteGraphStore, text: string) {
       return db
         .prepare(
           `SELECT id,name,kind,file FROM graph_symbols
-           WHERE id IN (SELECT value FROM json_each(?))
-             AND body LIKE ? ESCAPE '\\' ORDER BY rowid`,
+           WHERE id IN (SELECT value FROM json_each(?)) ORDER BY rowid`,
         )
-        .all(JSON.stringify(matches.map((row) => row.id)), like);
+        .all(JSON.stringify(matches.map((row) => row.id)));
   }
-  // Older stores and common matches can stop at the first full page.
+  // Older stores and common matches scan the JSON bodies. Escape for
+  // JSON before LIKE so the prefilter keeps quotes and control characters.
+  const encoded = JSON.stringify(text).slice(1, -1);
+  const like = "%" + encoded.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
   return db
     .prepare(
       `SELECT id,name,kind,file FROM graph_symbols
