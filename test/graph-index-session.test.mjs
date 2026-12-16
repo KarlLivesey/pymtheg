@@ -351,7 +351,8 @@ test("seeded edits through one production session each equal a cold index", asyn
         },
       ],
       [() => {}, { "src/m.rs": body(1) }],
-      [() => cache(true), { "src/m.rs": body(2) }],
+      // Restoring the cache alone must invalidate the completed index.
+      [() => cache(true), {}],
       [() => {}, { "src/m.rs": body(3) }],
       [() => {}, { "src/m.rs": body(4) }],
       [() => cache(false), { "src/m.rs": body(5) }],
@@ -370,7 +371,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       assert.deepEqual(
         await differencesFromCold(base, root, production, offline),
         [],
-        `after ${Object.keys(files)}`,
+        `after ${Object.keys(files).join(", ") || "restoring the Cargo cache"}`,
       );
     }
     assert.deepEqual(cacheSetups, [0, 0, 0, 0, 1, 0, 0, 0, 0]);

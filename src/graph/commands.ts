@@ -557,8 +557,12 @@ async function executeGraphOnce(
       stale.length === 0
     ) {
       const reader = store;
-      verified = await verifiedCompletion(reader, route, () =>
-        fingerprintOf(reader.projectId, inventory, metadata),
+      verified = await verifiedCompletion(
+        reader,
+        route,
+        metadata.contexts,
+        request.dependencyAnswers?.rust,
+        () => fingerprintOf(reader.projectId, inventory, metadata),
       );
     }
     const verifiedNoEdit = verified !== null;

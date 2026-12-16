@@ -176,6 +176,21 @@ export function getFile(
   store.readCheckpoint?.();
   return fileRows.readFile(store.db, path);
 }
+/** Read only the captured contexts needed to verify a module's inputs. */
+export function selectedContexts(
+  store: SqliteGraphStore,
+  paths: string[],
+): ContextFile[] {
+  if (!paths.length) return [];
+  store.readCheckpoint?.();
+  return store.db
+    .prepare(
+      "SELECT body FROM graph_contexts WHERE path IN (SELECT value FROM json_each(?))",
+    )
+    .all(JSON.stringify(paths))
+    .map((row) => JSON.parse(row.body as string) as ContextFile)
+    .sort((a, b) => compare(a.path, b.path));
+}
 export function contexts(store: SqliteGraphStore): ContextFile[] {
   store.readCheckpoint?.();
   const bodies = store.db

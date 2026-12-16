@@ -15,7 +15,13 @@ import {
 } from "./command-snapshot.js";
 import { goToolchainKey, rustToolchainKey } from "./command-toolchain.js";
 import type { CommandSettings } from "./commands-settings.js";
-import { checkDependencyInputs } from "./dependency-inputs.js";
+import {
+  checkDependencyInputs,
+  verifiedOnlyByModule,
+} from "./dependency-inputs.js";
+import { ownsContext } from "./indexer-common.js";
+import { fetchesRustDependencies } from "./index-options.js";
+import type { DependencyAnswer } from "../shared/config.js";
 import { contentHash } from "./identity.js";
 import type { LanguageRegistry } from "./registry.js";
 import type { SqliteGraphStore } from "./store.js";
@@ -77,6 +83,46 @@ export interface RouteInputs {
   toolchainCall: <T>(call: () => Promise<T>) => Promise<T>;
 }
 
+/** The inventory cannot see a package cache changing outside the checkout.
+ * Ask each owner before the final snapshot checks the same fingerprint. */
+async function derivedInputsCurrent(
+  reader: SqliteGraphStore,
+  { root, registry, settings }: RouteInputs,
+  contexts: CommandMetadata["contexts"],
+  rustAnswer: DependencyAnswer | undefined,
+): Promise<boolean> {
+  for (const module of registry.modules) {
+    const recorded = contexts.filter(
+      (file) => file.dependency?.module === module.id,
+    );
+    if (!verifiedOnlyByModule(recorded)) continue;
+    if (!module.derivedInputsCurrent) return false;
+    const paths = contexts
+      .filter((file) => !file.dependency && ownsContext(module, file))
+      .map((file) => file.path);
+    const contextFiles = graphStore.selectedContexts(reader, paths);
+    if (contextFiles.length !== paths.length) return false;
+    try {
+      const holds = await module.derivedInputsCurrent({
+        root,
+        recorded,
+        contextFiles,
+        fetchDependencies: fetchesRustDependencies(
+          rustAnswer,
+          settings.dependencies?.rust,
+        ),
+        explicitIndex: {
+          toolchain: settings.toolchains[module.id] !== undefined,
+        },
+      });
+      if (holds !== true) return false;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
 /** A concurrent writer can advance the revision as soon as verification ends. */
 export interface VerifiedCompletion {
   checkpoint: CommandCheckpoint;
@@ -93,9 +139,16 @@ export interface VerifiedCompletion {
 export async function verifiedCompletion(
   reader: SqliteGraphStore,
   route: RouteInputs,
+  contexts: CommandMetadata["contexts"],
+  rustAnswer: DependencyAnswer | undefined,
   currentFingerprint: () => string,
 ): Promise<VerifiedCompletion | null> {
   const { root, registry, inventory, settings, signal } = route;
+  if (
+    verifiedOnlyByModule(contexts) &&
+    !(await derivedInputsCurrent(reader, route, contexts, rustAnswer))
+  )
+    return null;
   const verifyCompletion = () => {
     const snapshot = stageSync("command.checkpointRead", () =>
       graphStore.verifiedCommandState(reader),
