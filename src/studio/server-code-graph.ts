@@ -76,11 +76,15 @@ function request(url: URL): CodeGraphRequest | null {
       };
     case "/api/code-graph/folder":
     case "/api/code-graph/folder-links": {
+      const anchor = parameter(url, "anchor");
+      if (anchor && url.searchParams.has("page"))
+        throw new StudioError(400, "Choose either a page or a folder entry");
       const offset = (pageNumber(url, FOLDER_PAGE_SIZE) - 1) * FOLDER_PAGE_SIZE;
       return {
         op: url.pathname.endsWith("-links") ? "folder-links" : "folder",
         dir: parameter(url, "dir"),
         offset,
+        anchor,
       };
     }
     case "/api/code-graph/file": {

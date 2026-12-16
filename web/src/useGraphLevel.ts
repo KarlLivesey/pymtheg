@@ -30,6 +30,7 @@ interface Status {
  * (the node ID) is unchanged. Never carry links across that change. */
 function sameChildren(a: FolderNodes, b: FolderNodes) {
   return (
+    a.page === b.page &&
     a.more === b.more &&
     a.nodes.length === b.nodes.length &&
     a.nodes.every((node, i) => {
@@ -145,7 +146,11 @@ export function useGraphLevel(level: Level, codeChanges: number) {
       const query =
         "?dir=" +
         encodeURIComponent(level.dir) +
-        (level.page ? `&page=${level.page}` : "");
+        (level.anchor
+          ? "&anchor=" + encodeURIComponent(level.anchor)
+          : level.page
+            ? `&page=${level.page}`
+            : "");
       const loadFolder = async () => {
         // A new index can land between these requests. Retry the pair once
         // without waiting for the workspace notification or mixing versions.

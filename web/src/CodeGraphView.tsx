@@ -5,9 +5,10 @@
 // by one, so a large project stays responsive.
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGraphHistory, type GraphStart } from "./code-graph-history";
+import { GraphBreadcrumbs } from "./GraphBreadcrumbs";
 import { GraphPages } from "./GraphPages";
 import { CodeGraphSearch } from "./CodeGraphSearch";
-import { draw, panelFor, type Level } from "./code-graph-draw";
+import { draw, panelFor } from "./code-graph-draw";
 import { apiJson } from "./api";
 import { useGraphLevel } from "./useGraphLevel";
 import { CodeGraphCanvas, KIND_GROUPS, short } from "./CodeGraphCanvas";
@@ -120,7 +121,6 @@ export function CodeGraphView({
     () => (data ? draw(data, kinds, overlay) : null),
     [data, kinds, overlay],
   );
-  const crumbs = useMemo(() => crumbsOf(level), [level]);
   const graph = useRef<HTMLElement>(null);
   // The graph holds focus only until this visit's file detail arrives.
   const [problem, setProblem] = useState<{
@@ -248,23 +248,12 @@ export function CodeGraphView({
               </button>
             </div>
           </div>
-          <nav aria-label="Graph level" className="code-graph-crumbs">
-            {crumbs.map((crumb, i) => (
-              <span key={i}>
-                {i > 0 && " / "}
-                {i === crumbs.length - 1 ? (
-                  <strong aria-current="location">{crumb.label}</strong>
-                ) : (
-                  <button
-                    className="text-link"
-                    onClick={() => setLevel(crumb.level)}
-                  >
-                    {crumb.label}
-                  </button>
-                )}
-              </span>
-            ))}
-          </nav>
+          <GraphBreadcrumbs
+            level={level}
+            graph={graph}
+            ready={!!drawn}
+            setLevel={setLevel}
+          />
           {status?.counts && (
             <p className="muted">
               {short(status.counts.files)} files ·{" "}
@@ -406,7 +395,7 @@ export function CodeGraphView({
           onPage={(page) =>
             setLevel(
               level.type === "folder"
-                ? { ...level, page }
+                ? { type: "folder", dir: level.dir, page }
                 : { type: "file", path: level.path, page },
             )
           }
@@ -460,6 +449,7 @@ export function CodeGraphView({
             nodes={drawn.nodes}
             edges={drawn.edges}
             selected={selected}
+            reveal={level.type === "folder" ? (level.anchor ?? null) : null}
             showOpen={showOpen}
             planOnly={!!overlay && planOnly}
             onSelect={setSelected}
@@ -572,40 +562,4 @@ export function CodeGraphView({
       )}
     </section>
   );
-}
-
-/** The path above the graph: folders, the file, and what is focused. */
-function crumbsOf(level: Level): { label: string; level: Level }[] {
-  const path =
-    level.type === "folder"
-      ? level.dir
-      : level.type === "file"
-        ? level.path
-        : level.type === "plan"
-          ? ""
-          : level.file;
-  const parts = path ? path.split("/") : [];
-  const list: { label: string; level: Level }[] = [
-    { label: "Project", level: { type: "folder", dir: "" } },
-    ...parts.map((part, i): { label: string; level: Level } => ({
-      label: part,
-      level:
-        level.type !== "folder" && i === parts.length - 1
-          ? { type: "file", path }
-          : { type: "folder", dir: parts.slice(0, i + 1).join("/") },
-    })),
-  ];
-  if (level.type === "focus")
-    list.push({
-      label:
-        level.direction === "out"
-          ? `what ${level.name} touches`
-          : `what touches ${level.name}`,
-      level,
-    });
-  if (level.type === "path")
-    list.push({ label: `call path from ${level.name}`, level });
-  if (level.type === "plan")
-    list.push({ label: `inside planned ${level.title}`, level });
-  return list;
 }

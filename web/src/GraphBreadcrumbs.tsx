@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: MIT
+import { useEffect, useMemo, useRef, type RefObject } from "react";
+import type { Level } from "./code-graph-draw";
+
+export function GraphBreadcrumbs({
+  level,
+  graph,
+  ready,
+  setLevel,
+}: {
+  level: Level;
+  graph: RefObject<HTMLElement | null>;
+  ready: boolean;
+  setLevel: (level: Level) => void;
+}) {
+  const crumbs = useMemo(() => crumbsOf(level), [level]);
+  // A breadcrumb disappears on arrival. Hand focus to its child unless
+  // the user moved elsewhere while the folder was loading.
+  const pendingCrumb = useRef<Level | null>(null);
+  useEffect(() => {
+    if (pendingCrumb.current !== level || !ready) return;
+    pendingCrumb.current = null;
+    if (
+      level.type === "folder" &&
+      level.anchor &&
+      graph.current === document.activeElement
+    )
+      graph.current
+        ?.querySelector<SVGElement>(`[data-node="${CSS.escape(level.anchor)}"]`)
+        ?.focus();
+  }, [graph, level, ready]);
+  return (
+    <nav aria-label="Graph level" className="code-graph-crumbs">
+      {crumbs.map((crumb, i) => (
+        <span key={i}>
+          {i > 0 && " / "}
+          {i === crumbs.length - 1 ? (
+            <strong aria-current="location">{crumb.label}</strong>
+          ) : (
+            <button
+              className="text-link"
+              onClick={() => {
+                graph.current?.focus({ preventScroll: true });
+                pendingCrumb.current = crumb.level;
+                setLevel(crumb.level);
+              }}
+            >
+              {crumb.label}
+            </button>
+          )}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+/** The path above the graph: folders, the file, and what is focused. */
+function crumbsOf(level: Level): { label: string; level: Level }[] {
+  const path =
+    level.type === "folder"
+      ? level.dir
+      : level.type === "file"
+        ? level.path
+        : level.type === "plan"
+          ? ""
+          : level.file;
+  const parts = path ? path.split("/") : [];
+  const folder = (depth: number): Level => {
+    const dir = parts.slice(0, depth).join("/");
+    const anchor = parts[depth];
+    return { type: "folder", dir, ...(anchor ? { anchor } : {}) };
+  };
+  const list: { label: string; level: Level }[] = [
+    { label: "Project", level: folder(0) },
+    ...parts.map((part, i): { label: string; level: Level } => ({
+      label: part,
+      level:
+        level.type !== "folder" && i === parts.length - 1
+          ? { type: "file", path }
+          : folder(i + 1),
+    })),
+  ];
+  if (level.type === "focus")
+    list.push({
+      label:
+        level.direction === "out"
+          ? `what ${level.name} touches`
+          : `what touches ${level.name}`,
+      level,
+    });
+  if (level.type === "path")
+    list.push({ label: `call path from ${level.name}`, level });
+  if (level.type === "plan")
+    list.push({ label: `inside planned ${level.title}`, level });
+  return list;
+}

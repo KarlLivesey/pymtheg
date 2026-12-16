@@ -51,7 +51,7 @@ export function GraphPages({
     ? ("symbols" in data ? data.symbols.length : data.nodes.length) + data.more
     : 0;
   const pages = Math.ceil(total / (file ? FILE_PAGE_SIZE : FOLDER_PAGE_SIZE));
-  const page = data && "symbols" in data ? data.page : (requested ?? 1);
+  const page = data?.page ?? requested ?? 1;
   const loading = !data && requested !== undefined && !error;
   const paged = data && (pages > 1 || page > 1);
   if (!loading && !paged && !error) return null;

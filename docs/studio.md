@@ -244,8 +244,9 @@ result takes you to its page. Locals and fields stay grouped with their owner.
 Use **Next page** and **Previous page** to browse. With three or more pages,
 enter a page number and press Enter or choose **Go to page**. Links to entries
 on other pages are grouped together.
-Double-click a node or press Enter to open it. The path above the graph goes
-back out. Back and Forward retrace your last 50 graph views, including the
+Double-click a node or press Enter to open it. Choose a folder in the path
+above the graph to return to the page containing the file or folder you
+came from. Back and Forward retrace your last 50 graph views, including the
 selected node, until you leave the code graph. Arrows count the links between
 two nodes by kind; dashed arrows are
 links to all of several targets. Unresolved and library-only links are counted

@@ -33,6 +33,8 @@ export interface FolderNode {
 export interface FolderNodes {
   dir: string;
   nodes: FolderNode[];
+  /** The page found when navigating up from a child. */
+  page?: number;
   /** Children on other pages, merged into the node `@more`. */
   more: number;
 }
@@ -156,17 +158,35 @@ function shownChildren(
   { values, inside, childOf }: ReturnType<typeof folderBounds>,
   view: "nodes" | "links",
   offset: number,
+  anchor: string,
 ) {
   // Links need only the IDs, ranked exactly as the nodes are.
   const details =
     view === "nodes"
       ? ",count(*) AS files,min(path) AS first,max(path) AS last"
       : "";
+  const children = `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols${details}
+    FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id`;
+  const order = "symbols DESC,id";
+  // A breadcrumb counts the siblings ahead of its child in the same
+  // order. A missing child has no matches, so we open the first page.
+  if (anchor)
+    return db
+      .prepare(
+        `WITH children AS (${children}), location AS (
+          SELECT count(*) / ${FOLDER_PAGE_SIZE} AS pageIndex
+          FROM children target CROSS JOIN children sibling
+          WHERE target.id=:anchor AND (sibling.symbols>target.symbols
+            OR (sibling.symbols=target.symbols AND sibling.id<target.id))
+        )
+        SELECT *, (SELECT count(*) FROM children) AS total
+        FROM children CROSS JOIN location ORDER BY ${order}
+        LIMIT ${FOLDER_PAGE_SIZE} OFFSET (SELECT pageIndex * ${FOLDER_PAGE_SIZE} FROM location)`,
+      )
+      .all({ ...values, anchor });
   return db
     .prepare(
-      `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols${details}
-       FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id
-       ORDER BY symbols DESC,id LIMIT ${FOLDER_PAGE_SIZE} OFFSET :offset`,
+      `${children} ORDER BY ${order} LIMIT ${FOLDER_PAGE_SIZE} OFFSET :offset`,
     )
     .all({ ...values, offset });
 }
@@ -175,14 +195,16 @@ export function folderNodes(
   db: DatabaseSync,
   dir: string,
   offset = 0,
+  anchor = "",
 ): FolderNodes {
   const bounds = folderBounds(dir);
   const { prefix, values, inside, childOf } = bounds;
-  const rows = shownChildren(db, bounds, "nodes", offset);
+  const rows = shownChildren(db, bounds, "nodes", offset, anchor);
   // A short last page hides exactly the previous pages. An empty page
   // after a re-index may be past the end, so count again in that case.
   let more = offset;
-  if (rows.length === FOLDER_PAGE_SIZE || (offset && !rows.length)) {
+  if (anchor) more = Number(rows[0]?.total ?? 0) - rows.length;
+  else if (rows.length === FOLDER_PAGE_SIZE || (offset && !rows.length)) {
     const { n } = db
       .prepare(
         `SELECT count(DISTINCT ${childOf("path")}) AS n FROM graph_rollup_files WHERE ${inside("path")}`,
@@ -208,7 +230,12 @@ export function folderNodes(
       };
     })
     .sort((a, b) => a.label.localeCompare(b.label));
-  return { dir, nodes, more };
+  return {
+    dir,
+    nodes,
+    more,
+    ...(anchor ? { page: Number(rows[0]?.pageIndex ?? 0) + 1 } : {}),
+  };
 }
 
 export function folderLinks(
@@ -216,11 +243,14 @@ export function folderLinks(
   dir: string,
   offset = 0,
   check?: () => void,
+  anchor = "",
 ): FolderLinks {
   const bounds = folderBounds(dir);
   const { values, inside, childOf } = bounds;
   const shown = new Set(
-    shownChildren(db, bounds, "links", offset).map((row) => row.id as string),
+    shownChildren(db, bounds, "links", offset, anchor).map(
+      (row) => row.id as string,
+    ),
   );
   const node = (id: string) => (id === OUTSIDE || shown.has(id) ? id : MORE);
   const edges = new Map<string, CodeGraphEdge>();

@@ -418,6 +418,14 @@ test("the code graph shows a folder's children with their links counted, a file'
     const links = await get("folder-links?dir=service");
     assert.ok(folder.snapshot);
     assert.equal(links.snapshot, folder.snapshot);
+    assert.deepEqual(await get("folder?dir=service&anchor=pricing"), {
+      ...folder,
+      page: 1,
+    });
+    assert.deepEqual(
+      await get("folder-links?dir=service&anchor=pricing"),
+      links,
+    );
     const calls = links.edges.find(
       (e) => e.from === "main.go" && e.to === "pricing" && e.kind === "calls",
     );

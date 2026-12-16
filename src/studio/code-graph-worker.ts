@@ -81,6 +81,7 @@ function read(
         rollup(state, store, "files"),
         request.dir,
         request.offset,
+        request.anchor,
       );
     case "folder-links":
       // Links name the children shown, so both parts are needed.
@@ -90,6 +91,7 @@ function read(
         request.dir,
         request.offset,
         store.readCheckpoint,
+        request.anchor,
       );
     case "file":
       return fileView(
@@ -183,7 +185,7 @@ function answerForVersion(
   }
   if (state.answers.size >= ANSWERS)
     state.answers.delete(state.answers.keys().next().value!);
-  const file = value && "page" in value ? value : null;
+  const file = value && "page" in value && "symbols" in value ? value : null;
   state.answers.set(key, { result, file });
   return result;
 }
