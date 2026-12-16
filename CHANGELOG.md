@@ -1,5 +1,23 @@
 # Changes
 
+## 0.8.8
+
+**Step through findings in Studio.** With the checked file open in Text mode, press F8 for the next finding or Shift+F8 for the previous one. If the finding points to a single recorded counterexample, choose **Open trace** beside its message. Studio reuses line positions when you jump through large files with Windows line endings (#2355, #2356, #2357).
+
+### Review results while another run is active
+
+- In Findings, choose **Open file only** from any page to see findings for the file in the editor. This keeps the severity and trace filters (#2354).
+- Follow the current stage of a check, simulation or verification. If you’re looking at a different file or result, the file beside **Cancel** tells you which run will stop. If the button has focus when it disappears, focus moves to the run controls or run status (#2358, #2360, #2361).
+- When another run finishes, inspect it or compare it with the report you were reading. **Use last matching run** is available even if you already chose a different comparison (#2362, #2364).
+- A cancelled check no longer appears as a failure. If it recorded results but no findings, choose **Review partial results** to see what it kept (#2366).
+- Studio sends fewer copies of unsaved text when starting runs, reporting progress and loading History. Studio prepares each update once for all tabs using the same format (#2359, #2363, #2365).
+
+### Search and edit designs
+
+- In Design graph search, type an exact record ID and press Enter to open it. IDs are case-sensitive and the `plan:` prefix is optional. Indexing code preserves your search results and focus (#2349, #2351).
+- Record search waits for a pause in typing and reuses the duplicate ID check across searches in the same plan view. While you compose text in block and planning forms, Enter and Escape stay with the input method (#2350, #2352, #2353).
+- Operation and declaration forms explain when a check stopped and how to retry. If Studio can’t load the available types, the error stays visible while you edit. Choose **Check current source** to retry without losing your draft (#2367, #2368).
+
 ## 0.8.7
 
 **Find a record in a large design.** In Studio’s Design graph, open a record from search or follow a link, then choose **Show in group** to see it selected on the right page. **All groups** takes you back to the page containing that group (#2338, #2340).
