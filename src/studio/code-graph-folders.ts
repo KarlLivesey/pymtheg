@@ -221,6 +221,7 @@ export function folderLinks(
   db: DatabaseSync,
   dir: string,
   offset = 0,
+  check?: () => void,
 ): FolderLinks {
   const bounds = folderBounds(dir);
   const { values, inside } = bounds;
@@ -228,43 +229,42 @@ export function folderLinks(
     shownChildren(db, bounds, "links", offset).map((row) => row.id as string),
   );
   const node = (id: string) => (id === OUTSIDE || shown.has(id) ? id : MORE);
-  const sums = `SELECT ${childOf("src")} AS a,${childOf("dst")} AS b,kind,class,sum(n) AS n FROM graph_rollup_pairs`;
-  const rows = [
-    ...run(
-      db,
-      `${sums} WHERE ${inside("src")} GROUP BY a,b,kind,class`,
-      values,
-    ),
-    // Links into the folder from outside it.
-    ...(dir
-      ? run(
-          db,
-          `${sums} WHERE ${inside("dst")} AND NOT (${inside("src")}) GROUP BY a,b,kind,class`,
-          values,
-        )
-      : []),
-  ];
   const edges = new Map<string, CodeGraphEdge>();
   const open = new Map<string, OpenCount>();
-  for (const row of rows) {
-    const a = node(row.a as string),
-      kind = row.kind as string,
-      count = Number(row.n);
-    if (row.class === "unresolved" || row.class === "library") {
-      const resolution = row.class;
-      const key = JSON.stringify([a, kind, resolution]);
-      const seen = open.get(key);
+  // A single displayed edge can cover many child pairs. Stream the raw
+  // columns into the visible counts without retaining a row per pair.
+  function countPairs(where: string) {
+    check?.();
+    const rows = db.prepare(
+      `SELECT ${childOf("src")} AS a,${childOf("dst")} AS b,kind,class,sum(n)
+       FROM graph_rollup_pairs WHERE ${where} GROUP BY a,b,kind,class`,
+    );
+    rows.setReturnArrays(true);
+    const { prefix, width } = values;
+    const pairs = rows.iterate(dir ? values : { prefix, width }) as Iterable<
+      | [string, string, string, EdgeClass, number]
+      | [string, null, string, OpenCount["resolution"], number]
+    >;
+    for (const [src, dst, kind, resolution, count] of pairs) {
+      check?.();
+      const a = node(src);
+      if (dst === null) {
+        const key = JSON.stringify([a, kind, resolution]);
+        const seen = open.get(key);
+        if (seen) seen.count += count;
+        else open.set(key, { node: a, kind, resolution, count });
+        continue;
+      }
+      const b = node(dst);
+      const key = JSON.stringify([a, b, kind, resolution]);
+      const seen = edges.get(key);
       if (seen) seen.count += count;
-      else open.set(key, { node: a, kind, resolution, count });
-      continue;
+      else edges.set(key, { from: a, to: b, kind, class: resolution, count });
     }
-    const b = node(row.b as string),
-      edgeClass = row.class as EdgeClass;
-    const key = JSON.stringify([a, b, kind, edgeClass]);
-    const seen = edges.get(key);
-    if (seen) seen.count += count;
-    else edges.set(key, { from: a, to: b, kind, class: edgeClass, count });
   }
+  countPairs(inside("src"));
+  // Links into the folder from outside it.
+  if (dir) countPairs(`${inside("dst")} AND NOT (${inside("src")})`);
   return { dir, edges: [...edges.values()], open: [...open.values()] };
 }
 
