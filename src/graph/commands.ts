@@ -22,11 +22,7 @@ import { openSqliteGraphStore, SqliteGraphStore } from "./store.js";
 import type { IndexReport } from "./indexer.js";
 import { sessionRegistry, type IndexSession } from "./session.js";
 import { stage, stageSync } from "./work.js";
-import {
-  type CapturedPath,
-  type InventoryListing,
-  type StaleFile,
-} from "./command-snapshot.js";
+import { type CapturedPath, type StaleFile } from "./command-snapshot.js";
 import type { QueryCommand } from "./command-queries.js";
 import type { ToolchainState } from "./command-toolchain.js";
 import type { DependencyAnswer, TrustState } from "../shared/config.js";
@@ -41,6 +37,7 @@ import {
   type DependencyLanguage,
 } from "../project/dependencies.js";
 import {
+  contextListing,
   routesCurrent,
   staleFilesOf,
   verifiedCompletion,
@@ -417,25 +414,26 @@ async function executeGraphOnce(
       else if (!verifyFirst) throw error;
     }
   try {
-    const listing: InventoryListing = {
-      discovered: 0,
-      unclaimed: [],
-      ignoredSymlinks: [],
-    };
     // An auto-sync snapshot names its tree: what was derived from it for
     // the previous query here is kept until a notice gives a new one.
     const snapshotKey = options.inventory?.key?.();
     const sourceFilter = await keptFilter(root, snapshotKey, () =>
       projectSourceFilter(root),
     );
+    const previousState = stageSync("command.checkpointRead", () =>
+      keptCheckpoint(store),
+    );
+    let metadata =
+      previousState ?? stageSync("command.metadata", () => readMetadata(store));
+    const keptUnder = snapshotKey && completionKey(store);
+    const full = request.command === "index" || request.dependencyCheck;
+    let scan = contextListing(metadata, full);
     let inventory = await stage("command.inventory", () =>
       inventoryOf(
         root,
         registry,
         signal,
-        request.command === "index" || request.dependencyCheck
-          ? listing
-          : undefined,
+        scan.collect,
         sourceFilter,
         options.inventory,
       ),
@@ -444,7 +442,7 @@ async function executeGraphOnce(
     // reads: the walk is not repeated for it.
     const walked = [
       ...inventory.map((file) => file.path),
-      ...listing.unclaimed,
+      ...scan.listing.unclaimed,
     ];
     if (request.command === "index" && options.settleDependencies) {
       const gaps = await stage("command.dependencies", () =>
@@ -455,24 +453,27 @@ async function executeGraphOnce(
         : undefined;
       if (answers) request = { ...request, dependencyAnswers: answers };
       // A download in the project may have written captured files.
-      if (Object.values(answers ?? {}).includes("yes"))
+      if (Object.values(answers ?? {}).includes("yes")) {
+        scan = contextListing(metadata, full);
         inventory = await stage("command.inventory", () =>
           inventoryOf(
             root,
             registry,
             signal,
-            undefined,
+            scan.collect,
             sourceFilter,
             options.inventory,
           ),
         );
+      }
     }
-    const previousState = stageSync("command.checkpointRead", () =>
-      keptCheckpoint(store),
+    const captured = staleFilesOf(
+      root,
+      inventory,
+      metadata,
+      registry,
+      scan.arrivals(),
     );
-    let metadata =
-      previousState ?? stageSync("command.metadata", () => readMetadata(store));
-    const captured = staleFilesOf(root, inventory, metadata, registry);
     let stale = captured.stale;
     const restamped = captured.restamped;
     const retryable = metadata.files.some(
@@ -497,7 +498,6 @@ async function executeGraphOnce(
     }));
     // The snapshot's tree against the stored record, kept while both last.
     const queried = inventory;
-    const keptUnder = snapshotKey && completionKey(store);
     /** The completion this command's run published (its answer's record). */
     let published: CommandCheckpoint | null = null;
     const fingerprintOf = (
@@ -666,7 +666,7 @@ async function executeGraphOnce(
         exists,
         shouldIndex,
         verified,
-        listing,
+        listing: scan.listing,
         inventory,
         stale,
         depth,

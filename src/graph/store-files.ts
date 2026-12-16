@@ -283,7 +283,8 @@ export function contextInventory(db: DatabaseSync) {
       `SELECT path,json_extract(body,'$.hash') AS hash,
       json_extract(body,'$.status') AS status,json_extract(body,'$.diagnostics[0]') AS diagnostic,
       json_extract(body,'$.dependency') AS dependency,
-      json_extract(body,'$.followedBy') AS followedBy
+      json_extract(body,'$.followedBy') AS followedBy,
+      json_extract(body,'$.missingContexts') AS missingContexts
       FROM graph_contexts ORDER BY path`,
     )
     .all()
@@ -298,6 +299,9 @@ export function contextInventory(db: DatabaseSync) {
       }),
       ...(typeof row.followedBy === "string" && {
         followedBy: row.followedBy,
+      }),
+      ...(typeof row.missingContexts === "string" && {
+        missingContexts: JSON.parse(row.missingContexts) as string[],
       }),
       diagnostic:
         row.diagnostic === null

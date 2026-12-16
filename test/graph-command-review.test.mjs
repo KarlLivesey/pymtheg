@@ -257,6 +257,17 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
         /Possible callers \(unresolved\): present/,
       );
     }
+    // The newly available base matches no context glob. The next query
+    // must still use its settings without an edit to the naming config.
+    assert.equal(indexed.counts.partial, 1);
+    await writeFile(join(root, "missing.json"), "{}");
+    const repaired = await executeGraph({
+      command: "search",
+      args: ["step"],
+      root,
+    });
+    assert.equal(repaired.counts.partial, 0);
+    assert.equal(repaired.sync.mode, "updated");
   } finally {
     await rm(root, { recursive: true, force: true });
   }

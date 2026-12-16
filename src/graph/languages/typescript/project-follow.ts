@@ -28,6 +28,7 @@ function leaves(value: unknown, out: string[] = []): string[] {
 export function followedConfigs(
   contexts: readonly ContextFile[],
   walked: ReadonlySet<string>,
+  missing?: (from: ContextFile, path: string) => void,
 ): string[] {
   const packages = new Map<
     string,
@@ -47,13 +48,14 @@ export function followedConfigs(
     packages.set(json.name, list);
   }
   const named: string[] = [];
-  const add = (path: string) => {
+  const add = (from: ContextFile, path: string) => {
     const normal = posix.normalize(path);
     if (normal.startsWith("../") || posix.isAbsolute(normal)) return;
     for (const candidate of normal.endsWith(".json")
       ? [normal]
       : [normal, normal + ".json"])
       if (walked.has(candidate)) named.push(candidate);
+      else missing?.(from, candidate);
   };
   for (const file of contexts) {
     if (
@@ -73,7 +75,7 @@ export function followedConfigs(
     for (const base of Array.isArray(value) ? value : [value]) {
       if (typeof base !== "string" || !base) continue;
       if (/^\.{1,2}\//.test(base)) {
-        add(posix.join(posix.dirname(file.path), base));
+        add(file, posix.join(posix.dirname(file.path), base));
         continue;
       }
       const parts = base.split("/");
@@ -86,12 +88,12 @@ export function followedConfigs(
           ? (exports?.[`./${sub}`] ?? exports?.[`./${sub}.json`])
           : (exports?.["."] ??
             (typeof json.exports === "string" ? json.exports : undefined));
-        for (const target of leaves(entry)) add(posix.join(dir, target));
-        if (sub) add(posix.join(dir, sub));
+        for (const target of leaves(entry)) add(file, posix.join(dir, target));
+        if (sub) add(file, posix.join(dir, sub));
         else {
-          add(posix.join(dir, "tsconfig.json"));
+          add(file, posix.join(dir, "tsconfig.json"));
           if (typeof json.tsconfig === "string")
-            add(posix.join(dir, json.tsconfig));
+            add(file, posix.join(dir, json.tsconfig));
         }
       }
     }

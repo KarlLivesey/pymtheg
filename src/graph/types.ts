@@ -64,6 +64,8 @@ export interface ContextFile extends SourceInput {
   dependency?: import("./dependency-inputs.js").DependencyStamp;
   /** The module whose `followContexts` named this checkout file. */
   followedBy?: string;
+  /** Further paths named by this context but absent from the filtered walk. */
+  missingContexts?: string[];
 }
 export interface GraphFile extends SourceInput {
   hash: string;
@@ -505,6 +507,8 @@ export interface LanguageModule {
   followContexts?: (
     contexts: readonly ContextFile[],
     walked: ReadonlySet<string>,
+    /** Record a missing candidate so a later walk can notice its arrival. */
+    missing?: (from: ContextFile, path: string) => void,
   ) => readonly string[];
   /** Requests a read-only, resolver-driven snapshot of installed declarations. */
   dependencyInputs?: true;

@@ -11,6 +11,7 @@ import {
 import {
   changedFiles,
   type CapturedPath,
+  type InventoryListing,
   type StaleFile,
 } from "./command-snapshot.js";
 import { goToolchainKey, rustToolchainKey } from "./command-toolchain.js";
@@ -28,6 +29,25 @@ import type { SqliteGraphStore } from "./store.js";
 import { stageSync } from "./work.js";
 import * as graphStore from "./store.js";
 
+/** Collect arrivals from the same filtered walk as the sources. Never open
+ * a missing candidate directly: it may be ignored or behind a symlink. */
+export function contextListing(metadata: CommandMetadata, full = false) {
+  const missing = new Set<string>();
+  for (const file of metadata.contexts)
+    for (const path of file.missingContexts ?? []) missing.add(path);
+  const listing: InventoryListing = {
+    discovered: 0,
+    unclaimed: [],
+    ignoredSymlinks: [],
+    ...(!full && { only: missing }),
+  };
+  return {
+    listing,
+    collect: full || missing.size ? listing : undefined,
+    arrivals: () => listing.unclaimed.filter((path) => missing.has(path)),
+  };
+}
+
 /**
  * The captured files that differ from the stored ones. An installed input
  * whose bytes are unchanged but whose stamp moved (a hard link, a
@@ -39,12 +59,12 @@ export function staleFilesOf(
   inventory: CapturedPath[],
   metadata: CommandMetadata,
   registry: LanguageRegistry,
+  arrivals: string[],
 ): { stale: StaleFile[]; restamped: boolean } {
   const inputs = checkDependencyInputs(root, metadata.contexts);
   // A followed context file (a config another names) matches no pattern:
-  // its bytes now against the captured ones. Naming a further file changes
-  // the naming file; a named file that was absent when captured is not
-  // watched until that happens.
+  // compare its bytes now with the captured ones. Previously absent files
+  // are reported separately by the walk.
   const followed = metadata.contexts.flatMap(({ path, hash, followedBy }) => {
     if (!followedBy) return [];
     let now = "";
@@ -63,6 +83,7 @@ export function staleFilesOf(
         change: "context" as const,
       })),
       ...followed,
+      ...arrivals.map((path) => ({ path, change: "context" as const })),
     ],
     restamped: inputs.restamped,
   };

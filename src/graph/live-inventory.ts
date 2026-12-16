@@ -418,9 +418,11 @@ export async function inventoryOf(
     return captureInventory(root, registry, signal, listing, sourceFilter);
   if (listing) {
     listing.discovered += snapshot.files.length + snapshot.unclaimed.length;
-    for (const path of snapshot.unclaimed) listing.unclaimed.push(path);
-    for (const path of snapshot.ignoredSymlinks)
-      listing.ignoredSymlinks.push(path);
+    for (const path of snapshot.unclaimed)
+      if (!listing.only || listing.only.has(path)) listing.unclaimed.push(path);
+    if (!listing.only)
+      for (const path of snapshot.ignoredSymlinks)
+        listing.ignoredSymlinks.push(path);
   }
   return snapshot.files;
 }
