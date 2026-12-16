@@ -11,11 +11,14 @@ import type { SqliteGraphStore } from "../graph/store.js";
 import { fileView, type FileView, type SourceCache } from "./code-graph.js";
 import { dirname, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
+import { FOLDER_PAGE_SIZE } from "../shared/graph-pages.js";
 import { storagePath } from "../storage/local.js";
 import { rollupCurrent } from "../graph/store-rollup.js";
 import {
   folderLinks,
+  type FolderLinks,
   folderNodes,
+  type FolderNodes,
   openRollup,
   refreshRollup,
 } from "./code-graph-folders.js";
@@ -23,11 +26,19 @@ import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import { focusView, pathView } from "./code-graph-focus.js";
 import type { CodeGraphJob, CodeGraphRequest } from "./code-graph-jobs.js";
 
+type FolderRequest = Extract<CodeGraphRequest, { dir: string }>;
+interface FolderPage {
+  folder: FolderNodes;
+  page: number;
+  links?: FolderLinks;
+}
+type Answer = FolderPage | { result: unknown; file: FileView | null };
+
 interface WorkerState {
   root: string;
   store: SqliteGraphStore | null;
   version: number | null;
-  answers: Map<string, { result: unknown; file: FileView | null }>;
+  answers: Map<string, Answer>;
   source: SourceCache;
   /** The folder rollup, opened on first use, and its parts checked for this data version. */
   rollup: DatabaseSync | null;
@@ -69,30 +80,13 @@ function rollup(
 function read(
   state: WorkerState,
   store: SqliteGraphStore,
-  request: CodeGraphRequest,
+  request: Exclude<CodeGraphRequest, FolderRequest>,
 ) {
   switch (request.op) {
     case "status":
       // Planning views only need to know whether the graph opened.
       if (request.existsOnly) return { indexExists: true };
       return { indexExists: true, ...graphStore.countsWithFirstProblem(store) };
-    case "folder":
-      return folderNodes(
-        rollup(state, store, "files"),
-        request.dir,
-        request.offset,
-        request.anchor,
-      );
-    case "folder-links":
-      // Links name the children shown, so both parts are needed.
-      rollup(state, store, "files");
-      return folderLinks(
-        rollup(state, store, "pairs"),
-        request.dir,
-        request.offset,
-        store.readCheckpoint,
-        request.anchor,
-      );
     case "file":
       return fileView(
         store,
@@ -146,6 +140,67 @@ function answer(
   });
 }
 
+function remember(state: WorkerState, key: string, answer: Answer) {
+  if (state.answers.size >= ANSWERS)
+    state.answers.delete(state.answers.keys().next().value!);
+  state.answers.set(key, answer);
+}
+
+/** Nodes and links can arrive in either order. A visible child identifies
+ * its page for every breadcrumb into the same folder and index version. */
+function folderAnswer(
+  state: WorkerState,
+  store: SqliteGraphStore,
+  { op, dir, offset, anchor }: FolderRequest,
+  version: number,
+) {
+  const key = JSON.stringify([dir, offset, anchor]);
+  const exact = state.answers.get(key);
+  let cached = exact && "folder" in exact ? exact : undefined;
+  const requested = offset / FOLDER_PAGE_SIZE + 1;
+  if (!cached) {
+    for (const entry of state.answers.values()) {
+      if (!("folder" in entry) || entry.folder.dir !== dir) continue;
+      if (
+        anchor
+          ? entry.folder.nodes.some((node) => node.id === anchor)
+          : entry.page === requested
+      ) {
+        cached = entry;
+        break;
+      }
+    }
+  }
+  let page = cached;
+  if (!page) {
+    const { page: pageNumber = requested, ...folder } = folderNodes(
+      rollup(state, store, "files"),
+      dir,
+      offset,
+      anchor,
+    );
+    page = { folder, page: pageNumber };
+  }
+  let links: FolderLinks | undefined;
+  if (op === "folder-links")
+    links =
+      page.links ??
+      folderLinks(
+        rollup(state, store, "pairs"),
+        page.folder,
+        store.readCheckpoint,
+      );
+  const value =
+    links ?? (anchor ? { ...page.folder, page: page.page } : page.folder);
+  // Rollups can live on a separate connection. Never keep a page or
+  // attach links to it if a graph write overlapped the read.
+  if (graphStore.commandDataVersion(store) !== version)
+    return { ...value, snapshot: null };
+  if (links) page.links = links;
+  if (!cached) remember(state, key, page);
+  return { ...value, snapshot: `${threadId}:${version}` };
+}
+
 function answerForVersion(
   state: WorkerState,
   store: SqliteGraphStore,
@@ -158,13 +213,16 @@ function answerForVersion(
     state.source = {};
     state.fresh.clear();
   }
+  if ("dir" in request) return folderAnswer(state, store, request, version);
   const key = JSON.stringify(request);
   const cached = state.answers.get(key);
-  if (cached) return cached.result;
+  if (cached && "result" in cached) return cached.result;
   if (request.op === "file") {
     // Different jumps can open the same page. Only visible declarations
     // identify it directly. Folded ones still need their owner's page.
-    for (const { file } of state.answers.values()) {
+    for (const entry of state.answers.values()) {
+      if (!("file" in entry)) continue;
+      const { file } = entry;
       if (!file || file.path !== request.path) continue;
       if (
         request.anchor
@@ -174,19 +232,9 @@ function answerForVersion(
         return file;
     }
   }
-  const value = read(state, store, request);
-  let result: unknown = value;
-  if (request.op === "folder" || request.op === "folder-links") {
-    // These reads can use a separate rollup connection. Discard a read
-    // spanning a write. SQLite data_version is local to one worker's store.
-    if (graphStore.commandDataVersion(store) !== version)
-      return { ...value, snapshot: null };
-    result = { ...value, snapshot: `${threadId}:${version}` };
-  }
-  if (state.answers.size >= ANSWERS)
-    state.answers.delete(state.answers.keys().next().value!);
-  const file = value && "page" in value && "symbols" in value ? value : null;
-  state.answers.set(key, { result, file });
+  const result = read(state, store, request);
+  const file = result && "page" in result ? result : null;
+  remember(state, key, { result, file });
   return result;
 }
 

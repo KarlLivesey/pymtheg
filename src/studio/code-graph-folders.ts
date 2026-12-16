@@ -156,16 +156,11 @@ function folderBounds(dir: string) {
 function shownChildren(
   db: DatabaseSync,
   { values, inside, childOf }: ReturnType<typeof folderBounds>,
-  view: "nodes" | "links",
   offset: number,
   anchor: string,
 ) {
-  // Links need only the IDs, ranked exactly as the nodes are.
-  const details =
-    view === "nodes"
-      ? ",count(*) AS files,min(path) AS first,max(path) AS last"
-      : "";
-  const children = `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols${details}
+  const children = `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols,
+    count(*) AS files,min(path) AS first,max(path) AS last
     FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id`;
   const order = "symbols DESC,id";
   // A breadcrumb counts the siblings ahead of its child in the same
@@ -199,7 +194,7 @@ export function folderNodes(
 ): FolderNodes {
   const bounds = folderBounds(dir);
   const { prefix, values, inside, childOf } = bounds;
-  const rows = shownChildren(db, bounds, "nodes", offset, anchor);
+  const rows = shownChildren(db, bounds, offset, anchor);
   // A short last page hides exactly the previous pages. An empty page
   // after a re-index may be past the end, so count again in that case.
   let more = offset;
@@ -238,20 +233,14 @@ export function folderNodes(
   };
 }
 
+/** Count links against exactly the children already ranked for this page. */
 export function folderLinks(
   db: DatabaseSync,
-  dir: string,
-  offset = 0,
+  { dir, nodes }: FolderNodes,
   check?: () => void,
-  anchor = "",
 ): FolderLinks {
-  const bounds = folderBounds(dir);
-  const { values, inside, childOf } = bounds;
-  const shown = new Set(
-    shownChildren(db, bounds, "links", offset, anchor).map(
-      (row) => row.id as string,
-    ),
-  );
+  const { values, inside, childOf } = folderBounds(dir);
+  const shown = new Set(nodes.map((node) => node.id));
   const node = (id: string) => (id === OUTSIDE || shown.has(id) ? id : MORE);
   const edges = new Map<string, CodeGraphEdge>();
   const open = new Map<string, OpenCount>();
