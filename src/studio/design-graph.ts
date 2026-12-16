@@ -11,6 +11,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { readFresh } from "../architecture/plan-rows.js";
 import { hash } from "../shared/identity.js";
 import { designPageSize } from "./protocol.js";
+import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 
@@ -594,6 +595,63 @@ export type DesignGraphAnswer =
   | { planned: false }
   | { planned: true; current: false }
   | { planned: true; current: true; level: DesignLevel };
+
+/** Locate a card opened from search or a link. Its group may have changed
+ * since the card loaded. Resolve the ID and read the page in one snapshot. */
+export async function designRecordPage(
+  architecture: ArchitectureAccess,
+  id: string,
+) {
+  const store = await architectureAccess.open(architecture);
+  if (!store) throw new StudioError(404, "No saved design.");
+  const db = store.db;
+  return readFresh(db, (fresh) => {
+    if (!fresh || !hasTable(db, "plan_record_links"))
+      throw new StudioError(409, "The design index is out of date.");
+    const rows = db
+      .prepare(
+        "SELECT document, position FROM plan_records WHERE id = ? LIMIT 2",
+      )
+      .all(id.slice(5));
+    if (rows.length !== 1)
+      throw new StudioError(
+        404,
+        "This record is missing or has several definitions. Open Architecture to check it.",
+      );
+    const document = String(rows[0]!.document);
+    const position = Number(rows[0]!.position);
+    return withGroups(
+      db,
+      () => {
+        const row = db
+          .prepare(
+            "SELECT grp FROM temp.design_groups WHERE document = ? AND position = ?",
+          )
+          .get(document, position);
+        if (!row)
+          throw new StudioError(
+            409,
+            "This record has no group. Check its parents in Architecture.",
+          );
+        const group = String(row.grp);
+        // The same order as groupLevel, including records in other documents.
+        const ahead = db
+          .prepare(
+            "SELECT COUNT(*) AS n FROM temp.design_groups WHERE grp = ? AND (document, position) < (?, ?)",
+          )
+          .get(group, document, position);
+        const offset = Math.floor(Number(ahead?.n) / PAGE) * PAGE;
+        const level = groupLevel(db, group, offset);
+        const label =
+          level.rootTitle ?? groupNode(db, group, level.total, 0).label;
+        return { group, label, level };
+      },
+      true,
+    );
+  });
+}
+
+export type DesignRecordPage = Awaited<ReturnType<typeof designRecordPage>>;
 
 /** The top level (no `group`) or one group's page, from the active
  * revision's plan rows. A store whose rows or their tables are not there
