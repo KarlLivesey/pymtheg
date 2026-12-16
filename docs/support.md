@@ -429,8 +429,9 @@ Source-only unless the Go toolchain route is on.
   and results of checkout functions; field, type, receiver and embedding
   references; interface calls to the interface method; `implements` when the
   method set matches by Go type identity; calls through a local that provably
-  holds one func literal, including immutable local copies made with
-  `copy := f` or `var copy = f`.
+  holds one func literal, including immutable local copies. An explicit
+  func type on an unchanged local also preserves named callees and copies
+  of func literals (`var copy func() = f`).
 - **Several targets:** a declaration in several build variants (any name may be
   a build tag) gives every variant that can build with the referencing file.
 - **Library targets:** imports of outside packages (`go-std` for the standard
