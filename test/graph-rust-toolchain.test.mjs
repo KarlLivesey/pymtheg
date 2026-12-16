@@ -4,7 +4,13 @@ import "./isolated-config.ts";
 // controlled fake toolchain: which answers a link takes, the route's states
 // and what the user sees of them.
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { formatGraph } from "../dist/cli/graph.js";
@@ -143,17 +149,40 @@ test("gates: a checkout answer at the link's own name site upgrades an unresolve
 });
 
 test("gates: no answer inside code rust-analyzer reports inactive for its configuration", async () => {
-  const { caller, gated } = await gateCase(
-    undefined,
-    {},
-    {
+  await scratch(async (root) => {
+    const project = join(root, "project");
+    writeProject(project, {
+      ...GATES,
+      ".cargo/config.toml": "[net]\noffline = true\n",
+    });
+    const scip = join(root, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const tools = fakeToolchain(join(root, "tools"), {
+      scip,
+      metadata: metadata(),
       diagnostics:
         'at crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 9, col: 0 } to LineCol { line: 12, col: 1 }: code is inactive due to #[cfg] directives: feature = "extra" is disabled\nat crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 4, col: 0 } to LineCol { line: 7, col: 1 }: code is inactive due to #[cfg] directives: test is disabled\ndiagnostic scan complete\n',
-    },
-  );
-  assert.equal(caller.resolution, "resolved");
-  assert.equal(gated.resolution, "unresolved");
-  assert.equal(gated.data.toolchain, undefined);
+    });
+    mkdirSync(join(root, "backing"));
+    symlinkSync(join(root, "backing"), join(root, "alias"), "dir");
+    for (const [toolchainDirectory, cached] of [
+      ["direct", false],
+      ["alias", false],
+      ["alias", true],
+    ]) {
+      const dump = await index(project, root, {
+        environment: environment(tools),
+        toolchainDirectory,
+      });
+      assert.equal(dump.state.cached, cached);
+      const [caller, gated] = goLinks(dump).sort(
+        (x, y) => x.range.start - y.range.start,
+      );
+      assert.equal(caller.resolution, "resolved");
+      assert.equal(gated.resolution, "unresolved");
+      assert.equal(gated.data.toolchain, undefined);
+    }
+  });
 });
 
 test("gates: a symbol of the wrong kind, defined more than once, a trait-method declaration, a local binding or two symbols at the site takes no answer", async () => {
