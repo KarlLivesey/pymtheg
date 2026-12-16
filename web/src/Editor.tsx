@@ -118,6 +118,7 @@ const historyCache = new Map<string, SavedEditor>();
 export type EditorActions = {
   find: () => void;
   goToLine: () => void;
+  finding: (backwards: boolean) => void;
   undo: () => void;
   redo: () => void;
 };
@@ -136,6 +137,7 @@ export function Editor(props: {
   onCheck: () => void;
   onSave: () => void;
   onNavigate: (offset: number, references: boolean) => void;
+  onFinding: ((offset: number, backwards: boolean) => void) | undefined;
   onCursor: (offset: number) => void;
   hover: (offset: number) => string | null;
   onActions?: (actions: EditorActions | null) => void;
@@ -158,6 +160,12 @@ export function Editor(props: {
     const doc = value.includes("\r\n")
       ? Text.of(value.split(/\r\n?|\n/))
       : value;
+    function finding(editor: EditorView, backwards: boolean) {
+      const move = latest.current.onFinding;
+      if (!move) return false;
+      move(editor.state.selection.main.from, backwards);
+      return true;
+    }
     const config = {
       doc,
       selection: {
@@ -207,6 +215,11 @@ export function Editor(props: {
           EditorView.editable.of(!latest.current.readonly),
         ]),
         keymap.of([
+          {
+            key: "F8",
+            run: (view) => finding(view, false),
+            shift: (view) => finding(view, true),
+          },
           {
             key: "F12",
             run: (view) => {
@@ -394,6 +407,7 @@ export function Editor(props: {
       find: () => {
         openSearchPanel(editor);
       },
+      finding: (backwards) => finding(editor, backwards),
       goToLine: () => {
         gotoLine(editor);
       },

@@ -67,6 +67,9 @@ in the current view.
    In Text mode, **Find in source** searches the open file, including a
    read-only snapshot. With the editor focused, Ctrl/⌘ F opens the same search.
    Choose **Go to line**, enter a line number and press Enter to jump there.
+   **Next finding** (F8) and **Previous finding** (Shift+F8) step through all
+   findings in the open file in source order and wrap at either end. These
+   controls appear when the text matches the checked snapshot.
    Definition/F12 and
    References/Shift-F12 use resolved symbols from the current checked snapshot.
    Search references by file or line (for example, `orders.pym:42`) or page

@@ -35,6 +35,7 @@ export type SourceRange = {
   start: number;
   end: number;
   focus?: boolean;
+  finding?: number;
   comparison?: {
     inspected: string;
     baseline: string;

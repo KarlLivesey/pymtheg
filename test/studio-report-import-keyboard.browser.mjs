@@ -104,6 +104,10 @@ try {
   await expect(
     page.getByRole("button", { name: /T002.*main\.pym:2:10/ }),
   ).toBeVisible();
+  const source = page.getByLabel("Specification source", { exact: true });
+  await source.press("ControlOrMeta+Home");
+  await source.press("F8");
+  await expect(page.locator(".source-finding")).toHaveText("3");
   await page.screenshot({
     path: browserEvidence("product-audit/keyboard-report-import.png"),
     fullPage: true,
