@@ -180,6 +180,7 @@ counts links between its records by kind. Choose **Explore** to open an
 example target and follow its links in either direction.
 Use the arrow beside its name to open it. **Network** shows the same page
 as a diagram. Search for a function or select it inside a group.
+If a page fails to load, **Retry level** keeps your group, page and layout.
 On a module or component card, choose **Edit module** or **Edit component**
 to change its name or purpose. Saving returns to the same card.
 **Add function** fills in **Kind** and **Part of**.
