@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 import type { SqliteGraphStore } from "../graph/store.js";
-import { problemStatus } from "../graph/store-schema.js";
+import { fileSummaryIndex, problemStatus } from "../graph/store-schema.js";
 import { hasNotes } from "../graph/store-notes.js";
+import { firstDiagnostic } from "./code-graph.js";
 
 function literalPattern(text: string) {
   return "%" + text.replace(/[\\%_]/g, (c) => "\\" + c) + "%";
@@ -34,12 +35,20 @@ export function fileRows(
     : "instr(lower(path),lower(:text))>0";
   const scan = `${select()} (:text='' OR ${match})
                 ORDER BY path LIMIT :limit`;
+  const paths = text
+    ? `${select(store.fileStatusIndex)} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
+    : scan;
+  // Only Problems needs the first diagnostic. Limit the paths before
+  // looking it up, especially on older stores without the summary index.
+  const query = problems
+    ? `WITH hits AS MATERIALIZED (${paths})
+       SELECT path,status,
+         (SELECT substr(${firstDiagnostic},1,${width + 1})
+          FROM graph_files${fileSummaryIndex(store.db)} WHERE path=hits.path) AS diagnostic
+       FROM hits ORDER BY path`
+    : paths;
   return store.db
-    .prepare(
-      text
-        ? `${select(store.fileStatusIndex)} path=:text UNION SELECT * FROM (${scan}) ORDER BY path`
-        : scan,
-    )
+    .prepare(query)
     .all({ text, limit, ...(useLike && { pattern }) });
 }
 
@@ -52,13 +61,17 @@ function passage(doc: string) {
   return `${at} AS matchAt,substr(${doc},max(1,${at}-${before}),${width + 1}) AS passage`;
 }
 
-function excerpt(row: Record<string, unknown>) {
-  const chars = [...(row.passage as string)];
+export function searchExcerpt(passage: string, matchAt = 1) {
+  const chars = [...passage];
   return (
-    ((row.matchAt as number) > before + 1 ? "…" : "") +
+    (matchAt > before + 1 ? "…" : "") +
     chars.slice(0, width).join("").replace(/\s+/gu, " ").trim() +
     (chars.length > width ? "…" : "")
   );
+}
+
+function excerpt(row: Record<string, unknown>) {
+  return searchExcerpt(row.passage as string, row.matchAt as number);
 }
 
 function result(row: Record<string, unknown>, noteExcerpt: string) {

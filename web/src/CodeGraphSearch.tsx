@@ -314,6 +314,9 @@ export function CodeGraphSearch({
                       ? "File graph"
                       : `${hit.kind === "file" ? "File source" : hit.kind} · ${hit.at ?? hit.file}`}
                 </span>
+                {hit.diagnosticExcerpt && (
+                  <span className="search-note">{hit.diagnosticExcerpt}</span>
+                )}
                 {hit.noteExcerpt && (
                   <q className="search-note">{hit.noteExcerpt}</q>
                 )}
