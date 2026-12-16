@@ -46,6 +46,9 @@ export const DERIVED_TABLE = "pymtheg";
 export const derivedLock = (lock: TomlTable | null | undefined) =>
   string(table(lock?.[DERIVED_TABLE])?.derived) === "local-cache";
 
+const lockPath = (manifest: string) =>
+  posix.join(posix.dirname(manifest), "Cargo.lock");
+
 /** Workspace root manifests that have no captured Cargo.lock beside them. */
 export function unlockedRoots(contexts: readonly Context[]): string[] {
   const docs: ManifestDoc[] = contexts
@@ -68,9 +71,7 @@ export function unlockedRoots(contexts: readonly Context[]): string[] {
     if (ws.doc && !ws.known) continue;
     roots.add(ws.doc?.path ?? doc.path);
   }
-  return [...roots]
-    .filter((root) => !locks.has(posix.join(posix.dirname(root), "Cargo.lock")))
-    .sort();
+  return [...roots].filter((root) => !locks.has(lockPath(root))).sort();
 }
 
 /** A dependency problem the index result reports (a failed fetch). */
@@ -132,23 +133,31 @@ export async function knownDerivedLocks(
   const overrides = configOverrides(contexts);
   if (overrides.open || overrides.names.size || !registryDependencies(contexts))
     return [...contexts];
-  const asksCargo =
-    !!cargo &&
-    (unlockedRoots(contexts).length > 0 ||
-      (fetch &&
-        contexts.some(
-          (c) =>
-            posix.basename(c.path) === "Cargo.lock" &&
-            c.status === "clean" &&
-            missingDependencySources([c], home, false).missing > 0,
-        )));
-  if (!asksCargo) {
-    const derived = await deriveLocks(contexts, home, { cargo, fetch });
-    return derived.notices.length || derived.asked
-      ? undefined
-      : derived.contexts;
+  if (cargo && !fetch) {
+    // Every unlocked root needs the answer Cargo gave offline. A member
+    // inherits its workspace lock and contributes no lock of its own.
+    const known = [...contexts];
+    for (const root of unlockedRoots(contexts)) {
+      const offline = await keptOfflineLock(root, contexts, home, cargo);
+      if (!offline) return undefined;
+      if ("lock" in offline)
+        known.push(derivedContext(lockPath(root), offline.lock));
+    }
+    return known;
   }
-  return fetch ? keptDerived(contexts, home, cargo).read() : undefined;
+  if (
+    cargo &&
+    (unlockedRoots(contexts).length > 0 ||
+      contexts.some(
+        (c) =>
+          posix.basename(c.path) === "Cargo.lock" &&
+          c.status === "clean" &&
+          missingDependencySources([c], home, false).missing > 0,
+      ))
+  )
+    return keptDerived(contexts, home, cargo).read();
+  const derived = await deriveLocks(contexts, home, { cargo, fetch });
+  return derived.notices.length || derived.asked ? undefined : derived.contexts;
 }
 
 /** The derived contexts and notices, without the record of Cargo's part. */
@@ -248,9 +257,8 @@ async function deriveLocks(
     // Cargo resolved from its index alone: the packages that lock names
     // but the cache lacks are fetched as a committed lock's are.
     if (text && cargo && fetch) {
-      const lockPath = posix.join(posix.dirname(root), "Cargo.lock");
       const { missing } = missingDependencySources(
-        [{ path: lockPath, status: "clean", text }],
+        [{ path: lockPath(root), status: "clean", text }],
         home,
         false,
       );
@@ -286,9 +294,7 @@ async function deriveLocks(
         root,
         "no cargo outside the checkout to resolve versions without Cargo.lock",
       );
-    return text
-      ? derivedContext(posix.join(posix.dirname(root), "Cargo.lock"), text)
-      : undefined;
+    return text ? derivedContext(lockPath(root), text) : undefined;
   };
   const locks = fetch
     ? contexts.filter(
