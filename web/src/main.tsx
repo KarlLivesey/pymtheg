@@ -799,6 +799,7 @@ function App() {
             onOpen={(target: OverviewTarget) => {
               workspaceViewChosen.current = true;
               if (target.to === "editor") {
+                if (target.view) selection.openOverviewResults(target.view);
                 setOverviewOpen(false);
                 return;
               }

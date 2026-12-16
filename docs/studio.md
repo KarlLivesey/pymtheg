@@ -23,6 +23,10 @@ known changes to files in that snapshot. Choose **Check current source**
 to check the open design again. Files outside the snapshot may have
 problems of their own.
 
+In **Findings and checks** on Overview, choose the design finding count
+to see all findings for the selected run. Choose the pending check count
+to see only its unresolved checks in Evidence.
+
 If the editor shows a different file or run, **Active run** beside **Cancel**
 identifies the file being checked. If you’re viewing an earlier report, it
 stays open when you cancel. When another run finishes, **Inspect run**
