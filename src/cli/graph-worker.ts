@@ -19,20 +19,47 @@ import {
   executeGraph,
   type GraphExecutionOptions,
   type GraphRequest,
+  type GraphProgress,
 } from "../graph/commands.js";
 
 import { CONTROL, SECTION } from "./graph-control.js";
 
 export { CONTROL, controlLength, SECTION } from "./graph-control.js";
 
+export interface GraphWorkerData {
+  request: GraphRequest;
+  control: SharedArrayBuffer;
+  childGroups: SharedArrayBuffer;
+  progress: "all" | "tenths" | "none";
+}
+
 /** The messages a graph worker posts to its coordinator. */
 export type GraphWorkerMessage =
-  | {
-      kind: "progress";
-      progress: Parameters<NonNullable<GraphExecutionOptions["progress"]>>[0];
-    }
+  | { kind: "progress"; progress: GraphProgress }
   | { kind: "result"; response: Awaited<ReturnType<typeof executeGraph>> }
   | { kind: "error"; message: string; cancelled: boolean };
+
+/** Only send the events the coordinator will use. Each phase and module
+ * has its own count, and a new worker starts with no lines shown. */
+function progressReporter(
+  interval: GraphWorkerData["progress"],
+  post: (message: GraphWorkerMessage) => void,
+): GraphExecutionOptions["progress"] {
+  if (interval === "none") return undefined;
+  const send = (progress: GraphProgress) =>
+    post({ kind: "progress", progress });
+  if (interval === "all") return send;
+  const shown = new Map<string, number>();
+  return (progress) => {
+    const key = `${progress.phase} ${progress.module ?? ""}`;
+    const tenth = progress.total
+      ? Math.floor((progress.done * 10) / progress.total)
+      : 10;
+    if (shown.get(key) === tenth) return;
+    shown.set(key, tenth);
+    send(progress);
+  };
+}
 
 /**
  * Runs `request` with `options` and posts progress and the response. Test
@@ -47,6 +74,7 @@ export async function serveGraphRequest(
     "progress" | "signal" | "onModuleCall"
   > = {},
   childGroups?: SharedArrayBuffer,
+  progress: GraphWorkerData["progress"] = "all",
 ): Promise<void> {
   // Child process groups go into the coordinator's registry (C-54), so the
   // coordinator can kill them after terminating this worker.
@@ -82,7 +110,7 @@ export async function serveGraphRequest(
     const response = await executeGraph(request, {
       ...options,
       signal: cancel.signal,
-      progress: (progress) => post({ kind: "progress", progress }),
+      progress: progressReporter(progress, post),
       // Only a module's synchronous call is the module section: while its
       // promise is awaited ("awaiting"), the abort signal reaches the module
       // (Rust's phase worker, a toolchain's processes), so a cancel there is
