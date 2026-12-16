@@ -15,6 +15,7 @@ import { readFile, realpath } from "node:fs/promises";
 import { resolve, extname, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { json } from "../shared/identity.js";
+import type { StudioEvent } from "./protocol.js";
 import { StudioService, StudioError } from "./service.js";
 import { sendError, type StudioRoute } from "./server-http.js";
 import { designRoutes } from "./server-design.js";
@@ -43,6 +44,14 @@ import { withReaderLeases } from "./service-architecture-access.js";
 import { stopCodeWatch, watchCode } from "./code-watch.js";
 import type { DesignOutcome, DesignWatch } from "./design-watch.js";
 import { beginStudio, endStudioStart, type StudioStart } from "./start.js";
+function eventLine(event: StudioEvent) {
+  return (
+    JSON.stringify(event, (_, v: unknown) =>
+      typeof v === "bigint" ? String(v) : v,
+    ) + "\n"
+  );
+}
+
 export async function startStudio(options: {
   path: string;
   port?: number;
@@ -101,20 +110,28 @@ export async function startStudio(options: {
       () => holdGraphSync(sync),
     ),
   ];
-  const streams = new Set<ServerResponse>();
-  function broadcast(encoded: string) {
-    const line = encoded + "\n";
-    for (const stream of streams) if (!stream.destroyed) stream.write(line);
+  const streams = new Map<ServerResponse, boolean>();
+  // Tabs use the checked snapshot, so they can skip the draft text on
+  // every progress update. Encode each requested version once per event.
+  function broadcast(event: StudioEvent) {
+    let full: string | undefined;
+    let compact: string | undefined;
+    for (const [stream, omitBuffers] of streams) {
+      if (stream.destroyed) continue;
+      if (omitBuffers && event.kind === "run") {
+        const { run } = event;
+        compact ??= eventLine({
+          ...event,
+          run: { ...run, request: { ...run.request, buffers: {} } },
+        });
+        stream.write(compact);
+      } else {
+        full ??= eventLine(event);
+        stream.write(full);
+      }
+    }
   }
-  // A run event can contain the entire report. Encode it once for all tabs.
-  studio.subscribe(service, (event) => {
-    if (!streams.size) return;
-    broadcast(
-      JSON.stringify(event, (_, v: unknown) =>
-        typeof v === "bigint" ? String(v) : v,
-      ),
-    );
-  });
+  studio.subscribe(service, broadcast);
   // A planning store change by any process tells open screens the head
   // revision, so they refresh records, versions and code links (start.ts).
   start.announce = async (extra: { designFiles?: DesignOutcome } = {}) => {
@@ -123,12 +140,12 @@ export async function startStudio(options: {
     const revision = await withReaderLeases(() =>
       studio.architectureHead(service),
     ).catch(() => null);
-    broadcast(JSON.stringify({ kind: "planning", revision, ...extra }));
+    broadcast({ kind: "planning", revision, ...extra });
   };
   // A new code index revision (auto-sync, or any index) tells open screens
   // to read code-link states and graph views again.
   const code = watchCode(root, (state) => {
-    broadcast(JSON.stringify({ kind: "code", ...state }));
+    broadcast({ kind: "code", ...state });
   });
   let origin = "";
   const server = createServer((req, res) => {
@@ -175,7 +192,7 @@ export async function startStudio(options: {
             if (!res.destroyed && !res.writableNeedDrain)
               res.write('{"kind":"heartbeat"}\n');
           }, 15000);
-          streams.add(res);
+          streams.set(res, req.headers["x-studio-run-buffers"] === "omit");
           req.on("close", () => {
             clearInterval(heartbeat);
             streams.delete(res);
@@ -232,7 +249,7 @@ export async function startStudio(options: {
     if (sync) await stopGraphSync(sync);
     await closeCodeGraph(codeGraph);
     await closeCodeIndex(index);
-    for (const stream of streams) stream.end();
+    for (const stream of streams.keys()) stream.end();
     server.closeAllConnections();
   };
   const stopServer = () =>

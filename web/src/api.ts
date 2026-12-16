@@ -277,7 +277,10 @@ export async function events(
     // Firefox can queue another tab's GET behind this never-ending one
     // before it sees the server's no-store response.
     cache: "no-store",
-    headers: { Authorization: "Bearer " + session },
+    headers: {
+      Authorization: "Bearer " + session,
+      "X-Studio-Run-Buffers": "omit",
+    },
     signal,
   });
   if (!response.ok || !response.body)
