@@ -102,6 +102,19 @@ export async function startStudio(options: {
     ),
   ];
   const streams = new Set<ServerResponse>();
+  function broadcast(encoded: string) {
+    const line = encoded + "\n";
+    for (const stream of streams) if (!stream.destroyed) stream.write(line);
+  }
+  // A run event can contain the entire report. Encode it once for all tabs.
+  studio.subscribe(service, (event) => {
+    if (!streams.size) return;
+    broadcast(
+      JSON.stringify(event, (_, v: unknown) =>
+        typeof v === "bigint" ? String(v) : v,
+      ),
+    );
+  });
   // A planning store change by any process tells open screens the head
   // revision, so they refresh records, versions and code links (start.ts).
   start.announce = async (extra: { designFiles?: DesignOutcome } = {}) => {
@@ -110,15 +123,12 @@ export async function startStudio(options: {
     const revision = await withReaderLeases(() =>
       studio.architectureHead(service),
     ).catch(() => null);
-    const line =
-      JSON.stringify({ kind: "planning", revision, ...extra }) + "\n";
-    for (const stream of streams) if (!stream.destroyed) stream.write(line);
+    broadcast(JSON.stringify({ kind: "planning", revision, ...extra }));
   };
   // A new code index revision (auto-sync, or any index) tells open screens
   // to read code-link states and graph views again.
   const code = watchCode(root, (state) => {
-    const line = JSON.stringify({ kind: "code", ...state }) + "\n";
-    for (const stream of streams) if (!stream.destroyed) stream.write(line);
+    broadcast(JSON.stringify({ kind: "code", ...state }));
   });
   let origin = "";
   const server = createServer((req, res) => {
@@ -166,18 +176,9 @@ export async function startStudio(options: {
               res.write('{"kind":"heartbeat"}\n');
           }, 15000);
           streams.add(res);
-          const unsubscribe = studio.subscribe(service, (event) => {
-            if (!res.destroyed)
-              res.write(
-                JSON.stringify(event, (_, v: unknown) =>
-                  typeof v === "bigint" ? String(v) : v,
-                ) + "\n",
-              );
-          });
           req.on("close", () => {
             clearInterval(heartbeat);
             streams.delete(res);
-            unsubscribe();
           });
           return;
         }
