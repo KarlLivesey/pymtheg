@@ -33,26 +33,10 @@ function libraryText(library: GraphLibrary) {
 function symbolText(symbol: DisplaySymbol, verbose: boolean) {
   return `${quote(symbol.name)}${symbol.identity !== symbol.name ? " [" + symbol.identity + "]" : ""} (${symbol.kind}) ${locationText(symbol.file, symbol, verbose)}${verbose ? " " + symbol.id : ""}`;
 }
-/** Index progress for a person: a line when a phase starts or ends and at
- * each tenth of it, so a large index prints a few dozen lines, not one per
- * file. */
-function progressLines(
-  write: (line: string) => void,
-): (progress: GraphProgress) => void {
-  // Phases interleave (inventory and parse alternate per file), so each
-  // phase keeps the last tenth it showed.
-  const shown = new Map<string, number>();
-  return (progress) => {
-    const key = `${progress.phase} ${progress.module ?? ""}`;
-    const tenth = progress.total
-      ? Math.floor((progress.done * 10) / progress.total)
-      : 10;
-    if (shown.get(key) === tenth) return;
-    shown.set(key, tenth);
-    write(
-      `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
-    );
-  };
+function writeProgress(progress: GraphProgress) {
+  process.stderr.write(
+    `graph ${progress.phase}${progress.module ? " " + progress.module : ""}: ${progress.done}/${progress.total}${progress.path ? " " + quote(progress.path) : ""}\n`,
+  );
 }
 
 /** Frontier rows and observed links a path that found no route prints. */
@@ -362,10 +346,8 @@ export async function graphCommand(
     const run = (next: GraphRequest) =>
       runGraphInWorker(next, {
         signal,
-        progress:
-          positional[0] === "index"
-            ? progressLines((line) => process.stderr.write(line))
-            : undefined,
+        progress: request.command === "index" ? writeProgress : undefined,
+        progressInterval: "tenths",
       });
     const response =
       request.command === "index"

@@ -32,11 +32,13 @@ import type {
   GraphResponse,
 } from "../graph/commands.js";
 import { CONTROL, controlLength, SECTION } from "./graph-control.js";
-import type { GraphWorkerMessage } from "./graph-worker.js";
+import type { GraphWorkerData, GraphWorkerMessage } from "./graph-worker.js";
 
 export interface GraphRunOptions {
   signal: AbortSignal;
   progress?: ((progress: GraphProgress) => void) | undefined;
+  /** Detailed listeners receive every event unless they request tenths. */
+  progressInterval?: "all" | "tenths";
   /** Tests run the coordinator with their own worker (same protocol). */
   workerURL?: URL;
   workerData?: Record<string, unknown>;
@@ -67,7 +69,15 @@ export function runGraphInWorker(
     const worker = new Worker(
       options.workerURL ?? new URL("./graph-worker-main.js", import.meta.url),
       {
-        workerData: { ...options.workerData, request, control, childGroups },
+        workerData: {
+          ...options.workerData,
+          request,
+          control,
+          childGroups,
+          progress: options.progress
+            ? (options.progressInterval ?? "all")
+            : "none",
+        } satisfies GraphWorkerData,
         resourceLimits: GRAPH_WORKER_LIMITS,
       },
     );
