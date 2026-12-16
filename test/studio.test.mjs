@@ -404,6 +404,13 @@ test("the code graph shows a folder's children with their links counted, a file'
     );
     assert.equal(rust.symbols[1].parent, rust.symbols[0].id);
     const folder = await get("folder?dir=service");
+    const inFolder = (path) =>
+      get(`search?scope=this-folder&text=ComputeTotal&path=${path}`);
+    assert.deepEqual(
+      (await inFolder("service")).map((hit) => hit.file),
+      ["service/pricing/total.go"],
+    );
+    assert.deepEqual(await inFolder("pricing"), []);
     assert.deepEqual(
       folder.nodes.map((n) => [n.label, n.type, n.files]),
       [

@@ -3,7 +3,7 @@ import type { ProblemScope } from "../shared/graph-problems.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { fileSummaryIndex, problemStatus } from "../graph/store-schema.js";
 import { hasNotes } from "../graph/store-notes.js";
-import { firstDiagnostic } from "./code-graph.js";
+import { firstDiagnostic, type folderRange } from "./code-graph.js";
 
 /** Kinds searched after the others: what a declaration holds, not declares. */
 const MEMBER_KINDS = [
@@ -18,12 +18,23 @@ const MEMBER_KINDS = [
   .map((kind) => `'${kind}'`)
   .join(",");
 
-/** A path fragment across the project, or a single open file. */
-export type SearchPath = string | { file: string };
+/** A path fragment across the project, the open file or the folder range. */
+export type SearchPath =
+  | string
+  | { file: string }
+  | ReturnType<typeof folderRange>;
 
 function pathFilter(path: SearchPath) {
-  if (typeof path !== "string") return " AND file=:file";
+  if (typeof path !== "string")
+    return "file" in path
+      ? " AND file=:file"
+      : " AND file>=:prefix AND file<:end";
   return path ? " AND instr(lower(file),lower(:path))>0" : "";
+}
+
+function pathParameters(path: SearchPath) {
+  if (typeof path !== "string") return path;
+  return path ? { path } : {};
 }
 
 /** Read only the next tier needed to fill the result page. */
@@ -37,12 +48,7 @@ export function* nameTiers(
   // Apply the path before every cutoff. Only filtered scans need the
   // wider covering indexes that include the declaration's file.
   const filter = pathFilter(path);
-  const params =
-    typeof path !== "string"
-      ? { text, file: path.file }
-      : path
-        ? { text, path }
-        : { text };
+  const params = { text, ...pathParameters(path) };
   function prepare(sql: string) {
     store.readCheckpoint?.();
     // During the first index, fall back to the table until the indexes exist.
@@ -77,9 +83,9 @@ export function* nameTiers(
     // result fits, the detail lookup orders the remaining IDs for us.
     const rows = prepare(
       `SELECT id,${preferred} AS preferred
-       FROM graph_symbols WHERE file=:file AND ${contains}
+       FROM graph_symbols WHERE ${contains}${filter}
        ORDER BY preferred DESC,name,kind,id LIMIT :limit`,
-    ).all({ text, file: path.file, limit });
+    ).all({ ...params, limit });
     const first: string[] = [];
     const members: string[] = [];
     for (const row of rows)
@@ -227,16 +233,12 @@ export function noteRows(
     limit,
     ...(shown.length && { shown: JSON.stringify(shown) }),
   };
-  if (typeof path !== "string")
-    return db
-      .prepare(
-        `${noteSymbols} WHERE file=:file AND matchAt>0${unseen("id")} ORDER BY rowid LIMIT :limit`,
-      )
-      .all({ ...params, file: path.file })
-      .map(noteResult);
   const filter = pathFilter(path);
-  const byPath = path ? { path } : {};
-  const indexed = hasNotes(db);
+  const byPath = pathParameters(path);
+  // A single file can go straight to its declarations. Across a folder
+  // use the notes index when it can look up the phrase.
+  const indexed =
+    (typeof path === "string" || !("file" in path)) && hasNotes(db);
   if (indexed && [...text].length >= 3)
     return db
       .prepare(
@@ -249,6 +251,14 @@ export function noteRows(
         ...byPath,
         phrase: '"' + text.replaceAll('"', '""') + '"',
       })
+      .map(noteResult);
+
+  if (typeof path !== "string")
+    return db
+      .prepare(
+        `${noteSymbols} WHERE matchAt>0${filter}${unseen("id")} ORDER BY rowid LIMIT :limit`,
+      )
+      .all({ ...params, ...byPath })
       .map(noteResult);
 
   // A short query has no trigram. Collect a bounded set of matching IDs

@@ -11,7 +11,7 @@ import { createHash } from "node:crypto";
 import { FOLDER_PAGE_SIZE } from "../shared/graph-pages.js";
 import { rollupData, rollupStatements } from "../graph/store-rollup.js";
 import {
-  checkedPath,
+  folderRange,
   MORE,
   OUTSIDE,
   type CodeGraphEdge,
@@ -136,12 +136,11 @@ const folderChild = (column: string) =>
     ELSE substr(${column},:width+1) END`;
 
 function folderBounds(dir: string) {
-  checkedPath(dir);
-  const prefix = dir ? dir + "/" : "";
-  // SQLite substr counts Unicode code points. '0' follows '/', so
-  // [prefix, end) covers every path under the folder.
-  const values: Record<string, string | number> = dir
-    ? { prefix, width: [...prefix].length, end: dir + "0" }
+  const range = dir ? folderRange(dir) : null;
+  const prefix = range?.prefix ?? "";
+  // SQLite substr counts Unicode code points.
+  const values: Record<string, string | number> = range
+    ? { ...range, width: [...prefix].length }
     : {};
   return {
     prefix,
