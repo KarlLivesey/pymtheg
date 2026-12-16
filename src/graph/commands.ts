@@ -426,24 +426,28 @@ async function executeGraphOnce(
     let metadata =
       previousState ?? stageSync("command.metadata", () => readMetadata(store));
     const keptUnder = snapshotKey && completionKey(store);
-    const full = request.command === "index" || request.dependencyCheck;
-    let scan = contextListing(metadata, full);
-    let inventory = await stage("command.inventory", () =>
-      inventoryOf(
-        root,
-        registry,
-        signal,
-        scan.collect,
-        sourceFilter,
-        options.inventory,
-      ),
-    );
-    // The files the inventory walked are the ones dependency detection
-    // reads: the walk is not repeated for it.
-    const walked = [
-      ...inventory.map((file) => file.path),
-      ...scan.listing.unclaimed,
-    ];
+    const checkDependencies =
+      request.command === "index" || request.dependencyCheck;
+    const capture = async () => {
+      const scan = contextListing(metadata, checkDependencies);
+      const inventory = await stage("command.inventory", () =>
+        inventoryOf(
+          root,
+          registry,
+          signal,
+          scan.collect,
+          sourceFilter,
+          options.inventory,
+        ),
+      );
+      // Only dependency checks need all paths, including unclaimed lockfiles.
+      // Keep them with the walk that found them, even after a download.
+      const walked = checkDependencies
+        ? inventory.map((file) => file.path).concat(scan.listing.unclaimed)
+        : undefined;
+      return { scan, inventory, walked };
+    };
+    let { scan, inventory, walked } = await capture();
     if (request.command === "index" && options.settleDependencies) {
       const gaps = await stage("command.dependencies", () =>
         dependencyGaps(root, walked),
@@ -452,20 +456,8 @@ async function executeGraphOnce(
         ? await options.settleDependencies(root, gaps)
         : undefined;
       if (answers) request = { ...request, dependencyAnswers: answers };
-      // A download in the project may have written captured files.
-      if (Object.values(answers ?? {}).includes("yes")) {
-        scan = contextListing(metadata, full);
-        inventory = await stage("command.inventory", () =>
-          inventoryOf(
-            root,
-            registry,
-            signal,
-            scan.collect,
-            sourceFilter,
-            options.inventory,
-          ),
-        );
-      }
+      if (Object.values(answers ?? {}).includes("yes"))
+        ({ scan, inventory, walked } = await capture());
     }
     const captured = staleFilesOf(
       root,
@@ -682,7 +674,7 @@ async function executeGraphOnce(
     const response = store
       ? graphStore.readCommandSnapshot(store, finish)
       : finish();
-    if (request.command === "index" || request.dependencyCheck) {
+    if (walked) {
       const gaps = await stage("command.dependencies", () =>
         dependencyGaps(root, walked),
       );
