@@ -261,7 +261,9 @@ export async function runAnalyzer(
     };
   if (cacheOnly) return { pending: true };
   const id = randomUUID();
-  const runs = manifest || macroConfigs ? await realpath(workDir) : workDir;
+  // rust-analyzer reports diagnostics under the physical working directory.
+  // Match those paths even when the cache is reached through a symlink.
+  const runs = await realpath(workDir);
   // The runs of one checkout, toolchain and configuration share a warm
   // folder: its Cargo home (the crate sources Cargo unpacks) and its target
   // folder (build scripts, proc macros, dependencies) are kept, so Cargo's
