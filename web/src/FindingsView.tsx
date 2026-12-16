@@ -83,6 +83,7 @@ export function FindingsView({
   onJump,
   onTrace,
   onEditScenario,
+  onReviewResults,
   onCheck,
 }: {
   root: string | undefined;
@@ -101,6 +102,7 @@ export function FindingsView({
   onJump: (span: Span) => void;
   onTrace: (propertyId: string) => void;
   onEditScenario: (() => void) | undefined;
+  onReviewResults: () => void;
   onCheck: () => void;
 }) {
   const diagnostics = report?.diagnostics;
@@ -265,7 +267,22 @@ export function FindingsView({
           </button>
         </div>
       )}
-      {ordered.length === 0 && (
+      {ordered.length === 0 && report?.session.state === "Cancelled" && (
+        <div className="empty-state">
+          <h2>The run stopped before it finished</h2>
+          {report.results.length ? (
+            <button className="button" onClick={onReviewResults}>
+              Review partial results
+            </button>
+          ) : (
+            <p>
+              No results were recorded. Choose Check design to check the current
+              source.
+            </p>
+          )}
+        </div>
+      )}
+      {ordered.length === 0 && report?.session.state !== "Cancelled" && (
         <div className="empty-state">
           <span className="empty-symbol">◇</span>
           <h2>
