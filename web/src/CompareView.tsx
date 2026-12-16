@@ -99,7 +99,7 @@ export function CompareView({
     a = current?.report,
     b = previous?.report;
   const comparison = a && b ? comparisonFor(a, b) : null;
-  const match = current && !previous && lastMatchingRun(runs, current);
+  const match = current && lastMatchingRun(runs, current);
   const unfinished =
     !!a &&
     !!b &&
@@ -141,7 +141,7 @@ export function CompareView({
               ))}
           </select>
         </label>
-        {match && (
+        {match && match.id !== baseline && (
           <button
             className="text-link comparison-action"
             onClick={() => {

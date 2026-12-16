@@ -150,8 +150,10 @@ try {
   await expect(shortcut).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(previous).toHaveValue(edited);
+  await expect(shortcut).toHaveCount(0);
   await expect(previous).toBeFocused();
   await previous.selectOption(systemRun);
+  await expect(shortcut).toBeVisible();
   await expect(
     page.locator(".comparison-summary + .comparison-warning"),
   ).toContainText("selected different design files");
