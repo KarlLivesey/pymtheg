@@ -216,7 +216,7 @@ export async function planDrift(
     db.exec(
       "CREATE TEMP TABLE drift_owner (symbol TEXT NOT NULL, record TEXT NOT NULL, rank INTEGER NOT NULL, PRIMARY KEY (symbol, record));" +
         "CREATE INDEX temp.drift_owner_record ON drift_owner (record, symbol);" +
-        "CREATE TEMP TABLE drift_record (record TEXT PRIMARY KEY, uncertain TEXT);" +
+        "CREATE TEMP TABLE drift_record (record TEXT PRIMARY KEY, code_kind INTEGER NOT NULL, uncertain TEXT);" +
         "CREATE TEMP TABLE drift_open (record TEXT NOT NULL, body TEXT NOT NULL);" +
         "CREATE INDEX temp.drift_open_record ON drift_open (record);" +
         "CREATE TEMP TABLE drift_gap (list TEXT NOT NULL, body TEXT NOT NULL);" +
@@ -228,9 +228,6 @@ export async function planDrift(
         "CREATE INDEX temp.drift_parent_parent ON drift_parent (parent);",
     );
     try {
-      // A record's kind alone (a column of its row), not the whole record.
-      const kindOf = (record: string) =>
-        snapshot.records.progressFacts(record)?.kind ?? "";
       const own = db.prepare(
         "INSERT INTO drift_owner VALUES (?, ?, ?) ON CONFLICT (symbol, record) DO UPDATE SET rank = MAX(rank, excluded.rank)",
       );
@@ -239,8 +236,6 @@ export async function planDrift(
       // (requirement, decision, …), and within each, a direct link before
       // holding it as a member or nested symbol. So a requirement linked to
       // a function's code does not take that code's connections.
-      const rankOf = (record: string, direct: boolean) =>
-        (codeRecordKinds.has(kindOf(record)) ? 2 : 0) + (direct ? 1 : 0);
       const ownersQuery = db.prepare(
         "SELECT record FROM drift_owner o WHERE symbol = ? AND rank = (SELECT MAX(rank) FROM drift_owner WHERE symbol = o.symbol) ORDER BY record",
       );
@@ -251,7 +246,7 @@ export async function planDrift(
       const ownersOf = (symbol: string) =>
         ownersQuery.all(symbol).map((r) => String(r.record));
       const hasCode = db.prepare(
-        "INSERT INTO drift_record (record) VALUES (?) ON CONFLICT DO NOTHING",
+        "INSERT INTO drift_record (record, code_kind) VALUES (?, ?) ON CONFLICT DO NOTHING",
       );
       const markUncertain = db.prepare(
         "UPDATE drift_record SET uncertain = ? WHERE record = ? AND uncertain IS NULL",
@@ -280,17 +275,23 @@ export async function planDrift(
       // record first; members and nested symbols to the record that holds them.
       for (const { record, symbols } of linked) {
         if (!symbols.length) continue;
-        hasCode.run(record);
+        // Read the kind once for ownership ranks and reuse it when
+        // checking the direction of planned connections.
+        const isCode = codeRecordKinds.has(
+          snapshot.records.progressFacts(record)?.kind ?? "",
+        );
+        const memberRank = isCode ? 2 : 0;
+        hasCode.run(record, Number(isCode));
         for (const symbol of symbols) {
           if (view.fileStatus(symbol.file)?.status !== "clean")
             markUncertain.run(`${symbol.file} did not parse cleanly`, record);
-          own.run(symbol.id, record, rankOf(record, true));
+          own.run(symbol.id, record, memberRank + 1);
           for (const s of owned(symbol))
             if (s.id !== symbol.id) {
               // Reuse the members and nested symbols already held by ownedOnce
               // when following links and checking planned connections.
               decoded.set(s.id, s);
-              own.run(s.id, record, rankOf(record, false));
+              own.run(s.id, record, memberRank);
             }
         }
       }
@@ -378,7 +379,7 @@ export async function planDrift(
           }
       // Planned connections between records that both have code.
       const coded = db.prepare(
-        "SELECT uncertain FROM drift_record WHERE record = ?",
+        "SELECT uncertain, code_kind FROM drift_record WHERE record = ?",
       );
       // Only a record with code can give one, and only a record with code
       // is in a code pair (a sibling met through its whole): the planned
@@ -459,9 +460,7 @@ export async function planDrift(
         // general kind (depends-on, supports, …) by any code connection
         // either way.
         const planned =
-          byCodeKind.has(kind) &&
-          codeRecordKinds.has(kindOf(from)) &&
-          codeRecordKinds.has(kindOf(to))
+          byCodeKind.has(kind) && fromCode.code_kind && toCode.code_kind
             ? kind
             : "general";
         // Each connection once: a directional one per direction.
