@@ -62,31 +62,27 @@ export function pathQuery(
     const priorPossible = reversePossible.get(current.id);
     const possible = priorPossible ?? possibleFrontier(at);
     reversePossible.set(current.id, possible);
-    if (!priorPossible)
-      possibleReports.push({
-        symbol: at,
-        distance: current.edges.length,
-        links: displayPossible(possible.items),
-        classCounts: classCounts(
-          graphStore
-            .callLinks(store, current.id, "incoming", limit + 1)
-            .slice(0, limit),
-          possible.count,
-        ),
-        truncated: possible.truncated,
-      });
-    if (possible.truncated) possibleTruncated = true;
-    if (current.id === start.id && current.unresolved && !possiblePath)
-      possiblePath = current;
     const incoming = graphStore.callLinks(
       store,
       current.id,
       "incoming",
       limit + 1,
     );
+    const page = incoming.slice(0, limit);
+    if (!priorPossible)
+      possibleReports.push({
+        symbol: at,
+        distance: current.edges.length,
+        links: displayPossible(possible.items),
+        classCounts: classCounts(page, possible.count),
+        truncated: possible.truncated,
+      });
+    if (possible.truncated) possibleTruncated = true;
+    if (current.id === start.id && current.unresolved && !possiblePath)
+      possiblePath = current;
     if (incoming.length > limit) possibleTruncated = true;
     const steps = [
-      ...incoming.slice(0, limit).map((link) => ({ link, unresolved: false })),
+      ...page.map((link) => ({ link, unresolved: false })),
       ...possible.items.map((item) => ({ link: item.link, unresolved: true })),
     ];
     if (current.edges.length === depth) {
