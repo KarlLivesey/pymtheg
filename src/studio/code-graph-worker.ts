@@ -127,16 +127,12 @@ function answer(
   if (!store) return { indexExists: false };
   const current = () => answerForVersion(state, store, request);
   return graphStore.withReadCheckpoint(store, check, () => {
-    // Pin the version check and the selection together. A concurrent index
-    // must not mix offsets and source, or note matches and declarations.
-    if (
-      request.op === "file" ||
-      request.op === "detail" ||
-      request.op === "source" ||
-      request.op === "search"
-    )
-      return graphStore.readCommandSnapshot(store, current);
-    return current();
+    // Status uses one statement. Folder rollups can use another connection
+    // and check the version again after reading.
+    if (request.op === "status" || "dir" in request) return current();
+    // Keep edges with their endpoints, offsets with their source and search
+    // hits with their declarations, even when a re-index commits mid-read.
+    return graphStore.readCommandSnapshot(store, current);
   });
 }
 
