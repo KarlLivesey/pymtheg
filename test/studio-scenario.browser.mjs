@@ -91,6 +91,16 @@ try {
   await expect(commands.last()).toHaveText(
     "pymtheg verify 'main.pym' --entry 'main.pym#main' --scope scenario.json",
   );
+  await page.getByText("Reproduce from the command line").press("Enter");
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  await page
+    .getByRole("button", { name: "Copy simulate command" })
+    .press("Enter");
+  const manual = page.getByLabel("Copy simulate command manually");
+  await expect(manual).toBeFocused();
+  await expect(manual).toHaveValue(await commands.first().innerText());
   await page.getByLabel("Scenario name", { exact: true }).fill("guided valid");
   await page
     .getByRole("button", { name: "Save scenario to project", exact: true })
@@ -102,6 +112,11 @@ try {
     "pymtheg simulate 'main.pym' --scenario 'guided valid'",
     "pymtheg verify 'main.pym' --scenario 'guided valid'",
   ]);
+  await expect(manual).toHaveCount(0);
+  await page.getByRole("button", { name: "Copy verify command" }).click();
+  await expect(page.getByLabel("Copy verify command manually")).toHaveValue(
+    "pymtheg verify 'main.pym' --scenario 'guided valid'",
+  );
   await page
     .getByRole("button", { name: "Apply scenario", exact: true })
     .click();
