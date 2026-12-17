@@ -573,8 +573,11 @@ try {
   );
   await panel.getByRole("button", { name: "Retry linked records" }).click();
   await expect(planned).toContainText("Note failed");
-  await planned.getByRole("button", { name: "Retry note TOTAL" }).click();
+  await planned
+    .getByRole("button", { name: "Retry note TOTAL" })
+    .press("Enter");
   await expect(planned).toContainText("Compute the total");
+  await expect(planned.getByRole("heading", { name: "Planned" })).toBeFocused();
   // The planned item opens as its record in the architecture view.
   await planned.getByRole("button", { name: "Open record TOTAL" }).click();
   await expect(
