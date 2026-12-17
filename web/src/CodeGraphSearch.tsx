@@ -67,7 +67,6 @@ export function CodeGraphSearch({
   const scope = filter?.scope ?? selectedScope;
   const listingProblems = isProblemScope(scope);
   const [query, setQuery] = useState("");
-  const [attempt, setAttempt] = useState(0);
   const [focused, setFocused] = useState(false);
   const [highlight, setHighlight] = useState<SearchHit>();
   // Ask for suggestions only on demand. A new index tries the selector again.
@@ -97,7 +96,8 @@ export function CodeGraphSearch({
   const files = hits.filter((hit) => hit.node.type === "file");
 
   useEffect(() => {
-    if (!text && !isProblemScope(lookup)) return;
+    // Leaving the search cancels pending work. Reuse a finished answer on return.
+    if (!focused || current || (!text && !isProblemScope(lookup))) return;
     const abort = new AbortController();
     const delay = lookup === "suggestions" ? 0 : 200;
     const timer = setTimeout(() => {
@@ -124,7 +124,7 @@ export function CodeGraphSearch({
       clearTimeout(timer);
       abort.abort();
     };
-  }, [text, lookup, url, codeChanges, attempt]);
+  }, [focused, current, text, lookup, url, codeChanges]);
 
   useEffect(() => {
     selected.current?.scrollIntoView({ block: "nearest" });
@@ -281,7 +281,6 @@ export function CodeGraphSearch({
             onClick={() => {
               input.current?.focus();
               setAnswer(undefined);
-              setAttempt((value) => value + 1);
             }}
           >
             Retry search
