@@ -284,7 +284,8 @@ export function TraceView({
             settings={settings}
             states={states}
             index={index}
-            onStep={states.length > visibleSteps ? traceStep : undefined}
+            canFollow={states.length > visibleSteps}
+            onStep={traceStep}
           />
         </Fragment>
       ) : (

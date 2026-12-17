@@ -147,7 +147,8 @@ in the current view.
    steps. The filter resets when you switch properties. Select
    **Show changes only** to follow changed values as you step through a trace.
    Choose **Pin step** to compare the table against that step as you move
-   forwards or backwards. **Unpin step** restores the previous-step comparison.
+   forwards or backwards. **Swap steps** takes you to the pinned step and
+   pins the one you just left. **Unpin step** restores the previous-step comparison.
    The pin stays across tabs and clears on a new property or run.
    **Next change** and **Previous change** still follow individual transitions.
    For a machine, choose **Check for deadlocks** to verify that every
