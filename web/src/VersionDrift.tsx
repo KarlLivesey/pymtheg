@@ -2,6 +2,7 @@
 import { useRef, useState, type Ref } from "react";
 import type { DriftPair, PlanDrift } from "../../src/architecture/plan-drift";
 import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
+import { driftEvidence } from "./display";
 import { GraphReadError } from "./GraphReadError";
 import { PlannedNotes } from "./PlannedNotes";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
@@ -251,15 +252,15 @@ function DriftRows({
           {drift.missing.map((d) => (
             <li key={"m" + pairKey(d)} ref={rowRef}>
               Not in the code: {named(d.from)} {d.kind} {named(d.to)}
-              {d.codeKinds &&
-                ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
+              {driftEvidence(d, named)}
               {compare("missing", d)}
             </li>
           ))}
           {drift.unconfirmed.map((d) => (
             <li key={"c" + pairKey(d)} ref={rowRef}>
               Cannot confirm: {named(d.from)} {d.kind} {named(d.to)} ({d.reason}
-              ){compare("unconfirmed", d)}
+              ){driftEvidence(d, named)}
+              {compare("unconfirmed", d)}
             </li>
           ))}
         </ul>

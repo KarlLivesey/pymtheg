@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
 // Progress and drift between the plan and the code.
 import { useEffect, useRef, useState } from "react";
+import type { PlanDrift as DriftResult } from "../../src/architecture/plan-drift";
 import type { PlanVersionItem } from "../../src/architecture/plan-versions-store";
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
+import { driftEvidence } from "./display";
 import { useOneAction } from "./OneAction";
 
 export function PlanProgress({
@@ -78,20 +80,8 @@ interface Drift {
     via: { path: string; kind: string }[];
     next?: string;
   }[];
-  missing: {
-    from: string;
-    to: string;
-    kind: string;
-    codeKinds?: string[];
-    next?: string;
-  }[];
-  unconfirmed: {
-    from: string;
-    to: string;
-    kind: string;
-    reason: string;
-    next?: string;
-  }[];
+  missing: (DriftResult["missing"][number] & { next?: string })[];
+  unconfirmed: (DriftResult["unconfirmed"][number] & { next?: string })[];
   /** The listed records' titles, by record ID. */
   titles?: Record<string, string>;
   /** The record edit that would make the plan say what the code does:
@@ -207,9 +197,11 @@ export function PlanDrift({
     const title = titles.get("plan:" + id);
     return title ? `${id} (${title})` : id;
   };
+  const named = (record: string) =>
+    titles.get(record) ?? record.replace(/^plan:/, "");
   const item = (record: string) => (
     <button className="text-link" onClick={() => onSelect(record)}>
-      {titles.get(record) ?? record.replace(/^plan:/, "")}
+      {named(record)}
     </button>
   );
   const quiet =
@@ -309,8 +301,7 @@ export function PlanDrift({
             {drift.missing.map((d, i) => (
               <li key={i}>
                 {item(d.from)} {d.kind} {item(d.to)}
-                {d.codeKinds &&
-                  ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
+                {driftEvidence(d, named)}
                 {d.next && (
                   <details className="drift-next">
                     <summary>What to do</summary>
@@ -333,6 +324,7 @@ export function PlanDrift({
               <li key={i}>
                 {item(d.from)} {d.kind} {item(d.to)}{" "}
                 <span className="muted">{d.reason}</span>
+                {driftEvidence(d, named)}
                 {d.next && (
                   <details className="drift-next">
                     <summary>What to do</summary>
