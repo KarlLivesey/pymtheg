@@ -6,6 +6,19 @@ import { PlannedNotes } from "./PlannedNotes";
 import { usePanelRead } from "./usePanelRead";
 
 type Drift = PlanDrift & { titles: Record<string, string> };
+type DriftList = "unplanned" | "missing" | "unconfirmed";
+type DriftFilter = DriftList | "all";
+
+// Each list has its own page at the same offset. Keep the comparison totals.
+function visibleDrift(page: Drift, filter: DriftFilter) {
+  if (filter === "all") return page;
+  return {
+    ...page,
+    unplanned: filter === "unplanned" ? page.unplanned : [],
+    missing: filter === "missing" ? page.missing : [],
+    unconfirmed: filter === "unconfirmed" ? page.unconfirmed : [],
+  };
+}
 
 /** A comparison failure must leave the selected version's records usable. */
 export function VersionDrift({
@@ -16,6 +29,7 @@ export function VersionDrift({
   onOpenRecord: (item: string) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const [filter, setFilter] = useState<DriftFilter>("all");
   const [offset, setOffset] = useState(0);
   const read = usePanelRead<Drift>(
     "plan-versions/drift" + (offset ? "?offset=" + offset : ""),
@@ -24,16 +38,12 @@ export function VersionDrift({
   // Keep this page mounted during a refresh. A different offset has a
   // different request path, so it never inherits the previous page.
   const page = read.last;
-  // Each kind has its own list, all paged at the same offset.
-  const pages = page
-    ? Math.ceil(
-        Math.max(
-          page.unplannedTotal,
-          page.missingTotal,
-          page.unconfirmedTotal,
-        ) / page.limit,
-      )
+  const count = page
+    ? filter === "all"
+      ? Math.max(page.unplannedTotal, page.missingTotal, page.unconfirmedTotal)
+      : page[`${filter}Total`]
     : 0;
+  const pages = page ? Math.ceil(count / page.limit) : 0;
   const current = page ? offset / page.limit + 1 : 1;
   // A refresh can remove the last page. Never report that as no drift.
   if (page && offset && current > pages) setOffset(0);
@@ -47,6 +57,21 @@ export function VersionDrift({
       <h3 id="plan-drift-heading" ref={heading} tabIndex={-1}>
         Drift
       </h3>
+      <label>
+        Show drift{" "}
+        <select
+          value={filter}
+          onChange={(event) => {
+            setFilter(event.target.value as DriftFilter);
+            setOffset(0);
+          }}
+        >
+          <option value="all">All results</option>
+          <option value="unplanned">Not in the plan</option>
+          <option value="missing">Not in the code</option>
+          <option value="unconfirmed">Unconfirmed</option>
+        </select>
+      </label>{" "}
       <span role="status">
         {!read.error &&
           !read.data &&
@@ -94,14 +119,15 @@ export function VersionDrift({
               </button>
             </div>
           )}
-          <DriftRows drift={page} onOpenRecord={onOpenRecord} />
+          <DriftRows
+            drift={visibleDrift(page, filter)}
+            onOpenRecord={onOpenRecord}
+          />
         </div>
       )}
     </section>
   );
 }
-
-type DriftList = "unplanned" | "missing" | "unconfirmed";
 
 function pairKey(pair: DriftPair & { kind?: string }) {
   return JSON.stringify([pair.from, pair.to, pair.kind]);
@@ -172,6 +198,12 @@ function DriftRows({
           {drift.compared
             ? "No drift: the code and the plan connect the same records."
             : "Nothing to compare yet: drift needs planned connections between built records."}
+        </p>
+      ) : !drift.unplanned.length &&
+        !drift.missing.length &&
+        !drift.unconfirmed.length ? (
+        <p role="status">
+          No results for this filter. Choose All results to see all drift.
         </p>
       ) : (
         <ul aria-label="Drift">

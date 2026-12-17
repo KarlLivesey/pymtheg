@@ -259,6 +259,10 @@ try {
   await expect(panel.getByRole("region", { name: "Drift" })).toContainText(
     "1 not in the plan",
   );
+  const driftFilter = panel.getByRole("combobox", { name: "Show drift" });
+  await driftFilter.selectOption("missing");
+  await expect(panel.getByText(/No results for this filter/)).toBeVisible();
+  await driftFilter.selectOption("unplanned");
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
     "Not in the plan: Total – Start (calls: total → start)",
   );
@@ -276,6 +280,7 @@ try {
   await page
     .getByRole("button", { name: "Plan versions", exact: true })
     .click();
+  await expect(driftFilter).toHaveValue("unplanned");
   // Carry and drop ask for a reason, stored as the CLI and MCP store it.
   const actions = items.getByRole("button", { name: "Actions for R1" });
   await actions.press("Enter");

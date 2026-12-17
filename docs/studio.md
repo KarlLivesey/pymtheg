@@ -661,8 +661,11 @@ gate totals unchanged. Choose a target ID to open its current record in
 If a review document is missing, the gate lists its path. Restore the
 original content to count the scores again, or restore changed content
 and freeze a new round.
-**Drift** compares the plan with the code. Use **Next drift page** and
-**Previous drift page** to browse up to 100 results of each kind per page.
+**Drift** compares the plan with the code. Use **Show drift** to see only
+connections missing from the plan, missing from the code or unconfirmed.
+Changing the filter returns to the first page and keeps the overall counts.
+Use **Next drift page** and **Previous drift page** to browse up to 100
+results of each kind per page.
 Choose **Compare records** to read both current notes and their acceptance
 criteria without leaving the list. Choose **Open record** beside either note
 to see the current record in **Design records**.
