@@ -10,7 +10,10 @@ import { AnalysisList } from "./AnalysisList";
 import { absolutePath, relativePath } from "./app-helpers";
 import { narrowingSearch } from "./narrowing-search";
 import { findingTraces } from "./TraceLink";
-import type { useComparisonSettings } from "./useAnalysisSelection";
+import type {
+  FileFindingScope,
+  useComparisonSettings,
+} from "./useAnalysisSelection";
 
 type Files = Report["snapshot"]["files"];
 
@@ -45,6 +48,28 @@ function firstDifference(
 }
 
 type Comparison = ReturnType<typeof compareReports>;
+const shortcuts: Record<FileFindingScope, string> = {
+  all: "Findings for this file",
+  traced: "Findings with a trace",
+  added: "New findings for this file",
+  notReported: "Findings no longer reported",
+};
+
+function findingScope(
+  filter: string,
+  comparison: Comparison,
+): FileFindingScope {
+  if (filter === "traced") return filter;
+  // Only set a group when the Show findings picker is available to clear it.
+  if (
+    comparison.added.length &&
+    comparison.notReported.length &&
+    (filter === "added" || filter === "notReported")
+  )
+    return filter;
+  return "all";
+}
+
 type FileCounts = { added: number; notReported: number; traced: boolean };
 
 // CompareView reuses one immutable comparison per direction of the latest
@@ -103,7 +128,7 @@ export function ComparisonFiles({
 }: {
   root: string | undefined;
   comparison: Comparison;
-  onFindings: (file: string, scope: "all" | "traced") => void;
+  onFindings: (file: string, scope: FileFindingScope) => void;
   settings: ReturnType<typeof useComparisonSettings>;
   current: StudioRun;
   previous: StudioRun;
@@ -118,10 +143,8 @@ export function ComparisonFiles({
     previous,
   );
   const { query, change, findings } = fileFilter;
-  const tracedOnly = findings === "traced";
-  const shortcut = tracedOnly
-    ? "Findings with a trace"
-    : "Findings for this file";
+  const scope = findingScope(findings, comparison);
+  const shortcut = shortcuts[scope];
   const before = sources(previous);
   const after = sources(current);
   const changeKind = useCallback(
@@ -270,10 +293,8 @@ export function ComparisonFiles({
                 <button
                   className="text-link"
                   aria-label={`${shortcut} · ${path}`}
-                  aria-description={tracedOnly ? undefined : summary}
-                  onClick={() =>
-                    onFindings(file, tracedOnly ? "traced" : "all")
-                  }
+                  aria-description={scope === "traced" ? undefined : summary}
+                  onClick={() => onFindings(file, scope)}
                 >
                   {shortcut}
                 </button>

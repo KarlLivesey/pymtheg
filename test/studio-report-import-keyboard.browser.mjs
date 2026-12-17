@@ -24,7 +24,11 @@ try {
   const uploaded = json(report);
   // The counterexample records the earlier operation in its own assumptions.
   assert.ok(report.diagnostics.some((finding) => finding.code === "C004"));
-  await writeFile(file, "flow main() -> Bool { return missing; }");
+  await writeFile(join(root, "types.pym"), "type Count = Nat;");
+  await writeFile(
+    file,
+    'import "types.pym"; flow main() -> Bool { return missing; }',
+  );
   app = await startStudio({ path: root });
   browser = await browserType().launch({
     headless: true,
@@ -160,9 +164,20 @@ try {
   await expect(page.locator(".comparison-finding")).toHaveCount(
     report.diagnostics.length + 1,
   );
+  await page
+    .getByRole("combobox", { name: "Finding changes", exact: true })
+    .selectOption("added");
+  await page
+    .getByRole("button", { name: "New findings for this file · main.pym" })
+    .press("Enter");
+  await expect(search).toBeFocused();
+  const group = page.getByRole("combobox", { name: "Show findings" });
+  await expect(group).toHaveValue("added");
+  await expect(page.locator(".comparison-finding")).toHaveCount(
+    report.diagnostics.length,
+  );
   const errors = page.getByRole("button", { name: "Errors", exact: true });
   await errors.press("Enter");
-  const group = page.getByRole("combobox", { name: "Show findings" });
   await group.selectOption("notReported");
   await expect(page.locator(".comparison-finding")).toHaveCount(1);
   await expect(page.locator(".comparison-finding")).toContainText("N002");

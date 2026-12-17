@@ -164,6 +164,8 @@ export function pathControls<T extends typeof closedPath>(
 
 export type PathSettings = ReturnType<typeof usePathSettings>;
 
+export type FileFindingScope = "all" | "traced" | "added" | "notReported";
+
 // Inspecting a previous snapshot temporarily selects that run. Reset the
 // controls only when Compare itself displays a different pair.
 export function useComparisonSettings(
@@ -256,11 +258,13 @@ export function useComparisonSettings(
         starts: { ...starts, paired: 0, unpaired: 0 },
       }),
     resetFindingFilters: () => updateFindings(findingDefaults),
-    setFindingFile: (findingFile: string | null, scope?: "all" | "traced") => {
+    setFindingFile: (findingFile: string | null, scope?: FileFindingScope) => {
       if (scope !== undefined)
         return updateFindings({
           ...findingDefaults,
           findingFile,
+          findingGroup:
+            scope === "added" || scope === "notReported" ? scope : "",
           tracedOnly: scope === "traced",
         });
       updateFindings({
