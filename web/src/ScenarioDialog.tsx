@@ -10,6 +10,7 @@ import type {
   SymbolView,
 } from "../../src/studio/protocol";
 import { api } from "./api";
+import { CopyText } from "./CopyId";
 import { object, scenarioLimits, type ScenarioSettings } from "./app-helpers";
 import { ScopeEditor } from "./ScopeEditor";
 import { readScope, scopeDraft, scopeProblems } from "./scenario-domains";
@@ -253,8 +254,22 @@ export function ScenarioDialog({
         </p>
         <h3>Simulate sampled traces</h3>
         <pre>{commands.simulate}</pre>
+        <CopyText
+          key={commands.simulate}
+          text={commands.simulate}
+          label="Copy simulate command"
+          manualLabel="Copy simulate command manually"
+          multiline
+        />
         <h3>Verify the finite model</h3>
         <pre>{commands.verify}</pre>
+        <CopyText
+          key={commands.verify}
+          text={commands.verify}
+          label="Copy verify command"
+          manualLabel="Copy verify command manually"
+          multiline
+        />
       </>
     );
   }

@@ -368,8 +368,8 @@ entry or restore the declaration. **Apply scenario** keeps the selected entry
 and your settings together, even if you reorder the declarations.
 Switching files through a source link, History or Compare
 clears the applied scope and keeps the run limits. **Close** or Escape discards unapplied edits. Saving a
-named copy writes it to the project. **Reproduce from the command line** shows
-both `simulate` and `verify` commands. They use `--scenario` after saving or loading
+named copy writes it to the project. In **Reproduce from the command line**,
+copy either the `simulate` or the `verify` command. They use `--scenario` after saving or loading
 and switch to the downloadable scope file when you edit the settings.
 Use **Import scope JSON** to open a downloaded scope (up to 2 MiB) in the
 current draft. It replaces the scope and keeps the entry, seed and run limits.
