@@ -11,7 +11,7 @@ import {
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import type { GraphLink } from "../graph/types.js";
-import { lineOf, lineStarts } from "../shared/lines.js";
+import { lineOf } from "../shared/lines.js";
 import {
   fileSource,
   sourceContext,
@@ -19,6 +19,7 @@ import {
   STRUCTURE,
   type CodeGraphEdge,
   type EdgeClass,
+  type GraphSource,
   type SourceContext,
 } from "./code-graph.js";
 
@@ -60,46 +61,64 @@ const NODE_LIMIT = 60,
   NEIGHBOUR_LIMIT = 200,
   MAX_DEPTH = 4;
 
-/** Declarations and call sites share one line table per file for this read. */
-function sourceLocations(
-  store: SqliteGraphStore,
-  lines = new Map<string, number[]>(),
-) {
-  return ({ file, range }: { file: string; range: { start: number } }) => {
-    let starts = lines.get(file);
-    if (!starts) {
-      starts = lineStarts(graphStore.fileSnapshot(store, file)?.text ?? "");
-      lines.set(file, starts);
-    }
-    return { file, line: lineOf(starts, range.start) };
-  };
-}
-
+/** Group positions by file so we read each source once and scan only as far
+ * as the last requested declaration or call. Keep the original graph order. */
 function located(
   store: SqliteGraphStore,
   ids: { id: string; hop: number }[],
   locations: FocusLocations,
-  locate = sourceLocations(store),
-): FocusNode[] {
-  return ids.flatMap(({ id, hop }) => {
+  links: GraphLink[] = [],
+) {
+  const pending = new Map<string, ((file: GraphSource) => void)[]>();
+  function request(path: string, read: (file: GraphSource) => void) {
+    const group = pending.get(path);
+    if (group) group.push(read);
+    else pending.set(path, [read]);
+  }
+
+  const nodes: FocusNode[] = [];
+  for (const { id, hop } of ids) {
     const cached = locations.get(id);
     if (cached) {
       store.readCheckpoint?.();
-      return [{ ...cached, hop }];
+      nodes.push({ ...cached, hop });
+      continue;
     }
     const symbol = graphStore.getSymbol(store, id);
-    if (!symbol) return [];
-    const location = {
+    if (!symbol) continue;
+    const node = {
       id,
       name: symbol.identity || symbol.name,
       kind: symbol.kind,
-      ...locate(symbol),
+      file: symbol.file,
+      line: 0,
+      hop,
     };
-    if (locations.size >= LOCATION_LIMIT)
-      locations.delete(locations.keys().next().value!);
-    locations.set(id, location);
-    return [{ ...location, hop }];
+    nodes.push(node);
+    const offset = symbol.range.start;
+    request(node.file, (file) => {
+      node.line = lineOf(sourceLines(file, offset), offset);
+      if (locations.size >= LOCATION_LIMIT)
+        locations.delete(locations.keys().next().value!);
+      const { id, name, kind, line } = node;
+      locations.set(id, { id, name, kind, file: node.file, line });
+    });
+  }
+  const sites = links.map((link) => {
+    const site: CallSite = { file: link.file, line: 0 };
+    const offset = link.range.start;
+    request(site.file, (file) => {
+      const context = sourceContext(file, offset);
+      if (context) site.context = context;
+      site.line = context?.line ?? lineOf(sourceLines(file, offset), offset);
+    });
+    return site;
   });
+  for (const [path, requests] of pending) {
+    const file = fileSource(store, path);
+    for (const read of requests) read(file);
+  }
+  return { nodes, sites };
 }
 
 /** Declarations linked from (`out`) or to (`in`) `id`, breadth first. */
@@ -171,7 +190,7 @@ export function focusView(
       store,
       [...hops].map(([node, hop]) => ({ id: node, hop })),
       locations,
-    ),
+    ).nodes,
     edges: [...edges.values()],
     more: unshown.size,
   };
@@ -214,32 +233,19 @@ export function pathView(
   );
   const ids = route?.ids ?? [from, to];
   const links = route?.edges ?? [];
-  const lines = new Map<string, number[]>();
-  const sites = new Map<GraphLink, CallSite>();
-  // Extract every call in a file before releasing its text. Keep the line
-  // table for declarations and the excerpts for up to ten calls.
-  for (const path of new Set(links.map((link) => link.file))) {
-    const file = fileSource(store, path);
-    lines.set(path, sourceLines(file));
-    for (const link of links) {
-      if (link.file !== path) continue;
-      const context = sourceContext(file, link.range.start);
-      if (context) sites.set(link, { file: path, line: context.line, context });
-    }
-  }
-  const locate = sourceLocations(store, lines);
+  const { nodes, sites } = located(
+    store,
+    ids.map((id, hop) => ({ id, hop })),
+    locations,
+    links,
+  );
   return {
     ...empty,
-    nodes: located(
-      store,
-      ids.map((id, hop) => ({ id, hop })),
-      locations,
-      locate,
-    ),
+    nodes,
     edges: links.map((link, i) => ({
       from: ids[i]!,
       to: ids[i + 1]!,
-      site: sites.get(link) ?? locate(link),
+      site: sites[i]!,
       kind: link.kind,
       class: link.targetId === ids[i + 1] ? "resolved" : "all-of",
       count: 1,
