@@ -92,13 +92,17 @@ try {
   await stepTwo.click();
   await stepTwo.press("ArrowRight");
   await expect(step(3)).toBeFocused();
-  await expect(
-    page.getByRole("row").filter({ hasText: "count" }).getByRole("cell"),
-  ).toHaveText(["0", "3"]);
+  const cells = page
+    .getByRole("row")
+    .filter({ hasText: "count" })
+    .getByRole("cell");
+  await expect(cells).toHaveText(["0", "3"]);
   await page.screenshot({
     path: browserEvidence("product-audit/domain-counterexample.png"),
     fullPage: true,
   });
+  await page.getByRole("button", { name: "Swap steps", exact: true }).click();
+  await expect(cells).toHaveText(["3", "0"]);
   const machine = blocks.getByRole("article", { name: "Counter", exact: true });
   const guard = machine.getByLabel("When this can happen", { exact: true });
   if (!(await guard.isVisible()))

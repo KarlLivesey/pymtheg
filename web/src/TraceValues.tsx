@@ -22,13 +22,15 @@ export function TraceValues({
   byStep,
   states,
   index,
+  canFollow,
   onStep,
 }: {
   settings: TraceSettings;
   byStep: readonly (Record<string, unknown> | undefined)[];
   states: Record<string, unknown>[];
   index: number;
-  onStep: ((step: number) => void) | undefined;
+  canFollow: boolean;
+  onStep: (step: number) => void;
 }) {
   const { pinnedStep, setPinnedStep } = settings;
   const previous = states[pinnedStep ?? index - 1]?.values;
@@ -36,6 +38,8 @@ export function TraceValues({
   const { follow, setFollow, query, setQuery, onlyChanges, setOnlyChanges } =
     settings;
   const prior = object(previous) ? previous : null;
+  const canSwap =
+    pinnedStep !== null && pinnedStep !== index && prior && object(current);
   // Only a new follow action moves focus, never a return to this tab.
   const [focusNext, setFocusNext] = useState(false);
   const list = useRef<HTMLDivElement>(null);
@@ -83,16 +87,29 @@ export function TraceValues({
   return (
     <div ref={list} tabIndex={-1} role="group" aria-label="Trace state values">
       {states.length > 1 && (pinnedStep !== null || object(current)) && (
-        <button
-          className="button secondary"
-          onClick={() => setPinnedStep(pinnedStep === null ? index : null)}
-        >
-          {pinnedStep === null
-            ? `Pin step ${index}`
-            : `Unpin step ${pinnedStep}`}
-        </button>
+        <div className="trace-jump">
+          <button
+            className="button secondary"
+            onClick={() => setPinnedStep(pinnedStep === null ? index : null)}
+          >
+            {pinnedStep === null
+              ? `Pin step ${index}`
+              : `Unpin step ${pinnedStep}`}
+          </button>
+          {canSwap && (
+            <button
+              className="button secondary"
+              onClick={() => {
+                setPinnedStep(index);
+                onStep(pinnedStep);
+              }}
+            >
+              Swap steps
+            </button>
+          )}
+        </div>
       )}
-      {follow !== null && onStep ? (
+      {follow !== null && canFollow ? (
         <TraceChanges
           settings={settings}
           byStep={byStep}
@@ -166,7 +183,7 @@ export function TraceValues({
               return (
                 <tr key={name} className={label ? "changed" : ""}>
                   <th scope="row">
-                    {onStep && follow === null ? (
+                    {canFollow && follow === null ? (
                       <button
                         className="text-link"
                         aria-label={`${name} — follow changes`}
