@@ -65,8 +65,10 @@ export function typescriptModule(
     // index's early answers (symbols-declared.ts, the visit's own rules).
     outline: async ({ path, text }) =>
       (await import("./symbols-declared.js")).outlineSource(path, text),
-    resolve: async (context) =>
-      context.links.length ? (await analysis()).resolve(context) : [],
+    resolve: async (context, linkProgress) =>
+      context.links.length
+        ? (await analysis()).resolve(context, linkProgress)
+        : [],
   };
 }
 const analysisOf = async (hooks: TypeScriptModuleOptions) =>

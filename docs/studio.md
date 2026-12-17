@@ -240,7 +240,8 @@ progress. The bar tracks the current phase. When a phase reports individual
 files, Studio shows the count and the last file processed.
 During full Go or Rust analysis, the bar also shows how many input links have been
 checked. Analysis continues while Pymtheg processes the results. During
-full Go resolution, a separate count tracks the links processed in that pass.
+full Go or TypeScript/JavaScript resolution, a separate count tracks the links
+processed in that pass.
 Your selection and search refresh when indexing finishes.
 If Studio cannot read an older graph, **Re-index code** can upgrade it.
 **Retry status** checks again without starting an index.
