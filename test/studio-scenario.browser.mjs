@@ -57,9 +57,23 @@ try {
   await page
     .getByLabel("reader example 1 / suspended", { exact: true })
     .selectOption("false");
-  await page
-    .getByLabel("reader example 1 / remaining", { exact: true })
-    .fill("2");
+  const original = reader.getByLabel("reader example 1 / remaining", {
+    exact: true,
+  });
+  await original.fill("2");
+  await reader
+    .getByRole("button", { name: "Duplicate reader example 1" })
+    .press("Enter");
+  await expect(
+    page.getByLabel("reader example 2 / suspended", { exact: true }),
+  ).toBeFocused();
+  const copy = reader.getByLabel("reader example 2 / remaining", {
+    exact: true,
+  });
+  await expect(copy).toHaveValue("2");
+  await copy.fill("1");
+  await expect(original).toHaveValue("2");
+  await reader.getByRole("button", { name: "Remove reader example 2" }).click();
   const books = page
     .locator("fieldset")
     .filter({ has: page.locator("legend").filter({ hasText: "books" }) });

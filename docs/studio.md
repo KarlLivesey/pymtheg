@@ -391,6 +391,8 @@ names abstract operations. In Scenario, choose examples by field or payload
 to set values such as `reader.remaining` or `read.Ok` independently. The engine
 combines field values and explores all outcomes. Use whole records to keep
 fields together or whole outcomes to select which tags to explore.
+Choose **Duplicate** to copy an example directly below it and edit the copy
+without changing the original.
 In **Try inputs**, open **Choose operation outcomes** to set a result for
 each call to an operation in this trial. You can do this without a scenario.
 To use an applied scenario's results instead, select **Use scenario outcomes**.
