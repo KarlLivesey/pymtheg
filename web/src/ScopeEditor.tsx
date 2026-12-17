@@ -1,10 +1,40 @@
 // SPDX-License-Identifier: MIT
-import { memo, useRef, useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
 import { object as record } from "./app-helpers";
 import { domainSource, nestedDomains } from "./scenario-domains";
 import { initialValue, ValueInput } from "./ValueInput";
+
+// Guided edits preserve the other examples, including nested records.
+const ExampleValue = memo(function ExampleValue({
+  name,
+  index,
+  shape,
+  bound,
+  fieldBounds,
+  value,
+  replace,
+}: {
+  name: string;
+  index: number;
+  shape: ValueShape;
+  bound: string | undefined;
+  fieldBounds: Record<string, string> | undefined;
+  value: unknown;
+  replace: (index: number, value: unknown) => void;
+}) {
+  return (
+    <ValueInput
+      shape={shape}
+      bound={bound}
+      fields={fieldBounds && { path: name, bounds: fieldBounds }}
+      value={value}
+      label={`${name} example ${index + 1}`}
+      onChange={(next) => replace(index, next)}
+    />
+  );
+});
 
 function Domain({
   name,
@@ -30,6 +60,15 @@ function Domain({
   const active = values !== undefined;
   const full = active && values.length >= 100;
   const onChange = (next: unknown[] | undefined) => update(name, next);
+  // An unchanged example must still edit the latest array and scope.
+  const latest = useRef({ values, onChange });
+  useLayoutEffect(() => {
+    latest.current = { values, onChange };
+  });
+  const replace = useCallback((index: number, value: unknown) => {
+    const current = latest.current;
+    if (current.values) current.onChange(current.values.with(index, value));
+  }, []);
   const source = domainSource(domains, name, shape, bound, fieldBounds);
   const parts = nestedDomains(name, shape, bound, fieldBounds);
   const boundedTag =
@@ -142,15 +181,14 @@ function Domain({
                     Remove
                   </button>
                 </div>
-                <ValueInput
+                <ExampleValue
+                  name={name}
+                  index={index}
                   shape={shape}
                   bound={bound}
-                  fields={fieldBounds && { path: name, bounds: fieldBounds }}
+                  fieldBounds={fieldBounds}
                   value={value}
-                  label={`${name} example ${index + 1}`}
-                  onChange={(v) =>
-                    onChange(values.map((old, i) => (i === index ? v : old)))
-                  }
+                  replace={replace}
                 />
               </div>
             ))}
@@ -186,7 +224,7 @@ export const ScopeEditor = memo(function ScopeEditor({
   entry: SymbolView | undefined;
   operations: SymbolView[];
   value: string;
-  onChange: (text: string) => void;
+  onChange: (value: string | Record<string, unknown>) => void;
 }) {
   const [advanced, setAdvanced] = useState(false);
   const invalid = typeof parsed === "string";
@@ -203,7 +241,7 @@ export const ScopeEditor = memo(function ScopeEditor({
     const result = { ...scope };
     if (Object.keys(next).length) result[group] = next;
     else delete result[group];
-    onChange(JSON.stringify(result, null, 2));
+    onChange(result);
   };
   const domain = (
     group: "inputs" | "results",
