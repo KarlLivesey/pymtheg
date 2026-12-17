@@ -102,9 +102,15 @@ try {
   await expect(manual).toBeFocused();
   await expect(manual).toHaveValue(await commands.first().innerText());
   await page.getByLabel("Scenario name", { exact: true }).fill("guided valid");
-  await page
-    .getByRole("button", { name: "Save scenario to project", exact: true })
-    .click();
+  const save = page.getByRole("button", {
+    name: "Save scenario to project",
+    exact: true,
+  });
+  await renewals.fill("");
+  await save.click();
+  await expect(renewals).toBeFocused();
+  await renewals.fill("0");
+  await save.click();
   await expect(page.getByRole("dialog").getByRole("status")).toContainText(
     "guided valid",
   );
