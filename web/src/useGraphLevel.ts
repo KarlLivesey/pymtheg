@@ -136,7 +136,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
       api(
         level.type === "focus"
           ? `code-graph/focus?id=${encodeURIComponent(level.id)}&direction=${level.direction}&depth=${level.depth}`
-          : `code-graph/path?from=${encodeURIComponent(level.from)}&to=${encodeURIComponent(level.to)}`,
+          : `code-graph/path?from=${encodeURIComponent(level.from)}&to=${encodeURIComponent(level.to)}&depth=${level.depth}`,
         undefined,
         abort.signal,
       )

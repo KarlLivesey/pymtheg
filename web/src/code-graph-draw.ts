@@ -24,7 +24,14 @@ export type Level =
       direction: "out" | "in";
       depth: number;
     }
-  | { type: "path"; from: string; to: string; name: string; file: string }
+  | {
+      type: "path";
+      from: string;
+      to: string;
+      name: string;
+      file: string;
+      depth: number;
+    }
   /** Inside a planned item: its parts. */
   | { type: "plan"; item: string; title: string };
 /** A folder level: its nodes, and its links once they are counted. */

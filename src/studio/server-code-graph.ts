@@ -107,12 +107,20 @@ function request(url: URL): CodeGraphRequest | null {
         direction: parameter(url, "direction") === "in" ? "in" : "out",
         depth: Number(parameter(url, "depth")) || 1,
       };
-    case "/api/code-graph/path":
+    case "/api/code-graph/path": {
+      const depth = Number(url.searchParams.get("depth") ?? 6);
+      if (!Number.isInteger(depth) || depth < 1 || depth > 10)
+        throw new StudioError(
+          400,
+          "Choose a whole number of calls from 1 to 10",
+        );
       return {
         op: "path",
         from: parameter(url, "from"),
         to: parameter(url, "to"),
+        depth,
       };
+    }
     case "/api/code-graph/search": {
       const scope = parameter(url, "scope") || "all";
       const inFolder = scope === "this-folder" || scope === "folder-files";

@@ -61,7 +61,9 @@ export function CallPathResult({
           ? `Call path from ${start.name} to ${end.name}`
           : data.incomplete
             ? `Search limit reached. The path search from ${start.name} to ${end.name} is incomplete. Try starting closer to ${end.name}.`
-            : `No call path within ${data.depth} calls from ${start.name} to ${end.name} (definite calls only).`}
+            : data.depth === 1
+              ? `No direct call from ${start.name} to ${end.name} (definite calls only).`
+              : `No call path within ${data.depth} calls from ${start.name} to ${end.name} (definite calls only).`}
       </span>
       <button
         className="button secondary"

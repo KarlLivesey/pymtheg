@@ -240,7 +240,10 @@ try {
   await panel
     .getByRole("button", { name: "Call path from ComputeTotal to here" })
     .click();
-  await expect(graph.getByText(/No call path within/)).toBeVisible();
+  await expect(graph.getByText(/No call path within 6 calls/)).toBeVisible();
+  const maxCalls = graph.getByRole("combobox", { name: "Maximum calls" });
+  await maxCalls.selectOption("1");
+  await expect(graph.getByText(/No direct call from/)).toBeVisible();
   const copyPath = graph.getByRole("button", { name: "Copy call path" });
   await expect(copyPath).toHaveCount(0);
   const sites = graph.locator(".code-call-sites");
@@ -249,6 +252,7 @@ try {
   await expect(
     graph.getByText("Call path from main to ComputeTotal"),
   ).toBeVisible();
+  await expect(maxCalls).toHaveValue("1");
   await copyPath.click();
   await expect(graph.getByLabel("Copy call path manually")).toHaveValue(
     "main (service/main.go:9)\nComputeTotal (service/pricing/total.go:4)",
@@ -263,7 +267,10 @@ try {
   );
   await back.click();
   await expect(sites).toHaveCount(0);
-  await expect(graph.getByText(/No call path within/)).toBeVisible();
+  await expect(graph.getByText(/No direct call from/)).toBeVisible();
+  await back.click();
+  await expect(maxCalls).toHaveValue("6");
+  await expect(graph.getByText(/No call path within 6 calls/)).toBeVisible();
   await back.click();
   await panel.getByRole("button", { name: "Start here instead" }).click();
   await expect(start).toContainText("service/main.go");

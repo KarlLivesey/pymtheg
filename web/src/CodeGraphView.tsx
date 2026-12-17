@@ -192,6 +192,7 @@ export function CodeGraphView({
       to,
       name: from.name,
       file: from.file,
+      depth: level.type === "path" ? level.depth : 6,
     });
   const open = (id: string) => {
     if (!data) return;
@@ -426,17 +427,17 @@ export function CodeGraphView({
           setPlanTick((tick) => tick + 1);
         }}
       />
-      {level.type === "focus" && (
+      {(level.type === "focus" || level.type === "path") && (
         <label className="code-graph-depth">
-          Links away{" "}
+          {level.type === "path" ? "Maximum calls" : "Links away"}{" "}
           <select
             value={level.depth}
             onChange={(e) =>
               setLevel({ ...level, depth: Number(e.target.value) })
             }
           >
-            {[1, 2, 3, 4].map((n) => (
-              <option key={n}>{n}</option>
+            {Array.from({ length: level.type === "path" ? 10 : 4 }, (_, i) => (
+              <option key={i + 1}>{i + 1}</option>
             ))}
           </select>
         </label>
