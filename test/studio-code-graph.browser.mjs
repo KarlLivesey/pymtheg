@@ -651,7 +651,10 @@ try {
       .replace("sum + taxFor(sum)", "sum"),
   );
   await writeFile(join(root, "broken.ts"), "export function run( {");
-  await writeFile(join(root, "second.ts"), "\nexport function run( {");
+  await writeFile(
+    join(root, "second.ts"),
+    "// Input\r\nexport function run( {",
+  );
   await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
   await search.focus();
   await expect(graph.getByText("Nothing matches “adds tax”.")).toBeVisible();
@@ -682,6 +685,12 @@ try {
   );
   await problem.getByRole("button", { name: "Next problem" }).press("Enter");
   await expect(problem).toContainText("Syntax error at line 2");
+  await expect(problem.locator(".code-graph-source")).toHaveText(
+    "1// Input\n2export function run( {\n",
+  );
+  await expect(
+    problem.getByRole("button", { name: "Copy location (second.ts:2)" }),
+  ).toBeVisible();
   await expect(problem).toBeFocused();
   await graph
     .getByRole("button", { name: "Open first indexing problem" })
