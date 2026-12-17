@@ -571,8 +571,9 @@ for each changed file when findings differ. Use **Finding changes** to limit
 the file list to either group or both. Choose **With a trace** to show files
 with a new or no longer reported finding that has **Open trace**.
 **Findings with a trace** opens just those findings for the file.
-The counts still include all finding changes. With other file filters,
-**Findings for this file** opens all finding changes for that path.
+If you choose **New findings** or **No longer reported**, opening a file’s
+findings keeps that group. The counts still include all finding changes.
+**Findings for this file** opens all groups when no group is selected.
 **Only this file** on a finding keeps the severity and trace filters even
 if the source file did not change.
 **Clear file filter** keeps your search and shows matches across all files.

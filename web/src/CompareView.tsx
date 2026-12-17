@@ -16,7 +16,10 @@ import { ComparisonFindings } from "./ComparisonFindings";
 import { ComparisonFiles } from "./ComparisonFiles";
 import { CopyText } from "./CopyId";
 import { comparisonLabel, runKind, runPosition } from "./app-helpers";
-import type { useComparisonSettings } from "./useAnalysisSelection";
+import type {
+  FileFindingScope,
+  useComparisonSettings,
+} from "./useAnalysisSelection";
 
 type Comparison = ReturnType<typeof compareReports> & {
   events: ReturnType<typeof compareEvents>;
@@ -199,7 +202,7 @@ export function CompareView({
   const { showFiles, setShowFiles } = settings;
   const previousSelect = useRef<HTMLSelectElement>(null);
   const findingSearch = useRef<HTMLInputElement>(null);
-  function showFindings(file: string, scope?: "all" | "traced") {
+  function showFindings(file: string, scope?: FileFindingScope) {
     settings.setFindingFile(file, scope);
     findingSearch.current?.focus({ preventScroll: true });
     findingSearch.current?.scrollIntoView({ block: "center" });
