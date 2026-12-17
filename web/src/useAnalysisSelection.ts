@@ -16,6 +16,10 @@ import { eventTerm, type EventFilter } from "./EventSearch";
 
 export type AnalysisSelection = ReturnType<typeof useAnalysisSelection>;
 
+export function isAnalysisStacked() {
+  return window.matchMedia("(max-width: 920px)").matches;
+}
+
 // Keep the current trace's controls when a different analysis tab is open.
 export function useTraceSettings(runId: string | undefined, property: string) {
   const [eventQuery, setEventQuery] = useState("");
@@ -337,7 +341,7 @@ export function useAnalysisSelection(
     focusAnalysis();
   }, [tab, editorOpen]);
   function selectTab(id: string, focusContent = false) {
-    if (focusContent || window.matchMedia("(max-width: 920px)").matches) {
+    if (focusContent || isAnalysisStacked()) {
       if (tab === id && editorOpen) focusAnalysis();
       else revealAnalysis.current = true;
     }
