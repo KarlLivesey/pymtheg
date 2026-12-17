@@ -2,7 +2,10 @@
 import { useRef, type ReactNode } from "react";
 import type { Report } from "../../src/reporting/report";
 import { compareEvents } from "../../src/reporting/event-comparison";
-import { compareReports } from "../../src/reporting/compare";
+import {
+  compareReportContext,
+  compareReports,
+} from "../../src/reporting/compare";
 import { ComparisonEvents } from "./ComparisonEvents";
 import { ComparisonProgress } from "./ComparisonProgress";
 import { ComparisonScope } from "./ComparisonScope";
@@ -27,12 +30,22 @@ let recent = new WeakMap<Report, WeakMap<Report, Comparison>>();
 function comparisonFor(current: Report, previous: Report) {
   const known = recent.get(current)?.get(previous);
   if (known) return known;
+  // Both finding lists are already in their own report's order. File order,
+  // events and work estimates still depend on the direction of the comparison.
+  const reverse = recent.get(previous)?.get(current);
+  const report = reverse
+    ? {
+        ...compareReportContext(current, previous),
+        added: reverse.notReported,
+        notReported: reverse.added,
+      }
+    : compareReports(current, previous);
   const comparison = {
-    ...compareReports(current, previous),
+    ...report,
     events: compareEvents(current, previous),
     work: workComparison(current, previous),
   };
-  if (!recent.get(previous)?.has(current)) recent = new WeakMap();
+  if (!reverse) recent = new WeakMap();
   recent.set(current, new WeakMap([[previous, comparison]]));
   return comparison;
 }
