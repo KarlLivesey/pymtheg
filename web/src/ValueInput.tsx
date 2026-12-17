@@ -328,6 +328,9 @@ function TextInput({ shape, value, label, bound, onChange }: ValueInputProps) {
       aria-label={label}
       aria-describedby={guidance ? hint : undefined}
       aria-invalid={guidance?.invalid || undefined}
+      ref={(input) =>
+        input?.setCustomValidity(guidance?.invalid ? guidance.message : "")
+      }
       value={text}
       onChange={(e) => onChange(e.target.value)}
       required={numeric}
