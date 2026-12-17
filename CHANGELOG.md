@@ -1,5 +1,24 @@
 # Changes
 
+## 0.8.11
+
+**Trace calls in Studio.** Expand **Call sites** to see where each call happens and copy its file and line. **Copy call path** gives you the declarations in order with their locations (#2416, #2422).
+
+### Navigate the code graph
+
+- Repeated calls to the same declaration no longer crowd other targets out of Studio’s path search. If the search reaches its limit before checking every route within the requested depth, Studio tells you the search is incomplete (#2414, #2415).
+- Focus views and paths read one index snapshot during a re-index. Studio reuses declaration locations and skips searches for possible callers when tracing a definite path (#2412, #2413, #2417).
+- Choose **Problem messages** to search the first diagnostic of each failed or partially indexed file. When the diagnostic has a location, you can see the surrounding source and copy the location. **Copy excerpt** copies the displayed lines of a declaration (#2408, #2411, #2418).
+
+### Follow indexing
+
+- Studio counts links during full Go and Rust analysis and during full Go and TypeScript/JavaScript resolution. You can cancel while the counts advance (#2406, #2409, #2419, #2421).
+- Go reuses unchanged facts when resolving anonymous structs and sorts symbols and links within each file. Rust avoids sorting short lists of lookup conditions (#2407, #2410, #2420).
+
+### Rust call accuracy
+
+- A call on a trait object now stays unresolved when an inherent method competes with the trait method. Unrelated methods with the same name no longer hide a valid trait call (#2404, #2405).
+
 ## 0.8.10
 
 **Follow indexing in Studio.** The progress bar tracks the current phase. When individual files are reported, you can see the count and the last file processed. Project-wide analysis shows the language and number of files involved (#2391, #2401).
