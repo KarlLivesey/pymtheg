@@ -82,15 +82,19 @@ try {
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Trace", exact: true }).click();
   const timeline = page.getByRole("toolbar", { name: "Trace steps" });
-  const stepTwo = timeline.getByRole("button", { name: "Go to trace step 2" });
+  await page.getByRole("button", { name: "Pin step 0", exact: true }).click();
+  const step = (n) =>
+    timeline.getByRole("button", {
+      name: `Go to trace step ${n}`,
+      exact: true,
+    });
+  const stepTwo = step(2);
   await stepTwo.click();
   await stepTwo.press("ArrowRight");
+  await expect(step(3)).toBeFocused();
   await expect(
-    timeline.getByRole("button", { name: "Go to trace step 3" }),
-  ).toBeFocused();
-  await expect(
-    page.getByRole("row").filter({ hasText: "count" }).getByRole("cell").last(),
-  ).toHaveText("3");
+    page.getByRole("row").filter({ hasText: "count" }).getByRole("cell"),
+  ).toHaveText(["0", "3"]);
   await page.screenshot({
     path: browserEvidence("product-audit/domain-counterexample.png"),
     fullPage: true,

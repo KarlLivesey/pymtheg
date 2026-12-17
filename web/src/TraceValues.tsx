@@ -30,7 +30,8 @@ export function TraceValues({
   index: number;
   onStep: ((step: number) => void) | undefined;
 }) {
-  const previous = states[index - 1]?.values;
+  const { pinnedStep, setPinnedStep } = settings;
+  const previous = states[pinnedStep ?? index - 1]?.values;
   const current = states[index]?.values;
   const { follow, setFollow, query, setQuery, onlyChanges, setOnlyChanges } =
     settings;
@@ -73,10 +74,20 @@ export function TraceValues({
     onMove: () => list.current?.scrollIntoView({ block: "start" }),
   });
 
-  if (follow === null && !object(current))
+  if (follow === null && pinnedStep === null && !object(current))
     return <p>State values unavailable.</p>;
   return (
     <div ref={list} tabIndex={-1} role="group" aria-label="Trace state values">
+      {states.length > 1 && (pinnedStep !== null || object(current)) && (
+        <button
+          className="button secondary"
+          onClick={() => setPinnedStep(pinnedStep === null ? index : null)}
+        >
+          {pinnedStep === null
+            ? `Pin step ${index}`
+            : `Unpin step ${pinnedStep}`}
+        </button>
+      )}
       {follow !== null && onStep ? (
         <TraceChanges
           settings={settings}
@@ -124,17 +135,18 @@ export function TraceValues({
         <p role="status">No matching state names at this step.</p>
       ) : filtered && !page.length ? (
         <p role="status">
-          {needle
-            ? "No matching state values changed at this step."
-            : "No state values changed at this step."}
+          No {needle && "matching "}state values{" "}
+          {pinnedStep === null
+            ? "changed at this step."
+            : `differ from step ${pinnedStep}.`}
         </p>
       ) : (
         <table className="data-table">
           <thead>
             <tr>
               <th>State</th>
-              <th>Previous</th>
-              <th>Current</th>
+              <th>{pinnedStep === null ? "Previous" : `Step ${pinnedStep}`}</th>
+              <th>{pinnedStep === null ? "Current" : `Step ${index}`}</th>
             </tr>
           </thead>
           <tbody>

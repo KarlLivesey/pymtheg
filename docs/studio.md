@@ -146,6 +146,10 @@ in the current view.
    more than 25 rows, use **Filter state names** to follow a variable across
    steps. The filter resets when you switch properties. Select
    **Show changes only** to follow changed values as you step through a trace.
+   Choose **Pin step** to compare the table against that step as you move
+   forwards or backwards. **Unpin step** restores the previous-step comparison.
+   The pin stays across tabs and clears on a new property or run.
+   **Next change** and **Previous change** still follow individual transitions.
    For a machine, choose **Check for deadlocks** to verify that every
    reachable state enables an event. In Evidence, open the **Deadlock freedom**
    trace and choose **Run stops** to inspect where the machine got stuck.
