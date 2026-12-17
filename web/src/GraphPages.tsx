@@ -23,7 +23,7 @@ export function GraphLevelLoading({
   const action = useFocusOnRemoval(graph);
   if (kind !== "path" && kind !== "focus")
     return (
-      <p className="code-graph-canvas muted" aria-busy="true">
+      <p className="code-graph-loading muted" aria-busy="true">
         Loading this level…
       </p>
     );
@@ -32,7 +32,7 @@ export function GraphLevelLoading({
     ? "Searching for a call path…"
     : "Following links between declarations…";
   return (
-    <p className="muted">
+    <p className="code-graph-loading muted">
       <span role="status">{cancelled ? "Search cancelled." : progress}</span>{" "}
       <button
         type="button"
