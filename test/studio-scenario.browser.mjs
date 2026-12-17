@@ -38,6 +38,12 @@ try {
   await expect(book).toBeVisible();
   await expect(book).toHaveValue("1");
   await expect(book).toHaveAccessibleDescription("Enter 1 to 4");
+  await page
+    .getByRole("button", { name: "Remove Try input books item 1" })
+    .press("Enter");
+  await expect(
+    page.getByRole("button", { name: "Add list item" }),
+  ).toBeFocused();
   await trial.click();
   await page.getByRole("button", { name: "Scenario", exact: true }).click();
   const reader = page
@@ -86,7 +92,15 @@ try {
   await books
     .getByRole("button", { name: "Add list item", exact: true })
     .click();
-  await page.getByLabel("books example 1 / item 1", { exact: true }).fill("1");
+  const firstBook = page.getByLabel("books example 1 / item 1", {
+    exact: true,
+  });
+  await firstBook.fill("1");
+  await books.getByRole("button", { name: "Add list item" }).press("Enter");
+  await books
+    .getByRole("button", { name: "Remove books example 1 item 2" })
+    .press("Enter");
+  await expect(firstBook).toBeFocused();
   await page
     .locator("fieldset")
     .filter({ has: page.locator("legend").filter({ hasText: "label" }) })

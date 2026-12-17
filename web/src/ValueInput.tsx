@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Recursive value controls shared by trials, replay copies and scenario examples.
-import { useId, type ReactNode } from "react";
+import { useId, useRef, type ReactNode } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
 import { integerLessThan } from "../../src/studio/numeric-range";
 import { mapInputEntries } from "../../src/behaviour/map-input";
@@ -348,6 +348,28 @@ function TextInput({ shape, value, label, bound, onChange }: ValueInputProps) {
   );
 }
 
+/** Focus the next editable value, never the Remove button that took its place. */
+export function useValueFocus() {
+  const target = useRef<number | null>(null);
+  const add = useRef<HTMLButtonElement>(null);
+  function focus(index: number) {
+    target.current = index;
+  }
+  function afterRemove(index: number, remaining: number) {
+    if (remaining) focus(Math.min(index, remaining - 1));
+    else add.current?.focus();
+  }
+  function attach(index: number, element: HTMLDivElement | null) {
+    if (!element || target.current !== index) return;
+    target.current = null;
+    const field = element.querySelector<HTMLElement>(
+      "input, select, .list-value button[aria-disabled=false]",
+    );
+    (field ?? element.querySelector("strong") ?? add.current)?.focus();
+  }
+  return { add, focus, afterRemove, attach };
+}
+
 function CollectionInput<T>({
   kind,
   bound,
@@ -368,6 +390,7 @@ function CollectionInput<T>({
   const item = { list: "item", set: "element", map: "entry" }[kind];
   const plural = kind === "map" ? "entries" : item + "s";
   const summary = useId();
+  const { add, afterRemove, attach } = useValueFocus();
   const atBound = bound !== undefined && values.length >= Number(bound);
   const full = atBound || values.length >= 50;
   return (
@@ -382,7 +405,7 @@ function CollectionInput<T>({
         {kind === "map" && ". Enter each key once."}
       </p>
       {values.map((value, i) => (
-        <div className="value-row" key={i}>
+        <div className="value-row" key={i} ref={(row) => attach(i, row)}>
           {children(value, `${label} / ${item} ${i + 1}`, (next) =>
             onChange(values.map((old, j) => (i === j ? next : old))),
           )}
@@ -390,13 +413,18 @@ function CollectionInput<T>({
             type="button"
             className="text-link"
             aria-label={`Remove ${label} ${item} ${i + 1}`}
-            onClick={() => onChange(values.filter((_, j) => j !== i))}
+            onClick={() => {
+              const next = values.toSpliced(i, 1);
+              afterRemove(i, next.length);
+              onChange(next);
+            }}
           >
             Remove
           </button>
         </div>
       ))}
       <button
+        ref={add}
         type="button"
         className="button secondary"
         aria-describedby={summary}

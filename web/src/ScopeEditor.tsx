@@ -4,7 +4,7 @@ import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
 import { object as record } from "./app-helpers";
 import { domainSource, nestedDomains } from "./scenario-domains";
-import { initialValue, ValueInput } from "./ValueInput";
+import { initialValue, useValueFocus, ValueInput } from "./ValueInput";
 
 // Guided edits preserve the other examples, including nested records.
 const ExampleValue = memo(function ExampleValue({
@@ -54,8 +54,7 @@ function Domain({
   kind: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const focusExample = useRef<number | null>(null);
-  const addExample = useRef<HTMLButtonElement>(null);
+  const { add, focus, afterRemove, attach } = useValueFocus();
   const raw = record(domains) ? domains[name] : undefined;
   const values: unknown[] | undefined = Array.isArray(raw) ? raw : undefined;
   const active = values !== undefined;
@@ -148,14 +147,7 @@ function Domain({
               <div
                 className="domain-example"
                 key={index}
-                ref={(row) => {
-                  if (!row || focusExample.current !== index) return;
-                  focusExample.current = null;
-                  const field = row.querySelector<HTMLElement>(
-                    "input, select, .list-value button[aria-disabled=false]",
-                  );
-                  (field ?? row.querySelector("strong"))?.focus();
-                }}
+                ref={(row) => attach(index, row)}
               >
                 <div className="example-heading">
                   <strong tabIndex={-1}>Example {index + 1}</strong>
@@ -165,7 +157,7 @@ function Domain({
                     aria-label={`Duplicate ${name} example ${index + 1}`}
                     disabled={full}
                     onClick={() => {
-                      focusExample.current = index + 1;
+                      focus(index + 1);
                       onChange(values.toSpliced(index + 1, 0, value));
                     }}
                   >
@@ -177,9 +169,7 @@ function Domain({
                     aria-label={`Remove ${name} example ${index + 1}`}
                     onClick={() => {
                       const next = values.toSpliced(index, 1);
-                      if (next.length) {
-                        focusExample.current = Math.min(index, next.length - 1);
-                      } else addExample.current?.focus();
+                      afterRemove(index, next.length);
                       onChange(next);
                     }}
                   >
@@ -199,12 +189,12 @@ function Domain({
             ))}
           </div>
           <button
-            ref={addExample}
+            ref={add}
             type="button"
             className="button secondary"
             disabled={full}
             onClick={() => {
-              focusExample.current = values.length;
+              focus(values.length);
               onChange([...values, initialValue(shape)]);
             }}
           >
