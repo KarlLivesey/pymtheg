@@ -19,14 +19,8 @@ export function impactQuery(
   limit: number,
   includePossible: boolean,
 ): QueryResult {
-  const {
-    symbol,
-    links,
-    classCounts,
-    displayPossible,
-    possibleCache,
-    possibleFrontier,
-  } = view;
+  const { symbol, links, classCounts, displayPossible, possibleFrontier } =
+    view;
   const maxNodes = limit;
   type Certainty = "definite" | "unresolved";
   const strength = { definite: 1, unresolved: 0 };
@@ -57,7 +51,7 @@ export function impactQuery(
   let truncated = false;
   for (let level = 0; level <= depth && frontier.length; level++) {
     const next: typeof frontier = [];
-    for (const current of frontier) {
+    for (const [cursor, current] of frontier.entries()) {
       const target = symbol(current.id)!;
       const incident = graphStore.callLinks(
         store,
@@ -65,17 +59,7 @@ export function impactQuery(
         "incoming",
         limit + 1,
       );
-      const priorReport = reports.get(current.id);
-      const possible = priorReport
-        ? {
-            items: (possibleCache.get(current.id) ?? []).slice(
-              0,
-              priorReport.links.length,
-            ),
-            count: priorReport.classCounts.unresolved,
-            truncated: priorReport.truncated,
-          }
-        : possibleFrontier(target);
+      const possible = possibleFrontier(frontier, cursor);
       reports.set(current.id, {
         symbol: target,
         distance: visited.get(current.id)!.distance,

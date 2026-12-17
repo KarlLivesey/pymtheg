@@ -39,10 +39,7 @@ export function pathQuery(
   // A separate reverse walk exposes unresolved suggestions, never relabels them
   // as definite paths. It has its own explicitly reported budget.
   const possibleReports = [];
-  const reversePossible = new Map<
-    string,
-    ReturnType<QueryView["possibleFrontier"]>
-  >();
+  const reported = new Set<string>();
   const reverseQueue = [
     {
       id: target.id,
@@ -59,9 +56,7 @@ export function pathQuery(
   for (let cursor = 0; cursor < reverseQueue.length; cursor++) {
     const current = reverseQueue[cursor]!;
     const at = symbol(current.id)!;
-    const priorPossible = reversePossible.get(current.id);
-    const possible = priorPossible ?? possibleFrontier(at);
-    reversePossible.set(current.id, possible);
+    const possible = possibleFrontier(reverseQueue, cursor);
     const incoming = graphStore.callLinks(
       store,
       current.id,
@@ -69,7 +64,8 @@ export function pathQuery(
       limit + 1,
     );
     const page = incoming.slice(0, limit);
-    if (!priorPossible)
+    if (!reported.has(current.id)) {
+      reported.add(current.id);
       possibleReports.push({
         symbol: at,
         distance: current.edges.length,
@@ -77,6 +73,7 @@ export function pathQuery(
         classCounts: classCounts(page, possible.count),
         truncated: possible.truncated,
       });
+    }
     if (possible.truncated) possibleTruncated = true;
     if (current.id === start.id && current.unresolved && !possiblePath)
       possiblePath = current;
