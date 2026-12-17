@@ -546,7 +546,9 @@ Changing either run cancels a pending comparison import.
 completed run of the same kind on the same file. Simulation and verification
 also match the recorded entry. Imported reports are excluded from this shortcut.
 **Swap runs** makes the previous run the selected snapshot
-and reverses the comparison. In **Browse changed files**, search by path and
+and reverses the comparison. **Copy comparison summary** copies the full
+counts, run status, digest comparisons and warnings without file names,
+source text or individual findings. In **Browse changed files**, search by path and
 use **File change** to show content changes or files present in only one run.
 When both runs include source text, expand **First differing line** to see
 both versions in place. If the first difference between the lines involves
