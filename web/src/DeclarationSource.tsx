@@ -2,16 +2,42 @@
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { CopyId, CopyText } from "./CopyId";
 
-export function CopyLocation({ source }: { source: SymbolSource }) {
+export function CopyLocation({
+  source,
+}: {
+  source: { file: string; line: number; id?: string };
+}) {
   const location = `${source.file}:${source.line}`;
   return (
     <CopyId
-      key={`${source.id}:${location}`}
+      key={`${source.id ?? ""}:${location}`}
       id={location}
       label="Copy location"
       accessibleName={`Copy location (${location})`}
       manualLabel="Copy location manually"
     />
+  );
+}
+
+export function NumberedSource({
+  lines,
+  firstLine,
+  highlight,
+}: {
+  lines: string[];
+  firstLine: number;
+  highlight?: number;
+}) {
+  return (
+    <pre className="code-graph-source">
+      {lines.map((line, i) => (
+        <span key={i}>
+          <i>{firstLine + i}</i>
+          {firstLine + i === highlight ? <strong>{line}</strong> : line}
+          {"\n"}
+        </span>
+      ))}
+    </pre>
   );
 }
 
@@ -36,14 +62,7 @@ export function DeclarationSource({ source }: { source: SymbolSource }) {
           manualLabel="Copy excerpt manually"
         />
       )}
-      <pre className="code-graph-source">
-        {lines.map((line, i) => (
-          <span key={i}>
-            <i>{source.line + i}</i>
-            {line + "\n"}
-          </span>
-        ))}
-      </pre>
+      <NumberedSource lines={lines} firstLine={source.line} />
       {source.truncated && (
         <p className="muted">Declaration continues to line {source.endLine}.</p>
       )}

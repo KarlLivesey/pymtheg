@@ -137,8 +137,8 @@ interface Declaration {
 }
 
 /** Match the expression stored in the summary index to avoid reading source. */
-export const firstDiagnostic =
-  "json_extract(json_extract(body,'$.result.diagnostics[0]'),'$.message')";
+const diagnostic = "json_extract(body,'$.result.diagnostics[0]')";
+export const firstDiagnostic = `json_extract(${diagnostic},'$.message')`;
 
 export function fileSummary(store: SqliteGraphStore, path: string) {
   const db = store.db;
@@ -147,7 +147,10 @@ export function fileSummary(store: SqliteGraphStore, path: string) {
       `SELECT status,json_extract(body,'$.module') AS module,
          CASE WHEN status IN ('failed','partial') THEN
            ${firstDiagnostic}
-         END AS diagnostic
+         END AS diagnostic,
+         CASE WHEN status IN ('failed','partial') THEN
+           json_extract(${diagnostic},'$.range.start')
+         END AS diagnosticStart
        FROM graph_files${fileSummaryIndex(db)} WHERE path=?`,
     )
     .get(path);

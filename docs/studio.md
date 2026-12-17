@@ -259,7 +259,9 @@ Open a marked file to focus its indexing problem. Choose **Problems** to list
 up to 40 such files with a preview of the first diagnostic, when available.
 Choose **Failed** or **Partial** to list just those files, even if they fall
 outside the first 40 problems. Filter by path and press Enter to read the
-full diagnostic.
+full diagnostic. When it has a location, Studio shows the reported line
+and nearby code from the index. Long lines are shortened.
+Use **Copy location** to copy the file path and line number.
 **Previous problem** and **Next problem** move through all problem files in
 project path order, including those outside the search results.
 If a search fails, **Retry search** keeps your text and search scope.

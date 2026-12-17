@@ -13,7 +13,11 @@ import { LinkedRecords, type LinkedPage } from "./LinkedRecords";
 import { CodeGraphLinkHint } from "./CodeGraphLinkHint";
 import { GraphReadError } from "./GraphReadError";
 import { CopyId } from "./CopyId";
-import { CopyLocation, DeclarationSource } from "./DeclarationSource";
+import {
+  CopyLocation,
+  DeclarationSource,
+  NumberedSource,
+} from "./DeclarationSource";
 import { CallPathActions } from "./CodeGraphPath";
 import { PlanHereForm } from "./CodeGraphPlanForms";
 import { short, type DrawnEdge, type DrawnNode } from "./CodeGraphCanvas";
@@ -101,7 +105,9 @@ export function CodeGraphPanel({
     selected?.type === "symbol"
       ? "code-graph/detail?id=" + encodeURIComponent(selected.id) + "&source=1"
       : selected?.type === "file"
-        ? "code-graph/detail?path=" + encodeURIComponent(selected.path)
+        ? "code-graph/detail?path=" +
+          encodeURIComponent(selected.path) +
+          "&source=1"
         : "",
     codeChanges,
   );
@@ -309,6 +315,22 @@ export function CodeGraphPanel({
                 : "File partially indexed"}
             </h3>
             {detail.diagnostic && <p>{detail.diagnostic}</p>}
+            {detail.problemSource && (
+              <>
+                <h4>Indexed source · line {detail.problemSource.line}</h4>
+                <NumberedSource
+                  lines={detail.problemSource.lines}
+                  firstLine={detail.problemSource.firstLine}
+                  highlight={detail.problemSource.line}
+                />
+                <CopyLocation
+                  source={{
+                    file: detail.file,
+                    line: detail.problemSource.line,
+                  }}
+                />
+              </>
+            )}
             <p>
               Declarations and links may be missing. Fix the problem and
               re-index the project.

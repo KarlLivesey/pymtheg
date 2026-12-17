@@ -51,6 +51,8 @@ export interface NodeDetail extends LinkHints {
   status: string | null;
   /** First recorded problem for a failed or partially indexed file. */
   diagnostic?: string;
+  /** The reported line and its neighbours from the indexed file. */
+  problemSource?: { line: number; firstLine: number; lines: string[] };
   /** Adjacent failed or partial files in project path order. */
   previousProblem?: string;
   nextProblem?: string;
@@ -102,6 +104,7 @@ export interface SearchHit {
 }
 
 const SOURCE_LINES = 400,
+  PROBLEM_LINE_WIDTH = 160,
   SEARCH_LIMIT = 40;
 
 /** How a link reaches its target, as SQL over `l`. */
@@ -243,6 +246,9 @@ export function nodeDetail(
     status: (file?.status as string | undefined) ?? null,
     ...(typeof file?.diagnostic === "string" && {
       diagnostic: file.diagnostic,
+      ...(includeSource &&
+        typeof file.diagnosticStart === "number" &&
+        problemSource(fileSource(store, path, cache), file.diagnosticStart)),
     }),
     ...((file?.status === "failed" || file?.status === "partial") &&
       adjacentProblems(store, path)),
@@ -254,6 +260,34 @@ export function nodeDetail(
     ),
     isolated: fan.length === 0,
   };
+}
+
+/** Keep the reported position in view even on a long line or at EOF. */
+function problemSource(file: GraphSource, offset: number) {
+  const { text, starts } = file;
+  if (!Number.isInteger(offset) || offset < 0 || offset > text.length) return;
+  const line = declarationLine(file, offset);
+  if (starts[line] !== undefined) sourceLines(file, starts[line]);
+  const firstLine = Math.max(1, line - 1);
+  const lines: string[] = [];
+  for (let i = firstLine - 1; i <= line && i < starts.length; i++) {
+    const start = starts[i]!;
+    let end = starts[i + 1] === undefined ? text.length : starts[i + 1]! - 1;
+    if (text[end - 1] === "\r") end--;
+    const from =
+      i === line - 1
+        ? Math.max(
+            start,
+            Math.min(offset - PROBLEM_LINE_WIDTH / 2, end - PROBLEM_LINE_WIDTH),
+          )
+        : start;
+    const to = Math.min(end, from + PROBLEM_LINE_WIDTH);
+    const part = text
+      .slice(from, to)
+      .replace(/^\p{Surrogate}|\p{Surrogate}$/gu, "");
+    lines.push((from > start ? "…" : "") + part + (to < end ? "…" : ""));
+  }
+  return { problemSource: { line, firstLine, lines } };
 }
 
 /** One declaration's stored source and location. */
