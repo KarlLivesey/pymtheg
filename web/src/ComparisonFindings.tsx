@@ -56,13 +56,14 @@ export function ComparisonFindings({
 }) {
   const {
     findingQuery: query,
+    findingGroup: group,
     findingFile: file,
     findingSeverity: severity,
     tracedOnly,
   } = settings;
   const needle = query.trim().toLowerCase();
   const filtered =
-    severity !== "all" || file !== null || !!needle || tracedOnly;
+    !!group || severity !== "all" || file !== null || !!needle || tracedOnly;
   const currentResults = current.report?.results;
   const previousResults = previous.report?.results;
   const hasTraces =
@@ -98,8 +99,8 @@ export function ComparisonFindings({
     root,
   ]);
   const matches = {
-    added: search.added(needle).rows,
-    notReported: search.notReported(needle).rows,
+    added: group === "notReported" ? [] : search.added(needle).rows,
+    notReported: group === "added" ? [] : search.notReported(needle).rows,
   };
   const count = matches.added.length + matches.notReported.length;
   return (
@@ -110,6 +111,21 @@ export function ComparisonFindings({
             value={severity}
             onChange={settings.setFindingSeverity}
           />
+          {added.length > 0 && notReported.length > 0 && (
+            <label className="compare-toggle">
+              Show findings
+              <select
+                value={group}
+                onChange={(event) =>
+                  settings.setFindingGroup(event.target.value)
+                }
+              >
+                <option value="">Both groups</option>
+                <option value="added">New findings</option>
+                <option value="notReported">No longer reported</option>
+              </select>
+            </label>
+          )}
           <input
             ref={searchRef}
             type="search"

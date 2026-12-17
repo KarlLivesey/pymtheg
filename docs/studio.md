@@ -557,11 +557,13 @@ link opens at that line. The comparison treats LF and CRLF alike. A file in
 only one run can reflect different check coverage. Identical findings are
 counted individually.
 Search new and no longer reported findings by file, code or message.
+When both groups have findings, use **Show findings** to see just one
+group. Switching groups keeps your other filters.
 **Open trace** shows the recorded counterexample from the run that reported
 the finding. **Back to comparison** returns to the same pair and filters.
 Select **With a trace** to keep only findings with **Open trace** on either side.
 Use **Errors**, **Review** (warnings) or **Info** to filter both lists by
-severity. **All** keeps the file, search and trace filters.
+severity. **All** keeps the group, file, search and trace filters.
 **Browse changed files** shows how many findings are new or no longer reported
 for each changed file when findings differ. Use **Finding changes** to limit
 the file list to either group or both. Choose **With a trace** to show files
