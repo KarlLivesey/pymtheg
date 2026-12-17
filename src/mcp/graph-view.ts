@@ -375,6 +375,7 @@ export function createGraphView(response: GraphResponse): GraphView {
   view.tables.modules = response.modules;
   const pick = [
     "found",
+    "searchIncomplete",
     "certainty",
     "hasPossibleCallers",
     "classCounts",
@@ -497,7 +498,11 @@ function nextSteps(response: GraphResponse): string[] {
     steps.push(
       "The index is absent or incomplete: run code_graph index (or a query without noSync) and await completion.",
     );
-  if (response.truncated)
+  if (response.data?.searchIncomplete)
+    steps.push(
+      `The call path search reached its link or symbol limit. A path may still exist. Trace via an intermediate symbol or use pymtheg graph path with --limit above ${String(response.data.maxEdges)}.`,
+    );
+  else if (response.truncated)
     steps.push(
       "Truncated: narrow the selector, depth or file, or raise limit; later pages cannot recover what the query left out.",
     );

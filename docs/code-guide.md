@@ -284,13 +284,17 @@ section `detail` with a `ref` returns the exact stored JSON.
 | `requirement_links` `symbolLimit` (unlinked)  | 200     | 1,000                      |
 | inline wait before a job handle is returned   | 5 s     | `wait: false` returns at once |
 
-Raise `limit` on the `code_graph` call itself. When `summary.truncated` is true
-the query kept only `limit` items and further pages cannot recover the rest:
-ask again with a larger `limit` (up to 100) or a narrower selector. Replies are
+When `summary.truncated` is true, further pages cannot recover items the query
+left out. For more results, raise `limit` on the `code_graph` call itself
+(up to 100) or use a narrower selector. Replies are
 capped at 64 KiB, so pages may hold fewer items than `limit`; always follow
-`nextOffset`. The CLI (`pymtheg graph … --limit N`) takes up to 10,000. A `path` or `explore`
-route search reads up to 1,000 call links whatever `limit` is, so a small
-`limit` never hides a short route; `limit` bounds only the links returned.
+`nextOffset`.
+
+Each `path` or `explore` route search allows 1,000 call links and 1,000 symbols.
+If a `path` search finds no route and hits either limit within the requested
+depth, `summary.query.searchIncomplete` (CLI JSON `data.searchIncomplete`) is
+true. A path may still exist. Trace via an intermediate symbol or raise both
+limits with `pymtheg graph path FROM TO --limit N` (1,001 to 10,000).
 
 ## Requirements linked to code
 
