@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { possibleCalls, type PossibleCall } from "./command-possible.js";
+import { possibleCallsOf, type PossibleCall } from "./command-possible.js";
 import type { SqliteGraphStore } from "./store.js";
 import { graphLocations, locate, type Located } from "./command-locations.js";
 import type { GraphLink, GraphSymbol } from "./types.js";
@@ -46,6 +46,7 @@ export const queryResult = (
 ): QueryResult => ({ data, truncated, status });
 
 export type QueryView = ReturnType<typeof queryView>;
+const POSSIBLE_BATCH_SIZE = 16;
 /** One query's located-symbol cache, link display and possible-call budget. */
 export function queryView(store: SqliteGraphStore, limit: number) {
   const locations = graphLocations(store);
@@ -101,18 +102,38 @@ export function queryView(store: SqliteGraphStore, limit: number) {
       ...links([item.link])[0]!,
       matchKind: item.matchKind,
     }));
-  const possibleCache = new Map<string, PossibleCall[]>();
+  const possibleCache = new Map<
+    string,
+    { items: PossibleCall[]; count: number; truncated: boolean }
+  >();
   let possibleRemaining = limit;
-  const possibleFrontier = (target: GraphSymbol) => {
-    let found = possibleCache.get(target.id);
-    if (!found) {
-      found = possibleCalls(store, target, limit + 1);
-      possibleCache.set(target.id, found);
-    }
-    const count = Math.min(found.length, limit);
-    const items = found.slice(0, possibleRemaining);
-    possibleRemaining -= items.length;
-    return { items, count, truncated: found.length > items.length };
+  // Both walks process every queued entry in order. Share a scan across a
+  // small batch, spending the suggestion budget once per symbol in that order.
+  const possibleFrontier = (
+    queue: readonly { id: string }[],
+    cursor: number,
+  ) => {
+    const id = queue[cursor]!.id;
+    const cached = possibleCache.get(id);
+    if (cached) return cached;
+    const ids = new Set(
+      queue.slice(cursor, cursor + POSSIBLE_BATCH_SIZE).map((item) => item.id),
+    );
+    const targets = [...ids]
+      .filter((key) => !possibleCache.has(key))
+      .map((key) => symbol(key)!);
+    const matches = possibleCallsOf(store, targets, limit + 1);
+    targets.forEach((target, i) => {
+      const found = matches[i]!;
+      const items = found.slice(0, possibleRemaining);
+      possibleRemaining -= items.length;
+      possibleCache.set(target.id, {
+        items,
+        count: Math.min(found.length, limit),
+        truncated: found.length > items.length,
+      });
+    });
+    return possibleCache.get(id)!;
   };
   return {
     locations,
@@ -121,7 +142,6 @@ export function queryView(store: SqliteGraphStore, limit: number) {
     links,
     classCounts,
     displayPossible,
-    possibleCache,
     possibleFrontier,
   };
 }

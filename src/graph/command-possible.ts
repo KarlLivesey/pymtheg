@@ -93,10 +93,11 @@ export function possibleCallsOf(
 ): PossibleCall[][] {
   const found: PossibleCall[][] = targets.map(() => []);
   let open = targets.length;
+  const wanted = (i: number) => found[i]!.length < limit;
+  const hints = graphStore.unresolvedCallHints(store, targets, kinds, wanted);
   if (limit > 0)
-    for (const row of graphStore.unresolvedCallHints(store, targets, kinds)) {
+    for (const row of hints) {
       for (const i of row.targets) {
-        if (found[i]!.length >= limit) continue;
         const matchKind = possibleMatch(row.link, targets[i]!, kinds);
         if (!matchKind) continue;
         found[i]!.push({ link: row.link, matchKind });

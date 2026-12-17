@@ -904,13 +904,20 @@ export function* unresolvedCallHints(
   store: SqliteGraphStore,
   targets: readonly GraphSymbol[],
   kinds: readonly string[] | undefined = ["calls"],
+  wanted?: (index: number) => boolean,
 ): Generator<{ link: GraphLink; targets: number[] }> {
   store.readCheckpoint?.();
-  for (const row of linkRows.unresolvedCallHintIds(store.db, targets, kinds))
+  for (const row of linkRows.unresolvedCallHintIds(store.db, targets, kinds)) {
+    store.readCheckpoint?.();
+    // A busy target may fill up long before the other targets in this scan.
+    // Skip the link lookup and decode once nobody still needs this row.
+    const indexes = wanted ? row.targets.filter(wanted) : row.targets;
+    if (!indexes.length) continue;
     yield {
       link: selectLinks(store, "l.id=?", [row.id])[0]!,
-      targets: row.targets,
+      targets: indexes,
     };
+  }
 }
 /**
  * C-48 review: runs `read` with `check` called at each of the store's reads
