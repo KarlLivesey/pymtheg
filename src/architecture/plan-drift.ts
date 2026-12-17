@@ -278,8 +278,12 @@ export async function planDrift(
             markUncertain.run(`${symbol.file} did not parse cleanly`, record);
           own.run(symbol.id, record, rankOf(record, true));
           for (const s of owned(symbol))
-            if (s.id !== symbol.id)
+            if (s.id !== symbol.id) {
+              // Reuse the members and nested symbols already held by ownedOnce
+              // when following links and checking planned connections.
+              decoded.set(s.id, s);
               own.run(s.id, record, rankOf(record, false));
+            }
         }
       }
       // Pass 2: the graph links leaving each record's own code.
@@ -307,7 +311,7 @@ export async function planDrift(
                   if (other === record) continue;
                   const [a, b] =
                     record < other ? [record, other] : [other, record];
-                  const targetSymbol = graphStore.getSymbol(graph, target);
+                  const targetSymbol = symbolOf(target);
                   const step = {
                     from: source.identity,
                     to: targetSymbol?.identity ?? target,
@@ -402,9 +406,7 @@ export async function planDrift(
           found = recordCode(
             ownedBy
               .all(record)
-              .flatMap(
-                (r) => graphStore.getSymbol(graph, String(r.symbol)) ?? [],
-              ),
+              .flatMap((r) => symbolOf(String(r.symbol)) ?? []),
           );
           if (codes.size >= 16) codes.delete(codes.keys().next().value!);
           codes.set(record, found);
