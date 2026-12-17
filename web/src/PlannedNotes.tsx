@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // The first planning records for a graph node, read separately for the selected version.
+import { useRef, type RefObject } from "react";
 import type {
   PlanItemDetail,
   PlanVersionItem,
 } from "../../src/architecture/plan-versions-store";
 import { GraphReadError } from "./GraphReadError";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePanelRead } from "./usePanelRead";
 import { QuestionAnswer } from "./QuestionAnswer";
 import { PlannedEdit } from "./CodeGraphPlanForms";
@@ -44,9 +46,12 @@ export function PlannedNotes({
   /** More items may yet be found: no "nothing links here" until then. */
   pending?: boolean;
 }) {
+  const title = useRef<HTMLHeadingElement>(null);
   return (
     <section aria-label={heading} aria-busy={pending}>
-      <h3>{heading}</h3>
+      <h3 ref={title} tabIndex={-1}>
+        {heading}
+      </h3>
       {items.length > 0 && options.version?.finished && (
         <p className="muted">
           Notes in a finished version are read-only.{" "}
@@ -67,7 +72,7 @@ export function PlannedNotes({
         </p>
       )}
       {items.slice(0, 3).map((item) => (
-        <PlannedNote key={item} item={item} {...options} />
+        <PlannedNote key={item} item={item} focusTarget={title} {...options} />
       ))}
       {items.length > 3 && (
         <p className="muted">
@@ -82,11 +87,13 @@ export function PlannedNotes({
 
 function PlannedNote({
   item,
+  focusTarget,
   onOpen,
   version,
   revision,
   edit,
-}: NoteOptions & { item: string }) {
+}: NoteOptions & { item: string; focusTarget: RefObject<HTMLElement | null> }) {
+  const leaving = useFocusOnRemoval(focusTarget);
   // Keep a note during a refresh of the same version. Changing the
   // version changes the request path, so its old note is never shown.
   const asOf = version ? "&version=" + encodeURIComponent(version.id) : "";
@@ -100,6 +107,7 @@ function PlannedNote({
         error={read.error}
         label={`Retry note ${item}`}
         retry={read.retry}
+        focusTarget={focusTarget}
       />
     );
   const d = read.last;
@@ -116,7 +124,11 @@ function PlannedNote({
       </p>
     );
   return (
-    <article aria-busy={!read.data} className="code-graph-planned">
+    <article
+      ref={leaving}
+      aria-busy={!read.data}
+      className="code-graph-planned"
+    >
       <strong>{d.title || d.item}</strong>{" "}
       {onOpen && (
         <button className="text-link" onClick={() => onOpen(d.item)}>
