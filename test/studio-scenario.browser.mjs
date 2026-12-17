@@ -150,6 +150,9 @@ try {
   await renewals.fill("");
   await save.click();
   await expect(renewals).toBeFocused();
+  await renewals.fill("3");
+  await save.press("Enter");
+  await expect(renewals).toBeFocused();
   await renewals.fill("0");
   await save.click();
   await expect(page.getByRole("dialog").getByRole("status")).toContainText(
