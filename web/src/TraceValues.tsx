@@ -41,12 +41,16 @@ export function TraceValues({
   const list = useRef<HTMLDivElement>(null);
   const all = useMemo(() => {
     if (!object(current)) return [];
-    return Array.from(
-      traceValues(
-        selectedValues(prior ?? {}, follow),
-        selectedValues(current, follow),
-      ),
-    );
+    const values = selectedValues(current, follow);
+    // Without a comparison step there are no changes to compute or show.
+    if (!prior)
+      return Object.keys(values).map((name) => ({
+        name,
+        before: undefined,
+        after: values[name],
+        changed: false,
+      }));
+    return Array.from(traceValues(selectedValues(prior, follow), values));
   }, [prior, current, follow]);
   const needle = follow === null ? query.trim().toLowerCase() : "";
   const search = useMemo(
