@@ -11,7 +11,8 @@ import type { StudioRun } from "../../src/studio/protocol";
 import type { InspectComparison } from "./run-navigation";
 import { ComparisonFindings } from "./ComparisonFindings";
 import { ComparisonFiles } from "./ComparisonFiles";
-import { comparisonLabel, runPosition } from "./app-helpers";
+import { CopyText } from "./CopyId";
+import { comparisonLabel, runKind, runPosition } from "./app-helpers";
 import type { useComparisonSettings } from "./useAnalysisSelection";
 
 type Comparison = ReturnType<typeof compareReports> & {
@@ -39,6 +40,101 @@ function comparisonFor(current: Report, previous: Report) {
 function digestText(match: boolean | null) {
   if (match === null) return "digest unavailable";
   return match ? "digests match" : "digests differ";
+}
+
+function ComparisonSummary({
+  comparison,
+  runs,
+  current,
+  previous,
+}: {
+  comparison: Comparison;
+  runs: StudioRun[];
+  current: StudioRun;
+  previous: StudioRun;
+}) {
+  const warnings: string[] = [];
+  if (
+    comparison.hasIncomplete ||
+    current.status !== "completed" ||
+    previous.status !== "completed"
+  )
+    warnings.push("At least one run has incomplete checks.");
+  if (comparison.requestChanged)
+    warnings.push("The requested kinds of analysis differ.");
+  // An imported report does not record which file the user selected.
+  if (
+    current.request.clientId !== "imported" &&
+    previous.request.clientId !== "imported" &&
+    current.request.file !== previous.request.file
+  )
+    warnings.push("The runs selected different design files.");
+  const entry = current.report?.session.entry;
+  const priorEntry = previous.report?.session.entry;
+  if (entry && priorEntry && entry !== priorEntry)
+    warnings.push("The recorded entry paths or names differ.");
+  if (comparison.coverageChanged)
+    warnings.push(
+      "Source paths differ. Files, findings and work estimates are matched by recorded paths, so moving a design can affect the comparison.",
+    );
+  if (comparison.scopeChanged)
+    warnings.push("Scopes, seeds, tool versions or assumptions differ.");
+  const caution = "A missing finding does not prove the issue was fixed.";
+  const digests =
+    `Source ${digestText(comparison.sourceDigestsMatch)}.` +
+    (comparison.settingsDigestsMatch === undefined
+      ? ""
+      : ` Search settings ${digestText(comparison.settingsDigestsMatch)}.`);
+  const totals = [
+    [
+      comparison.changedFiles.length,
+      comparison.coverageChanged
+        ? "file or path changes"
+        : "changed source files",
+    ],
+    [comparison.added.length, "newly reported findings"],
+    [comparison.notReported.length, "findings no longer reported"],
+  ] as const;
+  // Avoid the file names, entry names and seeds in the run pickers.
+  function describe(run: StudioRun) {
+    const origin = run.request.clientId === "imported" ? "imported " : "";
+    return `${runPosition(runs, run)} · ${origin}${runKind(run)} · ${run.status}`;
+  }
+  const text = [
+    "Pymtheg run comparison",
+    `Current run · ${describe(current)}`,
+    `Previous run · ${describe(previous)}`,
+    digests,
+    ...totals.map(([count, label]) => `${label} · ${count}`),
+    ...warnings,
+    caution,
+  ].join("\n");
+  return (
+    <>
+      <p className="comparison-digests">{digests}</p>
+      <div className="comparison-summary">
+        {totals.map(([count, label]) => (
+          <span key={label}>
+            <strong>{count}</strong> {label}
+          </span>
+        ))}
+      </div>
+      {warnings.length > 0 && (
+        <p className="comparison-warning">
+          {warnings.join(" ")} {caution}
+        </p>
+      )}
+      <div>
+        <CopyText
+          key={JSON.stringify([current.id, previous.id, text])}
+          label="Copy comparison summary"
+          manualLabel="Copy comparison summary manually"
+          multiline
+          text={text}
+        />
+      </div>
+    </>
+  );
 }
 
 function lastMatchingRun(runs: StudioRun[], current: StudioRun) {
@@ -100,18 +196,6 @@ export function CompareView({
     b = previous?.report;
   const comparison = a && b ? comparisonFor(a, b) : null;
   const match = current && lastMatchingRun(runs, current);
-  const unfinished =
-    !!a &&
-    !!b &&
-    (current?.status !== "completed" || previous?.status !== "completed");
-  // An imported report uses the first snapshot file for display. It does
-  // not record which file the user selected.
-  const differentFile =
-    current?.request.clientId !== "imported" &&
-    previous?.request.clientId !== "imported" &&
-    current?.request.file !== previous?.request.file;
-  const differentEntry =
-    a?.session.entry && b?.session.entry && a.session.entry !== b.session.entry;
   return (
     <>
       <div className="view-intro">
@@ -172,55 +256,13 @@ export function CompareView({
         </div>
       ) : (
         <>
-          <p className="comparison-digests">
-            Source {digestText(comparison.sourceDigestsMatch)}.
-            {comparison.settingsDigestsMatch !== undefined &&
-              ` Search settings ${digestText(comparison.settingsDigestsMatch)}.`}
-          </p>
-          <div className="comparison-summary">
-            <span>
-              <strong>{comparison.changedFiles.length}</strong>
-              {comparison.coverageChanged
-                ? "file or path changes"
-                : "changed source files"}
-            </span>
-            <span>
-              <strong>{comparison.added.length}</strong> newly reported findings
-            </span>
-            <span>
-              <strong>{comparison.notReported.length}</strong> findings no
-              longer reported
-            </span>
-          </div>
-          {(comparison.hasIncomplete ||
-            unfinished ||
-            comparison.requestChanged ||
-            differentFile ||
-            differentEntry ||
-            comparison.coverageChanged ||
-            comparison.scopeChanged) && (
-            <p className="comparison-warning">
-              {comparison.hasIncomplete || unfinished
-                ? "At least one run has incomplete checks. "
-                : ""}
-              {comparison.requestChanged
-                ? "The requested kinds of analysis differ. "
-                : ""}
-              {differentFile
-                ? "The runs selected different design files. "
-                : ""}
-              {differentEntry
-                ? "The recorded entry paths or names differ. "
-                : ""}
-              {comparison.coverageChanged
-                ? "Source paths differ. Files, findings and work estimates are matched by recorded paths, so moving a design can affect the lists below. "
-                : ""}
-              {comparison.scopeChanged
-                ? "Scopes, seeds, tool versions or assumptions differ. "
-                : ""}
-              Treat this as a comparison of reports, not proof that every
-              missing finding was fixed.
-            </p>
+          {current && previous && (
+            <ComparisonSummary
+              comparison={comparison}
+              runs={runs}
+              current={current}
+              previous={previous}
+            />
           )}
           {comparison.scopeChanged && a && b && (
             <ComparisonScope current={a} previous={b} settings={settings} />

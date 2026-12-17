@@ -181,7 +181,28 @@ try {
   await expect(
     page.getByRole("button", { name: "Clear file filter" }),
   ).toBeVisible();
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, "clipboard", { value: undefined });
+  });
+  const copy = page.getByRole("button", { name: "Copy comparison summary" });
+  const manual = page.getByLabel("Copy comparison summary manually");
+  await copy.press("Enter");
+  await expect(manual).toBeFocused();
+  const summary = await manual.inputValue();
+  assert.ok(
+    summary.includes(`newly reported findings · ${report.diagnostics.length}`),
+  );
+  assert.ok(summary.includes("findings no longer reported · 0"));
+  assert.doesNotMatch(summary, /main\.pym|report\.json|call need/);
   await page.getByRole("button", { name: "Swap runs" }).press("Enter");
+  await expect(manual).toHaveCount(0);
+  await copy.press("Enter");
+  await expect(manual).toHaveValue(/newly reported findings · 0/);
+  assert.ok(
+    (await manual.inputValue()).includes(
+      `findings no longer reported · ${report.diagnostics.length}`,
+    ),
+  );
   await expect(errors).toHaveAttribute("aria-pressed", "false");
   await expect(
     page.getByRole("button", { name: /T002.*View previous source/ }),
