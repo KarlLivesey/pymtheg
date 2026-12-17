@@ -76,13 +76,20 @@ export function ComparisonFindings({
   const filterFile = multipleFiles && file === null ? onFilterFile : undefined;
   const search = useMemo(() => {
     function searchFor(rows: Finding[], results: typeof currentResults) {
-      const selected = selectFindings(rows, severity, file);
-      return comparedFindingSearch(
-        tracedOnly && selected.length
-          ? selected.filter(findingTraces(results))
-          : selected,
-        root,
-      );
+      // Filter each group only when shown, then reuse it across group switches.
+      let groupSearch: ReturnType<typeof comparedFindingSearch> | undefined;
+      return (term: string) => {
+        if (!groupSearch) {
+          const selected = selectFindings(rows, severity, file);
+          groupSearch = comparedFindingSearch(
+            tracedOnly && selected.length
+              ? selected.filter(findingTraces(results))
+              : selected,
+            root,
+          );
+        }
+        return groupSearch(term);
+      };
     }
     return {
       added: searchFor(added, currentResults),
