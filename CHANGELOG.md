@@ -1,5 +1,27 @@
 # Changes
 
+## 0.8.13
+
+**Compare two steps in a Studio trace.** Choose **Pin step** and move forwards or backwards to see which values changed. Choose **Swap steps** to inspect the event at the other end of the comparison. **Unpin step** restores the comparison with the previous step (#2460, #2464).
+
+### Follow a counterexample
+
+- Use Left and Right on the timeline, or Home and End to jump to either end. On narrow screens, changing steps keeps the trace in view. Choose **Open event source** to see the code (#2459, #2461).
+- Studio skips unnecessary value comparisons when opening a trace at its initial step (#2462).
+- Reopening the default trace from Evidence keeps your pin and search (#2463).
+
+### Compare a plan with the code
+
+- Use **Show drift** to filter by connections missing from the plan, missing from the code or unconfirmed. For a connection missing from the plan, choose **Preview** to inspect the declaration behind an example (#2453, #2457).
+- Studio tells you when a drift comparison is refreshing. When a focused row or control disappears, focus returns to the relevant heading (#2452, #2454, #2456).
+- Drift comparisons reuse symbols and skip redundant updates for repeated connections (#2455, #2458).
+
+### Search, compare and edit
+
+- In Code graph search, Page Up and Page Down move ten results at a time. Studio cancels pending searches when you leave the controls and reuses unchanged result labels. Graph lookups reuse the symbol query (#2448, #2449, #2450, #2451).
+- Opening a changed file’s findings keeps your choice of **New findings** or **No longer reported**. Studio waits to filter each group until you show it (#2446, #2447).
+- **Save** and **Apply scenario** flag out-of-range integers in guided inputs (#2445).
+
 ## 0.8.12
 
 **Control call searches in Studio.** Set **Maximum calls** to one for a direct call or up to ten for a longer path. Cancel a path or link search and retry at the same depth. On narrow screens, the details panel keeps its place below the graph while you wait (#2427, #2441, #2443).
