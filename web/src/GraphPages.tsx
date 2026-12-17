@@ -5,6 +5,46 @@ import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { FILE_PAGE_SIZE, FOLDER_PAGE_SIZE } from "../../src/shared/graph-pages";
 import type { FileView } from "../../src/studio/code-graph";
 import type { FolderNodes } from "../../src/studio/code-graph-folders";
+import type { Level } from "./code-graph-draw";
+
+export function GraphLevelLoading({
+  kind,
+  cancelled,
+  cancel,
+  retry,
+  graph,
+}: {
+  kind: Level["type"];
+  cancelled: boolean;
+  cancel: () => void;
+  retry: () => void;
+  graph: RefObject<HTMLElement | null>;
+}) {
+  const action = useFocusOnRemoval(graph);
+  if (kind !== "path" && kind !== "focus")
+    return (
+      <p className="code-graph-canvas muted" aria-busy="true">
+        Loading this level…
+      </p>
+    );
+  const path = kind === "path";
+  const progress = path
+    ? "Searching for a call path…"
+    : "Following links between declarations…";
+  return (
+    <p className="muted">
+      <span role="status">{cancelled ? "Search cancelled." : progress}</span>{" "}
+      <button
+        type="button"
+        className="text-link"
+        ref={action}
+        onClick={cancelled ? retry : cancel}
+      >
+        {cancelled ? "Retry" : "Cancel"} {path ? "path" : "link"} search
+      </button>
+    </p>
+  );
+}
 
 export function GraphPages({
   kind,

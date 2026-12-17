@@ -91,6 +91,11 @@ export function useGraphLevel(level: Level, codeChanges: number) {
   } | null>(null);
   if (levelFailed && levelFailed.key !== levelKey) setLevelFailed(null);
   const levelError = levelFailed?.error ?? "";
+  // A cancelled search stays paused across index updates, but never across
+  // navigation. Changing depth also selects a different level.
+  const [cancelledKey, setCancelledKey] = useState<string | null>(null);
+  if (cancelledKey && cancelledKey !== levelKey) setCancelledKey(null);
+  const searchCancelled = cancelledKey === levelKey;
 
   useEffect(() => {
     const abort = new AbortController();
@@ -110,7 +115,7 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     return () => abort.abort();
   }, [codeChanges, statusTick]);
   useEffect(() => {
-    if (!status?.indexExists || reuseFile) return;
+    if (!status?.indexExists || reuseFile || searchCancelled) return;
     const abort = new AbortController();
     let rechecking = false;
     const fail = (e: unknown) => {
@@ -220,13 +225,22 @@ export function useGraphLevel(level: Level, codeChanges: number) {
       void loadFolder().catch(fail);
     }
     return () => abort.abort();
-  }, [level, levelKey, status?.indexExists, codeChanges, levelTick, reuseFile]);
+  }, [
+    level,
+    levelKey,
+    status?.indexExists,
+    codeChanges,
+    levelTick,
+    reuseFile,
+    searchCancelled,
+  ]);
 
   function retryStatus() {
     setStatusError("");
     setStatusTick((tick) => tick + 1);
   }
   function retryLevel() {
+    setCancelledKey(null);
     setLevelFailed(null);
     setLevelTick((tick) => tick + 1);
   }
@@ -246,6 +260,8 @@ export function useGraphLevel(level: Level, codeChanges: number) {
     dataForPlan: file ?? data,
     levelError,
     retryLevel,
+    searchCancelled,
+    cancelSearch: () => setCancelledKey(levelKey),
     refreshingLinks: loaded?.key === levelKey && loaded.refreshingLinks,
   };
 }
