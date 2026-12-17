@@ -321,6 +321,8 @@ Choose **Clear start** there or **Start here instead** on another declaration.
 **Maximum calls** starts at six. Choose one to check for a direct call or
 raise it to ten to trace a longer path. **Trace reverse path** checks the
 opposite direction with the same limit and leaves your chosen start in place.
+Use **Cancel path search** or **Cancel link search** to stop a pending
+search. Retry at the same depth or change the depth to start a new search.
 **Copy call path** copies the declarations in order, one per line, with
 each declaration’s project-relative file and line number.
 Expand **Call sites** to see each call highlighted in its indexed source

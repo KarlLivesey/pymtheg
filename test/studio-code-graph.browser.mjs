@@ -242,7 +242,26 @@ try {
     .click();
   await expect(graph.getByText(/No call path within 6 calls/)).toBeVisible();
   const maxCalls = graph.getByRole("combobox", { name: "Maximum calls" });
+  const heldPath = Promise.withResolvers();
+  await page.route(
+    "**/api/code-graph/path?*",
+    async (route) => {
+      await heldPath.promise;
+      await route.continue();
+    },
+    { times: 1 },
+  );
+  const pendingPath = page.waitForRequest("**/api/code-graph/path?*");
   await maxCalls.selectOption("1");
+  await pendingPath;
+  await graph
+    .getByRole("button", { name: "Cancel path search" })
+    .press("Enter");
+  heldPath.resolve();
+  const retrySearch = graph.getByRole("button", { name: "Retry path search" });
+  await expect(retrySearch).toBeFocused();
+  await expect(maxCalls).toHaveValue("1");
+  await retrySearch.press("Enter");
   await expect(graph.getByText(/No direct call from/)).toBeVisible();
   const copyPath = graph.getByRole("button", { name: "Copy call path" });
   await expect(copyPath).toHaveCount(0);

@@ -6,7 +6,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useGraphHistory, type GraphStart } from "./code-graph-history";
 import { GraphBreadcrumbs } from "./GraphBreadcrumbs";
-import { GraphPages } from "./GraphPages";
+import { GraphLevelLoading, GraphPages } from "./GraphPages";
 import { CodeGraphSearch } from "./CodeGraphSearch";
 import { draw, panelFor } from "./code-graph-draw";
 import { apiJson } from "./api";
@@ -47,6 +47,8 @@ export function CodeGraphView({
     dataForPlan,
     levelError,
     retryLevel,
+    searchCancelled,
+    cancelSearch,
     refreshingLinks,
   } = useGraphLevel(level, codeChanges);
   const [kinds, setKinds] = useState(
@@ -469,9 +471,13 @@ export function CodeGraphView({
             onOpen={open}
           />
         ) : levelError || statusError ? null : (
-          <p className="code-graph-canvas muted" aria-busy="true">
-            Loading this level…
-          </p>
+          <GraphLevelLoading
+            kind={level.type}
+            cancelled={searchCancelled}
+            cancel={cancelSearch}
+            retry={retryLevel}
+            graph={graph}
+          />
         )}
         <OneAction>
           <CodeGraphPanel
