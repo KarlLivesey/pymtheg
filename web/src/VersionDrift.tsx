@@ -43,14 +43,18 @@ export function VersionDrift({
     setOffset(start);
   }
   return (
-    <section
-      aria-labelledby="plan-drift-heading"
-      aria-busy={!!page && !read.data}
-    >
+    <section aria-labelledby="plan-drift-heading">
       <h3 id="plan-drift-heading" ref={heading} tabIndex={-1}>
         Drift
       </h3>
-      {read.error ? (
+      <span role="status">
+        {!read.error &&
+          !read.data &&
+          (page
+            ? "Refreshing drift… Showing results from the previous comparison."
+            : "Comparing the plan with the code…")}
+      </span>
+      {read.error && (
         <>
           <GraphReadError
             error={read.error}
@@ -66,8 +70,9 @@ export function VersionDrift({
             </button>
           )}
         </>
-      ) : page ? (
-        <>
+      )}
+      {page && (
+        <div aria-busy={!read.data}>
           {pages > 1 && (
             <div className="code-graph-actions">
               <button
@@ -90,9 +95,7 @@ export function VersionDrift({
             </div>
           )}
           <DriftRows drift={page} onOpenRecord={onOpenRecord} />
-        </>
-      ) : (
-        <p role="status">Comparing the plan with the code…</p>
+        </div>
       )}
     </section>
   );
