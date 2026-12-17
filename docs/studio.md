@@ -318,8 +318,9 @@ active links across versions. Choose a record to open it in Architecture.
 To trace calls, choose **Start a call path here** on a declaration, then
 select a destination. The start stays above the graph while you browse.
 Choose **Clear start** there or **Start here instead** on another declaration.
-**Trace reverse path** checks for calls in the opposite direction, even when
-the first search found no path. It leaves your chosen start in place.
+**Maximum calls** starts at six. Choose one to check for a direct call or
+raise it to ten to trace a longer path. **Trace reverse path** checks the
+opposite direction with the same limit and leaves your chosen start in place.
 **Copy call path** copies the declarations in order, one per line, with
 each declaration’s project-relative file and line number.
 Expand **Call sites** to see where each call in the path occurs. **Copy location**

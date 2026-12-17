@@ -119,7 +119,13 @@ function read(
         state.locations,
       );
     case "path":
-      return pathView(store, request.from, request.to, 6, state.locations);
+      return pathView(
+        store,
+        request.from,
+        request.to,
+        request.depth,
+        state.locations,
+      );
     case "search":
       return searchNodes(store, request.text, request.scope, request.path);
   }

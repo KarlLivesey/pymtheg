@@ -17,7 +17,7 @@ export type CodeGraphRequest =
   | { op: "detail"; node: NodeRef; includeSource?: boolean }
   | { op: "search"; text: string; scope: SearchScope; path: string }
   | { op: "focus"; id: string; direction: "out" | "in"; depth: number }
-  | { op: "path"; from: string; to: string };
+  | { op: "path"; from: string; to: string; depth: number };
 
 // Keep cancellation per caller, outside the request used as the cache key.
 // A second worker message could only run after the synchronous read finished.
