@@ -5258,6 +5258,11 @@ label.file-filter {
 .code-graph-warning {
   overflow-wrap: anywhere;
 }
+.copy-excerpt {
+  display: block;
+  width: 100%;
+  resize: vertical;
+}
 .code-graph-source {
   max-height: 420px;
   overflow: auto;
