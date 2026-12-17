@@ -46,6 +46,7 @@ export const queryResult = (
 ): QueryResult => ({ data, truncated, status });
 
 export type QueryView = ReturnType<typeof queryView>;
+const POSSIBLE_BATCH_SIZE = 16;
 /** One query's located-symbol cache, link display and possible-call budget. */
 export function queryView(store: SqliteGraphStore, limit: number) {
   const locations = graphLocations(store);
@@ -116,7 +117,7 @@ export function queryView(store: SqliteGraphStore, limit: number) {
     const cached = possibleCache.get(id);
     if (cached) return cached;
     const ids = new Set(
-      queue.slice(cursor, cursor + 16).map((item) => item.id),
+      queue.slice(cursor, cursor + POSSIBLE_BATCH_SIZE).map((item) => item.id),
     );
     const targets = [...ids]
       .filter((key) => !possibleCache.has(key))
