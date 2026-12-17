@@ -30,6 +30,7 @@ const scopes: Record<GraphSearchScope, string> = {
   problems: "Problems",
   failed: "Failed",
   partial: "Partial",
+  messages: "Problem messages",
 };
 
 // Some browsers blur the input without focusing the pressed button.
@@ -209,7 +210,7 @@ export function CodeGraphSearch({
                 ? `Search names and notes in ${scopes[scope].toLowerCase()}…`
                 : scope === "selector"
                   ? "Name, symbol ID or path:line:column…"
-                  : listingProblems
+                  : listingProblems && scope !== "messages"
                     ? "Filter by file path…"
                     : "Search " + scopes[scope].toLowerCase() + "…"
           }

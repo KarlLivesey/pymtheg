@@ -97,7 +97,7 @@ export interface SearchHit {
   at?: string;
   /** A file to open with its indexing problem selected. */
   problem?: "failed" | "partial";
-  /** The start of the first diagnostic in Problems results. */
+  /** Excerpt from the first diagnostic in problem results. */
   diagnosticExcerpt?: string;
   /** Set on the last hit of a limited group, e.g. the last file in All. */
   moreMatches?: true;
@@ -444,10 +444,11 @@ function matchingFiles(
   filter?: FileFilter,
 ) {
   const rows = fileRows(store, text, limit + 1, filter);
+  const exactPath = filter?.problems === "messages" ? undefined : text;
   // Keep the extra row out of length ranking. An exact path always
   // competes, even when it was found beyond the scanned page.
   const hits = rows
-    .filter((row, i) => i < limit || row.path === text)
+    .filter((row, i) => i < limit || row.path === exactPath)
     .map((row): SearchHit => {
       const path = row.path as string;
       return {
@@ -458,13 +459,13 @@ function matchingFiles(
         ...((row.status === "failed" || row.status === "partial") && {
           problem: row.status,
         }),
-        ...(typeof row.diagnostic === "string" && {
-          diagnosticExcerpt: searchExcerpt(row.diagnostic),
+        ...(typeof row.passage === "string" && {
+          diagnosticExcerpt: searchExcerpt(row.passage, row.matchAt as number),
         }),
       };
     })
     .sort((a, b) => {
-      const exact = Number(b.name === text) - Number(a.name === text);
+      const exact = Number(b.name === exactPath) - Number(a.name === exactPath);
       // Keep the problem list in path order after any exact match.
       if (exact || filter?.problems) return exact;
       return a.name.length - b.name.length || a.name.localeCompare(b.name);
