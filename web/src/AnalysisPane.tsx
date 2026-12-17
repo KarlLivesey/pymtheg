@@ -29,6 +29,7 @@ import { RecipeCoach } from "./RecipeCoach";
 import type { RecipeDraft } from "./RecipeForm";
 import { ScaffoldView } from "./ScaffoldView";
 import { Structure } from "./Structure";
+import { traceTargets } from "./TraceLink";
 import { TraceView } from "./TraceView";
 import { TryInputs } from "./TryInputs";
 import {
@@ -136,7 +137,15 @@ export function AnalysisPane({
         contentRef.current?.focus();
     },
   );
-  const traceSettings = useTraceSettings(current?.id, selectedResult);
+  // The default trace and an explicit link to the first trace share settings.
+  // Leave the result list untouched until a trace has been selected.
+  const firstTrace =
+    selectedResult &&
+    traceTargets(current?.report?.results).values().next().value?.propertyId;
+  const traceSettings = useTraceSettings(
+    current?.id,
+    selectedResult === firstTrace ? "" : selectedResult,
+  );
   const evidenceSettings = useEvidenceSettings(
     current?.id,
     current?.report?.results,
