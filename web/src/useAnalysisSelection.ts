@@ -22,6 +22,7 @@ export function useTraceSettings(runId: string | undefined, property: string) {
   const [exactEvent, setExactEvent] = useState(false);
   const [query, setQuery] = useState("");
   const [onlyChanges, setOnlyChanges] = useState(false);
+  const [pinnedStep, setPinnedStep] = useState<number | null>(null);
   const [follow, setFollow] = useState<string | null>(null);
   const [matchingEventsOnly, setMatchingEventsOnly] = useState(false);
   if (
@@ -34,6 +35,7 @@ export function useTraceSettings(runId: string | undefined, property: string) {
     setExactEvent(false);
     setQuery("");
     setOnlyChanges(false);
+    setPinnedStep(null);
     setFollow(null);
   }
   return {
@@ -49,6 +51,8 @@ export function useTraceSettings(runId: string | undefined, property: string) {
     setQuery,
     onlyChanges,
     setOnlyChanges,
+    pinnedStep,
+    setPinnedStep,
     follow,
     setFollow,
     matchingEventsOnly,
