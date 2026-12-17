@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { FocusTarget } from "./CodeGraphPanel";
 import type { FocusView } from "../../src/studio/code-graph-focus";
+import { CopyText } from "./CopyId";
 
 /** The start stays available while browsing for a destination. */
 export function CallPathStart({
@@ -43,6 +44,11 @@ export function CallPathResult({
         A declaration in this call path is no longer in the code index.
       </p>
     );
+  const path = data.found
+    ? data.nodes
+        .map(({ name, file, line }) => `${name} (${file}:${line})`)
+        .join("\n")
+    : "";
   return (
     <div className="code-graph-start">
       <span>
@@ -59,6 +65,15 @@ export function CallPathResult({
       >
         Trace reverse path
       </button>
+      {path && (
+        <CopyText
+          key={path}
+          text={path}
+          label="Copy call path"
+          manualLabel="Copy call path manually"
+          multiline
+        />
+      )}
     </div>
   );
 }
