@@ -55,7 +55,13 @@ export interface PlanDrift {
      * `connectionKinds`); empty when it shows only general links. */
     kinds: string[];
     /** Up to three code links that make the connection. */
-    via: { from: string; to: string; path: string; kind: string }[];
+    via: {
+      from: string;
+      to: string;
+      path: string;
+      kind: string;
+      sourceId?: string;
+    }[];
   })[];
   /** `codeKinds`: present when the records are connected in code, but not
    * by a link of the planned kind (the kinds the code does show).
@@ -83,6 +89,8 @@ export interface PlanDrift {
   graph: GraphSummary | null;
 }
 export interface PlanDriftInput extends CodeLinkOptions {
+  /** Include the indexed declaration behind each example for source previews. */
+  includeSourceIds?: boolean;
   /** The page of each list (default 0 and 100). */
   offset?: number;
   limit?: number;
@@ -314,6 +322,7 @@ export async function planDrift(
                   const targetSymbol = symbolOf(target);
                   const step = {
                     from: source.identity,
+                    ...(input.includeSourceIds ? { sourceId: source.id } : {}),
                     to: targetSymbol?.identity ?? target,
                     path: link.file,
                     kind: link.kind,

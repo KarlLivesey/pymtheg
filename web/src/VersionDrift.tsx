@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useRef, useState, type Ref } from "react";
 import type { DriftPair, PlanDrift } from "../../src/architecture/plan-drift";
+import { CodeLinkActions, type OpenCode } from "./CodeLinkActions";
 import { GraphReadError } from "./GraphReadError";
 import { PlannedNotes } from "./PlannedNotes";
 import { useFocusOnRemoval } from "./useFocusOnRemoval";
@@ -25,9 +26,11 @@ function visibleDrift(page: Drift, filter: DriftFilter) {
 export function VersionDrift({
   reads,
   onOpenRecord,
+  onOpenCode,
 }: {
   reads: number;
   onOpenRecord: (item: string) => void;
+  onOpenCode: OpenCode;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const leaving = useFocusOnRemoval(heading);
@@ -128,6 +131,7 @@ export function VersionDrift({
             rowRef={leaving}
             drift={visibleDrift(page, filter)}
             onOpenRecord={onOpenRecord}
+            onOpenCode={onOpenCode}
           />
         </div>
       )}
@@ -143,10 +147,12 @@ function DriftRows({
   rowRef,
   drift,
   onOpenRecord,
+  onOpenCode,
 }: {
   rowRef: Ref<HTMLLIElement>;
   drift: Drift;
   onOpenRecord: (item: string) => void;
+  onOpenCode: OpenCode;
 }) {
   const [selected, setSelected] = useState<{
     list: DriftList;
@@ -220,6 +226,13 @@ function DriftRows({
               Not in the plan: {named(d.from)} – {named(d.to)} (
               {d.via.map((x) => `${x.kind}: ${x.from} → ${x.to}`).join("; ")})
               {compare("unplanned", d)}
+              {active === d && (
+                <DriftSources
+                  via={d.via}
+                  rowRef={rowRef}
+                  onOpenCode={onOpenCode}
+                />
+              )}
             </li>
           ))}
           {drift.missing.map((d) => (
@@ -239,5 +252,41 @@ function DriftRows({
         </ul>
       )}
     </>
+  );
+}
+
+/** Several example links can come from the same declaration. */
+function DriftSources({
+  via,
+  rowRef,
+  onOpenCode,
+}: {
+  via: Drift["unplanned"][number]["via"];
+  rowRef: Ref<HTMLLIElement>;
+  onOpenCode: OpenCode;
+}) {
+  const [open, setOpen] = useState<string>();
+  const sources = new Map<string, string>();
+  for (const link of via)
+    if (link.sourceId)
+      sources.set(link.sourceId, `${link.from} in ${link.path}`);
+  if (open && !sources.has(open)) setOpen(undefined);
+  if (!sources.size) return null;
+  return (
+    <ul aria-label="Source declarations">
+      {Array.from(sources, ([id, label]) => (
+        <li key={id} ref={rowRef}>
+          {label}{" "}
+          <CodeLinkActions
+            id={id}
+            refresh={via}
+            label={label}
+            open={open === id}
+            onToggle={() => setOpen(open === id ? undefined : id)}
+            onOpenCode={onOpenCode}
+          />
+        </li>
+      ))}
+    </ul>
   );
 }

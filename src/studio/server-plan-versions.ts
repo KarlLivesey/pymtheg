@@ -244,6 +244,7 @@ export function planVersionRoutes(
       if (req.method === "GET" && url.pathname === "/api/plan-versions/drift") {
         const drift = await planDrift({
           ...options,
+          includeSourceIds: true,
           offset: Number(url.searchParams.get("offset") ?? 0),
         });
         return send({
