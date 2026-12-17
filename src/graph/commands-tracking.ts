@@ -138,13 +138,15 @@ export function trackedRegistry(
                 ...context,
                 progress: (path) => report(Math.min(++analyzed, total), path),
                 linkProgress: progress
-                  ? (done, total) =>
+                  ? (done, total) => {
                       progress({
                         phase: "check-links",
                         module: module.id,
                         done,
                         total,
-                      })
+                      });
+                      signal.throwIfAborted();
+                    }
                   : undefined,
               };
               const result = await inModule(() => {

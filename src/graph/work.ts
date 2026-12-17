@@ -1,4 +1,18 @@
 // SPDX-License-Identifier: MIT
+import type { ProjectAnalysisContext } from "./types.js";
+
+/** Report the start, at most 99 intermediate counts and the end of a full pass. */
+export function linkCheckProgress(
+  total: number,
+  report: ProjectAnalysisContext["linkProgress"],
+) {
+  if (!report || !total) return;
+  const step = Math.ceil(total / 100);
+  return (done: number) => {
+    if (done === total || done % step === 0) report(done, total);
+  };
+}
+
 /**
  * Observation counters for one graph index (C-22): how much work each stage
  * did, counted deterministically, plus each stage's wall and CPU time. Nothing

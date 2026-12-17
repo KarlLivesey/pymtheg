@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: MIT
 import type {
-  ContextFile,
   GraphFile,
   GraphSymbol,
   GraphLink,
+  ProjectAnalysisContext,
 } from "../../types.js";
 import { fileSymbols } from "../../identity.js";
 import { guard } from "../../kept-input.js";
-import type { KeptState } from "../../session.js";
 import type { DependencySource } from "./dependency-table.js";
 import type { OpenReason } from "./decision.js";
 import { createGoResolver, runGoResolver } from "./resolve.js";
@@ -83,18 +82,13 @@ export const notesProbe: {
   symbols?: (symbols: readonly GraphSymbol[]) => void;
 } = {};
 export function linkNotes(
-  projectId: string,
+  context: ProjectAnalysisContext,
   moduleId: string,
   files: readonly GraphFile[],
-  contextFiles: readonly ContextFile[],
   resolutionFiles?: ReadonlySet<string>,
-  kept?: KeptState,
   source?: DependencySource,
-  /** Other modules' files, by path (the resolution build's too). */
-  otherFiles: readonly { path: string; module: string }[] = [],
-  /** The run's own values, shared with its resolution build. */
-  runState?: Map<string, unknown>,
 ): Map<string, Map<number, LinkNote>> {
+  const { projectId, contextFiles, kept, otherFiles = [], runState } = context;
   const symbols: GraphSymbol[] = [];
   const links: GraphLink[] = [];
   // C-56a: the symbols are named as the store names them (kind, identity
@@ -168,7 +162,7 @@ export function linkNotes(
     false,
     source,
   );
-  runGoResolver(resolver);
+  runGoResolver(resolver, resolutionFiles ? undefined : context.linkProgress);
   const output = new Map<string, Map<number, LinkNote>>();
   const note = (linkId: string): LinkNote => {
     const split = linkId.lastIndexOf("\u0000");

@@ -2,6 +2,7 @@
 /** The first decision pass over the links, and macro assessments for it. */
 import { boundLibraryMethod } from "./resolve-bound-library.js";
 import type { GraphLink, LibraryTarget } from "../../types.js";
+import { linkCheckProgress } from "../../work.js";
 import {
   type BlockingMacro,
   libraryBlocker,
@@ -60,17 +61,14 @@ export function decideLoop(st: RustResolver) {
   st.decisionCuts = st.cycleCuts;
 
   const permutation = rustDecisionOrder.permute?.(st.ctx.links.length);
-  const { linkProgress, links } = st.ctx;
-  const step = Math.max(1, Math.ceil(links.length / 100));
+  const report = linkCheckProgress(st.ctx.links.length, st.ctx.linkProgress);
   let checked = 0;
 
   for (const l of permutation
     ? permutation.map((i) => st.ctx.links[i]!)
     : st.ctx.links) {
     // Reporting before the next link counts all exits, including early continues.
-    if (linkProgress && checked % step === 0)
-      linkProgress(checked, links.length);
-    checked++;
+    report?.(checked++);
     if (!decided(st, l.file)) continue;
     const original = data(l);
     const selected = st.scopeAudit?.includes(l);
@@ -294,7 +292,7 @@ export function decideLoop(st: RustResolver) {
     }
   }
 
-  if (checked) linkProgress?.(checked, links.length);
+  report?.(checked);
   if (permutation) {
     // Back to link order: later phases visit these in the order they were found.
     const rank = new Map(st.ctx.links.map((l, i) => [l.id, i]));
