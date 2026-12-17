@@ -6,7 +6,9 @@ import type { PlanVersionItem } from "../../src/architecture/plan-versions-store
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { driftEvidence } from "./display";
+import { GraphReadError } from "./GraphReadError";
 import { useOneAction } from "./OneAction";
+import { usePanelRead } from "./usePanelRead";
 
 export function PlanProgress({
   plan,
@@ -110,10 +112,9 @@ export function PlanDrift({
   plan: PlanStatus;
   onSelect: (id: string) => void;
 }) {
-  const revision = plan.revision ?? "";
-  const [read, setRead] = useState<{ key: string; drift: Drift } | null>(null);
-  // Read again after the offered change is applied.
-  const [applied, setApplied] = useState(0);
+  const read = usePanelRead<Drift>("code-graph/drift", plan.revision ?? "");
+  const drift = read.data;
+  const heading = useRef<HTMLHeadingElement>(null);
   const [confirming, setConfirming] = useState(false);
   const [left, setLeft] = useState<DriftLeft | null>(null);
   const [error, setError] = useState("");
@@ -138,15 +139,11 @@ export function PlanDrift({
       refocus.current = focus;
     }
   };
-  const key = `${revision}\n${applied}`;
-  useEffect(() => {
-    const abort = new AbortController();
-    api("code-graph/drift", undefined, abort.signal)
-      .then((d) => setRead({ key, drift: d as Drift }))
-      .catch(() => {});
-    return () => abort.abort();
-  }, [key]);
-  const drift = read?.key === key ? read.drift : null;
+  const title = (
+    <h3 key="heading" ref={heading} tabIndex={-1}>
+      Drift
+    </h3>
+  );
   const outcome = (
     <div key="outcome" ref={result} tabIndex={-1}>
       {left && (
@@ -161,12 +158,24 @@ export function PlanDrift({
   // While drift is read again, an applied change's result stays (keyed, so
   // it keeps its focus when the lists return).
   if (!drift)
-    return left || error ? (
+    return (
       <section aria-label="Plan and code drift">
-        <h3 key="heading">Drift</h3>
+        {title}
         {outcome}
+        {read.error ? (
+          <GraphReadError
+            error={read.error}
+            label="Retry drift comparison"
+            retry={read.retry}
+            focusTarget={heading}
+          />
+        ) : (
+          <p className="muted" role="status">
+            Comparing the plan with the code…
+          </p>
+        )}
       </section>
-    ) : null;
+    );
   const change = drift.change;
   const apply = () =>
     api("code-graph/drift-fix", {
@@ -182,7 +191,7 @@ export function PlanDrift({
       )
       .finally(() => {
         confirm(false, "result");
-        setApplied((n) => n + 1);
+        read.retry();
       });
   // Titles from the drift itself, then of the items this level shows.
   const titles = new Map<string, string>([
@@ -210,7 +219,7 @@ export function PlanDrift({
     !drift.unconfirmed.length;
   return (
     <section aria-label="Plan and code drift">
-      <h3 key="heading">Drift</h3>
+      {title}
       {quiet && (
         <p className="muted">
           {drift.compared
