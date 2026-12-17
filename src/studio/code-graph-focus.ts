@@ -229,7 +229,7 @@ export function pathView(
     to,
     depth,
     ROUTE_SEARCH_BOUND,
-    "first-per-target",
+    "route-only",
   );
   const ids = route?.ids ?? [from, to];
   const links = route?.edges ?? [];
