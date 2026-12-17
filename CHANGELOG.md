@@ -1,5 +1,26 @@
 # Changes
 
+## 0.8.12
+
+**Control call searches in Studio.** Set **Maximum calls** to one for a direct call or up to ten for a longer path. Cancel a path or link search and retry at the same depth. On narrow screens, the details panel keeps its place below the graph while you wait (#2427, #2441, #2443).
+
+### Follow calls
+
+- Expand **Call sites** to see each call highlighted in the surrounding source. Studio scans only the lines it needs and stops looking for a route when it reaches the destination or the chosen depth (#2434, #2435, #2442).
+- The CLI and MCP now tell you when a link or symbol limit prevented a complete path search. Try an intermediate declaration or raise the CLI limit (#2425).
+- Path searches reuse incoming calls. Path and impact searches look up possible callers in batches (#2424, #2426).
+
+### Edit scenarios
+
+- Duplicate an example and edit the copy independently. Keyboard focus follows added and removed examples and stays in the editor when you remove a list, set or map item (#2431, #2433, #2436).
+- **Save** checks the same required fields and number formats as **Apply scenario**. Copy the `simulate` or `verify` command for a draft or saved scenario (#2428, #2430).
+- Editing a seed, limit or example skips work on unchanged inputs (#2429, #2432).
+
+### Compare runs
+
+- Use **Show findings** to focus on new findings or those no longer reported. **Copy comparison summary** includes the full counts and warnings without file names, source text or individual findings (#2437, #2439).
+- Studio and MCP match findings in both directions together. **Swap runs** reuses the matches (#2438, #2440).
+
 ## 0.8.11
 
 **Trace calls in Studio.** Expand **Call sites** to see where each call happens and copy its file and line. **Copy call path** gives you the declarations in order with their locations (#2416, #2422).
