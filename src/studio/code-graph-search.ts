@@ -163,6 +163,7 @@ export function* nameTiers(
 
 const problemFilters: Record<ProblemScope, string> = {
   problems: problemStatus,
+  messages: problemStatus,
   failed: "status='failed'",
   partial: "status='partial'",
 };
@@ -183,6 +184,18 @@ export function fileRows(
   { problems, folder }: FileFilter = {},
 ) {
   store.readCheckpoint?.();
+  if (problems === "messages" && text) {
+    // Walk problem paths first, then read just their summaries. Filter
+    // before the page limit so a later file can still match.
+    return store.db
+      .prepare(
+        `SELECT p.path,p.status,${passage(firstDiagnostic)}
+         FROM (SELECT path,status FROM graph_files WHERE ${problemStatus}) p
+         CROSS JOIN graph_files d${fileSummaryIndex(store.db)} ON d.path=p.path
+         WHERE matchAt>0 ORDER BY p.path LIMIT :limit`,
+      )
+      .all({ text, limit });
+  }
   // Look up the exact path by key even when the substring scan stops early.
   // UNION removes a duplicate. One extra row tells the user to filter.
   // Apply the same filters to both paths before limiting the scan.
@@ -211,9 +224,9 @@ export function fileRows(
   // looking it up, especially on older stores without the summary index.
   const query = problems
     ? `WITH hits AS MATERIALIZED (${paths})
-       SELECT path,status,
+       SELECT path,status,1 AS matchAt,
          (SELECT substr(${firstDiagnostic},1,${width + 1})
-          FROM graph_files${fileSummaryIndex(store.db)} WHERE path=hits.path) AS diagnostic
+          FROM graph_files${fileSummaryIndex(store.db)} WHERE path=hits.path) AS passage
        FROM hits ORDER BY path`
     : paths;
   return store.db

@@ -677,6 +677,12 @@ try {
     /broken\.ts Indexing failed.*Syntax error at line 1/,
     /second\.ts Indexing failed.*Syntax error at line 2/,
   ]);
+  await scope.selectOption({ label: "Problem messages" });
+  await search.fill("ERROR AT LINE 2");
+  await expect(results.getByRole("option")).toHaveText([
+    /second\.ts Indexing failed.*Syntax error at line 2/,
+  ]);
+  await search.clear();
   await scope.selectOption("partial");
   await expect(graph.getByText("No partially indexed files.")).toBeVisible();
   await scope.selectOption("failed");

@@ -83,9 +83,11 @@ export function SearchLimit({
   return (
     <p role="status" className="muted">
       Showing the first {hits.length} matches.{" "}
-      {hits[0]?.problem
-        ? "Filter by file path to narrow the list."
-        : "Narrow the selector with a qualified name or path:line:column."}
+      {scope === "messages"
+        ? "Type more of the message to narrow the list."
+        : hits[0]?.problem
+          ? "Filter by file path to narrow the list."
+          : "Narrow the selector with a qualified name or path:line:column."}
     </p>
   );
 }
