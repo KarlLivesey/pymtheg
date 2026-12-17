@@ -51,7 +51,7 @@ export function getSymbol(
   db: DatabaseSync,
   id: string,
 ): GraphSymbol | undefined {
-  const row = db.prepare("SELECT body FROM graph_symbols WHERE id=?").get(id);
+  const row = prepared(db, "SELECT body FROM graph_symbols WHERE id=?").get(id);
   return row ? (JSON.parse(row.body as string) as GraphSymbol) : undefined;
 }
 export function searchSymbols(
