@@ -24,7 +24,7 @@ try {
   const uploaded = json(report);
   // The counterexample records the earlier operation in its own assumptions.
   assert.ok(report.diagnostics.some((finding) => finding.code === "C004"));
-  await writeFile(file, "flow main() -> Bool { return true; }");
+  await writeFile(file, "flow main() -> Bool { return missing; }");
   app = await startStudio({ path: root });
   browser = await browserType().launch({
     headless: true,
@@ -152,17 +152,23 @@ try {
     name: "Findings for this file · main.pym",
   });
   await expect(fileFindings).toHaveAccessibleDescription(
-    `${report.diagnostics.length} new, 0 no longer reported`,
+    `${report.diagnostics.length} new, 1 no longer reported`,
   );
   await fileFindings.press("Enter");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("");
   await expect(page.locator(".comparison-finding")).toHaveCount(
-    report.diagnostics.length,
+    report.diagnostics.length + 1,
   );
   const errors = page.getByRole("button", { name: "Errors", exact: true });
   await errors.press("Enter");
+  const group = page.getByRole("combobox", { name: "Show findings" });
+  await group.selectOption("notReported");
+  await expect(page.locator(".comparison-finding")).toHaveCount(1);
+  await expect(page.locator(".comparison-finding")).toContainText("N002");
   await search.fill("t002");
+  await expect(page.getByText("No matching findings.")).toBeVisible();
+  await group.selectOption("added");
   await page
     .getByRole("button", { name: /main\.pym:2:10 · View current source/ })
     .press("Enter");
@@ -177,6 +183,7 @@ try {
   await expect(page.locator(".source-finding")).toHaveText("call need(x);");
   await page.getByRole("button", { name: "Back to comparison" }).press("Enter");
   await expect(search).toHaveValue("t002");
+  await expect(group).toHaveValue("added");
   await expect(errors).toHaveAttribute("aria-pressed", "true");
   await expect(
     page.getByRole("button", { name: "Clear file filter" }),
@@ -192,12 +199,13 @@ try {
   assert.ok(
     summary.includes(`newly reported findings · ${report.diagnostics.length}`),
   );
-  assert.ok(summary.includes("findings no longer reported · 0"));
+  assert.ok(summary.includes("findings no longer reported · 1"));
   assert.doesNotMatch(summary, /main\.pym|report\.json|call need/);
   await page.getByRole("button", { name: "Swap runs" }).press("Enter");
   await expect(manual).toHaveCount(0);
   await copy.press("Enter");
-  await expect(manual).toHaveValue(/newly reported findings · 0/);
+  await expect(manual).toHaveValue(/newly reported findings · 1/);
+  await expect(group).toHaveValue("");
   assert.ok(
     (await manual.inputValue()).includes(
       `findings no longer reported · ${report.diagnostics.length}`,

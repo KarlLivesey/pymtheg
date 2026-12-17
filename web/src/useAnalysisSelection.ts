@@ -173,6 +173,7 @@ export function useComparisonSettings(
 ) {
   const findingDefaults = {
     findingQuery: "",
+    findingGroup: "",
     findingSeverity: "all",
     findingFile: null as string | null,
     tracedOnly: false,
@@ -268,6 +269,7 @@ export function useComparisonSettings(
       });
     },
     setTracedOnly: (tracedOnly: boolean) => updateFindings({ tracedOnly }),
+    setFindingGroup: (findingGroup: string) => updateFindings({ findingGroup }),
     setFindingSeverity: (findingSeverity: string) =>
       updateFindings({ findingSeverity }),
     setFindingQuery: (findingQuery: string) => updateFindings({ findingQuery }),
