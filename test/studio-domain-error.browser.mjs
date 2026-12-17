@@ -81,9 +81,13 @@ try {
     page.getByText(/Backend witness failed source replay/),
   ).toHaveCount(0);
   await page.getByRole("button", { name: "Trace", exact: true }).click();
-  await page
-    .getByRole("button", { name: "Go to trace step 3", exact: true })
-    .click();
+  const timeline = page.getByRole("toolbar", { name: "Trace steps" });
+  const stepTwo = timeline.getByRole("button", { name: "Go to trace step 2" });
+  await stepTwo.click();
+  await stepTwo.press("ArrowRight");
+  await expect(
+    timeline.getByRole("button", { name: "Go to trace step 3" }),
+  ).toBeFocused();
   await expect(
     page.getByRole("row").filter({ hasText: "count" }).getByRole("cell").last(),
   ).toHaveText("3");

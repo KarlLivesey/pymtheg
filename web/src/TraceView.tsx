@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Trace analysis view: steps through the witness of a behaviour result
 // and jumps to the source event of each step.
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, useRef, type KeyboardEvent } from "react";
 import { outcomeLabel } from "../../src/reporting/status";
 import { traceEnding } from "../../src/reporting/trace";
 import type { Report } from "../../src/reporting/report";
@@ -9,6 +9,7 @@ import type { Span } from "../../src/shared/identity";
 import { hasTraceStates, object, short } from "./app-helpers";
 import { displayValue } from "./display";
 import { EventSearch, StepJump } from "./EventSearch";
+import { isPlainKey } from "./search-keys";
 import { traceTargets } from "./TraceLink";
 import { TraceValues } from "./TraceValues";
 import type { TraceSettings } from "./useAnalysisSelection";
@@ -106,6 +107,24 @@ export function TraceView({
     const target = eventLocation(next);
     if (target?.available) onJump(target.span);
   }
+  // Home and End can move beyond the rendered steps. Focus the destination
+  // when it mounts, and leave focus alone for jumps from other controls.
+  const focusStep = useRef<number | null>(null);
+  function navigate(event: KeyboardEvent) {
+    if (!isPlainKey(event)) return;
+    let next: number;
+    if (event.key === "ArrowLeft") next = Math.max(0, index - 1);
+    else if (event.key === "ArrowRight") next = Math.min(last, index + 1);
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = last;
+    else return;
+    event.preventDefault();
+    if (next === index) return;
+    focusStep.current = next;
+    // In the stacked layout a source jump scrolls the timeline off screen.
+    if (window.matchMedia("(max-width: 920px)").matches) onTraceIndex(next);
+    else traceStep(next);
+  }
   return (
     <>
       <div className="view-intro">
@@ -200,12 +219,25 @@ export function TraceView({
               />
             </>
           )}
-          <div className="trace-timeline">
+          <div
+            className="trace-timeline"
+            role="toolbar"
+            aria-label="Trace steps"
+            aria-keyshortcuts="ArrowLeft ArrowRight Home End"
+            onKeyDown={navigate}
+          >
             {states.slice(first, first + visibleSteps).map((_, offset) => {
               const i = first + offset;
               return (
                 <button
                   key={i}
+                  tabIndex={index === i ? 0 : -1}
+                  ref={(button) => {
+                    if (button && focusStep.current === i) {
+                      focusStep.current = null;
+                      button.focus();
+                    }
+                  }}
                   aria-label={`Go to trace step ${i}`}
                   aria-current={index === i ? "step" : undefined}
                   className={i === index ? "selected" : ""}
