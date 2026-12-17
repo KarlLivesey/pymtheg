@@ -1,6 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { isPlainKey } from "./search-keys";
-import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
+import {
+  memo,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
 import { isProblemScope } from "../../src/shared/graph-problems";
 import { canSuggestSelector } from "../../src/shared/selector-suggestions";
 import type {
@@ -356,22 +363,7 @@ export function CodeGraphSearch({
                 aria-selected={i === active}
                 onClick={() => open(hit)}
               >
-                <strong>{hit.name}</strong>{" "}
-                <span className="muted">
-                  {hit.problem
-                    ? hit.problem === "failed"
-                      ? "Indexing failed"
-                      : "Partially indexed"
-                    : hit.node.type === "file"
-                      ? "File graph"
-                      : `${hit.kind === "file" ? "File source" : hit.kind} · ${hit.at ?? hit.file}`}
-                </span>
-                {hit.diagnosticExcerpt && (
-                  <span className="search-note">{hit.diagnosticExcerpt}</span>
-                )}
-                {hit.noteExcerpt && (
-                  <q className="search-note">{hit.noteExcerpt}</q>
-                )}
+                <SearchLabel hit={hit} />
               </li>
             ))}
           </ul>
@@ -391,3 +383,25 @@ export function CodeGraphSearch({
     </div>
   );
 }
+
+// Moving the highlight changes selection, but the result text stays the same.
+const SearchLabel = memo(function SearchLabel({ hit }: { hit: SearchHit }) {
+  return (
+    <>
+      <strong>{hit.name}</strong>{" "}
+      <span className="muted">
+        {hit.problem
+          ? hit.problem === "failed"
+            ? "Indexing failed"
+            : "Partially indexed"
+          : hit.node.type === "file"
+            ? "File graph"
+            : `${hit.kind === "file" ? "File source" : hit.kind} · ${hit.at ?? hit.file}`}
+      </span>
+      {hit.diagnosticExcerpt && (
+        <span className="search-note">{hit.diagnosticExcerpt}</span>
+      )}
+      {hit.noteExcerpt && <q className="search-note">{hit.noteExcerpt}</q>}
+    </>
+  );
+});
