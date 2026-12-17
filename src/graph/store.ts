@@ -809,10 +809,11 @@ export function linksForFile(
   // Where each is written: a preview is the file's first links.
   return selectLinks(store, "l.file=?", [path], limit, sourceOrder);
 }
+type CallSelection = "incoming" | "outgoing" | "first-per-target";
 export function callLinks(
   store: SqliteGraphStore,
   id: string,
-  direction: "incoming" | "outgoing",
+  direction: CallSelection,
   limit: number,
 ): GraphLink[] {
   store.readCheckpoint?.();
@@ -821,10 +822,26 @@ export function callLinks(
 export function callLinksUnhooked(
   store: SqliteGraphStore,
   id: string,
-  direction: "incoming" | "outgoing",
+  direction: CallSelection,
   limit: number,
 ): GraphLink[] {
   symbolRows.queryLimit(limit);
+  // A route needs only the first call reaching each destination. Keep a
+  // multi-target call if it is first for any member, with its full set.
+  if (direction === "first-per-target")
+    return selectLinks(
+      store,
+      `l.id IN (SELECT id FROM (
+        SELECT l.id, row_number() OVER (
+          PARTITION BY coalesce(l.target,c.symbol) ORDER BY ${sourceOrder}
+        ) AS position
+        FROM graph_links l LEFT JOIN graph_candidates c ON c.link=l.id AND l.target IS NULL
+        WHERE l.source=? AND l.kind='calls' AND (l.target IS NOT NULL OR c.symbol IS NOT NULL)
+      ) WHERE position=1)`,
+      [id],
+      limit,
+      sourceOrder,
+    );
   return direction === "outgoing"
     ? selectLinks(
         store,

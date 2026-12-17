@@ -167,7 +167,15 @@ export function pathView(
     visited: new Set([from]),
     truncated: false,
   };
-  const route = callRoute(store, search, from, to, depth, ROUTE_SEARCH_BOUND);
+  const route = callRoute(
+    store,
+    search,
+    from,
+    to,
+    depth,
+    ROUTE_SEARCH_BOUND,
+    "first-per-target",
+  );
   const ids = route?.ids ?? [from, to];
   return {
     ...empty,
