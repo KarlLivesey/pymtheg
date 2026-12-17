@@ -5,10 +5,11 @@ import type {
   GraphLink,
   GraphSymbol,
   LinkResolution,
+  ProjectAnalysisContext,
   ResolutionContext,
   ResolutionResult,
 } from "../../types.js";
-import { count, stageSync } from "../../work.js";
+import { count, linkCheckProgress, stageSync } from "../../work.js";
 import {
   type GoProjectLayout,
   type LibraryOrigin,
@@ -294,7 +295,10 @@ function beginDecisionFile(r: GoResolver, path: string): void {
     memoNextFile(memo);
 }
 
-export function runGoResolver(r: GoResolver): ResolutionResult {
+export function runGoResolver(
+  r: GoResolver,
+  linkProgress?: ProjectAnalysisContext["linkProgress"],
+): ResolutionResult {
   const added: AddedLink[] = [];
   indexGlobalFacts(r, added);
   const scope = r.context.resolutionFiles;
@@ -318,7 +322,10 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
   const links = lookupProbe.reverse
     ? [...r.context.links].reverse()
     : r.context.links;
+  const report = linkCheckProgress(links.length, linkProgress);
+  let checked = 0;
   for (const link of links) {
+    report?.(checked++);
     beginDecisionFile(r, link.file);
     const name = link.data as { builtinName?: boolean } | undefined;
     let decision: Decision;
@@ -471,6 +478,7 @@ export function runGoResolver(r: GoResolver): ResolutionResult {
     )
       r.locals.add(link.id);
   }
+  report?.(checked);
   return { resolutions, links: added };
 }
 

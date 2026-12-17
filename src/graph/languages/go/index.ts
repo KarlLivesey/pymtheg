@@ -471,19 +471,15 @@ async function analyze(
   const notes = await stage("analyze.go.notes", () =>
     synchronousStretch(() =>
       linkNotes(
-        context.projectId,
+        context,
         ID,
         files.map((file) =>
           next.has(file.path)
             ? { ...file, result: next.get(file.path)! }
             : file,
         ),
-        contextFiles,
         scope,
-        context.kept,
         dependencySource,
-        context.otherFiles,
-        context.runState,
       ),
     ),
   );
