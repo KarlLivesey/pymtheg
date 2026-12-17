@@ -440,7 +440,10 @@ export function ScenarioDialog({
                 type="button"
                 className="button secondary"
                 disabled={unavailable || invalid || !scenarioName.trim()}
-                onClick={() => void saveScenario()}
+                onClick={(event) => {
+                  if (event.currentTarget.form?.reportValidity())
+                    void saveScenario();
+                }}
               >
                 Save scenario to project
               </button>
