@@ -179,6 +179,7 @@ export function callRoute(
   targetId: string,
   depth: number,
   limit: number,
+  calls: "outgoing" | "first-per-target" = "outgoing",
 ) {
   const queue = [
     {
@@ -194,12 +195,7 @@ export function callRoute(
     if (current.id === targetId) {
       return current;
     }
-    const outgoing = graphStore.callLinks(
-      store,
-      current.id,
-      "outgoing",
-      limit + 1,
-    );
+    const outgoing = graphStore.callLinks(store, current.id, calls, limit + 1);
     if (outgoing.length > limit) search.truncated = true;
     for (const link of outgoing.slice(0, limit)) {
       if (!search.observed.has(link.id) && search.observed.size >= limit) {
