@@ -263,6 +263,9 @@ try {
   await driftFilter.selectOption("missing");
   await expect(panel.getByText(/No results for this filter/)).toBeVisible();
   await driftFilter.selectOption("unplanned");
+  await panel.getByRole("button", { name: "Pause drift" }).press("Enter");
+  await expect(panel.getByRole("list", { name: "Drift" })).toHaveCount(0);
+  await panel.getByRole("button", { name: "Resume drift" }).press("Enter");
   await expect(panel.getByRole("list", { name: "Drift" })).toContainText(
     "Not in the plan: Total – Start (calls: total → start)",
   );

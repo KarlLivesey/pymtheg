@@ -36,10 +36,9 @@ export function VersionDrift({
   const leaving = useFocusOnRemoval(heading);
   const [filter, setFilter] = useState<DriftFilter>("all");
   const [offset, setOffset] = useState(0);
-  const read = usePanelRead<Drift>(
-    "plan-versions/drift" + (offset ? "?offset=" + offset : ""),
-    reads,
-  );
+  const [paused, setPaused] = useState(false);
+  const path = "plan-versions/drift" + (offset ? "?offset=" + offset : "");
+  const read = usePanelRead<Drift>(paused ? "" : path, reads);
   // Keep this page mounted during a refresh. A different offset has a
   // different request path, so it never inherits the previous page.
   const page = read.last;
@@ -65,6 +64,7 @@ export function VersionDrift({
       <label>
         Show drift{" "}
         <select
+          disabled={paused}
           value={filter}
           onChange={(event) => {
             setFilter(event.target.value as DriftFilter);
@@ -77,8 +77,21 @@ export function VersionDrift({
           <option value="unconfirmed">Unconfirmed</option>
         </select>
       </label>{" "}
+      <button
+        type="button"
+        className="text-link"
+        onClick={() => {
+          // Resume with a fresh comparison even if the plan hasn't changed.
+          if (paused) read.retry();
+          setPaused(!paused);
+        }}
+      >
+        {paused ? "Resume drift" : "Pause drift"}
+      </button>{" "}
       <span role="status">
-        {!read.error &&
+        {paused && "Drift comparisons paused."}
+        {!paused &&
+          !read.error &&
           !read.data &&
           (page
             ? "Refreshing drift… Showing results from the previous comparison."
