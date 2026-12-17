@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { memo, useState } from "react";
+import { memo, useRef, useState } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
 import { object as record } from "./app-helpers";
@@ -24,9 +24,11 @@ function Domain({
   kind: string;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const focusCopy = useRef<number | null>(null);
   const raw = record(domains) ? domains[name] : undefined;
   const values: unknown[] | undefined = Array.isArray(raw) ? raw : undefined;
   const active = values !== undefined;
+  const full = active && values.length >= 100;
   const onChange = (next: unknown[] | undefined) => update(name, next);
   const source = domainSource(domains, name, shape, bound, fieldBounds);
   const parts = nestedDomains(name, shape, bound, fieldBounds);
@@ -103,9 +105,32 @@ function Domain({
         <>
           <div className="domain-values">
             {values.map((value, index) => (
-              <div className="domain-example" key={index}>
+              <div
+                className="domain-example"
+                key={index}
+                ref={(row) => {
+                  if (!row || focusCopy.current !== index) return;
+                  focusCopy.current = null;
+                  const field = row.querySelector<HTMLElement>("input, select");
+                  (
+                    field ?? row.querySelector<HTMLElement>("button:enabled")
+                  )?.focus();
+                }}
+              >
                 <div className="example-heading">
                   <strong>Example {index + 1}</strong>
+                  <button
+                    type="button"
+                    className="text-link"
+                    aria-label={`Duplicate ${name} example ${index + 1}`}
+                    disabled={full}
+                    onClick={() => {
+                      focusCopy.current = index + 1;
+                      onChange(values.toSpliced(index + 1, 0, value));
+                    }}
+                  >
+                    Duplicate
+                  </button>
                   <button
                     type="button"
                     className="text-link"
@@ -133,7 +158,7 @@ function Domain({
           <button
             type="button"
             className="button secondary"
-            disabled={values.length >= 100}
+            disabled={full}
             onClick={() => onChange([...values, initialValue(shape)])}
           >
             Add example for {name}
