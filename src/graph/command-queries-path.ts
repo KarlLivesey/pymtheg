@@ -166,6 +166,8 @@ export interface RouteSearch {
   observed: Map<string, GraphLink>;
   visited: Set<string>;
   truncated: boolean;
+  /** A link or symbol limit skipped work within the requested depth. */
+  incomplete?: true;
 }
 /** The shortest call route from `startId` to `targetId` within `depth`
  * calls, each step a resolved call (to its target, or to each target of a
@@ -210,8 +212,12 @@ export function callRoute(
       if (outgoing.length) search.truncated = true;
       continue;
     }
+    if (outgoing.length > limit) search.incomplete = true;
     for (const link of outgoing.slice(0, limit)) {
-      if (!search.observed.has(link.id)) continue;
+      if (!search.observed.has(link.id)) {
+        search.incomplete = true;
+        continue;
+      }
       const endpoints = link.targetId
         ? [link.targetId]
         : link.candidates.map((item) => item.id);
@@ -219,6 +225,7 @@ export function callRoute(
         if (visited.has(endpoint)) continue;
         if (!search.visited.has(endpoint) && search.visited.size >= limit) {
           search.truncated = true;
+          search.incomplete = true;
           continue;
         }
         visited.add(endpoint);

@@ -6,6 +6,7 @@
 import {
   callRoute,
   ROUTE_SEARCH_BOUND,
+  type RouteSearch,
 } from "../graph/command-queries-path.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
@@ -31,6 +32,8 @@ export interface FocusView {
   more: number;
   /** For a path: whether a call path was found within the depth. */
   found?: boolean;
+  /** An unsuccessful search stopped before checking the full depth. */
+  incomplete?: true;
 }
 
 const NODE_LIMIT = 60,
@@ -159,14 +162,12 @@ export function pathView(
     found: false,
   };
   if (!start || !target) return empty;
-  const route = callRoute(
-    store,
-    { observed: new Map(), visited: new Set([from]), truncated: false },
-    from,
-    to,
-    depth,
-    ROUTE_SEARCH_BOUND,
-  );
+  const search: RouteSearch = {
+    observed: new Map(),
+    visited: new Set([from]),
+    truncated: false,
+  };
+  const route = callRoute(store, search, from, to, depth, ROUTE_SEARCH_BOUND);
   const ids = route?.ids ?? [from, to];
   return {
     ...empty,
@@ -182,5 +183,6 @@ export function pathView(
       count: 1,
     })),
     found: route !== null,
+    ...(!route && search.incomplete && { incomplete: true as const }),
   };
 }

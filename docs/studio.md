@@ -317,6 +317,8 @@ select a destination. The start stays above the graph while you browse.
 Choose **Clear start** there or **Start here instead** on another declaration.
 **Trace reverse path** checks for calls in the opposite direction, even when
 the first search found no path. It leaves your chosen start in place.
+If Studio reports an incomplete search, a path may still exist. Try starting
+from an intermediate declaration closer to the destination.
 When tracing links or following a call path, select a declaration and choose
 **Show in file** to see it among its neighbours. Back returns to the trace.
 When Studio detects a new index, it refreshes the open graph, search results
