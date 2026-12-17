@@ -12,7 +12,7 @@ import { EventSearch, StepJump } from "./EventSearch";
 import { isPlainKey } from "./search-keys";
 import { traceTargets } from "./TraceLink";
 import { TraceValues } from "./TraceValues";
-import type { TraceSettings } from "./useAnalysisSelection";
+import { isAnalysisStacked, type TraceSettings } from "./useAnalysisSelection";
 import { useSnapshotLocation } from "./useSnapshotLocation";
 
 const visibleSteps = 11;
@@ -104,6 +104,8 @@ export function TraceView({
   const location = eventLocation(index);
   function traceStep(next: number) {
     onTraceIndex(next);
+    // In the stacked layout a source jump scrolls the trace off screen.
+    if (isAnalysisStacked()) return;
     const target = eventLocation(next);
     if (target?.available) onJump(target.span);
   }
@@ -121,9 +123,7 @@ export function TraceView({
     event.preventDefault();
     if (next === index) return;
     focusStep.current = next;
-    // In the stacked layout a source jump scrolls the timeline off screen.
-    if (window.matchMedia("(max-width: 920px)").matches) onTraceIndex(next);
-    else traceStep(next);
+    traceStep(next);
   }
   return (
     <>

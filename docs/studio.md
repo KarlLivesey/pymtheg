@@ -128,7 +128,7 @@ in the current view.
    counterexamples that offer **Open trace** in Evidence.
    Tab to the numbered steps and use Left or Right to move one step.
    Home and End jump to the first and last steps. When the editor sits above
-   the trace, these keys keep the trace in view. **Open event source** jumps
+   the trace, changing steps keeps the trace in view. **Open event source** jumps
    to the code.
    For long traces, enter a step number and press Enter to jump there.
    Step 0 is the initial state. In **Find event**, type part of a recorded
