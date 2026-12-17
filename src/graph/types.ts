@@ -603,6 +603,7 @@ export interface LanguageModule {
     | Promise<readonly AnalyzedFile[] | ScopedAnalysis | ResolvedAnalysis>;
   resolve?: (
     context: ResolutionContext,
+    linkProgress?: ProjectAnalysisContext["linkProgress"],
   ) =>
     | readonly LinkResolution[]
     | ResolutionResult

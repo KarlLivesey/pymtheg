@@ -59,6 +59,16 @@ export function trackedRegistry(
   rustRefresh: () => ToolchainRequest["rustRefresh"],
 ): LanguageRegistry {
   let parsed = 0;
+  function linkProgress(
+    module: string,
+    phase: "check-links" | "resolve-links",
+  ) {
+    if (!progress) return;
+    return (done: number, total: number) => {
+      progress({ phase, module, done, total });
+      signal.throwIfAborted();
+    };
+  }
   return languageRegistry(
     registry.modules.map((module) => ({
       ...module,
@@ -137,17 +147,7 @@ export function trackedRegistry(
               context = {
                 ...context,
                 progress: (path) => report(Math.min(++analyzed, total), path),
-                linkProgress: progress
-                  ? (done, total) => {
-                      progress({
-                        phase: "check-links",
-                        module: module.id,
-                        done,
-                        total,
-                      });
-                      signal.throwIfAborted();
-                    }
-                  : undefined,
+                linkProgress: linkProgress(module.id, "check-links"),
               };
               const result = await inModule(() => {
                 const refresh = rustRefresh();
@@ -194,7 +194,12 @@ export function trackedRegistry(
                   module: module.id,
                 });
               report(0);
-              const result = await inModule(() => module.resolve!(context));
+              const links = context.resolutionFiles
+                ? undefined
+                : linkProgress(module.id, "resolve-links");
+              const result = await inModule(() =>
+                module.resolve!(context, links),
+              );
               report(total);
               return result;
             },

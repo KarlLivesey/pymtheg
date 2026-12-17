@@ -89,7 +89,7 @@ const filePhases = new Set(["inventory", "parse", "analyze"]);
 function phaseCount(progress?: GraphProgress | null) {
   if (!progress) return;
   const { phase, done, total } = progress;
-  if (phase === "check-links") {
+  if (phase === "check-links" || phase === "resolve-links") {
     if (done >= 0 && done < total) return { value: done, max: total };
     return;
   }
@@ -113,6 +113,10 @@ function indexProgress(progress: GraphProgress) {
       return counted
         ? `Checking ${language || "code"} links · ${done} of ${total}`
         : `Finishing ${language || "code"} analysis…`;
+    case "resolve-links":
+      return counted
+        ? `Resolving ${language || "code"} links · ${done} of ${total}`
+        : `Finishing ${language || "code"} resolution…`;
     case "parse":
       // The parse count spans languages. Analysis restarts for each one.
       return `Parsing${count}`;
@@ -121,7 +125,7 @@ function indexProgress(progress: GraphProgress) {
         return `Analysing ${language || "code"} across ${total} ${files}…`;
       return `Analysing ${language || "code"}${count}`;
     case "resolve": {
-      // Resolution reports only its start and end, with the project total.
+      // The outer phase reports the project file total.
       const links = language ? `${language} links` : "links";
       return total > 0
         ? `Resolving ${links} across ${total} ${files}…`
