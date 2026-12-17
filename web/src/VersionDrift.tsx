@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { useRef, useState } from "react";
+import { useRef, useState, type Ref } from "react";
 import type { DriftPair, PlanDrift } from "../../src/architecture/plan-drift";
 import { GraphReadError } from "./GraphReadError";
 import { PlannedNotes } from "./PlannedNotes";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePanelRead } from "./usePanelRead";
 
 type Drift = PlanDrift & { titles: Record<string, string> };
@@ -29,6 +30,7 @@ export function VersionDrift({
   onOpenRecord: (item: string) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
+  const leaving = useFocusOnRemoval(heading);
   const [filter, setFilter] = useState<DriftFilter>("all");
   const [offset, setOffset] = useState(0);
   const read = usePanelRead<Drift>(
@@ -84,13 +86,14 @@ export function VersionDrift({
           <GraphReadError
             error={read.error}
             label="Retry drift comparison"
+            focusTarget={heading}
             retry={() => {
               heading.current?.focus();
               read.retry();
             }}
           />
           {offset > 0 && (
-            <button type="button" onClick={() => browse(0)}>
+            <button ref={leaving} type="button" onClick={() => browse(0)}>
               First drift page
             </button>
           )}
@@ -101,6 +104,7 @@ export function VersionDrift({
           {pages > 1 && (
             <div className="code-graph-actions">
               <button
+                ref={leaving}
                 type="button"
                 disabled={!offset}
                 onClick={() => browse(offset - page.limit)}
@@ -111,6 +115,7 @@ export function VersionDrift({
                 Page {current} of {pages}
               </span>
               <button
+                ref={current < pages ? leaving : null}
                 type="button"
                 disabled={current >= pages}
                 onClick={() => browse(offset + page.limit)}
@@ -120,6 +125,7 @@ export function VersionDrift({
             </div>
           )}
           <DriftRows
+            rowRef={leaving}
             drift={visibleDrift(page, filter)}
             onOpenRecord={onOpenRecord}
           />
@@ -134,9 +140,11 @@ function pairKey(pair: DriftPair & { kind?: string }) {
 }
 
 function DriftRows({
+  rowRef,
   drift,
   onOpenRecord,
 }: {
+  rowRef: Ref<HTMLLIElement>;
   drift: Drift;
   onOpenRecord: (item: string) => void;
 }) {
@@ -208,14 +216,14 @@ function DriftRows({
       ) : (
         <ul aria-label="Drift">
           {drift.unplanned.map((d) => (
-            <li key={"u" + pairKey(d)}>
+            <li key={"u" + pairKey(d)} ref={rowRef}>
               Not in the plan: {named(d.from)} – {named(d.to)} (
               {d.via.map((x) => `${x.kind}: ${x.from} → ${x.to}`).join("; ")})
               {compare("unplanned", d)}
             </li>
           ))}
           {drift.missing.map((d) => (
-            <li key={"m" + pairKey(d)}>
+            <li key={"m" + pairKey(d)} ref={rowRef}>
               Not in the code: {named(d.from)} {d.kind} {named(d.to)}
               {d.codeKinds &&
                 ` (the code shows: ${d.codeKinds.join(", ") || "other links"})`}
@@ -223,7 +231,7 @@ function DriftRows({
             </li>
           ))}
           {drift.unconfirmed.map((d) => (
-            <li key={"c" + pairKey(d)}>
+            <li key={"c" + pairKey(d)} ref={rowRef}>
               Cannot confirm: {named(d.from)} {d.kind} {named(d.to)} ({d.reason}
               ){compare("unconfirmed", d)}
             </li>
