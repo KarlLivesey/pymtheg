@@ -261,6 +261,9 @@ try {
   await expect(sites).toContainText(
     "main calls ComputeTotal at service/main.go:18",
   );
+  await expect(sites.locator(".code-graph-source strong")).toHaveText(
+    "fmt.Println(pricing.ComputeTotal(cart.Items()))",
+  );
   await sites.getByRole("button", { name: "Copy location" }).click();
   await expect(sites.getByLabel("Copy location manually")).toHaveValue(
     "service/main.go:18",

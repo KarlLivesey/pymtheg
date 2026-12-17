@@ -2,7 +2,7 @@
 import type { FocusTarget } from "./CodeGraphPanel";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { CopyText } from "./CopyId";
-import { CopyLocation } from "./DeclarationSource";
+import { CopyLocation, NumberedSource } from "./DeclarationSource";
 
 /** The start stays available while browsing for a destination. */
 export function CallPathStart({
@@ -95,6 +95,13 @@ export function CallPathResult({
                       {site.file}:{site.line}
                     </code>{" "}
                     <CopyLocation source={site} />
+                    {site.context && (
+                      <NumberedSource
+                        lines={site.context.lines}
+                        firstLine={site.context.firstLine}
+                        highlight={site.line}
+                      />
+                    )}
                   </>
                 )}
               </li>

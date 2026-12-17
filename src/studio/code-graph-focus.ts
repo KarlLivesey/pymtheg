@@ -10,8 +10,17 @@ import {
 } from "../graph/command-queries-path.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
+import type { GraphLink } from "../graph/types.js";
 import { lineOf, lineStarts } from "../shared/lines.js";
-import { STRUCTURE, type CodeGraphEdge, type EdgeClass } from "./code-graph.js";
+import {
+  fileSource,
+  sourceContext,
+  sourceLines,
+  STRUCTURE,
+  type CodeGraphEdge,
+  type EdgeClass,
+  type SourceContext,
+} from "./code-graph.js";
 
 export interface FocusNode {
   id: string;
@@ -22,13 +31,18 @@ export interface FocusNode {
   /** Links from the focused declaration (0 for itself). */
   hop: number;
 }
+interface CallSite {
+  file: string;
+  line: number;
+  context?: SourceContext;
+}
 export interface FocusView {
   focus: string;
   direction: "out" | "in" | "path";
   depth: number;
   nodes: FocusNode[];
   /** Each step of a call path identifies the call used to reach the next node. */
-  edges: (CodeGraphEdge & { site?: { file: string; line: number } })[];
+  edges: (CodeGraphEdge & { site?: CallSite })[];
   /** Declarations reached but not shown (beyond the node limit; at least this many). */
   more: number;
   /** For a path: whether a call path was found within the depth. */
@@ -47,8 +61,10 @@ const NODE_LIMIT = 60,
   MAX_DEPTH = 4;
 
 /** Declarations and call sites share one line table per file for this read. */
-function sourceLocations(store: SqliteGraphStore) {
-  const lines = new Map<string, number[]>();
+function sourceLocations(
+  store: SqliteGraphStore,
+  lines = new Map<string, number[]>(),
+) {
   return ({ file, range }: { file: string; range: { start: number } }) => {
     let starts = lines.get(file);
     if (!starts) {
@@ -197,7 +213,21 @@ export function pathView(
     "first-per-target",
   );
   const ids = route?.ids ?? [from, to];
-  const locate = sourceLocations(store);
+  const links = route?.edges ?? [];
+  const lines = new Map<string, number[]>();
+  const sites = new Map<GraphLink, CallSite>();
+  // Extract every call in a file before releasing its text. Keep the line
+  // table for declarations and the excerpts for up to ten calls.
+  for (const path of new Set(links.map((link) => link.file))) {
+    const file = fileSource(store, path);
+    lines.set(path, sourceLines(file));
+    for (const link of links) {
+      if (link.file !== path) continue;
+      const context = sourceContext(file, link.range.start);
+      if (context) sites.set(link, { file: path, line: context.line, context });
+    }
+  }
+  const locate = sourceLocations(store, lines);
   return {
     ...empty,
     nodes: located(
@@ -206,10 +236,10 @@ export function pathView(
       locations,
       locate,
     ),
-    edges: (route?.edges ?? []).map((link, i) => ({
+    edges: links.map((link, i) => ({
       from: ids[i]!,
       to: ids[i + 1]!,
-      site: locate(link),
+      site: sites.get(link) ?? locate(link),
       kind: link.kind,
       class: link.targetId === ids[i + 1] ? "resolved" : "all-of",
       count: 1,
