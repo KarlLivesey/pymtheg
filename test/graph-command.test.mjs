@@ -221,6 +221,7 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       assert.equal(bounded.status, "bounded");
       assert.equal(bounded.truncated, true);
       assert.equal(bounded.data.depth, 1);
+      assert.equal(bounded.data.searchIncomplete, undefined);
       // An implementer is reached through `implements`, not as a callee.
       const possible = await executeGraph({
         command: "path",

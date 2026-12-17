@@ -141,6 +141,7 @@ export function pathQuery(
       from: start,
       to: target,
       found: path !== null,
+      ...(!path && search.incomplete && { searchIncomplete: true }),
       certainty: path?.certainty ?? null,
       symbols: path?.ids.map(symbol) ?? [],
       links: links(path?.edges ?? []),

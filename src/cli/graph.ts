@@ -267,7 +267,14 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
         lines.push(
           `  ${item.certainty} caller at depth ${item.distance}: ${symbolLine(item.symbol)}`,
         );
-    if (data.found !== undefined)
+    if (data.searchIncomplete)
+      lines.push(
+        "Call path: search incomplete at the link or symbol limit. A path may still exist.",
+        query.maxEdges && query.maxEdges < 10000
+          ? `Try --limit above ${query.maxEdges} or trace via an intermediate symbol.`
+          : "Try tracing via an intermediate symbol.",
+      );
+    else if (data.found !== undefined)
       lines.push(
         routeFound
           ? `Call path: ${query.certainty}, ${(data.links as unknown[]).length === 1 ? "1 call" : `${(data.links as unknown[]).length} calls`} (a shortest route; others may exist)`
