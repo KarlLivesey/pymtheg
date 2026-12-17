@@ -96,8 +96,12 @@ export function resolveGo(
   moduleId: string,
   context: ResolutionContext,
   source?: DependencySource,
+  linkProgress?: ProjectAnalysisContext["linkProgress"],
 ): ResolutionResult {
-  return runGoResolver(createGoResolver(moduleId, context, false, source));
+  return runGoResolver(
+    createGoResolver(moduleId, context, false, source),
+    linkProgress,
+  );
 }
 
 /**

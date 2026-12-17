@@ -616,7 +616,7 @@ const go: LanguageModule = {
       signal,
     ),
   analyze,
-  resolve: async (context) => {
+  resolve: async (context, linkProgress) => {
     count(
       "resolve.go.decisionFiles",
       context.resolutionFiles?.size ??
@@ -626,7 +626,7 @@ const go: LanguageModule = {
       context.contextFiles,
       context.root,
     );
-    return resolveGo(ID, context, dependencySource);
+    return resolveGo(ID, context, dependencySource, linkProgress);
   },
 };
 export default go;

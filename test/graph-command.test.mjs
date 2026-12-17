@@ -78,9 +78,13 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
         (p) => p.phase === "parse" && p.done > 0 && p.total >= p.done,
       ),
     );
-    for (const language of ["go", "rust"]) {
+    for (const [language, phase] of [
+      ["go", "check-links"],
+      ["rust", "check-links"],
+      ["go", "resolve-links"],
+    ]) {
       const checking = progress.filter(
-        (p) => p.phase === "check-links" && p.module === language,
+        (p) => p.phase === phase && p.module === language,
       );
       assert.equal(checking[0]?.done, 0);
       assert.ok(checking.some((p) => p.done > 0 && p.done < p.total));
