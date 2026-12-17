@@ -355,14 +355,20 @@ export async function planDrift(
                     );
                   else {
                     const via = JSON.parse(String(row.via)) as unknown[];
+                    const prior = forward ? row.ab : row.ba;
+                    const along = way(prior);
+                    // Once the examples are full, only a new direction or
+                    // kind can change the pair. Even [] adds a direction.
+                    if (via.length < 3) via.push(step);
+                    else if (along === prior) continue;
                     const kinds = JSON.parse(String(row.kinds)) as string[];
                     setPair.run(
-                      JSON.stringify(via.length < 3 ? [...via, step] : via),
+                      JSON.stringify(via),
                       JSON.stringify(
                         [...new Set([...kinds, ...supported])].sort(),
                       ),
-                      forward ? way(row.ab) : (row.ab as string | null),
-                      forward ? (row.ba as string | null) : way(row.ba),
+                      forward ? along : (row.ab as string | null),
+                      forward ? (row.ba as string | null) : along,
                       a,
                       b,
                     );
