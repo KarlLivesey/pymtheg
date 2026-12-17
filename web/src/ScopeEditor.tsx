@@ -54,7 +54,8 @@ function Domain({
   kind: string;
 }) {
   const [expanded, setExpanded] = useState(false);
-  const focusCopy = useRef<number | null>(null);
+  const focusExample = useRef<number | null>(null);
+  const addExample = useRef<HTMLButtonElement>(null);
   const raw = record(domains) ? domains[name] : undefined;
   const values: unknown[] | undefined = Array.isArray(raw) ? raw : undefined;
   const active = values !== undefined;
@@ -148,23 +149,23 @@ function Domain({
                 className="domain-example"
                 key={index}
                 ref={(row) => {
-                  if (!row || focusCopy.current !== index) return;
-                  focusCopy.current = null;
-                  const field = row.querySelector<HTMLElement>("input, select");
-                  (
-                    field ?? row.querySelector<HTMLElement>("button:enabled")
-                  )?.focus();
+                  if (!row || focusExample.current !== index) return;
+                  focusExample.current = null;
+                  const field = row.querySelector<HTMLElement>(
+                    "input, select, .list-value button[aria-disabled=false]",
+                  );
+                  (field ?? row.querySelector("strong"))?.focus();
                 }}
               >
                 <div className="example-heading">
-                  <strong>Example {index + 1}</strong>
+                  <strong tabIndex={-1}>Example {index + 1}</strong>
                   <button
                     type="button"
                     className="text-link"
                     aria-label={`Duplicate ${name} example ${index + 1}`}
                     disabled={full}
                     onClick={() => {
-                      focusCopy.current = index + 1;
+                      focusExample.current = index + 1;
                       onChange(values.toSpliced(index + 1, 0, value));
                     }}
                   >
@@ -174,9 +175,13 @@ function Domain({
                     type="button"
                     className="text-link"
                     aria-label={`Remove ${name} example ${index + 1}`}
-                    onClick={() =>
-                      onChange(values.filter((_, i) => i !== index))
-                    }
+                    onClick={() => {
+                      const next = values.toSpliced(index, 1);
+                      if (next.length) {
+                        focusExample.current = Math.min(index, next.length - 1);
+                      } else addExample.current?.focus();
+                      onChange(next);
+                    }}
                   >
                     Remove
                   </button>
@@ -194,10 +199,14 @@ function Domain({
             ))}
           </div>
           <button
+            ref={addExample}
             type="button"
             className="button secondary"
             disabled={full}
-            onClick={() => onChange([...values, initialValue(shape)])}
+            onClick={() => {
+              focusExample.current = values.length;
+              onChange([...values, initialValue(shape)]);
+            }}
           >
             Add example for {name}
           </button>

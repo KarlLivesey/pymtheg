@@ -73,7 +73,12 @@ try {
   await expect(copy).toHaveValue("2");
   await copy.fill("1");
   await expect(original).toHaveValue("2");
-  await reader.getByRole("button", { name: "Remove reader example 2" }).click();
+  await reader
+    .getByRole("button", { name: "Remove reader example 2" })
+    .press("Enter");
+  await expect(
+    page.getByLabel("reader example 1 / suspended", { exact: true }),
+  ).toBeFocused();
   const books = page
     .locator("fieldset")
     .filter({ has: page.locator("legend").filter({ hasText: "books" }) });
@@ -87,7 +92,15 @@ try {
     .filter({ has: page.locator("legend").filter({ hasText: "label" }) })
     .getByLabel("Choose specific inputs")
     .check();
-  await page.getByLabel("label example 1", { exact: true }).fill("Library A");
+  await page
+    .getByRole("button", { name: "Remove label example 1" })
+    .press("Enter");
+  const addLabel = page.getByRole("button", { name: "Add example for label" });
+  await expect(addLabel).toBeFocused();
+  await addLabel.press("Enter");
+  const label = page.getByLabel("label example 1", { exact: true });
+  await expect(label).toBeFocused();
+  await label.fill("Library A");
   await page
     .locator("fieldset")
     .filter({ has: page.locator("legend").filter({ hasText: "choice" }) })
