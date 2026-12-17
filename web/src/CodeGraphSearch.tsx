@@ -25,6 +25,8 @@ import {
   type PathFilter,
 } from "./CodeSearch";
 
+const pageStep = 10;
+
 const scopes: Record<GraphSearchScope, string> = {
   all: "All",
   "this-file": "This file",
@@ -235,6 +237,13 @@ export function CodeGraphSearch({
                 if (e.key === "ArrowDown")
                   setHighlight(hits[active === last ? 0 : active + 1]);
                 else setHighlight(hits[active <= 0 ? last : active - 1]);
+              } else if (e.key === "PageDown" || e.key === "PageUp") {
+                e.preventDefault();
+                const next =
+                  e.key === "PageDown"
+                    ? Math.min(active + pageStep, hits.length - 1)
+                    : Math.max(active - pageStep, 0);
+                setHighlight(hits[next]);
               } else if (e.key === "Enter") {
                 e.preventDefault();
                 if (!suggesting || active >= 0)
@@ -371,6 +380,11 @@ export function CodeGraphSearch({
             <span>
               <kbd>↑</kbd> <kbd>↓</kbd> Move
             </span>
+            {hits.length > pageStep && (
+              <span>
+                <kbd>PgUp</kbd> <kbd>PgDn</kbd> Jump {pageStep}
+              </span>
+            )}
             <span>
               <kbd>Enter</kbd> Open
             </span>

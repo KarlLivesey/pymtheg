@@ -102,7 +102,11 @@ try {
   const scope = graph.getByRole("combobox", { name: "Search in", exact: true });
   await search.fill("total.go");
   await expect(results).toContainText("File graph");
-  await expect(results).toContainText("File source");
+  const selectedResult = results.getByRole("option", { selected: true });
+  await search.press("PageDown");
+  await expect(selectedResult).toContainText("File source");
+  await search.press("PageUp");
+  await expect(selectedResult).toContainText("File graph");
   await scope.selectOption("files");
   await expect(results.getByRole("option")).toHaveCount(1);
   await expect(results).toContainText("File graph");
