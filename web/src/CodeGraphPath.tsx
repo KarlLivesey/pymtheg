@@ -2,6 +2,7 @@
 import type { FocusTarget } from "./CodeGraphPanel";
 import type { FocusView } from "../../src/studio/code-graph-focus";
 import { CopyText } from "./CopyId";
+import { CopyLocation } from "./DeclarationSource";
 
 /** The start stays available while browsing for a destination. */
 export function CallPathStart({
@@ -38,7 +39,11 @@ export function CallPathResult({
 }) {
   const start = data.nodes.find((node) => node.id === data.focus);
   const end = data.nodes.find((node) => node.id === to);
-  if (!start || !end)
+  if (
+    !start ||
+    !end ||
+    (data.found && data.nodes.length !== data.edges.length + 1)
+  )
     return (
       <p className="message notice-message">
         A declaration in this call path is no longer in the code index.
@@ -73,6 +78,27 @@ export function CallPathResult({
           manualLabel="Copy call path manually"
           multiline
         />
+      )}
+      {path && data.edges.length > 0 && (
+        <details className="code-call-sites">
+          <summary>Call sites</summary>
+          <ol>
+            {data.edges.map(({ from, site }, i) => (
+              <li key={from}>
+                {data.nodes[i]!.name} calls {data.nodes[i + 1]!.name}
+                {site && (
+                  <>
+                    {" at "}
+                    <code>
+                      {site.file}:{site.line}
+                    </code>{" "}
+                    <CopyLocation source={site} />
+                  </>
+                )}
+              </li>
+            ))}
+          </ol>
+        </details>
       )}
     </div>
   );
