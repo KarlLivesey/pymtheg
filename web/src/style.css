@@ -5275,7 +5275,8 @@ label.file-filter {
 .code-graph-warning {
   overflow-wrap: anywhere;
 }
-.code-graph-warning .code-graph-source {
+.code-graph-warning .code-graph-source,
+.code-call-sites .code-graph-source {
   white-space: pre-wrap;
 }
 .copy-excerpt {

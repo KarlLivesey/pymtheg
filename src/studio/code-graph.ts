@@ -187,6 +187,42 @@ export function sourceLines(file: GraphSource, through = file.text.length) {
   return file.starts;
 }
 
+export interface SourceContext {
+  line: number;
+  firstLine: number;
+  lines: string[];
+}
+
+/** Keep the reported position in view even on a long line or at EOF. */
+export function sourceContext(
+  file: GraphSource,
+  offset: number,
+): SourceContext | undefined {
+  const width = 160;
+  const { text, starts } = file;
+  if (!Number.isInteger(offset) || offset < 0 || offset > text.length) return;
+  const line = lineOf(sourceLines(file, offset), offset);
+  if (starts[line] !== undefined) sourceLines(file, starts[line]);
+  const firstLine = Math.max(1, line - 1);
+  const lines: string[] = [];
+  for (let i = firstLine - 1; i <= line && i < starts.length; i++) {
+    const start = starts[i]!;
+    let end = starts[i + 1] === undefined ? text.length : starts[i + 1]! - 1;
+    if (text[end - 1] === "\r") end--;
+    const from =
+      i === line - 1
+        ? Math.max(start, Math.min(offset - width / 2, end - width))
+        : start;
+    const to = Math.min(end, from + width);
+    const part = text
+      .slice(from, to)
+      .replace(/^\p{Surrogate}|\p{Surrogate}$/gu, "");
+    lines.push((from > start ? "…" : "") + part + (to < end ? "…" : ""));
+  }
+  // Cached excerpts must not retain the whole source through sliced strings.
+  return { line, firstLine, lines: structuredClone(lines) };
+}
+
 /** Fold before paging. A nested declaration follows its owner, including
  * when search opens it directly or an edge leads to a different page. */
 function declarationPage(
