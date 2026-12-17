@@ -458,15 +458,14 @@ test("the code graph shows a folder's children with their links counted, a file'
         (e) => e.from === main.id && e.to.startsWith("file:service/pricing/"),
       ),
     );
-    const touches = await get(
-      `focus?id=${encodeURIComponent(main.id)}&direction=out&depth=1`,
-    );
+    const focus = `focus?id=${encodeURIComponent(main.id)}&direction=out&depth=1`;
+    const touches = await get(focus);
     const total = touches.nodes.find((n) => n.name === "ComputeTotal");
     assert.equal(total?.file, "service/pricing/total.go");
     const callers = await get(
       `focus?id=${encodeURIComponent(total.id)}&direction=in&depth=1`,
     );
-    assert.ok(callers.nodes.some((n) => n.id === main.id));
+    assert.equal(callers.nodes.find((n) => n.id === main.id)?.hop, 1);
     const path = await get(
       `path?from=${encodeURIComponent(main.id)}&to=${encodeURIComponent(total.id)}`,
     );
@@ -475,16 +474,19 @@ test("the code graph shows a folder's children with their links counted, a file'
       path.nodes.map((n) => n.name),
       ["main", "ComputeTotal"],
     );
-    // The next index keeps the folder counts current (the edited file only).
+    // The next index updates both the declaration line and the folder counts.
     const main_go = join(dir, "service", "main.go");
     await writeFile(
       main_go,
-      (await readFile(main_go, "utf8")).replace(
-        "\tfmt.Println(pricing.ComputeTotal(cart.Items()))\n",
-        "",
-      ),
+      "\n" +
+        (await readFile(main_go, "utf8")).replace(
+          "\tfmt.Println(pricing.ComputeTotal(cart.Items()))\n",
+          "",
+        ),
     );
     await executeGraph({ command: "index", root: dir });
+    const refreshed = await get(focus);
+    assert.equal(refreshed.nodes.find((n) => n.id === main.id)?.line, 10);
     const updated = await get("folder-links?dir=service");
     assert.notEqual(updated.snapshot, folder.snapshot);
     assert.equal(updated.snapshot, (await get("folder?dir=service")).snapshot);

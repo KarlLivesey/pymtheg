@@ -36,7 +36,11 @@ export interface FocusView {
   incomplete?: true;
 }
 
+/** Locations belong to one graph version. The hop belongs to the current view. */
+export type FocusLocations = Map<string, Omit<FocusNode, "hop">>;
+
 const NODE_LIMIT = 60,
+  LOCATION_LIMIT = 4 * NODE_LIMIT,
   /** Neighbours read per declaration, busiest first. */
   NEIGHBOUR_LIMIT = 200,
   MAX_DEPTH = 4;
@@ -44,9 +48,15 @@ const NODE_LIMIT = 60,
 function located(
   store: SqliteGraphStore,
   ids: { id: string; hop: number }[],
+  locations: FocusLocations,
 ): FocusNode[] {
   const lines = new Map<string, number[]>();
   return ids.flatMap(({ id, hop }) => {
+    const cached = locations.get(id);
+    if (cached) {
+      store.readCheckpoint?.();
+      return [{ ...cached, hop }];
+    }
     const symbol = graphStore.getSymbol(store, id);
     if (!symbol) return [];
     let starts = lines.get(symbol.file);
@@ -56,16 +66,17 @@ function located(
       );
       lines.set(symbol.file, starts);
     }
-    return [
-      {
-        id,
-        name: symbol.identity || symbol.name,
-        kind: symbol.kind,
-        file: symbol.file,
-        line: lineOf(starts, symbol.range.start),
-        hop,
-      },
-    ];
+    const location = {
+      id,
+      name: symbol.identity || symbol.name,
+      kind: symbol.kind,
+      file: symbol.file,
+      line: lineOf(starts, symbol.range.start),
+    };
+    if (locations.size >= LOCATION_LIMIT)
+      locations.delete(locations.keys().next().value!);
+    locations.set(id, location);
+    return [{ ...location, hop }];
   });
 }
 
@@ -75,6 +86,7 @@ export function focusView(
   id: string,
   direction: "out" | "in",
   depth: number,
+  locations: FocusLocations,
 ): FocusView {
   depth = Math.max(1, Math.min(MAX_DEPTH, Math.floor(depth) || 1));
   // Each declaration's links, counted per neighbour, busiest first.
@@ -136,6 +148,7 @@ export function focusView(
     nodes: located(
       store,
       [...hops].map(([node, hop]) => ({ id: node, hop })),
+      locations,
     ),
     edges: [...edges.values()],
     more: unshown.size,
@@ -148,6 +161,7 @@ export function pathView(
   from: string,
   to: string,
   depth: number,
+  locations: FocusLocations,
 ): FocusView {
   depth = Math.max(1, Math.min(10, Math.floor(depth) || 6));
   const start = graphStore.getSymbol(store, from),
@@ -182,6 +196,7 @@ export function pathView(
     nodes: located(
       store,
       ids.map((id, hop) => ({ id, hop })),
+      locations,
     ),
     edges: (route?.edges ?? []).map((link, i) => ({
       from: ids[i]!,

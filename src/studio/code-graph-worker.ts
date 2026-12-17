@@ -23,7 +23,11 @@ import {
   refreshRollup,
 } from "./code-graph-folders.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
-import { focusView, pathView } from "./code-graph-focus.js";
+import {
+  type FocusLocations,
+  focusView,
+  pathView,
+} from "./code-graph-focus.js";
 import type { CodeGraphJob, CodeGraphRequest } from "./code-graph-jobs.js";
 
 type FolderRequest = Extract<CodeGraphRequest, { dir: string }>;
@@ -39,6 +43,7 @@ interface WorkerState {
   store: SqliteGraphStore | null;
   version: number | null;
   answers: Map<string, Answer>;
+  locations: FocusLocations;
   source: SourceCache;
   /** The folder rollup, opened on first use, and its parts checked for this data version. */
   rollup: DatabaseSync | null;
@@ -50,6 +55,7 @@ const state: WorkerState = {
   store: null,
   version: null,
   answers: new Map(),
+  locations: new Map(),
   source: {},
   rollup: null,
   fresh: new Set(),
@@ -105,9 +111,15 @@ function read(
         state.source,
       );
     case "focus":
-      return focusView(store, request.id, request.direction, request.depth);
+      return focusView(
+        store,
+        request.id,
+        request.direction,
+        request.depth,
+        state.locations,
+      );
     case "path":
-      return pathView(store, request.from, request.to, 6);
+      return pathView(store, request.from, request.to, 6, state.locations);
     case "search":
       return searchNodes(store, request.text, request.scope, request.path);
   }
@@ -206,6 +218,7 @@ function answerForVersion(
   if (version !== state.version) {
     state.version = version;
     state.answers.clear();
+    state.locations.clear();
     state.source = {};
     state.fresh.clear();
   }
