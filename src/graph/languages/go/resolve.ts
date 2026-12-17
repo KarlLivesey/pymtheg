@@ -50,7 +50,7 @@ import {
 } from "./resolve-build.js";
 import { denote, select } from "./resolve-denote.js";
 import { implementsLinks } from "./resolve-implements.js";
-import { compareText, index } from "./resolve-index.js";
+import { compareText, index, push2 } from "./resolve-index.js";
 import {
   dependencyName,
   type LibraryBinding,
@@ -595,32 +595,33 @@ function failedFileCause(r: GoResolver, link: GraphLink): string[] {
   return involvedCause(lookups, link);
 }
 
+/** Store rows can arrive in ID order. Sort paths once per file, then
+ * compare positions only within that file. */
+function inSourceOrder<T extends GraphSymbol | GraphLink>(
+  items: readonly T[],
+  name: (item: T) => string,
+): T[] {
+  const groups = new Map<string, T[]>();
+  for (const item of items) push2(groups, item.file, item);
+  const byPlace = (a: T, b: T) =>
+    a.range.start - b.range.start ||
+    a.range.end - b.range.end ||
+    compareText(a.kind, b.kind) ||
+    compareText(name(a), name(b)) ||
+    compareText(a.id, b.id);
+  const result = new Array<T>(items.length);
+  let next = 0;
+  for (const path of [...groups.keys()].sort(compareText))
+    for (const item of groups.get(path)!.sort(byPlace)) result[next++] = item;
+  return result;
+}
+
 /** The context's files, symbols and links in a fixed, source-based order. */
 function ordered(context: ResolutionContext): ResolutionContext {
-  const place = (item: {
-    file: string;
-    range: { start: number; end: number };
-    kind: string;
-  }) => [item.file, item.range.start, item.range.end, item.kind] as const;
-  const byPlace = (a: ReturnType<typeof place>, b: ReturnType<typeof place>) =>
-    compareText(a[0], b[0]) ||
-    a[1] - b[1] ||
-    a[2] - b[2] ||
-    compareText(a[3], b[3]);
   return {
     ...context,
     files: [...context.files].sort((a, b) => compareText(a.path, b.path)),
-    symbols: [...context.symbols].sort(
-      (a, b) =>
-        byPlace(place(a), place(b)) ||
-        compareText(a.identity, b.identity) ||
-        compareText(a.id, b.id),
-    ),
-    links: [...context.links].sort(
-      (a, b) =>
-        byPlace(place(a), place(b)) ||
-        compareText(a.targetName, b.targetName) ||
-        compareText(a.id, b.id),
-    ),
+    symbols: inSourceOrder(context.symbols, (symbol) => symbol.identity),
+    links: inSourceOrder(context.links, (link) => link.targetName),
   };
 }
