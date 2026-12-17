@@ -673,6 +673,8 @@ and freeze a new round.
 **Drift** compares the plan with the code. Use **Show drift** to see only
 connections missing from the plan, missing from the code or unconfirmed.
 Changing the filter returns to the first page and keeps the overall counts.
+Choose **Pause drift** to hide results and stop automatic comparisons while
+you work. **Resume drift** checks the selected page and filter again.
 Use **Next drift page** and **Previous drift page** to browse up to 100
 results of each kind per page.
 Choose **Compare records** to read both current notes and their acceptance
