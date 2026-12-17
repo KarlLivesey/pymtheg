@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: MIT
+import type { PlanDrift } from "../../src/architecture/plan-drift";
+
 // Text for a value read from an untyped report or edit field: scalars as
 // written, structured values as JSON rather than "[object Object]".
 export function displayValue(value: unknown): string {
@@ -23,4 +25,24 @@ export function displayValue(value: unknown): string {
 export function shownRecordId(id: string): string {
   const bare = id.replace(/^plan:/, "");
   return bare.length > 16 ? bare.slice(0, 8) + "…" : bare;
+}
+
+/** A link kind alone can't distinguish a planned call from its reverse. */
+export function driftEvidence(
+  gap: PlanDrift["missing"][number] | PlanDrift["unconfirmed"][number],
+  name: (id: string) => string,
+) {
+  if (gap.codeRunsOtherWay) {
+    const from = name(gap.to);
+    const to = name(gap.from);
+    const reverse =
+      from === to ? "the reverse direction" : `${from} ${gap.kind} ${to}`;
+    const other = gap.codeKinds?.filter((kind) => kind !== gap.kind);
+    return (
+      ` (the code shows ${reverse})` +
+      (other?.length ? ` (also linked by ${other.join(", ")})` : "")
+    );
+  }
+  if ("reason" in gap || !gap.codeKinds) return "";
+  return ` (the code shows: ${gap.codeKinds.join(", ") || "other links"})`;
 }
