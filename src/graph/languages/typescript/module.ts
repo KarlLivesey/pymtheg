@@ -22,7 +22,7 @@ import {
 } from "./project.js";
 import type { KeptParses } from "./project-parses.js";
 import { checkSummaries, summarized } from "./stored-summary.js";
-import { count } from "../../work.js";
+import { count, linkCheckProgress } from "../../work.js";
 
 /** Complete records available to a scoped analysis with light input. */
 const namedRecords = new WeakMap<object, Named>();
@@ -486,13 +486,16 @@ export function typescriptAnalysis(
         return runAnalysis(inputsOf(), model, scope, sinkOf());
       }
     },
-    resolve({ symbols, links }) {
+    resolve({ symbols, links }, linkProgress) {
       const byKey = new Map<string, string>();
       for (const symbol of symbols)
         if (symbol.module === "typescript")
           byKey.set(`${symbol.file}\0${symbol.key}`, symbol.id);
       const resolutions: LinkResolution[] = [];
+      const report = linkCheckProgress(links.length, linkProgress);
+      let checked = 0;
       for (const link of links) {
+        report?.(checked++);
         const data = link.data as
           | {
               libraryFacts?: LibraryTarget[];
@@ -532,6 +535,7 @@ export function typescriptAnalysis(
         else if (ids.length >= 2)
           resolutions.push({ linkId: link.id, candidateIds: ids });
       }
+      report?.(checked);
       return resolutions;
     },
   };

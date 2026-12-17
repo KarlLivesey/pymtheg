@@ -126,6 +126,8 @@ function indexProgress(progress: GraphProgress) {
       return `Analysing ${language || "code"}${count}`;
     case "resolve": {
       // The outer phase reports the project file total.
+      if (total > 0 && done === total)
+        return `Finishing ${language || "code"} resolution…`;
       const links = language ? `${language} links` : "links";
       return total > 0
         ? `Resolving ${links} across ${total} ${files}…`
