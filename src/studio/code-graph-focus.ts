@@ -27,7 +27,8 @@ export interface FocusView {
   direction: "out" | "in" | "path";
   depth: number;
   nodes: FocusNode[];
-  edges: CodeGraphEdge[];
+  /** Each step of a call path identifies the call used to reach the next node. */
+  edges: (CodeGraphEdge & { site?: { file: string; line: number } })[];
   /** Declarations reached but not shown (beyond the node limit; at least this many). */
   more: number;
   /** For a path: whether a call path was found within the depth. */
@@ -45,12 +46,25 @@ const NODE_LIMIT = 60,
   NEIGHBOUR_LIMIT = 200,
   MAX_DEPTH = 4;
 
+/** Declarations and call sites share one line table per file for this read. */
+function sourceLocations(store: SqliteGraphStore) {
+  const lines = new Map<string, number[]>();
+  return ({ file, range }: { file: string; range: { start: number } }) => {
+    let starts = lines.get(file);
+    if (!starts) {
+      starts = lineStarts(graphStore.fileSnapshot(store, file)?.text ?? "");
+      lines.set(file, starts);
+    }
+    return { file, line: lineOf(starts, range.start) };
+  };
+}
+
 function located(
   store: SqliteGraphStore,
   ids: { id: string; hop: number }[],
   locations: FocusLocations,
+  locate = sourceLocations(store),
 ): FocusNode[] {
-  const lines = new Map<string, number[]>();
   return ids.flatMap(({ id, hop }) => {
     const cached = locations.get(id);
     if (cached) {
@@ -59,19 +73,11 @@ function located(
     }
     const symbol = graphStore.getSymbol(store, id);
     if (!symbol) return [];
-    let starts = lines.get(symbol.file);
-    if (!starts) {
-      starts = lineStarts(
-        graphStore.fileSnapshot(store, symbol.file)?.text ?? "",
-      );
-      lines.set(symbol.file, starts);
-    }
     const location = {
       id,
       name: symbol.identity || symbol.name,
       kind: symbol.kind,
-      file: symbol.file,
-      line: lineOf(starts, symbol.range.start),
+      ...locate(symbol),
     };
     if (locations.size >= LOCATION_LIMIT)
       locations.delete(locations.keys().next().value!);
@@ -191,16 +197,19 @@ export function pathView(
     "first-per-target",
   );
   const ids = route?.ids ?? [from, to];
+  const locate = sourceLocations(store);
   return {
     ...empty,
     nodes: located(
       store,
       ids.map((id, hop) => ({ id, hop })),
       locations,
+      locate,
     ),
     edges: (route?.edges ?? []).map((link, i) => ({
       from: ids[i]!,
       to: ids[i + 1]!,
+      site: locate(link),
       kind: link.kind,
       class: link.targetId === ids[i + 1] ? "resolved" : "all-of",
       count: 1,

@@ -322,6 +322,8 @@ Choose **Clear start** there or **Start here instead** on another declaration.
 the first search found no path. It leaves your chosen start in place.
 **Copy call path** copies the declarations in order, one per line, with
 each declaration’s project-relative file and line number.
+Expand **Call sites** to see where each call in the path occurs. **Copy location**
+copies the project-relative file and line of that call.
 If Studio reports an incomplete search, a path may still exist. Try starting
 from an intermediate declaration closer to the destination.
 When tracing links or following a call path, select a declaration and choose

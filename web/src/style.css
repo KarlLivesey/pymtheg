@@ -5063,6 +5063,21 @@ label.file-filter {
   overflow-wrap: anywhere;
   text-align: left;
 }
+.code-call-sites {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.code-call-sites summary {
+  cursor: pointer;
+  color: var(--accent);
+}
+.code-call-sites ol {
+  margin: var(--space-2) 0 0;
+  padding-left: 1.5em;
+}
+.code-call-sites input {
+  max-width: 100%;
+}
 .code-graph-start,
 .code-graph-legend {
   display: flex;

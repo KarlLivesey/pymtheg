@@ -243,6 +243,8 @@ try {
   await expect(graph.getByText(/No call path within/)).toBeVisible();
   const copyPath = graph.getByRole("button", { name: "Copy call path" });
   await expect(copyPath).toHaveCount(0);
+  const sites = graph.locator(".code-call-sites");
+  await expect(sites).toHaveCount(0);
   await graph.getByRole("button", { name: "Trace reverse path" }).click();
   await expect(
     graph.getByText("Call path from main to ComputeTotal"),
@@ -251,7 +253,16 @@ try {
   await expect(graph.getByLabel("Copy call path manually")).toHaveValue(
     "main (service/main.go:9)\nComputeTotal (service/pricing/total.go:4)",
   );
+  await sites.getByText("Call sites").press("Enter");
+  await expect(sites).toContainText(
+    "main calls ComputeTotal at service/main.go:18",
+  );
+  await sites.getByRole("button", { name: "Copy location" }).click();
+  await expect(sites.getByLabel("Copy location manually")).toHaveValue(
+    "service/main.go:18",
+  );
   await back.click();
+  await expect(sites).toHaveCount(0);
   await expect(graph.getByText(/No call path within/)).toBeVisible();
   await back.click();
   await panel.getByRole("button", { name: "Start here instead" }).click();
