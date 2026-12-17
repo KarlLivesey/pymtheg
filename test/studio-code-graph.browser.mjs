@@ -241,10 +241,16 @@ try {
     .getByRole("button", { name: "Call path from ComputeTotal to here" })
     .click();
   await expect(graph.getByText(/No call path within/)).toBeVisible();
+  const copyPath = graph.getByRole("button", { name: "Copy call path" });
+  await expect(copyPath).toHaveCount(0);
   await graph.getByRole("button", { name: "Trace reverse path" }).click();
   await expect(
     graph.getByText("Call path from main to ComputeTotal"),
   ).toBeVisible();
+  await copyPath.click();
+  await expect(graph.getByLabel("Copy call path manually")).toHaveValue(
+    "main (service/main.go:9)\nComputeTotal (service/pricing/total.go:4)",
+  );
   await back.click();
   await expect(graph.getByText(/No call path within/)).toBeVisible();
   await back.click();
