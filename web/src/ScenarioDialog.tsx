@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
 import { exactInteger } from "../../src/shared/integer-json";
 import type {
@@ -31,9 +31,17 @@ function limit(text: string) {
     : NaN;
 }
 
+// Validate raw JSON, but keep unchanged values when editing guided examples.
+function editableScope(value: string | Record<string, unknown>) {
+  return typeof value === "string"
+    ? { text: value, parsed: scopeDraft(value) }
+    : { text: JSON.stringify(value, null, 2), parsed: value };
+}
+
 function draftOf(settings: ScenarioSettings) {
   return {
     ...settings,
+    scope: editableScope(settings.scope),
     maxSteps: String(settings.maxSteps),
     maxSamples: String(settings.maxSamples),
     timeoutMs: String(settings.timeoutMs ?? ""),
@@ -118,12 +126,14 @@ export function ScenarioDialog({
   );
   const settings: ScenarioSettings = {
     ...draft,
+    scope: draft.scope.text,
     maxSteps: limit(draft.maxSteps),
     maxSamples: limit(draft.maxSamples),
     timeoutMs: draft.timeoutMs.trim() ? limit(draft.timeoutMs) : null,
   };
-  const scope = useMemo(() => scopeDraft(draft.scope), [draft.scope]);
-  const editScope = useCallback((scope: string) => {
+  const scope = draft.scope.parsed;
+  const editScope = useCallback((value: string | Record<string, unknown>) => {
+    const scope = editableScope(value);
     setImported("");
     setSettingsError("");
     setDraft((current) => ({ ...current, scope }));
@@ -154,8 +164,8 @@ export function ScenarioDialog({
         throw Error("Choose a scope file of at most 2 MiB.");
       const bytes = await source.arrayBuffer();
       if (signal.aborted) return;
-      const scope = decodeUtf8(bytes, source.name);
-      readScope(scopeDraft(scope), selectedEntry);
+      const scope = editableScope(decodeUtf8(bytes, source.name));
+      readScope(scope.parsed, selectedEntry);
       setDraft({ ...draft, scope });
       setImported(source.name);
     } catch (error) {
