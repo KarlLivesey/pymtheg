@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The scenario dialog: behaviour-check limits and scope, project scenarios,
 // saving a scenario to the project and reproducing it from the command line.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { scenario, projectConfig } from "../../src/shared/config";
 import { exactInteger } from "../../src/shared/integer-json";
 import type {
@@ -123,6 +123,11 @@ export function ScenarioDialog({
     timeoutMs: draft.timeoutMs.trim() ? limit(draft.timeoutMs) : null,
   };
   const scope = useMemo(() => scopeDraft(draft.scope), [draft.scope]);
+  const editScope = useCallback((scope: string) => {
+    setImported("");
+    setSettingsError("");
+    setDraft((current) => ({ ...current, scope }));
+  }, []);
   const invalid = typeof scope === "string";
   function currentScenario() {
     return scenario({
@@ -418,11 +423,7 @@ export function ScenarioDialog({
               entry={selectedEntry}
               operations={scenarioOperations}
               value={settings.scope}
-              onChange={(scope) => {
-                setImported("");
-                setSettingsError("");
-                setDraft({ ...draft, scope });
-              }}
+              onChange={editScope}
             />
             <section className="save-scenario">
               <label>

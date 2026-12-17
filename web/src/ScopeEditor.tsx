@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { useState } from "react";
+import { memo, useState } from "react";
 import type { ValueShape } from "../../src/studio/shapes";
 import type { SymbolView } from "../../src/studio/protocol";
 import { object as record } from "./app-helpers";
@@ -148,7 +148,9 @@ function Domain({
     </fieldset>
   );
 }
-export function ScopeEditor({
+
+// Editing the seed, limits or scenario name leaves every example unchanged.
+export const ScopeEditor = memo(function ScopeEditor({
   parsed,
   entry,
   operations,
@@ -323,4 +325,4 @@ export function ScopeEditor({
       )}
     </section>
   );
-}
+});
