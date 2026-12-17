@@ -5106,13 +5106,20 @@ label.file-filter {
   flex: 1;
   min-height: 480px;
 }
+.code-graph-loading,
 .code-graph-canvas {
-  position: relative;
-  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 10px;
   background: var(--surface);
   min-height: 480px;
+}
+.code-graph-loading {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+}
+.code-graph-canvas {
+  position: relative;
+  overflow: hidden;
   touch-action: none;
   cursor: grab;
 }
@@ -5217,6 +5224,9 @@ label.file-filter {
 @media (max-width: 900px) {
   .code-graph-body {
     grid-template-columns: minmax(0, 1fr);
+  }
+  .code-graph-view:not(.design-graph) .code-graph-body {
+    flex: none;
   }
 }
 @media (max-width: 700px) {
