@@ -173,8 +173,10 @@ export function callRoute(
   targetId: string,
   depth: number,
   limit: number,
-  calls: "outgoing" | "first-per-target" = "outgoing",
+  mode: "report" | "route-only" = "report",
 ) {
+  const routeOnly = mode === "route-only";
+  const calls = routeOnly ? "first-per-target" : "outgoing";
   const queue = [
     {
       id: startId,
@@ -189,6 +191,9 @@ export function callRoute(
     if (current.id === targetId) {
       return current;
     }
+    // Reports include the calls at the depth boundary. A route cannot
+    // follow them, and breadth-first order puts all shallower nodes first.
+    if (routeOnly && current.edges.length === depth) break;
     const outgoing = graphStore.callLinks(store, current.id, calls, limit + 1);
     if (outgoing.length > limit) search.truncated = true;
     for (const link of outgoing.slice(0, limit)) {
@@ -220,12 +225,15 @@ export function callRoute(
         }
         visited.add(endpoint);
         search.visited.add(endpoint);
-        queue.push({
+        const next = {
           id: endpoint,
           ids: [...current.ids, endpoint],
           edges: [...current.edges, link],
           certainty: "definite",
-        });
+        };
+        // The first visit fixes the shortest route, including tie order.
+        if (routeOnly && endpoint === targetId) return next;
+        queue.push(next);
       }
     }
   }
