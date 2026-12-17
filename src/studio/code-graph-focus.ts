@@ -3,8 +3,10 @@
 // reaches it) up to N links away, and the call path between two
 // declarations. Each step reads only the links of the declarations reached
 // so far, through the store's source and target indexes.
-import { pathQuery } from "../graph/command-queries-path.js";
-import { queryView } from "../graph/command-queries-view.js";
+import {
+  callRoute,
+  ROUTE_SEARCH_BOUND,
+} from "../graph/command-queries-path.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { lineOf, lineStarts } from "../shared/lines.js";
@@ -137,7 +139,7 @@ export function focusView(
   };
 }
 
-/** The shortest call path from one declaration to another (the graph's own path query). */
+/** Studio draws only the definite route. Skip the reverse search for possible callers. */
 export function pathView(
   store: SqliteGraphStore,
   from: string,
@@ -157,43 +159,28 @@ export function pathView(
     found: false,
   };
   if (!start || !target) return empty;
-  const limit = 200;
-  const answer = pathQuery(
+  const route = callRoute(
     store,
-    queryView(store, limit),
-    start,
-    target,
+    { observed: new Map(), visited: new Set([from]), truncated: false },
+    from,
+    to,
     depth,
-    limit,
-  ).data as {
-    found: boolean;
-    symbols: ({ id: string } | null)[];
-    links: { kind: string; sourceId: string | null; targetId: string | null }[];
-  };
-  const ids = answer.found
-    ? answer.symbols.flatMap((s) => (s ? [s.id] : []))
-    : [from, to];
-  const order = new Map(ids.map((id, i) => [id, i]));
-  const edges: CodeGraphEdge[] = [];
-  for (let i = 1; i < ids.length && answer.found; i++) {
-    const [a, b] = [ids[i - 1]!, ids[i]!];
-    const link = answer.links.find((l) => l.sourceId === a);
-    edges.push({
-      from: a,
-      to: b,
-      kind: link?.kind ?? "calls",
-      // A step through a call resolved to several targets reaches each.
-      class: link && link.targetId !== b ? "all-of" : "resolved",
-      count: 1,
-    });
-  }
+    ROUTE_SEARCH_BOUND,
+  );
+  const ids = route?.ids ?? [from, to];
   return {
     ...empty,
     nodes: located(
       store,
-      ids.map((id) => ({ id, hop: order.get(id)! })),
+      ids.map((id, hop) => ({ id, hop })),
     ),
-    edges,
-    found: answer.found,
+    edges: (route?.edges ?? []).map((link, i) => ({
+      from: ids[i]!,
+      to: ids[i + 1]!,
+      kind: link.kind,
+      class: link.targetId === ids[i + 1] ? "resolved" : "all-of",
+      count: 1,
+    })),
+    found: route !== null,
   };
 }
