@@ -99,31 +99,47 @@ export function compareReports(current: Report, previous: Report) {
   };
 }
 /** Match repeated findings in report order, keeping each unmatched source index. */
-export function* unmatchedFindingIndices(left: Report, right: Report) {
+export function compareFindingIndices(current: Report, previous: Report) {
+  if (!current.diagnostics.length || !previous.diagnostics.length)
+    return {
+      added: Array.from(current.diagnostics.keys()),
+      notReported: Array.from(previous.diagnostics.keys()),
+    };
+
   const key = (d: Report["diagnostics"][number]) =>
     JSON.stringify([d.span.file, d.code, d.message]);
-  const counts = new Map<string, number>();
-  for (const d of right.diagnostics) {
+  const counts = new Map<string, { total: number; matched: number }>();
+  // Repeated findings share a counter. Keep the baseline order so we can
+  // consume the earliest matches without building any keys a second time.
+  const baseline = previous.diagnostics.map((d) => {
     const k = key(d);
-    counts.set(k, (counts.get(k) ?? 0) + 1);
+    let group = counts.get(k);
+    if (!group) {
+      group = { total: 0, matched: 0 };
+      counts.set(k, group);
+    }
+    group.total++;
+    return group;
+  });
+  const added: number[] = [];
+  const notReported: number[] = [];
+  for (const [index, d] of current.diagnostics.entries()) {
+    const group = counts.get(key(d));
+    if (group && group.matched < group.total) group.matched++;
+    else added.push(index);
   }
-  for (const [index, d] of left.diagnostics.entries()) {
-    const k = key(d),
-      n = counts.get(k) ?? 0;
-    if (n) counts.set(k, n - 1);
-    else yield index;
+  for (const [index, group] of baseline.entries()) {
+    if (group.matched) group.matched--;
+    else notReported.push(index);
   }
+  return { added, notReported };
 }
 
 export function compareFindings(current: Report, previous: Report) {
-  const difference = (left: Report, right: Report) =>
-    Array.from(
-      unmatchedFindingIndices(left, right),
-      (i) => left.diagnostics[i]!,
-    );
+  const { added, notReported } = compareFindingIndices(current, previous);
   return {
-    added: difference(current, previous),
-    notReported: difference(previous, current),
+    added: added.map((i) => current.diagnostics[i]!),
+    notReported: notReported.map((i) => previous.diagnostics[i]!),
   };
 }
 function fileHashes(report: Report) {

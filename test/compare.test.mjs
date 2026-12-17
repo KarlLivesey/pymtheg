@@ -74,10 +74,10 @@ test("report comparison counts repeated identical findings and includes removed 
       b = await read(
         "op f(n: Nat) -> Unit; flow main() -> Unit { call f(true); }",
       );
-    assert.equal(
-      compareReports(b, a).notReported.filter((d) => d.code === "T002").length,
-      1,
-    );
+    const typeErrors = (rows) => rows.filter((d) => d.code === "T002");
+    const second = typeErrors(a.diagnostics)[1];
+    assert.deepEqual(typeErrors(compareReports(b, a).notReported), [second]);
+    assert.deepEqual(typeErrors(compareReports(a, b).added), [second]);
     const extra = { file: "/removed.pym", hash: "old", text: "" };
     a.snapshot.files.push(extra);
     assert.ok(compareReports(b, a).changedFiles.includes(extra.file));

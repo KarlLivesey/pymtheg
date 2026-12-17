@@ -2,11 +2,11 @@
 import { relative } from "node:path";
 import {
   compareCost,
+  compareFindingIndices,
   compareReportContext,
   compareSourceFiles,
   costMaximum,
   matchCosts,
-  unmatchedFindingIndices,
 } from "../reporting/compare.js";
 import {
   eventDifferencePage,
@@ -185,10 +185,9 @@ const fileIndex = comparisonIndex((previous, current) =>
   compareSourceFiles(current, previous),
 );
 const eventIndex = comparisonIndex(eventDifferences);
-const findingIndices = comparisonIndex((previous, current) => ({
-  added: Array.from(unmatchedFindingIndices(current, previous)),
-  notReported: Array.from(unmatchedFindingIndices(previous, current)),
-}));
+const findingIndices = comparisonIndex((previous, current) =>
+  compareFindingIndices(current, previous),
+);
 
 function differencePage(
   root: string,
