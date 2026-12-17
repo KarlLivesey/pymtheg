@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-import { useRef, type ReactNode } from "react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { CopyId } from "./CopyId";
 import { CopyLocation, DeclarationSource } from "./DeclarationSource";
 import { GraphReadError } from "./GraphReadError";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
 import { usePanelRead } from "./usePanelRead";
 
 export type OpenCode = (
@@ -15,6 +16,7 @@ export type OpenCode = (
 /** Preview the indexed declaration without applying the link. */
 export function CodeLinkActions({
   id,
+  refresh = id,
   label,
   open,
   onToggle,
@@ -22,6 +24,8 @@ export function CodeLinkActions({
   children,
 }: {
   id: string;
+  /** A fresh comparison can show the same declaration with changed code. */
+  refresh?: string | object;
   label: string;
   open: boolean;
   onToggle: () => void;
@@ -47,8 +51,9 @@ export function CodeLinkActions({
         <SourcePreview
           key={id}
           id={id}
+          refresh={refresh}
           onOpenCode={onOpenCode}
-          focusToggle={() => toggle.current?.focus()}
+          toggle={toggle}
         />
       )}
     </>
@@ -58,20 +63,23 @@ export function CodeLinkActions({
 /** Mounted only for the open result, keyed by symbol id. */
 function SourcePreview({
   id,
+  refresh,
   onOpenCode,
-  focusToggle,
+  toggle,
 }: {
   id: string;
+  refresh: string | object;
   onOpenCode: OpenCode | undefined;
-  focusToggle: () => void;
+  toggle: RefObject<HTMLButtonElement | null>;
 }) {
+  const leaving = useFocusOnRemoval(toggle);
   const {
     data: source,
     error,
     retry,
   } = usePanelRead<SymbolSource | null>(
     "code-graph/source?id=" + encodeURIComponent(id),
-    id,
+    refresh,
   );
   if (!error && source === undefined)
     return <p role="status">Loading source…</p>;
@@ -81,15 +89,16 @@ function SourcePreview({
         <GraphReadError
           error={error || "No source is available in the current index."}
           label="Retry preview"
+          focusTarget={toggle}
           retry={() => {
-            focusToggle();
+            toggle.current?.focus();
             retry();
           }}
         />
       </div>
     );
   return (
-    <div>
+    <div ref={leaving}>
       <div className="code-graph-actions">
         {onOpenCode && (
           <button

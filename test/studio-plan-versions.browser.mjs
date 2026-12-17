@@ -270,6 +270,12 @@ try {
   await compare.click();
   const pair = panel.getByRole("region", { name: "Current planning records" });
   await expect(pair.getByRole("article")).toHaveText([/Total/, /Start/]);
+  await panel
+    .getByRole("button", { name: "Preview source for total in app.ts" })
+    .press("Enter");
+  await expect(panel.getByRole("region", { name: "Source" })).toContainText(
+    "return start(1);",
+  );
   await compare.click();
   await expect(pair).toHaveCount(0);
   await compare.click();

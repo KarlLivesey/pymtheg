@@ -8,6 +8,7 @@ import {
   type VersionItem,
 } from "./useVersionItems";
 import { VersionDrift } from "./VersionDrift";
+import type { OpenCode } from "./CodeLinkActions";
 import { PlannedRecords, type ScopeDraft } from "./PlannedRecords";
 import { NextToBuild } from "./NextToBuild";
 import { PlanVersionPicker } from "./PlanVersionPicker";
@@ -67,11 +68,13 @@ const progressText = (c: Counts) =>
 export function PlanVersionsPanel({
   onChanged,
   onOpenRecord,
+  onOpenCode,
   changes = 0,
   changedAt = 0,
 }: {
   onChanged: () => void;
   onOpenRecord: (item: string) => void;
+  onOpenCode: OpenCode;
   changes?: number;
   changedAt?: number;
 }) {
@@ -427,7 +430,13 @@ export function PlanVersionsPanel({
         </form>
       ) : null}
       <ReviewGates reads={reads} onOpenRecord={onOpenRecord} />
-      {status && <VersionDrift reads={reads} onOpenRecord={onOpenRecord} />}
+      {status && (
+        <VersionDrift
+          reads={reads}
+          onOpenRecord={onOpenRecord}
+          onOpenCode={onOpenCode}
+        />
+      )}
     </Activity>
   );
   return (

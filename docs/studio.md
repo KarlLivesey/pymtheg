@@ -669,6 +669,9 @@ results of each kind per page.
 Choose **Compare records** to read both current notes and their acceptance
 criteria without leaving the list. Choose **Open record** beside either note
 to see the current record in **Design records**.
+For a connection missing from the plan, choose **Preview** to read the
+indexed declaration behind an example, copy its location or open it in
+**Code graph**.
 
 **Import documents** retains selected text documents and unfamiliar fields.
 For a complete design folder, use `pymtheg import-architecture SOURCE --into

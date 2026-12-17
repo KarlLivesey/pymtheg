@@ -778,6 +778,7 @@ export function ArchitectureView({
           <Activity mode={view === "versions" ? "visible" : "hidden"}>
             <PlanVersionsPanel
               onOpenRecord={onOpenPlanRecord}
+              onOpenCode={onOpenCode}
               changes={planningChange.count}
               changedAt={planningChange.at}
               onChanged={() => {
