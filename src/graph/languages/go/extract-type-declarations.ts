@@ -325,19 +325,30 @@ export function localStruct(ex: GoExtractor, node: Node): void {
 /**
  * Replaces each anonymous struct's pending reference (`local.sym`) in the
  * file's facts by its identity; one the walk never reached loses it.
+ * Facts can share descriptions. Copy only the path to a changed reference.
  */
 export function settleAnonymous(ex: GoExtractor, value: Json): Json {
-  if (Array.isArray(value))
-    return value.map((item) => settleAnonymous(ex, item));
   if (!value || typeof value !== "object") return value;
-  const out: { [key: string]: Json } = {};
-  for (const [key, item] of Object.entries(value)) {
-    if (key === "sym" && typeof item === "string" && item.startsWith(PENDING)) {
-      const identity = ex.anonymousStructs.get(
-        Number(item.slice(PENDING.length)),
-      );
-      if (identity !== undefined) out[key] = identity;
-    } else out[key] = settleAnonymous(ex, item);
+  if (Array.isArray(value)) {
+    let out: Json[] | undefined;
+    for (let i = 0; i < value.length; i++) {
+      const next = settleAnonymous(ex, value[i]!);
+      if (next !== value[i]) (out ??= value.slice())[i] = next;
+    }
+    return out ?? value;
   }
-  return out;
+  let out: { [key: string]: Json } | undefined;
+  for (const key in value) {
+    if (!Object.hasOwn(value, key)) continue;
+    const item = value[key]!;
+    const next =
+      key === "sym" && typeof item === "string" && item.startsWith(PENDING)
+        ? ex.anonymousStructs.get(Number(item.slice(PENDING.length)))
+        : settleAnonymous(ex, item);
+    if (next === item) continue;
+    out ??= { ...value };
+    if (next === undefined) delete out[key];
+    else out[key] = next;
+  }
+  return out ?? value;
 }
