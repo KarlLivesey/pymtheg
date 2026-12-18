@@ -1326,6 +1326,8 @@ export async function commitStoreHistory(
   await refreshStorePlanRowsLocked(store, signal);
   return committed;
 }
+export class UnknownArchitectureRevision extends Error {}
+
 export function searchStore(
   store: ArchitectureStore,
   revision: string,
@@ -1340,9 +1342,18 @@ export function searchStorePage(
   offset = 0,
   limit = 100,
 ) {
-  if (!storeHasRevision(store, revision))
-    throw Error("Unknown architecture revision");
-  return searchPage(store.db, version(store), revision, query, offset, limit);
+  // Check the document list and search it in the same snapshot, even if
+  // another session prunes the revision during the request.
+  const { db } = store;
+  const own = !db.isTransaction;
+  if (own) db.exec("BEGIN");
+  try {
+    if (!storeHasRevision(store, revision))
+      throw new UnknownArchitectureRevision("Unknown architecture revision");
+    return searchPage(db, version(store), revision, query, offset, limit);
+  } finally {
+    if (own) db.exec("COMMIT");
+  }
 }
 /** A session's recovery draft (`key`: a Studio tab's), and a draft another
  * session left that this one may take over. */
