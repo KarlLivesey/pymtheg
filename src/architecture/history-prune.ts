@@ -9,7 +9,12 @@ import { withHistoryStore } from "./history-maintenance.js";
 import { namedRevisions, planningRecordsReader } from "./plan-entities.js";
 import { hasPlanVersionTables } from "./plan-versions-table.js";
 import { activeRevisionId } from "./store-records.js";
-import { retainedBytes, storedVersion } from "./store-accounting.js";
+import {
+  historyTables,
+  retainedBytes,
+  storedVersion,
+} from "./store-accounting.js";
+import { storageVersion } from "./store-open.js";
 import type { ArchitectureStore } from "./store.js";
 
 function oldestProtection(
@@ -91,15 +96,61 @@ function stageRemovableContent({ db }: ArchitectureStore) {
     INSERT INTO doomed_chunks
       SELECT j.value FROM blobs b, json_each(b.parts) j WHERE b.hash IN (SELECT hash FROM doomed_blobs)
       EXCEPT SELECT j.value FROM blobs b, json_each(b.parts) j WHERE b.hash NOT IN (SELECT hash FROM doomed_blobs);`);
-  return Number(
-    db
-      .prepare(
-        `SELECT
-    (SELECT coalesce(sum(length(CAST(text AS BLOB))+coalesce(length(parts),0)),0) FROM blobs WHERE hash IN (SELECT hash FROM doomed_blobs)) +
-    (SELECT coalesce(sum(length(CAST(text AS BLOB))+length(hash)),0) FROM blob_chunks WHERE hash IN (SELECT hash FROM doomed_chunks)) AS n`,
-      )
-      .get()!.n,
-  );
+}
+
+// Preview the same rows that apply deletes, in foreign key order. The
+// first survivor also loses its parent link into the removed prefix.
+const removedRows = {
+  plan_record_history: "checkpoint IN (SELECT id FROM ancestry)",
+  checkpoint_parents:
+    "parent IN (SELECT id FROM ancestry) OR checkpoint IN (SELECT id FROM ancestry)",
+  checkpoint_log: "checkpoint IN (SELECT id FROM ancestry)",
+  checkpoints: "id IN (SELECT id FROM ancestry)",
+  documents: "revision IN (SELECT id FROM doomed_snapshots)",
+  revisions: "id IN (SELECT id FROM doomed_snapshots)",
+  blobs: "hash IN (SELECT hash FROM doomed_blobs)",
+  blob_chunks: "hash IN (SELECT hash FROM doomed_chunks)",
+};
+
+function pruneSelection(
+  store: ArchitectureStore,
+  version: number,
+  apply: boolean,
+  signal: AbortSignal,
+) {
+  const { db } = store;
+  stageRemovableContent(store);
+  const costs = new Map(historyTables(db, version).tables);
+  const before = apply ? retainedBytes(db, version) : 0;
+  let contentBytes = 0;
+  // Opening a writer upgrades older stores and changes which rows count.
+  const previewTotal = !apply && version === storageVersion;
+  let total = 0;
+  for (const [table, where] of Object.entries(removedRows)) {
+    signal.throwIfAborted();
+    const cost = costs.get(table);
+    if (!cost && table === "plan_record_history") continue;
+    const content = table === "blobs" || table === "blob_chunks";
+    if (content || previewTotal) {
+      if (!cost) throw Error(`Cannot measure history in ${table}.`);
+      const row = db
+        .prepare(
+          `SELECT coalesce(sum(${cost(table)}),0) AS n FROM ${table} WHERE ${where}`,
+        )
+        .get()!;
+      if (content) contentBytes += Number(row.n);
+      total += Number(row.n);
+    }
+    if (apply) db.exec(`DELETE FROM ${table} WHERE ${where}`);
+  }
+  if (apply && db.prepare("PRAGMA foreign_key_check").get())
+    throw Error("History links could not be preserved.");
+  const reclaimedBytes = apply ? before - retainedBytes(db, version) : 0;
+  return {
+    contentBytes,
+    reclaimableBytes: apply ? reclaimedBytes : previewTotal ? total : null,
+    reclaimedBytes,
+  };
 }
 
 function prune(
@@ -141,32 +192,9 @@ function prune(
         "History changed or the preview token is wrong. Preview pruning again.",
       );
     signal.throwIfAborted();
-    const contentBytes = revisions ? stageRemovableContent(store) : 0;
-    let reclaimedBytes = 0;
-    signal.throwIfAborted();
-    if (apply && revisions) {
-      const before = retainedBytes(db, version);
-      if (
-        db
-          .prepare(
-            "SELECT 1 FROM sqlite_master WHERE name='plan_record_history'",
-          )
-          .get()
-      )
-        db.exec(
-          "DELETE FROM plan_record_history WHERE checkpoint IN (SELECT id FROM ancestry)",
-        );
-      db.exec(`DELETE FROM checkpoint_parents WHERE parent IN (SELECT id FROM ancestry) OR checkpoint IN (SELECT id FROM ancestry);
-        DELETE FROM checkpoint_log WHERE checkpoint IN (SELECT id FROM ancestry);
-        DELETE FROM checkpoints WHERE id IN (SELECT id FROM ancestry);
-        DELETE FROM documents WHERE revision IN (SELECT id FROM doomed_snapshots);
-        DELETE FROM revisions WHERE id IN (SELECT id FROM doomed_snapshots);
-        DELETE FROM blobs WHERE hash IN (SELECT hash FROM doomed_blobs);
-        DELETE FROM blob_chunks WHERE hash IN (SELECT hash FROM doomed_chunks);`);
-      if (db.prepare("PRAGMA foreign_key_check").get())
-        throw Error("History links could not be preserved.");
-      reclaimedBytes = before - retainedBytes(db, version);
-    }
+    const savings = revisions
+      ? pruneSelection(store, version, !!apply, signal)
+      : { contentBytes: 0, reclaimableBytes: 0, reclaimedBytes: 0 };
     signal.throwIfAborted();
     db.exec(apply ? "COMMIT" : "ROLLBACK");
     return {
@@ -174,10 +202,9 @@ function prune(
       keep,
       protection,
       revisions,
-      contentBytes,
+      ...savings,
       token,
       applied: !!apply,
-      reclaimedBytes,
     };
   } catch (error) {
     if (db.isTransaction) db.exec("ROLLBACK");

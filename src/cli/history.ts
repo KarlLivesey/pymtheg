@@ -166,9 +166,13 @@ export async function historyCommand(
         return report(result, [
           `Removed ${count} and reclaimed ${reclaimedBytes} retained bytes.`,
         ]);
+      const savings =
+        result.reclaimableBytes === null
+          ? `${contentBytes} bytes of unshared document content. Total savings depend on a storage upgrade.`
+          : `${result.reclaimableBytes} retained bytes, including ${contentBytes} bytes of unshared document content.`;
       const lines = [
         revisions
-          ? `Would permanently remove ${count} including ${contentBytes} bytes of unshared document content. No changes saved.`
+          ? `Would permanently remove ${count} and reclaim ${savings} No changes saved.`
           : `No revisions can be removed with --keep ${keep}. No changes saved.`,
       ];
       if (protection)
