@@ -1,5 +1,23 @@
 # Changes
 
+## 0.8.16
+
+**Reclaim history space without deleting revisions.** Run `pymtheg history compact` to preview the savings. Add `--apply` to compress local history. SQLite can reuse the space even if the database file stays the same size (#2478).
+
+### Manage history space
+
+- In Studio, choose **Architecture → More → History space** to see usage and limits. **Preview compression** estimates savings and, when no upgrade is pending, shows how the result fits your configured limits. You can cancel the scan (#2476, #2484, #2485).
+- Agents can use `design_history` with `action: "status"` or `action: "compression"` to check space or preview compression without changing history (#2475, #2487).
+- Import previews explain disk and history limit shortfalls. Pruning previews identify the oldest protected revision and explain why it must stay. Confirmations also work for closed write-ahead log backups. Pruning still requires explicit confirmation (#2479, #2481, #2482).
+- Small edits to medium-sized documents can reuse unchanged chunks. Saves, previews and pruning skip redundant storage scans and copies (#2477, #2480, #2483, #2486, #2488).
+
+### Find text in saved documents
+
+- In Studio, press Enter while a search is loading to focus the first result when it arrives. Open a result and choose **Show match in source** to jump to the first occurrence, even beyond the Markdown preview (#2490, #2491).
+- Search snippets keep Unicode characters intact and show the full match for long queries. Studio and MCP search documents in one ordered scan and validate the revision once per search page (#2489, #2492, #2493).
+
+**Upgrading from 0.8.13 or earlier?** Back up the project and upgrade all clients first. The first writable open upgrades the planning database to format 10. Clients older than 0.8.14 cannot open it afterwards.
+
 ## 0.8.15
 
 **If a save hit your history limit in 0.8.14, retry it after upgrading.** When an imported folder stayed unchanged, compression could skip older documents and refuse a checkpoint that would fit. Pymtheg now compresses those documents without removing revisions (#2473).
