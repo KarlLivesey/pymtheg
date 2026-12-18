@@ -25,13 +25,17 @@ function oldestProtection(
   const { db } = store;
   // Use the recorded chain, never a clock or the order of an import.
   db.exec("CREATE TEMP TABLE ancestry(id TEXT PRIMARY KEY, depth INTEGER)");
-  db.prepare(
-    `WITH RECURSIVE chain(id,depth) AS (
+  const { changes: revisions } = db
+    .prepare(
+      `WITH RECURSIVE chain(id,depth) AS (
     SELECT ?,0 UNION ALL
     SELECT p.parent, depth+1 FROM chain JOIN checkpoint_parents p ON p.checkpoint=chain.id
       WHERE p.parent IS NOT NULL AND depth < (SELECT count(*) FROM checkpoints)
   ) INSERT INTO ancestry SELECT * FROM chain`,
-  ).run(active);
+    )
+    .run(active);
+  // Depth starts at zero. Only revisions outside the keep window need protection.
+  if (revisions <= keep) return null;
   db.exec(`CREATE TEMP TABLE protected(id TEXT, reason TEXT, PRIMARY KEY(id, reason)) WITHOUT ROWID;
     INSERT OR IGNORE INTO protected
       SELECT parent, 'branch point' FROM checkpoint_parents WHERE parent IS NOT NULL AND checkpoint NOT IN (SELECT id FROM ancestry)
