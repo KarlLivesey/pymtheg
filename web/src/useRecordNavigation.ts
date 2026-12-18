@@ -37,18 +37,17 @@ export function useRecordNavigation(
   } | null>(null);
   const returning = useRef(false);
 
-  // A quick Enter can precede the results. The search owns the submission
+  // Enter or Down can precede the results. The search owns the submission
   // so changing filters or leaving the field cancels it.
   const page = listing?.page;
   const exact = page && "items" in page && page.items[0]?.exact;
-  const submitted = listing?.submitted;
+  const key = listing?.submittedKey;
   useLayoutEffect(() => {
-    if (!submitted || !page || document.activeElement !== search.current)
-      return;
+    if (!key || !page || document.activeElement !== search.current) return;
     const row = results.current?.querySelector("button");
     row?.focus();
-    if (exact) row?.click();
-  }, [submitted, page, exact]);
+    if (key === "Enter" && exact) row?.click();
+  }, [key, page, exact]);
 
   // Jump past the filters without changing normal Tab order.
   function navigate(event: KeyboardEvent) {
@@ -56,17 +55,12 @@ export function useRecordNavigation(
     const fromSearch = event.target === search.current;
     let target: HTMLElement | null | undefined;
     if (fromSearch) {
-      if (
-        event.key === "Enter" &&
-        listing &&
-        !listing.page &&
-        listing.pending
-      ) {
+      if (event.key !== "ArrowDown" && event.key !== "Enter") return;
+      if (listing && !listing.page && listing.pending) {
         event.preventDefault();
-        listing.setSubmitted(true);
+        listing.setSubmittedKey(event.key);
         return;
       }
-      if (event.key !== "ArrowDown" && event.key !== "Enter") return;
       target = results.current?.querySelector<HTMLButtonElement>("button");
     } else if (event.target instanceof HTMLButtonElement) {
       const row = event.target.closest("li");

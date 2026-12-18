@@ -227,7 +227,7 @@ try {
 
   // Enter before the first page arrives still opens the exact ID, ahead
   // of mentions. Back returns to that result with the query intact.
-  const submitEarly = async (pattern: string, query: string) => {
+  const submitEarly = async (pattern: string, query: string, key = "Enter") => {
     let resume!: () => void;
     const waiting = new Promise<void>((resolve) => {
       resume = resolve;
@@ -242,7 +242,7 @@ try {
     );
     try {
       await search.fill(query);
-      await search.press("Enter");
+      await search.press(key);
     } finally {
       resume();
     }
@@ -256,7 +256,13 @@ try {
   await expect(search).toHaveValue("B13");
   await expect(rows.first().getByRole("button")).toBeFocused();
   await expect(rows.first()).toContainText("Dispatch B13");
-  await search.fill("B1");
+  // Down focuses an exact match without opening it.
+  await submitEarly(
+    "**/api/architecture/records-page?*query=B1",
+    "B1",
+    "ArrowDown",
+  );
+  await expect(rows.first().getByRole("button")).toBeFocused();
   await expect(rows.first()).toContainText("Receive B1");
   await rows.first().getByRole("button").click();
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
