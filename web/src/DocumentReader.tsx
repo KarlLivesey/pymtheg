@@ -7,9 +7,8 @@ import { documentLink } from "../../src/studio/document-links";
 import {
   type DocumentMatch,
   documentMatch,
-  offsetsToMatch,
-  sourcePage,
-} from "./document-match";
+} from "../../src/shared/document-search";
+import { offsetsToMatch, sourcePage } from "./document-match";
 import { textPageCharacters } from "../../src/shared/text-pages";
 
 export function DocumentReader({

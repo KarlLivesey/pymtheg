@@ -1068,6 +1068,7 @@ test("search is case-insensitive for Unicode and hides internal registry files",
         path: "decision.md",
         text: "CAFÉ policy: retain résumé fields. Searchneedle.",
       },
+      { path: "notes.md", text: "İ".repeat(100) + "Outcome" },
       ...Array.from({ length: 105 }, (_, i) => ({
         path: `.pymtheg-imported-${i}.json`,
         text: '{"searchneedle":"metadata"}',
@@ -1079,6 +1080,7 @@ test("search is case-insensitive for Unicode and hides internal registry files",
         ["decision.md"],
         query,
       );
+    assert.match(searchStore(store, index.id, "outcome")[0].snippet, /Outcome/);
     // A match whose stored text no longer has its hash is refused, not
     // shown; so is a revision missing a document row its save recorded.
     const later = await saveStoreCheckpoint(store, "Later", "test", [
