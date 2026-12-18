@@ -1,5 +1,20 @@
 # Changes
 
+## 0.8.14
+
+**Back up your project and upgrade every Pymtheg client that opens it.** The first writable open upgrades the planning database to format 10. Older versions cannot open it afterwards (#2470).
+
+### Keep design history
+
+- Pymtheg compresses new content and reuses unchanged parts of long lines. The fixed 512 MiB limit on retained history is gone. Saves still check available disk space.
+- Set `history.softBytes` and `history.hardBytes` in `.pymtheg/settings.json` to control retained history. At the soft limit Pymtheg compresses older content without losing revisions. If the result still exceeds the hard limit, the save rolls back. With only a hard limit, compression starts at 80% of it.
+- Pymtheg never deletes revisions automatically. Use `pymtheg history prune --keep 100` to preview removing older revisions. Protected revisions stay. Only repeating the command with `--apply TOKEN` and the preview token removes anything.
+
+### Compare a plan with the code
+
+- In Studio, use **Pause drift** and **Resume drift** to control comparisons in Plan versions. Code graph shows when a comparison is running and lets you retry after a failure (#2466, #2469).
+- Both views show when a connection runs in the opposite direction to the plan. Comparisons reuse each record’s kind across the symbols it owns (#2467, #2468).
+
 ## 0.8.13
 
 **Compare two steps in a Studio trace.** Choose **Pin step** and move forwards or backwards to see which values changed. Choose **Swap steps** to inspect the event at the other end of the comparison. **Unpin step** restores the comparison with the previous step (#2460, #2464).
