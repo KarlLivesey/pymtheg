@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: MIT
-import { api } from "./api";
+import { useEffect, useRef, useState } from "react";
+import { api, ApiError } from "./api";
+import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureConflictReview } from "./ArchitectureConflictReview";
 
 /** Saves the current architecture as a named version. */
@@ -101,7 +103,9 @@ export function ArchitectureViewDocumentEditor({
   setDocumentConflict,
   busy,
   setError,
-  saveDocument,
+  setBusy,
+  activeRevision,
+  finishSavedEdit,
   onCancel,
 }: {
   path: string;
@@ -118,10 +122,50 @@ export function ArchitectureViewDocumentEditor({
   setDocumentConflict: (conflict: boolean) => void;
   busy: boolean;
   setError: (message: string) => void;
-  saveDocument: () => Promise<void>;
+  setBusy: (busy: boolean) => void;
+  activeRevision: string;
+  finishSavedEdit: (message: string) => Promise<void>;
   /** Closes the editor and keeps the unfinished draft for recovery. */
   onCancel: () => void;
 }) {
+  const [limitError, setLimitError] = useState("");
+  const [reviewing, setReviewing] = useState(false);
+  const review = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    // Disabling Save drops focus. Leave it alone if the user moved on.
+    if (limitError && document.activeElement === document.body)
+      review.current?.focus();
+  }, [limitError]);
+
+  async function saveDocument() {
+    setBusy(true);
+    setError("");
+    setLimitError("");
+    try {
+      await api("architecture/document", {
+        revision: draftBase,
+        label,
+        path,
+        text,
+        createOnly,
+        answer: "saved",
+      });
+      await finishSavedEdit(
+        "Saved a new architecture revision. The previous revision remains available.",
+      );
+    } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
+      if (e instanceof ApiError && e.status === 507) {
+        setLimitError(e.message);
+        return;
+      }
+      setError(String(e));
+      if (e instanceof ApiError && e.status === 409) setDocumentConflict(true);
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <section className="architecture-import">
       <h2>Record a decision, requirement or plan</h2>
@@ -170,6 +214,20 @@ export function ArchitectureViewDocumentEditor({
             setDocumentConflict(false);
             setError("");
           }}
+        />
+      )}
+      {limitError && (
+        <p className="message error-message" role="alert">
+          {limitError}
+          <button ref={review} onClick={() => setReviewing(true)}>
+            Review history space
+          </button>
+        </p>
+      )}
+      {reviewing && (
+        <HistorySpaceDialog
+          activeRevision={activeRevision}
+          close={() => setReviewing(false)}
         />
       )}
       <button
