@@ -19,7 +19,7 @@ import {
   planCodeStatuses,
   PlanVersionError,
 } from "../architecture/plan-versions-store.js";
-import { textPage } from "../shared/text-pages.js";
+import { documentPage } from "./document-page.js";
 import { json } from "../shared/identity.js";
 import { sourceTargetsSchema } from "../shared/source-contracts.js";
 import { z } from "zod";
@@ -276,8 +276,8 @@ export function registerArchitectureTools(
           // The revision as Studio's records page reads it (keptView: the
           // active revision's planning records from the rows, an earlier
           // revision as a side), never its whole index.
-          const index =
-            (await keptView(access.architecture, a.revision))?.view ?? null;
+          const readView = await keptView(access.architecture, a.revision);
+          const index = readView?.view;
           const boundary =
             "Stored architecture information. Import, planning status and linked evidence are not semantic verification.";
           if (!index)
@@ -647,24 +647,14 @@ export function registerArchitectureTools(
             }
             case "document": {
               if (!a.path) throw Error("Choose a retained document path");
-              const document = await studio.architectureDocument(
-                access,
-                index.id,
-                a.path,
-              );
-              const page = textPage(
-                document.text,
-                Math.min(a.characterOffset, document.text.length),
-                16000,
-                "nextCharacterOffset",
-              );
               return output({
                 ...common,
-                path: document.path,
-                characterOffset: a.characterOffset,
-                text: page.text,
-                totalCharacters: document.text.length,
-                nextCharacterOffset: page.nextOffset,
+                ...documentPage(
+                  readView.store,
+                  index.id,
+                  a.path,
+                  a.characterOffset,
+                ),
               });
             }
             case "search": {

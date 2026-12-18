@@ -646,6 +646,14 @@ export async function architectureDocument(
 ) {
   const store = await architectureAccess.open(architecture);
   if (!store) throw new StudioError(404, "No architecture has been imported");
+  return documentFromStore(store, revision, path);
+}
+
+export function documentFromStore(
+  store: ArchitectureStore,
+  revision: string,
+  path: string,
+) {
   if (!storeHasRevision(store, revision))
     throw new StudioError(404, "Architecture revision not found");
   if (!storeHasDocument(store, path, revision))
