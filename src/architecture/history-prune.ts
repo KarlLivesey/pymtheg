@@ -74,6 +74,11 @@ function candidates(store: ArchitectureStore, active: string, keep: number) {
   db.prepare("DELETE FROM ancestry WHERE depth < ?").run(
     protection?.kept ?? keep,
   );
+  return protection;
+}
+
+// Only a non-empty, validated selection needs to inspect shared content.
+function stageRemovableContent({ db }: ArchitectureStore) {
   db.exec(`CREATE TEMP TABLE doomed_snapshots(id TEXT PRIMARY KEY);
     INSERT INTO doomed_snapshots
       SELECT snapshot FROM checkpoints WHERE id IN (SELECT id FROM ancestry)
@@ -86,7 +91,15 @@ function candidates(store: ArchitectureStore, active: string, keep: number) {
     INSERT INTO doomed_chunks
       SELECT j.value FROM blobs b, json_each(b.parts) j WHERE b.hash IN (SELECT hash FROM doomed_blobs)
       EXCEPT SELECT j.value FROM blobs b, json_each(b.parts) j WHERE b.hash NOT IN (SELECT hash FROM doomed_blobs);`);
-  return protection;
+  return Number(
+    db
+      .prepare(
+        `SELECT
+    (SELECT coalesce(sum(length(CAST(text AS BLOB))+coalesce(length(parts),0)),0) FROM blobs WHERE hash IN (SELECT hash FROM doomed_blobs)) +
+    (SELECT coalesce(sum(length(CAST(text AS BLOB))+length(hash)),0) FROM blob_chunks WHERE hash IN (SELECT hash FROM doomed_chunks)) AS n`,
+      )
+      .get()!.n,
+  );
 }
 
 function prune(
@@ -127,18 +140,12 @@ function prune(
       throw Error(
         "History changed or the preview token is wrong. Preview pruning again.",
       );
-    const contentBytes = Number(
-      db
-        .prepare(
-          `SELECT
-      (SELECT coalesce(sum(length(CAST(text AS BLOB))+coalesce(length(parts),0)),0) FROM blobs WHERE hash IN (SELECT hash FROM doomed_blobs)) +
-      (SELECT coalesce(sum(length(CAST(text AS BLOB))+length(hash)),0) FROM blob_chunks WHERE hash IN (SELECT hash FROM doomed_chunks)) AS n`,
-        )
-        .get()!.n,
-    );
-    const before = retainedBytes(db, version);
+    signal.throwIfAborted();
+    const contentBytes = revisions ? stageRemovableContent(store) : 0;
+    let reclaimedBytes = 0;
     signal.throwIfAborted();
     if (apply && revisions) {
+      const before = retainedBytes(db, version);
       if (
         db
           .prepare(
@@ -158,8 +165,8 @@ function prune(
         DELETE FROM blob_chunks WHERE hash IN (SELECT hash FROM doomed_chunks);`);
       if (db.prepare("PRAGMA foreign_key_check").get())
         throw Error("History links could not be preserved.");
+      reclaimedBytes = before - retainedBytes(db, version);
     }
-    const reclaimedBytes = before - retainedBytes(db, version);
     signal.throwIfAborted();
     db.exec(apply ? "COMMIT" : "ROLLBACK");
     return {
