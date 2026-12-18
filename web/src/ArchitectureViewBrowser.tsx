@@ -135,16 +135,12 @@ export function ArchitectureViewBrowser({
     view === "documents" ? query : "",
     visibleCount,
   );
-  const { page: records, owners, setSubmitted } = recordResults;
-  const { back, search, results, navigate, remember, returnToList } =
-    useRecordNavigation(
-      selected,
-      onBack,
-      view === "records" && query ? recordResults : undefined,
-    );
+  const { page: records, owners } = recordResults;
   const { page: documentPage } = documentResults;
-  const { error, pending, retry } =
-    view === "records" ? recordResults : documentResults;
+  const listing = view === "records" ? recordResults : documentResults;
+  const { error, pending, retry, setSubmitted } = listing;
+  const { back, search, results, navigate, remember, returnToList } =
+    useRecordNavigation(selected, onBack, query ? listing : undefined);
   const [ownerQuery, setOwnerQuery] = useState("");
   if (useChanged([index.id, view])) setOwnerQuery("");
   const ownerPicker = (

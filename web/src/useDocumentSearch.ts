@@ -13,11 +13,15 @@ export function useDocumentSearch(
   query: string,
   wanted: number,
 ) {
-  const [page, setPage] = useState<Page | null>(null);
-  const [error, setError] = useState("");
+  const [listing, setListing] = useState<{ page: Page | null; error: string }>({
+    page: null,
+    error: "",
+  });
+  const { page, error } = listing;
+  const [submitted, setSubmitted] = useState(false);
   if (useChanged([revision, query])) {
-    setPage(null);
-    setError("");
+    setSubmitted(false);
+    setListing({ page: null, error: "" });
   }
 
   const offset = page ? page.nextOffset : 0;
@@ -48,19 +52,38 @@ export function useDocumentSearch(
           next.nextOffset !== (end < next.total ? end : null)
         )
           throw Error("Studio returned an unexpected page of search results.");
-        setPage((previous) =>
-          previous
-            ? { ...next, matches: [...previous.matches, ...next.matches] }
-            : next,
-        );
+        // A previous search can finish before its effect cleanup runs.
+        setListing((current) => {
+          if (current !== listing) return current;
+          return {
+            page: page
+              ? { ...next, matches: [...page.matches, ...next.matches] }
+              : next,
+            error: "",
+          };
+        });
       })
       .catch((reason: unknown) => {
         if (request.signal.aborted) return;
         const message =
           reason instanceof Error ? reason.message : String(reason);
-        setError(message || "The request failed.");
+        setListing((current) =>
+          current === listing
+            ? { page, error: message || "The request failed." }
+            : current,
+        );
       });
     return () => request.abort();
-  }, [path, offset]);
-  return { page, error, pending: !!path, retry: () => setError("") };
+  }, [path, offset, listing, page]);
+  return {
+    page,
+    error,
+    pending: !!path,
+    submitted,
+    setSubmitted,
+    retry: () => {
+      setSubmitted(false);
+      setListing({ page, error: "" });
+    },
+  };
 }

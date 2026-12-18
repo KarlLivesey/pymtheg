@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { isPlainKey } from "./search-keys";
+import type { useDocumentSearch } from "./useDocumentSearch";
 import type { useRecordsPage } from "./useRecordsPage";
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 
@@ -8,7 +9,9 @@ import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
 export function useRecordNavigation(
   selected: string | undefined,
   close: () => void,
-  records?: ReturnType<typeof useRecordsPage>,
+  listing?:
+    | ReturnType<typeof useRecordsPage>
+    | ReturnType<typeof useDocumentSearch>,
 ) {
   const back = useRef<HTMLButtonElement>(null);
   const search = useRef<HTMLInputElement>(null);
@@ -23,15 +26,16 @@ export function useRecordNavigation(
 
   // A quick Enter can precede the results. The search owns the submission
   // so changing filters or leaving the field cancels it.
-  const first = records?.page?.items[0];
-  const submitted = records?.submitted;
+  const page = listing?.page;
+  const exact = page && "items" in page && page.items[0]?.exact;
+  const submitted = listing?.submitted;
   useLayoutEffect(() => {
-    if (!submitted || !first || document.activeElement !== search.current)
+    if (!submitted || !page || document.activeElement !== search.current)
       return;
     const row = results.current?.querySelector("button");
     row?.focus();
-    if (first.exact) row?.click();
-  }, [submitted, first]);
+    if (exact) row?.click();
+  }, [submitted, page, exact]);
 
   // Jump past the filters without changing normal Tab order.
   function navigate(event: KeyboardEvent) {
@@ -41,12 +45,12 @@ export function useRecordNavigation(
     if (fromSearch) {
       if (
         event.key === "Enter" &&
-        records &&
-        !records.page &&
-        records.pending
+        listing &&
+        !listing.page &&
+        listing.pending
       ) {
         event.preventDefault();
-        records.setSubmitted(true);
+        listing.setSubmitted(true);
         return;
       }
       if (event.key !== "ArrowDown" && event.key !== "Enter") return;
@@ -68,7 +72,7 @@ export function useRecordNavigation(
     if (fromSearch && window.matchMedia("(max-width: 1100px)").matches)
       search.current?.scrollIntoView({ block: "start" });
     target.scrollIntoView({ block: "nearest" });
-    if (fromSearch && event.key === "Enter" && first?.exact) target.click();
+    if (fromSearch && event.key === "Enter" && exact) target.click();
   }
 
   function remember(row: HTMLButtonElement) {
