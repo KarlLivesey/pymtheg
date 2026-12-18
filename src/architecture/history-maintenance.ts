@@ -36,13 +36,13 @@ export async function withHistoryStore<T>(
 
 // Compare savings with the retained total from this same read transaction.
 // A pending upgrade can change which rows count, so do not project across it.
-function projectLimits(
+export function projectLimits(
   root: string,
   db: ArchitectureStore["db"],
   version: number,
-  reclaimedBytes: number,
+  reclaimedBytes: number | null,
 ) {
-  if (version < storageVersion) return null;
+  if (version < storageVersion || reclaimedBytes === null) return null;
   const policy = historyPolicy(root);
   if (policy.soft === null) return null;
   return {

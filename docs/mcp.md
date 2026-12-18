@@ -1251,6 +1251,8 @@ Use `action: "preview_prune"` without a file and set `keep` to the minimum
 number of recent revisions to keep on the active branch. `revisions` counts
 removable revisions. `reclaimableBytes` estimates the retained space they
 would free, or is `null` if a pending upgrade prevents an estimate.
+`projection` gives the retained bytes after pruning and the configured
+limits, with the same fields and availability as for compression.
 `protection` explains why more revisions must stay, if any. Only the
 [CLI](studio.md#history-space) can confirm removal.
 

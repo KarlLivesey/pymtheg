@@ -888,7 +888,9 @@ the dialog without changing history.
 
 Enter the minimum number of recent revisions to keep and choose **Preview
 pruning** to see what removing older revisions would free and which protections
-apply. Only the CLI can confirm removal.
+apply. With limits configured and no upgrade pending, Studio and the CLI
+show how much history would remain and how it compares with each limit.
+Only the CLI can confirm removal.
 
 Add a `history` object to `.pymtheg/settings.json` to set limits on retained
 bytes. For example, `"history": {"softBytes": 800000000, "hardBytes": 1000000000}`

@@ -1342,11 +1342,24 @@ test("portable history round-trips versions and drafts; a corrupt archive change
       ...recovery.draft,
       baseRevision: v4.id,
     });
+    await writeFile(
+      join(project, ".pymtheg/settings.json"),
+      JSON.stringify({
+        version: 1,
+        scenarios: {},
+        history: { hardBytes: 1000000 },
+      }),
+    );
     const preview = await pruneHistory(project, 1, undefined, signal);
     assert.ok(preview.revisions > 0);
     assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
     const applied = await pruneHistory(project, 1, preview.token, signal);
     assert.equal(preview.reclaimableBytes, applied.reclaimedBytes);
+    assert.deepEqual(preview.projection, {
+      retainedBytes: summedRetainedBytes(b.db, storedVersion(b.db, 0)),
+      softBytes: 800000,
+      hardBytes: 1000000,
+    });
     assert.equal(
       readStoreDocument(b, v4.id, "long.md").text,
       edited,

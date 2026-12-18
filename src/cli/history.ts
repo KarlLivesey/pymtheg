@@ -5,7 +5,7 @@
  * tool and Studio write and merge the same archive (studio/history-file.ts);
  * an import holds the design lock, as every design write does. */
 import {
-  compressionLimitLines,
+  historyProjectionLines,
   historyStatusLines,
 } from "../architecture/history-status-lines.js";
 import { resolve } from "node:path";
@@ -139,7 +139,7 @@ export async function historyCommand(
         result.applied
           ? `Reclaimed ${result.reclaimedBytes} retained bytes. All revisions kept.`
           : `Compression would reclaim ${result.reclaimedBytes} retained bytes. No changes saved.`,
-        ...compressionLimitLines(result),
+        ...historyProjectionLines(result),
         ...(!result.applied && result.reclaimedBytes
           ? [
               "Repeat with --apply to compress history without removing revisions.",
@@ -174,6 +174,7 @@ export async function historyCommand(
         revisions
           ? `Would permanently remove ${count} and reclaim ${savings} No changes saved.`
           : `No revisions can be removed with --keep ${keep}. No changes saved.`,
+        ...historyProjectionLines(result),
       ];
       if (protection)
         lines.push(

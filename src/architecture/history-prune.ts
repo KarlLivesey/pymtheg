@@ -5,7 +5,7 @@
  * restore its missing parent. Never discard audit receipts or identities. */
 import { createHash } from "node:crypto";
 import { beginImmediate } from "../storage/write-lock.js";
-import { withHistoryStore } from "./history-maintenance.js";
+import { projectLimits, withHistoryStore } from "./history-maintenance.js";
 import { namedRevisions, planningRecordsReader } from "./plan-entities.js";
 import { hasPlanVersionTables } from "./plan-versions-table.js";
 import { activeRevisionId } from "./store-records.js";
@@ -189,6 +189,7 @@ type Request =
   | { mode: "review"; apply: string | undefined };
 
 function prune(
+  root: string,
   store: ArchitectureStore,
   keep: number,
   request: Request,
@@ -225,6 +226,9 @@ function prune(
     const savings = revisions
       ? pruneSelection(store, version, !!apply, signal, progress)
       : { contentBytes: 0, reclaimableBytes: 0, reclaimedBytes: 0 };
+    const projection = apply
+      ? null
+      : projectLimits(root, db, version, savings.reclaimableBytes);
     signal.throwIfAborted();
     db.exec(apply ? "COMMIT" : "ROLLBACK");
     return {
@@ -233,6 +237,7 @@ function prune(
       protection,
       revisions,
       ...savings,
+      projection,
       token,
       applied: !!apply,
     };
@@ -255,13 +260,14 @@ export async function estimatePruning(
 ) {
   checkKeep(keep);
   return withHistoryStore(root, false, signal, (store) => {
-    const { revisions, protection, reclaimableBytes } = prune(
+    const { revisions, protection, reclaimableBytes, projection } = prune(
+      root,
       store,
       keep,
       { mode: "estimate", progress },
       signal,
     );
-    return { keep, revisions, protection, reclaimableBytes };
+    return { keep, revisions, protection, reclaimableBytes, projection };
   });
 }
 
@@ -273,6 +279,6 @@ export async function pruneHistory(
 ) {
   checkKeep(keep);
   return withHistoryStore(root, !!apply, signal, (store) =>
-    prune(store, keep, { mode: "review", apply }, signal),
+    prune(root, store, keep, { mode: "review", apply }, signal),
   );
 }

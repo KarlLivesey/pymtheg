@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { compactHistory } from "./history-maintenance.js";
+import type { estimatePruning } from "./history-prune.js";
 import type { historyStatus } from "./history-status.js";
 
 export type HistoryStatus = Awaited<ReturnType<typeof historyStatus>>;
@@ -18,18 +19,19 @@ function limit(name: string, value: number | null, retainedBytes: number) {
   return `${name} limit: ${bytes(value)} (${balance}).`;
 }
 
-export function compressionLimitLines({
-  projection,
-  upgradePending,
-}: Awaited<ReturnType<typeof compactHistory>>) {
-  if (upgradePending)
+export function historyProjectionLines(
+  result: Awaited<ReturnType<typeof compactHistory | typeof estimatePruning>>,
+) {
+  if ("upgradePending" in result && result.upgradePending)
     return [
       "Back up before applying. The database upgrade can also change the retained total.",
     ];
+  const { projection } = result;
   if (!projection) return [];
+  const action = "keep" in result ? "pruning" : "compression";
   const { retainedBytes, softBytes, hardBytes } = projection;
   return [
-    `After compression, history would use ${bytes(retainedBytes)}.`,
+    `After ${action}, history would use ${bytes(retainedBytes)}.`,
     limit("Soft", softBytes, retainedBytes),
     ...(hardBytes === null ? [] : [limit("Hard", hardBytes, retainedBytes)]),
   ];
