@@ -6,7 +6,10 @@ import type { PlanVersionItem } from "../../src/architecture/plan-versions-store
 import { api } from "./api";
 import { STATE_LABEL, type PlanStatus } from "./code-graph-plan";
 import { driftEvidence } from "./display";
+import { GraphReadError } from "./GraphReadError";
 import { useOneAction } from "./OneAction";
+import { useFocusOnRemoval } from "./useFocusOnRemoval";
+import { usePanelRead } from "./usePanelRead";
 
 export function PlanProgress({
   plan,
@@ -110,43 +113,25 @@ export function PlanDrift({
   plan: PlanStatus;
   onSelect: (id: string) => void;
 }) {
-  const revision = plan.revision ?? "";
-  const [read, setRead] = useState<{ key: string; drift: Drift } | null>(null);
-  // Read again after the offered change is applied.
-  const [applied, setApplied] = useState(0);
-  const [confirming, setConfirming] = useState(false);
+  const read = usePanelRead<Drift>("code-graph/drift", plan.revision ?? "");
+  const drift = read.data;
+  const heading = useRef<HTMLHeadingElement>(null);
+  const leaving = useFocusOnRemoval(heading);
   const [left, setLeft] = useState<DriftLeft | null>(null);
   const [error, setError] = useState("");
-  // Focus after the confirmation closes: back to "Apply to plan" after
-  // Cancel, to the result after Apply (it stays while drift is read again).
-  const refocus = useRef<"trigger" | "result" | null>(null);
-  const trigger = useRef<HTMLButtonElement>(null);
   const result = useRef<HTMLDivElement>(null);
+  const focusResult = useRef(false);
   useEffect(() => {
-    const target = refocus.current && { trigger, result }[refocus.current];
-    if (!target?.current) return;
-    target.current.focus();
-    refocus.current = null;
-  });
-  // Applying is the view's main action; its confirmation holds it while open.
-  const action = useOneAction();
-  const confirm = (open: boolean, focus: "trigger" | "result" = "trigger") => {
-    setConfirming(open);
-    if (open) action.claim();
-    else {
-      action.release();
-      refocus.current = focus;
+    if (focusResult.current && result.current) {
+      result.current.focus();
+      focusResult.current = false;
     }
-  };
-  const key = `${revision}\n${applied}`;
-  useEffect(() => {
-    const abort = new AbortController();
-    api("code-graph/drift", undefined, abort.signal)
-      .then((d) => setRead({ key, drift: d as Drift }))
-      .catch(() => {});
-    return () => abort.abort();
-  }, [key]);
-  const drift = read?.key === key ? read.drift : null;
+  });
+  const title = (
+    <h3 key="heading" ref={heading} tabIndex={-1}>
+      Drift
+    </h3>
+  );
   const outcome = (
     <div key="outcome" ref={result} tabIndex={-1}>
       {left && (
@@ -161,17 +146,29 @@ export function PlanDrift({
   // While drift is read again, an applied change's result stays (keyed, so
   // it keeps its focus when the lists return).
   if (!drift)
-    return left || error ? (
+    return (
       <section aria-label="Plan and code drift">
-        <h3 key="heading">Drift</h3>
+        {title}
         {outcome}
+        {read.error ? (
+          <GraphReadError
+            error={read.error}
+            label="Retry drift comparison"
+            retry={read.retry}
+            focusTarget={heading}
+          />
+        ) : (
+          <p className="muted" role="status">
+            Comparing the plan with the code…
+          </p>
+        )}
       </section>
-    ) : null;
+    );
   const change = drift.change;
-  const apply = () =>
+  const apply = (offer: NonNullable<Drift["change"]>) =>
     api("code-graph/drift-fix", {
-      revision: change!.revision,
-      items: change!.items,
+      revision: offer.revision,
+      items: offer.items,
     })
       .then((value) => {
         setLeft((value as { driftAfter: DriftLeft }).driftAfter);
@@ -181,8 +178,8 @@ export function PlanDrift({
         setError(e instanceof Error ? e.message : String(e)),
       )
       .finally(() => {
-        confirm(false, "result");
-        setApplied((n) => n + 1);
+        focusResult.current = true;
+        read.retry();
       });
   // Titles from the drift itself, then of the items this level shows.
   const titles = new Map<string, string>([
@@ -210,7 +207,7 @@ export function PlanDrift({
     !drift.unconfirmed.length;
   return (
     <section aria-label="Plan and code drift">
-      <h3 key="heading">Drift</h3>
+      {title}
       {quiet && (
         <p className="muted">
           {drift.compared
@@ -219,57 +216,16 @@ export function PlanDrift({
         </p>
       )}
       {outcome}
-      {/* The view's one main action: make the plan say what the code
-          does. It comes first; the items it covers are listed below. */}
-      {change &&
-        (confirming ? (
-          <div role="group" aria-label="Apply these plan changes?">
-            <p>
-              Apply these changes to the plan? They make it say what the code
-              does{change.partial ? " for the records listed" : ""}.
-            </p>
-            <ul aria-label="Plan changes">
-              {change.items.flatMap((c) => [
-                ...(c.connections ?? []).map((x) => (
-                  <li key={`+${c.item}${x.kind}${x.to}`}>
-                    Connect {titled(c.item)} {x.kind} {titled(x.to)}
-                  </li>
-                )),
-                ...(c.disconnect ?? []).map((x) => (
-                  <li key={`-${c.item}${x.kind}${x.to}`}>
-                    Disconnect {titled(c.item)} {x.kind} {titled(x.to)}
-                  </li>
-                )),
-              ])}
-            </ul>
-            <button
-              type="button"
-              className={`button ${action.primary ? "primary" : "secondary"}`}
-              onClick={() => void apply()}
-            >
-              Apply
-            </button>{" "}
-            <button
-              type="button"
-              className="button secondary"
-              onClick={() => confirm(false)}
-            >
-              Cancel
-            </button>
-          </div>
-        ) : (
-          <button
-            ref={trigger}
-            type="button"
-            className={`button ${action.idle ? "primary" : "secondary"}`}
-            onClick={() => {
-              setLeft(null);
-              confirm(true);
-            }}
-          >
-            Apply to plan
-          </button>
-        ))}
+      {change && (
+        <div key={change.revision} ref={leaving}>
+          <DriftOffer
+            change={change}
+            titled={titled}
+            onOpen={() => setLeft(null)}
+            onApply={apply}
+          />
+        </div>
+      )}
       {drift.unplanned.length > 0 && (
         <>
           <p>In the code, not in the plan:</p>
@@ -342,5 +298,74 @@ export function PlanDrift({
         </>
       )}
     </section>
+  );
+}
+
+/** A fresh comparison must have its own confirmation. When the offer
+ * leaves, its claim on the primary action leaves with it. */
+function DriftOffer({
+  change,
+  titled,
+  onOpen,
+  onApply,
+}: {
+  change: NonNullable<Drift["change"]>;
+  titled: (id: string) => string;
+  onOpen: () => void;
+  onApply: (change: NonNullable<Drift["change"]>) => Promise<void>;
+}) {
+  const action = useOneAction();
+  const [stage, setStage] = useState<"idle" | "confirm" | "cancelled">("idle");
+  return stage === "confirm" ? (
+    <div role="group" aria-label="Apply these plan changes?">
+      <p>
+        Apply these changes to the plan? They make it say what the code does
+        {change.partial ? " for the records listed" : ""}.
+      </p>
+      <ul aria-label="Plan changes">
+        {change.items.flatMap((c) => [
+          ...(c.connections ?? []).map((x) => (
+            <li key={`+${c.item}${x.kind}${x.to}`}>
+              Connect {titled(c.item)} {x.kind} {titled(x.to)}
+            </li>
+          )),
+          ...(c.disconnect ?? []).map((x) => (
+            <li key={`-${c.item}${x.kind}${x.to}`}>
+              Disconnect {titled(c.item)} {x.kind} {titled(x.to)}
+            </li>
+          )),
+        ])}
+      </ul>
+      <button
+        type="button"
+        className={`button ${action.primary ? "primary" : "secondary"}`}
+        onClick={() => void onApply(change)}
+      >
+        Apply
+      </button>{" "}
+      <button
+        type="button"
+        className="button secondary"
+        onClick={() => {
+          action.release();
+          setStage("cancelled");
+        }}
+      >
+        Cancel
+      </button>
+    </div>
+  ) : (
+    <button
+      autoFocus={stage === "cancelled"}
+      type="button"
+      className={`button ${action.idle ? "primary" : "secondary"}`}
+      onClick={() => {
+        onOpen();
+        action.claim();
+        setStage("confirm");
+      }}
+    >
+      Apply to plan
+    </button>
   );
 }
