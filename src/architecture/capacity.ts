@@ -104,7 +104,11 @@ export async function previewCapacity(
         quota() {
           projected = storeRetainedBytes(copy);
           if (policy.soft !== null && projected >= policy.soft)
-            reclaimedBytes = reclaimHistory(copy.db, !!source);
+            reclaimedBytes = reclaimHistory(
+              copy.db,
+              source ? "original" : "save",
+              signal,
+            );
           next = liveBytes(copy);
           throw measured;
         },

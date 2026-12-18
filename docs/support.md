@@ -251,7 +251,10 @@ resolved.
   limits, reusable database space and available disk space without loading
   shared changes or upgrading the store. Set `history.softBytes` and
   `history.hardBytes` in `.pymtheg/settings.json`. The soft limit starts
-  lossless compaction.
+  lossless compaction. Run `pymtheg history compact` to preview savings at
+  any time. Add `--apply` to compress local history and keep every revision.
+  Back up older stores first. The preview measures compression alone. An
+  upgrade can also change which bytes count towards the limit.
   Saves over the hard limit after compaction roll back. If only a hard limit
   is set, compaction starts at 80% of it. There is no built-in hard quota.
   See [Studio](studio.md#history-space) for pruning and compatibility.
