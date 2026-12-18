@@ -553,10 +553,20 @@ export function searchPage(
   let seen = resume ? offset : 0;
   for (const row of rows) {
     const { path, text } = checkedDocument(db, version, row);
+    // Outside the page a path match is enough to count the document.
+    // On the page a text match still determines the snippet.
+    if (seen < offset || matches.length >= limit) {
+      if (
+        path.toLowerCase().includes(needle) ||
+        text.toLowerCase().includes(needle)
+      )
+        seen++;
+      continue;
+    }
     const lower = text.toLowerCase();
     const found = lower.indexOf(needle);
     if (found < 0 && !path.toLowerCase().includes(needle)) continue;
-    if (seen++ < offset || matches.length >= limit) continue;
+    seen++;
     const match = originalMatch(text, lower, found, needle.length);
     const at = match?.start ?? 0;
     let start = Math.max(0, at - 80);
