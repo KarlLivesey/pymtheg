@@ -526,11 +526,21 @@ export async function architectureReadRoutes({
     );
   if (
     req.method === "GET" &&
-    url.pathname === "/api/architecture/history-compression"
+    (url.pathname === "/api/architecture/history-compression" ||
+      url.pathname === "/api/architecture/history-prune-preview")
   ) {
+    let keep: number | undefined;
+    if (url.pathname === "/api/architecture/history-prune-preview") {
+      keep = Number(url.searchParams.get("keep"));
+      if (!Number.isSafeInteger(keep) || keep < 1)
+        throw new StudioError(
+          400,
+          "Choose a positive number of revisions to keep.",
+        );
+    }
     const cancel = abortOnClose(res);
     return sendCheck({ req, res, send }, (report) =>
-      estimateHistory(service, cancel.signal, report),
+      estimateHistory(service, cancel.signal, report, keep),
     );
   }
   // Let the user retry a busy database without holding up other requests.

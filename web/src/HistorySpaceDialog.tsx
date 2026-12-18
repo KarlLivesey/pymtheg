@@ -6,7 +6,7 @@ import {
   type HistoryStatus,
 } from "../../src/architecture/history-status-lines";
 import { api } from "./api";
-import type { compactHistory } from "../../src/architecture/history-maintenance";
+import type { HistoryEstimate } from "../../src/studio/history-estimate-worker";
 import { usePanelRead } from "./usePanelRead";
 
 export function HistorySpaceDialog({
@@ -52,7 +52,12 @@ export function HistorySpaceDialog({
             Set limits in <code>.pymtheg/settings.json</code>. Pymtheg never
             prunes revisions automatically.
           </p>
-          {data.storageVersion !== null && <CompressionPreview />}
+          {data.storageVersion !== null && (
+            <>
+              <HistoryPreview />
+              <PruningPreview />
+            </>
+          )}
         </>
       )}
       <div className="modal-actions">
@@ -76,12 +81,35 @@ export function HistorySpaceDialog({
 
 // Refreshing usage or changing revisions unmounts this preview and discards
 // its estimate, which belongs to the previous read of the store.
-type Estimate = Awaited<ReturnType<typeof compactHistory>>;
-function CompressionPreview() {
+function PruningPreview() {
+  const [keep, setKeep] = useState("");
+  return (
+    <>
+      <h3>Old revisions</h3>
+      <label>
+        Minimum recent revisions to keep
+        <input
+          className="text-input"
+          type="number"
+          min="1"
+          max={Number.MAX_SAFE_INTEGER}
+          required
+          value={keep}
+          onChange={(event) => setKeep(event.target.value)}
+        />
+      </label>
+      <HistoryPreview key={keep} keep={Number(keep)} />
+    </>
+  );
+}
+
+function HistoryPreview({ keep }: { keep?: number }) {
+  const pruning = keep !== undefined;
+  const action = pruning ? "pruning preview" : "preview";
   const request = useRef<AbortController | null>(null);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
-  const [result, setResult] = useState<Estimate>();
+  const [result, setResult] = useState<HistoryEstimate>();
   useEffect(() => () => request.current?.abort(), []);
 
   async function preview() {
@@ -94,19 +122,21 @@ function CompressionPreview() {
     const controller = new AbortController();
     request.current = controller;
     const { signal } = controller;
-    setProgress("Checking compression…");
+    setProgress(pruning ? "Checking history…" : "Checking compression…");
     setResult(undefined);
     setError("");
     try {
       const answer = await api(
-        "architecture/history-compression",
+        pruning
+          ? `architecture/history-prune-preview?keep=${keep}`
+          : "architecture/history-compression",
         undefined,
         signal,
         (message) => {
           if (!signal.aborted) setProgress(message);
         },
       );
-      if (!signal.aborted) setResult(answer as Estimate);
+      if (!signal.aborted) setResult(answer as HistoryEstimate);
     } catch (e) {
       if (!signal.aborted) setError(String(e));
     } finally {
@@ -119,33 +149,73 @@ function CompressionPreview() {
 
   return (
     <>
-      <button className="button secondary" onClick={() => void preview()}>
+      <button
+        className="button secondary"
+        disabled={pruning && (!Number.isSafeInteger(keep) || keep < 1)}
+        onClick={() => void preview()}
+      >
         {progress
-          ? "Cancel preview"
+          ? `Cancel ${action}`
           : error
-            ? "Retry preview"
-            : "Preview compression"}
+            ? `Retry ${action}`
+            : pruning
+              ? "Preview pruning"
+              : "Preview compression"}
       </button>
       <div role="status">
         {progress}
-        {result && (
-          <p>
-            {result.reclaimedBytes ? (
-              <>
-                Lossless compression could reclaim{" "}
-                {result.reclaimedBytes.toLocaleString("en-GB")} retained bytes.
-                Run <code>pymtheg history compact --apply</code> to compress.
-              </>
-            ) : (
-              "No further compression savings found."
-            )}{" "}
-            No changes saved.
-          </p>
-        )}
-        {result &&
-          compressionLimitLines(result).map((line) => <p key={line}>{line}</p>)}
+        {result && <EstimateResult result={result} />}
       </div>
       {error && <p role="alert">{error}</p>}
+    </>
+  );
+}
+
+function EstimateResult({ result }: { result: HistoryEstimate }) {
+  if (!("keep" in result))
+    return (
+      <>
+        <p>
+          {result.reclaimedBytes ? (
+            <>
+              Lossless compression could reclaim{" "}
+              {result.reclaimedBytes.toLocaleString("en-GB")} retained bytes.
+              Run <code>pymtheg history compact --apply</code> to compress.
+            </>
+          ) : (
+            "No further compression savings found."
+          )}{" "}
+          No changes saved.
+        </p>
+        {compressionLimitLines(result).map((line) => (
+          <p key={line}>{line}</p>
+        ))}
+      </>
+    );
+  const { keep, revisions, protection, reclaimableBytes } = result;
+  return (
+    <>
+      <p>
+        {revisions
+          ? `Would permanently remove ${revisions} ${revisions === 1 ? "revision" : "revisions"}. ` +
+            (reclaimableBytes === null
+              ? "Savings depend on a storage upgrade."
+              : `This would free ${reclaimableBytes.toLocaleString("en-GB")} retained bytes.`)
+          : "No revisions can be removed with this setting."}{" "}
+        No changes saved.
+      </p>
+      {protection && (
+        <p>
+          Keeping {protection.kept} revisions because “{protection.label}” is
+          protected ({protection.reasons.join(", ")}).
+        </p>
+      )}
+      {revisions > 0 && (
+        <p>
+          Back up first. Run <code>pymtheg history prune --keep {keep}</code> to
+          review again before confirming in the CLI.
+        </p>
+      )}
     </>
   );
 }

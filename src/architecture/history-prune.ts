@@ -117,9 +117,12 @@ function pruneSelection(
   version: number,
   apply: boolean,
   signal: AbortSignal,
+  progress?: (message: string) => void,
 ) {
   const { db } = store;
+  progress?.("Checking shared content…");
   stageRemovableContent(store);
+  progress?.("Measuring retained bytes…");
   const costs = new Map(historyTables(db, version).tables);
   const before = apply ? retainedBytes(db, version) : 0;
   let contentBytes = 0;
@@ -158,6 +161,7 @@ function prune(
   keep: number,
   apply: string | undefined,
   signal: AbortSignal,
+  progress?: (message: string) => void,
 ) {
   const { db } = store;
   const version = storedVersion(db, 0);
@@ -170,6 +174,7 @@ function prune(
   try {
     const active = activeRevisionId(db);
     if (!active) throw Error("No active design revision.");
+    progress?.("Checking protected revisions…");
     const protection = candidates(store, active, keep);
     // A closed WAL backup is previewed through a fresh temporary copy.
     // Bind the token to the database that apply will open.
@@ -185,6 +190,8 @@ function prune(
       .iterate()) {
       digest.update(JSON.stringify([row.id, row.snapshot]));
       revisions++;
+      if (progress && revisions % 128 === 0)
+        progress(`Checking history… ${revisions} revisions selected.`);
     }
     const token = digest.digest("hex");
     if (apply && token !== apply)
@@ -193,7 +200,7 @@ function prune(
       );
     signal.throwIfAborted();
     const savings = revisions
-      ? pruneSelection(store, version, !!apply, signal)
+      ? pruneSelection(store, version, !!apply, signal, progress)
       : { contentBytes: 0, reclaimableBytes: 0, reclaimedBytes: 0 };
     signal.throwIfAborted();
     db.exec(apply ? "COMMIT" : "ROLLBACK");
@@ -217,10 +224,11 @@ export async function pruneHistory(
   keep: number,
   apply: string | undefined,
   signal: AbortSignal,
+  progress?: (message: string) => void,
 ) {
   if (!Number.isSafeInteger(keep) || keep < 1)
     throw Error("Choose a positive number of recent revisions to keep.");
   return withHistoryStore(root, !!apply, signal, (store) =>
-    prune(store, keep, apply, signal),
+    prune(store, keep, apply, signal, progress),
   );
 }

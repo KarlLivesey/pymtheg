@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
 import { Worker } from "node:worker_threads";
-import type { compactHistory } from "../architecture/history-maintenance.js";
+import type { HistoryEstimate } from "./history-estimate-worker.js";
 import type { StudioService } from "./service.js";
 
-type Estimate = Awaited<ReturnType<typeof compactHistory>>;
-type Reply = { pieces: number } | { result: Estimate };
+type Reply = { message: string } | { result: HistoryEstimate };
 
-// Limit a Studio session to one compression scan, including across tabs.
+// Limit a Studio session to one history scan, including across tabs.
 const pending = new WeakMap<StudioService, Promise<void>>();
 
 export function estimateHistory(
   service: StudioService,
   signal: AbortSignal,
   progress?: (message: string) => void,
+  keep?: number,
 ) {
   const previous = pending.get(service) ?? Promise.resolve();
   const scan = previous.then(() => {
@@ -22,17 +22,14 @@ export function estimateHistory(
     const worker = new Worker(
       new URL("./history-estimate-worker.js", import.meta.url),
       {
-        workerData: { root: service.root, cancelled },
+        workerData: { root: service.root, cancelled, keep },
       },
     );
     signal.addEventListener("abort", cancel, { once: true });
-    return new Promise<Estimate>((resolve, reject) => {
+    return new Promise<HistoryEstimate>((resolve, reject) => {
       worker.on("message", (reply: Reply) => {
         if ("result" in reply) resolve(reply.result);
-        else if (!signal.aborted)
-          progress?.(
-            `Checking compression… ${reply.pieces.toLocaleString("en-GB")} pieces of history scanned.`,
-          );
+        else if (!signal.aborted) progress?.(reply.message);
       });
       worker.once("error", reject);
       worker.once("exit", () =>

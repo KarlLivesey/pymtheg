@@ -881,6 +881,10 @@ how far the projected total is above or below each limit. The CLI shows the
 same estimate with `pymtheg history compact`. You can cancel the scan or close
 the dialog without changing history.
 
+Enter the minimum number of recent revisions to keep and choose **Preview
+pruning** to see what removing older revisions would free and which protections
+apply. Only the CLI can confirm removal.
+
 Add a `history` object to `.pymtheg/settings.json` to set limits on retained
 bytes. For example, `"history": {"softBytes": 800000000, "hardBytes": 1000000000}`
 starts lossless compression of older content and receipts at 800 MB. A save

@@ -124,6 +124,11 @@ try {
   await expect(space).toContainText(
     /Lossless compression could reclaim [1-9][0-9,]* retained bytes/,
   );
+  await space.getByLabel("Minimum recent revisions to keep").fill("1");
+  await space.getByRole("button", { name: "Preview pruning" }).click();
+  await expect(space).toContainText(
+    "Keeping 2 revisions because “First architecture” is protected (recovery draft).",
+  );
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   const downloaded = page.waitForEvent("download");
