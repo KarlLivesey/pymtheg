@@ -217,7 +217,7 @@ export function ArchitectureViewBrowser({
             }
             value={query}
             onChange={(e) => {
-              if (view === "documents") documentResults.delaySearch();
+              listing.delaySearch();
               setQuery(e.target.value);
             }}
           />
