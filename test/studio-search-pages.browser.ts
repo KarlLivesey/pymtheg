@@ -225,24 +225,27 @@ try {
 
   // Enter before the first page arrives still opens the exact ID, ahead
   // of mentions. Back returns to that result with the query intact.
-  let resume!: () => void;
-  const waiting = new Promise<void>((resolve) => {
-    resume = resolve;
-  });
-  await page.route(
-    "**/api/architecture/records-page?*query=B13",
-    async (route) => {
-      await waiting;
-      await route.continue();
-    },
-    { times: 1 },
-  );
-  try {
-    await search.fill("B13");
-    await search.press("Enter");
-  } finally {
-    resume();
-  }
+  const submitEarly = async (pattern: string, query: string) => {
+    let resume!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    await page.route(
+      pattern,
+      async (route) => {
+        await waiting;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    try {
+      await search.fill(query);
+      await search.press("Enter");
+    } finally {
+      resume();
+    }
+  };
+  await submitEarly("**/api/architecture/records-page?*query=B13", "B13");
   await expect(back).toBeFocused();
   await expect(page.locator(".architecture-detail h2").first()).toHaveText(
     "Dispatch",
@@ -262,7 +265,9 @@ try {
   // A shortcut resets its destination, even when opened from another tab.
   await search.fill("Payment");
   await documentsTab.click();
-  await search.fill("doc124");
+  await submitEarly("**/api/architecture/search-page?*q=doc124&*", "doc124");
+  const lastDocument = page.getByRole("button", { name: /doc124\.md/ });
+  await expect(lastDocument).toBeFocused();
   await page
     .getByText("Design counts and imported sections", { exact: true })
     .click();
@@ -311,7 +316,7 @@ try {
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("Searchneedle");
-  await page.getByRole("button", { name: /doc124.md/ }).click();
+  await lastDocument.click();
   await expect(page.locator(".architecture-detail")).toContainText(
     "Searchneedle 124",
   );
