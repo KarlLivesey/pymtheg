@@ -700,7 +700,9 @@ Press Enter to open a result or Esc to return to search with your query
 intact. If a page fails to load, choose **Retry**
 to keep your search and the results already loaded.
 In Documents, open a result and choose **Show match in source** to jump to
-the first occurrence, even beyond the Markdown preview.
+the first occurrence, even beyond the Markdown preview. Use **Next match**
+and **Previous match** across source pages. With the highlight focused,
+Enter moves forward and Shift+Enter moves back.
 
 Edits save a new revision. Drafts are kept separately and offered for explicit
 recovery after restart; they never silently become accepted architecture.
