@@ -126,10 +126,26 @@ function countedTables(
 /** Every table any version counts, whose triggers a version change drops. */
 const everyCounted = () => countedTables(Infinity).map(([table]) => table);
 
-const tableExists = (db: Database, name: string) =>
-  !!db
-    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-    .get(name);
+const keptTable = "retained_total";
+
+/** Check the schema once per read. A later read may see newly added tables
+ * that do not yet have accounting triggers. */
+function historyTables(db: Database, version: number) {
+  const counted = countedTables(version);
+  const names = [keptTable, ...counted.map(([table]) => table)];
+  const present = new Set(
+    db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN (SELECT value FROM json_each(?))",
+      )
+      .all(JSON.stringify(names))
+      .map((row) => row.name),
+  );
+  return {
+    kept: present.has(keptTable),
+    tables: counted.filter(([table]) => present.has(table)),
+  };
+}
 
 /** Logical bytes retained by this store: the kept total
  * (`keepRetainedBytes`) where it holds, else summed. */
@@ -140,17 +156,15 @@ export function retainedBytes(db: Database, version: number) {
 /** The quota's bytes summed over every counted table that exists. */
 export function summedRetainedBytes(db: Database, version: number) {
   let total = 0;
-  for (const [table, bytes] of countedTables(version))
-    if (tableExists(db, table))
-      total += Number(
-        db
-          .prepare(`SELECT coalesce(sum(${bytes(table)}),0) AS n FROM ${table}`)
-          .get()?.n ?? 0,
-      );
+  for (const [table, bytes] of historyTables(db, version).tables)
+    total += Number(
+      db
+        .prepare(`SELECT coalesce(sum(${bytes(table)}),0) AS n FROM ${table}`)
+        .get()?.n ?? 0,
+    );
   return total;
 }
 
-const keptTable = "retained_total";
 const events = ["insert", "delete", "update"] as const;
 const triggerName = (table: string, event: (typeof events)[number]) =>
   `retained_${table}_${event}`;
@@ -162,14 +176,15 @@ export function keptRetainedBytes(
   db: Database,
   version: number,
 ): number | undefined {
-  if (!tableExists(db, keptTable)) return undefined;
+  const { kept, tables } = historyTables(db, version);
+  if (!kept) return undefined;
   const row = db
     .prepare(`SELECT bytes, version FROM ${keptTable} WHERE id = 1`)
     .get();
   if (!row || Number(row.version) !== version) return undefined;
-  const wanted = countedTables(version)
-    .filter(([table]) => tableExists(db, table))
-    .flatMap(([table]) => events.map((event) => triggerName(table, event)));
+  const wanted = tables.flatMap(([table]) =>
+    events.map((event) => triggerName(table, event)),
+  );
   const found = Number(
     db
       .prepare(
@@ -208,8 +223,7 @@ function keep(db: Database, version: number) {
   for (const table of everyCounted())
     for (const event of events)
       db.exec(`DROP TRIGGER IF EXISTS ${triggerName(table, event)}`);
-  for (const [table, bytes] of countedTables(version)) {
-    if (!tableExists(db, table)) continue;
+  for (const [table, bytes] of historyTables(db, version).tables) {
     const add = (r: string) => `coalesce(${bytes(r)},0)`;
     db.exec(
       `CREATE TRIGGER ${triggerName(table, "insert")} AFTER INSERT ON ${table} BEGIN UPDATE ${keptTable} SET bytes = bytes + ${add("NEW")}; END;` +
