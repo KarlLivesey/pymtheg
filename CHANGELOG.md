@@ -1,5 +1,27 @@
 # Changes
 
+## 0.8.17
+
+**See how much history would remain before pruning.** Run `pymtheg history prune --keep 100` to preview keeping at least the latest 100 revisions on the active branch. The preview estimates the bytes you would recover and shows how the remaining history fits your configured limits when no storage upgrade is pending. Only explicit CLI confirmation removes revisions (#2502, #2513).
+
+### Manage history space
+
+- In Studio, open **Architecture → More → History space**, enter how many recent revisions to keep and choose **Preview pruning** to check how many revisions you could remove and why some must stay. Agents can use `design_history` with `action: "preview_prune"` and `keep`. Both previews skip generating a confirmation token (#2503, #2504, #2505).
+- Small edits to medium-sized documents without convenient line breaks, such as compact JSON, can now reuse unchanged parts of earlier revisions (#2501).
+
+### Search and read documents
+
+- In Studio’s **Exact source**, use **Find in document** to search all pages without changing the project search, or **Go to line** to jump to a line number. With a match focused, press Enter for the next match or Shift+Enter for the previous one (#2506, #2508, #2511).
+- Design records and Documents wait for a pause in typing before searching. Press Down while results load to focus the first one when it arrives. Page Up and Page Down move ten results at a time. Home and End jump to the first and last loaded results. Studio keeps the focused result in view (#2495, #2496, #2497, #2498, #2500).
+- Studio and MCP resume document searches after the last result on an unchanged database. When lowercasing expands characters, locating matches near the end of a document takes less work (#2507, #2512).
+- MCP `read_architecture` keeps Unicode characters intact across document pages and reuses verified text while paging. Pass `nextCharacterOffset` as `characterOffset` with the same path and revision to continue (#2509, #2510).
+
+### Verification
+
+- Concurrent tests of design saves now count only saves in the projects under test (#2499).
+
+**Upgrading from 0.8.13 or earlier?** Back up the project and upgrade all clients first. The first writable open upgrades the planning database to format 10. Clients older than 0.8.14 cannot open it afterwards.
+
 ## 0.8.16
 
 **Reclaim history space without deleting revisions.** Run `pymtheg history compact` to preview the savings. Add `--apply` to compress local history. SQLite can reuse the space even if the database file stays the same size (#2478).
