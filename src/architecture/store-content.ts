@@ -491,6 +491,20 @@ export function checkDocumentUtf8(
   documentSchema.parse({ path: row.path, text: "" });
 }
 
+// The first page checks every document to count the matches. Keep just
+// the position for the next page, valid only in that same database state.
+const nextSearch = new WeakMap<
+  Database,
+  {
+    state: string;
+    revision: string;
+    needle: string;
+    offset: number;
+    path: string;
+    total: number;
+  }
+>();
+
 /** One page of documents in a known revision whose path or text contains `query`. */
 export function searchPage(
   db: Database,
@@ -499,6 +513,7 @@ export function searchPage(
   query: string,
   offset = 0,
   limit = 100,
+  state?: string,
 ) {
   if (
     !Number.isSafeInteger(offset) ||
@@ -516,17 +531,32 @@ export function searchPage(
   // A match can straddle chunks. Read one document at a time and keep
   // only the selected page of snippets, including for compressed storage.
   const needle = query.toLowerCase();
+  const last = nextSearch.get(db);
+  const resume =
+    last &&
+    last.state === state &&
+    last.revision === revision &&
+    last.needle === needle &&
+    last.offset === offset
+      ? last
+      : undefined;
+  const snapshot = snapshotId(db, version, revision);
   const documents = db.prepare(
-    `${documentSelect(version)} WHERE revision=? AND path NOT GLOB '.pymtheg*' ORDER BY path`,
+    `${documentSelect(version)} WHERE revision=? AND path NOT GLOB '.pymtheg*'${
+      resume ? " AND path > ?" : ""
+    } ORDER BY path`,
   );
+  const rows = resume
+    ? documents.iterate(snapshot, resume.path)
+    : documents.iterate(snapshot);
   const matches = [];
-  let total = 0;
-  for (const row of documents.iterate(snapshotId(db, version, revision))) {
+  let seen = resume ? offset : 0;
+  for (const row of rows) {
     const { path, text } = checkedDocument(db, version, row);
     const lower = text.toLowerCase();
     const found = lower.indexOf(needle);
     if (found < 0 && !path.toLowerCase().includes(needle)) continue;
-    if (total++ < offset || matches.length >= limit) continue;
+    if (seen++ < offset || matches.length >= limit) continue;
     const match = originalMatch(text, lower, found, needle.length);
     const at = match?.start ?? 0;
     let start = Math.max(0, at - 80);
@@ -535,13 +565,20 @@ export function searchPage(
     const end = Math.max(at + 180, match?.end ?? 0);
     const snippet = textPage(text, start, end - start).text;
     matches.push({ path, snippet: (start ? "…" : "") + snippet });
+    if (resume && (matches.length === limit || seen === resume.total)) break;
   }
-  return {
-    total,
-    offset,
-    limit,
-    matches,
-    nextOffset:
-      offset + matches.length < total ? offset + matches.length : null,
-  };
+  const total = resume?.total ?? seen;
+  const nextOffset =
+    offset + matches.length < total ? offset + matches.length : null;
+  if (state !== undefined && nextOffset !== null)
+    nextSearch.set(db, {
+      state,
+      revision,
+      needle,
+      offset: nextOffset,
+      path: matches.at(-1)!.path,
+      total,
+    });
+  else nextSearch.delete(db);
+  return { total, offset, limit, matches, nextOffset };
 }

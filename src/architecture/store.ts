@@ -1350,7 +1350,16 @@ export function searchStorePage(
   try {
     if (!storeHasRevision(store, revision))
       throw new UnknownArchitectureRevision("Unknown architecture revision");
-    return searchPage(db, version(store), revision, query, offset, limit);
+    // A caller's transaction may roll back without advancing the counters.
+    return searchPage(
+      db,
+      version(store),
+      revision,
+      query,
+      offset,
+      limit,
+      own ? stateOf(db) : undefined,
+    );
   } finally {
     if (own) db.exec("COMMIT");
   }
