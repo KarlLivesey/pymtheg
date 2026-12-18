@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { isPlainKey } from "./search-keys";
+import { isPlainKey, pageStep } from "./search-keys";
 import {
   memo,
   useEffect,
@@ -24,8 +24,6 @@ import {
   noPathMatches,
   type PathFilter,
 } from "./CodeSearch";
-
-const pageStep = 10;
 
 const scopes: Record<GraphSearchScope, string> = {
   all: "All",
