@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { historyStatus } from "../dist/architecture/history-status.js";
 import { storeRetainedBytes } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
@@ -194,6 +195,9 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       storeRetainedBytes(store) - preview.capacity.retained.used,
       preview.capacity.retained.net,
     );
+    const status = await historyStatus(root);
+    assert.equal(status.retainedBytes, status.hardBytes);
+    assert.equal(status.softBytes, 1);
     assert.ok(current.entities.some((e) => e.id === "plan:R1"));
     assert.deepEqual(
       current.documents
