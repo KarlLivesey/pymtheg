@@ -125,7 +125,7 @@ export function useRecordsPage(
     error,
     pending: !!path,
     retry: () => {
-      submission.setSubmitted(false);
+      submission.setSubmittedKey(null);
       setListing({ ...listing, error: "" });
     },
     ...submission,

@@ -138,7 +138,7 @@ export function ArchitectureViewBrowser({
   const { page: records, owners } = recordResults;
   const { page: documentPage } = documentResults;
   const listing = view === "records" ? recordResults : documentResults;
-  const { error, pending, retry, setSubmitted } = listing;
+  const { error, pending, retry, setSubmittedKey } = listing;
   const { back, search, results, navigate, remember, returnToList } =
     useRecordNavigation(selected, onBack, query ? listing : undefined);
   const [ownerQuery, setOwnerQuery] = useState("");
@@ -208,7 +208,7 @@ export function ArchitectureViewBrowser({
             enterKeyHint="search"
             aria-keyshortcuts="ArrowDown Enter"
             onKeyDown={navigate}
-            onBlur={() => setSubmitted(false)}
+            onBlur={() => setSubmittedKey(null)}
             aria-label="Search architecture"
             placeholder={
               view === "records"

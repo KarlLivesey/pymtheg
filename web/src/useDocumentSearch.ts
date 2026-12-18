@@ -83,7 +83,7 @@ export function useDocumentSearch(
     pending: !!path,
     ...submission,
     retry: () => {
-      submission.setSubmitted(false);
+      submission.setSubmittedKey(null);
       setListing({ page, error: "" });
     },
   };
