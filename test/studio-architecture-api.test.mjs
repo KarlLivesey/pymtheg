@@ -125,14 +125,27 @@ test("imported records, documents, versions, search and plans round-trip through
     );
     assert.equal(record.data.unknownFutureField.keep, true);
     assert.equal(record.entity.status, "specified_not_implemented");
-    // Studio asks for only the new revision, not the whole index.
-    const next = await ok("architecture/document", {
+    const edit = {
       revision: first.id,
       path: "decisions.md",
       text: "# A decision\nStill proposed.",
       label: "Decision added",
       answer: "saved",
-    });
+    };
+    const settings = storagePath(root, "settings");
+    await writeFile(
+      settings,
+      JSON.stringify({ version: 1, scenarios: {}, history: { hardBytes: 1 } }),
+    );
+    const limited = await call("architecture/document", edit);
+    assert.equal(limited.status, 507);
+    assert.match(
+      limited.body.error,
+      /bytes over .*limit of 1 byte\. Nothing was saved/,
+    );
+    await rm(settings);
+    // Retry the same revision. Studio asks for only the new revision.
+    const next = await ok("architecture/document", edit);
     assert.deepEqual(Object.keys(next), ["id"]);
     const old = await ok("architecture/export?revision=" + first.id);
     assert.deepEqual(visible(old), [

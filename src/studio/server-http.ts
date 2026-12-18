@@ -2,6 +2,7 @@
 import { errorMessage } from "../shared/error-message.js";
 import { ZodError } from "zod";
 import { CodeLinkError } from "../architecture/code-links-types.js";
+import { HistoryLimitError } from "../architecture/history-space.js";
 import { sqliteFailure } from "../storage/sqlite-errors.js";
 import { ArchitectureConflict } from "../architecture/import-merge.js";
 import { json } from "../shared/identity.js";
@@ -122,6 +123,9 @@ export function sendError(res: ServerResponse, error: unknown): void {
   let message: string;
   if (error instanceof StudioError || error instanceof ArchitectureConflict) {
     status = error.status;
+    message = errorMessage(error);
+  } else if (error instanceof HistoryLimitError) {
+    status = 507;
     message = errorMessage(error);
   } else if (error instanceof ZodError) {
     status = 400;
