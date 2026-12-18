@@ -18,9 +18,10 @@ export function useDocumentSearch(
     error: "",
   });
   const { page, error } = listing;
-  const [submitted, setSubmitted] = useState(false);
+  const [submitted, setSubmission] = useState(false);
+  const [typing, setTyping] = useState(false);
   if (useChanged([revision, query])) {
-    setSubmitted(false);
+    setSubmission(false);
     setListing({ page: null, error: "" });
   }
 
@@ -34,8 +35,16 @@ export function useDocumentSearch(
           offset: String(offset),
         }).toString()
       : null;
+  // Once the server starts scanning documents, aborting the request cannot
+  // stop that scan. Wait for a pause in typing before starting it.
+  if (typing && !query.trim()) setTyping(false);
   useEffect(() => {
-    if (!path || offset === null) return;
+    if (!typing) return;
+    const timer = setTimeout(() => setTyping(false), 200);
+    return () => clearTimeout(timer);
+  }, [typing, query]);
+  useEffect(() => {
+    if (typing || !path || offset === null) return;
     const request = new AbortController();
     api(path, undefined, request.signal)
       .then((raw) => {
@@ -74,15 +83,19 @@ export function useDocumentSearch(
         );
       });
     return () => request.abort();
-  }, [path, offset, listing, page]);
+  }, [typing, path, offset, listing, page]);
   return {
     page,
     error,
     pending: !!path,
     submitted,
-    setSubmitted,
+    delaySearch: () => setTyping(true),
+    setSubmitted: (value: boolean) => {
+      if (value) setTyping(false);
+      setSubmission(value);
+    },
     retry: () => {
-      setSubmitted(false);
+      setSubmission(false);
       setListing({ page, error: "" });
     },
   };

@@ -216,7 +216,10 @@ export function ArchitectureViewBrowser({
                 : "Search document contents…"
             }
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              if (view === "documents") documentResults.delaySearch();
+              setQuery(e.target.value);
+            }}
           />
           {view === "records" && (
             <RecordFilterControls
