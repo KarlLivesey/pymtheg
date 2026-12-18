@@ -888,7 +888,9 @@ the dialog without changing history.
 
 Enter the minimum number of recent revisions to keep and choose **Preview
 pruning** to see what removing older revisions would free and which protections
-apply. With limits configured and no upgrade pending, Studio and the CLI
+apply. If any revisions can be removed, the preview names the newest one
+to remove and the oldest one to keep on the active branch.
+With limits configured and no upgrade pending, Studio and the CLI
 show how much history would remain and how it compares with each limit.
 Only the CLI can confirm removal.
 

@@ -31,15 +31,26 @@ function limit(name: string, value: number | null, retainedBytes: number) {
 export function historyProjectionLines(
   result: Awaited<ReturnType<typeof compactHistory | typeof estimatePruning>>,
 ) {
+  const lines: string[] = [];
+  if ("keep" in result && result.boundary) {
+    const { newestRemoved, oldestKept } = result.boundary;
+    const name = ({ id, label }: typeof oldestKept) =>
+      `${JSON.stringify(label)} (${id.slice(0, 12)})`;
+    lines.push(
+      `The newest revision to remove is ${name(newestRemoved)}.`,
+      `The oldest revision to keep is ${name(oldestKept)}.`,
+    );
+  }
   if ("upgradePending" in result && result.upgradePending)
     return [
       "Back up before applying. The database upgrade can also change the retained total.",
     ];
   const { projection } = result;
-  if (!projection) return [];
+  if (!projection) return lines;
   const action = "keep" in result ? "pruning" : "compression";
   const { retainedBytes, softBytes, hardBytes } = projection;
   return [
+    ...lines,
     `After ${action}, history would use ${bytes(retainedBytes)}.`,
     limit("Soft", softBytes, retainedBytes),
     ...(hardBytes === null ? [] : [limit("Hard", hardBytes, retainedBytes)]),
