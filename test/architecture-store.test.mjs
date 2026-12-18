@@ -35,6 +35,7 @@ import {
   saveStoreDraft,
   saveStorePreparedCheckpoint,
   searchStore,
+  searchStorePage,
   storeActiveRevisionId,
   storeIndexHeader,
   storeRecordSide,
@@ -1087,8 +1088,10 @@ test("search is case-insensitive for Unicode and hides internal registry files",
       { path: "kept.md", text: "Kept text" },
       { path: "gone.md", text: "Gone text" },
     ]);
-    // Warm the heading cache, then damage the text without changing its hash.
+    // Damage the first result between pages without changing its hash.
     await readStoreRevisionView(store, index.id);
+    const first = searchStorePage(store, index.id, ".md", 0, 1);
+    assert.equal(first.nextOffset, 1);
     store.db
       .prepare("UPDATE blobs SET text = ? WHERE hash = ?")
       .run(
@@ -1097,6 +1100,10 @@ test("search is case-insensitive for Unicode and hides internal registry files",
       );
     await assert.rejects(
       readStoreRevisionView(store, index.id),
+      /Stored architecture document is corrupt/,
+    );
+    assert.throws(
+      () => searchStorePage(store, index.id, ".md", first.nextOffset, 1),
       /Stored architecture document is corrupt/,
     );
     assert.throws(
