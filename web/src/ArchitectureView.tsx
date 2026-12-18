@@ -7,7 +7,6 @@ import { Activity, useEffect, useEffectEvent, useRef, useState } from "react";
 import { lookupEntity, useEntityLookup } from "./useEntityLookup";
 import { useChanged } from "./useChanged";
 import { useArchitectureDraft } from "./useArchitectureDraft";
-import { api, ApiError } from "./api";
 import { shownRecordId } from "./display";
 import { PlanEditor } from "./PlanEditor";
 import {
@@ -284,29 +283,6 @@ export function ArchitectureView({
         "The design was saved, but this view could not refresh. Reload to view it. " +
           String(error),
       );
-    }
-  }
-  async function saveDocument() {
-    setBusy(true);
-    setError("");
-    try {
-      await api("architecture/document", {
-        revision: draftBase,
-        label,
-        path,
-        text,
-        createOnly,
-        answer: "saved",
-      });
-      await finishSavedEdit(
-        "Saved a new architecture revision. The previous revision remains available.",
-      );
-    } catch (e) {
-      if (e instanceof Error && e.name === "AbortError") return;
-      setError(String(e));
-      if (e instanceof ApiError && e.status === 409) setDocumentConflict(true);
-    } finally {
-      setBusy(false);
     }
   }
   const planningActionHelp = !draft.ready
@@ -685,7 +661,9 @@ export function ArchitectureView({
           setDocumentConflict={setDocumentConflict}
           busy={busy}
           setError={setError}
-          saveDocument={saveDocument}
+          setBusy={setBusy}
+          activeRevision={activeRevision}
+          finishSavedEdit={finishSavedEdit}
           onCancel={() => {
             draft.keep();
             setEditing(false);

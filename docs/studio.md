@@ -878,8 +878,10 @@ Back up the project before upgrading. The first writable open upgrades the
 planning database to format 10. Older Pymtheg versions cannot open it.
 
 In Architecture, choose **More → History space** to see retained bytes, both
-limits, reusable database space and available disk space. **Refresh** reads
-the current settings and usage without saving or exporting history.
+limits, reusable database space and available disk space. If a document save
+exceeds the hard limit, choose **Review history space** beside Save to check
+usage with your edit still open. **Refresh** reads the current settings and
+usage without saving or exporting history.
 **Preview compression** estimates how many retained bytes lossless compression
 could reclaim. With limits configured and no upgrade pending, it also shows
 how far the projected total is above or below each limit. The CLI shows the
