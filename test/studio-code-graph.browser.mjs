@@ -647,9 +647,9 @@ try {
     "Connect TOTAL (Compute the total) calls TAX (Tax)",
   );
   await confirm.getByRole("button", { name: "Apply", exact: true }).click();
-  await expect(drift.getByRole("status")).toHaveText(
-    "Applied. Drift left: 0 unplanned, 0 missing, 0 unconfirmed.",
-  );
+  await expect(
+    drift.getByRole("status").filter({ hasText: "Applied." }),
+  ).toHaveText("Applied. Drift left: 0 unplanned, 0 missing, 0 unconfirmed.");
   // With nothing left to apply, focus goes to the result.
   await expect(page.locator(":focus")).toContainText("Applied.");
   // A change read at an older plan revision is refused, changing nothing.
