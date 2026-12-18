@@ -4,7 +4,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { packedText, unpackText } from "../dist/storage/packed-text.js";
-import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
+import {
+  mkdtemp,
+  mkdir,
+  chmod,
+  readFile,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { compactHistory } from "../dist/architecture/history-maintenance.js";
@@ -1260,10 +1268,19 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     });
     const archive = exportStoreHistory(a);
     const source = join(root, "a");
+    await writeFile(
+      join(source, ".pymtheg/settings.json"),
+      JSON.stringify({ version: 1, scenarios: {}, history: { softBytes: 1 } }),
+    );
     const estimate = await compactHistory(source, false, signal);
     assert.ok(estimate.reclaimedBytes > 0);
     const compacted = await compactHistory(source, true, signal);
     assert.equal(compacted.reclaimedBytes, estimate.reclaimedBytes);
+    assert.deepEqual(estimate.projection, {
+      retainedBytes: summedRetainedBytes(a.db, storedVersion(a.db, 0)),
+      softBytes: 1,
+      hardBytes: null,
+    });
     assert.deepEqual(exportStoreHistory(a), archive);
     const b = track(await openArchitectureStore(join(root, "b")));
     const corrupt = structuredClone(archive);

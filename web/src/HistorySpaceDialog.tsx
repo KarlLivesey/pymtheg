@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from "react";
 import {
+  compressionLimitLines,
   historyStatusLines,
   type HistoryStatus,
 } from "../../src/architecture/history-status-lines";
@@ -141,6 +142,8 @@ function CompressionPreview() {
             No changes saved.
           </p>
         )}
+        {result &&
+          compressionLimitLines(result).map((line) => <p key={line}>{line}</p>)}
       </div>
       {error && <p role="alert">{error}</p>}
     </>

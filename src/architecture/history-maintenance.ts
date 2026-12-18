@@ -2,7 +2,7 @@
 import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
 import { planningExists } from "./code-links-store.js";
 import { withDesignLock } from "./design-lock.js";
-import { reclaimHistory } from "./history-space.js";
+import { historyPolicy, reclaimHistory } from "./history-space.js";
 import { retainedBytes, storedVersion } from "./store-accounting.js";
 import { storageVersion } from "./store-open.js";
 import {
@@ -34,6 +34,24 @@ export async function withHistoryStore<T>(
   return apply ? withDesignLock(root, run, signal) : run();
 }
 
+// Compare savings with the retained total from this same read transaction.
+// A pending upgrade can change which rows count, so do not project across it.
+function projectLimits(
+  root: string,
+  db: ArchitectureStore["db"],
+  version: number,
+  reclaimedBytes: number,
+) {
+  if (version < storageVersion) return null;
+  const policy = historyPolicy(root);
+  if (policy.soft === null) return null;
+  return {
+    retainedBytes: retainedBytes(db, version) - reclaimedBytes,
+    softBytes: policy.soft,
+    hardBytes: policy.hard,
+  };
+}
+
 export function compactHistory(
   root: string,
   apply: boolean,
@@ -60,10 +78,14 @@ export function compactHistory(
         throw Error(
           "History compression did not match the retained byte count.",
         );
+      const projection = apply
+        ? null
+        : projectLimits(root, db, version, reclaimedBytes);
       signal.throwIfAborted();
       db.exec(apply ? "COMMIT" : "ROLLBACK");
       return {
         applied: apply,
+        projection,
         reclaimedBytes,
         upgradePending: version < storageVersion,
       };
