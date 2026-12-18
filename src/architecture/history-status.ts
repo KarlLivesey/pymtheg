@@ -11,12 +11,12 @@ import { closeArchitectureStore, openArchitectureStore } from "./store.js";
 
 /** Inspect the local database as it stands. Loading the shared design folder
  * here could write a revision or upgrade the store just to check its size. */
-export async function historyStatus(root: string) {
+export async function historyStatus(root: string, readLockWaitMs = 1000) {
   const { soft: softBytes, hard: hardBytes } = historyPolicy(root);
   const store = (await planningExists(root))
     ? await openArchitectureStore(root, {
         readOnly: true,
-        readLockWaitMs: 1000,
+        readLockWaitMs,
       })
     : null;
   try {

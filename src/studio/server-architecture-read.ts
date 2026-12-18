@@ -4,6 +4,7 @@ import {
   sourceTargetsSchema,
 } from "../shared/source-contracts.js";
 import { StudioError } from "./service.js";
+import { historyStatus } from "../architecture/history-status.js";
 import { HistoryArchiveTooLarge } from "../architecture/history.js";
 import { draftKeySchema } from "../architecture/draft.js";
 import {
@@ -522,6 +523,12 @@ export async function architectureReadRoutes({
         Math.max(0, Number(url.searchParams.get("offset") ?? 0) || 0),
       ),
     );
+  // Let the user retry a busy database without holding up other requests.
+  if (
+    req.method === "GET" &&
+    url.pathname === "/api/architecture/history-status"
+  )
+    return send(await historyStatus(service.root, 0));
   if (req.method === "GET" && url.pathname === "/api/architecture/history") {
     const history = await studio.storageHooks
       .exportArchitectureHistory(service)
