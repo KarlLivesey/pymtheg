@@ -18,8 +18,6 @@ const decoded = (value: unknown) =>
 const encoded = (version: number, text: string) =>
   version >= 10 ? packedText(text) : text;
 
-/** Texts up to this many characters are stored whole. */
-const wholeTextLimit = 64 * 1024;
 /** A chunk ends at a line end once it has at least `minChunk` characters and
  * the line's hash is a multiple of `chunkDivisor`, or once it reaches
  * `maxChunk` characters. */
@@ -72,6 +70,9 @@ export function chunkText(text: string): string[] {
   while (line < text.length) {
     const newline = text.indexOf("\n", line);
     const end = newline < 0 ? text.length : newline + 1;
+    // For a document that fits in one chunk, split only if at least
+    // another full-sized piece can be shared by a later revision.
+    if (text.length <= maxChunk && text.length - end < minChunk) break;
     const size = end - start;
     if (end - line > maxChunk) {
       if (start < line) chunks.push(text.slice(start, line));
@@ -90,18 +91,17 @@ export function chunkText(text: string): string[] {
   return chunks;
 }
 
-/** A stored text: whole, or the hashes of its chunks in order. */
-function layout(text: string) {
-  if (text.length <= wholeTextLimit) return null;
+export type BlobLayout = { hash: string; text: string }[] | null;
+
+/** Keep the original cutoff for older formats. With independent compression,
+ * medium documents can share chunks across edits too. */
+export function blobLayout(version: number, text: string): BlobLayout {
+  if (!chunkedStorage(version) || text.length < 2 * minChunk) return null;
+  if (version < 10 && text.length <= maxChunk) return null;
   const chunks = chunkText(text);
+  if (text.length <= maxChunk && chunks.length === 1) return null;
   return chunks.map((chunk) => ({ hash: hash(chunk), text: chunk }));
 }
-
-/** How a text is stored at storage `version`: whole (null), or its
- * chunks with their hashes. */
-export type BlobLayout = { hash: string; text: string }[] | null;
-export const blobLayout = (version: number, text: string): BlobLayout =>
-  chunkedStorage(version) ? layout(text) : null;
 
 /** Bytes a text would add to storage, given the chunks already stored. */
 export function blobCost(
