@@ -8,7 +8,6 @@ import { parseIntegerJson } from "../shared/integer-json.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { storagePath } from "../storage/local.js";
 import { packedText } from "../storage/packed-text.js";
-import { sourceRegistryPath } from "./import-merge.js";
 import {
   checkHistorySpace,
   retainedBytes,
@@ -58,20 +57,12 @@ export function reclaimHistory(db: Database, original = false) {
         .prepare(`SELECT coalesce(max(rowid),0) AS n FROM ${schema}.${table}`)
         .get()!.n,
     );
-    let through = isReceipt && !original ? bound - 1 : bound;
-    // The current registry can include a fresh random folder ID. It will
-    // have a stable compressed size once it belongs to an older snapshot.
-    if (table === "blobs") {
-      const active = db
-        .prepare(
-          `SELECT b.rowid AS held FROM ${schema}.blobs b
-        WHERE b.hash=(SELECT d.hash FROM main.documents d JOIN main.checkpoints c ON c.snapshot=d.revision
-          WHERE c.id=(SELECT value FROM main.meta WHERE key='active') AND d.path=?)
-          AND b.parts IS NULL AND typeof(b.text)='text'`,
-        )
-        .get(sourceRegistryPath);
-      if (active) through = Math.min(through, Number(active.held) - 1);
-    }
+    // The writer puts a new folder registry last and clears its marker
+    // before commit. All rows in a preview's original store are stable.
+    const deferLast =
+      !original &&
+      (isReceipt || (table === "blobs" && cursor.get("defer-registry")));
+    const through = deferLast ? bound - 1 : bound;
     if (through <= last) return;
     const rows =
       db.prepare(`SELECT rowid AS heldRow, ${column} AS content FROM ${schema}.${table}
