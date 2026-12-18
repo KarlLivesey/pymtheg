@@ -12,7 +12,11 @@ import { activeRevisionId } from "./store-records.js";
 import { retainedBytes, storedVersion } from "./store-accounting.js";
 import type { ArchitectureStore } from "./store.js";
 
-function candidates(store: ArchitectureStore, active: string, keep: number) {
+function oldestProtection(
+  store: ArchitectureStore,
+  active: string,
+  keep: number,
+) {
   const { db } = store;
   // Use the recorded chain, never a clock or the order of an import.
   db.exec("CREATE TEMP TABLE ancestry(id TEXT PRIMARY KEY, depth INTEGER)");
@@ -23,25 +27,53 @@ function candidates(store: ArchitectureStore, active: string, keep: number) {
       WHERE p.parent IS NOT NULL AND depth < (SELECT count(*) FROM checkpoints)
   ) INSERT INTO ancestry SELECT * FROM chain`,
   ).run(active);
-  db.exec(`CREATE TEMP TABLE protected(id TEXT PRIMARY KEY);
+  db.exec(`CREATE TEMP TABLE protected(id TEXT, reason TEXT, PRIMARY KEY(id, reason)) WITHOUT ROWID;
     INSERT OR IGNORE INTO protected
-      SELECT parent FROM checkpoint_parents WHERE parent IS NOT NULL AND checkpoint NOT IN (SELECT id FROM ancestry)
-      UNION SELECT checkpoint FROM checkpoint_reviews UNION SELECT against FROM checkpoint_reviews
-      UNION SELECT checkpoint FROM acknowledgement_records UNION SELECT against FROM acknowledgement_records
-      UNION SELECT json_extract(json,'$.baseRevision') FROM authoring_draft WHERE json IS NOT NULL;`);
-  const pin = db.prepare("INSERT OR IGNORE INTO protected VALUES(?)");
+      SELECT parent, 'branch point' FROM checkpoint_parents WHERE parent IS NOT NULL AND checkpoint NOT IN (SELECT id FROM ancestry)
+      UNION ALL SELECT checkpoint, 'review' FROM checkpoint_reviews
+      UNION ALL SELECT against, 'review' FROM checkpoint_reviews
+      UNION ALL SELECT checkpoint, 'acknowledgement' FROM acknowledgement_records
+      UNION ALL SELECT against, 'acknowledgement' FROM acknowledgement_records
+      UNION ALL SELECT json_extract(json,'$.baseRevision'), 'recovery draft' FROM authoring_draft WHERE json IS NOT NULL;`);
+  const pin = db.prepare(
+    "INSERT OR IGNORE INTO protected VALUES(?, 'planning record')",
+  );
   for (const item of planningRecordsReader(store).naming())
     for (const id of namedRevisions(item)) pin.run(id);
   if (hasPlanVersionTables(db))
     db.exec(
-      "INSERT OR IGNORE INTO protected SELECT started_from FROM plan_versions",
+      "INSERT OR IGNORE INTO protected SELECT started_from, 'plan version' FROM plan_versions",
     );
-  // Stop at the oldest protected revision. Skipping over a protected
-  // checkpoint would split the remaining history into unrelated branches.
-  db.prepare(
-    `DELETE FROM ancestry WHERE depth < ? OR depth <=
-    (SELECT coalesce(max(depth),-1) FROM ancestry JOIN protected USING(id))`,
-  ).run(keep);
+  // A protected revision outside the requested window keeps the chain
+  // from that revision to the active one. Report only the oldest such pin.
+  const oldest = db
+    .prepare(
+      `SELECT id, depth FROM ancestry JOIN protected USING(id)
+      WHERE depth >= ? ORDER BY depth DESC LIMIT 1`,
+    )
+    .get(keep);
+  if (!oldest) return null;
+  const id = String(oldest.id);
+  return {
+    id,
+    label: String(
+      db.prepare("SELECT label FROM checkpoints WHERE id=?").get(id)?.label ??
+        "",
+    ),
+    kept: Number(oldest.depth) + 1,
+    reasons: db
+      .prepare("SELECT reason FROM protected WHERE id=? ORDER BY reason")
+      .all(id)
+      .map((row) => String(row.reason)),
+  };
+}
+
+function candidates(store: ArchitectureStore, active: string, keep: number) {
+  const { db } = store;
+  const protection = oldestProtection(store, active, keep);
+  db.prepare("DELETE FROM ancestry WHERE depth < ?").run(
+    protection?.kept ?? keep,
+  );
   db.exec(`CREATE TEMP TABLE doomed_snapshots(id TEXT PRIMARY KEY);
     INSERT INTO doomed_snapshots
       SELECT snapshot FROM checkpoints WHERE id IN (SELECT id FROM ancestry)
@@ -54,6 +86,7 @@ function candidates(store: ArchitectureStore, active: string, keep: number) {
     INSERT INTO doomed_chunks
       SELECT j.value FROM blobs b, json_each(b.parts) j WHERE b.hash IN (SELECT hash FROM doomed_blobs)
       EXCEPT SELECT j.value FROM blobs b, json_each(b.parts) j WHERE b.hash NOT IN (SELECT hash FROM doomed_blobs);`);
+  return protection;
 }
 
 function prune(
@@ -73,7 +106,7 @@ function prune(
   try {
     const active = activeRevisionId(db);
     if (!active) throw Error("No active design revision.");
-    candidates(store, active, keep);
+    const protection = candidates(store, active, keep);
     // A closed WAL backup is previewed through a fresh temporary copy.
     // Bind the token to the database that apply will open.
     const file = store.snapshotSource?.path ?? db.location();
@@ -132,6 +165,7 @@ function prune(
     return {
       active,
       keep,
+      protection,
       revisions,
       contentBytes,
       token,
