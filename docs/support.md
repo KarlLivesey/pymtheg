@@ -247,8 +247,11 @@ resolved.
   this allowance up to 512 MiB for the whole design. Each document can
   hold 16 MiB. Import previews and MCP `design_documents` with
   `action: "put", preview: true` show the net change without saving a revision.
-- **History space.** Set `history.softBytes` and `history.hardBytes` in
-  `.pymtheg/settings.json`. The soft limit starts lossless compaction.
+- **History space.** Run `pymtheg history status [--json]` to see local usage,
+  limits, reusable database space and available disk space without loading
+  shared changes or upgrading the store. Set `history.softBytes` and
+  `history.hardBytes` in `.pymtheg/settings.json`. The soft limit starts
+  lossless compaction.
   Saves over the hard limit after compaction roll back. If only a hard limit
   is set, compaction starts at 80% of it. There is no built-in hard quota.
   See [Studio](studio.md#history-space) for pruning and compatibility.
