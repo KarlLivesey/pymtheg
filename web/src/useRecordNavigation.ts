@@ -36,6 +36,37 @@ export function useRecordNavigation(
     listTop: number;
   } | null>(null);
   const returning = useRef(false);
+  const reveal = useRef<HTMLElement | null>(null);
+
+  // A browser scroll (for example Ctrl+End) can finish after the next
+  // key has already focused a visible row. Reveal it once more when that
+  // scroll ends, unless the user has moved on.
+  useLayoutEffect(() => {
+    const controller = new AbortController();
+    const options = { capture: true, signal: controller.signal };
+    const clear = () => {
+      reveal.current = null;
+    };
+    for (const type of ["keydown", "pointerdown", "wheel", "focusout"])
+      document.addEventListener(type, clear, options);
+    document.addEventListener(
+      "scrollend",
+      (event) => {
+        const row = reveal.current;
+        if (
+          !row ||
+          !(event.target instanceof Node) ||
+          !event.target.contains(row)
+        )
+          return;
+        clear();
+        if (document.activeElement === row)
+          row.scrollIntoView({ block: "nearest" });
+      },
+      options,
+    );
+    return () => controller.abort();
+  }, []);
 
   // Enter or Down can precede the results. The search owns the submission
   // so changing filters or leaving the field cancels it.
@@ -85,6 +116,7 @@ export function useRecordNavigation(
     if (fromSearch && window.matchMedia("(max-width: 1100px)").matches)
       search.current?.scrollIntoView({ block: "start" });
     target.scrollIntoView({ block: "nearest" });
+    if (target !== search.current) reveal.current = target;
     if (fromSearch && event.key === "Enter" && exact) target.click();
   }
 
