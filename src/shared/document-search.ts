@@ -1,5 +1,23 @@
 // SPDX-License-Identifier: MIT
+import { textPage, textPageCharacters } from "./text-pages.js";
+
 export type DocumentMatch = { start: number; end: number };
+
+// Count UTF-16 units in bounded pieces without splitting surrogate pairs.
+// Context can change the lowercase form of a sigma but not its length.
+function lowercaseLength(text: string, start: number, end: number) {
+  let length = 0;
+  while (start < end) {
+    const piece = textPage(
+      text,
+      start,
+      Math.min(end - start, textPageCharacters),
+    ).text;
+    length += piece.toLowerCase().length;
+    start += piece.length;
+  }
+  return length;
+}
 
 /** Locate the original characters even when lowercasing expands one of
  * them. Only map offsets for matches that will actually be displayed. */
@@ -13,10 +31,17 @@ export function originalMatch(
   const end = at + length;
   if (lower.length === text.length) return { start: at, end };
 
-  let original = 0;
-  let folded = 0;
-  let start = 0;
-  for (const character of text) {
+  // Lowercasing can expand characters. Even if all the extra units came
+  // before this match, it cannot begin earlier than this original offset.
+  let original = Math.max(0, at - (lower.length - text.length));
+  if (original > 0 && /[\uDC00-\uDFFF]/.test(text[original]!)) original--;
+  // Measure from the nearer end, then map only the remaining characters.
+  let folded =
+    original <= text.length / 2
+      ? lowercaseLength(text, 0, original)
+      : lower.length - lowercaseLength(text, original, text.length);
+  let start = original;
+  for (const character of text.slice(original)) {
     if (folded <= at) start = original;
     folded += character.toLowerCase().length;
     original += character.length;
