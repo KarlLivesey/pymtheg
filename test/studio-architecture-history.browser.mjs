@@ -115,8 +115,15 @@ try {
     .getByRole("button", { name: "Import reviewed history", exact: true })
     .click();
   await expect(page.getByLabel("Stored revision")).toHaveValue(second.id);
+  const more = page.getByRole("button", { name: "More", exact: true });
+  await more.click();
+  await page.getByRole("menuitem", { name: "History space" }).click();
+  const space = page.getByRole("dialog", { name: "History space" });
+  await expect(space).toContainText(/Retained history uses [1-9]/);
+  await page.keyboard.press("Escape");
+  await expect(more).toBeFocused();
   const downloaded = page.waitForEvent("download");
-  await page.getByRole("button", { name: "More", exact: true }).click();
+  await more.click();
   await page
     .getByRole("menuitem", { name: "Export all history", exact: true })
     .click();

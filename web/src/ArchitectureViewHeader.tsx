@@ -4,6 +4,7 @@ import type {
   PlanItem,
 } from "../../src/architecture/schema";
 import { useEffect, useRef, useState } from "react";
+import { HistorySpaceDialog } from "./HistorySpaceDialog";
 import { ArchitectureExportDialog } from "./ArchitectureExportDialog";
 import type { useArchitectureDraft } from "./useArchitectureDraft";
 import type { PlanTarget } from "./ArchitectureViewData";
@@ -74,7 +75,7 @@ export function ArchitectureViewHeader({
       scroller.style.removeProperty("--architecture-heading-height");
     };
   }, []);
-  const [review, setReview] = useState<{ revision?: string }>();
+  const [review, setReview] = useState<"space" | { revision?: string }>();
   // Keep both ways to start a design within reach in an empty workspace.
   const groupDocuments = useCompactArchitecture() && !!index;
   const locked = planning || editing || naming || !!draft.restored;
@@ -151,6 +152,10 @@ export function ArchitectureViewHeader({
                 },
               },
               {
+                label: "History space",
+                onSelect: () => setReview("space"),
+              },
+              {
                 label: "Export documents and records",
                 onSelect: () => setReview({ revision: index.id }),
               },
@@ -162,12 +167,17 @@ export function ArchitectureViewHeader({
           />
         )}
       </div>
-      {review && (
+      {review === "space" ? (
+        <HistorySpaceDialog
+          activeRevision={activeRevision}
+          close={() => setReview(undefined)}
+        />
+      ) : review ? (
         <ArchitectureExportDialog
           initialRevision={review.revision}
           close={() => setReview(undefined)}
         />
-      )}
+      ) : null}
     </header>
   );
 }

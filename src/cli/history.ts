@@ -4,7 +4,7 @@
  * to or from a file, to move it between checkouts. The MCP `design_history`
  * tool and Studio write and merge the same archive (studio/history-file.ts);
  * an import holds the design lock, as every design write does. */
-import type { historyStatus } from "../architecture/history-status.js";
+import { historyStatusLines } from "../architecture/history-status-lines.js";
 import { resolve } from "node:path";
 import { compareManifests } from "../architecture/manifest.js";
 import { identity } from "../shared/identity.js";
@@ -29,43 +29,6 @@ ${identity.cli} history compare BEFORE AFTER [--json]
                                     version, link or checkpoint changed on both sides is
                                     refused and nothing changes
 `;
-
-function statusLines(result: Awaited<ReturnType<typeof historyStatus>>) {
-  const { retainedBytes, softBytes, hardBytes } = result;
-  const bytes = (n: number) =>
-    `${n.toLocaleString("en-GB")} ${n === 1 ? "byte" : "bytes"}`;
-  function limit(name: string, value: number | null) {
-    if (value === null) return `No ${name.toLowerCase()} limit configured.`;
-    const difference = value - retainedBytes;
-    const balance =
-      difference > 0
-        ? `${bytes(difference)} left`
-        : difference < 0
-          ? `${bytes(-difference)} over`
-          : "at limit";
-    return `${name} limit: ${bytes(value)} (${balance}).`;
-  }
-  const lines = [
-    result.storageVersion === null
-      ? "No local planning database."
-      : `Retained history uses ${bytes(retainedBytes)} (storage format ${result.storageVersion}).`,
-    limit("Soft", softBytes),
-    limit("Hard", hardBytes),
-    `SQLite can reuse ${bytes(result.reusableBytes)} inside the database.`,
-    `The disk has ${bytes(result.diskAvailableBytes)} available for growth.`,
-  ];
-  if (result.upgradePending)
-    lines.push(
-      "Usage may change on upgrade. Back up the project before opening it for writing.",
-    );
-  if (softBytes !== null && retainedBytes >= softBytes)
-    lines.push("Saves try lossless compression at the soft limit.");
-  if (hardBytes !== null && retainedBytes >= hardBytes)
-    lines.push(
-      "Saves over the hard limit after compression roll back. Raise history.hardBytes or preview pruning with pymtheg history prune --keep N.",
-    );
-  return lines;
-}
 
 /** A file system refusal as one plain line naming the file as given. */
 function fileError(error: unknown, shown: string): Error {
@@ -148,7 +111,7 @@ export async function historyCommand(
         "../architecture/history-status.js"
       );
       const result = await readStatus(await projectRoot(root ?? "."));
-      return report(result, statusLines(result));
+      return report(result, historyStatusLines(result));
     }
     if (action === "prune") {
       if (keep === undefined || file !== undefined)
