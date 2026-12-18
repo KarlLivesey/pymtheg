@@ -71,6 +71,10 @@ try {
     await reader.locator(".architecture-document").textContent(),
     text,
   );
+  const line = reader.getByLabel("Source line");
+  await line.fill("3");
+  await line.press("Enter");
+  await expect(reader.locator("mark")).toHaveText("Writes stay **durable**.");
   await reader
     .getByRole("button", { name: "Read document", exact: true })
     .click();

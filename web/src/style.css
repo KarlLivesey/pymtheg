@@ -3756,6 +3756,13 @@ label.file-filter {
   white-space: nowrap;
   border: 0;
 }
+/* Keep a blank line visible without inserting text into the document. */
+.architecture-document mark:empty {
+  display: inline-block;
+  width: 1ch;
+  height: 1em;
+  vertical-align: text-bottom;
+}
 .document-reader pre {
   font:
     14px/1.6 ui-monospace,
