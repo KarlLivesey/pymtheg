@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { api } from "./api";
 import type { RecordsPage } from "../../src/studio/service-architecture-records";
 import { useChanged } from "./useChanged";
+import { useSearchSubmission } from "./useSearchSubmission";
 
 export interface RecordFilters {
   owner: string;
@@ -60,13 +61,13 @@ export function useRecordsPage(
   // Owner totals cover the entire revision. Keep the picker and its focus
   // stable while a different filter or a later page is in flight.
   const revisionChanged = useChanged([revision, active, changes]);
-  // Enter can arrive before the first page. Never carry it over to a
-  // different search, revision or retry.
-  const [submitted, setSubmitted] = useState(false);
   const { owner, kind, state, conflicts, query } = filters;
-  const filtersChanged = useChanged([owner, kind, state, conflicts, query]);
-  if (revisionChanged || filtersChanged) {
-    setSubmitted(false);
+  const filtersChanged = useChanged([owner, kind, state, conflicts]);
+  const { changed, typing, ...submission } = useSearchSubmission(
+    query,
+    revisionChanged || filtersChanged,
+  );
+  if (changed) {
     setListing({
       page: null,
       owners: revisionChanged ? [] : owners,
@@ -81,7 +82,7 @@ export function useRecordsPage(
       ? pagePath(revision, filters, offset)
       : null;
   useEffect(() => {
-    if (!path) return;
+    if (typing || !path) return;
     const request = new AbortController();
     api(path, undefined, request.signal)
       .then((raw) => {
@@ -117,17 +118,16 @@ export function useRecordsPage(
         );
       });
     return () => request.abort();
-  }, [path, revision, offset, listing]);
+  }, [typing, path, revision, offset, listing]);
   return {
     page,
     owners,
     error,
     pending: !!path,
     retry: () => {
-      setSubmitted(false);
+      submission.setSubmitted(false);
       setListing({ ...listing, error: "" });
     },
-    submitted,
-    setSubmitted,
+    ...submission,
   };
 }

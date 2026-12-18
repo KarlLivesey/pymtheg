@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { searchPageSchema } from "../../src/architecture/schema";
 import { api } from "./api";
 import { useChanged } from "./useChanged";
+import { useSearchSubmission } from "./useSearchSubmission";
 
 type Page = import("zod").infer<typeof searchPageSchema>;
 
@@ -18,12 +19,12 @@ export function useDocumentSearch(
     error: "",
   });
   const { page, error } = listing;
-  const [submitted, setSubmission] = useState(false);
-  const [typing, setTyping] = useState(false);
-  if (useChanged([revision, query])) {
-    setSubmission(false);
-    setListing({ page: null, error: "" });
-  }
+  const revisionChanged = useChanged([revision]);
+  const { changed, typing, ...submission } = useSearchSubmission(
+    query,
+    revisionChanged,
+  );
+  if (changed) setListing({ page: null, error: "" });
 
   const offset = page ? page.nextOffset : 0;
   const path =
@@ -35,14 +36,6 @@ export function useDocumentSearch(
           offset: String(offset),
         }).toString()
       : null;
-  // Once the server starts scanning documents, aborting the request cannot
-  // stop that scan. Wait for a pause in typing before starting it.
-  if (typing && !query.trim()) setTyping(false);
-  useEffect(() => {
-    if (!typing) return;
-    const timer = setTimeout(() => setTyping(false), 200);
-    return () => clearTimeout(timer);
-  }, [typing, query]);
   useEffect(() => {
     if (typing || !path || offset === null) return;
     const request = new AbortController();
@@ -88,14 +81,9 @@ export function useDocumentSearch(
     page,
     error,
     pending: !!path,
-    submitted,
-    delaySearch: () => setTyping(true),
-    setSubmitted: (value: boolean) => {
-      if (value) setTyping(false);
-      setSubmission(value);
-    },
+    ...submission,
     retry: () => {
-      setSubmission(false);
+      submission.setSubmitted(false);
       setListing({ page, error: "" });
     },
   };
