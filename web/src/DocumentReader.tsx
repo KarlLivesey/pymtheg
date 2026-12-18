@@ -4,17 +4,25 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DocumentTable, markdownDocument } from "./TextGist";
 import { documentLink } from "../../src/studio/document-links";
-import { textPage, textPageCharacters } from "../../src/shared/text-pages";
+import {
+  type DocumentMatch,
+  documentMatch,
+  offsetsToMatch,
+  sourcePage,
+} from "./document-match";
+import { textPageCharacters } from "../../src/shared/text-pages";
 
 export function DocumentReader({
   path,
   text,
+  query = "",
   paths,
   fragment,
   onOpen,
 }: {
   path: string;
   text: string;
+  query?: string;
   paths: ReadonlySet<string>;
   fragment?: string;
   onOpen: (path: string, fragment?: string) => void;
@@ -23,7 +31,23 @@ export function DocumentReader({
   const [source, setSource] = useState(!markdown);
   const [offsets, setOffsets] = useState([0]);
   const [notice, setNotice] = useState("");
-  const page = textPage(text, offsets.at(-1)!, textPageCharacters);
+  const [jump, setJump] = useState<{
+    query: string;
+    match: DocumentMatch;
+  }>();
+  const [miss, setMiss] = useState("");
+  const mark = useRef<HTMLElement>(null);
+  const page = sourcePage(text, offsets.at(-1)!, jump?.match);
+  const match = jump?.query === query ? jump.match : undefined;
+  const visible =
+    match &&
+    match.start >= page.offset &&
+    match.end <= page.offset + page.text.length;
+  useEffect(() => {
+    if (!jump) return;
+    mark.current?.focus({ preventScroll: true });
+    mark.current?.scrollIntoView({ block: "center" });
+  }, [jump]);
   const preview = useMemo(() => {
     let end = Math.min(text.length, 128000);
     if (end < text.length && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end--;
@@ -75,6 +99,27 @@ export function DocumentReader({
             </button>
           </div>
         )}
+        {query.trim() && query.length <= 256 && (
+          <button
+            type="button"
+            className="text-link"
+            onClick={() => {
+              const found = documentMatch(text, query);
+              // A miss must leave the current source page boundaries intact.
+              if (!found) {
+                setMiss(query);
+                return;
+              }
+              setMiss("");
+              setJump({ query, match: found });
+              setOffsets(offsetsToMatch(text, found));
+              setSource(true);
+              setNotice("");
+            }}
+          >
+            Show match in source
+          </button>
+        )}
         <button
           type="button"
           className="text-link"
@@ -93,13 +138,28 @@ export function DocumentReader({
         </button>
       </div>
       {notice && <p role="status">{notice}</p>}
+      {miss && miss === query && (
+        <p role="status">No match in the document text.</p>
+      )}
       {source ? (
         <>
           <p className="muted">
             Original source · characters {page.offset + (text.length ? 1 : 0)}–
             {page.offset + page.text.length} of {text.length}
           </p>
-          <pre className="architecture-document">{page.text}</pre>
+          <pre key={page.offset} className="architecture-document">
+            {visible ? (
+              <>
+                {text.slice(page.offset, match.start)}
+                <mark ref={mark} tabIndex={-1}>
+                  {text.slice(match.start, match.end)}
+                </mark>
+                {text.slice(match.end, page.offset + page.text.length)}
+              </>
+            ) : (
+              page.text
+            )}
+          </pre>
           {text.length > textPageCharacters && (
             <div className="document-reader-toolbar">
               <button

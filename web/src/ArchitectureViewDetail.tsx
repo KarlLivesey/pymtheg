@@ -41,6 +41,7 @@ export function ArchitectureViewDetail({
   view,
   detail,
   openedDocument,
+  documentQuery,
   byId,
   need,
   impactCount,
@@ -62,6 +63,7 @@ export function ArchitectureViewDetail({
   view: string;
   detail: Detail | null;
   openedDocument: OpenedDocument | null;
+  documentQuery: string;
   byId: Map<string, ArchitectureEntity>;
   /** Looks up the records the detail names. */
   need: (ids: Iterable<string | undefined>) => void;
@@ -487,6 +489,7 @@ export function ArchitectureViewDetail({
             key={index.id + openedDocument.path}
             path={openedDocument.path}
             text={openedDocument.text}
+            query={documentQuery}
             fragment={openedDocument.fragment ?? ""}
             paths={new Set(index.documents.map((d) => d.path))}
             onOpen={(path, fragment) => void openDocument(path, fragment)}

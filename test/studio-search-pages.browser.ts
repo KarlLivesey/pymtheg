@@ -317,9 +317,10 @@ try {
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("Searchneedle");
   await lastDocument.click();
-  await expect(page.locator(".architecture-detail")).toContainText(
-    "Searchneedle 124",
-  );
+  const detail = page.locator(".architecture-detail");
+  await expect(detail).toContainText("Searchneedle 124");
+  await detail.getByRole("button", { name: "Show match in source" }).click();
+  await expect(detail.locator("mark")).toBeFocused();
   await page.screenshot({
     path: browserEvidence("product-audit/search-last-page.png"),
     fullPage: true,
