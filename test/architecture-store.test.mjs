@@ -1347,7 +1347,7 @@ test("portable history round-trips versions and drafts; a corrupt archive change
       JSON.stringify({
         version: 1,
         scenarios: {},
-        history: { hardBytes: 1000000 },
+        history: { hardBytes: "1 MB" },
       }),
     );
     const preview = await pruneHistory(project, 1, undefined, signal);

@@ -897,11 +897,16 @@ show how much history would remain and how it compares with each limit.
 Only the CLI can confirm removal.
 
 Add a `history` object to `.pymtheg/settings.json` to set limits on retained
-bytes. For example, `"history": {"softBytes": 800000000, "hardBytes": 1000000000}`
+bytes. For example, `"history": {"softBytes": "800 MB", "hardBytes": "1 GB"}`
 starts lossless compression of older content and receipts at 800 MB. A save
-that still exceeds 1 GB rolls back. Both settings are optional. Use positive
-whole bytes with the soft limit below the hard limit. With only a hard limit,
-the soft limit defaults to 80% of it. With neither set, new content still
+that still exceeds 1 GB rolls back. Use a positive whole byte count or a
+quoted whole number with a unit (B, kB or KB, MB, GB, TB, KiB, MiB, GiB or TiB).
+One MB is 1,000,000 bytes and one MiB is 1,048,576 bytes. Use numeric byte
+counts if the project also runs on 0.8.17 or earlier.
+
+Both settings are optional. Keep the soft limit below the hard limit.
+With only a hard limit, the soft limit defaults to 80% of it.
+With neither set, new content still
 compresses and no history quota applies. Saves also check free disk space,
 allowing a margin of 1% of the volume up to 512 MiB. Reclaimed SQLite pages
 can be reused even when the database file stays the same size.
