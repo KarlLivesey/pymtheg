@@ -15,14 +15,14 @@ import { textPageCharacters } from "../../src/shared/text-pages";
 export function DocumentReader({
   path,
   text,
-  query,
+  query = "",
   paths,
   fragment,
   onOpen,
 }: {
   path: string;
   text: string;
-  query: string;
+  query?: string;
   paths: ReadonlySet<string>;
   fragment?: string;
   onOpen: (path: string, fragment?: string) => void;
