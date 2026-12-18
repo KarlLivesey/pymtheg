@@ -7,7 +7,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { digestFormMark } from "../storage/recorded-history.js";
 import { ensurePlanVersionTables } from "./plan-versions-table.js";
 import { retainedBytes } from "./store-accounting.js";
-import { blobLayout } from "./store-blobs.js";
+import { blobLayout, chunkManifest } from "./store-blobs.js";
 import { storageVersion } from "./store-open.js";
 import {
   fileIdentity,
@@ -110,20 +110,27 @@ export async function loadPreviewStore(
     db.prepare(
       "INSERT OR IGNORE INTO main.documents SELECT * FROM original.documents WHERE revision=?",
     ).run(snapshot);
+    // The active and base revisions already have all their texts. For
+    // each other document, reuse its stored chunk list if it has one.
     const present = db.prepare("SELECT 1 FROM main.blobs WHERE hash=?");
     const old = db.prepare(
-      "INSERT INTO main.blobs SELECT * FROM original.blobs WHERE hash=?",
+      "INSERT INTO main.blobs SELECT * FROM original.blobs WHERE hash=? RETURNING parts",
     );
-    const part = db.prepare(
-      "INSERT OR IGNORE INTO main.blob_chunks SELECT * FROM original.blob_chunks WHERE hash=?",
-    );
+    const loadParts = db.prepare(`
+      INSERT INTO main.blob_chunks SELECT * FROM original.blob_chunks
+      WHERE hash IN (SELECT j.value FROM json_each(?) j
+        WHERE NOT EXISTS (SELECT 1 FROM main.blob_chunks WHERE hash=j.value))`);
     for (const document of documents) {
       const key = hashes.get(document.path)!;
-      if (present.get(key) || old.run(key).changes) continue;
-      for (const chunk of blobLayout(storageVersion, document.text) ?? [])
-        part.run(chunk.hash);
+      if (present.get(key)) continue;
+      const stored = old.get(key);
+      if (stored) {
+        if (stored.parts != null) loadParts.run(stored.parts);
+      } else {
+        const chunks = blobLayout(storageVersion, document.text);
+        if (chunks) loadParts.run(chunkManifest(chunks));
+      }
     }
-    loadTexts(db);
     // The triggers have counted all the rows brought over. Start the
     // transaction's delta at the real store's retained total instead.
     db.prepare("UPDATE main.retained_total SET bytes=? WHERE id=1").run(used);

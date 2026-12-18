@@ -113,7 +113,7 @@ export function blobCost(
   if (!chunks) return Buffer.byteLength(encoded(version, text));
   const known = db.prepare("SELECT 1 FROM blob_chunks WHERE hash=?");
   const seen = new Set<string>();
-  let bytes = Buffer.byteLength(manifest(chunks));
+  let bytes = Buffer.byteLength(chunkManifest(chunks));
   for (const chunk of chunks)
     if (!seen.has(chunk.hash) && !known.get(chunk.hash)) {
       seen.add(chunk.hash);
@@ -122,7 +122,7 @@ export function blobCost(
     }
   return bytes;
 }
-const manifest = (chunks: { hash: string }[]) =>
+export const chunkManifest = (chunks: { hash: string }[]) =>
   JSON.stringify(chunks.map((c) => c.hash));
 
 /** Stores a text under `key` unless it is already stored. */
@@ -148,7 +148,7 @@ export function putBlob(
   }
   db.prepare("INSERT OR IGNORE INTO blobs(hash,text,parts) VALUES(?,'',?)").run(
     key,
-    manifest(chunks),
+    chunkManifest(chunks),
   );
 }
 
