@@ -2,7 +2,7 @@
 /** Preview a checkpoint with the real writer and accounting triggers. The
  * source may be read-only or need migration. Only its private copy is ever
  * opened for writing. No preview creates a project or a writer identity. */
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, realpath, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyDatabase, storagePath } from "../storage/local.js";
@@ -60,7 +60,9 @@ export async function previewCapacity(
   ) => Promise<unknown>,
 ): Promise<ArchitectureCapacity> {
   signal.throwIfAborted();
-  const dir = await mkdtemp(join(tmpdir(), "pym-capacity-"));
+  // The store requires a real directory, even when the system temporary
+  // directory itself is reached through a symbolic link.
+  const dir = await mkdtemp(join(await realpath(tmpdir()), "pym-capacity-"));
   try {
     if (store)
       await copyDatabase(store.db, storagePath(dir, "planning", true), signal);
