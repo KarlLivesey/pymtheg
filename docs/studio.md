@@ -872,8 +872,10 @@ In Architecture, choose **More → History space** to see retained bytes, both
 limits, reusable database space and available disk space. **Refresh** reads
 the current settings and usage without saving or exporting history.
 **Preview compression** estimates how many retained bytes lossless compression
-could reclaim. You can cancel the scan or close the dialog. Neither action
-changes your history.
+could reclaim. With limits configured and no upgrade pending, it also shows
+how far the projected total is above or below each limit. The CLI shows the
+same estimate with `pymtheg history compact`. You can cancel the scan or close
+the dialog without changing history.
 
 Add a `history` object to `.pymtheg/settings.json` to set limits on retained
 bytes. For example, `"history": {"softBytes": 800000000, "hardBytes": 1000000000}`

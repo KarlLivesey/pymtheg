@@ -1,29 +1,48 @@
 // SPDX-License-Identifier: MIT
+import type { compactHistory } from "./history-maintenance.js";
 import type { historyStatus } from "./history-status.js";
 
 export type HistoryStatus = Awaited<ReturnType<typeof historyStatus>>;
 
+const bytes = (n: number) =>
+  `${n.toLocaleString("en-GB")} ${n === 1 ? "byte" : "bytes"}`;
+function limit(name: string, value: number | null, retainedBytes: number) {
+  if (value === null) return `No ${name.toLowerCase()} limit configured.`;
+  const difference = value - retainedBytes;
+  const balance =
+    difference > 0
+      ? `${bytes(difference)} left`
+      : difference < 0
+        ? `${bytes(-difference)} over`
+        : "at limit";
+  return `${name} limit: ${bytes(value)} (${balance}).`;
+}
+
+export function compressionLimitLines({
+  projection,
+  upgradePending,
+}: Awaited<ReturnType<typeof compactHistory>>) {
+  if (upgradePending)
+    return [
+      "Back up before applying. The database upgrade can also change the retained total.",
+    ];
+  if (!projection) return [];
+  const { retainedBytes, softBytes, hardBytes } = projection;
+  return [
+    `After compression, history would use ${bytes(retainedBytes)}.`,
+    limit("Soft", softBytes, retainedBytes),
+    ...(hardBytes === null ? [] : [limit("Hard", hardBytes, retainedBytes)]),
+  ];
+}
+
 export function historyStatusLines(result: HistoryStatus) {
   const { retainedBytes, softBytes, hardBytes } = result;
-  const bytes = (n: number) =>
-    `${n.toLocaleString("en-GB")} ${n === 1 ? "byte" : "bytes"}`;
-  function limit(name: string, value: number | null) {
-    if (value === null) return `No ${name.toLowerCase()} limit configured.`;
-    const difference = value - retainedBytes;
-    const balance =
-      difference > 0
-        ? `${bytes(difference)} left`
-        : difference < 0
-          ? `${bytes(-difference)} over`
-          : "at limit";
-    return `${name} limit: ${bytes(value)} (${balance}).`;
-  }
   const lines = [
     result.storageVersion === null
       ? "No local planning database."
       : `Retained history uses ${bytes(retainedBytes)} (storage format ${result.storageVersion}).`,
-    limit("Soft", softBytes),
-    limit("Hard", hardBytes),
+    limit("Soft", softBytes, retainedBytes),
+    limit("Hard", hardBytes, retainedBytes),
     `SQLite can reuse ${bytes(result.reusableBytes)} inside the database.`,
     `The disk has ${bytes(result.diskAvailableBytes)} available for growth.`,
   ];

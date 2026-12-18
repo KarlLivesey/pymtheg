@@ -4,7 +4,10 @@
  * to or from a file, to move it between checkouts. The MCP `design_history`
  * tool and Studio write and merge the same archive (studio/history-file.ts);
  * an import holds the design lock, as every design write does. */
-import { historyStatusLines } from "../architecture/history-status-lines.js";
+import {
+  compressionLimitLines,
+  historyStatusLines,
+} from "../architecture/history-status-lines.js";
 import { resolve } from "node:path";
 import { compareManifests } from "../architecture/manifest.js";
 import { identity } from "../shared/identity.js";
@@ -136,11 +139,7 @@ export async function historyCommand(
         result.applied
           ? `Reclaimed ${result.reclaimedBytes} retained bytes. All revisions kept.`
           : `Compression would reclaim ${result.reclaimedBytes} retained bytes. No changes saved.`,
-        ...(result.upgradePending
-          ? [
-              "Back up before applying. The database upgrade can also change the retained total.",
-            ]
-          : []),
+        ...compressionLimitLines(result),
         ...(!result.applied && result.reclaimedBytes
           ? [
               "Repeat with --apply to compress history without removing revisions.",
