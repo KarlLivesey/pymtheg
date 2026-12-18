@@ -243,10 +243,16 @@ function writeCheckpoint(
       const registry = options.newFolder
         ? hashes.get(sourceRegistryPath)
         : undefined;
-      for (const [key, text] of novel) {
-        if (key === registry)
-          db.prepare("INSERT INTO blobs(hash,text) VALUES(?,?)").run(key, text);
-        else putBlob(db, version, key, text);
+      for (const [key, text] of novel)
+        if (key !== registry) putBlob(db, version, key, text);
+      // Insert the registry last so this transaction can defer just its
+      // random folder ID without skipping any other content at compaction.
+      if (registry && novel.has(registry)) {
+        db.prepare("INSERT INTO blobs(hash,text) VALUES(?,?)").run(
+          registry,
+          novel.get(registry)!,
+        );
+        db.exec("INSERT INTO meta VALUES('defer-registry', '1')");
       }
       db.prepare("INSERT INTO revisions VALUES(?,?,?,?,?)").run(
         snapshotId,
@@ -295,6 +301,8 @@ function writeCheckpoint(
       throw Error(
         "Not enough space on the project volume for this checkpoint.",
       );
+    if (options.newFolder)
+      db.exec("DELETE FROM meta WHERE key='defer-registry'");
     db.exec("COMMIT");
     return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {
