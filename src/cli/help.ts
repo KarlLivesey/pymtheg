@@ -78,8 +78,8 @@ const commands = [
     "Compare selected models, saved scenarios and shared design files offline using two folders or a manifest.",
   ],
   [
-    "history export FILE [--include-private] [--root DIRECTORY] | import FILE [--root DIRECTORY] | inspect FILE | compare BEFORE AFTER | status [--root DIRECTORY] | prune --keep N [--apply TOKEN] [--json]",
-    "Check history space, export, import or prune design history, or inspect and compare archives.",
+    "history export FILE [--include-private] [--root DIRECTORY] | import FILE [--root DIRECTORY] | inspect FILE | compare BEFORE AFTER | status [--root DIRECTORY] | compact [--apply] [--root DIRECTORY] | prune --keep N [--apply TOKEN] [--json]",
+    "Check history space, compress history without deleting revisions, prune older revisions, or work with archives.",
   ],
   [
     `fmt FILE${identity.extension} [--check|--write]`,

@@ -121,7 +121,7 @@ export function enforceHistorySpace(db: Database, root: string) {
     if (retainedBytes(db, version) >= policy.soft) reclaimHistory(db);
     if (policy.hard !== null && retainedBytes(db, version) > policy.hard)
       throw Error(
-        "The design exceeds the configured history hard limit after compression. Review older revisions with pymtheg history prune or raise history.hardBytes. Nothing was saved.",
+        "The design exceeds the configured history hard limit after compression. Nothing was saved. Raise history.hardBytes or preview pruning with pymtheg history prune --keep N.",
       );
   }
   checkHistorySpace(db);
