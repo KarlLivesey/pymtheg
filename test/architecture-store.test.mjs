@@ -1338,7 +1338,8 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     const preview = await pruneHistory(project, 1, undefined, signal);
     assert.ok(preview.revisions > 0);
     assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
-    await pruneHistory(project, 1, preview.token, signal);
+    const applied = await pruneHistory(project, 1, preview.token, signal);
+    assert.equal(preview.reclaimableBytes, applied.reclaimedBytes);
     assert.equal(
       readStoreDocument(b, v4.id, "long.md").text,
       edited,

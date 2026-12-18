@@ -130,7 +130,7 @@ const keptTable = "retained_total";
 
 /** Check the schema once per read. A later read may see newly added tables
  * that do not yet have accounting triggers. */
-function historyTables(db: Database, version: number) {
+export function historyTables(db: Database, version: number) {
   const counted = countedTables(version);
   const names = [keptTable, ...counted.map(([table]) => table)];
   const present = new Set(
