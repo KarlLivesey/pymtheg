@@ -2,12 +2,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { DocumentLineJump, type SourceLine } from "./DocumentLineJump";
 import { DocumentTable, markdownDocument } from "./TextGist";
 import { documentLink } from "../../src/studio/document-links";
 import { documentMatch } from "../../src/shared/document-search";
 import { isComposing } from "./search-keys";
 import { offsetsToMatch, sourcePage } from "./document-match";
 import { textPageCharacters } from "../../src/shared/text-pages";
+
+type Target = SourceLine | NonNullable<ReturnType<typeof documentMatch>>;
 
 export function DocumentReader({
   path,
@@ -28,15 +31,25 @@ export function DocumentReader({
   const [source, setSource] = useState(!markdown);
   const [offsets, setOffsets] = useState([0]);
   const [notice, setNotice] = useState("");
-  const [jump, setJump] = useState<ReturnType<typeof documentMatch>>();
+  const [jump, setJump] = useState<Target>();
   const [miss, setMiss] = useState("");
   const mark = useRef<HTMLElement>(null);
-  const page = sourcePage(text, offsets.at(-1)!, jump ?? undefined);
-  const match = jump?.query === query ? jump : undefined;
+  const page = sourcePage(text, offsets.at(-1)!, jump);
+  const match =
+    jump && "query" in jump && jump.query === query ? jump : undefined;
+  const target = jump && "line" in jump ? jump : match;
   const visible =
-    match &&
-    match.start >= page.offset &&
-    match.end <= page.offset + page.text.length;
+    target &&
+    target.start >= page.offset &&
+    target.end <= page.offset + page.text.length &&
+    target.start !== page.nextOffset;
+  function showTarget(found: Target) {
+    setMiss("");
+    setJump(found);
+    setOffsets(offsetsToMatch(text, found));
+    setSource(true);
+    setNotice("");
+  }
   function showMatch(at?: number) {
     if (at !== undefined && at < 0) return;
     const found = documentMatch(
@@ -49,16 +62,14 @@ export function DocumentReader({
       setMiss(query);
       return;
     }
-    setMiss("");
-    setJump(found);
-    setOffsets(offsetsToMatch(text, found));
-    setSource(true);
-    setNotice("");
+    showTarget(found);
   }
   useEffect(() => {
     if (!jump) return;
     mark.current?.focus({ preventScroll: true });
-    mark.current?.scrollIntoView({ block: "center" });
+    mark.current?.scrollIntoView({
+      block: "line" in jump ? "start" : "center",
+    });
   }, [jump]);
   const preview = useMemo(() => {
     let end = Math.min(text.length, 128000);
@@ -163,20 +174,29 @@ export function DocumentReader({
       )}
       {source ? (
         <>
+          <DocumentLineJump text={text} onJump={showTarget} />
           <p className="muted">
             Original source · characters {page.offset + (text.length ? 1 : 0)}–
             {page.offset + page.text.length} of {text.length}
+            {visible && "line" in target && ` · Line ${target.line}`}
           </p>
-          <pre key={page.offset} className="architecture-document">
+          <pre
+            key={page.offset}
+            className="architecture-document"
+            role="region"
+            aria-label="Document source"
+            tabIndex={0}
+          >
             {visible ? (
               <>
-                {text.slice(page.offset, match.start)}
+                {text.slice(page.offset, target.start)}
                 <mark
                   ref={mark}
                   tabIndex={-1}
-                  aria-keyshortcuts="Enter Shift+Enter"
+                  aria-keyshortcuts={match ? "Enter Shift+Enter" : undefined}
                   onKeyDown={(event) => {
                     if (
+                      !match ||
                       event.key !== "Enter" ||
                       event.altKey ||
                       event.ctrlKey ||
@@ -188,9 +208,9 @@ export function DocumentReader({
                     showMatch(event.shiftKey ? match.previous : match.next);
                   }}
                 >
-                  {text.slice(match.start, match.end)}
+                  {text.slice(target.start, target.end)}
                 </mark>
-                {text.slice(match.end, page.offset + page.text.length)}
+                {text.slice(target.end, page.offset + page.text.length)}
               </>
             ) : (
               page.text

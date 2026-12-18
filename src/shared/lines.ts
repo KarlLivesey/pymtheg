@@ -41,6 +41,19 @@ function lineAt(text: string, start: number) {
   return { start, end, next: newline + 1 };
 }
 
+/** Find one requested line without building a line index for the whole
+ * document. When it is past EOF, report the last available line. */
+export function lineByNumber(text: string, wanted: number) {
+  let start = 0;
+  for (let line = 1; line < wanted; line++) {
+    const newline = text.indexOf("\n", start);
+    if (newline < 0) return { last: line };
+    start = newline + 1;
+  }
+  const { end } = lineAt(text, start)!;
+  return { line: wanted, start, end };
+}
+
 // Compare one line at a time, keeping the original offsets on each side
 // even when one source uses CRLF and the other uses LF.
 export function firstLineDifference(previous: string, current: string) {
