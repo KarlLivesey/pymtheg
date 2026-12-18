@@ -322,7 +322,7 @@ export async function keepStoreCheckpoint(
     args;
   const delta = given ? null : loadDelta(store, documents);
   if (!delta) return void (await keptStoreCheckpoint(...args));
-  loadSaveHooks.prepared++;
+  loadSaveHooks.get(store.projectRoot)?.();
   // Saved as an edit is (prepared-save.ts), reading and recording only the
   // records the documents that changed can touch. A load saves what the
   // folder holds: the planning rules and record names `prepareSave` checks
@@ -339,8 +339,8 @@ export async function keepStoreCheckpoint(
     signal,
   );
 }
-/** Saves `keepStoreCheckpoint` made as an edit makes them (tests count them). */
-export const loadSaveHooks = { prepared: 0 };
+/** Observe prepared saves only for the projects a test is measuring. */
+export const loadSaveHooks = new Map<string, () => void>();
 /** The save of `documents` over the store's head as an edit makes it
  * (`prepareSave`), when the store holds the head's index records and its
  * planning rows are the head's, and `documents` are in path order (the

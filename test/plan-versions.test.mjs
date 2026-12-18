@@ -5228,17 +5228,22 @@ test("planning records are rows that follow the active revision, filled for an o
         const unmark = storeOf(twin, false);
         unmark.exec("DELETE FROM meta WHERE key = 'index_records'");
         unmark.close();
-        const counted = loadSaveHooks.prepared;
-        const rootLoad = await loadDesignText(root);
-        const saved = loadSaveHooks.prepared - counted;
-        assert.deepEqual(
-          [rootLoad, await loadDesignText(twin)],
-          [outcome, outcome],
-        );
-        // The project's load saved as an edit does (when it saved); the
-        // twin's, whole.
-        assert.equal(loadSaveHooks.prepared - counted, saved);
-        assert.equal(saved, prepared ? 1 : 0);
+        // Other tests load their own projects concurrently. Only the
+        // original may use a prepared save. The twin always saves whole.
+        const saves = [];
+        loadSaveHooks.set(root, () => saves.push("original"));
+        loadSaveHooks.set(twin, () => saves.push("twin"));
+        try {
+          const rootLoad = await loadDesignText(root);
+          assert.deepEqual(
+            [rootLoad, await loadDesignText(twin)],
+            [outcome, outcome],
+          );
+          assert.deepEqual(saves, prepared ? ["original"] : []);
+        } finally {
+          loadSaveHooks.delete(root);
+          loadSaveHooks.delete(twin);
+        }
         const [delta, whole] = [held(root), held(twin)];
         delete delta.marked;
         delete whole.marked;
