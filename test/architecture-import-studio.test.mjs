@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { capacitySummary } from "../dist/architecture/import-policy.js";
 import { historyStatus } from "../dist/architecture/history-status.js";
 import { storeRetainedBytes } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
@@ -154,6 +155,10 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       );
       assert.equal(blocked.capacity.retained.remaining, -1);
       assert.equal(blocked.capacity.blockedBy, "records");
+      assert.match(
+        capacitySummary(blocked.capacity).join(" "),
+        /disk space is short by 1 byte/i,
+      );
       assert.equal((await head(app)).id, current.id);
     } finally {
       disk.mock.restore();
@@ -176,6 +181,10 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     );
     assert.ok(full.capacity.reclaimedBytes > 0);
     assert.ok(full.capacity.blockedBy);
+    assert.match(
+      capacitySummary(full.capacity).join(" "),
+      /history\.hardBytes/,
+    );
     assert.equal((await head(app)).id, current.id);
     // Exactly enough after lossless compaction.
     limits(full.capacity.retained.used + full.capacity.retained.net);
@@ -186,6 +195,7 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       signal,
     );
     assert.equal(preview.capacity.retained.remaining, 0);
+    assert.doesNotMatch(capacitySummary(preview.capacity).join(" "), /prun/i);
     current = await studioService.commitPreparedArchitectureImport(
       app,
       preview.token,

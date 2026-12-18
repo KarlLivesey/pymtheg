@@ -355,36 +355,50 @@ export function preserveInventoryLocation(
 export function capacitySummary(capacity: ArchitectureCapacity) {
   const lines = (["live", "retained"] as const).map((key) => {
     const { used, limit, net, remaining } = capacity[key];
-    const balance =
-      remaining < 0 ? `${-remaining} over the limit` : `${remaining} left`;
     const use =
       key === "live"
         ? `Live documents use ${used} of ${limit} bytes.`
         : `Retained history uses ${used} bytes. The disk has ${capacity.diskAvailableBytes} bytes available for growth.`;
-    return `${use} Net change ${net > 0 ? "+" : ""}${net} bytes, ${balance}.`;
+    const change = `${use} Net change ${net > 0 ? "+" : ""}${net} bytes`;
+    if (remaining >= 0) return `${change}, ${remaining} left.`;
+    if (key === "retained" && capacity.blockedBy) return `${change}.`;
+    return `${change}, ${-remaining} over the limit.`;
   });
-  if (capacity.softBytes !== null)
+  const { softBytes, hardBytes, retained, diskAvailableBytes } = capacity;
+  const projected = retained.used + retained.net;
+  const bytes = (n: number) => `${n} ${n === 1 ? "byte" : "bytes"}`;
+  if (softBytes !== null)
     lines.push(
-      `History soft limit ${capacity.softBytes} bytes. ${capacity.hardBytes === null ? "No hard limit configured." : `Hard limit ${capacity.hardBytes} bytes.`}`,
+      `History soft limit ${bytes(softBytes)}. ${hardBytes === null ? "No hard limit configured." : `Hard limit ${bytes(hardBytes)}.`}`,
     );
   if (capacity.reclaimedBytes)
     lines.push(
-      `Compression reclaims ${capacity.reclaimedBytes} bytes without deleting revisions.`,
+      `The net change includes ${bytes(capacity.reclaimedBytes)} saved by lossless compression.`,
     );
-  if (
-    capacity.softBytes !== null &&
-    capacity.retained.used + capacity.retained.net >= capacity.softBytes
-  )
-    lines.push(
-      "History is at or above the soft limit. Review older revisions with pymtheg history prune.",
-    );
-  if (capacity.blockedBy) {
-    const charge = {
-      live: "live documents",
-      checkpoint: "the document content and checkpoint",
-      records: "the index records and their history",
-    }[capacity.blockedBy];
-    lines.push(`Import blocked. There is insufficient space for ${charge}.`);
+  if (!capacity.blockedBy) {
+    if (softBytes !== null && projected >= softBytes)
+      lines.push(
+        "History is at or above the soft limit. Saves try compression and keep all revisions.",
+      );
+    return lines;
   }
+
+  const charge = {
+    live: "live documents",
+    checkpoint: "the document content and checkpoint",
+    records: "the index records and their history",
+  }[capacity.blockedBy];
+  lines.push(`Import blocked. There is insufficient space for ${charge}.`);
+  if (capacity.live.remaining < 0)
+    lines.push("Reduce the size of the live documents and preview again.");
+  // The retained budget uses the lower ceiling. Both can be exceeded.
+  if (hardBytes !== null && projected > hardBytes)
+    lines.push(
+      `History would exceed the hard limit by ${bytes(projected - hardBytes)}. Reduce the import or raise history.hardBytes in .pymtheg/settings.json.`,
+    );
+  if (retained.net > diskAvailableBytes)
+    lines.push(
+      `Disk space is short by ${bytes(retained.net - diskAvailableBytes)}. Free up space on the project volume and preview again.`,
+    );
   return lines;
 }

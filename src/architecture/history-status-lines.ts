@@ -32,7 +32,9 @@ export function historyStatusLines(result: HistoryStatus) {
       "Usage may change on upgrade. Back up the project before opening it for writing.",
     );
   if (softBytes !== null && retainedBytes >= softBytes)
-    lines.push("Saves try lossless compression at the soft limit.");
+    lines.push(
+      "Saves try lossless compression at the soft limit. Preview savings with pymtheg history compact.",
+    );
   if (hardBytes !== null && retainedBytes >= hardBytes)
     lines.push(
       "Saves over the hard limit after compression roll back. Raise history.hardBytes or preview pruning with pymtheg history prune --keep N.",
