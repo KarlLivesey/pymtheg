@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyDatabase, storagePath } from "../storage/local.js";
 import { previewHistoryWriter } from "../storage/writer.js";
+import { loadPreviewStore } from "./preview-store.js";
+import { storageVersion } from "./store-open.js";
+import { historyHeadroom, storedVersion } from "./store-accounting.js";
 import { architectureLimits } from "./limits.js";
 import { planItemForms } from "./plan-text.js";
 import type { ArchitectureCapacity } from "./schema.js";
@@ -58,13 +61,22 @@ export async function previewCapacity(
     copy: ArchitectureStore,
     beforeRecords: () => void,
   ) => Promise<unknown>,
+  revision?: string,
 ): Promise<ArchitectureCapacity> {
   signal.throwIfAborted();
+  const available = historyHeadroom(
+    store?.snapshotSource?.path ?? store?.db.location() ?? root,
+  );
   // The store requires a real directory, even when the system temporary
   // directory itself is reached through a symbolic link.
   const dir = await mkdtemp(join(await realpath(tmpdir()), "pym-capacity-"));
   try {
-    if (store)
+    // A legacy layout still needs the normal migration on an isolated copy.
+    const currentLayout =
+      store &&
+      !store.snapshotSource &&
+      storedVersion(store.db, store.storageVersion) === storageVersion;
+    if (store && !currentLayout)
       await copyDatabase(store.db, storagePath(dir, "planning", true), signal);
     signal.throwIfAborted();
     const copy = await openArchitectureStore(dir, {
@@ -73,7 +85,10 @@ export async function previewCapacity(
     try {
       copy.projectRoot = root;
       copy.measureCapacity = true;
-      const used = storeRetainedBytes(copy);
+      const source = currentLayout
+        ? await loadPreviewStore(copy, store, revision, signal)
+        : null;
+      const used = source?.used ?? storeRetainedBytes(copy);
       const current = liveBytes(copy);
       let checkpoint = used;
       let projected = used;
@@ -98,11 +113,12 @@ export async function previewCapacity(
         if (error !== measured) throw error;
       }
       signal.throwIfAborted();
+      source?.checkSource();
       const live = budget(current, next, architectureLimits.snapshotBytes);
       const retained = budget(
         used,
         projected,
-        architectureLimits.retainedBytes,
+        Math.min(Number.MAX_SAFE_INTEGER, used + available),
       );
       return {
         live,

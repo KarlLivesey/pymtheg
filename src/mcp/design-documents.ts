@@ -154,6 +154,7 @@ export function registerDesignDocumentTools(
                 beforeRecords,
                 source,
               ),
+            a.revision,
           );
           return output({
             path,

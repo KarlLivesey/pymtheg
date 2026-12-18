@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Importing design documents through Studio.
-import test from "node:test";
+import test, { mock } from "node:test";
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -127,11 +128,14 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       refresh,
       signal,
     );
-    // Simulate unrelated history leaving one byte less than the reviewed
-    // refresh needs. Neither a new preview nor the old token can save it.
-    const { used, limit, net } = preview.capacity.retained;
-    const setUsed = store.db.prepare("UPDATE retained_total SET bytes=?");
-    setUsed.run(limit - net + 1);
+    // Other writes leave one byte less than the reviewed refresh needs
+    // after the free-space reserve. Nothing in the store has changed.
+    const { net } = preview.capacity.retained;
+    const disk = mock.method(fs, "statfsSync", () => ({
+      blocks: 1000000n,
+      bsize: 1n,
+      bavail: 10000n + BigInt(net) - 1n,
+    }));
     try {
       await assert.rejects(
         studioService.commitPreparedArchitectureImport(
@@ -151,7 +155,7 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       assert.equal(blocked.capacity.blockedBy, "records");
       assert.equal((await head(app)).id, current.id);
     } finally {
-      setUsed.run(used);
+      disk.mock.restore();
     }
     preview = await studioService.previewArchitectureImport(
       app,

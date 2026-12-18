@@ -33,7 +33,6 @@ import { openDatabase } from "../storage/local.js";
 import { rmSync, statSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { architectureLimits } from "./limits.js";
 import {
   documentSetHash,
   validateHistory,
@@ -68,6 +67,7 @@ import {
   type FrozenIndex,
 } from "./model.js";
 import {
+  checkHistorySpace,
   contentStorage,
   keepRetainedBytes,
   keptRetainedBytes,
@@ -148,6 +148,7 @@ export interface ArchitectureStore {
   recorded?: RecordedHistory;
   /** Only the disposable copy used for a capacity preview. */
   measureCapacity?: true;
+  prepareMeasurement?: CheckpointOptions["prepareMeasurement"];
   projectRoot: string;
   closed: boolean;
   readonly readAbort: AbortController;
@@ -265,12 +266,7 @@ export async function openArchitectureStore(
     store.recorded = createRecordedHistory(
       db,
       options.writer ?? localHistoryWriter(root),
-      () => {
-        if (storeRetainedBytes(store) > architectureLimits.retainedBytes)
-          throw Error(
-            "Architecture retained-content limit reached (1 GiB). Nothing was saved. Existing revisions remain readable.",
-          );
-      },
+      () => checkHistorySpace(db),
     );
     // Fills the rows for a store made before they existed, and catches up
     // after any change made while they were not refreshed.
@@ -414,7 +410,9 @@ async function keptStoreCheckpoint(
         documents,
         prepared,
         expectedRevision,
-        options,
+        store.prepareMeasurement
+          ? { ...options, prepareMeasurement: store.prepareMeasurement }
+          : options,
       ),
     signal,
   );
@@ -456,7 +454,9 @@ export async function saveStorePreparedCheckpoint(
         documents,
         prepared,
         expectedRevision,
-        options,
+        store.prepareMeasurement
+          ? { ...options, prepareMeasurement: store.prepareMeasurement }
+          : options,
       ),
     signal,
   );
@@ -465,7 +465,7 @@ export async function saveStorePreparedCheckpoint(
   return saved;
 }
 /** Refreshes the planning-record rows under the write lock, only when they are behind. */
-async function refreshStorePlanRowsLocked(
+export async function refreshStorePlanRowsLocked(
   store: ArchitectureStore,
   signal?: AbortSignal,
 ) {
@@ -682,7 +682,6 @@ export async function withdrawStoreBranchReview(
       withdrawBranchReview(
         store.db,
         store.recorded!,
-        version(store),
         id,
         expectedActive,
         metadata,

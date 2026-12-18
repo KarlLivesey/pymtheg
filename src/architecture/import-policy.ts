@@ -357,7 +357,11 @@ export function capacitySummary(capacity: ArchitectureCapacity) {
     const { used, limit, net, remaining } = capacity[key];
     const balance =
       remaining < 0 ? `${-remaining} over the limit` : `${remaining} left`;
-    return `${key === "live" ? "Live documents use" : "Retained history uses"} ${used} of ${limit} bytes. Net change ${net > 0 ? "+" : ""}${net} bytes, ${balance}.`;
+    const use =
+      key === "live"
+        ? `Live documents use ${used} of ${limit} bytes.`
+        : `Retained history uses ${used} bytes. The disk has ${limit - used} bytes available for growth.`;
+    return `${use} Net change ${net > 0 ? "+" : ""}${net} bytes, ${balance}.`;
   });
   if (capacity.blockedBy) {
     const charge = {

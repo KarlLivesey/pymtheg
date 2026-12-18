@@ -1,22 +1,32 @@
 // SPDX-License-Identifier: MIT
 /** Storage version, checkpoint-to-snapshot lookup and byte accounting of the
  * planning database. */
+import fs from "node:fs";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { beginImmediate } from "../storage/write-lock.js";
 import { hash } from "../shared/identity.js";
 import type { ArchitectureDocument } from "./model.js";
 import { blobBytes, blobCost, chunkedStorage } from "./store-blobs.js";
 
-export const checkpointStorageBytes = (
-  label: string,
-  source: string,
-  created: string,
-  id: string,
-  snapshot: string,
-) =>
-  Buffer.byteLength(label + source + created + id + snapshot) +
-  Buffer.byteLength(id) +
-  8;
+/** Growth budget on the file system that actually holds the store. Leave
+ * 1% of the volume (up to 512 MiB) for journals and other writers. This
+ * is headroom for a logical change, not a promise of physical allocation. */
+export function historyHeadroom(path: string): number {
+  const { bavail, blocks, bsize } = fs.statfsSync(path, { bigint: true });
+  const reserve = (blocks * bsize) / 100n;
+  const ceiling = 512n * 1024n * 1024n;
+  const free = bavail * bsize - (reserve < ceiling ? reserve : ceiling);
+  return Math.min(Number.MAX_SAFE_INTEGER, Math.max(0, Number(free)));
+}
+
+/** The journal, database pages and other writers can consume space while
+ * a transaction runs. Check again before committing. */
+export function checkHistorySpace(db: Database) {
+  if (!historyHeadroom(db.location()!))
+    throw Error(
+      "Insufficient disk space for design history. Free space on the project volume and retry. Existing revisions were preserved.",
+    );
+}
 
 /** The open database's layout version; `fallback` when it cannot be read. */
 export function storedVersion(db: Database, fallback: number) {
@@ -38,7 +48,7 @@ export function snapshotId(
   return typeof value === "string" ? value : null;
 }
 
-/** What the retained-content quota counts: each table with the bytes one
+/** What retained history counts: each table with the bytes one
  * of its rows counts, as SQL over the row `r` (its columns `r.x`), for
  * storage `version`. The full sum and the kept total's triggers are both
  * made from this one list, so they count alike. */
@@ -107,7 +117,7 @@ const tableExists = (db: Database, name: string) =>
     .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
     .get(name);
 
-/** Bytes counted against the retained-content quota: the kept total
+/** Logical bytes retained by this store: the kept total
  * (`keepRetainedBytes`) where it holds, else summed. */
 export function retainedBytes(db: Database, version: number) {
   return keptRetainedBytes(db, version) ?? summedRetainedBytes(db, version);

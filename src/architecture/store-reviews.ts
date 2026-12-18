@@ -15,8 +15,6 @@ import {
   type Acknowledgement,
 } from "./acknowledgements.js";
 import { ArchitectureConflict } from "./import-merge.js";
-import { architectureLimits } from "./limits.js";
-import { retainedBytes } from "./store-accounting.js";
 import { branchOf } from "./store-revisions.js";
 
 export const legacyAcknowledgement = (
@@ -154,8 +152,6 @@ export function reviewBranch(
       throw new ArchitectureConflict(
         "Choose a separate branch with recorded lineage. Unknown history cannot be classified as a conflicting branch.",
       );
-    if (retainedBytes(db, version) + 128 > architectureLimits.retainedBytes)
-      throw Error("Retained-content quota exceeded");
     if (!branch.reviewed) {
       const record = acknowledgementSchema.parse({
         id: hash("review:" + randomUUID()),
@@ -163,11 +159,6 @@ export function reviewBranch(
         ...metadata,
         created: recordedNow(recorded),
       });
-      if (
-        retainedBytes(db, version) + Buffer.byteLength(JSON.stringify(record)) >
-        architectureLimits.retainedBytes
-      )
-        throw Error("Retained-content quota exceeded");
       db.prepare("INSERT INTO acknowledgement_records VALUES(?,?,?,?)").run(
         record.id,
         tip,
@@ -185,11 +176,12 @@ export function reviewBranch(
         tip,
         expectedActive,
       );
+      recorded.quota();
     }
     db.exec("COMMIT");
     return { tip, against: expectedActive, reviewed: true };
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }
@@ -197,7 +189,6 @@ export function reviewBranch(
 export function withdrawBranchReview(
   db: Database,
   recorded: RecordedHistory,
-  version: number,
   id: string,
   expectedActive: string,
   metadata: { reviewer?: string; reason?: string } = {},
@@ -258,13 +249,12 @@ export function withdrawBranchReview(
           ).run(JSON.stringify({ ...parsed, withdrawal }), legacy.id);
       }
       syncAcknowledgements(db);
+      recorded.quota();
     }
-    if (retainedBytes(db, version) > architectureLimits.retainedBytes)
-      throw Error("Retained-content quota exceeded");
     db.exec("COMMIT");
     return { id, withdrawn: true };
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }

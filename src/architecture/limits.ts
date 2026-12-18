@@ -9,7 +9,6 @@ export const architectureLimits = Object.freeze({
   // A single design including native plan pages stays bounded independently
   // of the history accumulated across revisions.
   designBytes: 512 * 1024 * 1024,
-  retainedBytes: 1024 * 1024 * 1024,
   draftBytes: 16 * 1024 * 1024,
   /** A folder import's attachment: a file over the document limit, kept by
    * path, size and hash, never stored or parsed (store-folder.ts). */

@@ -29,7 +29,11 @@ import {
   type ArchitectureIndex,
 } from "./model.js";
 import type { Frozen, FrozenIndex } from "./schema.js";
-import { retainedBytes, snapshotId } from "./store-accounting.js";
+import {
+  historyHeadroom,
+  retainedBytes,
+  snapshotId,
+} from "./store-accounting.js";
 
 /** Returns the stored view of an index for a checkpoint and its snapshot. */
 export type PresentIndex = (
@@ -44,6 +48,13 @@ export interface CheckpointOptions {
   skipUnchanged?: boolean;
   /** Net retained bytes of a reviewed import, to reserve under the lock. */
   reserveBytes?: number;
+  /** Only on a preview's scratch database. Look up reused content from
+   * earlier revisions before the first write is charged. */
+  prepareMeasurement?: (
+    snapshot: string,
+    documents: readonly ArchitectureDocument[],
+    hashes: ReadonlyMap<string, string>,
+  ) => void;
   /** A write that belongs to the checkpoint, made in its transaction just
    * before it commits; a throw saves neither. */
   inTransaction?: (
@@ -203,11 +214,10 @@ function writeCheckpoint(
     }
     // The writer holds the lock until commit. Other history writes may
     // have used space since review without changing the active revision.
-    if (
-      options.reserveBytes !== undefined &&
-      retainedBytes(db, version) + options.reserveBytes >
-        architectureLimits.retainedBytes
-    )
+    options.prepareMeasurement?.(snapshotId, documents, hashes);
+    const before = retainedBytes(db, version);
+    const available = historyHeadroom(db.location()!);
+    if (options.reserveBytes !== undefined && options.reserveBytes > available)
       throw Error(
         "There is no longer room for this import. Preview the files again.",
       );
@@ -271,15 +281,19 @@ function writeCheckpoint(
       active === null ? null : String(active),
     );
     saved.record(id, snapshotId, created);
-    // Recording the new checkpoint always checks the retained total.
+    // Check disk space again if the caller adds more rows after recording.
     if (options.atCommit) {
       options.atCommit(db, id);
       recorded.quota();
     }
+    if (retainedBytes(db, version) - before > available)
+      throw Error(
+        "Not enough space on the project volume for this checkpoint.",
+      );
     db.exec("COMMIT");
     return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }

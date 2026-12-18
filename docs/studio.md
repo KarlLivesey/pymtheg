@@ -708,10 +708,12 @@ document paths, planning record count and recorded reviewers. Choose
 comparisons, plan versions and code links.
 
 The database is `.pymtheg/shared/architecture.sqlite`. Unchanged document
-content is shared between revisions. There is no limit on the number of
-revisions or reviews. Limits are 128 MiB/import,
-16 MiB/document and 1 GiB retained content and indexes, plus one
-16 MiB recovery draft. Quotas reject new writes; they do not evict old designs.
+content is shared between revisions, including matching parts of large
+documents. History has no fixed size or revision count limit. Saves check
+free space on the project volume, allowing a margin of 1% up to 512 MiB.
+A failed save preserves earlier revisions. Imports allow 128 MiB in total
+and 16 MiB per document. One recovery draft can hold 16 MiB. Portable
+history archives have a separate 64 MiB limit.
 
 From a stored contract, **Propose a change** creates a linked decision with its
 owner and baseline revision already filled in. Describe the intended change and
@@ -719,8 +721,10 @@ its acceptance criteria, then save the decision. The original contract remains
 intact; a proposal does not silently alter source or count as implementation.
 
 Import previews show the net change in live documents and retained history,
-including the checkpoint and index records. A preview needs temporary space
-for a private copy of the planning database. A save checks the limits again.
+including the checkpoint and index records. Physical disk use can differ
+because SQLite also writes database pages and journals. Previews stage the
+active design and matching records in temporary storage. Older database
+layouts may need a full temporary copy. A save checks space again.
 Add documents preserves other sources;
 refresh an explicitly chosen source to update only its documents. Native plans
 stay in the working architecture. A changed head invalidates the preview.
