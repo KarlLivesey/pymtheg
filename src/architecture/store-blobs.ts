@@ -38,18 +38,20 @@ function lineHash(text: string, start: number, end: number) {
   return h >>> 0;
 }
 
-/** An oversized line (for example a compact JSON array) cannot use line
- * endings as boundaries. A Gear hash forgets each character after 32
+/** Split where line endings give us no boundary, as in compact JSON.
+ * A Gear hash forgets each character after 32
  * shifts, so boundaries beyond an insertion can match the old text again.
  * The manifest still holds the same SHA-256 keys as for whole lines. */
-function splitLongLine(
+function splitByContent(
   text: string,
   start: number,
   end: number,
   chunks: string[],
 ) {
+  // When the text fits in one chunk, leave at least one full piece at the end.
+  const stop = end - start <= maxChunk ? end - minChunk : end;
   let rolling = 0;
-  for (let i = start; i < end; i++) {
+  for (let i = start; i < stop; i++) {
     const code = text.charCodeAt(i);
     rolling = (rolling << 1) + Math.imul(code + 1, 0x9e3779b1);
     const size = i + 1 - start;
@@ -76,7 +78,7 @@ export function chunkText(text: string): string[] {
     const size = end - start;
     if (end - line > maxChunk) {
       if (start < line) chunks.push(text.slice(start, line));
-      splitLongLine(text, line, end, chunks);
+      splitByContent(text, line, end, chunks);
       start = end;
     } else if (
       size >= maxChunk ||
@@ -87,7 +89,11 @@ export function chunkText(text: string): string[] {
     }
     line = end;
   }
-  if (start < text.length) chunks.push(text.slice(start));
+  // A medium document with no usable line boundary can still share
+  // unchanged pieces. Keep any boundaries we already found.
+  if (start === 0 && text.length >= 2 * minChunk && text.length <= maxChunk)
+    splitByContent(text, 0, text.length, chunks);
+  else if (start < text.length) chunks.push(text.slice(start));
   return chunks;
 }
 
