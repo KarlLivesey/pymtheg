@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { pruneHistory } from "../dist/architecture/history-prune.js";
 import { DatabaseSync, StatementSync } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -1297,6 +1298,31 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     assert.equal(keptRetainedBytes(b.db, storedVersion(b.db, 7)), undefined);
     const reopened = track(await openArchitectureStore(join(root, "b")));
     kept(reopened);
+    const project = join(root, "b");
+    assert.equal(
+      (await pruneHistory(project, 1, undefined, signal)).revisions,
+      0,
+      "draft pins first revision",
+    );
+    const recovery = readStoreDraft(b);
+    await saveStoreDraft(b, recovery.version, {
+      ...recovery.draft,
+      baseRevision: v4.id,
+    });
+    const preview = await pruneHistory(project, 1, undefined, signal);
+    assert.ok(preview.revisions > 0);
+    assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
+    await pruneHistory(project, 1, preview.token, signal);
+    assert.equal(
+      readStoreDocument(b, v4.id, "long.md").text,
+      edited,
+      "draft base stays readable",
+    );
+    assert.equal(storeActiveRevisionId(b), local.id);
+    await assert.rejects(
+      pruneHistory(project, 1, preview.token, signal),
+      /preview token/,
+    );
   }));
 
 test("Studio versions: names, comparison, stale naming, legacy archives and size limits", () =>

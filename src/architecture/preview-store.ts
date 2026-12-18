@@ -6,12 +6,12 @@ import { pathToFileURL } from "node:url";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { digestFormMark } from "../storage/recorded-history.js";
 import { ensurePlanVersionTables } from "./plan-versions-table.js";
+import { retainedBytes } from "./store-accounting.js";
 import { blobLayout } from "./store-blobs.js";
 import { storageVersion } from "./store-open.js";
 import {
   fileIdentity,
   refreshStorePlanRowsLocked,
-  storeRetainedBytes,
   type ArchitectureStore,
 } from "./store.js";
 
@@ -48,7 +48,9 @@ export async function loadPreviewStore(
       );
   }
   checkSource();
-  const used = storeRetainedBytes(source);
+  // A version 9 store gains document and plan-history accounting on
+  // its next write. Measure the same rows without migrating the source.
+  const used = retainedBytes(source.db, storageVersion);
   db.exec("BEGIN");
   try {
     // Tombstones identify reintroduced records. Their previous IDs may

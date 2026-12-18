@@ -16,11 +16,7 @@ import {
 } from "./history.js";
 import { ArchitectureConflict, sourceRegistryPath } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
-import {
-  checkHistorySpace,
-  historyHeadroom,
-  retainedBytes,
-} from "./store-accounting.js";
+import { historyHeadroom, retainedBytes } from "./store-accounting.js";
 import { blobText, eachBlob, putBlob } from "./store-blobs.js";
 import { sharedSnapshot } from "./design-local.js";
 import { headingRegistryPath } from "./headings.js";
@@ -179,6 +175,7 @@ export function commitValidatedHistory(
   db: Database,
   version: number,
   archive: import("zod").infer<typeof historySchema>,
+  checkSpace: () => void,
   expectedActive?: string | null,
 ) {
   beginImmediate(db);
@@ -359,7 +356,7 @@ export function commitValidatedHistory(
       throw Error(
         "Not enough space on the project volume for this history import.",
       );
-    checkHistorySpace(db);
+    checkSpace();
     if (!current)
       db.prepare("INSERT INTO meta VALUES('active',?)").run(archive.active);
     if (!draft && archive.draft)

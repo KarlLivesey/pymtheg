@@ -360,9 +360,24 @@ export function capacitySummary(capacity: ArchitectureCapacity) {
     const use =
       key === "live"
         ? `Live documents use ${used} of ${limit} bytes.`
-        : `Retained history uses ${used} bytes. The disk has ${limit - used} bytes available for growth.`;
+        : `Retained history uses ${used} bytes. The disk has ${capacity.diskAvailableBytes} bytes available for growth.`;
     return `${use} Net change ${net > 0 ? "+" : ""}${net} bytes, ${balance}.`;
   });
+  if (capacity.softBytes !== null)
+    lines.push(
+      `History soft limit ${capacity.softBytes} bytes. ${capacity.hardBytes === null ? "No hard limit configured." : `Hard limit ${capacity.hardBytes} bytes.`}`,
+    );
+  if (capacity.reclaimedBytes)
+    lines.push(
+      `Compression reclaims ${capacity.reclaimedBytes} bytes without deleting revisions.`,
+    );
+  if (
+    capacity.softBytes !== null &&
+    capacity.retained.used + capacity.retained.net >= capacity.softBytes
+  )
+    lines.push(
+      "History is at or above the soft limit. Review older revisions with pymtheg history prune.",
+    );
   if (capacity.blockedBy) {
     const charge = {
       live: "live documents",

@@ -305,6 +305,7 @@ export async function importArchitectureFolder(
       head?.id ?? null,
       {
         skipUnchanged: options.name === undefined,
+        newFolder: !existing,
         ...(inTransaction ? { inTransaction } : {}),
       },
       signal,

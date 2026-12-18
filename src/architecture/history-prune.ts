@@ -1,0 +1,168 @@
+// SPDX-License-Identifier: MIT
+/** Explicit, reviewed removal of an old prefix of the active history.
+ * Keep the ancestry of every branch intact from its fork onwards. Do not
+ * invent a new parent for the first survivor. A later archive import can
+ * restore its missing parent. Never discard audit receipts or identities. */
+import { createHash } from "node:crypto";
+import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
+import { planningExists } from "./code-links-store.js";
+import { withDesignLock } from "./design-lock.js";
+import { namedRevisions, planningRecordsReader } from "./plan-entities.js";
+import { hasPlanVersionTables } from "./plan-versions-table.js";
+import { activeRevisionId } from "./store-records.js";
+import { retainedBytes, storedVersion } from "./store-accounting.js";
+import {
+  closeArchitectureStore,
+  openArchitectureStore,
+  type ArchitectureStore,
+} from "./store.js";
+
+function candidates(store: ArchitectureStore, active: string, keep: number) {
+  const { db } = store;
+  // Use the recorded chain, never a clock or the order of an import.
+  db.exec("CREATE TEMP TABLE ancestry(id TEXT PRIMARY KEY, depth INTEGER)");
+  db.prepare(
+    `WITH RECURSIVE chain(id,depth) AS (
+    SELECT ?,0 UNION ALL
+    SELECT p.parent, depth+1 FROM chain JOIN checkpoint_parents p ON p.checkpoint=chain.id
+      WHERE p.parent IS NOT NULL AND depth < (SELECT count(*) FROM checkpoints)
+  ) INSERT INTO ancestry SELECT * FROM chain`,
+  ).run(active);
+  db.exec(`CREATE TEMP TABLE protected(id TEXT PRIMARY KEY);
+    INSERT OR IGNORE INTO protected
+      SELECT parent FROM checkpoint_parents WHERE parent IS NOT NULL AND checkpoint NOT IN (SELECT id FROM ancestry)
+      UNION SELECT checkpoint FROM checkpoint_reviews UNION SELECT against FROM checkpoint_reviews
+      UNION SELECT checkpoint FROM acknowledgement_records UNION SELECT against FROM acknowledgement_records
+      UNION SELECT json_extract(json,'$.baseRevision') FROM authoring_draft WHERE json IS NOT NULL;`);
+  const pin = db.prepare("INSERT OR IGNORE INTO protected VALUES(?)");
+  for (const item of planningRecordsReader(store).naming())
+    for (const id of namedRevisions(item)) pin.run(id);
+  if (hasPlanVersionTables(db))
+    db.exec(
+      "INSERT OR IGNORE INTO protected SELECT started_from FROM plan_versions",
+    );
+  // Stop at the oldest protected revision. Skipping over a protected
+  // checkpoint would split the remaining history into unrelated branches.
+  db.prepare(
+    `DELETE FROM ancestry WHERE depth < ? OR depth <=
+    (SELECT coalesce(max(depth),-1) FROM ancestry JOIN protected USING(id))`,
+  ).run(keep);
+  db.exec(`CREATE TEMP TABLE doomed_snapshots(id TEXT PRIMARY KEY);
+    INSERT INTO doomed_snapshots
+      SELECT snapshot FROM checkpoints WHERE id IN (SELECT id FROM ancestry)
+      EXCEPT SELECT snapshot FROM checkpoints WHERE id NOT IN (SELECT id FROM ancestry);
+    CREATE TEMP TABLE doomed_blobs(hash TEXT PRIMARY KEY);
+    INSERT INTO doomed_blobs
+      SELECT hash FROM documents WHERE revision IN (SELECT id FROM doomed_snapshots)
+      EXCEPT SELECT hash FROM documents WHERE revision NOT IN (SELECT id FROM doomed_snapshots);
+    CREATE TEMP TABLE doomed_chunks(hash TEXT PRIMARY KEY);
+    INSERT INTO doomed_chunks
+      SELECT j.value FROM blobs b, json_each(b.parts) j WHERE b.hash IN (SELECT hash FROM doomed_blobs)
+      EXCEPT SELECT j.value FROM blobs b, json_each(b.parts) j WHERE b.hash NOT IN (SELECT hash FROM doomed_blobs);`);
+}
+
+function prune(
+  store: ArchitectureStore,
+  keep: number,
+  apply: string | undefined,
+  signal: AbortSignal,
+) {
+  const { db } = store;
+  const version = storedVersion(db, 0);
+  if (version < 9)
+    throw Error(
+      "Open this older design for writing before reviewing its history.",
+    );
+  if (apply) beginImmediate(db);
+  else db.exec("BEGIN");
+  try {
+    const active = activeRevisionId(db);
+    if (!active) throw Error("No active design revision.");
+    candidates(store, active, keep);
+    const digest = createHash("sha256").update(
+      JSON.stringify([store.db.location(), active, keep]),
+    );
+    let revisions = 0;
+    for (const row of db
+      .prepare(
+        "SELECT a.id,c.snapshot FROM ancestry a JOIN checkpoints c ON c.id=a.id ORDER BY depth DESC",
+      )
+      .iterate()) {
+      digest.update(JSON.stringify([row.id, row.snapshot]));
+      revisions++;
+    }
+    const token = digest.digest("hex");
+    if (apply && token !== apply)
+      throw Error(
+        "History changed or the preview token is wrong. Preview pruning again.",
+      );
+    const contentBytes = Number(
+      db
+        .prepare(
+          `SELECT
+      (SELECT coalesce(sum(length(CAST(text AS BLOB))+coalesce(length(parts),0)),0) FROM blobs WHERE hash IN (SELECT hash FROM doomed_blobs)) +
+      (SELECT coalesce(sum(length(CAST(text AS BLOB))+length(hash)),0) FROM blob_chunks WHERE hash IN (SELECT hash FROM doomed_chunks)) AS n`,
+        )
+        .get()!.n,
+    );
+    const before = retainedBytes(db, version);
+    signal.throwIfAborted();
+    if (apply && revisions) {
+      if (
+        db
+          .prepare(
+            "SELECT 1 FROM sqlite_master WHERE name='plan_record_history'",
+          )
+          .get()
+      )
+        db.exec(
+          "DELETE FROM plan_record_history WHERE checkpoint IN (SELECT id FROM ancestry)",
+        );
+      db.exec(`DELETE FROM checkpoint_parents WHERE parent IN (SELECT id FROM ancestry) OR checkpoint IN (SELECT id FROM ancestry);
+        DELETE FROM checkpoint_log WHERE checkpoint IN (SELECT id FROM ancestry);
+        DELETE FROM checkpoints WHERE id IN (SELECT id FROM ancestry);
+        DELETE FROM documents WHERE revision IN (SELECT id FROM doomed_snapshots);
+        DELETE FROM revisions WHERE id IN (SELECT id FROM doomed_snapshots);
+        DELETE FROM blobs WHERE hash IN (SELECT hash FROM doomed_blobs);
+        DELETE FROM blob_chunks WHERE hash IN (SELECT hash FROM doomed_chunks);`);
+      if (db.prepare("PRAGMA foreign_key_check").get())
+        throw Error("History links could not be preserved.");
+    }
+    const reclaimedBytes = before - retainedBytes(db, version);
+    signal.throwIfAborted();
+    db.exec(apply ? "COMMIT" : "ROLLBACK");
+    return {
+      active,
+      keep,
+      revisions,
+      contentBytes,
+      token,
+      applied: !!apply,
+      reclaimedBytes,
+    };
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    throw error;
+  }
+}
+
+export async function pruneHistory(
+  root: string,
+  keep: number,
+  apply: string | undefined,
+  signal: AbortSignal,
+) {
+  if (!Number.isSafeInteger(keep) || keep < 1)
+    throw Error("Choose a positive number of recent revisions to keep.");
+  if (!(await planningExists(root))) throw Error("No stored design history.");
+  const run = async () => {
+    const store = await openArchitectureStore(root, { readOnly: !apply });
+    try {
+      const work = () => prune(store, keep, apply, signal);
+      return apply ? await withWriteLock(store.db, work, signal) : work();
+    } finally {
+      closeArchitectureStore(store);
+    }
+  };
+  return apply ? withDesignLock(root, run, signal) : run();
+}

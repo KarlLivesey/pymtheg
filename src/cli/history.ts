@@ -11,6 +11,9 @@ import { initialiseForCliWrite } from "./main-trust.js";
 
 export const historyUsage = `${identity.cli} history export|import FILE [--root DIRECTORY] [--json]
 ${identity.cli} history inspect FILE [--json]
+${identity.cli} history prune --keep N [--apply TOKEN] [--root DIRECTORY] [--json]
+  prune                             preview removal of the oldest unprotected revisions.
+                                    Only --apply with the preview token removes anything.
 ${identity.cli} history compare BEFORE AFTER [--json]
   compare BEFORE AFTER              compare active document paths and hashes. Exit 0 if
                                     they match, 1 if different, 3 on error.
@@ -60,14 +63,29 @@ export async function historyCommand(
     let root: string | undefined, file: string | undefined;
     let second: string | undefined;
     let includePrivate = false;
+    let keep: number | undefined, apply: string | undefined;
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
       if (arg === "--json") continue;
-      if (arg === "--include-private" && action === "export")
+      if (
+        action === "prune" &&
+        arg === "--keep" &&
+        keep === undefined &&
+        /^\d+$/.test(args[i + 1] ?? "")
+      )
+        keep = Number(args[++i]);
+      else if (
+        action === "prune" &&
+        arg === "--apply" &&
+        apply === undefined &&
+        /^[a-f0-9]{64}$/.test(args[i + 1] ?? "")
+      )
+        apply = args[++i];
+      else if (arg === "--include-private" && action === "export")
         includePrivate = true;
       else if (
         arg === "--root" &&
-        (action === "import" || action === "export") &&
+        (action === "import" || action === "export" || action === "prune") &&
         root === undefined &&
         args[i + 1]
       )
@@ -80,6 +98,34 @@ export async function historyCommand(
       )
         second = arg;
       else throw Error(`Unknown or repeated history option ${arg}`);
+    }
+    if (action === "prune") {
+      if (keep === undefined || file !== undefined)
+        throw Error(`Use: ${historyUsage}`);
+      const { projectRoot } = await import(
+        "../architecture/code-links-store.js"
+      );
+      const { pruneHistory } = await import("../architecture/history-prune.js");
+      const result = await pruneHistory(
+        await projectRoot(root ?? "."),
+        keep,
+        apply,
+        signal,
+      );
+      return report(
+        result,
+        result.applied
+          ? [
+              `Removed ${result.revisions} revisions and reclaimed ${result.reclaimedBytes} retained bytes.`,
+            ]
+          : [
+              `Would permanently remove ${result.revisions} revisions including ${result.contentBytes} bytes of unshared document content. No changes saved.`,
+              "The active revision, protected history and audit receipts stay.",
+              ...(result.revisions
+                ? [`Repeat with --apply ${result.token} to confirm.`]
+                : []),
+            ],
+      );
     }
     if (!file || (action === "compare" && !second))
       throw Error(`Use: ${historyUsage}`);

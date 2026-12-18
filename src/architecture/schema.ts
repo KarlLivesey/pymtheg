@@ -277,6 +277,10 @@ const byteBudget = z.object({
 export const capacitySchema = z.object({
   live: byteBudget,
   retained: byteBudget,
+  softBytes: z.number().nullable(),
+  hardBytes: z.number().nullable(),
+  reclaimedBytes: z.number(),
+  diskAvailableBytes: z.number(),
   checkpointBytes: z.number(),
   recordBytes: z.number(),
   blockedBy: z.enum(["live", "checkpoint", "records"]).nullable(),

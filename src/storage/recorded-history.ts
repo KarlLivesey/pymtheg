@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Additive shared identities and immutable change receipts. No archive migration or sync. */
+import { unpackText } from "./packed-text.js";
 import { randomUUID, hash as oneShot } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import {
@@ -266,7 +267,7 @@ export function* recordedChangeTexts(
       current = {
         id: rowId,
         parts: Number(row.parts),
-        pieces: [String(row.body)],
+        pieces: [unpackText(row.body, 2 ** 30)],
       };
     }
     if (row.part === null) continue;
@@ -274,7 +275,7 @@ export function* recordedChangeTexts(
       throw Error(
         `Recorded history is damaged: change ${rowId} lacks part ${current.pieces.length}`,
       );
-    current.pieces.push(String(row.text));
+    current.pieces.push(unpackText(row.text, 2 ** 30));
   }
   if (current) yield whole(current);
 }

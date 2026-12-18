@@ -83,6 +83,20 @@ function countedTables(
           ],
         ] as const)
       : []),
+    ...(version >= 10
+      ? ([
+          [
+            "documents",
+            (r: string) =>
+              `length(CAST(${r}.path AS BLOB))+length(${r}.hash)+length(${r}.revision)`,
+          ],
+          [
+            "plan_record_history",
+            (r: string) =>
+              `length(${r}.checkpoint)+length(CAST(${r}.document||${r}.id||${r}.change AS BLOB))+coalesce(length(CAST(${r}.body AS BLOB)),0)`,
+          ],
+        ] as const)
+      : []),
     ["revisions", (r) => `length(CAST(${r}.index_json AS BLOB))`],
     [
       "checkpoints",

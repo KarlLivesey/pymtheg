@@ -17,6 +17,8 @@ import {
   ensurePlanVersionTables,
   hasPlanVersionTables,
 } from "./plan-versions-table.js";
+import { blobText } from "./store-blobs.js";
+import { storedVersion } from "./store-accounting.js";
 import { codeLinkRows } from "./store-records.js";
 import {
   compareRecordedChanges,
@@ -431,12 +433,12 @@ export function heldBefore(
   // Every record as some stored plan had it, one stored plan at a time.
   const seen = new Set<string>();
   for (const row of db
-    .prepare(
-      "SELECT b.text FROM blobs b WHERE b.hash IN (SELECT DISTINCT hash FROM documents WHERE path=?)",
-    )
+    .prepare("SELECT DISTINCT hash FROM documents WHERE path=?")
     .iterate(nativePlanPath)) {
     try {
-      const stored = JSON.parse(String(row.text)) as { items?: unknown[] };
+      const stored = JSON.parse(
+        blobText(db, storedVersion(db, 7), String(row.hash)) ?? "",
+      ) as { items?: unknown[] };
       for (const item of stored.items ?? [])
         seen.add(contentHash(sortedJson(item)));
     } catch {

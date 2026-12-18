@@ -157,12 +157,34 @@ test("import preview writes nothing; only the reviewed, current preview commits"
     } finally {
       disk.mock.restore();
     }
+    const limits = (hardBytes) =>
+      fs.writeFileSync(
+        join(root, ".pymtheg/settings.json"),
+        JSON.stringify({
+          version: 1,
+          scenarios: {},
+          history: { softBytes: 1, hardBytes },
+        }),
+      );
+    limits(2);
+    const full = await studioService.previewArchitectureImport(
+      app,
+      "Refresh",
+      refresh,
+      signal,
+    );
+    assert.ok(full.capacity.reclaimedBytes > 0);
+    assert.ok(full.capacity.blockedBy);
+    assert.equal((await head(app)).id, current.id);
+    // Exactly enough after lossless compaction.
+    limits(full.capacity.retained.used + full.capacity.retained.net);
     preview = await studioService.previewArchitectureImport(
       app,
       "Refresh",
       refresh,
       signal,
     );
+    assert.equal(preview.capacity.retained.remaining, 0);
     current = await studioService.commitPreparedArchitectureImport(
       app,
       preview.token,

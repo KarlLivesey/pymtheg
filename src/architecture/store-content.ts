@@ -14,13 +14,8 @@ import {
 import type { PreparedSave } from "./prepared-save.js";
 import { documentSetHash } from "./history.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
-import {
-  blobText,
-  chunkedBlobDigest,
-  chunkedStorage,
-  putBlob,
-} from "./store-blobs.js";
-import { StaleRevision } from "./import-merge.js";
+import { blobText, chunkedBlobDigest, putBlob } from "./store-blobs.js";
+import { StaleRevision, sourceRegistryPath } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import {
   documentSchema,
@@ -48,6 +43,9 @@ export interface CheckpointOptions {
   skipUnchanged?: boolean;
   /** Net retained bytes of a reviewed import, to reserve under the lock. */
   reserveBytes?: number;
+  /** A new folder has a different random ID in separate CLI requests.
+   * Defer compressing the registry containing it so preview and save agree. */
+  newFolder?: boolean;
   /** Only on a preview's scratch database. Look up reused content from
    * earlier revisions before the first write is charged. */
   prepareMeasurement?: (
@@ -242,7 +240,14 @@ function writeCheckpoint(
     if (!existing) {
       // Charge the transaction's actual rows. Two new documents can share
       // chunks, and only recording the checkpoint reveals the index delta.
-      for (const [key, text] of novel) putBlob(db, version, key, text);
+      const registry = options.newFolder
+        ? hashes.get(sourceRegistryPath)
+        : undefined;
+      for (const [key, text] of novel) {
+        if (key === registry)
+          db.prepare("INSERT INTO blobs(hash,text) VALUES(?,?)").run(key, text);
+        else putBlob(db, version, key, text);
+      }
       db.prepare("INSERT INTO revisions VALUES(?,?,?,?,?)").run(
         snapshotId,
         label,
@@ -483,49 +488,27 @@ export function searchPage(
   if (!query.trim())
     return { total: 0, offset, limit, nextOffset: null, matches: [] };
   if (query.length > 256) throw Error("Search must be at most 256 characters");
-  const source =
-    version === 1
-      ? "documents"
-      : "documents JOIN blobs ON blobs.hash=documents.hash";
-  const chunked = chunkedStorage(version);
-  // A chunked text matches when one of its chunks does; chunks hold whole
-  // lines, so only a query spanning a line end could straddle two.
-  const where =
-    "WHERE revision=? AND path NOT GLOB '.pymtheg*' AND (instr(pym_lower(path),pym_lower(?))>0 OR instr(pym_lower(text),pym_lower(?))>0" +
-    (chunked
-      ? " OR (parts IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(parts) p JOIN blob_chunks c ON c.hash=p.value WHERE instr(pym_lower(c.text),pym_lower(?))>0))"
-      : "") +
-    ")";
-  const args = [
-    snapshotId(db, version, revision)!,
-    query,
-    query,
-    ...(chunked ? [query] : []),
-  ];
-  const total = Number(
-    db.prepare(`SELECT count(*) AS total FROM ${source} ${where}`).get(...args)!
-      .total,
+  // A match can straddle chunks. Read one document at a time and keep
+  // only the selected page of snippets, including for compressed storage.
+  const needle = query.toLowerCase();
+  const paths = db.prepare(
+    "SELECT path FROM documents WHERE revision=? AND path NOT GLOB '.pymtheg*' ORDER BY path",
   );
-  const matches = db
-    .prepare(
-      `SELECT path,${source === "documents" ? "text,hash" : "blobs.hash AS hash,text"} FROM ${source} ${where} ORDER BY path LIMIT ? OFFSET ?`,
-    )
-    .all(...args, limit, offset)
-    .map((row) => {
-      const text =
-        chunked && String(row.text) === ""
-          ? (blobText(db, version, String(row.hash)) ?? "")
-          : String(row.text);
-      // A match's text is what its snippet shows: checked as a read is.
-      if (hash(text) !== row.hash)
-        throw Error("Stored architecture document is corrupt");
-      const at = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
-      return {
-        path: String(row.path),
-        snippet:
-          (at > 80 ? "…" : "") + text.slice(Math.max(0, at - 80), at + 180),
-      };
+  const matches = [];
+  let total = 0;
+  for (const row of paths.iterate(snapshotId(db, version, revision))) {
+    const path = String(row.path);
+    const { text } = readDocument(db, version, revision, path);
+    const found = text.toLowerCase().indexOf(needle);
+    if (found < 0 && !path.toLowerCase().includes(needle)) continue;
+    if (total++ < offset || matches.length >= limit) continue;
+    const at = Math.max(0, found);
+    matches.push({
+      path,
+      snippet:
+        (at > 80 ? "…" : "") + text.slice(Math.max(0, at - 80), at + 180),
     });
+  }
   return {
     total,
     offset,

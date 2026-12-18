@@ -433,11 +433,11 @@ function applyPlanRows(
     "SELECT position, id, body, exact FROM plan_records WHERE document = ? ORDER BY position",
   );
   const addHistory = db.prepare(
-    "INSERT INTO plan_record_history (checkpoint, document, id, change, body) VALUES (?, ?, ?, ?, ?)",
+    "INSERT INTO plan_record_history (checkpoint, document, id, change, body) VALUES (?, ?, ?, ?, pym_pack(?))",
   );
   // Every record of a document as added, in its order, from its rows.
   const addedHistory = db.prepare(
-    "INSERT INTO plan_record_history (checkpoint, document, id, change, body) SELECT ?1, document, id, 'added', body FROM plan_records WHERE document = ?2 ORDER BY position",
+    "INSERT INTO plan_record_history (checkpoint, document, id, change, body) SELECT ?1, document, id, 'added', pym_pack(body) FROM plan_records WHERE document = ?2 ORDER BY position",
   );
   // History starts where the rows were already current: a full rebuild
   // (rows of an older store) records nothing.

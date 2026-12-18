@@ -708,12 +708,10 @@ document paths, planning record count and recorded reviewers. Choose
 comparisons, plan versions and code links.
 
 The database is `.pymtheg/shared/architecture.sqlite`. Unchanged document
-content is shared between revisions, including matching parts of large
-documents. History has no fixed size or revision count limit. Saves check
-free space on the project volume, allowing a margin of 1% up to 512 MiB.
-A failed save preserves earlier revisions. Imports allow 128 MiB in total
-and 16 MiB per document. One recovery draft can hold 16 MiB. Portable
-history archives have a separate 64 MiB limit.
+content is shared between revisions. Changed text is compressed when that
+saves space. Imports allow 128 MiB in total and 16 MiB per document. One
+recovery draft can hold 16 MiB. Portable history archives have a separate
+64 MiB limit. See [History space](#history-space) before upgrading a store.
 
 From a stored contract, **Propose a change** creates a linked decision with its
 owner and baseline revision already filled in. Describe the intended change and
@@ -864,3 +862,25 @@ Install it with `node node_modules/playwright/cli.js install chromium`, or provi
 `PYM_CHROMIUM` with an explicit executable. `PLAYWRIGHT_BROWSERS_PATH` supports
 an isolated installation directory. The full runner forwards its resolved path
 through `pc-tools headless`; no GUI correctness assertion uses elapsed time.
+
+## History space
+
+Back up the project before upgrading. The first writable open upgrades the
+planning database to format 10. Older Pymtheg versions cannot open it.
+
+Add a `history` object to `.pymtheg/settings.json` to set limits on retained
+bytes. For example, `"history": {"softBytes": 800000000, "hardBytes": 1000000000}`
+starts lossless compression of older content and receipts at 800 MB. A save
+that still exceeds 1 GB rolls back. Both settings are optional. Use positive
+whole bytes with the soft limit below the hard limit. With only a hard limit,
+the soft limit defaults to 80% of it. With neither set, new content still
+compresses and no history quota applies. Saves also check free disk space,
+allowing a margin of 1% of the volume up to 512 MiB. Reclaimed SQLite pages
+can be reused even when the database file stays the same size.
+
+Pymtheg never prunes automatically. Run `pymtheg history prune --keep 100`
+to preview permanently removing the oldest revisions while keeping at least
+the latest 100 on the active branch. Plan baselines, active evidence, drafts,
+branch points and reviews can protect more. Back up anything you need.
+Repeat the command with `--apply TOKEN` using the returned token to remove
+the previewed revisions and their unshared content. Audit receipts remain.

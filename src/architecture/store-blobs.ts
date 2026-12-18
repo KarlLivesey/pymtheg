@@ -2,14 +2,21 @@
 /**
  * Document text storage. A document is stored once per distinct text, keyed
  * by its hash. From storage version 8 a long text is stored as content-defined
- * chunks. A run of lines ends where a line's own hash says so, so an
+ * chunks. Version 10 compresses changed pieces independently. An
  * edit to one part of a long document (one planning record in `plan.json`)
  * changes one or two chunks, and saving it stores those chunks and a list of
  * chunk hashes, not another copy of the whole text.
  */
 import { createHash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
+import { packedText, unpackText } from "../storage/packed-text.js";
+import { architectureLimits } from "./limits.js";
 import { hash } from "../shared/identity.js";
+
+const decoded = (value: unknown) =>
+  unpackText(value, architectureLimits.documentBytes);
+const encoded = (version: number, text: string) =>
+  version >= 10 ? packedText(text) : text;
 
 /** Texts up to this many characters are stored whole. */
 const wholeTextLimit = 64 * 1024;
@@ -103,14 +110,15 @@ export function blobCost(
   text: string,
   chunks = blobLayout(version, text),
 ) {
-  if (!chunks) return Buffer.byteLength(text);
+  if (!chunks) return Buffer.byteLength(encoded(version, text));
   const known = db.prepare("SELECT 1 FROM blob_chunks WHERE hash=?");
   const seen = new Set<string>();
   let bytes = Buffer.byteLength(manifest(chunks));
   for (const chunk of chunks)
     if (!seen.has(chunk.hash) && !known.get(chunk.hash)) {
       seen.add(chunk.hash);
-      bytes += Buffer.byteLength(chunk.text) + chunk.hash.length;
+      bytes +=
+        Buffer.byteLength(encoded(version, chunk.text)) + chunk.hash.length;
     }
   return bytes;
 }
@@ -128,12 +136,16 @@ export function putBlob(
   if (!chunks) {
     db.prepare("INSERT OR IGNORE INTO blobs(hash,text) VALUES(?,?)").run(
       key,
-      text,
+      encoded(version, text),
     );
     return;
   }
   const put = db.prepare("INSERT OR IGNORE INTO blob_chunks VALUES(?,?)");
-  for (const chunk of chunks) put.run(chunk.hash, chunk.text);
+  const known = db.prepare("SELECT 1 FROM blob_chunks WHERE hash=?");
+  for (const chunk of chunks) {
+    if (!known.get(chunk.hash))
+      put.run(chunk.hash, encoded(version, chunk.text));
+  }
   db.prepare("INSERT OR IGNORE INTO blobs(hash,text,parts) VALUES(?,'',?)").run(
     key,
     manifest(chunks),
@@ -155,7 +167,7 @@ export function blobText(
     .get(key);
   if (!row) return null;
   return row.parts == null
-    ? String(row.text)
+    ? decoded(row.text)
     : joinParts(db, String(row.parts));
 }
 function joinParts(db: Database, parts: string) {
@@ -163,9 +175,7 @@ function joinParts(db: Database, parts: string) {
   return (JSON.parse(parts) as string[])
     .map((key) => {
       const text = chunk.get(key)?.text;
-      if (typeof text !== "string")
-        throw Error("Stored architecture document is corrupt");
-      return text;
+      return decoded(text);
     })
     .join("");
 }
@@ -195,8 +205,7 @@ export function chunkedBlobDigest(db: Database, version: number, key: string) {
   const digest = createHash("sha256");
   let length = 0;
   for (const part of keys) {
-    const text = chunk.get(part)?.text;
-    if (typeof text !== "string") return null;
+    const text = decoded(chunk.get(part)?.text);
     length += text.length;
     digest.update(text);
   }
@@ -215,7 +224,9 @@ export function* eachBlob(db: Database, version: number) {
     yield {
       hash: String(row.hash),
       text:
-        row.parts == null ? String(row.text) : joinParts(db, String(row.parts)),
+        row.parts == null
+          ? decoded(row.text)
+          : joinParts(db, String(row.parts)),
     };
 }
 

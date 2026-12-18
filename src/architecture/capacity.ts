@@ -7,8 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { copyDatabase, storagePath } from "../storage/local.js";
 import { previewHistoryWriter } from "../storage/writer.js";
+import { historyPolicy, reclaimHistory } from "./history-space.js";
 import { loadPreviewStore } from "./preview-store.js";
-import { storageVersion } from "./store-open.js";
 import { historyHeadroom, storedVersion } from "./store-accounting.js";
 import { architectureLimits } from "./limits.js";
 import { planItemForms } from "./plan-text.js";
@@ -64,6 +64,7 @@ export async function previewCapacity(
   revision?: string,
 ): Promise<ArchitectureCapacity> {
   signal.throwIfAborted();
+  const policy = historyPolicy(root);
   const available = historyHeadroom(
     store?.snapshotSource?.path ?? store?.db.location() ?? root,
   );
@@ -75,7 +76,7 @@ export async function previewCapacity(
     const currentLayout =
       store &&
       !store.snapshotSource &&
-      storedVersion(store.db, store.storageVersion) === storageVersion;
+      storedVersion(store.db, store.storageVersion) >= 9;
     if (store && !currentLayout)
       await copyDatabase(store.db, storagePath(dir, "planning", true), signal);
     signal.throwIfAborted();
@@ -93,6 +94,7 @@ export async function previewCapacity(
       let checkpoint = used;
       let projected = used;
       let next = current;
+      let reclaimedBytes = 0;
       // The quota hook runs after the receipt and lineage are recorded,
       // before COMMIT. Roll back even a successful preview. An unchanged
       // refresh skips the hook entirely, leaving both charges at zero.
@@ -101,6 +103,8 @@ export async function previewCapacity(
         ...copy.recorded!,
         quota() {
           projected = storeRetainedBytes(copy);
+          if (policy.soft !== null && projected >= policy.soft)
+            reclaimedBytes = reclaimHistory(copy.db, !!source);
           next = liveBytes(copy);
           throw measured;
         },
@@ -117,20 +121,24 @@ export async function previewCapacity(
       const live = budget(current, next, architectureLimits.snapshotBytes);
       const retained = budget(
         used,
-        projected,
-        Math.min(Number.MAX_SAFE_INTEGER, used + available),
+        projected - reclaimedBytes,
+        Math.min(policy.hard ?? Number.MAX_SAFE_INTEGER, used + available),
       );
       return {
         live,
         retained,
+        softBytes: policy.soft,
+        hardBytes: policy.hard,
+        reclaimedBytes,
+        diskAvailableBytes: available,
         checkpointBytes: checkpoint - used,
         recordBytes: projected - checkpoint,
         blockedBy:
           live.remaining < 0
             ? "live"
-            : retained.remaining >= 0
+            : retained.remaining >= 0 || projected === used
               ? null
-              : checkpoint > retained.limit
+              : checkpoint - reclaimedBytes > retained.limit
                 ? "checkpoint"
                 : "records",
       };
