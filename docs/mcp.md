@@ -893,6 +893,10 @@ built uses `plan_versions`. The earlier TS/JS implementation tools (read,
 observe, link, compare and unlink implementation) were retired in favour of
 these.
 
+For `section: "document"`, offsets and lengths count UTF-16 code units.
+Pages keep Unicode characters intact. Pass the returned `nextCharacterOffset`
+as `characterOffset` with the same path and revision until it is `null`.
+
 ```js
 // verified-mcp
 const architecture = await call("read_architecture", { section: "summary" });

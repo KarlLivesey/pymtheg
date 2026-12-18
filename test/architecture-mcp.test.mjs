@@ -83,7 +83,11 @@ test("agents search every part of long records in a read-only store without chan
       },
       {
         path: "long.md",
-        text: "# Long section\n" + padding + "heading-tail-needle",
+        text:
+          "# Long section\n".padEnd(15999, "description ") +
+          "🧭" +
+          padding.slice(15999) +
+          "heading-tail-needle",
       },
       {
         path: ".pymtheg-source-contracts.json",
@@ -435,6 +439,18 @@ test("agents search every part of long records in a read-only store without chan
       longHeading = index.entities.find((e) => e.name === "Long section").id;
 
     const errors = await withMcp(root, async ({ read, raw }) => {
+      const document = {
+        section: "document",
+        path: "long.md",
+        revision: index.id,
+      };
+      const first = await read(document);
+      assert.equal(first.text.length, 15999);
+      const next = await read({
+        ...document,
+        characterOffset: first.nextCharacterOffset,
+      });
+      assert.ok(next.text.startsWith("🧭"));
       const headings = await read({ section: "records", kind: "heading" });
       assert.equal(headings.revision, index.id);
       assert.ok(headings.items.some((e) => e.key === "R03"));
