@@ -74,8 +74,11 @@ function prune(
     const active = activeRevisionId(db);
     if (!active) throw Error("No active design revision.");
     candidates(store, active, keep);
+    // A closed WAL backup is previewed through a fresh temporary copy.
+    // Bind the token to the database that apply will open.
+    const file = store.snapshotSource?.path ?? db.location();
     const digest = createHash("sha256").update(
-      JSON.stringify([store.db.location(), active, keep]),
+      JSON.stringify([file, active, keep]),
     );
     let revisions = 0;
     for (const row of db
