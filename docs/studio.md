@@ -694,8 +694,10 @@ visible index warnings. Search in Documents searches the content as well as name
 In Design records, type an exact planning ID (case-sensitive) and press Enter
 to open it. A unique match comes first, ahead of mentions. For other searches
 and in Documents, ↓ or Enter focuses the first result.
-Use ↑ and ↓ to move between results, Enter to open one and Esc to return
-to search with your query intact. If a page fails to load, choose **Retry**
+With a result focused, use ↑ and ↓ to move one row or Page Up and Page Down
+to move ten. Home and End jump to the first and last loaded results.
+Press Enter to open a result or Esc to return to search with your query
+intact. If a page fails to load, choose **Retry**
 to keep your search and the results already loaded.
 In Documents, open a result and choose **Show match in source** to jump to
 the first occurrence, even beyond the Markdown preview.

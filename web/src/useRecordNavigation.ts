@@ -1,8 +1,21 @@
 // SPDX-License-Identifier: MIT
-import { isPlainKey } from "./search-keys";
+import { isPlainKey, pageStep } from "./search-keys";
 import type { useDocumentSearch } from "./useDocumentSearch";
 import type { useRecordsPage } from "./useRecordsPage";
 import { useLayoutEffect, useRef, type KeyboardEvent } from "react";
+
+/** Walk only the rows we need, stopping at either end of the loaded list. */
+function movePage(row: Element, forward: boolean) {
+  let current = row;
+  for (let i = 0; i < pageStep; i++) {
+    const next = forward
+      ? current.nextElementSibling
+      : current.previousElementSibling;
+    if (!next) break;
+    current = next;
+  }
+  return current.querySelector("button");
+}
 
 /** Return to the row that opened the reader, even after following links
  * inside it. The list scrolls independently on wide screens. */
@@ -64,6 +77,12 @@ export function useRecordNavigation(
           search.current;
       if (event.key === "ArrowDown")
         target = row?.nextElementSibling?.querySelector("button");
+      if (event.key === "Home")
+        target = results.current?.firstElementChild?.querySelector("button");
+      if (event.key === "End")
+        target = results.current?.lastElementChild?.querySelector("button");
+      if (row && (event.key === "PageDown" || event.key === "PageUp"))
+        target = movePage(row, event.key === "PageDown");
     }
     if (!target) return;
     event.preventDefault();

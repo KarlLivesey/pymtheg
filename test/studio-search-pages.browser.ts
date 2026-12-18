@@ -115,7 +115,9 @@ try {
   );
   await page.setViewportSize({ width: 390, height: 844 });
   try {
-    await lastRecord.focus();
+    await search.press("ArrowDown");
+    await page.keyboard.press("End");
+    await expect(lastRecord).toBeFocused();
     const started = page.waitForRequest(recordPath);
     await lastRecord.press("Enter");
     await started;
@@ -313,6 +315,8 @@ try {
   await expect(documents.nth(1)).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(documents.first()).toBeFocused();
+  await page.keyboard.press("PageDown");
+  await expect(documents.nth(10)).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(search).toBeFocused();
   await expect(search).toHaveValue("Searchneedle");
