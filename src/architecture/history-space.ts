@@ -121,8 +121,14 @@ export function enforceHistorySpace(db: Database, root: string) {
   const policy = historyPolicy(root);
   if (policy.soft !== null) {
     const version = storedVersion(db, 10);
-    if (retainedBytes(db, version) >= policy.soft) reclaimHistory(db);
-    if (policy.hard !== null && retainedBytes(db, version) > policy.hard)
+    let used = retainedBytes(db, version);
+    if (used >= policy.soft) {
+      const reclaimed = reclaimHistory(db);
+      // Advancing compression cursors alone does not change the counted bytes.
+      if (policy.hard !== null && reclaimed > 0)
+        used = retainedBytes(db, version);
+    }
+    if (policy.hard !== null && used > policy.hard)
       throw Error(
         "The design exceeds the configured history hard limit after compression. Nothing was saved. Raise history.hardBytes or preview pruning with pymtheg history prune --keep N.",
       );
