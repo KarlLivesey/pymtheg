@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 export const textPageCharacters = 16384;
 /** The offset is UTF-16, but a returned page always ends on a Unicode character boundary. */
-export function textPage(text: string, offset: number, limit: number) {
+export function textPage(
+  text: string,
+  offset: number,
+  limit: number,
+  continuation = "nextOffset",
+) {
   const high = (c: number) => c >= 0xd800 && c <= 0xdbff,
     low = (c: number) => c >= 0xdc00 && c <= 0xdfff;
   if (
@@ -21,7 +26,7 @@ export function textPage(text: string, offset: number, limit: number) {
     high(text.charCodeAt(offset - 1))
   )
     throw Error(
-      "Character offset splits a Unicode character; use the returned nextOffset",
+      `Character offset splits a Unicode character; use the returned ${continuation}`,
     );
   let end = Math.min(text.length, offset + limit);
   if (

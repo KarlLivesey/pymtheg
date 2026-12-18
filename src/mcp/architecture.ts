@@ -19,6 +19,7 @@ import {
   planCodeStatuses,
   PlanVersionError,
 } from "../architecture/plan-versions-store.js";
+import { textPage } from "../shared/text-pages.js";
 import { json } from "../shared/identity.js";
 import { sourceTargetsSchema } from "../shared/source-contracts.js";
 import { z } from "zod";
@@ -183,7 +184,14 @@ export function registerArchitectureTools(
             .optional(),
           offset: z.number().int().min(0).default(0),
           limit: z.number().int().min(1).max(50).default(20),
-          characterOffset: z.number().int().min(0).default(0),
+          characterOffset: z
+            .number()
+            .int()
+            .min(0)
+            .default(0)
+            .describe(
+              "Document offset in UTF-16 code units. Continue with nextCharacterOffset and the same revision.",
+            ),
           byteOffset: z
             .number()
             .int()
@@ -644,19 +652,19 @@ export function registerArchitectureTools(
                 index.id,
                 a.path,
               );
+              const page = textPage(
+                document.text,
+                Math.min(a.characterOffset, document.text.length),
+                16000,
+                "nextCharacterOffset",
+              );
               return output({
                 ...common,
                 path: document.path,
                 characterOffset: a.characterOffset,
-                text: document.text.slice(
-                  a.characterOffset,
-                  a.characterOffset + 16000,
-                ),
+                text: page.text,
                 totalCharacters: document.text.length,
-                nextCharacterOffset:
-                  a.characterOffset + 16000 < document.text.length
-                    ? a.characterOffset + 16000
-                    : null,
+                nextCharacterOffset: page.nextOffset,
               });
             }
             case "search": {
