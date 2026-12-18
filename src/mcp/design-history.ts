@@ -2,9 +2,9 @@
 /** Check local history space or work with an archive inside the project. */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
-import { projectRoot } from "../architecture/code-links-store.js";
 import { historyStatus } from "../architecture/history-status.js";
 import { sharedProjectPath } from "../storage/paths.js";
+import { estimateHistory } from "../studio/history-estimate.js";
 import {
   exportHistoryFile,
   importHistoryFile,
@@ -12,7 +12,7 @@ import {
 } from "../studio/history-file.js";
 import { insideProject, insideProjectForWrite } from "./inside-project.js";
 import { operationError } from "./operation-errors.js";
-import { output, page } from "./server-shared.js";
+import { output, page, progress } from "./server-shared.js";
 import type { AgentWorkspace } from "./workspace.js";
 import * as agentWorkspace from "./workspace.js";
 
@@ -24,7 +24,7 @@ export function registerDesignHistoryTools(
     "design_history",
     {
       description:
-        "Check local history space or move a full design history archive between projects. status takes no file and reports retained bytes, limits and available space without upgrading the database or loading shared edits. To share the current design, commit .pymtheg/design/ with the code. inspect validates a project file without importing it. It returns counts, the active checkpoint and a page of document paths and hashes. Continue with offset=nextOffset and check contentHash is unchanged. export writes a new file, omitting private import sources unless includePrivate. import adds what the project lacks and refuses conflicting changes to the same version, link or checkpoint.",
+        "Check local history space or move a full design history archive between projects. status reports retained bytes, limits and available space. compression previews lossless savings and projected usage against configured limits. Both read local history without a file, an upgrade or any changes to revisions. To share the current design, commit .pymtheg/design/ with the code. inspect validates a project file without importing it. It returns counts, the active checkpoint and a page of document paths and hashes. Continue with offset=nextOffset and check contentHash is unchanged. export writes a new file, omitting private import sources unless includePrivate. import adds what the project lacks and refuses conflicting changes to the same version, link or checkpoint.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -32,7 +32,13 @@ export function registerDesignHistoryTools(
       },
       inputSchema: z
         .object({
-          action: z.enum(["export", "import", "inspect", "status"]),
+          action: z.enum([
+            "export",
+            "import",
+            "inspect",
+            "status",
+            "compression",
+          ]),
           ...page,
           file: z
             .string()
@@ -40,7 +46,7 @@ export function registerDesignHistoryTools(
             .max(4096)
             .optional()
             .describe(
-              "Project-relative archive path. Required for export, import and inspect. Omit for status.",
+              "Project-relative archive path. Required for export, import and inspect. Omit for status and compression.",
             ),
           includePrivate: z
             .boolean()
@@ -58,18 +64,27 @@ export function registerDesignHistoryTools(
         .strict(),
     },
     async (a, ctx) => {
+      let errorRoot = workspace.root;
       const slot =
         a.action === "import"
           ? agentWorkspace.reservePlanningWrite(workspace)
           : null;
       try {
         await slot?.ready;
-        if (a.action === "status") {
+        if (a.action === "status" || a.action === "compression") {
           if (a.file !== undefined)
             throw Error(
-              "Use inspect for an archive or omit file for local history status.",
+              `Use inspect for an archive or omit file for local history ${a.action}.`,
             );
-          return output(await historyStatus(await projectRoot(workspace.root)));
+          const { root, access } =
+            await agentWorkspace.projectAccess(workspace);
+          errorRoot = root;
+          if (a.action === "status") return output(await historyStatus(root));
+          const signal = AbortSignal.any([
+            ctx.mcpReq.signal,
+            workspace.shutdown.signal,
+          ]);
+          return output(await estimateHistory(access, signal, progress(ctx)));
         }
         if (a.file === undefined)
           throw Error(
@@ -123,7 +138,7 @@ export function registerDesignHistoryTools(
         );
       } catch (error) {
         return output(
-          { error: operationError(error, "invalid-input", workspace.root) },
+          { error: operationError(error, "invalid-input", errorRoot) },
           true,
         );
       } finally {

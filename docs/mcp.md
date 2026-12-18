@@ -1237,6 +1237,12 @@ bytes, soft and hard limits, reusable database space and available disk space.
 An unset limit is `null`. This reads local storage without loading shared
 edits or upgrading the database.
 
+Use `action: "compression"` without a file to preview lossless compression.
+`reclaimedBytes` estimates the savings. With limits configured, `projection`
+gives the resulting `retainedBytes`, `softBytes` and `hardBytes`. It is `null`
+without limits or when `upgradePending` is true. An upgrade can change what
+counts. The preview keeps every revision and saves nothing.
+
 Share a design by committing `.pymtheg/design/` with the code: every design
 change writes it, and a clone or pull loads it. **design_history** moves the
 whole history archive (every checkpoint, plan versions, code links and their
@@ -1255,6 +1261,8 @@ between pages. This hash covers the active documents only.
 // design-history
 const historySpace = await call("design_history", { action: "status" });
 expect(historySpace.retainedBytes > 0 && historySpace.reusableBytes >= 0);
+const compression = await call("design_history", { action: "compression" });
+expect(compression.applied === false && compression.reclaimedBytes >= 0);
 const exported = await call("design_history", {
   action: "export",
   file: "design-history.json",
