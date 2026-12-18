@@ -8,7 +8,7 @@
  * chunk hashes, not another copy of the whole text.
  */
 import { createHash } from "node:crypto";
-import type { DatabaseSync as Database } from "node:sqlite";
+import type { DatabaseSync as Database, SQLOutputValue } from "node:sqlite";
 import { packedText, unpackText } from "../storage/packed-text.js";
 import { architectureLimits } from "./limits.js";
 import { hash } from "../shared/identity.js";
@@ -165,7 +165,11 @@ export function blobText(
         : "SELECT text,NULL AS parts FROM blobs WHERE hash=?",
     )
     .get(key);
-  if (!row) return null;
+  return row ? readBlobRow(db, row) : null;
+}
+
+/** Decode a whole text or join its chunks from a selected blob row. */
+export function readBlobRow(db: Database, row: Record<string, SQLOutputValue>) {
   return row.parts == null
     ? decoded(row.text)
     : joinParts(db, String(row.parts));
@@ -223,10 +227,7 @@ export function* eachBlob(db: Database, version: number) {
     .iterate())
     yield {
       hash: String(row.hash),
-      text:
-        row.parts == null
-          ? decoded(row.text)
-          : joinParts(db, String(row.parts)),
+      text: readBlobRow(db, row),
     };
 }
 

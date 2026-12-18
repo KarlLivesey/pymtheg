@@ -2,7 +2,7 @@
 /** Saving checkpoints and reading their documents and indexes. */
 import { beginImmediate } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
-import type { DatabaseSync as Database } from "node:sqlite";
+import type { DatabaseSync as Database, SQLOutputValue } from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { sharedProjectPath, sharedSourceLabel } from "../storage/paths.js";
 import {
@@ -14,7 +14,12 @@ import {
 import type { PreparedSave } from "./prepared-save.js";
 import { documentSetHash } from "./history.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
-import { blobText, chunkedBlobDigest, putBlob } from "./store-blobs.js";
+import {
+  chunkedBlobDigest,
+  chunkedStorage,
+  putBlob,
+  readBlobRow,
+} from "./store-blobs.js";
 import { StaleRevision, sourceRegistryPath } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import {
@@ -432,17 +437,27 @@ export function findDocument(
   const snapshot = snapshotId(db, version, revision);
   if (!snapshot) throw Error("Unknown architecture revision");
   const row = db
-    .prepare(
-      version === 1
-        ? "SELECT path,text,hash FROM documents WHERE revision=? AND path=?"
-        : "SELECT path,hash FROM documents WHERE revision=? AND path=?",
-    )
+    .prepare(`${documentSelect(version)} WHERE revision=? AND path=?`)
     .get(snapshot, path);
-  if (!row) return undefined;
-  if (version !== 1) row.text = blobText(db, version, String(row.hash));
-  if (typeof row.text !== "string" || hash(row.text) !== row.hash)
+  return row && checkedDocument(db, version, row);
+}
+
+// A missing blob must still reach the corruption check, even in a scan.
+function documentSelect(version: number) {
+  if (version === 1) return "SELECT path,hash,text FROM documents";
+  const parts = chunkedStorage(version) ? ",b.parts" : "";
+  return `SELECT d.path,d.hash,b.text${parts} FROM documents d LEFT JOIN blobs b ON b.hash=d.hash`;
+}
+
+function checkedDocument(
+  db: Database,
+  version: number,
+  row: Record<string, SQLOutputValue>,
+) {
+  const text = version === 1 ? row.text : readBlobRow(db, row);
+  if (typeof text !== "string" || hash(text) !== row.hash)
     throw Error("Stored architecture document is corrupt");
-  return documentSchema.parse({ path: row.path, text: row.text });
+  return documentSchema.parse({ path: row.path, text });
 }
 
 /** `readDocument`'s refusals without building the text, for a UTF-8
@@ -499,14 +514,13 @@ export function searchPage(
   // A match can straddle chunks. Read one document at a time and keep
   // only the selected page of snippets, including for compressed storage.
   const needle = query.toLowerCase();
-  const paths = db.prepare(
-    "SELECT path FROM documents WHERE revision=? AND path NOT GLOB '.pymtheg*' ORDER BY path",
+  const documents = db.prepare(
+    `${documentSelect(version)} WHERE revision=? AND path NOT GLOB '.pymtheg*' ORDER BY path`,
   );
   const matches = [];
   let total = 0;
-  for (const row of paths.iterate(snapshotId(db, version, revision))) {
-    const path = String(row.path);
-    const { text } = readDocument(db, version, revision, path);
+  for (const row of documents.iterate(snapshotId(db, version, revision))) {
+    const { path, text } = checkedDocument(db, version, row);
     const found = text.toLowerCase().indexOf(needle);
     if (found < 0 && !path.toLowerCase().includes(needle)) continue;
     if (total++ < offset || matches.length >= limit) continue;
