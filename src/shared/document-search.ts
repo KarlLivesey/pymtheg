@@ -25,8 +25,23 @@ export function originalMatch(
   return null;
 }
 
-export function documentMatch(text: string, query: string) {
-  const lower = text.toLowerCase();
+/** Keep navigation offsets in the lowercased text. Only the highlighted
+ * range uses original offsets, which can differ after case expansion. */
+export function documentMatch(
+  text: string,
+  query: string,
+  position?: { lower: string; at: number },
+) {
+  const lower = position?.lower ?? text.toLowerCase();
   const needle = query.toLowerCase();
-  return originalMatch(text, lower, lower.indexOf(needle), needle.length);
+  const at = position?.at ?? lower.indexOf(needle);
+  const match = originalMatch(text, lower, at, needle.length);
+  if (!match) return null;
+  return {
+    ...match,
+    query,
+    lower,
+    previous: at > 0 ? lower.lastIndexOf(needle, at - 1) : -1,
+    next: lower.indexOf(needle, at + 1),
+  };
 }

@@ -4,10 +4,8 @@ import Markdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { DocumentTable, markdownDocument } from "./TextGist";
 import { documentLink } from "../../src/studio/document-links";
-import {
-  type DocumentMatch,
-  documentMatch,
-} from "../../src/shared/document-search";
+import { documentMatch } from "../../src/shared/document-search";
+import { isComposing } from "./search-keys";
 import { offsetsToMatch, sourcePage } from "./document-match";
 import { textPageCharacters } from "../../src/shared/text-pages";
 
@@ -30,18 +28,33 @@ export function DocumentReader({
   const [source, setSource] = useState(!markdown);
   const [offsets, setOffsets] = useState([0]);
   const [notice, setNotice] = useState("");
-  const [jump, setJump] = useState<{
-    query: string;
-    match: DocumentMatch;
-  }>();
+  const [jump, setJump] = useState<ReturnType<typeof documentMatch>>();
   const [miss, setMiss] = useState("");
   const mark = useRef<HTMLElement>(null);
-  const page = sourcePage(text, offsets.at(-1)!, jump?.match);
-  const match = jump?.query === query ? jump.match : undefined;
+  const page = sourcePage(text, offsets.at(-1)!, jump ?? undefined);
+  const match = jump?.query === query ? jump : undefined;
   const visible =
     match &&
     match.start >= page.offset &&
     match.end <= page.offset + page.text.length;
+  function showMatch(at?: number) {
+    if (at !== undefined && at < 0) return;
+    const found = documentMatch(
+      text,
+      query,
+      match && at !== undefined ? { lower: match.lower, at } : undefined,
+    );
+    // A miss must leave the current source page boundaries intact.
+    if (!found) {
+      setMiss(query);
+      return;
+    }
+    setMiss("");
+    setJump(found);
+    setOffsets(offsetsToMatch(text, found));
+    setSource(true);
+    setNotice("");
+  }
   useEffect(() => {
     if (!jump) return;
     mark.current?.focus({ preventScroll: true });
@@ -102,22 +115,30 @@ export function DocumentReader({
           <button
             type="button"
             className="text-link"
-            onClick={() => {
-              const found = documentMatch(text, query);
-              // A miss must leave the current source page boundaries intact.
-              if (!found) {
-                setMiss(query);
-                return;
-              }
-              setMiss("");
-              setJump({ query, match: found });
-              setOffsets(offsetsToMatch(text, found));
-              setSource(true);
-              setNotice("");
-            }}
+            onClick={() => showMatch()}
           >
             Show match in source
           </button>
+        )}
+        {source && match && (match.previous >= 0 || match.next >= 0) && (
+          <>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={match.previous < 0}
+              onClick={() => showMatch(match.previous)}
+            >
+              Previous match
+            </button>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={match.next < 0}
+              onClick={() => showMatch(match.next)}
+            >
+              Next match
+            </button>
+          </>
         )}
         <button
           type="button"
@@ -150,7 +171,23 @@ export function DocumentReader({
             {visible ? (
               <>
                 {text.slice(page.offset, match.start)}
-                <mark ref={mark} tabIndex={-1}>
+                <mark
+                  ref={mark}
+                  tabIndex={-1}
+                  aria-keyshortcuts="Enter Shift+Enter"
+                  onKeyDown={(event) => {
+                    if (
+                      event.key !== "Enter" ||
+                      event.altKey ||
+                      event.ctrlKey ||
+                      event.metaKey ||
+                      isComposing(event)
+                    )
+                      return;
+                    event.preventDefault();
+                    showMatch(event.shiftKey ? match.previous : match.next);
+                  }}
+                >
                   {text.slice(match.start, match.end)}
                 </mark>
                 {text.slice(match.end, page.offset + page.text.length)}

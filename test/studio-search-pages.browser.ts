@@ -30,7 +30,7 @@ try {
       },
       ...Array.from({ length: 125 }, (_, i) => ({
         path: `doc${String(i).padStart(3, "0")}.md`,
-        text: `# Design ${i}\nSearchneedle ${i} mentions B13\n`,
+        text: `# Design ${i}\nSearchneedle ${i} mentions B13. See SEARCHNEEDLE.\n`,
       })),
       {
         path: "plan.json",
@@ -331,6 +331,8 @@ try {
   await expect(detail).toContainText("Searchneedle 124");
   await detail.getByRole("button", { name: "Show match in source" }).click();
   await expect(detail.locator("mark")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(detail.locator("mark")).toHaveText("SEARCHNEEDLE");
   await page.screenshot({
     path: browserEvidence("product-audit/search-last-page.png"),
     fullPage: true,
