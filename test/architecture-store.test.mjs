@@ -3,6 +3,7 @@
 // and legacy databases, and portable history.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { packedText, unpackText } from "../dist/storage/packed-text.js";
 import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -1554,10 +1555,10 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       .prepare("SELECT parts FROM blobs WHERE hash=?")
       .get(planHash).parts;
     const chunkOf = db.prepare("SELECT text FROM blob_chunks WHERE hash=?");
+    const chunkText = (key) =>
+      unpackText(chunkOf.get(key).text, 16 * 1024 * 1024);
     db.prepare("INSERT INTO blob_chunks VALUES('@',?)").run(
-      JSON.parse(planParts)
-        .map((key) => chunkOf.get(key).text)
-        .join(""),
+      JSON.parse(planParts).map(chunkText).join(""),
     );
     const setParts = db.prepare("UPDATE blobs SET parts=? WHERE hash=?");
     setParts.run('"@"', planHash);
@@ -1573,9 +1574,13 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       .get(pageHash);
     // The page is chunked: its check hashes the stored chunks.
     assert.ok(parts);
-    db.prepare(
-      "UPDATE blob_chunks SET text = replace(text, 'Record', 'Rekord') WHERE hash=?",
-    ).run(JSON.parse(parts)[0]);
+    const firstChunk = JSON.parse(parts)[0];
+    const changedChunk = chunkText(firstChunk).replaceAll("Record", "Rekord");
+    assert.notEqual(changedChunk, chunkText(firstChunk));
+    db.prepare("UPDATE blob_chunks SET text = ? WHERE hash=?").run(
+      packedText(changedChunk),
+      firstChunk,
+    );
     const was = state();
     await assert.rejects(edit("Refused"), /corrupt/);
     assert.deepEqual(state(), was);
