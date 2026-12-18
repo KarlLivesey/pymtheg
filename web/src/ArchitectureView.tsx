@@ -82,6 +82,7 @@ export function ArchitectureView({
   const [reviewer, setReviewer] = useState("");
   const [reviewReason, setReviewReason] = useState("");
   const [queries, setQueries] = useState<Record<string, string>>({}),
+    [pathsOnly, setPathsOnly] = useState(false),
     [owner, setOwner] = useState(""),
     [kind, setKind] = useState(""),
     [stateFilter, setStateFilter] = useState(""),
@@ -140,7 +141,7 @@ export function ArchitectureView({
   });
   const { importing, setImporting } = imports;
   const [visibleCount, setVisibleCount] = useState(100);
-  if (useChanged([query, owner, kind, stateFilter, view, index?.id]))
+  if (useChanged([query, pathsOnly, owner, kind, stateFilter, view, index?.id]))
     setVisibleCount(100);
   const [planTarget, setPlanTarget] = useState<PlanTarget | undefined>();
   const [graphRequest, setGraphRequest] = useState<RecordRequest>();
@@ -192,6 +193,7 @@ export function ArchitectureView({
       setStateFilter(nextState);
       setConflictsOnly(false);
     }
+    if (target === "documents") setPathsOnly(false);
     if (target === "records" || target === "documents") setQuery("", target);
   }
   function clearRecordFilters() {
@@ -792,6 +794,8 @@ export function ArchitectureView({
               view={view}
               query={query}
               setQuery={setQuery}
+              pathsOnly={view === "documents" && pathsOnly}
+              setPathsOnly={setPathsOnly}
               owner={owner}
               setOwner={setOwner}
               kind={kind}
@@ -821,7 +825,9 @@ export function ArchitectureView({
                   view={view}
                   detail={detail}
                   openedDocument={openedDocument}
-                  documentQuery={view === "documents" ? query : ""}
+                  documentQuery={
+                    view === "documents" && !pathsOnly ? query : ""
+                  }
                   byId={byId}
                   need={lookup.need}
                   impactCount={impactCount}

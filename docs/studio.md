@@ -825,6 +825,8 @@ metadata are labelled as unknown. Imported document sections are surfaced beside
 native planning work and retain their declared, unverified status.
 
 The Documents and decisions list starts with authored/imported design documents.
+Choose **Paths only** to filter that list by folder or file name without
+searching document contents. **Clear filters** restores the full search.
 Open **Attachments** to filter files by path, source folder or source ID.
 Choose a file to read it one page at a time. **Previous page** and
 **Next page** check that the file still matches the imported version.

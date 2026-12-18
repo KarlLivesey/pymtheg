@@ -64,6 +64,8 @@ export function ArchitectureViewBrowser({
   view,
   query,
   setQuery,
+  pathsOnly,
+  setPathsOnly,
   owner,
   setOwner,
   kind,
@@ -88,6 +90,8 @@ export function ArchitectureViewBrowser({
   view: string;
   query: string;
   setQuery: (query: string) => void;
+  pathsOnly: boolean;
+  setPathsOnly: (enabled: boolean) => void;
   owner: string;
   setOwner: (owner: string) => void;
   selected: string | undefined;
@@ -132,7 +136,7 @@ export function ArchitectureViewBrowser({
   );
   const documentResults = useDocumentSearch(
     index.id,
-    view === "documents" ? query : "",
+    view === "documents" && !pathsOnly ? query : "",
     visibleCount,
   );
   const { page: records, owners } = recordResults;
@@ -174,12 +178,13 @@ export function ArchitectureViewBrowser({
     }
     return { workspaceFiles, documents, sizes };
   }, [view, index.documents, planningDocuments]);
-  const searching = !!query.trim();
-  // A whitespace-only query still filters file names locally.
-  const paths =
-    query && !searching
-      ? documents.filter((path) => path.includes(query))
-      : documents;
+  const searching = !pathsOnly && !!query.trim();
+  // Path filters and whitespace-only queries use the revision's directory.
+  const paths = useMemo(() => {
+    if (!query || searching) return documents;
+    const needle = query.toLowerCase();
+    return documents.filter((path) => path.toLowerCase().includes(needle));
+  }, [documents, query, searching]);
   const visibleDocuments = searching
     ? (documentPage?.matches.slice(0, visibleCount) ?? [])
     : paths.slice(0, visibleCount).map((path) => ({ path, snippet: "" }));
@@ -213,14 +218,26 @@ export function ArchitectureViewBrowser({
             placeholder={
               view === "records"
                 ? "Search design records…"
-                : "Search document contents…"
+                : pathsOnly
+                  ? "Filter document paths…"
+                  : "Search paths and contents…"
             }
             value={query}
             onChange={(e) => {
-              listing.delaySearch();
+              if (!pathsOnly) listing.delaySearch();
               setQuery(e.target.value);
             }}
           />
+          {view === "documents" && (
+            <label className="compare-toggle">
+              <input
+                type="checkbox"
+                checked={pathsOnly}
+                onChange={(e) => setPathsOnly(e.target.checked)}
+              />
+              Paths only
+            </label>
+          )}
           {view === "records" && (
             <RecordFilterControls
               filters={filters}
@@ -232,6 +249,7 @@ export function ArchitectureViewBrowser({
             />
           )}
           {(query ||
+            pathsOnly ||
             (view === "records" &&
               (owner ||
                 ownerQuery ||
@@ -262,14 +280,14 @@ export function ArchitectureViewBrowser({
         ) : (
           <p className="muted" role="status">
             {documentCount !== undefined &&
-              (searching && documentCount === 0
+              (query && documentCount === 0
                 ? "No matching documents."
                 : `Showing ${visibleDocuments.length} of ${documentCount} ${documentCount === 1 ? "document" : "documents"}`)}
             {pending &&
               (documentPage ? " · Loading more…" : "Searching documents…")}
           </p>
         )}
-        {view === "documents" && !searching && paths.length === 0 && (
+        {view === "documents" && !query && paths.length === 0 && (
           <p>
             No design documents yet. Add a document or start a planning record.
             Workspace data is available below.

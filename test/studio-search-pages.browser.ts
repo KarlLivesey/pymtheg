@@ -213,8 +213,14 @@ try {
   });
   await documentsTab.click();
   await expect(clear).toHaveCount(0);
-  await search.fill("doc124");
+  const pathsOnly = page.getByRole("checkbox", { name: "Paths only" });
+  await pathsOnly.check();
+  await search.fill("Searchneedle");
+  await expect(page.getByText("No matching documents.")).toBeVisible();
+  await search.fill("DOC124");
+  await expect(page.getByRole("button", { name: /doc124\.md/ })).toBeVisible();
   await clear.click();
+  await expect(pathsOnly).not.toBeChecked();
   await page
     .getByRole("button", { name: "Design records", exact: true })
     .click();
