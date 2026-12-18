@@ -156,13 +156,46 @@ function pruneSelection(
   };
 }
 
+// The CLI binds confirmation to the ordered selection. Studio and MCP
+// need only its size, so leave the rows in SQLite for those estimates.
+const selectedCheckpoints = "FROM ancestry a JOIN checkpoints c ON c.id=a.id";
+
+function reviewSelection(
+  store: ArchitectureStore,
+  active: string,
+  keep: number,
+) {
+  const { db } = store;
+  // A closed WAL backup is previewed through a fresh temporary copy.
+  // Bind the token to the database that apply will open.
+  const file = store.snapshotSource?.path ?? db.location();
+  const digest = createHash("sha256").update(
+    JSON.stringify([file, active, keep]),
+  );
+  let revisions = 0;
+  for (const row of db
+    .prepare(
+      `SELECT a.id,c.snapshot ${selectedCheckpoints} ORDER BY depth DESC`,
+    )
+    .iterate()) {
+    digest.update(JSON.stringify([row.id, row.snapshot]));
+    revisions++;
+  }
+  return { revisions, token: digest.digest("hex") };
+}
+
+type Request =
+  | { mode: "estimate"; progress: (message: string) => void }
+  | { mode: "review"; apply: string | undefined };
+
 function prune(
   store: ArchitectureStore,
   keep: number,
-  apply: string | undefined,
+  request: Request,
   signal: AbortSignal,
-  progress?: (message: string) => void,
 ) {
+  const apply = request.mode === "review" ? request.apply : undefined;
+  const progress = request.mode === "estimate" ? request.progress : undefined;
   const { db } = store;
   const version = storedVersion(db, 0);
   if (version < 9)
@@ -176,24 +209,14 @@ function prune(
     if (!active) throw Error("No active design revision.");
     progress?.("Checking protected revisions…");
     const protection = candidates(store, active, keep);
-    // A closed WAL backup is previewed through a fresh temporary copy.
-    // Bind the token to the database that apply will open.
-    const file = store.snapshotSource?.path ?? db.location();
-    const digest = createHash("sha256").update(
-      JSON.stringify([file, active, keep]),
-    );
-    let revisions = 0;
-    for (const row of db
-      .prepare(
-        "SELECT a.id,c.snapshot FROM ancestry a JOIN checkpoints c ON c.id=a.id ORDER BY depth DESC",
-      )
-      .iterate()) {
-      digest.update(JSON.stringify([row.id, row.snapshot]));
-      revisions++;
-      if (progress && revisions % 128 === 0)
-        progress(`Checking history… ${revisions} revisions selected.`);
-    }
-    const token = digest.digest("hex");
+    const review =
+      request.mode === "review" ? reviewSelection(store, active, keep) : null;
+    const token = review?.token;
+    const revisions =
+      review?.revisions ??
+      Number(
+        db.prepare(`SELECT count(*) AS n ${selectedCheckpoints}`).get()!.n,
+      );
     if (apply && token !== apply)
       throw Error(
         "History changed or the preview token is wrong. Preview pruning again.",
@@ -219,16 +242,37 @@ function prune(
   }
 }
 
+function checkKeep(keep: number) {
+  if (!Number.isSafeInteger(keep) || keep < 1)
+    throw Error("Choose a positive number of recent revisions to keep.");
+}
+
+export async function estimatePruning(
+  root: string,
+  keep: number,
+  signal: AbortSignal,
+  progress: (message: string) => void,
+) {
+  checkKeep(keep);
+  return withHistoryStore(root, false, signal, (store) => {
+    const { revisions, protection, reclaimableBytes } = prune(
+      store,
+      keep,
+      { mode: "estimate", progress },
+      signal,
+    );
+    return { keep, revisions, protection, reclaimableBytes };
+  });
+}
+
 export async function pruneHistory(
   root: string,
   keep: number,
   apply: string | undefined,
   signal: AbortSignal,
-  progress?: (message: string) => void,
 ) {
-  if (!Number.isSafeInteger(keep) || keep < 1)
-    throw Error("Choose a positive number of recent revisions to keep.");
+  checkKeep(keep);
   return withHistoryStore(root, !!apply, signal, (store) =>
-    prune(store, keep, apply, signal, progress),
+    prune(store, keep, { mode: "review", apply }, signal),
   );
 }
