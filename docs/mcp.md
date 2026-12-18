@@ -1243,6 +1243,13 @@ gives the resulting `retainedBytes`, `softBytes` and `hardBytes`. It is `null`
 without limits or when `upgradePending` is true. An upgrade can change what
 counts. The preview keeps every revision and saves nothing.
 
+Use `action: "preview_prune"` without a file and set `keep` to the minimum
+number of recent revisions to keep on the active branch. `revisions` counts
+removable revisions. `reclaimableBytes` estimates the retained space they
+would free, or is `null` if a pending upgrade prevents an estimate.
+`protection` explains why more revisions must stay, if any. Only the
+[CLI](studio.md#history-space) can confirm removal.
+
 Share a design by committing `.pymtheg/design/` with the code: every design
 change writes it, and a clone or pull loads it. **design_history** moves the
 whole history archive (every checkpoint, plan versions, code links and their
@@ -1263,6 +1270,8 @@ const historySpace = await call("design_history", { action: "status" });
 expect(historySpace.retainedBytes > 0 && historySpace.reusableBytes >= 0);
 const compression = await call("design_history", { action: "compression" });
 expect(compression.applied === false && compression.reclaimedBytes >= 0);
+const pruning = await call("design_history", { action: "preview_prune", keep: 1 });
+expect(pruning.keep === 1 && pruning.revisions >= 0 && !("token" in pruning));
 const exported = await call("design_history", {
   action: "export",
   file: "design-history.json",

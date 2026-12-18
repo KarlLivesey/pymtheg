@@ -24,7 +24,7 @@ export function registerDesignHistoryTools(
     "design_history",
     {
       description:
-        "Check local history space or move a full design history archive between projects. status reports retained bytes, limits and available space. compression previews lossless savings and projected usage against configured limits. Both read local history without a file, an upgrade or any changes to revisions. To share the current design, commit .pymtheg/design/ with the code. inspect validates a project file without importing it. It returns counts, the active checkpoint and a page of document paths and hashes. Continue with offset=nextOffset and check contentHash is unchanged. export writes a new file, omitting private import sources unless includePrivate. import adds what the project lacks and refuses conflicting changes to the same version, link or checkpoint.",
+        "Check local history space or move a full design history archive between projects. status reports retained bytes, limits and available space. compression previews lossless savings and projected usage against configured limits. preview_prune requires keep and reports removable revisions, retained bytes recoverable and any protection. All three read local history without a file or an upgrade. This tool cannot prune revisions. To share the current design, commit .pymtheg/design/ with the code. inspect validates a project file without importing it. It returns counts, the active checkpoint and a page of document paths and hashes. Continue with offset=nextOffset and check contentHash is unchanged. export writes a new file, omitting private import sources unless includePrivate. import adds what the project lacks and refuses conflicting changes to the same version, link or checkpoint.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -38,7 +38,16 @@ export function registerDesignHistoryTools(
             "inspect",
             "status",
             "compression",
+            "preview_prune",
           ]),
+          keep: z
+            .number()
+            .int()
+            .min(1)
+            .optional()
+            .describe(
+              "Required only for preview_prune. Minimum number of recent revisions to keep on the active branch.",
+            ),
           ...page,
           file: z
             .string()
@@ -46,7 +55,7 @@ export function registerDesignHistoryTools(
             .max(4096)
             .optional()
             .describe(
-              "Project-relative archive path. Required for export, import and inspect. Omit for status and compression.",
+              "Project-relative archive path. Required for export, import and inspect. Omit for status, compression and preview_prune.",
             ),
           includePrivate: z
             .boolean()
@@ -71,7 +80,15 @@ export function registerDesignHistoryTools(
           : null;
       try {
         await slot?.ready;
-        if (a.action === "status" || a.action === "compression") {
+        if (a.action === "preview_prune" && a.keep === undefined)
+          throw Error("preview_prune requires keep (at least 1).");
+        if (a.action !== "preview_prune" && a.keep !== undefined)
+          throw Error("Use keep only with preview_prune.");
+        if (
+          a.action === "status" ||
+          a.action === "compression" ||
+          a.action === "preview_prune"
+        ) {
           if (a.file !== undefined)
             throw Error(
               `Use inspect for an archive or omit file for local history ${a.action}.`,
@@ -84,7 +101,9 @@ export function registerDesignHistoryTools(
             ctx.mcpReq.signal,
             workspace.shutdown.signal,
           ]);
-          return output(await estimateHistory(access, signal, progress(ctx)));
+          return output(
+            await estimateHistory(access, signal, progress(ctx), a.keep),
+          );
         }
         if (a.file === undefined)
           throw Error(
