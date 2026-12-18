@@ -37,13 +37,16 @@ export function historyPolicy(root: string) {
   }
 }
 
-/** Repack older text once, streaming one stored piece at a time. A preview
- * scans the same immutable rows on the attached read-only database. Only a
- * real save advances the cursors, in the same transaction as the changes.
- * The last receipt is still being written and contains fresh IDs and a time.
- * Compact it on a later save so a preview measures exactly the same bytes. */
-export function reclaimHistory(db: Database, original = false) {
-  const schema = original ? "original" : "main";
+/** Stream one stored piece at a time. An import preview can measure the
+ * attached original, while a standalone preview reads the local store.
+ * Only saves and explicit compaction write data and advance the cursors. */
+export function reclaimHistory(
+  db: Database,
+  mode: "save" | "original" | "preview" | "compact" = "save",
+  signal?: AbortSignal,
+) {
+  const schema = mode === "original" ? "original" : "main";
+  const apply = mode === "save" || mode === "compact";
   const cursor = db.prepare(`SELECT value FROM ${schema}.meta WHERE key=?`);
   const mark = db.prepare(
     "INSERT OR REPLACE INTO main.meta(key,value) VALUES(?,?)",
@@ -57,10 +60,10 @@ export function reclaimHistory(db: Database, original = false) {
         .prepare(`SELECT coalesce(max(rowid),0) AS n FROM ${schema}.${table}`)
         .get()!.n,
     );
-    // The writer puts a new folder registry last and clears its marker
-    // before commit. All rows in a preview's original store are stable.
+    // Only a save has a receipt or registry still being written. A
+    // standalone compaction can include the last committed row too.
     const deferLast =
-      !original &&
+      mode === "save" &&
       (isReceipt || (table === "blobs" && cursor.get("defer-registry")));
     const through = deferLast ? bound - 1 : bound;
     if (through <= last) return;
@@ -71,11 +74,12 @@ export function reclaimHistory(db: Database, original = false) {
       `UPDATE main.${table} SET ${column}=? WHERE rowid=?`,
     );
     for (const row of rows.iterate(last, through)) {
+      signal?.throwIfAborted();
       const text = String(row.content);
       const data = packedText(text);
       if (typeof data === "string") continue;
       reclaimed += Buffer.byteLength(text) - data.length;
-      if (!original) write.run(data, Number(row.heldRow));
+      if (apply) write.run(data, Number(row.heldRow));
     }
     if (isReceipt) {
       const parts =
@@ -86,14 +90,15 @@ export function reclaimHistory(db: Database, original = false) {
         "UPDATE main.recorded_change_parts SET text=? WHERE change=? AND part=?",
       );
       for (const row of parts.iterate(last, through)) {
+        signal?.throwIfAborted();
         const text = String(row.text);
         const data = packedText(text);
         if (typeof data === "string") continue;
         reclaimed += Buffer.byteLength(text) - data.length;
-        if (!original) save.run(data, String(row.change), Number(row.part));
+        if (apply) save.run(data, String(row.change), Number(row.part));
       }
     }
-    if (!original) mark.run(key, String(through));
+    if (apply) mark.run(key, String(through));
   }
   compact("blobs", "text");
   compact("blob_chunks", "text");

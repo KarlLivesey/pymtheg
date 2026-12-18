@@ -4,18 +4,13 @@
  * invent a new parent for the first survivor. A later archive import can
  * restore its missing parent. Never discard audit receipts or identities. */
 import { createHash } from "node:crypto";
-import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
-import { planningExists } from "./code-links-store.js";
-import { withDesignLock } from "./design-lock.js";
+import { beginImmediate } from "../storage/write-lock.js";
+import { withHistoryStore } from "./history-maintenance.js";
 import { namedRevisions, planningRecordsReader } from "./plan-entities.js";
 import { hasPlanVersionTables } from "./plan-versions-table.js";
 import { activeRevisionId } from "./store-records.js";
 import { retainedBytes, storedVersion } from "./store-accounting.js";
-import {
-  closeArchitectureStore,
-  openArchitectureStore,
-  type ArchitectureStore,
-} from "./store.js";
+import type { ArchitectureStore } from "./store.js";
 
 function candidates(store: ArchitectureStore, active: string, keep: number) {
   const { db } = store;
@@ -154,15 +149,7 @@ export async function pruneHistory(
 ) {
   if (!Number.isSafeInteger(keep) || keep < 1)
     throw Error("Choose a positive number of recent revisions to keep.");
-  if (!(await planningExists(root))) throw Error("No stored design history.");
-  const run = async () => {
-    const store = await openArchitectureStore(root, { readOnly: !apply });
-    try {
-      const work = () => prune(store, keep, apply, signal);
-      return apply ? await withWriteLock(store.db, work, signal) : work();
-    } finally {
-      closeArchitectureStore(store);
-    }
-  };
-  return apply ? withDesignLock(root, run, signal) : run();
+  return withHistoryStore(root, !!apply, signal, (store) =>
+    prune(store, keep, apply, signal),
+  );
 }

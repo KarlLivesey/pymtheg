@@ -14,6 +14,9 @@ export const historyUsage = `${identity.cli} history export|import FILE [--root 
 ${identity.cli} history inspect FILE [--json]
 ${identity.cli} history status [--root DIRECTORY] [--json]
   status                            show local history usage and limits without saving.
+${identity.cli} history compact [--apply] [--root DIRECTORY] [--json]
+  compact                           preview lossless compression. Add --apply to compress.
+                                    Both keep every revision.
 ${identity.cli} history prune --keep N [--apply TOKEN] [--root DIRECTORY] [--json]
   prune                             preview removal of the oldest unprotected revisions.
                                     Only --apply with the preview token removes anything.
@@ -66,6 +69,7 @@ export async function historyCommand(
     let root: string | undefined, file: string | undefined;
     let second: string | undefined;
     let includePrivate = false;
+    let applyCompact = false;
     let keep: number | undefined, apply: string | undefined;
     for (let i = 1; i < args.length; i++) {
       const arg = args[i]!;
@@ -84,11 +88,13 @@ export async function historyCommand(
         /^[a-f0-9]{64}$/.test(args[i + 1] ?? "")
       )
         apply = args[++i];
+      else if (action === "compact" && arg === "--apply" && !applyCompact)
+        applyCompact = true;
       else if (arg === "--include-private" && action === "export")
         includePrivate = true;
       else if (
         arg === "--root" &&
-        ["import", "export", "prune", "status"].includes(action) &&
+        ["import", "export", "prune", "status", "compact"].includes(action) &&
         root === undefined &&
         args[i + 1]
       )
@@ -112,6 +118,35 @@ export async function historyCommand(
       );
       const result = await readStatus(await projectRoot(root ?? "."));
       return report(result, historyStatusLines(result));
+    }
+    if (action === "compact") {
+      if (file !== undefined) throw Error(`Use: ${historyUsage}`);
+      const { projectRoot } = await import(
+        "../architecture/code-links-store.js"
+      );
+      const { compactHistory } = await import(
+        "../architecture/history-maintenance.js"
+      );
+      const result = await compactHistory(
+        await projectRoot(root ?? "."),
+        applyCompact,
+        signal,
+      );
+      return report(result, [
+        result.applied
+          ? `Reclaimed ${result.reclaimedBytes} retained bytes. All revisions kept.`
+          : `Compression would reclaim ${result.reclaimedBytes} retained bytes. No changes saved.`,
+        ...(result.upgradePending
+          ? [
+              "Back up before applying. The database upgrade can also change the retained total.",
+            ]
+          : []),
+        ...(!result.applied && result.reclaimedBytes
+          ? [
+              "Repeat with --apply to compress history without removing revisions.",
+            ]
+          : []),
+      ]);
     }
     if (action === "prune") {
       if (keep === undefined || file !== undefined)

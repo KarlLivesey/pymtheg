@@ -7,6 +7,7 @@ import { packedText, unpackText } from "../dist/storage/packed-text.js";
 import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { compactHistory } from "../dist/architecture/history-maintenance.js";
 import { pruneHistory } from "../dist/architecture/history-prune.js";
 import { DatabaseSync, StatementSync } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
@@ -1258,6 +1259,12 @@ test("portable history round-trips versions and drafts; a corrupt archive change
       item: { ...newPlanItem("Draft"), title: "Unfinished", owner: "design" },
     });
     const archive = exportStoreHistory(a);
+    const source = join(root, "a");
+    const estimate = await compactHistory(source, false, signal);
+    assert.ok(estimate.reclaimedBytes > 0);
+    const compacted = await compactHistory(source, true, signal);
+    assert.equal(compacted.reclaimedBytes, estimate.reclaimedBytes);
+    assert.deepEqual(exportStoreHistory(a), archive);
     const b = track(await openArchitectureStore(join(root, "b")));
     const corrupt = structuredClone(archive);
     corrupt.blobs[0].text += "corrupt";
