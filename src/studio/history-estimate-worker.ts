@@ -2,7 +2,7 @@
 import "../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { compactHistory } from "../architecture/history-maintenance.js";
-import { pruneHistory } from "../architecture/history-prune.js";
+import { estimatePruning } from "../architecture/history-prune.js";
 
 const { root, cancelled, keep } = workerData as {
   root: string;
@@ -23,17 +23,8 @@ function report(message: string) {
 }
 
 async function estimate() {
-  if (keep !== undefined) {
-    // Never send a confirmation token to Studio. Only the CLI can apply.
-    const { revisions, protection, reclaimableBytes } = await pruneHistory(
-      root,
-      keep,
-      undefined,
-      controller.signal,
-      report,
-    );
-    return { keep, revisions, protection, reclaimableBytes };
-  }
+  if (keep !== undefined)
+    return estimatePruning(root, keep, controller.signal, report);
   let pieces = 0;
   return compactHistory(root, false, controller.signal, () => {
     check();
