@@ -69,6 +69,7 @@ import {
   readStoreRowsView,
   readStoreViewAsync,
   searchStorePage,
+  UnknownArchitectureRevision,
   storeActiveRevisionId,
   storeIndexHeader,
   storeBranchCounts,
@@ -744,9 +745,13 @@ export async function searchArchitecturePage(
     );
   if (query.length > 256)
     throw new StudioError(400, "Search must be at most 256 characters");
-  if (!storeHasRevision(store, revision))
-    throw new StudioError(404, "Architecture revision not found");
-  return searchStorePage(store, revision, query, offset, limit);
+  try {
+    return searchStorePage(store, revision, query, offset, limit);
+  } catch (error) {
+    if (error instanceof UnknownArchitectureRevision)
+      throw new StudioError(404, "Architecture revision not found");
+    throw error;
+  }
 }
 export async function architectureDraft(
   architecture: ArchitectureAccess,
