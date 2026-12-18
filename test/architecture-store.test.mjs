@@ -1257,7 +1257,7 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     const long = lines.join("\n");
     lines[2000] = "- item 2000: changed";
     const edited = lines.join("\n");
-    await saveStoreCheckpoint(a, "Long", "origin", [
+    const v3 = await saveStoreCheckpoint(a, "Long", "origin", [
       { path: "long.md", text: long },
     ]);
     const before = storeStorageStats(a).uniqueBytes;
@@ -1352,6 +1352,10 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     );
     const preview = await pruneHistory(project, 1, undefined, signal);
     assert.ok(preview.revisions > 0);
+    assert.deepEqual(preview.boundary, {
+      newestRemoved: { id: v3.id, label: "Long" },
+      oldestKept: { id: v4.id, label: "Edit" },
+    });
     assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
     const applied = await pruneHistory(project, 1, preview.token, signal);
     assert.equal(preview.reclaimableBytes, applied.reclaimedBytes);

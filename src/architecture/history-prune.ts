@@ -17,11 +17,7 @@ import {
 import { storageVersion } from "./store-open.js";
 import type { ArchitectureStore } from "./store.js";
 
-function oldestProtection(
-  store: ArchitectureStore,
-  active: string,
-  keep: number,
-) {
+function stageAncestry(store: ArchitectureStore, active: string) {
   const { db } = store;
   // Use the recorded chain, never a clock or the order of an import.
   db.exec("CREATE TEMP TABLE ancestry(id TEXT PRIMARY KEY, depth INTEGER)");
@@ -34,8 +30,11 @@ function oldestProtection(
   ) INSERT INTO ancestry SELECT * FROM chain`,
     )
     .run(active);
-  // Depth starts at zero. Only revisions outside the keep window need protection.
-  if (revisions <= keep) return null;
+  return revisions;
+}
+
+function oldestProtection(store: ArchitectureStore, keep: number) {
+  const { db } = store;
   db.exec(`CREATE TEMP TABLE protected(id TEXT, reason TEXT, PRIMARY KEY(id, reason)) WITHOUT ROWID;
     INSERT OR IGNORE INTO protected
       SELECT parent, 'branch point' FROM checkpoint_parents WHERE parent IS NOT NULL AND checkpoint NOT IN (SELECT id FROM ancestry)
@@ -77,13 +76,32 @@ function oldestProtection(
   };
 }
 
+// The oldest survivor's parent is the newest removal on this branch.
+// Read their labels before narrowing ancestry to the removal selection.
+function pruneBoundary({ db }: ArchitectureStore, kept: number) {
+  const row = db
+    .prepare(
+      `SELECT k.id AS kept, k.label AS keptLabel, r.id AS removed, r.label AS removedLabel
+       FROM ancestry a JOIN checkpoints k ON k.id=a.id
+       JOIN checkpoint_parents p ON p.checkpoint=k.id
+       JOIN checkpoints r ON r.id=p.parent WHERE a.depth=?`,
+    )
+    .get(kept - 1);
+  if (!row)
+    throw Error("Cannot identify the revisions at the pruning boundary.");
+  return {
+    newestRemoved: { id: String(row.removed), label: String(row.removedLabel) },
+    oldestKept: { id: String(row.kept), label: String(row.keptLabel) },
+  };
+}
+
 function candidates(store: ArchitectureStore, active: string, keep: number) {
-  const { db } = store;
-  const protection = oldestProtection(store, active, keep);
-  db.prepare("DELETE FROM ancestry WHERE depth < ?").run(
-    protection?.kept ?? keep,
-  );
-  return protection;
+  const length = stageAncestry(store, active);
+  const protection = length > keep ? oldestProtection(store, keep) : null;
+  const kept = protection?.kept ?? keep;
+  const boundary = length > kept ? pruneBoundary(store, kept) : null;
+  store.db.prepare("DELETE FROM ancestry WHERE depth < ?").run(kept);
+  return { protection, boundary };
 }
 
 // Only a non-empty, validated selection needs to inspect shared content.
@@ -213,7 +231,7 @@ function prune(
     const active = activeRevisionId(db);
     if (!active) throw Error("No active design revision.");
     progress?.("Checking protected revisions…");
-    const protection = candidates(store, active, keep);
+    const { protection, boundary } = candidates(store, active, keep);
     const review =
       request.mode === "review" ? reviewSelection(store, active, keep) : null;
     const token = review?.token;
@@ -239,6 +257,7 @@ function prune(
       active,
       keep,
       protection,
+      boundary,
       revisions,
       ...savings,
       projection,
@@ -264,14 +283,16 @@ export async function estimatePruning(
 ) {
   checkKeep(keep);
   return withHistoryStore(root, false, signal, (store) => {
-    const { revisions, protection, reclaimableBytes, projection } = prune(
-      root,
-      store,
+    const { revisions, protection, boundary, reclaimableBytes, projection } =
+      prune(root, store, keep, { mode: "estimate", progress }, signal);
+    return {
       keep,
-      { mode: "estimate", progress },
-      signal,
-    );
-    return { keep, revisions, protection, reclaimableBytes, projection };
+      revisions,
+      protection,
+      boundary,
+      reclaimableBytes,
+      projection,
+    };
   });
 }
 
