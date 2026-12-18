@@ -1,5 +1,13 @@
 # Changes
 
+## 0.8.15
+
+**If a save hit your history limit in 0.8.14, retry it after upgrading.** When an imported folder stayed unchanged, compression could skip older documents and refuse a checkpoint that would fit. Pymtheg now compresses those documents without removing revisions (#2473).
+
+Run `pymtheg history status` to see how much history you have, your soft and hard limits, space SQLite can reuse and available disk space. Add `--json` for scripts. The command reads the local database without upgrading it or loading changes from the shared design folder (#2472).
+
+**Upgrading from 0.8.13 or earlier?** Back up the project and upgrade all clients first. The first writable open upgrades the planning database to format 10. Clients older than 0.8.14 cannot open it afterwards.
+
 ## 0.8.14
 
 **Back up your project and upgrade every Pymtheg client that opens it.** The first writable open upgrades the planning database to format 10. Older versions cannot open it afterwards (#2470).
