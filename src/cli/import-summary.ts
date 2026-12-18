@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: MIT
+import { capacitySummary } from "../architecture/import-policy.js";
+import type { ArchitectureCapacity } from "../architecture/schema.js";
 import type {
   ImportAttachment,
   SkippedDocuments,
 } from "../architecture/import-policy.js";
 interface ImportSummary {
   committed: boolean;
+  capacity?: ArchitectureCapacity | null;
   unchanged?: boolean;
   revision?: string;
   message?: string;
@@ -28,6 +31,7 @@ export function renderImportSummary(value: ImportSummary): string {
         : "Architecture import preview — no changes saved.",
   ];
   if (value.revision) lines.push("Revision: " + value.revision);
+  if (value.capacity) lines.push(...capacitySummary(value.capacity));
   if (value.message) lines.push(value.message);
   if (value.designFiles)
     lines.push("Design files: " + value.designFiles.message);

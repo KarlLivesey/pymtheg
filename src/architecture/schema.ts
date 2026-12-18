@@ -268,10 +268,26 @@ export const importConflictSchema = z
     choices: z.array(z.enum(["keep-local", "take-incoming", "keep-both"])),
   })
   .strict();
+const byteBudget = z.object({
+  used: z.number(),
+  limit: z.number(),
+  net: z.number(),
+  remaining: z.number(),
+});
+export const capacitySchema = z.object({
+  live: byteBudget,
+  retained: byteBudget,
+  checkpointBytes: z.number(),
+  recordBytes: z.number(),
+  blockedBy: z.enum(["live", "checkpoint", "records"]).nullable(),
+});
+export type ArchitectureCapacity = z.infer<typeof capacitySchema>;
+
 export const importPreviewSchema = z
   .object({
     token: z.string(),
     baseRevision: z.string().nullable(),
+    capacity: capacitySchema.nullable(),
     label: z.string(),
     mode: z.enum(["add", "refresh"]),
     source: importSourceSchema,

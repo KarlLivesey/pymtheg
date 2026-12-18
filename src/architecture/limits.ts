@@ -2,9 +2,14 @@
 /** Shared representation budgets. Counts and byte limits do not depend on machine speed. */
 export const architectureLimits = Object.freeze({
   documentBytes: 16 * 1024 * 1024,
-  snapshotBytes: 64 * 1024 * 1024,
+  snapshotBytes: 128 * 1024 * 1024,
+  // JSON uploads need room for escaping and import metadata.
+  uploadBytes: 140 * 1024 * 1024,
   archiveBytes: 64 * 1024 * 1024,
-  retainedBytes: 512 * 1024 * 1024,
+  // A single design including native plan pages stays bounded independently
+  // of the history accumulated across revisions.
+  designBytes: 512 * 1024 * 1024,
+  retainedBytes: 1024 * 1024 * 1024,
   draftBytes: 16 * 1024 * 1024,
   /** A folder import's attachment: a file over the document limit, kept by
    * path, size and hash, never stored or parsed (store-folder.ts). */

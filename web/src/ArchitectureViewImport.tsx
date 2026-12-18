@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { capacitySummary } from "../../src/architecture/import-policy";
 import { useState } from "react";
 import { identity as publicIdentity } from "../../src/shared/identity-values";
 import type { importSourceSchema } from "../../src/architecture/schema";
@@ -336,6 +337,10 @@ export function ArchitectureViewImport({
       {importPreview && (
         <section aria-label="Import preview">
           <h3>Review before saving</h3>
+          {importPreview.capacity &&
+            capacitySummary(importPreview.capacity).map((line) => (
+              <p key={line}>{line}</p>
+            ))}
           {importPreview.conflicts.length > 0 && (
             <ImportConflicts
               key={importPreview.token}
@@ -405,7 +410,11 @@ export function ArchitectureViewImport({
           )}
           <button
             className="button primary"
-            disabled={busy || importPreview.conflicts.length > 0}
+            disabled={
+              busy ||
+              importPreview.conflicts.length > 0 ||
+              !!importPreview.capacity?.blockedBy
+            }
             onClick={() => void commitImport()}
           >
             Save reviewed import

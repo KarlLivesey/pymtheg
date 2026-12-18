@@ -191,7 +191,7 @@ function* walkFolder(
               `${relative(root, path)} is larger than the 16 MiB limit for a design file. Nothing was loaded; move it out of ${designFolder} and run the command again.`,
             );
           total += Number(file.size);
-          if (total > architectureLimits.retainedBytes)
+          if (total > architectureLimits.designBytes)
             throw new ArchitectureConflict(
               `${designFolder} holds more than the 512 MiB a design can retain. Nothing was loaded.`,
             );
@@ -416,7 +416,7 @@ export function heldFolderCheck(
     if (
       !file.isFile() ||
       file.size > largest ||
-      total > architectureLimits.retainedBytes
+      total > architectureLimits.designBytes
     )
       throw inOrder();
     // Only a file init makes can leave the folder blank.

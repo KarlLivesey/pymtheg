@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { architectureLimits } from "../architecture/limits.js";
 import { revisionIndex } from "./service-revision-index.js";
 import { changeDesignCall } from "./design-call.js";
 import {
@@ -49,7 +50,12 @@ export async function architectureWriteRoutes({
   send,
 }: StudioRoute): Promise<boolean> {
   if (req.method === "POST" && url.pathname.startsWith("/api/architecture/")) {
-    const data = await body(req, { maxBytes: 70 * 1024 * 1024 });
+    const upload =
+      url.pathname === "/api/architecture/import-preview" ||
+      url.pathname === "/api/architecture/import";
+    const data = await body(req, {
+      maxBytes: upload ? architectureLimits.uploadBytes : 70 * 1024 * 1024,
+    });
     // Requirement links: the record's code, linked from the last code index.
     if (url.pathname === "/api/architecture/code-links/add") {
       if (

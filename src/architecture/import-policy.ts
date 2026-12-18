@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { compareText } from "../shared/order.js";
 import { architectureLimits } from "./limits.js";
-import type { ArchitectureDocument } from "./schema.js";
+import type { ArchitectureCapacity, ArchitectureDocument } from "./schema.js";
 import {
   projectDocumentationPath,
   documentationDirectory,
@@ -153,7 +153,7 @@ function checkDocumentCount(count: number) {
 export function checkFolderSelection(count: number, bytes: number) {
   if (bytes > architectureLimits.snapshotBytes)
     throw Error(
-      "The selected documents exceed the 64 MiB import limit. Select fewer or smaller documents.",
+      "The selected documents exceed the 128 MiB import limit. Select fewer or smaller documents.",
     );
   checkDocumentCount(count);
 }
@@ -349,4 +349,23 @@ export function preserveInventoryLocation(
     /* Invalid inventory stays visible to the ordinary importer. */
   }
   return incoming;
+}
+
+/** Byte estimates in the CLI and Studio use the same units and signs. */
+export function capacitySummary(capacity: ArchitectureCapacity) {
+  const lines = (["live", "retained"] as const).map((key) => {
+    const { used, limit, net, remaining } = capacity[key];
+    const balance =
+      remaining < 0 ? `${-remaining} over the limit` : `${remaining} left`;
+    return `${key === "live" ? "Live documents use" : "Retained history uses"} ${used} of ${limit} bytes. Net change ${net > 0 ? "+" : ""}${net} bytes, ${balance}.`;
+  });
+  if (capacity.blockedBy) {
+    const charge = {
+      live: "live documents",
+      checkpoint: "the document content and checkpoint",
+      records: "the index records and their history",
+    }[capacity.blockedBy];
+    lines.push(`Import blocked. There is insufficient space for ${charge}.`);
+  }
+  return lines;
 }

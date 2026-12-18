@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { architectureLimits } from "../../src/architecture/limits";
 import { useEffect, useMemo, useState } from "react";
 import { z } from "zod";
 import { useChanged } from "./useChanged";
@@ -199,10 +200,10 @@ export function useArchitectureImport({
       } else {
         if (
           files.length > 4096 ||
-          files.reduce((n, f) => n + f.size, 0) > 70 * 1024 * 1024
+          files.reduce((n, f) => n + f.size, 0) > architectureLimits.uploadBytes
         )
           throw Error(
-            "Select at most 4,096 files and 70 MiB of uploaded data.",
+            "Select at most 4,096 files and 140 MiB of uploaded data.",
           );
         if (files.length > 1 && files.some((f) => f.size > 16 * 1024 * 1024))
           throw Error("Each architecture document must be at most 16 MiB.");

@@ -709,8 +709,8 @@ comparisons, plan versions and code links.
 
 The database is `.pymtheg/shared/architecture.sqlite`. Unchanged document
 content is shared between revisions. There is no limit on the number of
-revisions or reviews. Limits are explicit: 64 MiB/import,
-16 MiB/document and 512 MiB retained content/indexes, plus one
+revisions or reviews. Limits are 128 MiB/import,
+16 MiB/document and 1 GiB retained content and indexes, plus one
 16 MiB recovery draft. Quotas reject new writes; they do not evict old designs.
 
 From a stored contract, **Propose a change** creates a linked decision with its
@@ -718,7 +718,10 @@ owner and baseline revision already filled in. Describe the intended change and
 its acceptance criteria, then save the decision. The original contract remains
 intact; a proposal does not silently alter source or count as implementation.
 
-Architecture imports first show a preview. Add documents preserves other sources;
+Import previews show the net change in live documents and retained history,
+including the checkpoint and index records. A preview needs temporary space
+for a private copy of the planning database. A save checks the limits again.
+Add documents preserves other sources;
 refresh an explicitly chosen source to update only its documents. Native plans
 stay in the working architecture. A changed head invalidates the preview.
 Historical views identify themselves. Independent edits rebase; conflicting

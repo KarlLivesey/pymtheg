@@ -146,6 +146,8 @@ export interface ArchitectureStore {
   readonly snapshotSource?: SnapshotSource;
   readonly storageVersion: number;
   recorded?: RecordedHistory;
+  /** Only the disposable copy used for a capacity preview. */
+  measureCapacity?: true;
   projectRoot: string;
   closed: boolean;
   readonly readAbort: AbortController;
@@ -265,7 +267,9 @@ export async function openArchitectureStore(
       options.writer ?? localHistoryWriter(root),
       () => {
         if (storeRetainedBytes(store) > architectureLimits.retainedBytes)
-          throw Error("Recorded history exceeds retained-content quota");
+          throw Error(
+            "Architecture retained-content limit reached (1 GiB). Nothing was saved. Existing revisions remain readable.",
+          );
       },
     );
     // Fills the rows for a store made before they existed, and catches up
@@ -285,7 +289,7 @@ export async function storeSnapshotChanged(store: ArchitectureStore) {
 function version(store: ArchitectureStore) {
   return storedVersion(store.db, store.storageVersion);
 }
-function storeRetainedBytes(store: ArchitectureStore) {
+export function storeRetainedBytes(store: ArchitectureStore) {
   return retainedBytes(store.db, version(store));
 }
 function writable(store: ArchitectureStore) {
@@ -878,7 +882,12 @@ export function residentSide(
       id !== undefined && !store.db.isTransaction
         ? stateOf(store.db)
         : undefined;
-    const resident = indexResident(documents, native, store.residentCache);
+    const resident = indexResident(
+      documents,
+      native,
+      store.residentCache,
+      store.measureCapacity,
+    );
     return {
       view: overlayView(resident, native, {
         ...(id ? { id } : {}),

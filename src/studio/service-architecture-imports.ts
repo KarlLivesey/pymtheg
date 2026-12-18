@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Architecture imports for Studio: previewed and direct document or bundle
 // imports, and history archives, each committed through one write at a time.
+import { previewCapacity } from "../architecture/capacity.js";
 import { randomUUID } from "node:crypto";
 import { sharedSourceLabel } from "../storage/paths.js";
 import { errorMessage } from "../shared/error-message.js";
@@ -162,10 +163,29 @@ export async function previewArchitectureImport(
                 : importResolutionSchema.array().parse(raw.resolutions),
           },
         ),
-        prepared = await prepareDesign(current, merged.documents, owned),
+        prepared = await prepareDesign(current, merged.documents, owned, true),
         index = prepared.index;
       if (owned.aborted) throw new StudioError(409, "Import preview cancelled");
+      const capacity = merged.conflicts.length
+        ? null
+        : await previewCapacity(
+            imports.root,
+            store,
+            owned,
+            (copy, inTransaction) =>
+              saveStoreCheckpoint(
+                copy,
+                label,
+                source.label,
+                prepared.documents,
+                index,
+                head?.id ?? null,
+                { skipUnchanged: mode === "refresh", inTransaction },
+                owned,
+              ),
+          );
       const preview = importPreviewSchema.parse({
+        capacity,
         token: randomUUID(),
         baseRevision: head?.id ?? null,
         label,
@@ -185,9 +205,10 @@ export async function previewArchitectureImport(
           ...(store ? [importRemovesRecordsInUse(store, head, index)] : []),
         ].filter((w): w is string => !!w),
       });
-      imports.preparedImport = merged.conflicts.length
-        ? null
-        : { preview, documents: prepared.documents, index };
+      imports.preparedImport =
+        merged.conflicts.length || capacity?.blockedBy
+          ? null
+          : { preview, documents: prepared.documents, index };
       return preview;
     },
   );
@@ -203,7 +224,7 @@ export async function commitPreparedArchitectureImport(
     signal,
     async (owned) => {
       const plan = imports.preparedImport;
-      if (!plan || plan.preview.token !== token)
+      if (!plan?.preview.capacity || plan.preview.token !== token)
         throw new StudioError(
           409,
           "This import preview is no longer available. Preview the files again.",
@@ -223,7 +244,10 @@ export async function commitPreparedArchitectureImport(
         plan.documents,
         plan.index,
         plan.preview.baseRevision,
-        { skipUnchanged: plan.preview.mode === "refresh" },
+        {
+          skipUnchanged: plan.preview.mode === "refresh",
+          reserveBytes: plan.preview.capacity.retained.net,
+        },
         owned,
       );
       imports.preparedImport = null;

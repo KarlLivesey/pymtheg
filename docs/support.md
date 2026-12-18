@@ -243,9 +243,11 @@ resolved.
   on the receiving machine. Both accept `--json`. The new file contains
   paths, scenario names and hashes. Review them before sharing. The check
   detects differences but cannot authenticate the sender.
-- **Plan size.** Native planning records can grow past 64 MiB across pages.
-  Other documents still share a 64 MiB allowance. The 16 MiB limit per
-  document and 512 MiB retained storage limit still apply.
+- **Plan size.** Documents share 128 MiB. Native plan pages can grow beyond
+  this allowance up to 512 MiB for the whole design. Each document can
+  hold 16 MiB. Retained history can hold 1 GiB. Import previews and MCP
+  `design_documents` with `action: "put", preview: true` show both budgets
+  and the net change without saving a revision.
 - **Graph writes.** The graph uses SQLite's write-ahead log, so readers are not
   blocked by an index, only with a SQLite that has the log-reset fix (3.51.3,
   3.53.0 or later, or 3.50.7 and 3.44.6; Node 24.15.0+, 25.9.0+ or 26 bundle

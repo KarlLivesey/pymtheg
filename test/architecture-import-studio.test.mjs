@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { storeRetainedBytes } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
 
@@ -56,6 +57,9 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       initial.token,
       signal,
     );
+    const store = await app.architecture.architectureStore;
+    assert.equal(initial.capacity.retained.net, storeRetainedBytes(store));
+    assert.equal(initial.capacity.live.net, current.measurements.bytes);
     current = await studioService.savePlanItem(
       app,
       current.id,
@@ -123,10 +127,46 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       refresh,
       signal,
     );
+    // Simulate unrelated history leaving one byte less than the reviewed
+    // refresh needs. Neither a new preview nor the old token can save it.
+    const { used, limit, net } = preview.capacity.retained;
+    const setUsed = store.db.prepare("UPDATE retained_total SET bytes=?");
+    setUsed.run(limit - net + 1);
+    try {
+      await assert.rejects(
+        studioService.commitPreparedArchitectureImport(
+          app,
+          preview.token,
+          signal,
+        ),
+        /no longer room/,
+      );
+      const blocked = await studioService.previewArchitectureImport(
+        app,
+        "Refresh",
+        refresh,
+        signal,
+      );
+      assert.equal(blocked.capacity.retained.remaining, -1);
+      assert.equal(blocked.capacity.blockedBy, "records");
+      assert.equal((await head(app)).id, current.id);
+    } finally {
+      setUsed.run(used);
+    }
+    preview = await studioService.previewArchitectureImport(
+      app,
+      "Refresh",
+      refresh,
+      signal,
+    );
     current = await studioService.commitPreparedArchitectureImport(
       app,
       preview.token,
       signal,
+    );
+    assert.equal(
+      storeRetainedBytes(store) - preview.capacity.retained.used,
+      preview.capacity.retained.net,
     );
     assert.ok(current.entities.some((e) => e.id === "plan:R1"));
     assert.deepEqual(

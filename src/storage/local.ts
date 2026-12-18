@@ -118,6 +118,19 @@ export function openDatabase(
     ...options,
   });
 }
+/** Copy a consistent SQLite snapshot without loading it into memory. */
+export async function copyDatabase(
+  db: DatabaseSync,
+  file: string,
+  signal: AbortSignal,
+) {
+  signal.throwIfAborted();
+  await sqlite().backup(db, file, {
+    rate: 256,
+    progress: () => signal.throwIfAborted(),
+  });
+}
+
 /**
  * Local Linux filesystems (statfs magic numbers) on which every process that
  * can open a file shares one kernel's page cache, so SQLite's write-ahead-log

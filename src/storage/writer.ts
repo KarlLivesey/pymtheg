@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { randomUUID } from "node:crypto";
 import {
+  existsSync,
   lstatSync,
   mkdirSync,
   readFileSync,
@@ -55,14 +56,7 @@ export function localHistoryWriter(
     [
       "writer.json",
       () =>
-        JSON.stringify({
-          machine: randomUUID(),
-          actor: randomUUID(),
-          author: defaultAuthor(
-            options.lookupAuthor ?? (() => userInfo().username),
-            options.environment ?? process.env,
-          ),
-        }),
+        JSON.stringify(newOrigin(options.lookupAuthor, options.environment)),
     ],
   ];
   for (const [name, text] of candidates) {
@@ -82,6 +76,36 @@ export function localHistoryWriter(
       unlinkSync(staged);
     }
   }
+  return readWriter(directory);
+}
+
+/** Use the same receipt sizes as a save without creating a local identity. */
+export function previewHistoryWriter(root: string): HistoryWriter {
+  const directory = join(storageDirectory(root, "marker"), "local");
+  if (existsSync(directory)) {
+    if (!lstatSync(directory).isDirectory())
+      throw Error("Local identity directory must be real");
+    if (existsSync(join(directory, "writer.json")))
+      return readWriter(directory);
+  }
+  return {
+    origin: newOrigin(),
+    now: () => new Date().toISOString(),
+  };
+}
+
+function newOrigin(
+  lookup = () => userInfo().username,
+  environment: { USER?: string; LOGNAME?: string } = process.env,
+): Origin {
+  return {
+    machine: randomUUID(),
+    actor: randomUUID(),
+    author: defaultAuthor(lookup, environment),
+  };
+}
+
+function readWriter(directory: string): HistoryWriter {
   const file = join(directory, "writer.json");
   const info = lstatSync(file);
   if (!info.isFile() || info.isSymbolicLink() || info.size > 4096)

@@ -15,8 +15,6 @@ import type { PreparedSave } from "./prepared-save.js";
 import { documentSetHash } from "./history.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
 import {
-  blobCost,
-  blobLayout,
   blobText,
   chunkedBlobDigest,
   chunkedStorage,
@@ -31,11 +29,7 @@ import {
   type ArchitectureIndex,
 } from "./model.js";
 import type { Frozen, FrozenIndex } from "./schema.js";
-import {
-  checkpointStorageBytes,
-  retainedBytes,
-  snapshotId,
-} from "./store-accounting.js";
+import { retainedBytes, snapshotId } from "./store-accounting.js";
 
 /** Returns the stored view of an index for a checkpoint and its snapshot. */
 export type PresentIndex = (
@@ -48,6 +42,8 @@ export type PresentIndex = (
 export interface CheckpointOptions {
   /** Leave an unchanged document set as it is (no new checkpoint). */
   skipUnchanged?: boolean;
+  /** Net retained bytes of a reviewed import, to reserve under the lock. */
+  reserveBytes?: number;
   /** A write that belongs to the checkpoint, made in its transaction just
    * before it commits; a throw saves neither. */
   inTransaction?: (
@@ -205,6 +201,16 @@ function writeCheckpoint(
         return { checkpoint: active, snapshot: snapshotId };
       }
     }
+    // The writer holds the lock until commit. Other history writes may
+    // have used space since review without changing the active revision.
+    if (
+      options.reserveBytes !== undefined &&
+      retainedBytes(db, version) + options.reserveBytes >
+        architectureLimits.retainedBytes
+    )
+      throw Error(
+        "There is no longer room for this import. Preview the files again.",
+      );
     const projectionMarker = JSON.stringify({
       indexVersion: 0,
       id: snapshotId,
@@ -221,32 +227,12 @@ function writeCheckpoint(
             .filter((d) => !existingBlob.get(hashes.get(d.path)!))
             .map((d) => [hashes.get(d.path)!, d.text]),
     );
-    // Each new text's chunks, made once for its cost and its storing.
-    const blobs = [...novel].map(([key, text]) => ({
-      key,
-      text,
-      chunks: blobLayout(version, text),
-    }));
-    let novelBytes = 0;
-    for (const { text, chunks } of blobs)
-      novelBytes += blobCost(db, version, text, chunks);
     const created = recordedNow(recorded),
       id = hash("checkpoint:" + randomUUID());
-    const additional =
-      novelBytes +
-      (existing ? 0 : Buffer.byteLength(projectionMarker)) +
-      checkpointStorageBytes(label, source, created, id, snapshotId) +
-      Buffer.byteLength(id + String(active ?? ""));
-    if (
-      retainedBytes(db, version) + additional >
-      architectureLimits.retainedBytes
-    )
-      throw Error(
-        "Architecture retained-content limit reached (512 MiB). Existing revisions remain readable and exportable; nothing was deleted.",
-      );
     if (!existing) {
-      for (const { key, text, chunks } of blobs)
-        putBlob(db, version, key, text, chunks);
+      // Charge the transaction's actual rows. Two new documents can share
+      // chunks, and only recording the checkpoint reveals the index delta.
+      for (const [key, text] of novel) putBlob(db, version, key, text);
       db.prepare("INSERT INTO revisions VALUES(?,?,?,?,?)").run(
         snapshotId,
         label,
@@ -285,7 +271,11 @@ function writeCheckpoint(
       active === null ? null : String(active),
     );
     saved.record(id, snapshotId, created);
-    options.atCommit?.(db, id);
+    // Recording the new checkpoint always checks the retained total.
+    if (options.atCommit) {
+      options.atCommit(db, id);
+      recorded.quota();
+    }
     db.exec("COMMIT");
     return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {

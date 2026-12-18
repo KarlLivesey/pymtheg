@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { capacitySummary } from "../../src/architecture/import-policy";
 import { useState } from "react";
 import {
   projectSetupSchema,
@@ -230,6 +231,11 @@ export function ProjectSetup({
                 {docs.warnings?.map((warning, i) => (
                   <p key={i}>{warning}</p>
                 ))}
+                {docs.previewToken &&
+                  docs.review?.capacity &&
+                  capacitySummary(docs.review.capacity).map((line) => (
+                    <p key={line}>{line}</p>
+                  ))}
                 {!!docs.review?.conflicts.length && (
                   <ImportConflicts
                     key={docs.previewToken}
@@ -261,6 +267,7 @@ export function ProjectSetup({
                 )}
                 {(docs.status === "preview" ||
                   docs.status === "needs_review") &&
+                  !docs.review?.capacity?.blockedBy &&
                   !docs.review?.conflicts.length && (
                     <button
                       className="button primary"

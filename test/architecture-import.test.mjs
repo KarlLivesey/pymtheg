@@ -279,8 +279,8 @@ test("a folder import takes text documents, records exclusions and enforces size
   );
   const big = 16 * 1024 * 1024;
   // A full import still leaves room for the native plan. Use stored
-  // document sizes so the check needs none of the 64 MiB of text.
-  const full = Array.from({ length: 4 }, (_, i) =>
+  // document sizes so the check needs none of the 128 MiB of text.
+  const full = Array.from({ length: 8 }, (_, i) =>
     storedDocument(i + ".txt", "a".repeat(64), big, () => assert.fail()),
   );
   const page = doc(
@@ -289,11 +289,11 @@ test("a folder import takes text documents, records exclusions and enforces size
   );
   assert.equal(
     indexArchitecture([...full, page]).measurements.bytes,
-    4 * big + Buffer.byteLength(page.text),
+    8 * big + Buffer.byteLength(page.text),
   );
   assert.throws(
     () => indexArchitecture([...full, doc(page.path, "{}")]),
-    /64 MiB/,
+    /128 MiB/,
   );
   assert.throws(
     () => folderInventory([{ path: "huge.md", bytes: big + 1 }]),
@@ -302,9 +302,9 @@ test("a folder import takes text documents, records exclusions and enforces size
   assert.throws(
     () =>
       folderInventory(
-        Array.from({ length: 5 }, (_, i) => ({ path: i + ".md", bytes: big })),
+        Array.from({ length: 9 }, (_, i) => ({ path: i + ".md", bytes: big })),
       ),
-    /64 MiB/,
+    /128 MiB/,
   );
   const tooMany = Array.from({ length: 4096 }, (_, i) => ({
     path: i + ".md",

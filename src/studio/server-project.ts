@@ -87,6 +87,11 @@ export function projectRoutes(root: string) {
           }
         }
         if (data.importDocuments === true) {
+          if (prepared.result.documentation.review?.capacity?.blockedBy)
+            throw new StudioError(
+              409,
+              "The import exceeds the available design storage.",
+            );
           if (prepared.result.documentation.review?.conflicts.length)
             throw new StudioError(
               409,
