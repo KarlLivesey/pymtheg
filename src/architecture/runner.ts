@@ -24,6 +24,7 @@ export type ArchitectureWorkerInput =
       next: ArchitectureDocument[];
       /** Answer with the prepared save (prepared-save.ts), not the index. */
       save?: true;
+      measureCapacity?: boolean;
       /** The heading IDs the next design's plans link to, found by the
        * caller (`prepareHeadingIdentities`). */
       linked?: string[];
@@ -43,9 +44,10 @@ export function prepareAndIndexInWorker(
   current: ArchitectureDocument[],
   next: ArchitectureDocument[],
   signal: AbortSignal,
+  measureCapacity = false,
 ) {
   return runArchitectureWorker(
-    { kind: "prepare", current, next },
+    { kind: "prepare", current, next, measureCapacity },
     signal,
     z
       .object({

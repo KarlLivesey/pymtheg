@@ -38,6 +38,7 @@ import { StudioError } from "./errors.js";
 import type { ArchitectureAccess } from "./service-architecture-access.js";
 import * as architectureAccess from "./service-architecture-access.js";
 import {
+  type ArchitectureStore,
   readStoreDocument,
   storeDocumentReader,
   storeStoredDocuments,
@@ -85,7 +86,7 @@ export type RelatedEdit = (
   documents: ArchitectureDocument[],
 ) => ArchitectureDocument[];
 export async function editArchitectureDocument(
-  architecture: ArchitectureAccess,
+  architecture: ArchitectureAccess | ArchitectureStore,
   revision: string,
   path: string,
   text: string,
@@ -109,17 +110,24 @@ export async function editArchitectureDocument(
       413,
       `This change would make ${path} ${(bytes / 2 ** 20).toFixed(1)} MiB; a design document holds at most ${architectureLimits.documentBytes / 2 ** 20} MiB${path === nativePlanPath ? ", and the plan keeps all its records in one document" : ""}. Nothing was saved.`,
     );
-  return architectureAccess.write(architecture, signal, async (owned) => {
-    const store = await architectureAccess.open(architecture, true);
-    const active = store && storeActiveRevisionId(store);
+  // A preview supplies its own isolated store. Only the actual save
+  // acquires the project design lock and writes the shared folder.
+  if ("db" in architecture) return save(architecture, signal);
+  return architectureAccess.write(architecture, signal, async (owned) =>
+    save((await architectureAccess.open(architecture, true))!, owned),
+  );
+
+  async function save(store: ArchitectureStore, owned: AbortSignal) {
+    const active = storeActiveRevisionId(store);
     // A store with no revision yet takes its first document from none ("").
-    const first = !!store && !revision && !active;
+    const first = !revision && !active;
     // The documents' content hashes, read without indexing the design: the
     // save is indexed and checked in the architecture worker
     // (prepared-save.ts), and only what it writes comes back.
-    const atRevision =
-      store && !first ? storeDocumentHashes(store, revision) : undefined;
-    if (!store || (!atRevision?.size && !first))
+    const atRevision = !first
+      ? storeDocumentHashes(store, revision)
+      : undefined;
+    if (!atRevision?.size && !first)
       throw new StudioError(404, "Architecture revision not found");
     const head = first
       ? null
@@ -241,7 +249,7 @@ export async function editArchitectureDocument(
       },
       owned,
     );
-  });
+  }
 }
 /**
  * Restores an earlier checkpoint: saves a new checkpoint whose shared design

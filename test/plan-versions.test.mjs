@@ -2,6 +2,7 @@
 import { describe, test as nodeTest } from "node:test";
 
 import assert from "node:assert/strict";
+import { packedText, unpackText } from "../dist/storage/packed-text.js";
 import {
   chmod,
   cp,
@@ -2565,11 +2566,14 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       const [table, key] = parts
         ? ["blob_chunks", JSON.parse(parts)[0]]
         : ["blobs", held];
-      const alter = (sql) =>
-        s.db
-          .prepare(`UPDATE ${table} SET text = ${sql} WHERE hash = ?`)
-          .run(key);
-      alter("text || ' '");
+      const original = s.db
+        .prepare(`SELECT text FROM ${table} WHERE hash = ?`)
+        .get(key).text;
+      const update = s.db.prepare(
+        `UPDATE ${table} SET text = ? WHERE hash = ?`,
+      );
+      const changed = packedText(unpackText(original, 16 * 1024 * 1024) + " ");
+      update.run(changed, key);
       try {
         await assert.rejects(
           changePlanVersion({
@@ -2582,7 +2586,7 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         assert.equal(storeActiveRevisionId(s), head);
         // So is one whose stored chunk list is not JSON, refused as a read
         // of it is.
-        alter("substr(text, 1, length(text) - 1)");
+        update.run(original, key);
         const setParts = s.db.prepare(
           "UPDATE blobs SET parts = ? WHERE hash = ?",
         );
@@ -2611,9 +2615,8 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
           await studio.close(app);
           setParts.run(parts ?? null, held);
         }
-        alter("text || ' '");
       } finally {
-        alter("substr(text, 1, length(text) - 1)");
+        update.run(original, key);
         closeArchitectureStore(s);
       }
     }

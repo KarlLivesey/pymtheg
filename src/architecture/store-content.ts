@@ -14,15 +14,8 @@ import {
 import type { PreparedSave } from "./prepared-save.js";
 import { documentSetHash } from "./history.js";
 import { writePlanRowsInSave } from "./plan-rows.js";
-import {
-  blobCost,
-  blobLayout,
-  blobText,
-  chunkedBlobDigest,
-  chunkedStorage,
-  putBlob,
-} from "./store-blobs.js";
-import { StaleRevision } from "./import-merge.js";
+import { blobText, chunkedBlobDigest, putBlob } from "./store-blobs.js";
+import { StaleRevision, sourceRegistryPath } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import {
   documentSchema,
@@ -32,7 +25,7 @@ import {
 } from "./model.js";
 import type { Frozen, FrozenIndex } from "./schema.js";
 import {
-  checkpointStorageBytes,
+  historyHeadroom,
   retainedBytes,
   snapshotId,
 } from "./store-accounting.js";
@@ -48,6 +41,18 @@ export type PresentIndex = (
 export interface CheckpointOptions {
   /** Leave an unchanged document set as it is (no new checkpoint). */
   skipUnchanged?: boolean;
+  /** Net retained bytes of a reviewed import, to reserve under the lock. */
+  reserveBytes?: number;
+  /** A new folder has a different random ID in separate CLI requests.
+   * Defer compressing the registry containing it so preview and save agree. */
+  newFolder?: boolean;
+  /** Only on a preview's scratch database. Look up reused content from
+   * earlier revisions before the first write is charged. */
+  prepareMeasurement?: (
+    snapshot: string,
+    documents: readonly ArchitectureDocument[],
+    hashes: ReadonlyMap<string, string>,
+  ) => void;
   /** A write that belongs to the checkpoint, made in its transaction just
    * before it commits; a throw saves neither. */
   inTransaction?: (
@@ -205,6 +210,15 @@ function writeCheckpoint(
         return { checkpoint: active, snapshot: snapshotId };
       }
     }
+    // The writer holds the lock until commit. Other history writes may
+    // have used space since review without changing the active revision.
+    options.prepareMeasurement?.(snapshotId, documents, hashes);
+    const before = retainedBytes(db, version);
+    const available = historyHeadroom(db.location()!);
+    if (options.reserveBytes !== undefined && options.reserveBytes > available)
+      throw Error(
+        "There is no longer room for this import. Preview the files again.",
+      );
     const projectionMarker = JSON.stringify({
       indexVersion: 0,
       id: snapshotId,
@@ -221,32 +235,19 @@ function writeCheckpoint(
             .filter((d) => !existingBlob.get(hashes.get(d.path)!))
             .map((d) => [hashes.get(d.path)!, d.text]),
     );
-    // Each new text's chunks, made once for its cost and its storing.
-    const blobs = [...novel].map(([key, text]) => ({
-      key,
-      text,
-      chunks: blobLayout(version, text),
-    }));
-    let novelBytes = 0;
-    for (const { text, chunks } of blobs)
-      novelBytes += blobCost(db, version, text, chunks);
     const created = recordedNow(recorded),
       id = hash("checkpoint:" + randomUUID());
-    const additional =
-      novelBytes +
-      (existing ? 0 : Buffer.byteLength(projectionMarker)) +
-      checkpointStorageBytes(label, source, created, id, snapshotId) +
-      Buffer.byteLength(id + String(active ?? ""));
-    if (
-      retainedBytes(db, version) + additional >
-      architectureLimits.retainedBytes
-    )
-      throw Error(
-        "Architecture retained-content limit reached (512 MiB). Existing revisions remain readable and exportable; nothing was deleted.",
-      );
     if (!existing) {
-      for (const { key, text, chunks } of blobs)
-        putBlob(db, version, key, text, chunks);
+      // Charge the transaction's actual rows. Two new documents can share
+      // chunks, and only recording the checkpoint reveals the index delta.
+      const registry = options.newFolder
+        ? hashes.get(sourceRegistryPath)
+        : undefined;
+      for (const [key, text] of novel) {
+        if (key === registry)
+          db.prepare("INSERT INTO blobs(hash,text) VALUES(?,?)").run(key, text);
+        else putBlob(db, version, key, text);
+      }
       db.prepare("INSERT INTO revisions VALUES(?,?,?,?,?)").run(
         snapshotId,
         label,
@@ -285,11 +286,19 @@ function writeCheckpoint(
       active === null ? null : String(active),
     );
     saved.record(id, snapshotId, created);
-    options.atCommit?.(db, id);
+    // Check disk space again if the caller adds more rows after recording.
+    if (options.atCommit) {
+      options.atCommit(db, id);
+      recorded.quota();
+    }
+    if (retainedBytes(db, version) - before > available)
+      throw Error(
+        "Not enough space on the project volume for this checkpoint.",
+      );
     db.exec("COMMIT");
     return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }
@@ -479,49 +488,27 @@ export function searchPage(
   if (!query.trim())
     return { total: 0, offset, limit, nextOffset: null, matches: [] };
   if (query.length > 256) throw Error("Search must be at most 256 characters");
-  const source =
-    version === 1
-      ? "documents"
-      : "documents JOIN blobs ON blobs.hash=documents.hash";
-  const chunked = chunkedStorage(version);
-  // A chunked text matches when one of its chunks does; chunks hold whole
-  // lines, so only a query spanning a line end could straddle two.
-  const where =
-    "WHERE revision=? AND path NOT GLOB '.pymtheg*' AND (instr(pym_lower(path),pym_lower(?))>0 OR instr(pym_lower(text),pym_lower(?))>0" +
-    (chunked
-      ? " OR (parts IS NOT NULL AND EXISTS (SELECT 1 FROM json_each(parts) p JOIN blob_chunks c ON c.hash=p.value WHERE instr(pym_lower(c.text),pym_lower(?))>0))"
-      : "") +
-    ")";
-  const args = [
-    snapshotId(db, version, revision)!,
-    query,
-    query,
-    ...(chunked ? [query] : []),
-  ];
-  const total = Number(
-    db.prepare(`SELECT count(*) AS total FROM ${source} ${where}`).get(...args)!
-      .total,
+  // A match can straddle chunks. Read one document at a time and keep
+  // only the selected page of snippets, including for compressed storage.
+  const needle = query.toLowerCase();
+  const paths = db.prepare(
+    "SELECT path FROM documents WHERE revision=? AND path NOT GLOB '.pymtheg*' ORDER BY path",
   );
-  const matches = db
-    .prepare(
-      `SELECT path,${source === "documents" ? "text,hash" : "blobs.hash AS hash,text"} FROM ${source} ${where} ORDER BY path LIMIT ? OFFSET ?`,
-    )
-    .all(...args, limit, offset)
-    .map((row) => {
-      const text =
-        chunked && String(row.text) === ""
-          ? (blobText(db, version, String(row.hash)) ?? "")
-          : String(row.text);
-      // A match's text is what its snippet shows: checked as a read is.
-      if (hash(text) !== row.hash)
-        throw Error("Stored architecture document is corrupt");
-      const at = Math.max(0, text.toLowerCase().indexOf(query.toLowerCase()));
-      return {
-        path: String(row.path),
-        snippet:
-          (at > 80 ? "…" : "") + text.slice(Math.max(0, at - 80), at + 180),
-      };
+  const matches = [];
+  let total = 0;
+  for (const row of paths.iterate(snapshotId(db, version, revision))) {
+    const path = String(row.path);
+    const { text } = readDocument(db, version, revision, path);
+    const found = text.toLowerCase().indexOf(needle);
+    if (found < 0 && !path.toLowerCase().includes(needle)) continue;
+    if (total++ < offset || matches.length >= limit) continue;
+    const at = Math.max(0, found);
+    matches.push({
+      path,
+      snippet:
+        (at > 80 ? "…" : "") + text.slice(Math.max(0, at - 80), at + 180),
     });
+  }
   return {
     total,
     offset,

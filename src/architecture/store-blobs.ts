@@ -2,14 +2,21 @@
 /**
  * Document text storage. A document is stored once per distinct text, keyed
  * by its hash. From storage version 8 a long text is stored as content-defined
- * chunks: a run of whole lines ends where a line's own hash says so, so an
+ * chunks. Version 10 compresses changed pieces independently. An
  * edit to one part of a long document (one planning record in `plan.json`)
  * changes one or two chunks, and saving it stores those chunks and a list of
  * chunk hashes, not another copy of the whole text.
  */
 import { createHash } from "node:crypto";
 import type { DatabaseSync as Database } from "node:sqlite";
+import { packedText, unpackText } from "../storage/packed-text.js";
+import { architectureLimits } from "./limits.js";
 import { hash } from "../shared/identity.js";
+
+const decoded = (value: unknown) =>
+  unpackText(value, architectureLimits.documentBytes);
+const encoded = (version: number, text: string) =>
+  version >= 10 ? packedText(text) : text;
 
 /** Texts up to this many characters are stored whole. */
 const wholeTextLimit = 64 * 1024;
@@ -33,7 +40,31 @@ function lineHash(text: string, start: number, end: number) {
   return h >>> 0;
 }
 
-/** The text split into chunks of whole lines; joined, they are the text. */
+/** An oversized line (for example a compact JSON array) cannot use line
+ * endings as boundaries. A Gear hash forgets each character after 32
+ * shifts, so boundaries beyond an insertion can match the old text again.
+ * The manifest still holds the same SHA-256 keys as for whole lines. */
+function splitLongLine(
+  text: string,
+  start: number,
+  end: number,
+  chunks: string[],
+) {
+  let rolling = 0;
+  for (let i = start; i < end; i++) {
+    const code = text.charCodeAt(i);
+    rolling = (rolling << 1) + Math.imul(code + 1, 0x9e3779b1);
+    const size = i + 1 - start;
+    if (size < minChunk || (size < maxChunk && rolling >>> 18 !== 0)) continue;
+    // Each chunk is separately encoded as UTF-8.
+    if (code >= 0xd800 && code <= 0xdbff) continue;
+    chunks.push(text.slice(start, i + 1));
+    start = i + 1;
+  }
+  if (start < end) chunks.push(text.slice(start, end));
+}
+
+/** Keep ordinary line boundaries and isolate lines too long for one chunk. */
 export function chunkText(text: string): string[] {
   const chunks: string[] = [];
   let start = 0,
@@ -42,7 +73,11 @@ export function chunkText(text: string): string[] {
     const newline = text.indexOf("\n", line);
     const end = newline < 0 ? text.length : newline + 1;
     const size = end - start;
-    if (
+    if (end - line > maxChunk) {
+      if (start < line) chunks.push(text.slice(start, line));
+      splitLongLine(text, line, end, chunks);
+      start = end;
+    } else if (
       size >= maxChunk ||
       (size >= minChunk && lineHash(text, line, end) % chunkDivisor === 0)
     ) {
@@ -63,7 +98,7 @@ function layout(text: string) {
 }
 
 /** How a text is stored at storage `version`: whole (null), or its
- * chunks with their hashes. Made once for a text both costed and stored. */
+ * chunks with their hashes. */
 export type BlobLayout = { hash: string; text: string }[] | null;
 export const blobLayout = (version: number, text: string): BlobLayout =>
   chunkedStorage(version) ? layout(text) : null;
@@ -75,14 +110,15 @@ export function blobCost(
   text: string,
   chunks = blobLayout(version, text),
 ) {
-  if (!chunks) return Buffer.byteLength(text);
+  if (!chunks) return Buffer.byteLength(encoded(version, text));
   const known = db.prepare("SELECT 1 FROM blob_chunks WHERE hash=?");
   const seen = new Set<string>();
   let bytes = Buffer.byteLength(manifest(chunks));
   for (const chunk of chunks)
     if (!seen.has(chunk.hash) && !known.get(chunk.hash)) {
       seen.add(chunk.hash);
-      bytes += Buffer.byteLength(chunk.text) + chunk.hash.length;
+      bytes +=
+        Buffer.byteLength(encoded(version, chunk.text)) + chunk.hash.length;
     }
   return bytes;
 }
@@ -100,12 +136,16 @@ export function putBlob(
   if (!chunks) {
     db.prepare("INSERT OR IGNORE INTO blobs(hash,text) VALUES(?,?)").run(
       key,
-      text,
+      encoded(version, text),
     );
     return;
   }
   const put = db.prepare("INSERT OR IGNORE INTO blob_chunks VALUES(?,?)");
-  for (const chunk of chunks) put.run(chunk.hash, chunk.text);
+  const known = db.prepare("SELECT 1 FROM blob_chunks WHERE hash=?");
+  for (const chunk of chunks) {
+    if (!known.get(chunk.hash))
+      put.run(chunk.hash, encoded(version, chunk.text));
+  }
   db.prepare("INSERT OR IGNORE INTO blobs(hash,text,parts) VALUES(?,'',?)").run(
     key,
     manifest(chunks),
@@ -127,7 +167,7 @@ export function blobText(
     .get(key);
   if (!row) return null;
   return row.parts == null
-    ? String(row.text)
+    ? decoded(row.text)
     : joinParts(db, String(row.parts));
 }
 function joinParts(db: Database, parts: string) {
@@ -135,9 +175,7 @@ function joinParts(db: Database, parts: string) {
   return (JSON.parse(parts) as string[])
     .map((key) => {
       const text = chunk.get(key)?.text;
-      if (typeof text !== "string")
-        throw Error("Stored architecture document is corrupt");
-      return text;
+      return decoded(text);
     })
     .join("");
 }
@@ -167,8 +205,7 @@ export function chunkedBlobDigest(db: Database, version: number, key: string) {
   const digest = createHash("sha256");
   let length = 0;
   for (const part of keys) {
-    const text = chunk.get(part)?.text;
-    if (typeof text !== "string") return null;
+    const text = decoded(chunk.get(part)?.text);
     length += text.length;
     digest.update(text);
   }
@@ -187,7 +224,9 @@ export function* eachBlob(db: Database, version: number) {
     yield {
       hash: String(row.hash),
       text:
-        row.parts == null ? String(row.text) : joinParts(db, String(row.parts)),
+        row.parts == null
+          ? decoded(row.text)
+          : joinParts(db, String(row.parts)),
     };
 }
 

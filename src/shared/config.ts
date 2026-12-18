@@ -155,11 +155,34 @@ export interface GraphConfig {
   /** Paths the graph never reads, in .gitignore syntax, relative to the project root. */
   exclude?: string[];
 }
+export interface HistoryLimits {
+  softBytes?: number;
+  hardBytes?: number;
+}
+export function historyLimits(value: unknown): HistoryLimits {
+  if (!object(value)) throw Error("history must be an object");
+  for (const [key, n] of Object.entries(value)) {
+    if (key !== "softBytes" && key !== "hardBytes")
+      throw Error(`Unknown history setting: ${key}`);
+    if (!Number.isSafeInteger(n) || Number(n) <= 0)
+      throw Error(`history.${key} must be a positive whole byte count`);
+  }
+  const { softBytes, hardBytes } = value as HistoryLimits;
+  if (
+    softBytes !== undefined &&
+    hardBytes !== undefined &&
+    softBytes >= hardBytes
+  )
+    throw Error("history.softBytes must be smaller than history.hardBytes");
+  return value;
+}
+
 export interface ProjectConfig {
   version: 1;
   defaultFile?: string;
   sources?: SourcePolicy;
   graph?: GraphConfig;
+  history?: HistoryLimits;
   scenarios: Record<string, Scenario>;
 }
 export function graphConfig(value: unknown): GraphConfig {
@@ -298,7 +321,14 @@ export function projectConfig(value: unknown): ProjectConfig {
     throw Error("Project configuration requires version: 1 and scenarios: {}");
   for (const key of Object.keys(value))
     if (
-      !["version", "defaultFile", "scenarios", "sources", "graph"].includes(key)
+      ![
+        "version",
+        "defaultFile",
+        "scenarios",
+        "sources",
+        "graph",
+        "history",
+      ].includes(key)
     )
       throw Error(`Unknown project setting: ${key}`);
   if (value.defaultFile !== undefined && typeof value.defaultFile !== "string")
@@ -318,6 +348,9 @@ export function projectConfig(value: unknown): ProjectConfig {
     ...(value.sources === undefined
       ? {}
       : { sources: readSourcePolicy(value.sources) }),
+    ...(value.history === undefined
+      ? {}
+      : { history: historyLimits(value.history) }),
     ...(value.graph === undefined ? {} : { graph: graphConfig(value.graph) }),
   };
 }

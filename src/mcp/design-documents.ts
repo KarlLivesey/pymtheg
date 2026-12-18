@@ -2,6 +2,9 @@
 // MCP design_documents: add or replace one design document, or import a
 // folder or Studio export, through the same paths as Studio's document edit
 // and `pymtheg import-architecture`.
+import { previewCapacity } from "../architecture/capacity.js";
+import { storeActiveRevisionId } from "../architecture/store.js";
+import { editArchitectureDocument } from "../studio/service-architecture-edits.js";
 import { designFilesReport } from "../architecture/design-sync.js";
 import { z } from "zod";
 import type { McpServer, CallToolResult } from "@modelcontextprotocol/server";
@@ -29,7 +32,7 @@ export function registerDesignDocumentTools(
     "design_documents",
     {
       description:
-        "Add, replace or import the design documents read_architecture reads; each change is a new revision. put stores text at path: give revision (the one you read the document at) and a document changed since then is refused with both kept; createOnly refuses a path that exists. import reads source: a folder of design documents, or a design exported from Studio (a .json bundle), relative to the project root, as `pymtheg import-architecture` does: preview:true shows the changes and writes nothing; a folder imported before is refreshed as the same source, and one overlapping another source needs sourceId (refresh it) or newSource; merge conflicts and newly broken planning links stop the import with a preview (settle them with resolutions or allowBrokenLinks). Stored and imported claims remain unverified.",
+        "Add, replace or import the design documents read_architecture reads; each change is a new revision. put stores text at path: give revision (the one you read the document at) and a document changed since then is refused with both kept; createOnly refuses a path that exists. For put or import, preview:true checks the live and retained byte charges without saving. import reads source: a folder of design documents, or a design exported from Studio (a .json bundle), relative to the project root, as `pymtheg import-architecture` does: preview:true shows the changes and writes nothing; a folder imported before is refreshed as the same source, and one overlapping another source needs sourceId (refresh it) or newSource; merge conflicts and newly broken planning links stop the import with a preview (settle them with resolutions or allowBrokenLinks). Stored and imported claims remain unverified.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -120,7 +123,7 @@ export function registerDesignDocumentTools(
         );
         return found.length ? { privateConflicts: found } : {};
       };
-      const writes = a.action === "put" || !a.preview;
+      const writes = !a.preview;
       // An import source is refused, outside the project, before anything
       // else happens (including recording a trust answer).
       const from =
@@ -134,6 +137,32 @@ export function registerDesignDocumentTools(
         if (a.path === undefined || a.text === undefined)
           throw Error("put needs path and text");
         const { path, text } = a;
+        if (a.preview) {
+          const capacity = await previewCapacity(
+            workspace.root,
+            await architectureAccess.open(workspace.access.architecture),
+            signal,
+            (copy, beforeRecords) =>
+              editArchitectureDocument(
+                copy,
+                a.revision ?? storeActiveRevisionId(copy) ?? "",
+                path,
+                text,
+                a.name ?? "Update " + path,
+                signal,
+                a.createOnly,
+                beforeRecords,
+                source,
+              ),
+            a.revision,
+          );
+          return output({
+            path,
+            committed: false,
+            ready: !capacity.blockedBy,
+            capacity,
+          });
+        }
         const index = await agentWorkspace
           .orderedPlanningWrite(workspace, async () =>
             studio.editArchitectureDocument(

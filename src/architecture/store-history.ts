@@ -8,6 +8,7 @@ import {
   mergeAcknowledgement,
 } from "./acknowledgements.js";
 import {
+  HistoryArchiveTooLarge,
   documentSetHash,
   validateHistory,
   validateParentGraph,
@@ -15,8 +16,8 @@ import {
 } from "./history.js";
 import { ArchitectureConflict, sourceRegistryPath } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
-import { checkpointStorageBytes, retainedBytes } from "./store-accounting.js";
-import { blobCost, blobText, eachBlob, putBlob } from "./store-blobs.js";
+import { historyHeadroom, retainedBytes } from "./store-accounting.js";
+import { blobText, eachBlob, putBlob } from "./store-blobs.js";
 import { sharedSnapshot } from "./design-local.js";
 import { headingRegistryPath } from "./headings.js";
 import { exportedDraft, readDraft } from "./store-records.js";
@@ -58,35 +59,49 @@ export function exportHistory(
   // part is the registries alone.
   const holdsLocal = new Set<string>(),
     registriesOnly = new Set<string>();
-  const snapshots = db
+  // Fail as soon as even the unescaped contents exceed the transport
+  // bound. An old store may be many times the size of a portable archive.
+  let bytes = 0;
+  const count = (n: number) => {
+    bytes += n;
+    if (bytes > architectureLimits.archiveBytes)
+      throw new HistoryArchiveTooLarge();
+  };
+  const snapshots = [];
+  for (const row of db
     .prepare("SELECT id,index_json FROM revisions ORDER BY id")
-    .all()
-    .map((row) => {
-      const stored = db
-        .prepare("SELECT path,hash FROM documents WHERE revision=?")
-        .all(String(row.id))
-        .map((d) => ({ path: String(d.path), hash: String(d.hash) }))
-        .sort((a, b) => compareText(a.path, b.path));
-      const recorded: unknown = JSON.parse(String(row.index_json));
-      if (
-        recorded &&
-        typeof recorded === "object" &&
-        "contentHash" in recorded &&
-        recorded.contentHash !== documentSetHash(stored)
-      )
-        throw Error("Stored architecture document identity mismatch");
-      let documents = stored;
-      if (!options.includePrivate) {
-        const shared = sharedSnapshot(stored, text);
-        documents = shared.documents;
-        for (const path of shared.local) local.add(path);
-        for (const t of shared.texts) sharedTexts.set(t.hash, t.text);
-        if (shared.local.size) holdsLocal.add(String(row.id));
-        if (documents.every((d) => registryPaths.has(d.path)))
-          registriesOnly.add(String(row.id));
-      }
-      return { id: row.id, contentHash: documentSetHash(documents), documents };
-    });
+    .iterate()) {
+    const stored = db
+      .prepare("SELECT path,hash FROM documents WHERE revision=?")
+      .all(String(row.id))
+      .map((d) => ({ path: String(d.path), hash: String(d.hash) }))
+      .sort((a, b) => compareText(a.path, b.path));
+    const recorded: unknown = JSON.parse(String(row.index_json));
+    if (
+      recorded &&
+      typeof recorded === "object" &&
+      "contentHash" in recorded &&
+      recorded.contentHash !== documentSetHash(stored)
+    )
+      throw Error("Stored architecture document identity mismatch");
+    let documents = stored;
+    if (!options.includePrivate) {
+      const shared = sharedSnapshot(stored, text);
+      documents = shared.documents;
+      for (const path of shared.local) local.add(path);
+      for (const t of shared.texts) sharedTexts.set(t.hash, t.text);
+      if (shared.local.size) holdsLocal.add(String(row.id));
+      if (documents.every((d) => registryPaths.has(d.path)))
+        registriesOnly.add(String(row.id));
+    }
+    const snapshot = {
+      id: row.id,
+      contentHash: documentSetHash(documents),
+      documents,
+    };
+    count(Buffer.byteLength(JSON.stringify(snapshot)));
+    snapshots.push(snapshot);
+  }
   const listed = listRevisions(db, version).map(({ snapshotHash, ...row }) => ({
     ...row,
     snapshot: snapshotHash,
@@ -112,23 +127,26 @@ export function exportHistory(
       ? { ...r, label: privateChangeLabel, source: privateChangeSource }
       : r,
   );
+  const used = local.size
+    ? new Set(snapshots.flatMap((s) => s.documents.map((d) => d.hash)))
+    : null;
   const all =
     version === 1
-      ? db.prepare("SELECT hash,text FROM documents GROUP BY hash").all()
-      : [...eachBlob(db, version)];
-  // Only the texts the shared snapshots hold: a private text is in no blob.
-  const used = new Set(
-    snapshots.flatMap((s) => s.documents.map((d) => d.hash)),
-  );
-  const stored = new Set(all.map((b) => String(b.hash)));
-  const blobs = local.size
-    ? [
-        ...all.filter((b) => used.has(String(b.hash))),
-        ...[...sharedTexts]
-          .filter(([key]) => !stored.has(key))
-          .map(([key, value]) => ({ hash: key, text: value })),
-      ]
-    : all;
+      ? db.prepare("SELECT hash,text FROM documents GROUP BY hash").iterate()
+      : eachBlob(db, version);
+  const blobs = [];
+  for (const blob of all) {
+    const key = String(blob.hash);
+    if (used && !used.has(key)) continue;
+    sharedTexts.delete(key);
+    count(Buffer.byteLength(String(blob.text)));
+    blobs.push(blob);
+  }
+  if (used)
+    for (const [hash, text] of sharedTexts) {
+      count(Buffer.byteLength(text));
+      blobs.push({ hash, text });
+    }
   const active = db
     .prepare("SELECT value FROM meta WHERE key='active'")
     .get()?.value;
@@ -157,6 +175,7 @@ export function commitValidatedHistory(
   db: Database,
   version: number,
   archive: import("zod").infer<typeof historySchema>,
+  checkSpace: () => void,
   expectedActive?: string | null,
 ) {
   beginImmediate(db);
@@ -183,21 +202,8 @@ export function commitValidatedHistory(
     const knownParent = db.prepare(
       "SELECT parent FROM checkpoint_parents WHERE checkpoint=?",
     );
-    // Look each pair up rather than loading every stored review.
-    const storedReview = db.prepare(
-      "SELECT 1 AS found FROM checkpoint_reviews WHERE checkpoint=? AND against=?",
-    );
-    const newReviews = new Set<string>();
-    let reviewBytes = 0;
-    for (const checkpoint of archive.revisions)
-      for (const against of checkpoint.reviewedAgainst ?? []) {
-        const key = checkpoint.id + ":" + against;
-        if (!newReviews.has(key) && !storedReview.get(checkpoint.id, against)) {
-          newReviews.add(key);
-          reviewBytes += Buffer.byteLength(checkpoint.id + against);
-        }
-      }
-    let lineageBytes = reviewBytes;
+    const before = retainedBytes(db, version);
+    const available = historyHeadroom(db.location()!);
     for (const checkpoint of archive.revisions) {
       const old = knownCheckpoint.get(checkpoint.id);
       // An archive exported without this store's private documents names a
@@ -225,10 +231,6 @@ export function commitValidatedHistory(
         throw new ArchitectureConflict(
           "A matching checkpoint has different parent history. Neither history was changed.",
         );
-      if (!lineage && checkpoint.parentId !== undefined)
-        lineageBytes += Buffer.byteLength(
-          checkpoint.id + (checkpoint.parentId ?? ""),
-        );
     }
     const combinedParents = new Map<string, string | null | undefined>(
       db
@@ -253,20 +255,9 @@ export function commitValidatedHistory(
         combinedParents.set(checkpoint.id, checkpoint.parentId);
     }
     validateParentGraph(combinedParents);
-    const known = new Set(
-      db
-        .prepare("SELECT hash FROM blobs")
-        .all()
-        .map((row) => String(row.hash)),
-    );
-    const knownSnapshots = new Set(
-      db
-        .prepare("SELECT id FROM revisions")
-        .all()
-        .map((row) => String(row.id)),
-    );
+    const knownSnapshot = db.prepare("SELECT 1 FROM revisions WHERE id=?");
     for (const snapshot of archive.snapshots)
-      if (knownSnapshots.has(snapshot.id)) {
+      if (knownSnapshot.get(snapshot.id)) {
         const stored = db
           .prepare("SELECT path,hash FROM documents WHERE revision=?")
           .all(snapshot.id)
@@ -283,45 +274,6 @@ export function commitValidatedHistory(
             "A matching snapshot has different document content. Neither history was changed.",
           );
       }
-    const additional =
-      archive.blobs
-        .filter((blob) => !known.has(blob.hash))
-        .reduce((n, blob) => n + blobCost(db, version, blob.text), 0) +
-      archive.snapshots
-        .filter((snapshot) => !knownSnapshots.has(snapshot.id))
-        .reduce(
-          (n, snapshot) =>
-            n +
-            Buffer.byteLength(
-              JSON.stringify({
-                indexVersion: 0,
-                id: snapshot.id,
-                contentHash: snapshot.contentHash,
-              }),
-            ),
-          0,
-        ) +
-      archive.revisions
-        .filter((checkpoint) => !knownCheckpoint.get(checkpoint.id))
-        .reduce(
-          (n, checkpoint) =>
-            n +
-            checkpointStorageBytes(
-              checkpoint.label,
-              checkpoint.source,
-              checkpoint.created,
-              checkpoint.id,
-              checkpoint.snapshot,
-            ),
-          0,
-        );
-    if (
-      retainedBytes(db, version) + additional + lineageBytes >
-      architectureLimits.retainedBytes
-    )
-      throw Error(
-        "History import exceeds the retained-content quota; existing history was preserved.",
-      );
     // The checkpoints this project lacked: what the import adds.
     const added = archive.revisions.filter(
       (checkpoint) => !knownCheckpoint.get(checkpoint.id),
@@ -333,8 +285,11 @@ export function commitValidatedHistory(
       putCheckpoint = db.prepare(
         "INSERT OR IGNORE INTO checkpoints VALUES(?,?,?,?,?)",
       );
+    // Keep an existing blob's layout. A newer chunker might otherwise
+    // insert parts that its unchanged manifest never references.
+    const knownBlob = db.prepare("SELECT 1 FROM blobs WHERE hash=?");
     for (const blob of archive.blobs)
-      putBlob(db, version, blob.hash, blob.text);
+      if (!knownBlob.get(blob.hash)) putBlob(db, version, blob.hash, blob.text);
     for (const snapshot of archive.snapshots) {
       putSnapshot.run(
         snapshot.id,
@@ -397,8 +352,11 @@ export function commitValidatedHistory(
     }
     syncAcknowledgements(db);
     const design = mergeDesignData(db, archive.design);
-    if (retainedBytes(db, version) > architectureLimits.retainedBytes)
-      throw Error("Retained-content quota exceeded");
+    if (retainedBytes(db, version) - before > available)
+      throw Error(
+        "Not enough space on the project volume for this history import.",
+      );
+    checkSpace();
     if (!current)
       db.prepare("INSERT INTO meta VALUES('active',?)").run(archive.active);
     if (!draft && archive.draft)
@@ -414,7 +372,7 @@ export function commitValidatedHistory(
       design,
     };
   } catch (error) {
-    db.exec("ROLLBACK");
+    if (db.isTransaction) db.exec("ROLLBACK");
     throw error;
   }
 }

@@ -36,8 +36,14 @@ export async function prepareDesign(
   current: ArchitectureDocument[],
   next: ArchitectureDocument[],
   signal: AbortSignal,
+  measureCapacity = false,
 ) {
-  const prepared = await prepareAndIndexInWorker(current, next, signal);
+  const prepared = await prepareAndIndexInWorker(
+    current,
+    next,
+    signal,
+    measureCapacity,
+  );
   const problem = planRecordNameProblem(
     prepared.index.entities,
     prepared.documents,

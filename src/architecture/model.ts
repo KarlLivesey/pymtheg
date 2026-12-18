@@ -43,7 +43,7 @@ export * from "./schema.js";
 /** Preserves every original document. The index is navigation, not semantic verification. */
 export function indexArchitecture(
   input: ArchitectureDocument[],
-  limits: { maxVisits?: number } = {},
+  limits: { maxVisits?: number; measureCapacity?: boolean } = {},
   /** Per-document results kept from earlier indexing (`index-cache.ts`). */
   cache?: IndexCache,
 ): ArchitectureIndex {
@@ -67,8 +67,9 @@ export function indexResident(
   input: ArchitectureDocument[],
   native: NativeRecords,
   cache?: IndexCache,
+  measureCapacity = false,
 ): ResidentIndex {
-  const resident = buildIndex(input, {}, cache, native);
+  const resident = buildIndex(input, { measureCapacity }, cache, native);
   // Its edges in the schema's field order, as an index read back from the
   // store has them: a view's answer is the same text as the stored index's.
   const { edges } = resident.index;
@@ -78,7 +79,7 @@ export function indexResident(
 
 function buildIndex(
   input: ArchitectureDocument[],
-  limits: { maxVisits?: number },
+  limits: { maxVisits?: number; measureCapacity?: boolean },
   cache: IndexCache | undefined,
   native?: NativeRecords,
 ): ResidentIndex {
@@ -115,7 +116,7 @@ function buildIndex(
     return { path: d.path, hash: documentHash(cache, d), bytes };
   });
   const total = documents.reduce((n, d) => n + d.bytes, 0);
-  if (total > architectureLimits.retainedBytes)
+  if (total > architectureLimits.designBytes)
     throw Error("Architecture design exceeds 512 MiB");
   // Native records share the design folder's storage bound. Check the
   // other documents before indexing, then charge any invalid plan to
@@ -126,8 +127,10 @@ function buildIndex(
   let imported = 0;
   function countImport(bytes: number) {
     imported += bytes;
-    if (imported > architectureLimits.snapshotBytes)
-      throw Error("Architecture import exceeds 64 MiB");
+    // Only a private preview may finish indexing an over-budget change,
+    // so it can measure both charges. The design bound still applies.
+    if (!limits.measureCapacity && imported > architectureLimits.snapshotBytes)
+      throw Error("Architecture import exceeds 128 MiB");
   }
   if (total > architectureLimits.snapshotBytes)
     for (const d of documents)

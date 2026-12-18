@@ -78,6 +78,7 @@ export async function previewProjectDocumentation(
     );
     options.onPreview?.({ token: preview.token, documents: found.documents });
     const blocked =
+      !!preview.capacity?.blockedBy ||
       preview.conflicts.length > 0 ||
       (preview.newlyBrokenAuthoredLinks.length > 0 &&
         !options.allowBrokenLinks);

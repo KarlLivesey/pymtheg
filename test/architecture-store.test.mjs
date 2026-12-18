@@ -3,9 +3,11 @@
 // and legacy databases, and portable history.
 import test from "node:test";
 import assert from "node:assert/strict";
+import { packedText, unpackText } from "../dist/storage/packed-text.js";
 import { mkdtemp, mkdir, chmod, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { pruneHistory } from "../dist/architecture/history-prune.js";
 import { DatabaseSync, StatementSync } from "node:sqlite";
 import { spawn, spawnSync } from "node:child_process";
 import {
@@ -1297,6 +1299,31 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     assert.equal(keptRetainedBytes(b.db, storedVersion(b.db, 7)), undefined);
     const reopened = track(await openArchitectureStore(join(root, "b")));
     kept(reopened);
+    const project = join(root, "b");
+    assert.equal(
+      (await pruneHistory(project, 1, undefined, signal)).revisions,
+      0,
+      "draft pins first revision",
+    );
+    const recovery = readStoreDraft(b);
+    await saveStoreDraft(b, recovery.version, {
+      ...recovery.draft,
+      baseRevision: v4.id,
+    });
+    const preview = await pruneHistory(project, 1, undefined, signal);
+    assert.ok(preview.revisions > 0);
+    assert.equal(readStoreDocument(b, v1.id, "note.md").text, "Original");
+    await pruneHistory(project, 1, preview.token, signal);
+    assert.equal(
+      readStoreDocument(b, v4.id, "long.md").text,
+      edited,
+      "draft base stays readable",
+    );
+    assert.equal(storeActiveRevisionId(b), local.id);
+    await assert.rejects(
+      pruneHistory(project, 1, preview.token, signal),
+      /preview token/,
+    );
   }));
 
 test("Studio versions: names, comparison, stale naming, legacy archives and size limits", () =>
@@ -1528,10 +1555,10 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       .prepare("SELECT parts FROM blobs WHERE hash=?")
       .get(planHash).parts;
     const chunkOf = db.prepare("SELECT text FROM blob_chunks WHERE hash=?");
+    const chunkText = (key) =>
+      unpackText(chunkOf.get(key).text, 16 * 1024 * 1024);
     db.prepare("INSERT INTO blob_chunks VALUES('@',?)").run(
-      JSON.parse(planParts)
-        .map((key) => chunkOf.get(key).text)
-        .join(""),
+      JSON.parse(planParts).map(chunkText).join(""),
     );
     const setParts = db.prepare("UPDATE blobs SET parts=? WHERE hash=?");
     setParts.run('"@"', planHash);
@@ -1547,9 +1574,13 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       .get(pageHash);
     // The page is chunked: its check hashes the stored chunks.
     assert.ok(parts);
-    db.prepare(
-      "UPDATE blob_chunks SET text = replace(text, 'Record', 'Rekord') WHERE hash=?",
-    ).run(JSON.parse(parts)[0]);
+    const firstChunk = JSON.parse(parts)[0];
+    const changedChunk = chunkText(firstChunk).replaceAll("Record", "Rekord");
+    assert.notEqual(changedChunk, chunkText(firstChunk));
+    db.prepare("UPDATE blob_chunks SET text = ? WHERE hash=?").run(
+      packedText(changedChunk),
+      firstChunk,
+    );
     const was = state();
     await assert.rejects(edit("Refused"), /corrupt/);
     assert.deepEqual(state(), was);

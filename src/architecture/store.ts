@@ -6,6 +6,7 @@
  * database, its read-only flag, the index cache and the background index
  * readers, and the functions here take it as their first argument. */
 import { codeLinkMark, markCodeLinkChanges } from "./code-link-changes.js";
+import { enforceHistorySpace } from "./history-space.js";
 import { withWriteLock } from "../storage/write-lock.js";
 import {
   branchCounts,
@@ -33,7 +34,6 @@ import { openDatabase } from "../storage/local.js";
 import { rmSync, statSync } from "node:fs";
 import { chmod } from "node:fs/promises";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { architectureLimits } from "./limits.js";
 import {
   documentSetHash,
   validateHistory,
@@ -146,6 +146,9 @@ export interface ArchitectureStore {
   readonly snapshotSource?: SnapshotSource;
   readonly storageVersion: number;
   recorded?: RecordedHistory;
+  /** Only the disposable copy used for a capacity preview. */
+  measureCapacity?: true;
+  prepareMeasurement?: CheckpointOptions["prepareMeasurement"];
   projectRoot: string;
   closed: boolean;
   readonly readAbort: AbortController;
@@ -252,25 +255,22 @@ export async function openArchitectureStore(
     );
     store.projectRoot = root;
     store.opened = opened;
-    // The quota's bytes kept by triggers (store-accounting.ts), summed once
-    // for a store that does not keep them yet, or kept for another version.
-    const counted = storedVersion(db, store.storageVersion);
-    if (keptRetainedBytes(db, counted) === undefined)
-      await withWriteLock(db, () => keepRetainedBytes(db, counted));
     // Code link writes marked by triggers (code-link-changes.ts).
     if (codeLinkMark(db) === null)
       await withWriteLock(db, () => markCodeLinkChanges(db));
     store.recorded = createRecordedHistory(
       db,
       options.writer ?? localHistoryWriter(root),
-      () => {
-        if (storeRetainedBytes(store) > architectureLimits.retainedBytes)
-          throw Error("Recorded history exceeds retained-content quota");
-      },
+      () => enforceHistorySpace(db, root),
     );
     // Fills the rows for a store made before they existed, and catches up
     // after any change made while they were not refreshed.
     await refreshStorePlanRowsLocked(store);
+    // The quota's bytes kept by triggers (store-accounting.ts), summed once
+    // for a store that does not keep them yet, or kept for another version.
+    const counted = storedVersion(db, store.storageVersion);
+    if (keptRetainedBytes(db, counted) === undefined)
+      await withWriteLock(db, () => keepRetainedBytes(db, counted));
     return store;
   } catch (e) {
     db.close();
@@ -285,7 +285,7 @@ export async function storeSnapshotChanged(store: ArchitectureStore) {
 function version(store: ArchitectureStore) {
   return storedVersion(store.db, store.storageVersion);
 }
-function storeRetainedBytes(store: ArchitectureStore) {
+export function storeRetainedBytes(store: ArchitectureStore) {
   return retainedBytes(store.db, version(store));
 }
 function writable(store: ArchitectureStore) {
@@ -410,7 +410,9 @@ async function keptStoreCheckpoint(
         documents,
         prepared,
         expectedRevision,
-        options,
+        store.prepareMeasurement
+          ? { ...options, prepareMeasurement: store.prepareMeasurement }
+          : options,
       ),
     signal,
   );
@@ -452,7 +454,9 @@ export async function saveStorePreparedCheckpoint(
         documents,
         prepared,
         expectedRevision,
-        options,
+        store.prepareMeasurement
+          ? { ...options, prepareMeasurement: store.prepareMeasurement }
+          : options,
       ),
     signal,
   );
@@ -461,7 +465,7 @@ export async function saveStorePreparedCheckpoint(
   return saved;
 }
 /** Refreshes the planning-record rows under the write lock, only when they are behind. */
-async function refreshStorePlanRowsLocked(
+export async function refreshStorePlanRowsLocked(
   store: ArchitectureStore,
   signal?: AbortSignal,
 ) {
@@ -678,7 +682,6 @@ export async function withdrawStoreBranchReview(
       withdrawBranchReview(
         store.db,
         store.recorded!,
-        version(store),
         id,
         expectedActive,
         metadata,
@@ -878,7 +881,12 @@ export function residentSide(
       id !== undefined && !store.db.isTransaction
         ? stateOf(store.db)
         : undefined;
-    const resident = indexResident(documents, native, store.residentCache);
+    const resident = indexResident(
+      documents,
+      native,
+      store.residentCache,
+      store.measureCapacity,
+    );
     return {
       view: overlayView(resident, native, {
         ...(id ? { id } : {}),
@@ -1105,7 +1113,7 @@ export function checkStoredDocuments(store: ArchitectureStore, id: string) {
 }
 /** `snapshotDocuments` as stored documents (stored-document.ts): each one's
  * hash and size read from the store (a chunked text's size summed from its
- * chunks, whole lines), its text read only when asked. A document whose
+ * chunks), its text read only when asked. A document whose
  * size cannot be read so (a store that keeps texts in its documents, or a
  * text not stored as it should be) is read. */
 function storedSnapshotDocuments(
@@ -1113,16 +1121,18 @@ function storedSnapshotDocuments(
   record: { chosen: string; snapshot: string },
 ): ArchitectureDocument[] {
   const v = version(store);
-  // Sizes are read in UTF-8 bytes from the stored text (`CAST … AS BLOB`),
-  // which gives the database's own encoding. A chunk list that is not a JSON array
+  // Read UTF-8 sizes from the compressed header or the original text.
+  // A chunk list that is not a JSON array
   // gives no size: the document is read, and refused as a read refuses it.
   if (v === 1 || !utf8(store)) return snapshotDocuments(store, record);
   const parts = chunkedStorage(v) ? "b.parts" : "NULL";
+  const size = (column: string) =>
+    `CASE WHEN typeof(${column})='blob' THEN pym_packed_size(substr(${column},1,4)) ELSE length(CAST(${column} AS BLOB)) END`;
   const read = (path: string) =>
     readStoreDocument(store, record.chosen, path).text;
   return store.db
     .prepare(
-      `SELECT d.path, d.hash, CASE WHEN b.hash IS NULL THEN NULL WHEN ${parts} IS NULL THEN length(CAST(b.text AS BLOB)) WHEN NOT json_valid(${parts}) THEN NULL WHEN json_type(${parts}) <> 'array' THEN NULL ELSE (SELECT CASE WHEN count(c.hash) = json_array_length(${parts}) THEN sum(length(CAST(c.text AS BLOB))) END FROM json_each(${parts}) AS j LEFT JOIN blob_chunks AS c ON c.hash = j.value) END AS bytes FROM documents AS d LEFT JOIN blobs AS b ON b.hash = d.hash WHERE d.revision = ? ORDER BY d.path`,
+      `SELECT d.path, d.hash, CASE WHEN b.hash IS NULL THEN NULL WHEN ${parts} IS NULL THEN ${size("b.text")} WHEN NOT json_valid(${parts}) THEN NULL WHEN json_type(${parts}) <> 'array' THEN NULL ELSE (SELECT CASE WHEN count(c.hash) = json_array_length(${parts}) THEN sum(${size("c.text")}) END FROM json_each(${parts}) AS j LEFT JOIN blob_chunks AS c ON c.hash = j.value) END AS bytes FROM documents AS d LEFT JOIN blobs AS b ON b.hash = d.hash WHERE d.revision = ? ORDER BY d.path`,
     )
     .all(record.snapshot)
     .map((r) =>
@@ -1304,7 +1314,13 @@ export async function commitStoreHistory(
   const committed = await withWriteLock(
     store.db,
     () =>
-      commitValidatedHistory(store.db, version(store), archive, expectedActive),
+      commitValidatedHistory(
+        store.db,
+        version(store),
+        archive,
+        store.recorded!.quota,
+        expectedActive,
+      ),
     signal,
   );
   await refreshStorePlanRowsLocked(store, signal);

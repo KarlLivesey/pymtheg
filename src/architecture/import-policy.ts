@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { compareText } from "../shared/order.js";
 import { architectureLimits } from "./limits.js";
-import type { ArchitectureDocument } from "./schema.js";
+import type { ArchitectureCapacity, ArchitectureDocument } from "./schema.js";
 import {
   projectDocumentationPath,
   documentationDirectory,
@@ -153,7 +153,7 @@ function checkDocumentCount(count: number) {
 export function checkFolderSelection(count: number, bytes: number) {
   if (bytes > architectureLimits.snapshotBytes)
     throw Error(
-      "The selected documents exceed the 64 MiB import limit. Select fewer or smaller documents.",
+      "The selected documents exceed the 128 MiB import limit. Select fewer or smaller documents.",
     );
   checkDocumentCount(count);
 }
@@ -349,4 +349,42 @@ export function preserveInventoryLocation(
     /* Invalid inventory stays visible to the ordinary importer. */
   }
   return incoming;
+}
+
+/** Byte estimates in the CLI and Studio use the same units and signs. */
+export function capacitySummary(capacity: ArchitectureCapacity) {
+  const lines = (["live", "retained"] as const).map((key) => {
+    const { used, limit, net, remaining } = capacity[key];
+    const balance =
+      remaining < 0 ? `${-remaining} over the limit` : `${remaining} left`;
+    const use =
+      key === "live"
+        ? `Live documents use ${used} of ${limit} bytes.`
+        : `Retained history uses ${used} bytes. The disk has ${capacity.diskAvailableBytes} bytes available for growth.`;
+    return `${use} Net change ${net > 0 ? "+" : ""}${net} bytes, ${balance}.`;
+  });
+  if (capacity.softBytes !== null)
+    lines.push(
+      `History soft limit ${capacity.softBytes} bytes. ${capacity.hardBytes === null ? "No hard limit configured." : `Hard limit ${capacity.hardBytes} bytes.`}`,
+    );
+  if (capacity.reclaimedBytes)
+    lines.push(
+      `Compression reclaims ${capacity.reclaimedBytes} bytes without deleting revisions.`,
+    );
+  if (
+    capacity.softBytes !== null &&
+    capacity.retained.used + capacity.retained.net >= capacity.softBytes
+  )
+    lines.push(
+      "History is at or above the soft limit. Review older revisions with pymtheg history prune.",
+    );
+  if (capacity.blockedBy) {
+    const charge = {
+      live: "live documents",
+      checkpoint: "the document content and checkpoint",
+      records: "the index records and their history",
+    }[capacity.blockedBy];
+    lines.push(`Import blocked. There is insufficient space for ${charge}.`);
+  }
+  return lines;
 }

@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Importing design documents through Studio.
-import test from "node:test";
+import test, { mock } from "node:test";
+import fs from "node:fs";
 import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { storeRetainedBytes } from "../dist/architecture/store.js";
 import { newPlanItem } from "../dist/architecture/planning.js";
 import * as studioService from "../dist/studio/service.js";
 
@@ -56,6 +58,9 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       initial.token,
       signal,
     );
+    const store = await app.architecture.architectureStore;
+    assert.equal(initial.capacity.retained.net, storeRetainedBytes(store));
+    assert.equal(initial.capacity.live.net, current.measurements.bytes);
     current = await studioService.savePlanItem(
       app,
       current.id,
@@ -123,10 +128,71 @@ test("import preview writes nothing; only the reviewed, current preview commits"
       refresh,
       signal,
     );
+    // Other writes leave one byte less than the reviewed refresh needs
+    // after the free-space reserve. Nothing in the store has changed.
+    const { net } = preview.capacity.retained;
+    const disk = mock.method(fs, "statfsSync", () => ({
+      blocks: 1000000n,
+      bsize: 1n,
+      bavail: 10000n + BigInt(net) - 1n,
+    }));
+    try {
+      await assert.rejects(
+        studioService.commitPreparedArchitectureImport(
+          app,
+          preview.token,
+          signal,
+        ),
+        /no longer room/,
+      );
+      const blocked = await studioService.previewArchitectureImport(
+        app,
+        "Refresh",
+        refresh,
+        signal,
+      );
+      assert.equal(blocked.capacity.retained.remaining, -1);
+      assert.equal(blocked.capacity.blockedBy, "records");
+      assert.equal((await head(app)).id, current.id);
+    } finally {
+      disk.mock.restore();
+    }
+    const limits = (hardBytes) =>
+      fs.writeFileSync(
+        join(root, ".pymtheg/settings.json"),
+        JSON.stringify({
+          version: 1,
+          scenarios: {},
+          history: { softBytes: 1, hardBytes },
+        }),
+      );
+    limits(2);
+    const full = await studioService.previewArchitectureImport(
+      app,
+      "Refresh",
+      refresh,
+      signal,
+    );
+    assert.ok(full.capacity.reclaimedBytes > 0);
+    assert.ok(full.capacity.blockedBy);
+    assert.equal((await head(app)).id, current.id);
+    // Exactly enough after lossless compaction.
+    limits(full.capacity.retained.used + full.capacity.retained.net);
+    preview = await studioService.previewArchitectureImport(
+      app,
+      "Refresh",
+      refresh,
+      signal,
+    );
+    assert.equal(preview.capacity.retained.remaining, 0);
     current = await studioService.commitPreparedArchitectureImport(
       app,
       preview.token,
       signal,
+    );
+    assert.equal(
+      storeRetainedBytes(store) - preview.capacity.retained.used,
+      preview.capacity.retained.net,
     );
     assert.ok(current.entities.some((e) => e.id === "plan:R1"));
     assert.deepEqual(

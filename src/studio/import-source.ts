@@ -3,6 +3,7 @@
 // Studio, into a project's architecture history: `pymtheg
 // import-architecture` and MCP `design_documents` both run it. A preview
 // reads the store (or none) and writes nothing.
+import { previewCapacity } from "../architecture/capacity.js";
 import { realpath, stat } from "node:fs/promises";
 import type { z } from "zod";
 import {
@@ -138,7 +139,8 @@ export async function importArchitectureBundleSource(
   );
   const broken = preview.newlyBrokenAuthoredLinks;
   const blocked = broken.length > 0 && !options.allowBrokenLinks;
-  const stopped = preview.conflicts.length > 0 || blocked;
+  const stopped =
+    preview.conflicts.length > 0 || blocked || !!preview.capacity?.blockedBy;
   const shown = {
     source: preview.source,
     changes: preview.summary,
@@ -155,6 +157,7 @@ export async function importArchitectureBundleSource(
                 "Native planning links would break. Review this preview; use --allow-broken-links only to accept that change explicitly.",
             }
           : {}),
+        capacity: preview.capacity,
         conflicts: preview.conflicts,
         warnings: preview.warnings,
         ready: !stopped,
@@ -277,7 +280,12 @@ export async function importArchitectureFolder(
     "refresh",
     { collectConflicts: true, resolutions: options.resolutions ?? [] },
   );
-  const prepared = await prepareDesign(current, merged.documents, signal);
+  const prepared = await prepareDesign(
+    current,
+    merged.documents,
+    signal,
+    options.preview,
+  );
   const brokenLinks = newlyBrokenAuthoredLinks(
     head,
     prepared.index,
@@ -287,14 +295,33 @@ export async function importArchitectureFolder(
   const inUse = store
     ? importRemovesRecordsInUse(store, head, prepared.index)
     : null;
+  const save = (target: ArchitectureStore, inTransaction?: () => void) =>
+    saveStoreCheckpoint(
+      target,
+      options.name ?? "Imported architecture",
+      loaded.root,
+      prepared.documents,
+      prepared.index,
+      head?.id ?? null,
+      {
+        skipUnchanged: options.name === undefined,
+        newFolder: !existing,
+        ...(inTransaction ? { inTransaction } : {}),
+      },
+      signal,
+    );
   if (
     options.preview ||
     !store ||
     merged.conflicts.length ||
     (brokenLinks.length && !allowBroken)
-  )
+  ) {
+    const capacity = merged.conflicts.length
+      ? null
+      : await previewCapacity(project, store, signal, save);
     return {
       summary: {
+        capacity,
         source,
         committed: false,
         ...(brokenLinks.length && !allowBroken
@@ -312,23 +339,22 @@ export async function importArchitectureFolder(
         ready:
           !merged.conflicts.length &&
           (!brokenLinks.length || allowBroken) &&
-          !inUse,
+          !inUse &&
+          !capacity?.blockedBy,
         newlyBrokenAuthoredLinks: brokenLinks,
       },
-      exitCode: merged.conflicts.length || brokenLinks.length || inUse ? 2 : 0,
+      exitCode:
+        merged.conflicts.length ||
+        brokenLinks.length ||
+        inUse ||
+        capacity?.blockedBy
+          ? 2
+          : 0,
     };
+  }
   // Records that work still uses may not disappear through an import.
   if (inUse) throw new ArchitectureConflict(inUse);
-  const index = await saveStoreCheckpoint(
-    store,
-    options.name ?? "Imported architecture",
-    loaded.root,
-    prepared.documents,
-    prepared.index,
-    head?.id ?? null,
-    { skipUnchanged: options.name === undefined },
-    signal,
-  );
+  const index = await save(store);
   // A source outside the project is shared by a label only; this machine
   // keeps where it is, so it can still read the source's attachments.
   if (sharedRoot === externalSourceLabel)

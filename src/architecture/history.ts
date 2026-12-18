@@ -287,7 +287,7 @@ export function validateHistory(raw: unknown): ArchitectureHistory {
         throw Error("Missing or duplicate history document");
       paths.add(document.path);
       bytes += sizes.get(document.hash)!;
-      if (bytes > limits.snapshotBytes)
+      if (bytes > limits.archiveBytes)
         throw Error(
           "History revision exceeds the 64 MiB logical snapshot byte limit",
         );

@@ -21,7 +21,14 @@ export function architectureWork(input: ArchitectureWorkerInput): unknown {
       );
       // A save is indexed and checked where it is saved (prepared-save.ts).
       if (input.save) return { documents };
-      return { documents, index: indexArchitecture(documents, {}, cache) };
+      return {
+        documents,
+        index: indexArchitecture(
+          documents,
+          { measureCapacity: !!input.measureCapacity },
+          cache,
+        ),
+      };
     }
     const archive = validateHistory(input.archive);
     return input.inspect ? historySummary(archive) : archive;
