@@ -38,6 +38,7 @@ export function compactHistory(
   root: string,
   apply: boolean,
   signal: AbortSignal,
+  onPiece?: () => void,
 ) {
   return withHistoryStore(root, apply, signal, ({ db }) => {
     if (apply) beginImmediate(db);
@@ -53,6 +54,7 @@ export function compactHistory(
         db,
         apply ? "compact" : "preview",
         signal,
+        onPiece,
       );
       if (apply && before - retainedBytes(db, version) !== reclaimedBytes)
         throw Error(

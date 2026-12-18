@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   historyStatusLines,
   type HistoryStatus,
 } from "../../src/architecture/history-status-lines";
+import { api } from "./api";
+import type { compactHistory } from "../../src/architecture/history-maintenance";
 import { usePanelRead } from "./usePanelRead";
 
 export function HistorySpaceDialog({
@@ -49,6 +51,7 @@ export function HistorySpaceDialog({
             Set limits in <code>.pymtheg/settings.json</code>. Pymtheg never
             prunes revisions automatically.
           </p>
+          {data.storageVersion !== null && <CompressionPreview />}
         </>
       )}
       <div className="modal-actions">
@@ -67,5 +70,79 @@ export function HistorySpaceDialog({
         </button>
       </div>
     </dialog>
+  );
+}
+
+// Refreshing usage or changing revisions unmounts this preview and discards
+// its estimate, which belongs to the previous read of the store.
+type Estimate = Awaited<ReturnType<typeof compactHistory>>;
+function CompressionPreview() {
+  const request = useRef<AbortController | null>(null);
+  const [progress, setProgress] = useState("");
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<Estimate>();
+  useEffect(() => () => request.current?.abort(), []);
+
+  async function preview() {
+    if (request.current) {
+      request.current.abort();
+      request.current = null;
+      setProgress("");
+      return;
+    }
+    const controller = new AbortController();
+    request.current = controller;
+    const { signal } = controller;
+    setProgress("Checking compression…");
+    setResult(undefined);
+    setError("");
+    try {
+      const answer = await api(
+        "architecture/history-compression",
+        undefined,
+        signal,
+        (message) => {
+          if (!signal.aborted) setProgress(message);
+        },
+      );
+      if (!signal.aborted) setResult(answer as Estimate);
+    } catch (e) {
+      if (!signal.aborted) setError(String(e));
+    } finally {
+      if (!signal.aborted) {
+        request.current = null;
+        setProgress("");
+      }
+    }
+  }
+
+  return (
+    <>
+      <button className="button secondary" onClick={() => void preview()}>
+        {progress
+          ? "Cancel preview"
+          : error
+            ? "Retry preview"
+            : "Preview compression"}
+      </button>
+      <div role="status">
+        {progress}
+        {result && (
+          <p>
+            {result.reclaimedBytes ? (
+              <>
+                Lossless compression could reclaim{" "}
+                {result.reclaimedBytes.toLocaleString("en-GB")} retained bytes.
+                Run <code>pymtheg history compact --apply</code> to compress.
+              </>
+            ) : (
+              "No further compression savings found."
+            )}{" "}
+            No changes saved.
+          </p>
+        )}
+      </div>
+      {error && <p role="alert">{error}</p>}
+    </>
   );
 }
