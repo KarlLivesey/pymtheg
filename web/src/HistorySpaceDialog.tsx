@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { useEffect, useRef, useState } from "react";
 import {
-  compressionLimitLines,
+  historyProjectionLines,
   historyStatusLines,
   type HistoryStatus,
 } from "../../src/architecture/history-status-lines";
@@ -187,7 +187,7 @@ function EstimateResult({ result }: { result: HistoryEstimate }) {
           )}{" "}
           No changes saved.
         </p>
-        {compressionLimitLines(result).map((line) => (
+        {historyProjectionLines(result).map((line) => (
           <p key={line}>{line}</p>
         ))}
       </>
@@ -204,6 +204,9 @@ function EstimateResult({ result }: { result: HistoryEstimate }) {
           : "No revisions can be removed with this setting."}{" "}
         No changes saved.
       </p>
+      {historyProjectionLines(result).map((line) => (
+        <p key={line}>{line}</p>
+      ))}
       {protection && (
         <p>
           Keeping {protection.kept} revisions because “{protection.label}” is
