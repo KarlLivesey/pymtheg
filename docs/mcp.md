@@ -1232,6 +1232,11 @@ expect(
 
 ## Design history
 
+Use **design_history** with `action: "status"` and no file to check retained
+bytes, soft and hard limits, reusable database space and available disk space.
+An unset limit is `null`. This reads local storage without loading shared
+edits or upgrading the database.
+
 Share a design by committing `.pymtheg/design/` with the code: every design
 change writes it, and a clone or pull loads it. **design_history** moves the
 whole history archive (every checkpoint, plan versions, code links and their
@@ -1248,6 +1253,8 @@ between pages. This hash covers the active documents only.
 ```js
 // verified-mcp
 // design-history
+const historySpace = await call("design_history", { action: "status" });
+expect(historySpace.retainedBytes > 0 && historySpace.reusableBytes >= 0);
 const exported = await call("design_history", {
   action: "export",
   file: "design-history.json",

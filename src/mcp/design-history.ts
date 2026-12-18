@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MIT
-/** Inspect, export or import a full history archive inside the project. */
+/** Check local history space or work with an archive inside the project. */
 import { z } from "zod";
 import type { McpServer } from "@modelcontextprotocol/server";
+import { projectRoot } from "../architecture/code-links-store.js";
+import { historyStatus } from "../architecture/history-status.js";
 import { sharedProjectPath } from "../storage/paths.js";
 import {
   exportHistoryFile,
@@ -22,7 +24,7 @@ export function registerDesignHistoryTools(
     "design_history",
     {
       description:
-        "Move a full design history archive between projects. To share the current design, commit .pymtheg/design/ with the code. inspect validates a project file without importing it. It returns counts, the active checkpoint and a page of document paths and hashes. Continue with offset=nextOffset and check contentHash is unchanged. export writes a new file, omitting private import sources unless includePrivate. import adds what the project lacks and refuses conflicting changes to the same version, link or checkpoint.",
+        "Check local history space or move a full design history archive between projects. status takes no file and reports retained bytes, limits and available space without upgrading the database or loading shared edits. To share the current design, commit .pymtheg/design/ with the code. inspect validates a project file without importing it. It returns counts, the active checkpoint and a page of document paths and hashes. Continue with offset=nextOffset and check contentHash is unchanged. export writes a new file, omitting private import sources unless includePrivate. import adds what the project lacks and refuses conflicting changes to the same version, link or checkpoint.",
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -30,13 +32,16 @@ export function registerDesignHistoryTools(
       },
       inputSchema: z
         .object({
-          action: z.enum(["export", "import", "inspect"]),
+          action: z.enum(["export", "import", "inspect", "status"]),
           ...page,
           file: z
             .string()
             .min(1)
             .max(4096)
-            .describe("project-relative path of the archive file"),
+            .optional()
+            .describe(
+              "Project-relative archive path. Required for export, import and inspect. Omit for status.",
+            ),
           includePrivate: z
             .boolean()
             .optional()
@@ -59,6 +64,17 @@ export function registerDesignHistoryTools(
           : null;
       try {
         await slot?.ready;
+        if (a.action === "status") {
+          if (a.file !== undefined)
+            throw Error(
+              "Use inspect for an archive or omit file for local history status.",
+            );
+          return output(await historyStatus(await projectRoot(workspace.root)));
+        }
+        if (a.file === undefined)
+          throw Error(
+            `History ${a.action} requires a project-relative archive file.`,
+          );
         const relative = sharedProjectPath(workspace.root, a.file);
         if (a.action === "inspect") {
           const { documents, ...summary } = await inspectHistoryFile(
