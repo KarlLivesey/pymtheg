@@ -10,12 +10,13 @@ import { isComposing } from "./search-keys";
 import { offsetsToMatch, sourcePage } from "./document-match";
 import { textPageCharacters } from "../../src/shared/text-pages";
 
+const maxQueryLength = 256;
 type Target = SourceLine | NonNullable<ReturnType<typeof documentMatch>>;
 
 export function DocumentReader({
   path,
   text,
-  query = "",
+  query: search = "",
   paths,
   fragment,
   onOpen,
@@ -32,6 +33,9 @@ export function DocumentReader({
   const [offsets, setOffsets] = useState([0]);
   const [notice, setNotice] = useState("");
   const [jump, setJump] = useState<Target>();
+  const [localQuery, setLocalQuery] = useState<string>();
+  const projectQuery = search.length <= maxQueryLength ? search : "";
+  const query = localQuery ?? projectQuery;
   const [miss, setMiss] = useState("");
   const mark = useRef<HTMLElement>(null);
   const page = sourcePage(text, offsets.at(-1)!, jump);
@@ -50,16 +54,16 @@ export function DocumentReader({
     setSource(true);
     setNotice("");
   }
-  function showMatch(at?: number) {
+  function showMatch(term: string, at?: number) {
     if (at !== undefined && at < 0) return;
     const found = documentMatch(
       text,
-      query,
+      term,
       match && at !== undefined ? { lower: match.lower, at } : undefined,
     );
     // A miss must leave the current source page boundaries intact.
     if (!found) {
-      setMiss(query);
+      setMiss(term);
       return;
     }
     showTarget(found);
@@ -122,11 +126,14 @@ export function DocumentReader({
             </button>
           </div>
         )}
-        {query.trim() && query.length <= 256 && (
+        {projectQuery.trim() && (
           <button
             type="button"
             className="text-link"
-            onClick={() => showMatch()}
+            onClick={() => {
+              setLocalQuery(undefined);
+              showMatch(projectQuery);
+            }}
           >
             Show match in source
           </button>
@@ -137,7 +144,7 @@ export function DocumentReader({
               type="button"
               className="button secondary"
               disabled={match.previous < 0}
-              onClick={() => showMatch(match.previous)}
+              onClick={() => showMatch(query, match.previous)}
             >
               Previous match
             </button>
@@ -145,7 +152,7 @@ export function DocumentReader({
               type="button"
               className="button secondary"
               disabled={match.next < 0}
-              onClick={() => showMatch(match.next)}
+              onClick={() => showMatch(query, match.next)}
             >
               Next match
             </button>
@@ -169,11 +176,39 @@ export function DocumentReader({
         </button>
       </div>
       {notice && <p role="status">{notice}</p>}
-      {miss && miss === query && (
+      {miss && miss === query && (source || localQuery === undefined) && (
         <p role="status">No match in the document text.</p>
       )}
       {source ? (
         <>
+          <form
+            className="trace-jump"
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (query.trim()) showMatch(query);
+            }}
+          >
+            <label>
+              Find in document
+              <input
+                className="text-input"
+                type="search"
+                maxLength={maxQueryLength}
+                value={query}
+                onChange={(event) => {
+                  setLocalQuery(event.target.value);
+                  setMiss("");
+                }}
+              />
+            </label>
+            <button
+              type="submit"
+              className="button secondary"
+              disabled={!query.trim()}
+            >
+              Find
+            </button>
+          </form>
           <DocumentLineJump text={text} onJump={showTarget} />
           <p className="muted">
             Original source · characters {page.offset + (text.length ? 1 : 0)}–
@@ -205,7 +240,10 @@ export function DocumentReader({
                     )
                       return;
                     event.preventDefault();
-                    showMatch(event.shiftKey ? match.previous : match.next);
+                    showMatch(
+                      query,
+                      event.shiftKey ? match.previous : match.next,
+                    );
                   }}
                 >
                   {text.slice(target.start, target.end)}

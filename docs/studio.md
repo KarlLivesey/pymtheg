@@ -702,8 +702,10 @@ to keep your search and the results already loaded.
 In Documents, open a result and choose **Show match in source** to jump to
 the first occurrence, even beyond the Markdown preview. Use **Next match**
 and **Previous match** across source pages. With the highlight focused,
-Enter moves forward and Shift+Enter moves back. In **Exact source**, enter a
-line number and choose **Go to line** to highlight it. Lines start at 1.
+Enter moves forward and Shift+Enter moves back. In **Exact source**, type
+in **Find in document** and press Enter to search all pages without changing
+the project search. To highlight a line, enter its number and choose
+**Go to line**. Lines start at 1.
 
 Edits save a new revision. Drafts are kept separately and offered for explicit
 recovery after restart; they never silently become accepted architecture.

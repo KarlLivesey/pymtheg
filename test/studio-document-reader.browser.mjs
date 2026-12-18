@@ -71,6 +71,10 @@ try {
     await reader.locator(".architecture-document").textContent(),
     text,
   );
+  const find = reader.getByLabel("Find in document");
+  await find.fill("receipt");
+  await find.press("Enter");
+  await expect(reader.locator("mark")).toHaveText("Receipt");
   const line = reader.getByLabel("Source line");
   await line.fill("3");
   await line.press("Enter");
