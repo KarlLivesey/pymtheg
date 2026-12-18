@@ -29,10 +29,12 @@ test("project scenarios are discovered from imported file directories", async ()
   try {
     await mkdir(join(dir, "source"));
     await mkdir(join(dir, ".pymtheg"), { recursive: true });
+    const history = { softBytes: "1 GB", hardBytes: "1 GiB" };
     await writeFile(
       join(dir, ".pymtheg/settings.json"),
       JSON.stringify({
         version: 1,
+        history,
         scenarios: {
           small: {
             file: "source/main.pym",
@@ -44,6 +46,7 @@ test("project scenarios are discovered from imported file directories", async ()
     );
     const found = await findConfig(join(dir, "source"));
     assert.equal(found.root, dir);
+    assert.deepEqual(found.config.history, history);
     assert.deepEqual(found.config.scenarios.small.scope.inputs.n, [0, 1, 2]);
     assert.match(found.hash, /^[0-9a-f]{64}$/);
     await writeFile(

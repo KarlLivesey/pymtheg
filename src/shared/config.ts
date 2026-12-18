@@ -155,26 +155,56 @@ export interface GraphConfig {
   /** Paths the graph never reads, in .gitignore syntax, relative to the project root. */
   exclude?: string[];
 }
-export interface HistoryLimits {
-  softBytes?: number;
-  hardBytes?: number;
+export interface HistoryLimits<Size = number> {
+  softBytes?: Size;
+  hardBytes?: Size;
 }
+
+const historyUnits = new Map([
+  ["B", 1],
+  ["kB", 1_000],
+  ["KB", 1_000],
+  ["MB", 1_000_000],
+  ["GB", 1_000_000_000],
+  ["TB", 1_000_000_000_000],
+  ["KiB", 1024],
+  ["MiB", 1024 ** 2],
+  ["GiB", 1024 ** 3],
+  ["TiB", 1024 ** 4],
+]);
+
 export function historyLimits(value: unknown): HistoryLimits {
   if (!object(value)) throw Error("history must be an object");
-  for (const [key, n] of Object.entries(value)) {
+  const limits: HistoryLimits = {};
+  for (const [key, size] of Object.entries(value)) {
     if (key !== "softBytes" && key !== "hardBytes")
       throw Error(`Unknown history setting: ${key}`);
-    if (!Number.isSafeInteger(n) || Number(n) <= 0)
-      throw Error(`history.${key} must be a positive whole byte count`);
+    let bytes = size;
+    if (typeof size === "string") {
+      const match = /^(\d+) *([a-zA-Z]+)$/.exec(size.trim());
+      const unit = match && historyUnits.get(match[2]!);
+      if (match && unit) bytes = Number(match[1]) * unit;
+    }
+    if (typeof bytes !== "number" || !Number.isSafeInteger(bytes) || bytes <= 0)
+      throw Error(
+        `history.${key} must be a positive whole byte count or a whole size such as "800 MB" or "1 GiB"`,
+      );
+    limits[key] = bytes;
   }
-  const { softBytes, hardBytes } = value as HistoryLimits;
+  const { softBytes, hardBytes } = limits;
   if (
     softBytes !== undefined &&
     hardBytes !== undefined &&
     softBytes >= hardBytes
   )
     throw Error("history.softBytes must be smaller than history.hardBytes");
-  return value;
+  return limits;
+}
+
+// Saving an unrelated scenario should keep the user's chosen units.
+function historySettings(value: unknown): HistoryLimits<number | string> {
+  historyLimits(value);
+  return value as HistoryLimits<number | string>;
 }
 
 export interface ProjectConfig {
@@ -182,7 +212,7 @@ export interface ProjectConfig {
   defaultFile?: string;
   sources?: SourcePolicy;
   graph?: GraphConfig;
-  history?: HistoryLimits;
+  history?: HistoryLimits<number | string>;
   scenarios: Record<string, Scenario>;
 }
 export function graphConfig(value: unknown): GraphConfig {
@@ -350,7 +380,7 @@ export function projectConfig(value: unknown): ProjectConfig {
       : { sources: readSourcePolicy(value.sources) }),
     ...(value.history === undefined
       ? {}
-      : { history: historyLimits(value.history) }),
+      : { history: historySettings(value.history) }),
     ...(value.graph === undefined ? {} : { graph: graphConfig(value.graph) }),
   };
 }

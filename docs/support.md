@@ -250,7 +250,8 @@ resolved.
 - **History space.** Run `pymtheg history status [--json]` to see local usage,
   limits, reusable database space and available disk space without loading
   shared changes or upgrading the store. Set `history.softBytes` and
-  `history.hardBytes` in `.pymtheg/settings.json`. The soft limit starts
+  `history.hardBytes` in `.pymtheg/settings.json` using byte counts or
+  whole sizes such as `"800 MB"` and `"1 GiB"`. The soft limit starts
   lossless compaction. Run `pymtheg history compact` to preview savings at
   any time. Add `--apply` to compress local history and keep every revision.
   Back up older stores first. The preview measures compression alone. An
