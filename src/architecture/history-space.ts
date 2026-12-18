@@ -8,6 +8,7 @@ import { parseIntegerJson } from "../shared/integer-json.js";
 import { decodeUtf8 } from "../shared/text.js";
 import { storagePath } from "../storage/local.js";
 import { packedText } from "../storage/packed-text.js";
+import { historyLimitMessage } from "./history-status-lines.js";
 import {
   checkHistorySpace,
   retainedBytes,
@@ -117,6 +118,8 @@ export function reclaimHistory(
   return reclaimed;
 }
 
+export class HistoryLimitError extends Error {}
+
 export function enforceHistorySpace(db: Database, root: string) {
   const policy = historyPolicy(root);
   if (policy.soft !== null) {
@@ -129,9 +132,7 @@ export function enforceHistorySpace(db: Database, root: string) {
         used = retainedBytes(db, version);
     }
     if (policy.hard !== null && used > policy.hard)
-      throw Error(
-        "The design exceeds the configured history hard limit after compression. Nothing was saved. Raise history.hardBytes or preview pruning with pymtheg history prune --keep N.",
-      );
+      throw new HistoryLimitError(historyLimitMessage(used, policy.hard));
   }
   checkHistorySpace(db);
 }

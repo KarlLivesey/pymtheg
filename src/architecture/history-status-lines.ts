@@ -7,6 +7,15 @@ export type HistoryStatus = Awaited<ReturnType<typeof historyStatus>>;
 
 const bytes = (n: number) =>
   `${n.toLocaleString("en-GB")} ${n === 1 ? "byte" : "bytes"}`;
+
+export function historyLimitMessage(used: number, hard: number) {
+  return (
+    `After compression, this save would bring retained history to ${bytes(used)}, ` +
+    `${bytes(used - hard)} over the configured history hard limit of ${bytes(hard)}. ` +
+    "Nothing was saved. Raise history.hardBytes in .pymtheg/settings.json or preview pruning with pymtheg history prune --keep N."
+  );
+}
+
 function limit(name: string, value: number | null, retainedBytes: number) {
   if (value === null) return `No ${name.toLowerCase()} limit configured.`;
   const difference = value - retainedBytes;
