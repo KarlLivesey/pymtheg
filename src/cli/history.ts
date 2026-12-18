@@ -161,20 +161,27 @@ export async function historyCommand(
         apply,
         signal,
       );
-      return report(
-        result,
-        result.applied
-          ? [
-              `Removed ${result.revisions} revisions and reclaimed ${result.reclaimedBytes} retained bytes.`,
-            ]
-          : [
-              `Would permanently remove ${result.revisions} revisions including ${result.contentBytes} bytes of unshared document content. No changes saved.`,
-              "The active revision, protected history and audit receipts stay.",
-              ...(result.revisions
-                ? [`Repeat with --apply ${result.token} to confirm.`]
-                : []),
-            ],
-      );
+      const { protection, revisions, reclaimedBytes, contentBytes } = result;
+      const count = `${revisions} ${revisions === 1 ? "revision" : "revisions"}`;
+      if (result.applied)
+        return report(result, [
+          `Removed ${count} and reclaimed ${reclaimedBytes} retained bytes.`,
+        ]);
+      const lines = [
+        revisions
+          ? `Would permanently remove ${count} including ${contentBytes} bytes of unshared document content. No changes saved.`
+          : `No revisions can be removed with --keep ${keep}. No changes saved.`,
+      ];
+      if (protection)
+        lines.push(
+          `Keeping ${protection.kept} revisions on the active branch. ${JSON.stringify(protection.label)} (${protection.id.slice(0, 12)}) is protected (${protection.reasons.join(", ")}).`,
+        );
+      if (revisions)
+        lines.push(
+          "The active revision, protected history and audit receipts stay.",
+          `Repeat with --apply ${result.token} to confirm.`,
+        );
+      return report(result, lines);
     }
     if (!file || (action === "compare" && !second))
       throw Error(`Use: ${historyUsage}`);

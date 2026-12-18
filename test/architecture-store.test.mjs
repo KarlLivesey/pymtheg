@@ -1307,11 +1307,10 @@ test("portable history round-trips versions and drafts; a corrupt archive change
     const reopened = track(await openArchitectureStore(join(root, "b")));
     kept(reopened);
     const project = join(root, "b");
-    assert.equal(
-      (await pruneHistory(project, 1, undefined, signal)).revisions,
-      0,
-      "draft pins first revision",
-    );
+    const pinned = await pruneHistory(project, 1, undefined, signal);
+    assert.equal(pinned.revisions, 0, "draft pins first revision");
+    assert.equal(pinned.protection.id, v1.id);
+    assert.deepEqual(pinned.protection.reasons, ["recovery draft"]);
     const recovery = readStoreDraft(b);
     await saveStoreDraft(b, recovery.version, {
       ...recovery.draft,

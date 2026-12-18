@@ -885,6 +885,7 @@ can be reused even when the database file stays the same size.
 Pymtheg never prunes automatically. Run `pymtheg history prune --keep 100`
 to preview permanently removing the oldest revisions while keeping at least
 the latest 100 on the active branch. Plan baselines, active evidence, drafts,
-branch points and reviews can protect more. Back up anything you need.
+branch points and reviews can protect more. If they do, the preview names
+the oldest revision that must stay and explains why. Back up anything you need.
 Repeat the command with `--apply TOKEN` using the returned token to remove
 the previewed revisions and their unshared content. Audit receipts remain.
