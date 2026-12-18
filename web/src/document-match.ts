@@ -1,32 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { textPage, textPageCharacters } from "../../src/shared/text-pages";
 
-export type DocumentMatch = { start: number; end: number };
-
-/** Use the same case conversion as document search, but highlight the
- * original characters even when lowercasing expands one of them. */
-export function documentMatch(
-  text: string,
-  query: string,
-): DocumentMatch | null {
-  const lower = text.toLowerCase();
-  const needle = query.toLowerCase();
-  const at = lower.indexOf(needle);
-  if (at < 0) return null;
-  const end = at + needle.length;
-  if (lower.length === text.length) return { start: at, end };
-
-  let original = 0;
-  let folded = 0;
-  let start = 0;
-  for (const character of text) {
-    if (folded <= at) start = original;
-    folded += character.toLowerCase().length;
-    original += character.length;
-    if (folded >= end) return { start, end: original };
-  }
-  return null;
-}
+import type { DocumentMatch } from "../../src/shared/document-search";
 
 /** If the page would divide the match, end just before it. Back and
  * forward then show the same contiguous pages as the jump. */

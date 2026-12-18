@@ -4,6 +4,8 @@ import { beginImmediate } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync as Database, SQLOutputValue } from "node:sqlite";
 import { hash } from "../shared/identity.js";
+import { originalMatch } from "../shared/document-search.js";
+import { textPage } from "../shared/text-pages.js";
 import { sharedProjectPath, sharedSourceLabel } from "../storage/paths.js";
 import {
   recordedNow,
@@ -521,15 +523,18 @@ export function searchPage(
   let total = 0;
   for (const row of documents.iterate(snapshotId(db, version, revision))) {
     const { path, text } = checkedDocument(db, version, row);
-    const found = text.toLowerCase().indexOf(needle);
+    const lower = text.toLowerCase();
+    const found = lower.indexOf(needle);
     if (found < 0 && !path.toLowerCase().includes(needle)) continue;
     if (total++ < offset || matches.length >= limit) continue;
-    const at = Math.max(0, found);
-    matches.push({
-      path,
-      snippet:
-        (at > 80 ? "…" : "") + text.slice(Math.max(0, at - 80), at + 180),
-    });
+    const match = originalMatch(text, lower, found, needle.length);
+    const at = match?.start ?? 0;
+    let start = Math.max(0, at - 80);
+    // Leave a whole character at each edge and include even a long match.
+    if (start > 0 && /[\uDC00-\uDFFF]/.test(text[start]!)) start--;
+    const end = Math.max(at + 180, match?.end ?? 0);
+    const snippet = textPage(text, start, end - start).text;
+    matches.push({ path, snippet: (start ? "…" : "") + snippet });
   }
   return {
     total,
