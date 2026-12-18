@@ -843,6 +843,7 @@ export function ArchitectureView({
                   view={view}
                   detail={detail}
                   openedDocument={openedDocument}
+                  documentQuery={view === "documents" ? query : ""}
                   byId={byId}
                   need={lookup.need}
                   impactCount={impactCount}
