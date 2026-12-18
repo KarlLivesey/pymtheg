@@ -120,6 +120,10 @@ try {
   await page.getByRole("menuitem", { name: "History space" }).click();
   const space = page.getByRole("dialog", { name: "History space" });
   await expect(space).toContainText(/Retained history uses [1-9]/);
+  await space.getByRole("button", { name: "Preview compression" }).click();
+  await expect(space).toContainText(
+    /Lossless compression could reclaim [1-9][0-9,]* retained bytes/,
+  );
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
   const downloaded = page.waitForEvent("download");

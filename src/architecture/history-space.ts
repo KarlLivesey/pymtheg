@@ -44,6 +44,7 @@ export function reclaimHistory(
   db: Database,
   mode: "save" | "original" | "preview" | "compact" = "save",
   signal?: AbortSignal,
+  onPiece?: () => void,
 ) {
   const schema = mode === "original" ? "original" : "main";
   const apply = mode === "save" || mode === "compact";
@@ -74,6 +75,7 @@ export function reclaimHistory(
       `UPDATE main.${table} SET ${column}=? WHERE rowid=?`,
     );
     for (const row of rows.iterate(last, through)) {
+      onPiece?.();
       signal?.throwIfAborted();
       const text = String(row.content);
       const data = packedText(text);
@@ -90,6 +92,7 @@ export function reclaimHistory(
         "UPDATE main.recorded_change_parts SET text=? WHERE change=? AND part=?",
       );
       for (const row of parts.iterate(last, through)) {
+        onPiece?.();
         signal?.throwIfAborted();
         const text = String(row.text);
         const data = packedText(text);
