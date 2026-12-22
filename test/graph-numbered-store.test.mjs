@@ -339,6 +339,12 @@ test("a first index by number survives a second run, a kill and a restart", asyn
     );
   const numbers = numbersOf();
   assert.equal(run.claimEdits(editing, run.runSequence(editing)), false);
+  // A write that failed after one that was kept leaves the mark, also when
+  // that one only took the last context file away.
+  contexts.writeContexts(editing, []);
+  numbered.commitWrites(editing);
+  assert.throws(() => edited.replaceFile(editing, { path: "/" }));
+  assert.ok(mark());
   applyEdits();
   numbered.commitWrites(editing);
   // Stopped before its finish, it leaves its mark: the next run writes every

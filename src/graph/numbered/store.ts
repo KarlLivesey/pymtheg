@@ -245,7 +245,8 @@ export function commitWrites(store: NumberedStore): void {
       refreshPairs((sql) => statement(store, sql), file);
     store.changedFiles?.clear();
     store.db.exec("COMMIT");
-    if (store.openRows) store.claim = undefined;
+    // The graph is no longer as the claim found it, however few rows changed.
+    store.claim = undefined;
     store.openRows = undefined;
   } catch (error) {
     undoWrites(store);
