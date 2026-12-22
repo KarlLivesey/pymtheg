@@ -262,6 +262,9 @@ test("seeded edits through one production session each equal a cold index", asyn
     // And the files read as text to find those spelling a changed name.
     const nameTexts = [];
     const texts = () => graphWork.counts["analyze.rust.nameTextsRead"] ?? 0;
+    // And the resolver setups each edit builds.
+    const madeSetups = [];
+    const made = () => graphWork.counts["analyze.rust.setupsMade"] ?? 0;
     // And the kept setup's counted size in the last Rust edit's runs.
     let setupBytes = 0;
     const setupSize = () =>
@@ -272,6 +275,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       const setupsBefore = setups();
       const checksBefore = checks();
       const textsBefore = texts();
+      const madeBefore = made();
       // A step writes one file, or several (null: removed) in one run.
       for (const [name, body] of Array.isArray(path) ? path : [[path, text]])
         if (body === null) rmSync(join(root, name));
@@ -285,6 +289,7 @@ test("seeded edits through one production session each equal a cold index", asyn
         reusedSetup.push(setups() - setupsBefore);
         checkedSetup.push(checks() - checksBefore);
         nameTexts.push(texts() - textsBefore);
+        madeSetups.push(made() - madeBefore);
       }
       if (memoHits) {
         assert.ok(statistics.modelMemo.scans > scans, `scans after ${path}`);
@@ -309,6 +314,9 @@ test("seeded edits through one production session each equal a cold index", asyn
     // kept (compared with a fresh one too), so the edit that adds an item
     // makes one setup, not two.
     assert.deepEqual(checkedSetup, [0, 1, 0, 1, 1, 1]);
+    // An added call changes no surface, so the first edit's two passes share
+    // one setup; so do later edits' with the kept one.
+    assert.deepEqual(madeSetups, [1, 0, 0, 0, 1, 0]);
     // The first edit that changes a name reads every file (the edited one
     // twice); the next only the edited one, which alone can spell its names.
     assert.deepEqual(nameTexts, [0, 0, 0, 0, 4, 2]);
