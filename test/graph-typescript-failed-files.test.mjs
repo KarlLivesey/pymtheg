@@ -439,6 +439,7 @@ test("what holds an unread type decides nothing, and a type a failed file also d
       "data.ts": [
         "export const id = 123;",
         "export type Key = string;",
+        "export interface Data { key: number }",
         "declare global {",
         "  interface Router { run(): void }",
         "  interface Own { twice(x: number): void }",
@@ -447,7 +448,7 @@ test("what holds an unread type decides nothing, and a type a failed file also d
         "",
       ].join("\n"),
       "use.ts": [
-        'import { id, type Key } from "./data";',
+        'import { id, type Data, type Key } from "./data";',
         "class A { run() {} }",
         "class B { run() {} }",
         // An argument holds an unread type, at any depth.
@@ -467,6 +468,15 @@ test("what holds an unread type decides nothing, and a type a failed file also d
         "let later;",
         "later = pick(options);",
         "later.run(); // later",
+        // The compiler reads it as another type, which a candidate refuses.
+        "declare function select(k: string): A;",
+        "declare function select(k: PropertyKey): B;",
+        "declare const key: keyof Data;",
+        "select(key).run(); // key",
+        "declare function choose(v: { key: number }): A;",
+        "declare function choose(v: object): B;",
+        "declare const copy: { [K in keyof Data]: Data[K] };",
+        "choose(copy).run(); // mapped",
         // A candidate's constraint or parameter does.
         "declare function bound<T extends Key>(o: T): A;",
         "declare function bound(o: number): B;",
@@ -500,6 +510,8 @@ test("what holds an unread type decides nothing, and a type a failed file also d
         "callback",
         "tagged",
         "later",
+        "key",
+        "mapped",
         "constraint",
         "parameter",
         "inherited",

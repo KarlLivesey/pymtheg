@@ -332,11 +332,9 @@ export function failedDependence(files: FailedFiles) {
         checker,
         signatures,
         node,
-        // Arithmetic on `any` is `number`, but may be `bigint`.
-        (argument) =>
-          !!(
-            checker.getTypeAtLocation(argument).flags & ts.TypeFlags.NumberLike
-          ) && !!held(argument),
+        // The compiler reads an unread part as another type: `keyof` one is
+        // any key, arithmetic on one is `number`.
+        (argument, taken) => !!heldAmong([argument, taken]),
       );
       const results = new Set(
         left.map((signature) => {

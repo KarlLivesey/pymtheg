@@ -29,8 +29,11 @@ export function acceptingOverloads(
   checker: ts.TypeChecker,
   signatures: readonly ts.Signature[],
   call: CallLike,
-  /** An argument whose type says less than it seems: any overload takes it. */
-  open: (argument: ts.Expression) => boolean,
+  /**
+   * Whether the compiler's no says nothing, for an argument and the type its
+   * parameter is written with.
+   */
+  open: (argument: ts.Expression, taken: ts.TypeNode | undefined) => boolean,
 ): readonly ts.Signature[] {
   if (signatures.length < 2 || ts.isTaggedTemplateExpression(call))
     return signatures;
@@ -93,7 +96,7 @@ export function mayAccept(
   checker: ts.TypeChecker,
   declaration: ts.Declaration,
   call: ts.CallExpression | ts.NewExpression,
-  open?: (argument: ts.Expression) => boolean,
+  open?: (argument: ts.Expression, taken: ts.TypeNode | undefined) => boolean,
 ): boolean {
   if (!ts.isFunctionLike(declaration)) return true;
   const signature = checker.getSignatureFromDeclaration(declaration);
@@ -121,15 +124,13 @@ export function mayAccept(
     if (!parameter || parameter.dotDotDotToken) return true;
     const symbol = checker.getSymbolAtLocation(parameter.name);
     if (!symbol || !ts.isIdentifier(parameter.name)) return true;
-    if (
-      open &&
-      ((parameter.type && namesTypeParameter(checker, parameter.type)) ||
-        open(argument))
-    )
+    if (open && parameter.type && namesTypeParameter(checker, parameter.type))
       return true;
-    return checker.isTypeAssignableTo(
-      checker.getTypeAtLocation(argument),
-      checker.getTypeOfSymbolAtLocation(symbol, parameter),
+    return (
+      checker.isTypeAssignableTo(
+        checker.getTypeAtLocation(argument),
+        checker.getTypeOfSymbolAtLocation(symbol, parameter),
+      ) || !!open?.(argument, parameter.type)
     );
   });
 }
