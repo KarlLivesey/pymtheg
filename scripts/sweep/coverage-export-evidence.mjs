@@ -3,10 +3,10 @@
 // source clues and the observations it remembers per link.
 
 import { readFileSync } from "node:fs";
-import { isBuiltin } from "node:module";
 import { join, posix, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { contexts as storedContexts, fileSnapshot, findSymbols, linksForFile } from "../../dist/graph/store.js";
 import { cargoPathLocations, checkoutLocation, npmPathLocation, yarnArchivePackages } from "./coverage-locations.mjs";
 import { rustPreludeMacros, rustPreludeTypes, workspaceNames } from "./coverage-rules.mjs";
 
@@ -23,8 +23,8 @@ export async function loadReaders(packageRoot) {
   return { ts: ts.default, go, rust, toml };
 }
 
-export function projectEvidence(db, readers, files, paths, symlinks, checkout) {
-  const contexts = db.prepare("SELECT body FROM graph_contexts").all().map(({ body }) => JSON.parse(body));
+export function projectEvidence(store, readers, files, paths, symlinks, checkout) {
+  const contexts = storedContexts(store);
   const tsPackages = new Set();
   const tsExternal = new Set();
   const tsAliasStrings = new Set();
@@ -113,19 +113,18 @@ export function projectEvidence(db, readers, files, paths, symlinks, checkout) {
     }
     rustByDirectory.set(dir, entries);
   }
-  for (const { name } of db.prepare("SELECT DISTINCT name FROM graph_symbols WHERE json_extract(body,'$.module')='rust' AND json_extract(body,'$.kind')='module'").iterate()) rustLocal.add(name);
-  if (files.some(({ module }) => module === "rust")) {
-    for (const { source } of db.prepare("SELECT json_extract(body,'$.text') AS source FROM graph_files WHERE json_extract(body,'$.module')='rust'").iterate()) {
-      const text = source ?? "";
-      explicitPrelude ||= /\bno_implicit_prelude\b/.test(text);
-      opaqueMacroImports ||= /#\s*\[\s*macro_use\b/.test(text);
-      noStd ||= /\bno_std\b/.test(text);
-      for (const [, name] of text.matchAll(/\b(?:macro_rules\s*!|macro|struct|enum|type|trait|mod|union)\s+(?:r#)?(\w+)/g)) {
-        if (rustPreludeMacros.has(name) || rustPreludeTypes.has(name)) rustShadows.add(name);
-      }
+  for (const { name, module } of findSymbols(store, { kind: "module" })) if (module === "rust") rustLocal.add(name);
+  for (const { path, module } of files) {
+    if (module !== "rust") continue;
+    const text = fileSnapshot(store, path)?.text ?? "";
+    explicitPrelude ||= /\bno_implicit_prelude\b/.test(text);
+    opaqueMacroImports ||= /#\s*\[\s*macro_use\b/.test(text);
+    noStd ||= /\bno_std\b/.test(text);
+    for (const [, name] of text.matchAll(/\b(?:macro_rules\s*!|macro|struct|enum|type|trait|mod|union)\s+(?:r#)?(\w+)/g)) {
+      if (rustPreludeMacros.has(name) || rustPreludeTypes.has(name)) rustShadows.add(name);
     }
-    for (const { body } of db.prepare("SELECT body FROM graph_links WHERE module='rust' AND kind='imports'").iterate()) {
-      const { targetName, data } = JSON.parse(body);
+    for (const { kind, targetName, data } of linksForFile(store, path)) {
+      if (kind !== "imports") continue;
       const name = data?.alias;
       if (name && (rustPreludeMacros.has(name) || rustPreludeTypes.has(name)) && !/^(?:::)?(?:std|core|alloc)::/.test(targetName)) rustShadows.add(name);
     }
@@ -196,19 +195,6 @@ export function addObservation(observations, identity, make) {
     observations.set(identity, entry);
   }
   entry.links++;
-}
-
-// Classify a lost legacy credit without changing its historical score. A
-// path beyond a written export needs a declaring member from the checker.
-export function legacyTypeScriptProof(link, evidence) {
-  if (["imports", "exports"].includes(link.kind)) return "written-name";
-  const [head, ...tail] = link.targetName.replace(/^new\s+/, "").replaceAll("?.", ".").split(".");
-  const binding = evidence.tsImportMember(head);
-  if (binding && (tail.length === 0 || tail.length === 1 &&
-      (binding.member === "*" || binding.member === "default" && isBuiltin(binding.specifier)))) {
-    return "written-name";
-  }
-  return "unproved-member";
 }
 
 export function sourceClues(source, at, names) {

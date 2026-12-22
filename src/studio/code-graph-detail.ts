@@ -283,7 +283,7 @@ function matchingNames(
     const ids = tier.slice(0, SEARCH_LIMIT).filter((id) => !found.has(id));
     const more =
       tier.length > SEARCH_LIMIT || found.size + ids.length > SEARCH_LIMIT;
-    if (ids.length)
+    if (ids.length && found.size < SEARCH_LIMIT)
       for (const { id, ...label } of declarationLabels(store, ids)) {
         if (found.size >= SEARCH_LIMIT) break;
         found.set(id, { node: { type: "symbol", id }, ...label });

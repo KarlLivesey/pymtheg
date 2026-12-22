@@ -114,7 +114,8 @@ harness mistake in the symbol reference was corrected.
 
 ## Coverage scoreboard
 
-`coverage-export.mjs` opens each completed graph read-only and checks the
+`coverage-export.mjs` needs a built checkout and reads graphs of schema 5 or
+later; export older ones with the release that wrote them. It opens each completed graph read-only and checks the
 counts against its warm CLI result. The v2 archive keeps every stored
 module, kind, outcome, reason and uncertainty combination. File scope,
 audit disposition and library evidence are additional dimensions.

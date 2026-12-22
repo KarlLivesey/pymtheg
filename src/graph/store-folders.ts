@@ -56,19 +56,25 @@ export function openRollup(
   graphPath: string,
   rollupPath: string,
 ): FolderRollup {
-  let db: DatabaseSync;
+  let db: DatabaseSync | undefined;
   try {
     db = new DatabaseSync(rollupPath);
     db.exec("PRAGMA journal_mode=WAL");
   } catch {
+    db?.close();
     db = new DatabaseSync(":memory:");
   }
-  db.exec(
-    "CREATE TABLE IF NOT EXISTS rollup_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
-  );
-  // Read only by this connection: the rollup never writes the graph.
-  db.prepare("ATTACH DATABASE ? AS g").run(graphPath);
-  return { db };
+  try {
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS rollup_meta(key TEXT PRIMARY KEY, value TEXT NOT NULL)",
+    );
+    // Read only by this connection: the rollup never writes the graph.
+    db.prepare("ATTACH DATABASE ? AS g").run(graphPath);
+    return { db };
+  } catch (error) {
+    db.close();
+    throw error;
+  }
 }
 
 /** What identifies the graph's current contents, read without scanning it. */
