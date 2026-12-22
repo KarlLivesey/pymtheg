@@ -13,11 +13,7 @@ import type { ContextFile, GraphFile, ParseResult } from "../../types.js";
 import { groupName } from "./analysis-common.js";
 import { analyzeGroup, type GroupRun } from "./analysis-group.js";
 import { libraryReader } from "./library.js";
-import {
-  projectModel,
-  type ProjectGroup,
-  type ProjectRenames,
-} from "./project.js";
+import { projectModel, type ModelShare, type ProjectGroup } from "./project.js";
 
 /** What the coordinator hands each worker, first. */
 export interface WorkerInput {
@@ -25,8 +21,9 @@ export interface WorkerInput {
   readonly contexts: ContextFile[];
   /** The project root of the installed declarations, if the run reads them. */
   readonly root: string | undefined;
-  /** The coordinator's renames of these files, so no worker renames again. */
-  readonly renamed: ProjectRenames;
+  /** What the coordinator's model of these files worked out from their
+   * texts, so no worker reads them all again. */
+  readonly shared: ModelShare;
   /** Tests only: the group that runs out of memory in this (capped) worker,
    * so the retry is shown without a large project. */
   readonly outOfMemoryGroup?: string;
@@ -103,7 +100,7 @@ function serve(input: WorkerInput): void {
     input.contexts,
     dependencies,
     undefined,
-    input.renamed,
+    input.shared,
   );
   const byPath = new Map(input.files.map((file) => [file.path, file]));
   const loadedBy = new Map<ProjectGroup, Set<string>>();
