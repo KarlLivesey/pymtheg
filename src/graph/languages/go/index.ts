@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { docBlockAbove } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
+import { syntaxTokens, syntaxTree } from "../../syntax-tree.js";
 import { createTagsParser } from "../../tree-sitter.js";
 import type {
   AnalyzedFile,
@@ -53,19 +54,18 @@ let helper: Promise<Helper> | undefined;
 let pending: (SourceInput & { declarationsOnly?: true }) | undefined;
 
 /**
- * One reusable Tree-sitter parser for the process. The query is minimal; the
- * extraction walks the whole borrowed tree in the helper's second pass.
+ * One reusable Tree-sitter parser for the process. The extraction walks the
+ * whole tree, read as plain data, in the helper's second pass.
  */
 function parser(): Promise<Helper> {
   helper ??= (async () => {
     return createTagsParser({
       wasmPath: GRAMMAR,
-      query: "(package_clause) @package",
       secondPass({ tree, result }) {
         const source = pending!;
         // A file that cannot be read is not valid code: it has failed and
         // contributes nothing (see W2-B.md, "Failed files").
-        const fail = (diagnostic: Diagnostic) => {
+        const fail = (diagnostic: Diagnostic): void => {
           result.status = "failed";
           result.symbols = [];
           result.links = [];
@@ -76,7 +76,13 @@ function parser(): Promise<Helper> {
         if (failure) return fail(failure);
         const extractor = createGoExtractor(source.path, source.text);
         if (source.declarationsOnly) extractor.declarationsOnly = true;
-        extractGoFile(extractor, tree.rootNode);
+        const root = syntaxTree(
+          tree.rootNode,
+          source.text,
+          // Declarations only: no body is walked.
+          source.declarationsOnly && ((node) => node.type === "block"),
+        );
+        extractGoFile(extractor, root);
         if (extractor.truncated) return fail(extractor.truncated);
         result.status = "clean";
         result.symbols = extractor.symbols;
@@ -87,8 +93,11 @@ function parser(): Promise<Helper> {
           surface: surface(result, extractor.fact),
           bodies: extractor.bodies,
         };
+        // A dependency's table (dependency-table.ts) reads no notes or hashes.
+        if (source.declarationsOnly) return;
         // After the surface: a note never changes what other files resolve.
         addNotes(extractor.symbols, source.text, extractor.fact.packageRange);
+        return syntaxTokens(root);
       },
     });
   })().catch((error: unknown) => {

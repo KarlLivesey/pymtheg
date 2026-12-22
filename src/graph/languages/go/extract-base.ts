@@ -4,7 +4,7 @@
 // signature readers every declaration uses. extract-type-declarations.ts,
 // extract-declarations.ts and extract.ts build on it in that order.
 import { basename } from "node:path";
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import type {
   Diagnostic,
   Json,
