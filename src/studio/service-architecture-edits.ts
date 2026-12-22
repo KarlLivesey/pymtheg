@@ -216,7 +216,7 @@ export async function editArchitectureDocument(
       imported || now === hash(text)
         ? documents
         : withNativeDocuments(documents, [path]);
-    const prepared = await prepareDesignSave(
+    const prepared = prepareDesignSave(
       store,
       head?.id ?? null,
       headPaths.map(listed),

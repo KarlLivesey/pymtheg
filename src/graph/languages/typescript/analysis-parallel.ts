@@ -2,7 +2,7 @@
 // A full analysis with its project groups spread over worker processes.
 // Groups are independent programs, so wall time approaches the slowest group
 // instead of the sum. Each worker builds the same model from the snapshot
-// (analysis-worker.ts, a child process: analysis-children.ts) and analyses
+// (analysis-worker.ts, a child process: child-worker.ts) and analyses
 // the groups it is handed, under a heap cap; a group whose worker ends is
 // retried alone. The coordinator keeps the serial analysis's state
 // (`openAnalysis`) and applies each group's events as the serial loop would:
@@ -16,6 +16,7 @@
 // (files that failed with syntax errors, installed declarations it read) is
 // merged before the results are finished.
 import { cpus, freemem } from "node:os";
+import { startChildWorker, type ChildWorker } from "../../child-worker.js";
 import { GRAPH_HEAP_MB as ANALYSIS_HEAP_MB } from "../../worker-heap.js";
 import type { AnalyzedFile, ContextFile } from "../../types.js";
 import {
@@ -30,7 +31,6 @@ import {
   type ResultSink,
   type RunInputs,
 } from "./analysis-run.js";
-import { startAnalysisChild, type AnalysisChild } from "./analysis-children.js";
 // Types only: the worker module runs only in a worker process.
 import type {
   CoordinatorMessage,
@@ -105,7 +105,7 @@ const MIN_FILES = 500;
 const HEADROOM = 1.25;
 /** A worker process as the coordinator follows it. */
 interface Running {
-  child: AnalysisChild;
+  child: ChildWorker;
   /** Its place among the workers started: past `allowed`, it stops. */
   readonly id: number;
   /** The one group it analyses alone (a retried group), and whether it
@@ -362,10 +362,15 @@ export async function runAnalysisInWorkers(
       rss: 0,
       child: undefined!,
     };
-    worker.child = startAnalysisChild(workerInput.root ?? "", limit, {
-      message: (message) => receive(worker, message as WorkerMessage),
-      exit: (code, signal) => ended(worker, code, signal),
-    });
+    worker.child = startChildWorker(
+      new URL("./analysis-worker.js", import.meta.url),
+      [workerInput.root ?? ""],
+      limit,
+      {
+        message: (message) => receive(worker, message as WorkerMessage),
+        exit: (code, signal) => ended(worker, code, signal),
+      },
+    );
     children.push(worker);
     running.add(worker);
     unmeasured.add(worker);

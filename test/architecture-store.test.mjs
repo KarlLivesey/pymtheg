@@ -823,7 +823,7 @@ test("saved versions keep their exact documents, names and order across reopen",
       ]) {
         await saveStoreCheckpoint(store, name, "local", head);
         const active = storeActiveRevisionId(store);
-        const { documents } = await prepareDesignSave(
+        const { documents } = prepareDesignSave(
           store,
           active,
           head,
@@ -1596,6 +1596,59 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       signal,
     );
     paged = await edit("Saved");
+    {
+      // A document save reads the text of a note it leaves alone only to
+      // check it, however many steps ask about it; damaged, it refuses.
+      const put = async (path, text) =>
+        (paged = await studio.editArchitectureDocument(
+          app,
+          paged.id,
+          path,
+          text,
+          "Notes",
+          signal,
+        ));
+      await put("notes/kept.md", "# Kept\n\nAs it was.\n");
+      await put("notes/edited.md", "# Edited\n\nOnce.\n");
+      const { get } = StatementSync.prototype;
+      let reads = 0;
+      StatementSync.prototype.get = function (...values) {
+        if (values.includes("notes/kept.md") && /b\.text/.test(this.sourceSQL))
+          reads++;
+        return get.apply(this, values);
+      };
+      try {
+        await put("notes/edited.md", "# Edited\n\nTwice.\n");
+      } finally {
+        StatementSync.prototype.get = get;
+      }
+      assert.equal(reads, 0);
+      // Refused saves (too much heading metadata) keep nothing of their
+      // drafts, and what was kept for the head stays.
+      const { residentCache } = await app.architecture.architectureStore;
+      const cached = () => [
+        [...residentCache.previous.keys()],
+        residentCache.used.size,
+        residentCache.hashes.size,
+      ];
+      const beforeRefusals = cached();
+      for (const mark of ["\u0001", "\u0002"])
+        await assert.rejects(
+          put("notes/edited.md", `# ${mark.repeat(1_500_000)}\n`),
+          /Heading identity history exceeds/,
+        );
+      assert.deepEqual(cached(), beforeRefusals);
+      const db = new DatabaseSync(database(root));
+      const kept = "(SELECT hash FROM documents WHERE path='notes/kept.md')";
+      const { text } = db
+        .prepare(`SELECT text FROM blobs WHERE hash IN ${kept}`)
+        .get();
+      const store = db.prepare(`UPDATE blobs SET text=? WHERE hash IN ${kept}`);
+      store.run("# Kept\n\nDamaged.\n");
+      await assert.rejects(put("notes/edited.md", "# Edited\n"), /corrupt/);
+      store.run(text);
+      db.close();
+    }
     {
       // The active revision's stored document rows not being those its save
       // recorded refuse a comparison, as a read of its index refuses them:

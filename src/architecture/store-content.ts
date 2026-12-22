@@ -8,6 +8,7 @@ import type {
   StatementSync,
 } from "node:sqlite";
 import { hash } from "../shared/identity.js";
+import { unpackText } from "../storage/packed-text.js";
 import { originalMatch } from "../shared/document-search.js";
 import { textPage } from "../shared/text-pages.js";
 import { sharedProjectPath, sharedSourceLabel } from "../storage/paths.js";
@@ -481,34 +482,42 @@ function checkedDocument(
   return documentSchema.parse({ path: row.path, text });
 }
 
-/** `readDocument`'s refusals without building the text, for a UTF-8
- * database: a chunked text is hashed chunk by chunk. Any other text (one
- * stored whole, or not as a chunked text should be), and one that does not
- * hash as stored, is read as `readDocument` reads it, so any refusal is the
+/** `readDocument`'s refusals for every document of a revision, in path
+ * order, for a UTF-8 database: read in one pass, one document at a time. A
+ * chunked text is hashed chunk by chunk, never joined. One that is not as
+ * it should be is read as `readDocument` reads it, so any refusal is the
  * read's own. */
-export function checkDocumentUtf8(
+export function checkDocumentsUtf8(
   db: Database,
   version: number,
   revision: string,
-  path: string,
+  snapshot: string,
 ): void {
-  const snapshot = version === 1 ? null : snapshotId(db, version, revision);
-  const row = snapshot
-    ? documentRead(
-        db,
-        "SELECT path,hash FROM documents WHERE revision=? AND path=?",
-      ).get(snapshot, path)
-    : undefined;
-  const digest = row && chunkedBlobDigest(db, version, String(row.hash));
-  if (
-    !digest ||
-    digest.length > architectureLimits.documentBytes ||
-    digest.hash !== row.hash
-  ) {
-    readDocument(db, version, revision, path);
-    return;
+  const rows = db
+    .prepare(`${documentSelect(version)} WHERE revision=? ORDER BY path`)
+    .iterate(snapshot);
+  for (const row of rows) {
+    const digest =
+      row.parts == null
+        ? wholeTextDigest(row.text)
+        : chunkedBlobDigest(db, version, String(row.hash));
+    if (
+      !digest ||
+      digest.length > architectureLimits.documentBytes ||
+      digest.hash !== row.hash
+    )
+      readDocument(db, version, revision, String(row.path));
+    else documentSchema.shape.path.parse(row.path);
   }
-  documentSchema.parse({ path: row.path, text: "" });
+}
+/** The hash and length of a text stored whole; null when it cannot be read. */
+function wholeTextDigest(stored: SQLOutputValue | undefined) {
+  try {
+    const text = unpackText(stored, architectureLimits.documentBytes);
+    return { hash: hash(text), length: text.length };
+  } catch {
+    return null;
+  }
 }
 
 // The first page checks every document to count the matches. Keep just

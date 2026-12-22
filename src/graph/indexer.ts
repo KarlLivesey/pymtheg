@@ -13,7 +13,8 @@ import {
   claimPaths,
   verifyCapture,
 } from "./indexer-capture.js";
-import { placeholder, summaries } from "./indexer-common.js";
+import { summaries } from "./indexer-common.js";
+import { publishEarly } from "./indexer-early.js";
 import { keepInputs, keptAccess } from "./indexer-kept.js";
 import { keptBySummary, parseChanged } from "./indexer-parse.js";
 import {
@@ -379,44 +380,13 @@ async function indexStaged(
       // analysis therefore leaves its unfinished mark over the previous
       // complete rows.
       if (holdsAny(staging)) await store.claimIndexRun?.();
-      // A project's first index publishes the files it has parsed before
-      // the long analysis, so that an answer meanwhile (marked partial: no
-      // index has completed) has their symbols, source and parsed links,
-      // unresolved (a caller then is a possible one, never a definite one);
-      // a module that parses only in its analysis gives its outline (its
-      // symbols and call sites).
-      // Analysis writes each file again, whole (C-53 holds the rest).
       if (!indexedBefore && oldFiles.length === 0)
-        for (const module of registry.modules.filter((m) =>
-          deferring.has(m.id),
-        ))
-          for (const file of heldRecords(staging, { only: module.id })) {
-            const facts =
-              file.result.status !== "failed"
-                ? file.result
-                : module.outline && placeholder(file.result)
-                  ? await stage(`outline.${module.id}`, () =>
-                      module.outline!({ path: file.path, text: file.text }),
-                    ).catch(() => undefined)
-                  : undefined;
-            if (facts)
-              await store.replaceFile({
-                ...file,
-                result: {
-                  // An outline: partial, with the analysis it awaits named.
-                  status:
-                    file.result.status === "failed"
-                      ? "partial"
-                      : file.result.status,
-                  diagnostics: file.result.diagnostics,
-                  ...(file.result.data !== undefined
-                    ? { data: file.result.data }
-                    : {}),
-                  symbols: facts.symbols,
-                  links: facts.links,
-                },
-              });
-          }
+        await publishEarly(
+          store,
+          staging,
+          registry.modules.filter((module) => deferring.has(module.id)),
+          options.signal,
+        );
     }),
   );
   // Written: release every captured text (C-2). Only the context files and

@@ -22,12 +22,7 @@ export type ArchitectureWorkerInput =
       kind: "prepare";
       current: ArchitectureDocument[];
       next: ArchitectureDocument[];
-      /** Answer with the prepared save (prepared-save.ts), not the index. */
-      save?: true;
       measureCapacity?: boolean;
-      /** The heading IDs the next design's plans link to, found by the
-       * caller (`prepareHeadingIdentities`). */
-      linked?: string[];
     }
   | HistoryWork;
 /** Messages posted back by the architecture worker thread. */
@@ -57,35 +52,6 @@ export function prepareAndIndexInWorker(
           .max(maxStoredDocuments)
           .refine(documentCountsWithinLimits),
         index: indexSchema,
-      })
-      .strict(),
-  );
-}
-/** The next design prepared over the head `current` (its heading
- * identities given), without its index: the save is indexed and checked
- * where it is saved (prepared-save.ts). */
-export function prepareSaveInWorker(
-  current: ArchitectureDocument[],
-  next: ArchitectureDocument[],
-  signal: AbortSignal,
-  linked?: string[],
-) {
-  return runArchitectureWorker(
-    {
-      kind: "prepare",
-      current,
-      next,
-      save: true,
-      ...(linked ? { linked } : {}),
-    },
-    signal,
-    z
-      .object({
-        documents: z
-          .array(documentSchema)
-          .min(1)
-          .max(maxStoredDocuments)
-          .refine(documentCountsWithinLimits),
       })
       .strict(),
   );
