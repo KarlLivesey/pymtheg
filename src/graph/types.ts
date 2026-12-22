@@ -440,6 +440,11 @@ export interface ProjectAnalysisContext {
    * an explicit index.
    */
   refreshDependencies?: boolean;
+  /**
+   * Memory, in bytes, kept for analyses running at the same time: a module
+   * that sizes its workers from free memory leaves this much of it.
+   */
+  reservedMemory?: number;
   /** Reports each file whose analysis is done, for index progress. */
   progress?: (path: string) => void;
   /** Completed input links in a whole-project pass, before derived links. */
@@ -550,6 +555,13 @@ export interface LanguageModule {
    * `context.emit` instead of returning them all at once.
    */
   emitsAnalysisResults?: true;
+  /**
+   * Its full analysis of many files computes in a worker thread or in
+   * processes, each within one graph heap (worker-heap.ts) or the memory
+   * `context.reservedMemory` leaves, so another module's may run beside it
+   * (indexer-overlap.ts).
+   */
+  analyzesApart?: true;
   /**
    * Reports its analysis path through `notePath` (C-38A). Only a module that
    * analyses in this process: a context cloned into a worker cannot carry

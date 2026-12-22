@@ -31,6 +31,9 @@ async function scenario(name) {
   const child = spawn(
     process.execPath,
     [
+      // Keeps a Rust analysis worker busy where the scenario asks for it.
+      "--import",
+      new URL("./fixtures/graph-rust/busy-phase.mjs", import.meta.url).href,
       fileURLToPath(
         new URL("./graph-cli-cancel-scenario.mjs", import.meta.url),
       ),
@@ -95,7 +98,7 @@ for (const [name, what, check] of [
   ],
   [
     "ts-children",
-    "during a TypeScript analysis spread over worker processes ends them",
+    "during a TypeScript analysis spread over worker processes, beside a Rust one, ends them all",
     (facts) => assert.equal(facts.childEnded, true),
   ],
 ])

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One module's project analysis: its input, the call, the validation of what
 // it returned and the write of its results.
+import { setImmediate } from "node:timers/promises";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
 import {
   checkDependencyInputs,
@@ -81,6 +82,13 @@ export interface AnalysisRun {
   runStates: Map<string, Map<string, unknown>>;
   writeParsed: (file: GraphFile) => Promise<void>;
   batched: <T>(action: () => Promise<T>) => Promise<T>;
+}
+/** An analysis that runs beside others (indexer-overlap.ts). */
+export interface Beside {
+  /** Resolves when the modules before this one are stored. */
+  readonly turn: Promise<void>;
+  /** ProjectAnalysisContext.reservedMemory. */
+  readonly reservedMemory: number;
 }
 
 /** The changed context files `module` owns or follows. */
@@ -186,12 +194,18 @@ async function derivedInputsHold(
  * Each module's analysis runs in its own frame, so its input files and
  * results are released when it returns instead of lingering in the index
  * run's suspended frame through the remaining phases (C-2).
+ *
+ * `beside` others, only the module's own analysis runs before its turn: what
+ * it reports, its validation and its writes wait, so they come in the order
+ * they come in without it. Between files the thread then serves the others.
  */
 export async function analyzeModule(
   run: AnalysisRun,
   module: LanguageModule,
+  beside?: Beside,
 ): Promise<void> {
   const { root, store, options, report, staging, previousFiles } = run;
+  const serveOthers = () => (beside ? setImmediate() : undefined);
   const kept = run.keptAccess.kept;
   const claimed = [...run.claims]
     .filter(([, owner]) => owner.id === module.id)
@@ -332,7 +346,7 @@ export async function analyzeModule(
   const staged = (file: AnalyzedFile) => {
     if (typeof file?.path !== "string")
       throw Error("Project analysis returned a duplicate or foreign file");
-    stageResult(staging, file);
+    stageResult(staging, module.id, file);
   };
   const emit = (file: AnalyzedFile) => {
     if (!emitting) throw Error("Analysis result emitted after the analysis");
@@ -340,9 +354,9 @@ export async function analyzeModule(
   };
   const reviseEmitted = (revise: (file: AnalyzedFile) => AnalyzedFile) => {
     if (!emitting) throw Error("Analysis results revised after the analysis");
-    reviseStagedResults(staging, revise);
+    reviseStagedResults(staging, module.id, revise);
   };
-  if (emits) clearResults(staging);
+  if (emits) clearResults(staging, module.id);
   /** C-52: the failure a placeholder answer is written as, once one is seen. */
   let placeholderFailure: ParseResult | undefined;
   const previousInputs = run.dependencies.get(module.id) ?? [];
@@ -357,6 +371,17 @@ export async function analyzeModule(
   let analysisFailed = false;
   let scope: ReadonlySet<string> | undefined;
   let resolution: ResolutionResult | undefined;
+  /** What the module reports while it runs, added to the report in turn. */
+  const noted: Pick<IndexReport, "toolchains" | "notices" | "analysisPaths"> =
+    {};
+  const inTurn = async () => {
+    await beside?.turn;
+    const { toolchains, notices, analysisPaths } = noted;
+    if (toolchains) (report.toolchains ??= []).push(...toolchains.splice(0));
+    if (notices) (report.notices ??= []).push(...notices.splice(0));
+    if (analysisPaths)
+      (report.analysisPaths ??= []).push(...analysisPaths.splice(0));
+  };
   try {
     if (ownContexts.some((file) => file.status === "failed"))
       throw Error("Project context could not be captured");
@@ -383,7 +408,7 @@ export async function analyzeModule(
             environment: options.environment ?? process.env,
             ...(options.signal ? { signal: options.signal } : {}),
             note: (note) =>
-              (report.toolchains ??= []).push({ module: module.id, note }),
+              (noted.toolchains ??= []).push({ module: module.id, note }),
           };
     const output = await stage(`analyze.${module.id}`, () =>
       Promise.resolve(
@@ -440,6 +465,7 @@ export async function analyzeModule(
             ...checkedInputs.changed,
           ],
           firstIndex: !run.indexedBefore,
+          ...(beside && { reservedMemory: beside.reservedMemory }),
           ...(options.fetchDependencies === false && {
             fetchDependencies: false,
           }),
@@ -447,7 +473,7 @@ export async function analyzeModule(
             refreshDependencies: false,
           }),
           notice: (notice: ModuleNotice) =>
-            (report.notices ??= []).push({ module: module.id, ...notice }),
+            (noted.notices ??= []).push({ module: module.id, ...notice }),
           ...(!module.parse &&
             !module.keepsInput &&
             !reader &&
@@ -459,7 +485,7 @@ export async function analyzeModule(
           ...(module.reportsAnalysisPath &&
             inputPaths.length > 0 && {
               notePath: (note: AnalysisPath) =>
-                (report.analysisPaths ??= []).push({
+                (noted.analysisPaths ??= []).push({
                   module: module.id,
                   ...note,
                 }),
@@ -469,10 +495,13 @@ export async function analyzeModule(
         emitting = false;
       }),
     );
+    await inTurn();
     const returned = "files" in output ? output.files : output;
     // Returned results follow the emitted ones.
     if (emits) for (const file of returned) staged(file);
-    results = emits ? emittedResults(staging) : returnedResults(returned);
+    results = emits
+      ? emittedResults(staging, module.id)
+      : returnedResults(returned);
     if ("resolutionFiles" in output) {
       scope = new Set(output.resolutionFiles);
       resolution = output.resolution;
@@ -503,6 +532,7 @@ export async function analyzeModule(
         seen.add(item.path);
         if (placeholder(item.result)) placeholders++;
         else if (item.result.diagnostics[0]?.message === detail) named++;
+        await serveOthers();
       }
     }
     // A file answered with the placeholder fails with a named cause, and
@@ -532,6 +562,7 @@ export async function analyzeModule(
         "Analyze-only modules must return every readable file in their analysis scope",
       );
   } catch (error) {
+    await inTurn();
     // A source phase can reject with the caller's abort reason. Toolchain
     // diagnostics follow the module's normal report path.
     if (options.signal?.aborted && Object.is(error, options.signal.reason))
@@ -604,11 +635,12 @@ export async function analyzeModule(
             );
           }
           report.analyzed++;
+          await serveOthers();
         }
       }
     }),
   );
   releaseHeld(staging, { only: module.id });
-  if (emits) clearResults(staging);
+  if (emits) clearResults(staging, module.id);
   for (const path of heldPaths) previousFiles.delete(path);
 }

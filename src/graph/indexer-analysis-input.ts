@@ -105,7 +105,10 @@ export const returnedResults = (
   pages: () => pages(items),
 });
 /** Results the module emitted, staged one file at a time. */
-export const emittedResults = (staging: ParseStaging): AnalysisResults => ({
-  paths: () => stagedResultPaths(staging),
-  pages: () => stagedResultPages(staging, ANALYSIS_PAGE),
+export const emittedResults = (
+  staging: ParseStaging,
+  module: string,
+): AnalysisResults => ({
+  paths: () => stagedResultPaths(staging, module),
+  pages: () => stagedResultPages(staging, module, ANALYSIS_PAGE),
 });

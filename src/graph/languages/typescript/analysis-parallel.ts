@@ -49,14 +49,18 @@ const MIB = 1024 * 1024;
  * memory free at the start, over the largest heap a worker has reported,
  * so a laptop runs few and a server many, and neither swaps.
  */
-export function analysisWorkers(groups: number, files: number): number {
+export function analysisWorkers(
+  groups: number,
+  files: number,
+  reserved = 0,
+): number {
   const test = testHooks();
   if (test.outOfMemoryGroup !== undefined || test.hang || test.crash)
     return Math.min(2, groups);
   // Each worker builds the model again: worth it only for a larger project.
   if (groups < MIN_GROUPS || files < MIN_FILES) return 1;
   // Room for at least two workers of the smallest size seen.
-  if (freemem() / 2 < 2 * MIN_WORKER_BYTES) return 1;
+  if (memoryBudget(reserved) < 2 * MIN_WORKER_BYTES) return 1;
   // Each worker builds the whole model before its first group: past one
   // worker per FILES_PER_WORKER files, that costs more than it saves.
   const byWork = Math.max(2, Math.floor(files / FILES_PER_WORKER));
@@ -67,6 +71,9 @@ export function analysisWorkers(groups: number, files: number): number {
   return Math.max(1, Math.min(byCpu, groups, byWork));
 }
 const FILES_PER_WORKER = 250;
+/** Half of the memory free now, `reserved` for other analyses left out. */
+const memoryBudget = (reserved: number) =>
+  Math.max(0, freemem() - reserved) / 2;
 /**
  * Tests only, each with two workers: a project group that runs out of
  * memory in a worker capped at the least heap a worker may have
@@ -132,6 +139,7 @@ export async function runAnalysisInWorkers(
   sink: ResultSink | undefined,
   workers: number,
   signal: AbortSignal | undefined,
+  reserved = 0,
 ): Promise<AnalyzedFile[]> {
   const analysis = openAnalysis(inputs, model, undefined, sink);
   const { run } = analysis;
@@ -199,7 +207,7 @@ export async function runAnalysisInWorkers(
     for (const worker of running) worker.child.kill();
   };
   /** Half of the memory free at the start: the rest is for everything else. */
-  const budget = freemem() / 2;
+  const budget = memoryBudget(reserved);
   /**
    * Each worker's heap: its share of the budget, but at least twice the
    * model's (this thread built the same model: its heap in use is that and
