@@ -24,6 +24,10 @@ import * as reads from "../dist/graph/numbered/reads.js";
 import * as run from "../dist/graph/numbered/run.js";
 import * as numbered from "../dist/graph/numbered/store.js";
 import { openGraphReads } from "../dist/graph/reads.js";
+import {
+  folderChildren,
+  folderLinkCounts,
+} from "../dist/graph/store-folders.js";
 import { refreshRollup } from "../dist/graph/store-rollup.js";
 import { graphStorage } from "../dist/graph/store.js";
 import { compareReads, recordedFiles } from "../scripts/reindex/numbered.ts";
@@ -183,9 +187,26 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.equal(changedData(), 1);
   numbered.commitWrites(store);
 
+  // Decided links are not shown before the finish, those to a library too.
+  const units = stored.reads.links().flatMap((link) => link.libraries ?? []);
+  assert.ok(units.length);
+  for (const { unit, ecosystem } of units) {
+    assert.equal(reads.libraryUseCount(reader, unit), 0);
+    assert.equal(reads.hasLibraryUnit(reader, unit, ecosystem), false);
+  }
   // A read begun before the finish goes on with the parsed files. Without a
   // write-ahead log the finish would wait for it.
-  if (store.writeAheadLog) reader.db.exec("BEGIN");
+  const rollup = reads.currentRollup(reader);
+  const before = {
+    counts: [...folderLinkCounts(rollup, "")],
+    tiers: [...reads.nameTiers(reader, "a", 5, "")],
+  };
+  const counts = folderLinkCounts(rollup, "");
+  const tiers = reads.nameTiers(reader, "a", 5, "");
+  const begun = store.writeAheadLog && {
+    counts: [counts.next().value],
+    tiers: [tiers.next().value],
+  };
   assert.ok(reads.getFile(reader, changed));
   // Stopped just before it gives the parsed files' pages back.
   const { exec } = store.db;
@@ -196,9 +217,16 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.throws(() => run.finishFirstIndex(store), /stopped/);
   if (store.writeAheadLog) {
     assert.ok(reads.getFile(reader, changed));
-    reader.db.exec("COMMIT");
+    begun.tiers.push(...tiers);
+    begun.counts.push(...counts);
+    assert.deepEqual(begun, before);
   }
   assert.equal(run.isFinished(reader), true);
+  // The same rollup reads the finished graph now.
+  assert.deepEqual(
+    folderChildren(rollup, "", 20, { offset: 0 }),
+    folderChildren(stored.reads.currentRollup(), "", 20, { offset: 0 }),
+  );
   numbered.closeNumberedStore(reader);
   assert.equal(run.claimFirstIndex(store), false);
   const sparePages = ({ db }) =>

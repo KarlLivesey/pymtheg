@@ -54,8 +54,12 @@ export const symbolsOfFiles = (
   store: NumberedStore,
   paths: readonly string[],
 ): Map<string, GraphSymbol[]> =>
-  new Map(
-    [...new Set(paths)].map((file) => [file, findSymbols(store, { file })]),
+  read(
+    store,
+    () =>
+      new Map(
+        [...new Set(paths)].map((file) => [file, findSymbols(store, { file })]),
+      ),
   );
 
 export const getSymbol = (

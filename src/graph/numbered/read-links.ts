@@ -332,13 +332,15 @@ export const libraryUseCount = (
   unit: string,
   symbol: string | undefined,
 ): number =>
-  read(store, () =>
-    Number(
-      statement(
-        store,
-        `SELECT count(DISTINCT u.link) AS links ${usesOf(symbol)}`,
-      ).get(...usesValues(unit, symbol))!.links,
-    ),
+  read(store, (rows) =>
+    rows.analysed
+      ? Number(
+          statement(
+            store,
+            `SELECT count(DISTINCT u.link) AS links ${usesOf(symbol)}`,
+          ).get(...usesValues(unit, symbol))!.links,
+        )
+      : 0,
   );
 export const hasLibraryUnit = (
   store: NumberedStore,
@@ -347,7 +349,8 @@ export const hasLibraryUnit = (
 ): boolean =>
   read(
     store,
-    () =>
+    (rows) =>
+      rows.analysed &&
       !!statement(
         store,
         `SELECT 1 ${usesOf(undefined)} AND y.ecosystem=? LIMIT 1`,

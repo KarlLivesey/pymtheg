@@ -6,7 +6,14 @@ import type * as search from "../store-search.js";
 import { STRUCTURE } from "../store-rollup.js";
 import { folderRange, type FolderRollup } from "../store-folders.js";
 import { fileOfKey, firstKey } from "./keys.js";
-import { read, symbolId, type Rows } from "./read.js";
+import {
+  holdState,
+  readEach,
+  read,
+  rowsOf,
+  symbolId,
+  type Rows,
+} from "./read.js";
 import { linkStates } from "./schema.js";
 import { statement, type NumberedStore } from "./store.js";
 import { textColumn, textOf } from "./text.js";
@@ -63,28 +70,36 @@ function declarationsIn(rows: Rows, path: search.SearchPath) {
   };
 }
 
-export function* nameTiers(
+/** Every tier from one state of the database: a caller goes on to the next
+ * only when it needs more names. */
+export const nameTiers = (
   store: NumberedStore,
   text: string,
   limit: number,
   path: search.SearchPath,
-): ReturnType<typeof search.nameTiers> {
+): ReturnType<typeof search.nameTiers> =>
+  readEach(store, (rows) => tiersOf(store, rows, text, limit, path));
+function* tiersOf(
+  store: NumberedStore,
+  rows: Rows,
+  text: string,
+  limit: number,
+  path: search.SearchPath,
+): Generator<string[], void, unknown> {
+  const place = declarationsIn(rows, path);
   const tier = (
     scan: "every" | "from",
     where: string,
     order: string,
     take = limit,
   ) =>
-    read(store, (rows) => {
-      const place = declarationsIn(rows, path);
-      return statement(
-        store,
-        `SELECT ${symbolId("s")} AS id,k.text IN (${MEMBER_KINDS}) AS member FROM ${place[scan]}
-         WHERE ${where}${place.filter} ORDER BY ${order} LIMIT :take`,
-      ).all({ text, take, ...place.values });
-    });
-  const ids = (rows: Record<string, unknown>[]) =>
-    rows.map((row) => row.id as string);
+    statement(
+      store,
+      `SELECT ${symbolId("s")} AS id,k.text IN (${MEMBER_KINDS}) AS member FROM ${place[scan]}
+       WHERE ${where}${place.filter} ORDER BY ${order} LIMIT :take`,
+    ).all({ text, take, ...place.values });
+  const ids = (found: Record<string, unknown>[]) =>
+    found.map((row) => row.id as string);
   // The orders of the indexes that the store in use takes its pages from.
   const byName =
     path && typeof path === "string" ? "f.path,s.public" : "s.public";
@@ -189,18 +204,26 @@ export const matchingNotes = (
       .map((row) => result({ ...row, name: textOf(row.name) }));
   });
 
-/** The totals per file and pair of files that folder levels are read from. */
-export const currentRollup = (store: NumberedStore): FolderRollup | undefined =>
-  read(store, (rows) => ({
-    db: store.db,
-    files: rows.analysed
+/** The totals per file and pair of files that folder levels are read from.
+ * Which tables they are is asked anew for each level: one may be read before
+ * a first index finishes and the next one after. */
+export const currentRollup = (
+  store: NumberedStore,
+): FolderRollup | undefined => ({
+  db: store.db,
+  hold: () => holdState(store),
+  get files() {
+    return rowsOf(store).analysed
       ? "(SELECT f.path,r.symbols FROM file f CROSS JOIN result r ON r.id=f.id)"
       : `(SELECT f.path,(SELECT count(*) FROM parsed_symbol s
-           WHERE s.id>=f.id*${KEYS} AND s.id<(f.id+1)*${KEYS}) AS symbols FROM file f)`,
-    pairs: rows.analysed
+           WHERE s.id>=f.id*${KEYS} AND s.id<(f.id+1)*${KEYS}) AS symbols FROM file f)`;
+  },
+  get pairs() {
+    return rowsOf(store).analysed
       ? `(SELECT a.path AS src,b.path AS dst,k.text AS kind,
            CASE p.state ${linkStates.map((name, i) => `WHEN ${i} THEN '${name}'`).join(" ")} ELSE 'all-of' END AS class,p.links AS n
          FROM file_pair p JOIN file a ON a.id=p.src JOIN word k ON k.id=p.kind LEFT JOIN file b ON b.id=p.dst)`
       : `(SELECT f.path AS src,NULL AS dst,l.value->>'kind' AS kind,'unresolved' AS class,1 AS n
-         FROM file f JOIN parsed_file p ON p.id=f.id JOIN json_each(p.links) l WHERE l.value->>'kind'<>'${STRUCTURE}')`,
-  }));
+         FROM file f JOIN parsed_file p ON p.id=f.id JOIN json_each(p.links) l WHERE l.value->>'kind'<>'${STRUCTURE}')`;
+  },
+});

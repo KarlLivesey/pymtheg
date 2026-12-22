@@ -42,6 +42,9 @@ export interface FolderRollup {
    * links, as SQL, where these are not the rollup's own tables. */
   readonly files?: string;
   readonly pairs?: string;
+  /** Holds one state of the database for a whole answer, where what the two
+   * name can change; gives the function that lets it go. */
+  readonly hold?: () => () => void;
 }
 /** The graph's own rollup, when an index has kept it current. */
 export function currentRollup(
@@ -180,6 +183,19 @@ export interface FolderChildren {
 /** One page of a folder's children, ranked by size with ties broken by id so
  * pages never overlap. With `holding`, the page that has that child. */
 export function folderChildren(
+  rollup: FolderRollup,
+  dir: string,
+  size: number,
+  at: { offset: number } | { holding: string },
+): FolderChildren {
+  const letGo = rollup.hold?.();
+  try {
+    return pageOfChildren(rollup, dir, size, at);
+  } finally {
+    letGo?.();
+  }
+}
+function pageOfChildren(
   { db, files: rolledUp = "graph_rollup_files" }: FolderRollup,
   dir: string,
   size: number,
@@ -255,6 +271,18 @@ export type FolderLinkCount = [
 /** The links from a folder's children and those into it from outside, where
  * `OUTSIDE` stands for the other files. Streamed: a folder can have many pairs. */
 export function* folderLinkCounts(
+  rollup: FolderRollup,
+  dir: string,
+  check?: () => void,
+): Generator<FolderLinkCount> {
+  const letGo = rollup.hold?.();
+  try {
+    yield* countedLinks(rollup, dir, check);
+  } finally {
+    letGo?.();
+  }
+}
+function* countedLinks(
   { db, pairs = "graph_rollup_pairs" }: FolderRollup,
   dir: string,
   check?: () => void,

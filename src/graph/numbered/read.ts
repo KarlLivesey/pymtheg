@@ -38,7 +38,7 @@ export interface SymbolFacts {
   key: string;
   status: ParseStatus;
 }
-function rowsOf(store: NumberedStore): Rows {
+export function rowsOf(store: NumberedStore): Rows {
   // A finished index stays finished.
   store.readsAnalysed ||= isFinished(store);
   const analysed = store.readsAnalysed;
@@ -71,7 +71,7 @@ export function read<T>(store: NumberedStore, answer: (rows: Rows) => T): T {
 export function* readEach<T>(
   store: NumberedStore,
   answer: (rows: Rows) => Iterable<T>,
-): Generator<T> {
+): Generator<T, void, unknown> {
   store.readCheckpoint?.();
   const held = hold(store);
   try {
@@ -79,6 +79,14 @@ export function* readEach<T>(
   } finally {
     if (held) letGo(store);
   }
+}
+/** Holds one state of the database until the function it gives is called. */
+export function holdState(store: NumberedStore): () => void {
+  store.readCheckpoint?.();
+  const held = hold(store);
+  return () => {
+    if (held) letGo(store);
+  };
 }
 function hold(store: NumberedStore): boolean {
   if (store.db.isTransaction) return false;
