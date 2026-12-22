@@ -135,10 +135,9 @@ export function nativeChecker(
       },
     ],
   });
-  const native = snapshot.operation.createdPrograms![0]!;
+  const native = snapshot.operation.createdPrograms[0];
   const project = native.getProject();
   const { checker } = project;
-  if (!project) throw Error(`No native program for ${group.config}`);
 
   /** The path the native compiler knows a file by. */
   const pathOf = (source: ts.SourceFile) =>
@@ -343,7 +342,7 @@ export function nativeChecker(
   return {
     checker: new Proxy({ ...answers, ...internal } as ts.TypeChecker, {
       get: (known, name) =>
-        Reflect.get(known, name) ??
+        (Reflect.get(known, name) as unknown) ??
         (() => {
           throw new TypeQuestion(String(name));
         }),
