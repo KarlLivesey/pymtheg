@@ -71,6 +71,8 @@ function scopedAnalysis(request: ScopedRequest):
       resolution: ResolutionResult;
       cuts: number;
       isomorphic: boolean;
+      /** File facts read as text to find those spelling a changed name. */
+      nameTextsRead: number;
       /** The kept process's setup stood for its analysis (keptSetup). */
       keptSetupReused?: true;
       /** It stood for the check of the scope's old facts. */
@@ -85,6 +87,7 @@ function scopedAnalysis(request: ScopedRequest):
     previous,
     perFile,
     keptSetup,
+    wordFilters,
   } = request;
   const dependencyReader = request.dependencyReader;
   const sources = dependencySources
@@ -119,10 +122,12 @@ function scopedAnalysis(request: ScopedRequest):
       rustFingerprint(oldInput, "all") === rustFingerprint(newInput, "all");
   }
   let scope = edited;
+  let nameTextsRead = 0;
   if (names.size) {
-    const widened = nameDeltaScope(files, edited, names);
-    if (!widened) return { reason: "name-delta" };
-    scope = widened;
+    const widened = nameDeltaScope(files, edited, names, wordFilters);
+    if (!widened.scope) return { reason: "name-delta" };
+    scope = widened.scope;
+    nameTextsRead = widened.textsRead;
   }
   const restored = files.map((file) => before.get(file.path) ?? file);
   // One resolver for both passes (resolve-twice.ts): the analysis of the
@@ -198,6 +203,7 @@ function scopedAnalysis(request: ScopedRequest):
     resolution: analysis.resolution,
     cuts: analysis.cuts,
     isomorphic,
+    nameTextsRead,
     ...(analysis.keptSetupReused ? { keptSetupReused: true as const } : {}),
     ...(checkSetupReused ? { checkSetupReused: true as const } : {}),
   };

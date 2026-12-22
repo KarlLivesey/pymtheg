@@ -8,6 +8,7 @@ import type {
   DependencySources,
 } from "./dependency-source.js";
 import { fileFacts } from "../../identity.js";
+import type { WordFilters } from "./name-delta.js";
 import type { Labels } from "./positions.js";
 import type { SetupSnapshot } from "./resolve-twice.js";
 
@@ -299,4 +300,9 @@ export type ScopedRequest = RustAnalysisInput & {
   scope: readonly string[];
   /** The stored record of every edited file, before the edit. */
   previous: readonly RustRecord[];
+  /**
+   * The kept process's word filters of its records (name-delta.ts). Only in
+   * that process; never sent.
+   */
+  wordFilters?: WordFilters;
 };
