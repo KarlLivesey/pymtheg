@@ -8,6 +8,7 @@ import { dirname, join, sep } from "node:path";
 import { z } from "zod";
 import { runProcess } from "../../../backends/process.js";
 import type { Metadata, MetadataTarget } from "./toolchain-cargo.js";
+import type { InactiveRanges } from "./toolchain-inactive.js";
 import { cancelled } from "./toolchain-install.js";
 import { confinedFile } from "./toolchain-prepare.js";
 
@@ -100,7 +101,11 @@ export async function metadataOnlyMacros(
       "--workspace",
       "--all-targets",
     ];
-    const env = { ...options.env, CARGO_TARGET_DIR: targetDir };
+    const env = {
+      ...options.env,
+      CARGO_TARGET_DIR: targetDir,
+      CARGO_BUILD_BUILD_DIR: targetDir,
+    };
     // Match the implicit host build. An explicit --target <host> changes
     // Cargo's host/dependency flags and output layout.
     const result = await runProcess(
@@ -252,7 +257,6 @@ export async function metadataOnlyMacros(
  * ranges are). rust-analyzer does not analyse that code, so an occurrence
  * it reports there is no answer for this configuration.
  */
-export type InactiveRanges = Record<string, [number, number, number, number][]>;
 export function inactiveRanges(
   output: string,
   project: string,

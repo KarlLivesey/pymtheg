@@ -13,7 +13,7 @@
  */
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { sep } from "node:path";
+import { basename, relative, sep } from "node:path";
 import { attributeRules } from "./parse-attribute-rules.js";
 
 /** The message layout read here; any other version is passed through unread. */
@@ -38,6 +38,8 @@ export type ExpansionRecord =
   | { protocol: number }
   /** Nothing more is recorded: the record is incomplete. */
   | { over: string }
+  /** A macro that gave no expansion, or a library that could not be read. */
+  | { failed: string }
   | {
       /** The package's folder. */
       dir: string;
@@ -342,6 +344,16 @@ function expansionRecord(
   };
 }
 
+/** What the server said instead of an expansion. */
+function refusal(line: string): string {
+  const { ExpandMacroExtended, Error: failure } = JSON.parse(line) as {
+    ExpandMacroExtended?: { Err?: unknown };
+    Error?: { message?: unknown };
+  };
+  const said = ExpandMacroExtended?.Err ?? failure?.message;
+  return typeof said === "string" ? said.slice(0, 300) : "no expansion";
+}
+
 /** Reads the exchange, one request and its answer at a time. */
 export function macroRecorder(
   project: string,
@@ -351,6 +363,13 @@ export function macroRecorder(
   /** Each macro's kind, by its library and name as the messages write them. */
   const kinds = new Map<string, string>();
   const requests: string[] = [];
+  const failed = new Set<string>();
+  const fail = (what: string) => {
+    if (!failed.has(what)) record({ failed: what });
+    failed.add(what);
+  };
+  const inProject = (dir: string | undefined): dir is string =>
+    dir === project || !!dir?.startsWith(project + sep);
   const library = (line: string, field: string) => {
     const start = line.indexOf(`"${field}":"`) + field.length + 4;
     return line.slice(start, line.indexOf('"', start));
@@ -364,9 +383,10 @@ export function macroRecorder(
     } else if (!supported) return;
     else if (request.startsWith('{"ListMacros"')) {
       const listed = (
-        JSON.parse(line) as { ListMacros: { Ok?: [string, string][] } }
-      ).ListMacros.Ok;
+        JSON.parse(line) as { ListMacros?: { Ok?: [string, string][] } }
+      ).ListMacros?.Ok;
       const from = library(request, "dylib_path");
+      if (!listed) fail(`${basename(from)} could not be read`);
       for (const [name, kind] of listed ?? [])
         kinds.set(`${from}\0${name}`, kind);
     } else if (request.startsWith('{"ExpandMacro"')) {
@@ -376,6 +396,15 @@ export function macroRecorder(
         request.slice(request.lastIndexOf('"macro_name":"')),
         "macro_name",
       );
+      if (!line.startsWith('{"ExpandMacroExtended":{"Ok":')) {
+        const { env } = (
+          JSON.parse(request) as { ExpandMacro: { env: [string, string][] } }
+        ).ExpandMacro;
+        const dir = env.find(([key]) => key === "CARGO_MANIFEST_DIR")?.[1];
+        if (inProject(dir))
+          fail(`${name} in ${relative(project, dir) || "."}: ${refusal(line)}`);
+        return;
+      }
       const kind = kinds.get(`${library(request, "lib")}\0${name}`);
       if (kind !== "Attr" && kind !== "Bang") return;
       const message = (
@@ -392,16 +421,15 @@ export function macroRecorder(
       ).ExpandMacroExtended?.Ok;
       const entry =
         expanded && expansionRecord(message, expanded, kind === "Attr");
-      if (
-        entry &&
-        "dir" in entry &&
-        (entry.dir === project || entry.dir.startsWith(project + sep))
-      )
-        record(entry);
+      if (entry && "dir" in entry && inProject(entry.dir)) record(entry);
     }
   };
   return {
     request: (line: string) => void requests.push(line),
+    /** The server ended: a request without an answer was not expanded. */
+    ended: () => {
+      if (requests.length) fail("the proc-macro server ended early");
+    },
     /** Called before the answer is passed on, so no record can be missed. */
     answer: (line: string) => {
       const request = requests.shift();
@@ -471,7 +499,10 @@ function main([server, log, project, ...args]: string[]) {
   child.stdout.pipe(process.stdout);
   child.stdin.on("error", () => {});
   child.on("error", () => process.exit(1));
-  child.on("close", (code) => process.exit(code ?? 1));
+  child.on("close", (code) => {
+    recorder.ended();
+    process.exit(code ?? 1);
+  });
 }
 
 if (process.argv[1] === import.meta.filename) main(process.argv.slice(2));

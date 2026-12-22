@@ -48,6 +48,31 @@ function dnf(s: string, negate = false): Clause[] {
     conjunction ? [new Map<string, boolean>()] : [],
   );
 }
+/**
+ * Whether these flags (as `rustc --print cfg` writes them) meet a condition;
+ * undefined when that depends on a part that was not read.
+ */
+export function holds(
+  condition: string,
+  flags: ReadonlySet<string>,
+): boolean | undefined {
+  const m = /^(all|any|not)\((.*)\)$/s.exec(condition.trim());
+  if (!m) {
+    const flag = condition.trim();
+    if (flag === "true" || flag === "false") return flag === "true";
+    if (flag.includes("?") || flag.includes("\\") || /=r#*"/.test(flag))
+      return undefined;
+    return flags.has(flag);
+  }
+  const answers = split(m[2]!).map((part) => holds(part, flags));
+  if (m[1] === "not")
+    return answers.length !== 1 || answers[0] === undefined
+      ? undefined
+      : !answers[0];
+  const decides = m[1] === "any";
+  if (answers.includes(decides)) return decides;
+  return answers.includes(undefined) ? undefined : !decides;
+}
 export function implies(caller: readonly string[], condition: string): boolean {
   if (condition.includes("?")) return false;
   // A conjunction implies each of its own conjuncts, regardless of the

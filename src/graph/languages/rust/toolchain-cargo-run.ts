@@ -95,6 +95,10 @@ export interface CargoRunFacts {
   /** The metadata the metadata-only proc-macro proof may use. */
   macroMetadata: Metadata | undefined;
   cfgFlags: string[];
+  /** Every cfg of the build target, those flags included. */
+  cfg?: string[];
+  /** What `cargo metadata` said, when it could be read. */
+  metadata?: Metadata;
   /** Package folders resolved outside the run, the checkout and the crate cache. */
   resolvedFolders: Set<string>;
   /** Every package's folders, by package name. */
@@ -102,6 +106,15 @@ export interface CargoRunFacts {
   /** The registry packages cargo resolved, as `name version`. */
   registryPackages: string[];
 }
+
+/** How Cargo is told which features a pass has on. */
+export const featureArguments = (pass: {
+  noDefaultFeatures?: boolean | undefined;
+  allFeatures?: boolean | undefined;
+}) => [
+  ...(pass.noDefaultFeatures ? ["--no-default-features"] : []),
+  ...(pass.allFeatures ? ["--all-features"] : []),
+];
 
 export async function cargoRunFacts(
   install: Pick<RustInstallation, "cargo" | "cargoHome">,
@@ -146,6 +159,7 @@ export async function cargoRunFacts(
       "--offline",
       "--filter-platform",
       buildFor,
+      ...featureArguments({ noDefaultFeatures, allFeatures }),
     ],
     options(),
   );
@@ -158,12 +172,15 @@ export async function cargoRunFacts(
   let units: ExpectedUnits | undefined;
   let macroMetadata: Metadata | undefined;
   let cfgFlags: string[] = [];
+  let cfg: string[] | undefined;
+  let known: Metadata | undefined;
   const registryPackages = new Set<string>();
   const resolvedFolders = new Set<string>();
   const packageDirs = new Map<string, string[]>();
   if (meta.kind === "exited" && meta.code === 0)
     try {
       const metadata = JSON.parse(meta.stdout) as Metadata;
+      known = metadata;
       facts = cargoFacts(metadata, project);
       if (manifest && capturedSources) {
         const selected = selectedBinary(
@@ -190,8 +207,7 @@ export async function cargoRunFacts(
           buildFor,
           "-e",
           "normal,build,dev",
-          ...(noDefaultFeatures ? ["--no-default-features"] : []),
-          ...(allFeatures ? ["--all-features"] : []),
+          ...featureArguments({ noDefaultFeatures, allFeatures }),
           "--prefix",
           "none",
           "--format",
@@ -241,8 +257,7 @@ export async function cargoRunFacts(
             "--target",
             buildFor,
             ...(member ? ["-p", member] : []),
-            ...(noDefaultFeatures ? ["--no-default-features"] : []),
-            ...(allFeatures ? ["--all-features"] : []),
+            ...featureArguments({ noDefaultFeatures, allFeatures }),
           ],
           {
             ...options(),
@@ -265,7 +280,10 @@ export async function cargoRunFacts(
         `the effective cfg could not be read (cargo rustc --print cfg): ${why}`;
       if (typeof effective === "string") partial.push(unreadable(effective));
       else if (typeof plain === "string") partial.push(unreadable(plain));
-      else cfgFlags = [...effective].filter((x) => !plain.has(x)).sort();
+      else {
+        cfgFlags = [...effective].filter((x) => !plain.has(x)).sort();
+        cfg = [...effective];
+      }
       // Record external package folders. Registry sources extracted inside
       // this run are temporary copies of inputs covered by the crate cache key.
       const cacheReal = await realpath(install.cargoHome).catch(
@@ -307,6 +325,8 @@ export async function cargoRunFacts(
     units,
     macroMetadata,
     cfgFlags,
+    ...(cfg ? { cfg } : {}),
+    ...(known ? { metadata: known } : {}),
     resolvedFolders,
     packageDirs,
     registryPackages: [...registryPackages].sort(),

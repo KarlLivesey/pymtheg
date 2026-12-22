@@ -42,6 +42,10 @@ export interface Expansions {
   files: Record<string, KeptNames[]>;
   /** Why no expansion could be read. */
   unavailable?: string;
+  /** The project's macros that gave no expansion, with the server's answer. */
+  failed?: string[];
+  /** The proc-macro server ran under the recorder. */
+  recorded?: true;
 }
 
 const SERVER = "rust-analyzer-proc-macro-srv";
@@ -274,7 +278,12 @@ export async function recordedExpansions(
       files: {},
       unavailable: `the proc-macro server speaks version ${other.protocol}, and version ${MACRO_PROTOCOL} is read`,
     };
+  const failed = entries.flatMap((entry) =>
+    "failed" in entry ? [entry.failed] : [],
+  );
   return {
+    recorded: true,
+    ...(failed.length ? { failed: failed.sort() } : {}),
     files: placeExpansions(
       entries.filter((entry): entry is Run => "dir" in entry),
       project,

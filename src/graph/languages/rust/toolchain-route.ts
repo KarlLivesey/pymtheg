@@ -261,7 +261,7 @@ async function route(
   const run = await runAnalyzer(
     root,
     install,
-    rust.map((file) => ({ path: file.path, text: file.text, hash: file.hash })),
+    rust.map(({ path, text, hash, result }) => ({ path, text, hash, result })),
     contexts,
     workDir,
     base,

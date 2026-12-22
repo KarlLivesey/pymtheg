@@ -147,7 +147,12 @@ export async function allFeaturesPass(
     run = await runAnalyzer(
       args.root,
       args.install,
-      args.rust.map((f) => ({ path: f.path, text: f.text, hash: f.hash })),
+      args.rust.map(({ path, text, hash, result }) => ({
+        path,
+        text,
+        hash,
+        result,
+      })),
       args.contexts,
       args.workDir,
       args.base,

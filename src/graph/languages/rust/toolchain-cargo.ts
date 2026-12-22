@@ -31,6 +31,7 @@ export interface MetadataTarget {
   kind: string[];
   name: string;
   src_path: string;
+  edition?: string;
   "required-features"?: string[];
   test?: boolean;
 }
@@ -42,6 +43,15 @@ export interface Metadata {
     manifest_path?: string;
     source?: string | null;
     targets: MetadataTarget[];
+    edition?: string;
+    repository?: string | null;
+    authors?: string[];
+    description?: string | null;
+    homepage?: string | null;
+    license?: string | null;
+    license_file?: string | null;
+    readme?: string | null;
+    rust_version?: string | null;
   }[];
   workspace_members: string[];
   workspace_root?: string;
@@ -49,7 +59,9 @@ export interface Metadata {
     root?: string | null;
     nodes: {
       id: string;
+      features?: string[];
       deps: {
+        name?: string;
         pkg: string;
         dep_kinds?: { kind: string | null }[];
       }[];

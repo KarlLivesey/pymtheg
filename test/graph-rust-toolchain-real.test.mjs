@@ -3,7 +3,7 @@ import "./isolated-config.ts";
 // C-43: the Rust toolchain route with the real rust-analyzer, when it and
 // cargo are on PATH (skipped otherwise, and a no-op without rust-src).
 import assert from "node:assert/strict";
-import { cpSync, existsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -43,6 +43,21 @@ test(
     await scratch(async (root) => {
       const project = join(root, "basic");
       cpSync(FIXTURE, project, { recursive: true });
+      // What the repository ships to steer the tools: a project file for
+      // rust-analyzer, and a Cargo configuration that builds elsewhere and
+      // names a folder its code reads.
+      writeProject(project, {
+        "rust-project.json": '{"crates": []}',
+        ".rust-project.json": '{"crates": []}',
+        ".cargo/config.toml": `[build]\nbuild-dir = ${JSON.stringify(join(root, "elsewhere"))}\n[env]\nSHARED = { value = "app/shared", relative = true }\n`,
+        "app/shared/given.rs":
+          "pub fn given() -> crate::shapes::Square { crate::shapes::Square::new(1.0) }\n",
+        "app/src/configured.rs":
+          'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
+        "app/src/lib.rs":
+          readFileSync(join(project, "app/src/lib.rs"), "utf8") +
+          "mod configured;\n",
+      });
       const before = treeContents(project);
       const dump = await index(project, root, { environment });
       if (
@@ -52,7 +67,24 @@ test(
         return; // no rust-src: nothing to check
       assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
       assert.deepEqual(treeContents(project), before);
+      assert.equal(existsSync(join(root, "elsewhere")), false);
       assert.equal(dump.state.disagreements, 0);
+      // The shipped environment is the code's own; what the build script's
+      // cfg switches off has no answer.
+      const configured = (name) => {
+        const l = dump.links.find(
+          (x) => x.file === "app/src/configured.rs" && x.targetName === name,
+        );
+        return [l?.targetSymbol?.identity, l?.data?.toolchain?.origin];
+      };
+      assert.deepEqual(configured("inner::given().side"), [
+        "impl Square::side",
+        "toolchain",
+      ]);
+      assert.deepEqual(configured("crate::util::helper"), [
+        "helper",
+        undefined,
+      ]);
       assert.ok(
         dump.links.some((l) => l.data?.toolchain?.from === "unresolved"),
       );
@@ -109,7 +141,13 @@ test(
 
 const SEL_CRATE = {
   "Cargo.toml":
-    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\n',
+    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\n[workspace]\nmembers = ["broken"]\n',
+  // A build script that fails: only its own package goes without answers.
+  "broken/Cargo.toml":
+    '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\n',
+  "broken/build.rs": "fn main() { std::process::exit(1) }\n",
+  "broken/src/lib.rs":
+    "pub fn one() {}\npub fn two() { Iterator::for_each([1].iter(), |_| one()); }\n",
   "src/lib.rs": [
     "#![allow(dead_code, unused_imports)]",
     "",
@@ -229,6 +267,14 @@ test(
       )
         return;
       assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+      assert.deepEqual(dump.state.degraded, [
+        "build script of broken did not finish",
+      ]);
+      assert.ok(
+        !dump.links.some(
+          (l) => l.file === "broken/src/lib.rs" && l.data?.toolchain,
+        ),
+      );
       const all = (name) =>
         dump.links.filter(
           (l) => l.file === "src/lib.rs" && l.targetName === name,

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 /**
  * C-43: the opt-in Rust toolchain route. Locate the user's rust-analyzer,
- * cargo and rustc, run `rust-analyzer scip` on a copy of the project and keep
- * the index keyed by every input that determines it. Only for a project that
+ * cargo and rustc, build the scripts and macros of a copy of the project once
+ * (toolchain-build.ts), run `rust-analyzer scip` on it and keep the index
+ * keyed by every input that determines it. Only for a project that
  * opted in (`graph.trust: "trusted"` or `graph.toolchain.rust`): running
  * rust-analyzer runs the project's build scripts and proc macros, as building
  * it would.
@@ -76,7 +77,10 @@ import {
   cargoBuildTarget,
   cargoRunFacts,
   checkSelectedBinary,
+  featureArguments,
 } from "./toolchain-cargo-run.js";
+import { builtProject } from "./toolchain-build.js";
+import type { ConditionalSource } from "./toolchain-inactive.js";
 import {
   recordedExpansions,
   recordingSysroot,
@@ -164,7 +168,7 @@ export interface AnalyzerRun {
 export async function runAnalyzer(
   root: string,
   install: RustInstallation,
-  sources: readonly { path: string; text: string; hash: string }[],
+  sources: readonly (ConditionalSource & { hash: string })[],
   contexts: readonly { path: string; text?: string | undefined }[],
   workDir: string,
   /** Key and cache state captured together by routeKey. */
@@ -306,6 +310,8 @@ export async function runAnalyzer(
     ...install.base,
     CARGO_HOME: join(run, "cargo-home"),
     CARGO_TARGET_DIR: target,
+    // A Cargo configuration may name another place for the build's own files.
+    CARGO_BUILD_BUILD_DIR: target,
     CARGO_NET_OFFLINE: "true",
   };
   // No deadline unless a test sets one (setRunControls): the route's answer
@@ -498,6 +504,23 @@ export async function runAnalyzer(
     }
     const limitMs = controls.limitMs;
     const recording = await recordingSysroot(run, install.sysroot, project);
+    mark("build");
+    const built =
+      "sysroot" in recording
+        ? await builtProject(install, env, options, limitMs, {
+            cargoRun,
+            project,
+            sysroot: recording.sysroot,
+            target: manifest ? buildFor : undefined,
+            features: featureArguments(controls),
+          })
+        : undefined;
+    const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");
+    if (!built && !readsCargo)
+      return {
+        unavailable:
+          "the project has a rust-project.json, which rust-analyzer would read instead of Cargo.toml",
+      };
     mark("analyzer");
     const indexed = await analyzerIndex(install.analyzer, options, limitMs, {
       run,
@@ -505,7 +528,11 @@ export async function runAnalyzer(
         "sysroot" in recording
           ? {
               ...config,
-              cargo: { ...config.cargo, sysroot: recording.sysroot },
+              cargo: {
+                ...config.cargo,
+                sysroot: recording.sysroot,
+                ...(built ? { target: buildFor } : {}),
+              },
             }
           : config,
       target,
@@ -513,11 +540,14 @@ export async function runAnalyzer(
       units,
       partial,
       signal,
+      built,
+      readsCargo,
+      sources,
+      readExpansions: () => recordedExpansions(recording, project, sources),
     });
     if ("unavailable" in indexed) return indexed;
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
-    const withheld = indexed.withheld;
-    const expansions = await recordedExpansions(recording, project, sources);
+    const { withheld, expansions } = indexed;
     // Sixth review D: decoded before anything is cached; an index that
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
