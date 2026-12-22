@@ -1,235 +1,536 @@
 // SPDX-License-Identifier: MIT
-// The rows of a graph stored by number (src/graph/numbered) as the rows
-// dump.ts reads from the store in use, so compareRows shows whether two
-// stores hold the same graph: each file's own result and each link as decided.
-// Read with SQL of its own, not the store's code.
-//   node scripts/reindex/numbered.ts <graph.db> <graph by number>   (compare)
-import { hash } from "node:crypto";
-import { DatabaseSync } from "node:sqlite";
-import { compareRows, storeRows } from "./dump.ts";
+// Whether a graph stored by number (src/graph/numbered) answers every read as
+// the store in use does, and what each read costs in either: the same
+// questions to both, in turns.
+//   node scripts/reindex/numbered.ts <graph.db> <graph by number> [rounds]
+// The second is written from the first when it is not there.
+import { existsSync } from "node:fs";
+import * as analysed from "../../dist/graph/numbered/analysed.js";
+import { writeContexts } from "../../dist/graph/numbered/contexts.js";
+import * as decisions from "../../dist/graph/numbered/decisions.js";
+import * as run from "../../dist/graph/numbered/run.js";
+import * as numbered from "../../dist/graph/numbered/store.js";
+import { fileFacts } from "../../dist/graph/identity.js";
+import {
+  openGraphReads,
+  type GraphReads,
+  type OpenGraph,
+} from "../../dist/graph/reads.js";
+import {
+  folderChildren,
+  folderLinkCounts,
+} from "../../dist/graph/store-folders.js";
+import type { GraphFile, GraphLink } from "../../dist/graph/types.js";
 
-type Rows = Record<string, string[]>;
-type Row = Record<string, unknown>;
+/** One file as an index hands it over: analysed, decided, and its failure. */
+export interface RecordedFile {
+  file: GraphFile;
+  decided: decisions.DecidedLink[];
+  added: GraphLink[];
+  parseFailed: boolean;
+}
+/** The files of an open graph with what was decided for each. */
+export function recordedFiles({ reads, projectId }: OpenGraph): RecordedFile[] {
+  const byFile = new Map<string, GraphLink[]>();
+  for (const link of reads.links()) {
+    const links = byFile.get(link.file);
+    if (links) links.push(link);
+    else byFile.set(link.file, [link]);
+  }
+  return reads.files().map((file) => {
+    const links = byFile.get(file.path) ?? [];
+    const drafts = fileFacts(projectId, file).links;
+    const positions = new Map(drafts.map(({ id }, i) => [id, i]));
+    const decided = links
+      .filter((link) => link.origin === "parse")
+      .map((link) => {
+        const position = positions.get(link.id)!;
+        const changed =
+          JSON.stringify(link.data) !== JSON.stringify(drafts[position]!.data);
+        const { targetId, candidates, resolution, data } = link;
+        const libraries = link.libraries ?? [];
+        const targets = { targetId, candidates, libraries, resolution };
+        return { position, ...targets, ...(changed ? { data } : {}) };
+      });
+    return {
+      file,
+      decided,
+      added: links.filter((link) => link.origin === "analysis"),
+      parseFailed: reads.isParseFailure(file.path),
+    };
+  });
+}
+function writeNumbered(from: OpenGraph, path: string): void {
+  const store = numbered.openNumberedStore(path, from.projectId);
+  run.claimFirstIndex(store);
+  const files = recordedFiles(from);
+  writeContexts(store, from.reads.contexts());
+  for (const { file, parseFailed } of files)
+    analysed.writeAnalysedFile(store, file, parseFailed);
+  analysed.finishAnalysedFiles(store);
+  for (const { file, decided, added } of files)
+    decisions.writeDecisions(store, file.path, decided, added);
+  run.finishFirstIndex(store);
+  numbered.closeNumberedStore(store);
+}
 
-/** JSON text with every object's keys in order. */
+/** What to ask of each read; a question about a folder's range is made by the
+ * reads asked. A read without an entry does not compile. */
+type Questions = {
+  [Name in keyof GraphReads]: (
+    | Parameters<GraphReads[Name]>
+    | ((reads: GraphReads) => Parameters<GraphReads[Name]>)
+  )[];
+};
+const some = <T>(all: readonly T[], n: number): T[] =>
+  all.length <= n
+    ? [...all]
+    : Array.from(
+        { length: n },
+        (_, i) => all[Math.floor((i * all.length) / n)]!,
+      );
+function busiest(values: Iterable<string | null>, n: number): string[] {
+  const counts = new Map<string, number>();
+  for (const value of values)
+    if (value !== null) counts.set(value, (counts.get(value) ?? 0) + 1);
+  return [...counts]
+    .sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1))
+    .slice(0, n)
+    .map(([value]) => value);
+}
+const NOTES = 21;
+const NO_SYMBOL = `symbol:${"0".repeat(64)}`;
+
+/** Questions about the busiest, the failed and a spread of the rest. */
+function questionsFor({ reads }: OpenGraph): Questions {
+  const links = reads.links();
+  const symbols = reads.findSymbols();
+  const all = reads.fileSummaries();
+  const problems = all.filter((file) => file.status !== "clean");
+  const paths = [
+    ...new Set([
+      ...busiest(
+        links.map((link) => link.file),
+        8,
+      ),
+      ...some(problems, 6).map((file) => file.path),
+      ...some(all, 20).map((file) => file.path),
+      "no/such.ts",
+    ]),
+  ];
+  const ids = [
+    ...new Set([
+      ...busiest(
+        links.map((link) => link.targetId),
+        8,
+      ),
+      ...busiest(
+        links.map((link) => link.sourceId),
+        8,
+      ),
+      ...busiest(
+        links.flatMap((link) => link.candidates.map((c) => c.id)),
+        6,
+      ),
+      ...some(symbols, 20).map((symbol) => symbol.id),
+      NO_SYMBOL,
+      "missing",
+    ]),
+  ];
+  const asked = ids.flatMap((id) => reads.getSymbol(id) ?? []);
+  const kinds = [...new Set(links.map((link) => link.kind))];
+  const modules = [...new Set(all.map((file) => file.module)), "none"];
+  const libraries = links.flatMap((link) => link.libraries ?? []);
+  const units = [
+    ...busiest(
+      libraries.map((l) => l.unit),
+      5,
+    ),
+    "none",
+  ];
+  const names = [
+    ...some(asked, 10).map((symbol) => symbol.name),
+    ...some(asked, 5).map((symbol) => symbol.identity),
+    "nosuchname",
+  ];
+  const texts = ["a", "new", "Config", "parse", "is a", "the ", "%", "_x"];
+  texts.push(...names.slice(0, 4), "é", 'say "', "nosuchthing");
+  const folders = [
+    ...new Set(
+      paths.flatMap((path) =>
+        path.split("/").map((_, i, parts) => parts.slice(0, i).join("/")),
+      ),
+    ),
+  ];
+  const inside = some(folders.filter(Boolean), 4);
+  const each = <T>(values: readonly T[]) => values.map((value): [T] => [value]);
+  const nodes = [
+    ...paths.map((path) => ({ type: "file" as const, path })),
+    ...ids.map((id) => ({ type: "symbol" as const, id })),
+  ];
+  const unit = libraries.find((l) => l.symbol !== undefined);
+  const limits = [1, 7, 200];
+  const byModule = modules.map((m): [string, Set<string>] => [
+    m,
+    new Set(paths),
+  ]);
+  const searched = [
+    ...texts.flatMap((text): [string, string][] => [
+      [text, ""],
+      [text, "src"],
+    ]),
+  ];
+  return {
+    analysisLinks: each(modules),
+    analysisLinksAt: byModule,
+    moduleLinks: each(modules),
+    moduleInputLinks: each(modules),
+    moduleInputLinksAt: byModule,
+    toolchainLinkCounts: each(modules),
+    hasRustToolchainLinks: [[]],
+    links: [[]],
+    unresolved: [[]],
+    counts: [[]],
+    countsWithFirstProblem: [[]],
+    outgoing: ids.flatMap((id): [string, string?][] => [[id], [id, "calls"]]),
+    incoming: ids.flatMap((id): [string, string?][] => [[id], [id, "calls"]]),
+    incomingLinks: ids.flatMap((id) =>
+      limits.flatMap((limit): [string, string[] | undefined, number][] => [
+        [id, undefined, limit],
+        [id, kinds.slice(0, 2), limit],
+      ]),
+    ),
+    incomingLinkCounts: ids.flatMap((id): [string, string[]?][] => [
+      [id],
+      [id, kinds.slice(0, 2)],
+    ]),
+    incomingCallCount: each(ids),
+    callLinks: ids.flatMap((id) =>
+      (["incoming", "outgoing", "first-per-target"] as const).flatMap((way) =>
+        limits.map((limit): [string, typeof way, number] => [id, way, limit]),
+      ),
+    ),
+    linksForFile: paths.flatMap((path): [string, number?][] => [
+      [path],
+      [path, 10],
+    ]),
+    libraryUses: [
+      ...units.map((u): [string, undefined, number] => [u, undefined, 50]),
+      ...(unit
+        ? [[unit.unit, unit.symbol, 50] as [string, string, number]]
+        : []),
+    ],
+    libraryUseCount: [
+      ...units.map((u): [string, undefined] => [u, undefined]),
+      ...(unit ? [[unit.unit, unit.symbol] as [string, string]] : []),
+    ],
+    hasLibraryUnit: units.flatMap((u): [string, string][] => [
+      [u, "npm"],
+      [u, libraries[0]?.ecosystem ?? "go"],
+    ]),
+    neighbourhood: some(ids, 12).flatMap((id): [string, number, string?][] => [
+      [id, 1],
+      [id, 2, "calls"],
+    ]),
+    unresolvedCallHints: [
+      ...some(asked, 6).map((s): [(typeof asked)[0][]] => [[s]]),
+      [some(asked, 4), undefined],
+      [[], ["calls"]],
+    ],
+    files: [[]],
+    getFile: each(paths),
+    filesAt: [[paths]],
+    lightFilesAt: [[paths]],
+    factsTextAt: [[paths]],
+    resolutionFiles: [[kinds.slice(0, 2)], [kinds, paths]],
+    fileInventory: [[], ...each(paths)],
+    fileSummaries: [[]],
+    isParseFailure: each(paths),
+    failedFiles: [[]],
+    fileSnapshot: each(paths),
+    hasFile: each(paths),
+    hasFilesUnder: each([...folders, "no/such"]),
+    contexts: [[]],
+    selectedContexts: [[reads.contexts().map((file) => file.path)]],
+    contextInventory: [[]],
+    findSymbols: [
+      [],
+      ...names.map((name): [{ name: string }] => [{ name }]),
+      ...paths.map((file): [{ file: string }] => [{ file }]),
+      [{ kind: "function", file: paths[0]! }],
+    ],
+    getSymbol: each(ids),
+    symbolReferences: [[new Set(ids)]],
+    symbolsOfFiles: [[paths]],
+    symbolsAt: asked.flatMap(
+      ({ file, range }): [string, number, number, boolean][] => [
+        [file, range.start, range.start, true],
+        [file, range.start, range.end, false],
+      ],
+    ),
+    symbolsForFile: paths.flatMap((path): [string, number][] => [
+      [path, 5],
+      [path, 500],
+    ]),
+    searchSymbols: texts.flatMap((text): [string, number, boolean?][] => [
+      [text, 20],
+      [text, 20, true],
+    ]),
+    symbolWordRows: [[]],
+    namedSymbols: names.flatMap((name): [string, number, string?][] => [
+      [name, 10],
+      [name, 10, inside[0] ?? ""],
+    ]),
+    namedSymbolsWith: asked.map((s): [string, string, number] => [
+      s.name,
+      s.identity.slice(0, 3),
+      10,
+    ]),
+    fileState: each(paths),
+    adjacentProblems: each(paths),
+    fileDeclarations: each(paths),
+    fileNote: each(paths),
+    declarationLabels: [[ids]],
+    linksFromFile: each(paths),
+    filesLinkingTo: paths.map((path): [string, number] => [path, 5]),
+    linksIntoFile: paths.map((path): [string, string[]] => [
+      path,
+      paths.slice(0, 5),
+    ]),
+    openLinksOfFile: each(paths),
+    linkFan: each(nodes),
+    linkedDeclarations: ids.flatMap((id): [string, "in" | "out", number][] => [
+      [id, "in", 200],
+      [id, "out", 5],
+    ]),
+    missingCrateSource: each(nodes),
+    unresolvedExample: nodes.flatMap(
+      (node): [typeof node, "go" | "typescript"][] => [
+        [node, "go"],
+        [node, "typescript"],
+      ],
+    ),
+    folderSearch: each(inside),
+    nameTiers: [
+      ...searched.map(([text, path]): [string, number, string] => [
+        text,
+        41,
+        path,
+      ]),
+      ...texts.flatMap((text) => [
+        (): [string, number, { file: string }] => [
+          text,
+          41,
+          { file: paths[0]! },
+        ],
+        ...inside.map(
+          (dir) =>
+            (own: GraphReads): Parameters<GraphReads["nameTiers"]> => [
+              text,
+              41,
+              own.folderSearch(dir),
+            ],
+        ),
+      ]),
+    ],
+    matchingFiles: [
+      ...texts.map((text): [string, number] => [text, 41]),
+      ...paths.map((path): [string, number] => [path, 3]),
+      ...["", "e"].flatMap((text) => [
+        ...(["problems", "messages", "failed"] as const).map(
+          (scope): [string, number, { problems: typeof scope }] => [
+            text,
+            41,
+            { problems: scope },
+          ],
+        ),
+        ...inside.map((folder): [string, number, { folder: string }] => [
+          text,
+          41,
+          { folder },
+        ]),
+      ]),
+    ],
+    matchingNotes: [
+      ...searched.map(([text, path]): [string, number, string[], string] => [
+        text,
+        NOTES,
+        ids.slice(0, 5),
+        path,
+      ]),
+      ...texts.flatMap((text) => [
+        (): Parameters<GraphReads["matchingNotes"]> => [
+          text,
+          NOTES,
+          [],
+          { file: paths[0]! },
+        ],
+        ...inside.map(
+          (dir) =>
+            (own: GraphReads): Parameters<GraphReads["matchingNotes"]> => [
+              text,
+              NOTES,
+              [],
+              own.folderSearch(dir),
+            ],
+        ),
+      ]),
+    ],
+    currentRollup: folders.map((): [] => []),
+  };
+}
+
+/** Notes come in the order their rows were written in the store in use, which
+ * an edit changes; by number they come by declaration. A page that is not full
+ * must hold the same notes, a full one as many. */
+function comparableNotes(answer: unknown): unknown {
+  const notes = answer as ReturnType<GraphReads["matchingNotes"]>;
+  return notes.length < NOTES
+    ? notes.sort((a, b) => (a.id < b.id ? -1 : 1))
+    : notes.length;
+}
+/** An answer as text, with every object's keys in order. */
 const canonical = (value: unknown): string =>
-  JSON.stringify(value, (_key, item: unknown): unknown =>
-    item !== null && typeof item === "object" && !Array.isArray(item)
+  JSON.stringify(value, (key, item: unknown): unknown => {
+    if (key === "broad") return undefined;
+    if (item instanceof Map) return [...item];
+    // The text of a result (factsTextAt) is compared as the result.
+    if (key === "result" && typeof item === "string") return JSON.parse(item);
+    return item !== null && typeof item === "object" && !Array.isArray(item)
       ? Object.fromEntries(
           Object.entries(item).sort(([a], [b]) => (a < b ? -1 : 1)),
         )
-      : item,
-  );
-const json = (value: unknown): unknown =>
-  value === null ? undefined : JSON.parse(value as string);
-/** Text that UTF-8 has no form for is stored as its UTF-16 bytes. */
-const plain = (value: unknown): unknown =>
-  value instanceof Uint8Array ? Buffer.from(value).toString("utf16le") : value;
-const hex = (kind: string, value: unknown) =>
-  value === null
-    ? null
-    : `${kind}:${Buffer.from(value as Uint8Array).toString("hex")}`;
+      : item;
+  }) ?? "undefined";
+const isWalk = (answer: unknown): answer is Iterable<unknown> =>
+  typeof answer === "object" &&
+  answer !== null &&
+  Symbol.iterator in answer &&
+  !(answer instanceof Map);
 
-/** What the store in use derives from its rows, which dump.ts leaves out. */
-const DERIVED = {
-  graph_notes: "SELECT id FROM graph_notes",
-  graph_rollup_files: "SELECT path,symbols FROM graph_rollup_files",
-  graph_rollup_pairs: "SELECT src,dst,kind,class,n FROM graph_rollup_pairs",
-};
-/** The rows of the store in use, with bodies compared as values. */
-export function comparableRows(path: string): Rows {
-  const rows: Rows = {};
-  for (const [table, lines] of Object.entries(storeRows(path)))
-    rows[table] =
-      table === "project"
-        ? lines
-        : lines.map((line) => {
-            const row = JSON.parse(line) as Row;
-            if (typeof row.body === "string") row.body = json(row.body);
-            return canonical(row);
-          });
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    for (const [table, sql] of Object.entries(DERIVED))
-      rows[table] = db.prepare(sql).all().map(canonical);
-  } finally {
-    db.close();
+/** Asks every question of one read and returns the answers, walked to the end. */
+function ask(
+  { reads }: OpenGraph,
+  name: keyof GraphReads,
+  questions: Questions,
+  folders: readonly string[],
+): unknown[] {
+  if (name === "currentRollup") {
+    const rollup = reads.currentRollup();
+    return folders.map(
+      (dir) =>
+        rollup && [
+          folderChildren(rollup, dir, 20, { offset: 0 }),
+          [...folderLinkCounts(rollup, dir)],
+        ],
+    );
   }
-  return rows;
+  const read = reads[name] as (...asked: unknown[]) => unknown;
+  return questions[name].map((question) => {
+    const answer = read(
+      ...(typeof question === "function" ? question(reads) : question),
+    );
+    return isWalk(answer) ? [...answer] : answer;
+  });
 }
 
-/** The same rows, from a graph stored by number. */
-export function numberedRows(path: string): Rows {
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    const project = String(
-      db.prepare("SELECT value FROM graph_meta WHERE key='project'").get()
-        ?.value,
-    );
-    const rows: Rows = {
-      files: [],
-      parseFailures: [],
-      symbols: [],
-      links: [],
-      project: [project],
-    };
-    const symbols = db.prepare(
-      "SELECT s.*,w.text AS kind FROM symbol s JOIN word w ON w.id=s.kind WHERE s.id>>24=? ORDER BY s.id",
-    );
-    const links = db.prepare(
-      `SELECT l.*,d.data AS decided,w.text AS kind,s.public AS sourceId,s.key AS sourceKey,t.public AS targetId
-       FROM link l JOIN decided_link d ON d.id=l.id JOIN word w ON w.id=l.kind LEFT JOIN symbol s ON s.id=l.source LEFT JOIN symbol t ON t.id=l.target
-       WHERE l.id>>24=? ORDER BY l.id`,
-    );
-    /** The id and kind of each link that has rows of its own. */
-    const named = new Map<number, { link: string; kind: string }>();
-    const range = (row: Row) => ({ start: row.start, end: row.stop });
-    for (const file of db
-      .prepare(
-        `SELECT f.*,w.text AS module,s.text,r.status,r.failure,r.diagnostics,r.facts,r.parse_failed,r.symbols
-         FROM file f JOIN word w ON w.id=f.module JOIN source s ON s.id=f.id JOIN result r ON r.id=f.id`,
-      )
-      .all()) {
-      const { hash: digest, status } = file;
-      const [path, module, version, text] = [
-        plain(file.path),
-        plain(file.module),
-        plain(file.version),
-        plain(file.text),
-      ];
-      const drafts = symbols.all(file.id!).map((row) => {
-        const draft = {
-          key: plain(row.key),
-          name: plain(row.name),
-          kind: row.kind,
-          identity: plain(row.identity ?? row.name),
-          range: range(row),
-          data: json(row.data),
-        };
-        const id = hex("symbol", row.public);
-        const { ordinal } = row;
-        rows.symbols!.push(
-          canonical({
-            id,
-            file: path,
-            // The store in use keeps the exact name in the body alone.
-            name: Buffer.from(String(draft.name)).toString(),
-            kind: row.kind,
-            body: { ...draft, id, ordinal, file: path, module, status },
-          }),
-        );
-        return draft;
-      });
-      if (drafts.length !== file.symbols) throw Error("Wrong symbol count");
-      const parsed: unknown[] = [];
-      for (const row of links.all(file.id!)) {
-        const state = ["unresolved", "library", "resolved"][Number(row.state)]!;
-        const position = Number(row.id) - Number(file.id) * 2 ** 24;
-        const id =
-          hex("link", row.public) ??
-          `link:${hash("sha256", JSON.stringify(["v1", project, module, path, position]), "hex")}`;
-        const { kind } = row;
-        const sourceKey = plain(row.sourceKey);
-        const targetName = plain(row.name);
-        const body = {
-          sourceKey,
-          kind,
-          targetName,
-          range: range(row),
-          data: json(row.data),
-        };
-        if (row.public === null) parsed.push(body);
-        if (row.targetId === null && state !== "unresolved")
-          named.set(Number(row.id), { link: id, kind: kind as string });
-        rows.links!.push(
-          canonical({
-            id,
-            file: path,
-            source: hex("symbol", row.sourceId),
-            target: hex("symbol", row.targetId),
-            kind,
-            body: { ...body, data: json(row.decided) },
-            module,
-            origin: row.public === null ? "parse" : "analysis",
-            resolution: state,
-          }),
-        );
+export interface ReadComparison {
+  read: string;
+  questions: number;
+  /** Questions with an answer that holds something. */
+  answered: number;
+  different: { question: string; stored: string; numbered: string }[];
+  /** Median processor milliseconds per question. */
+  ms: [stored: number, numbered: number];
+}
+/** Asks both graphs everything. Without `rounds` nothing is measured. */
+export function compareReads(
+  stored: OpenGraph,
+  numbered: OpenGraph,
+  rounds = 1,
+  only?: RegExp,
+): ReadComparison[] {
+  const questions = questionsFor(stored);
+  const folders = questions.hasFilesUnder.flatMap((question) =>
+    typeof question === "function" ? [] : question[0],
+  );
+  const names = (Object.keys(questions) as (keyof GraphReads)[]).filter(
+    (name) => !only || only.test(name),
+  );
+  return names.map((name) => {
+    const graphs = [stored, numbered];
+    const times: [number[], number[]] = [[], []];
+    const answers: unknown[][] = [];
+    let spent = 0;
+    for (let round = 0; round < rounds; round++) {
+      // Three rounds are enough for a read that takes seconds.
+      if (round >= 3 && spent > 5_000) break;
+      for (const i of round % 2 ? [1, 0] : [0, 1]) {
+        const start = process.cpuUsage();
+        answers[i] = ask(graphs[i]!, name, questions, folders);
+        const { user, system } = process.cpuUsage(start);
+        times[i]!.push((user + system) / 1000 / questions[name].length);
+        spent += (user + system) / 1000;
       }
-      const result = {
-        status,
-        failureKind: file.failure ?? undefined,
-        diagnostics: json(file.diagnostics),
-        symbols: drafts,
-        links: parsed,
-        data: json(file.facts),
-      };
-      const body = { path, text, hash: digest, module, version, result };
-      rows.files!.push(canonical({ path, body, status }));
-      if (file.parse_failed)
-        rows.parseFailures!.push(
-          canonical({ path, hash: digest, module, version }),
-        );
     }
-    rows.candidates = db
-      .prepare(
-        "SELECT c.link,s.public FROM candidate c JOIN symbol s ON s.id=c.symbol",
-      )
-      .all()
-      .map((row) =>
-        canonical({
-          ...named.get(Number(row.link)),
-          symbol: hex("symbol", row.public),
-        }),
-      );
-    rows.libraryTargets = db
-      .prepare(
-        "SELECT u.link,k.state,l.* FROM library_use u JOIN link k ON k.id=u.link JOIN library l ON l.id=u.library",
-      )
-      .all()
-      .map(({ link, state, public: id, ...library }) =>
-        canonical({
-          ...library,
-          ...named.get(Number(link)),
-          id: hex("library", id),
-          role: state === 1 ? "target" : "candidate",
-        }),
-      );
-    rows.contexts = db
-      .prepare("SELECT * FROM graph_contexts")
-      .all()
-      .map((row) => canonical({ ...row, body: json(row.body) }));
-    rows.graph_notes = db
-      .prepare("SELECT s.public FROM note n JOIN symbol s ON s.id=n.rowid")
-      .all()
-      .map((row) => canonical({ id: hex("symbol", row.public) }));
-    rows.graph_rollup_files = db
-      .prepare("SELECT f.path,r.symbols FROM result r JOIN file f ON f.id=r.id")
-      .all()
-      .map(canonical);
-    rows.graph_rollup_pairs = db
-      .prepare(
-        `SELECT a.path AS src,b.path AS dst,w.text AS kind,p.state,p.links AS n
-         FROM file_pair p JOIN file a ON a.id=p.src LEFT JOIN file b ON b.id=p.dst JOIN word w ON w.id=p.kind`,
-      )
-      .all()
-      .map(({ state, ...row }) =>
-        canonical({
-          ...row,
-          class: ["unresolved", "library", "resolved", "all-of"][Number(state)],
-        }),
-      );
-    return rows;
-  } finally {
-    db.close();
-  }
+    const [a, b] = answers.map((all) =>
+      all.map((answer) =>
+        canonical(name === "matchingNotes" ? comparableNotes(answer) : answer),
+      ),
+    );
+    const median = (all: number[]) =>
+      all.sort((x, y) => x - y)[Math.floor(all.length / 2)]!;
+    return {
+      read: name,
+      questions: a!.length,
+      answered: a!.filter(
+        (answer) =>
+          !["undefined", "null", "[]", "{}", "false", "0"].includes(answer),
+      ).length,
+      different: a!.flatMap((answer, i) =>
+        answer === b![i]
+          ? []
+          : {
+              question: canonical(questions[name][i]),
+              stored: answer,
+              numbered: b![i]!,
+            },
+      ),
+      ms: [median(times[0]), median(times[1])],
+    };
+  });
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const [stored, numbered] = process.argv.slice(2);
-  const a = comparableRows(stored!);
-  const differences = compareRows(a, numberedRows(numbered!));
-  const rows: Record<string, number> = {};
-  for (const [table, lines] of Object.entries(a)) rows[table] = lines.length;
-  console.log(JSON.stringify({ rows, differences }, null, 1));
-  process.exitCode = differences.length ? 1 : 0;
+  const [from, to, rounds, only] = process.argv.slice(2);
+  const stored = openGraphReads(from!);
+  if (!existsSync(to!)) writeNumbered(stored, to!);
+  const numbered = openGraphReads(to!);
+  console.log(JSON.stringify(stored.reads.counts()));
+  console.log(
+    "read | questions | answered | different | stored ms | numbered ms | ratio",
+  );
+  const all = compareReads(
+    stored,
+    numbered,
+    Number(rounds ?? 3),
+    only === undefined ? undefined : RegExp(only),
+  );
+  for (const { read, questions, answered, different, ms } of all) {
+    const [a, b] = ms;
+    console.log(
+      `${read} | ${questions} | ${answered} | ${different.length} | ${a.toFixed(3)} | ${b.toFixed(3)} | ${(b / a).toFixed(2)}`,
+    );
+    for (const { question, ...answers } of different.slice(0, 2)) {
+      const at = [...answers.stored].findIndex(
+        (c, i) => c !== answers.numbered[i],
+      );
+      const near = (text: string) => text.slice(Math.max(0, at - 80), at + 160);
+      console.log(`  ${question.slice(0, 160)}`);
+      console.log(`  - ${near(answers.stored)}\n  + ${near(answers.numbered)}`);
+    }
+  }
+  stored.close();
+  numbered.close();
+  process.exitCode = all.some(({ different }) => different.length) ? 1 : 0;
 }

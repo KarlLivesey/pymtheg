@@ -38,6 +38,13 @@ export function folderRange(dir: string) {
 /** The rollup a folder is read from: the graph's own, or one beside it. */
 export interface FolderRollup {
   readonly db: DatabaseSync;
+  /** Each file's `path` and `symbols`, and the pairs of files with their
+   * links, as SQL, where these are not the rollup's own tables. */
+  readonly files?: string;
+  readonly pairs?: string;
+  /** Holds one state of the database for a whole answer, where what the two
+   * name can change; gives the function that lets it go. */
+  readonly hold?: () => () => void;
 }
 /** The graph's own rollup, when an index has kept it current. */
 export function currentRollup(
@@ -176,7 +183,20 @@ export interface FolderChildren {
 /** One page of a folder's children, ranked by size with ties broken by id so
  * pages never overlap. With `holding`, the page that has that child. */
 export function folderChildren(
-  { db }: FolderRollup,
+  rollup: FolderRollup,
+  dir: string,
+  size: number,
+  at: { offset: number } | { holding: string },
+): FolderChildren {
+  const letGo = rollup.hold?.();
+  try {
+    return pageOfChildren(rollup, dir, size, at);
+  } finally {
+    letGo?.();
+  }
+}
+function pageOfChildren(
+  { db, files: rolledUp = "graph_rollup_files" }: FolderRollup,
   dir: string,
   size: number,
   at: { offset: number } | { holding: string },
@@ -184,7 +204,7 @@ export function folderChildren(
   const { values, inside, childOf } = folderBounds(dir);
   const children = `SELECT ${childOf("path")} AS id,sum(symbols) AS symbols,
     count(*) AS files,min(path) AS first,max(path) AS last
-    FROM graph_rollup_files WHERE ${inside("path")} GROUP BY id`;
+    FROM ${rolledUp} WHERE ${inside("path")} GROUP BY id`;
   const order = "symbols DESC,id";
   if ("holding" in at) {
     // A breadcrumb counts the siblings ahead of its child in the same
@@ -219,7 +239,7 @@ export function folderChildren(
     total = Number(
       db
         .prepare(
-          `SELECT count(DISTINCT ${childOf("path")}) AS n FROM graph_rollup_files WHERE ${inside("path")}`,
+          `SELECT count(DISTINCT ${childOf("path")}) AS n FROM ${rolledUp} WHERE ${inside("path")}`,
         )
         .get(values)!.n,
     );
@@ -251,7 +271,19 @@ export type FolderLinkCount = [
 /** The links from a folder's children and those into it from outside, where
  * `OUTSIDE` stands for the other files. Streamed: a folder can have many pairs. */
 export function* folderLinkCounts(
-  { db }: FolderRollup,
+  rollup: FolderRollup,
+  dir: string,
+  check?: () => void,
+): Generator<FolderLinkCount> {
+  const letGo = rollup.hold?.();
+  try {
+    yield* countedLinks(rollup, dir, check);
+  } finally {
+    letGo?.();
+  }
+}
+function* countedLinks(
+  { db, pairs = "graph_rollup_pairs" }: FolderRollup,
   dir: string,
   check?: () => void,
 ): Generator<FolderLinkCount> {
@@ -263,7 +295,7 @@ export function* folderLinkCounts(
     check?.();
     const rows = db.prepare(
       `SELECT ${childOf("src")} AS a,${childOf("dst")} AS b,kind,class,sum(n)
-       FROM graph_rollup_pairs WHERE ${where} GROUP BY a,b,kind,class`,
+       FROM ${pairs} WHERE ${where} GROUP BY a,b,kind,class`,
     );
     rows.setReturnArrays(true);
     for (const row of rows.iterate(values)) {

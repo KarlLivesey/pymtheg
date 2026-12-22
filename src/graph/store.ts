@@ -178,9 +178,14 @@ export function getFile(
   store.readCheckpoint?.();
   return fileRows.readFile(store.db, path);
 }
+/** What the reads of context files need of a store, whatever its layout. */
+type ContextStore = Pick<
+  SqliteGraphStore,
+  "db" | "readCheckpoint" | "decodedContexts"
+>;
 /** Read only the captured contexts needed to verify a module's inputs. */
 export function selectedContexts(
-  store: SqliteGraphStore,
+  store: ContextStore,
   paths: string[],
 ): ContextFile[] {
   if (!paths.length) return [];
@@ -193,7 +198,7 @@ export function selectedContexts(
     .map((row) => JSON.parse(row.body as string) as ContextFile)
     .sort((a, b) => compare(a.path, b.path));
 }
-export function contexts(store: SqliteGraphStore): ContextFile[] {
+export function contexts(store: ContextStore): ContextFile[] {
   store.readCheckpoint?.();
   const bodies = store.db
     .prepare("SELECT body FROM graph_contexts ORDER BY path")
@@ -712,40 +717,11 @@ function readCounts(store: SqliteGraphStore, includeFirstProblem: boolean) {
     }),
   };
 }
-/**
- * C-43 (Sol review of 3d7fe37e, item 8): the toolchain answers the stored
- * links hold, so counts describe what was applied, never what was offered
- * and then withdrawn: upgrades by selection label, and confirmations.
- */
 export function toolchainLinkCounts(
   store: SqliteGraphStore,
   module: string,
-): {
-  upgradedSeen: number;
-  upgradedNoneSeen: number;
-  confirmed: number;
-} {
-  store.readCheckpoint?.();
-  const out = { upgradedSeen: 0, upgradedNoneSeen: 0, confirmed: 0 };
-  for (const link of moduleLinks(store, module)) {
-    const record = (
-      link.data as
-        | {
-            toolchain?: {
-              origin?: string;
-              from?: string;
-              selection?: string;
-            };
-          }
-        | null
-        | undefined
-    )?.toolchain;
-    if (record?.origin !== "toolchain") continue;
-    if (record.from === "definite") out.confirmed++;
-    else if (record.selection === "seen") out.upgradedSeen++;
-    else out.upgradedNoneSeen++;
-  }
-  return out;
+): ReturnType<typeof linkRows.toolchainCounts> {
+  return linkRows.toolchainCounts(moduleLinks(store, module));
 }
 export function getSymbol(
   store: SqliteGraphStore,
