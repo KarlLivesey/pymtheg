@@ -146,7 +146,7 @@ const SEL_CRATE = {
   "src/bin/needs.rs": "fn main() {\n    sel::make();\n}\n",
   // One crate, built with another feature for the build script.
   "host/Cargo.toml":
-    '[package]\nname = "host"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { path = "../shared" }\ndouble = { path = "../double" }\n[build-dependencies]\nshared = { path = "../shared", features = ["scripts"] }\n[dev-dependencies]\ndouble = { path = "../double", features = ["mock"] }\n',
+    '[package]\nname = "host"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { path = "../shared" }\ndouble = { path = "../double" }\n[build-dependencies]\nshared = { path = "../shared", features = ["scripts"] }\n[dev-dependencies]\ndouble = { path = "../double", features = ["mock"] }\n[[test]]\nname = "beside"\npath = "src/sub/check.rs"\n',
   // Another feature for the tests than for the program.
   "double/Cargo.toml":
     '[package]\nname = "double"\nversion = "0.1.0"\nedition = "2021"\n[features]\nmock = []\n',
@@ -157,7 +157,10 @@ const SEL_CRATE = {
     'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(scripted)");\n    if std::env::var_os("CARGO_FEATURE_SCRIPTS").is_some() {\n        println!("cargo:rustc-cfg=scripted");\n    }\n}\n',
   "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
   "host/src/lib.rs":
-    "pub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
+    "pub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
+  // A test beside the program's own module.
+  "host/src/sub/mod.rs": "pub fn uses() {\n    double::serve();\n}\n",
+  "host/src/sub/check.rs": "fn uses() {}\n",
   "host/tests/whole.rs": "fn uses() {\n    double::serve();\n}\n",
   "shared/Cargo.toml":
     '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nscripts = []\n',
@@ -368,6 +371,9 @@ test(
       assert.deepEqual(outcomes("host/src/lib.rs", "double::serve"), [
         differs,
         "toolchain",
+      ]);
+      assert.deepEqual(outcomes("host/src/sub/mod.rs", "double::serve"), [
+        differs,
       ]);
       assert.deepEqual(outcomes("host/tests/whole.rs", "double::serve"), [
         "toolchain",

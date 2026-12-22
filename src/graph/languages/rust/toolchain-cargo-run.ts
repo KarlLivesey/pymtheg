@@ -230,20 +230,24 @@ export async function cargoRunFacts(
           options(),
         );
         cancelled(run);
-        return run;
+        // It names the workspace's own packages at least.
+        return run.kind === "exited" && run.code === 0 && run.stdout.trim()
+          ? run.stdout
+          : undefined;
       };
       const tree = await treeOf("normal,build,dev");
       // A dev-dependency's features are not in the program Cargo ships: the
       // tree without those edges is one more build of what it lists.
       const shipped = await treeOf("normal,build");
-      const features = (run: typeof tree) =>
-        treeFeatures(run.kind === "exited" && run.code === 0 ? run.stdout : "");
-      unitFeatures = { all: features(tree), shipped: features(shipped) };
+      if (tree !== undefined && shipped === undefined)
+        partial.push("cargo tree gave no packages without dev-dependencies");
+      unitFeatures = {
+        all: treeFeatures(tree ?? ""),
+        shipped: treeFeatures(shipped ?? ""),
+      };
       units = expectedUnits(
         metadata,
-        tree.kind === "exited" && tree.code === 0
-          ? treePackages(tree.stdout)
-          : undefined,
+        tree === undefined ? undefined : treePackages(tree),
       );
       if (!units) partial.push("cargo metadata gave no resolved graph");
       if (
@@ -252,8 +256,7 @@ export async function cargoRunFacts(
         !noDefaultFeatures &&
         !allFeatures &&
         !targets.length &&
-        tree.kind === "exited" &&
-        tree.code === 0 &&
+        tree !== undefined &&
         metadata.packages.every(
           (pkg) =>
             pkg.source !== null || macroManifests.has(pkg.manifest_path ?? ""),

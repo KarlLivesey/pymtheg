@@ -564,6 +564,14 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
     [
       {
         metadata: metadata(),
+        tree: "gates v0.1.0 (/project)|",
+        devTreeOnly: true,
+      },
+      /^cargo tree gave no packages without dev-dependencies/,
+    ],
+    [
+      {
+        metadata: metadata(),
         diagnostics:
           'at crate gates, file @ROOT@/src/lib.rs: Error Ra("macro-error", Error) from LineCol { line: 2, col: 4 } to LineCol { line: 2, col: 9 }: proc-macro panicked: planted panic\ndiagnostic scan complete\n',
       },

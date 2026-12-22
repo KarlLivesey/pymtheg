@@ -163,7 +163,11 @@ const ownFlags = (features: readonly string[] = [], built?: BuildOutput) => [
   ...(built?.cfgs ?? []),
 ];
 
-/** Where tests, benches or examples have their roots, and nothing else has. */
+/**
+ * Where tests, benches or examples have their roots, and nothing else has: no
+ * other target's root is in the folder, nor does the folder lie beside one,
+ * whose modules may be in it. A build script has no modules there.
+ */
 function devFolders(targets: readonly MetadataTarget[]): string[] {
   const isDev = ({ kind }: MetadataTarget) =>
     kind.some((each) => ["test", "bench", "example"].includes(each));
@@ -172,7 +176,12 @@ function devFolders(targets: readonly MetadataTarget[]): string[] {
     ...new Set(targets.filter(isDev).map(({ src_path }) => dirname(src_path))),
   ].filter(
     (folder) =>
-      !others.some(({ src_path }) => src_path.startsWith(folder + sep)),
+      !others.some(
+        ({ kind, src_path }) =>
+          src_path.startsWith(folder + sep) ||
+          (!kind.includes("custom-build") &&
+            folder.startsWith(dirname(src_path) + sep)),
+      ),
   );
 }
 
