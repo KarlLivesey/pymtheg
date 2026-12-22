@@ -118,7 +118,8 @@ function run(
       (link as { data?: Json | undefined }).data = data;
     }
     finishDecisions(st);
-    return { resolutions: finishResolutions(st), derived };
+    // A copy: a kept setup's containers are emptied after the run.
+    return { resolutions: [...finishResolutions(st)], derived };
   } finally {
     for (const [link, data] of plain)
       (link as { data?: Json | undefined }).data = data;

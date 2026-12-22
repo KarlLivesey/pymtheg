@@ -15,6 +15,13 @@ import { GRAPH_HEAP_MB } from "./worker-heap.js";
 const IN_FLIGHT_PER_WORKER = 4;
 /** A worker is worth starting only for this many files. */
 const FILES_PER_WORKER = 32;
+/**
+ * Nor is a thread for less source text than this. Each warms up its own copy
+ * of the parser's code (1.5 to 3 billion instructions), which on little text
+ * is much of the work: a 2.4 MB project took as long in all with two threads
+ * as with three, and 15% fewer instructions than with eight.
+ */
+const CHARACTERS_PER_THREAD = 1_250_000;
 /** The most workers one batch starts: parsing is a small share past this. */
 const MAX_WORKERS = 8;
 /**
@@ -69,6 +76,28 @@ export function processesFor(size: SourceSize): Processes | undefined {
   return count < 2
     ? undefined
     : { count, heapMb: Math.min(GRAPH_HEAP_MB, Math.floor(freeMb / count)) };
+}
+
+/**
+ * The outcomes of `name` for each source from as many threads as their text
+ * is worth, or undefined when that is one: this thread then parses them, with
+ * no code to warm up twice and nothing to copy between threads.
+ */
+export function parseInThreads<T>(
+  entry: URL,
+  name: string,
+  sources: readonly SourceInput[],
+  signal: AbortSignal | undefined,
+): AsyncGenerator<SourceOutcome<T>> | undefined {
+  let characters = 0;
+  for (const { text } of sources) characters += text.length;
+  const threads = Math.min(
+    workersFor(sources.length),
+    Math.ceil(characters / CHARACTERS_PER_THREAD),
+  );
+  return threads < 2
+    ? undefined
+    : parseInWorkers(entry, name, sources, { signal, threads });
 }
 
 /** A worker as the pool uses it: a thread or a process. */
@@ -137,7 +166,7 @@ export async function* parseInWorkers<T>(
   name: string,
   sources: Iterable<SourceInput>,
   options: { signal?: AbortSignal | undefined } & (
-    | { threadsFor: number }
+    | { threads: number }
     | { processes: Processes }
   ),
 ): AsyncGenerator<SourceOutcome<T>> {
@@ -145,7 +174,7 @@ export async function* parseInWorkers<T>(
   const inProcesses = "processes" in options;
   const [start, count] = inProcesses
     ? [startProcess(options.processes.heapMb), options.processes.count]
-    : [startThread, workersFor(options.threadsFor)];
+    : [startThread, options.threads];
   const remaining = sources[Symbol.iterator]();
   /** The next source, read but not yet sent. */
   let upcoming = remaining.next();

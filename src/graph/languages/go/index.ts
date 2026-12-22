@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import claims from "./claims.js";
-import { parseInWorkers } from "../../parse-pool.js";
+import { parseInThreads } from "../../parse-pool.js";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -624,10 +624,12 @@ const go: LanguageModule = {
   // Each file's parse reads that file alone, so many are spread over worker
   // threads (parse-pool.ts), with the outcomes a parse here gives.
   parseMany: (sources, signal) =>
-    parseInWorkers(new URL("./index.js", import.meta.url), "parseGo", sources, {
+    parseInThreads(
+      new URL("./index.js", import.meta.url),
+      "parseGo",
+      sources,
       signal,
-      threadsFor: sources.length,
-    }),
+    ),
   // It resolves its links too: the module has no resolve phase.
   analyze,
 };
