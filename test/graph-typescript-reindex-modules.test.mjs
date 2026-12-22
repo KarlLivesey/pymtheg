@@ -164,11 +164,10 @@ const SHAPES = [
 
 for (const shape of SHAPES) shapeTest(shape);
 
-// A receiver walk in the bundler-neutral program (analysis-group.ts) reads
-// files as the normal one does: consumer.ts's walk there reads editor.ts,
-// so an edit of editor.ts's body re-extracts consumer.ts (C-41), and its
-// link's bundler assumption follows the edit as in a cold index.
-test("TypeScript re-index equals cold: a receiver walk read only in the bundler-neutral program", () =>
+// consumer.ts's receiver walk reads editor.ts, so an edit of editor.ts's body
+// re-extracts consumer.ts (C-41). An import added in that body lets viewer.ts
+// reach the bundler assumption, which labels its links (assumption-reach.ts).
+test("TypeScript re-index equals cold: an edited body a receiver walk reads, and one that reaches an assumption", () =>
   equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
@@ -180,21 +179,30 @@ test("TypeScript re-index equals cold: a receiver walk read only in the bundler-
         "export function write(value: any) {\n  value.inner = undefined;\n}\n",
       "src/consumer.ts": 'import { state } from "./lib";\nstate.inner.run();\n',
       "src/editor.ts":
-        'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void 0;\n}\n',
+        'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  void 0;\n}\n',
+      "src/viewer.ts":
+        'import { change } from "./editor";\nimport { state } from "./lib";\nchange();\nstate.inner.run();\n',
     },
     [
+      {
+        name: "an import of the assuming file in a body",
+        edit: {
+          "src/editor.ts":
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  void import("./loader.js");\n}\n',
+        },
+      },
       {
         name: "a call passing the receiver",
         edit: {
           "src/editor.ts":
-            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  sink(state);\n}\n',
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  sink(state);\n}\n',
         },
       },
       {
         name: "the call removed again",
         edit: {
           "src/editor.ts":
-            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void 0;\n}\n',
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  void 0;\n}\n',
         },
       },
     ],
@@ -206,7 +214,9 @@ test("TypeScript re-index equals cold: a receiver walk read only in the bundler-
 // another package scope): `#choice` resolves to the import target in one and
 // the require target in the other. The program without the assumed entry
 // must not reuse the other one's parse: the edit changes what the edited
-// function returns there, so it is not scoped.
+// function returns there, so it is not scoped. Nor is an edit of a body that
+// comes to write a global name of the assumed entry: its importer's links are
+// labelled then (assumption-reach.ts).
 test("TypeScript re-index equals cold: a workspace file under two names with preserveSymlinks", () => {
   const edited =
     'import "@fixture/lib";\nimport { mode } from "@fixture/lib/direct";\nexport function edited() { if (typeof mode.right === "number") { return mode.right; } throw new Error("unexpected"); }\n';
@@ -241,7 +251,11 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
             require: "./src/required.ts",
           },
         },
-        exports: { ".": "./dist/entry.d.ts", "./direct": "./src/entry.ts" },
+        exports: {
+          ".": "./dist/entry.d.ts",
+          "./direct": "./src/entry.ts",
+          "./other": "./dist/other.d.ts",
+        },
       }),
       "packages/lib/tsconfig.build.json": JSON.stringify({
         compilerOptions: {
@@ -256,6 +270,8 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
       }),
       "packages/lib/src/entry.ts":
         "import { choice } from '#choice'; export const mode = choice;\n",
+      "packages/lib/src/other.ts":
+        "export {};\ndeclare global { interface FromLib { go(): void } }\n",
       "packages/lib/src/imported.ts":
         "export const choice = { left: 1, right: 2 };\n",
       "packages/lib/src/required.ts":
@@ -263,6 +279,10 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
       "src/edited.ts": edited,
       "src/app.ts":
         'import { edited } from "./edited.js";\nedited().toFixed();\n',
+      "src/other.ts": 'import "@fixture/lib/other";\n',
+      "src/named.ts": "export function named(): number {\n  return 1;\n}\n",
+      "src/caller.ts":
+        'import { named } from "./named.js";\nnamed().toFixed();\n',
     },
     [
       {
@@ -272,6 +292,22 @@ test("TypeScript re-index equals cold: a workspace file under two names with pre
             'typeof mode.right === "number"',
             "true",
           ),
+        },
+        scoped: false,
+      },
+      {
+        name: "a body that writes another name",
+        edit: {
+          "src/named.ts":
+            "export function named(): number {\n  void { Other: 1 };\n  return 1;\n}\n",
+        },
+        scoped: true,
+      },
+      {
+        name: "a body that writes a global name of the entry",
+        edit: {
+          "src/named.ts":
+            "export function named(): number {\n  void { FromLib: 1 };\n  return 1;\n}\n",
         },
         scoped: false,
       },

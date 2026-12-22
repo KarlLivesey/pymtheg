@@ -21,6 +21,7 @@ import { collectReads } from "./receiver-arms-walk.js";
 import type { Renamed } from "./rename.js";
 import type { FailedMerge } from "./failed-bindings.js";
 import { entryProvenance } from "./workspace-entries.js";
+import { assumedReaches } from "./assumption-reach.js";
 import {
   COMPILER_FAILURE,
   compilerFailure,
@@ -53,8 +54,6 @@ export interface GroupExtraction {
   readonly libraries: ReturnType<typeof libraryReader>;
   /** The files the project's program asked for when it was opened. */
   readonly latestRequested: ReadonlySet<string> | undefined;
-  /** Whether `session` is the project's own program (not a neutral one). */
-  readonly isNormal: (session: Session) => boolean;
   /** Fails a file the compiler threw on after others read it. */
   readonly retract: (path: string, message: string) => void;
 }
@@ -85,13 +84,12 @@ export function groupExtractor(env: GroupExtraction) {
     byPath,
     libraries,
     latestRequested,
-    isNormal,
     retract,
   } = env;
   // program-reader: module-resolution (scoped-readers.ts PROGRAM_READERS)
   const provenance = new WeakMap<
     ts.Program,
-    ReturnType<typeof entryProvenance>
+    Pick<RenameContext, "unbuilt" | "assumed">
   >();
   const resolveModule = (
     session: Session,
@@ -245,14 +243,14 @@ export function groupExtractor(env: GroupExtraction) {
         return extractOnce(session, path, data, diagnostics, renamed, skip);
       }
       if (!provenance.has(session.program))
-        provenance.set(
-          session.program,
-          entryProvenance(
+        provenance.set(session.program, {
+          unbuilt: entryProvenance(
             session.program,
             model.unbuiltEntries(session.host),
             captured,
           ),
-        );
+          assumed: assumedReaches(session.program, session.host, model),
+        });
       const lookups = producerStatistics.lookups;
       const receiverCalls = receiverStatistics.calls;
       // The files this file's receiver walks read (receiver-arms-walk.ts).
@@ -275,7 +273,7 @@ export function groupExtractor(env: GroupExtraction) {
             hasDenoImports: model.hasDenoImports,
             selectSpecifier: model.selectSpecifier,
             workspaceReason: model.workspaceReason,
-            unbuilt: provenance.get(session.program),
+            ...provenance.get(session.program)!,
             workspaceBoundaryKnown: model.workspaceBoundaryKnown,
             skip,
             moduleKind: (target) => moduleKind(session, target),
@@ -393,10 +391,8 @@ export function groupExtractor(env: GroupExtraction) {
             ? outcome.blame
             : path;
         session.drop(blamed, outcome.drop);
-        if (isNormal(session)) {
-          markUnseen(blamed);
-          retract(blamed, outcome.drop);
-        }
+        markUnseen(blamed);
+        retract(blamed, outcome.drop);
         if (blamed !== path) continue;
         return failed(outcome.drop);
       }

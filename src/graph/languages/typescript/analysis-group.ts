@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
-// One project's analysis: its session, the extraction of its files, the
-// neutral programs of the differential analysis, and the links of a program
-// with a failed file.
+// One project's analysis: its session, the extraction of its files, and the
+// links of a program with a failed file.
 import type ts from "typescript";
 import type {
   Diagnostic,
@@ -16,14 +15,11 @@ import {
   type ProjectGroup,
   type ProjectModel,
 } from "./project.js";
-import type { Renamed } from "./rename.js";
-import { neutralizeAssumed } from "./untrusted.js";
 import {
   COMPILER_FAILURE,
   compilerFailure,
   groupName,
   MODULE_VERSION,
-  statistics,
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
 import { flowLimit } from "./flow-limit.js";
@@ -31,9 +27,7 @@ import { sourceOrderCheck } from "./analysis-source-order.js";
 import { groupExtractor } from "./analysis-extract.js";
 import {
   assume,
-  differing,
   invalidResult,
-  labelled,
   operationalFailure,
 } from "./analysis-results.js";
 import {
@@ -42,12 +36,6 @@ import {
   type Scope,
   type Session,
 } from "./analysis-session.js";
-import {
-  assumedDependents,
-  declaringFiles,
-  withPlainReads,
-  withWorkspaceAssumptions,
-} from "./analysis-workspace.js";
 
 /** What one project's analysis reads and writes of the whole analysis. */
 export interface GroupRun {
@@ -97,7 +85,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
   };
   const reportsBefore = flowLimit.reports;
   const checkInOrder = sourceOrderCheck();
-  let normal: Session | undefined = openSession(
+  const session: Session = openSession(
     roots,
     group.options,
     () => {
@@ -153,7 +141,6 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     byPath: run.byPath,
     libraries: run.libraries,
     latestRequested,
-    isNormal: (session) => session === normal,
     retract: run.retract,
   });
   // A file dropped while this project is extracted (the compiler threw
@@ -163,7 +150,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
   let analysed: [string, ParseResult][];
   for (;;) {
     analysed = [];
-    const dropsBefore = normal.drops;
+    const dropsBefore = session.drops;
     for (const root of group.roots) {
       const path = root.slice(1);
       if (scope && !inScope(scope, path)) continue;
@@ -197,33 +184,17 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
         });
       analysed.push([
         path,
-        extractWith(normal, path, data, diagnostics, renamed),
+        extractWith(session, path, data, diagnostics, renamed),
       ]);
     }
-    if (normal.drops === dropsBefore) break;
+    if (session.drops === dropsBefore) break;
   }
 
-  // ----- differential analysis for the bundler assumption -----
-  // A free require/module in an ES module read as the loader: one
-  // neutral program with it renamed to an undeclared name; a link whose
-  // outcome differs there rests on the assumption.
-  const assumedTexts = new Map<string, string>();
-  // program-reader: renames (scoped-readers.ts PROGRAM_READERS)
-  for (const source of normal.program.getSourceFiles()) {
-    const path = fromVirtual(source.fileName);
-    if (path === undefined || !captured.has(path)) continue;
-    const offsets = model.renames.get(path)?.assumed ?? [];
-    if (offsets.length)
-      assumedTexts.set(
-        path,
-        neutralizeAssumed(source.text, offsets, model.fresh.uncertain),
-      );
-  }
   // program-reader: loaded-by (scoped-readers.ts PROGRAM_READERS)
   loadedBy.set(
     group,
     new Set(
-      normal.program
+      session.program
         .getSourceFiles()
         .map((source) => fromVirtual(source.fileName))
         .filter(
@@ -232,145 +203,23 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     ),
   );
   askedBy.set(group, unseen);
-  // Share the parse cache directly. Read the host in a short-lived
-  // frame, since TypeScript's realpath wrapper holds its program.
-  const { sharedSources, projectedEntries } = (() => {
-    const host = normal.host;
-    return {
-      sharedSources: model.parsedFiles(host),
-      projectedEntries: model.unbuiltEntries(host),
-    };
-  })();
-  const workspaceAssumed =
-    projectedEntries &&
-    [...projectedEntries.values()].some((entry) => entry.assumed);
   if (scope) {
     // Anything that makes this project's answers depend on the files
-    // extracted with it: no scoped result. (The differential programs
-    // below run for the scoped files as for any; the edited file's
-    // surface is compared in them, analysis-scoped.ts.)
-    scope.sessions.set(group, normal);
+    // extracted with it: no scoped result.
+    scope.sessions.set(group, session);
     if (
-      normal.drops ||
-      normal.rebuilds ||
-      normal.renewals ||
+      session.drops ||
+      session.rebuilds ||
+      session.renewals ||
       [...unseen].some((asked) => !quiet(asked))
     ) {
       scope.broken = true;
       return;
     }
   }
-  // Only files that can see an assumed entry differ without it: those
-  // that import its source, directly or through other checkout files
-  // (C-46 review: the neutral pass extracted every file).
-  let dependents = workspaceAssumed
-    ? assumedDependents(normal.program, projectedEntries)
-    : undefined;
-  // What the routed program declares beyond its own files, by file:
-  // compared below with the program without the route (C-46 review 6).
-  const routedDeclaring = workspaceAssumed
-    ? declaringFiles(normal.program)
-    : undefined;
-  normal = undefined;
-  const differential = (
-    texts: ReadonlyMap<string, string>,
-    plainWorkspaceEntries: boolean,
-  ) => {
-    statistics.neutralPrograms++;
-    const failures = new Map(model.parseFailures);
-    const neutral = openSession(
-      () => group.roots.filter((root) => !failures.has(root.slice(1))),
-      group.options,
-      () =>
-        model.host(group, {
-          texts,
-          sharedSources,
-          failures,
-          plainWorkspaceEntries,
-        }),
-      failures,
-      captured,
-      group.references,
-      undefined,
-      hooks,
-    );
-    const extract = (path: string) => {
-      const renamed = model.renames.get(path);
-      // The assumed loader becomes an undeclared name (see rename.ts).
-      const context: Renamed | undefined =
-        texts.has(path) && renamed?.assumed.length
-          ? {
-              ...renamed,
-              uncertain: [...renamed.uncertain, ...renamed.assumed],
-              assumed: [],
-            }
-          : renamed;
-      const other = extractWith(neutral, path, {}, [], context);
-      statistics.neutralExtracted++;
-      return other;
-    };
-    return Object.assign(extract, {
-      // program-reader: assumed-workspace-entry (scoped-readers.ts PROGRAM_READERS)
-      files: new Set(
-        neutral.program.getSourceFiles().map((source) => source.fileName),
-      ),
-    });
-  };
-  // Each differential extraction's receiver walks read files as the
-  // normal one's do: their reads are the file's too (withPlainReads), so a
-  // scoped re-index finds every walker of an edited file.
-  if (assumedTexts.size) {
-    const withoutBundler = differential(assumedTexts, false);
-    analysed = analysed.map(([path, result]) => {
-      if (result.status === "failed") return [path, result];
-      const neutral = withoutBundler(path);
-      return [
-        path,
-        withPlainReads(labelled(result, differing(result, neutral)), neutral),
-      ];
-    });
-  }
-  if (workspaceAssumed && dependents?.size !== 0) {
-    const withoutWorkspace = differential(new Map(), true);
-    // A file in the program only because of an assumed route, however
-    // it got there (an import, a `/// <reference>` of any kind, a type
-    // package), that declares globals or augments a module reaches
-    // files that never import the route: every file is checked.
-    if ([...routedDeclaring!].some((file) => !withoutWorkspace.files.has(file)))
-      dependents = undefined;
-    let plain: [string, ParseResult][] = analysed.map(([path, result]) => [
-      path,
-      result.status === "failed" ||
-      (dependents !== undefined && !dependents.has(path))
-        ? result
-        : withoutWorkspace(path),
-    ]);
-    if (assumedTexts.size) {
-      const withoutEither = differential(assumedTexts, true);
-      plain = plain.map(([path, result]) => {
-        if (
-          result.status === "failed" ||
-          (dependents !== undefined && !dependents.has(path))
-        )
-          return [path, result];
-        const neutral = withoutEither(path);
-        return [
-          path,
-          withPlainReads(labelled(result, differing(result, neutral)), neutral),
-        ];
-      });
-    }
-    analysed = analysed.map(([path, result], index) => [
-      path,
-      withPlainReads(
-        withWorkspaceAssumptions(result, plain[index]![1]),
-        plain[index]![1],
-      ),
-    ]);
-  }
   // TS2563 can turn off narrowing for subsequent files on this checker.
   // A scoped edit might skip the file that triggered it. Keep this fact
-  // on every successful result, including when a neutral program hit it.
+  // on every successful result.
   const flowLimited = flowLimit.reports !== reportsBefore;
   for (const [path, result] of analysed) {
     let final = result;

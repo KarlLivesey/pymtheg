@@ -241,12 +241,8 @@ export interface ProjectModel {
   declaredGlobals: (path: string) => ReturnType<typeof declaredGlobals>;
   /** Failed files a host was asked for (roots or imports): unseen declarations. */
   requested: (host: ts.CompilerHost) => ReadonlySet<string>;
-  /** A host's parses, reusable without retaining the host. */
-  parsedFiles: (
-    host: ts.CompilerHost,
-  ) => ReadonlyMap<string, ts.SourceFile> | undefined;
-  /** A compiler host over the snapshot; a variant replaces some files' text. */
-  host: (group: ProjectGroup, variant?: HostVariant) => ts.CompilerHost;
+  /** A compiler host over the snapshot. */
+  host: (group: ProjectGroup) => ts.CompilerHost;
   unbuiltEntries: (
     host: ts.CompilerHost,
   ) => ReadonlyMap<ts.ResolvedModuleFull, UnbuiltEntry> | undefined;
@@ -278,17 +274,6 @@ export interface ProjectModel {
  * on the snapshot, never on the machine.
  */
 export const MAX_PROGRAM_SOURCE = 50_000_000;
-
-/** A host serving other compiler text for some files (differential analysis). */
-export interface HostVariant {
-  /** Replacement compiler text by captured path. */
-  texts: ReadonlyMap<string, string>;
-  /** Reusable parses for files whose text is not replaced. */
-  sharedSources: ReadonlyMap<string, ts.SourceFile> | undefined;
-  /** Where parser failures of this variant are recorded (not the model's). */
-  failures: Map<string, string>;
-  plainWorkspaceEntries?: boolean;
-}
 
 /** What one project model worked out from every file's text, handed to
  * another model of the same files. */
@@ -659,7 +644,6 @@ export function projectModel(
   }
   const globalsCache = new Map<string, ReturnType<typeof declaredGlobals>>();
   const syntaxFailures = new Map<string, SyntaxFailure>();
-  const caches = new WeakMap<ts.CompilerHost, Map<string, ts.SourceFile>>();
   const asked = new WeakMap<ts.CompilerHost, Set<string>>();
   const entries = workspaceEntries(manifests, emitConfigs, fs.files, originals);
   const redirects = new WeakMap<
@@ -691,14 +675,13 @@ export function projectModel(
     loadOf,
     parseFailures,
     syntaxFailures,
-    caches,
     parses: sharedParses(scopedParses?.kept, scopedParses !== undefined),
     libraries: new Map(),
     asked,
     redirects,
   };
-  const host = (group: ProjectGroup, variant?: HostVariant): ts.CompilerHost =>
-    createHost(state, group, variant);
+  const host = (group: ProjectGroup): ts.CompilerHost =>
+    createHost(state, group);
   // The memo's own objects and its maps' tables: a fixed 64 KiB.
   let memoBytes = 64 * 1024 + heapBound(freshKey);
   for (const entry of renamesMemo.values()) memoBytes += entry.bytes;
@@ -738,7 +721,6 @@ export function projectModel(
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),
     programCharacters: programBudget.characters,
-    parsedFiles: (host) => caches.get(host),
     omitted,
     refusedIn: (group, path) => loads.get(group)?.refused.get(path),
     declaredGlobals: (path) => {

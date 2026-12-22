@@ -206,5 +206,3 @@ test("failed and invalid targets get their own reasons, never not-a-module", asy
     },
   );
 });
-
-// ----- Round 9: the differential analysis (untrusted.ts) -----

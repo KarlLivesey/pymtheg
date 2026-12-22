@@ -3,7 +3,7 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { denoImportSyntax } from "./deno.js";
 import type { OutputProof, UnbuiltEntry } from "./workspace-entries.js";
-import type { HostVariant, ProjectGroup } from "./project.js";
+import type { ProjectGroup } from "./project.js";
 import type { HostState } from "./project-host.js";
 import {
   dependencyFileExists,
@@ -32,7 +32,6 @@ export function installResolvers(
   state: HostState,
   created: ts.CompilerHost,
   group: ProjectGroup,
-  variant: HostVariant | undefined,
 ): void {
   const {
     fs,
@@ -223,11 +222,7 @@ export function installResolvers(
         for (const lookup of lookups ?? []) {
           const output = missingOutput(lookup);
           if (!output) continue;
-          const proof = entries.proof(
-            route.target,
-            output,
-            variant?.plainWorkspaceEntries === true,
-          );
+          const proof = entries.proof(route.target, output, false);
           if (proof !== undefined) candidates.set(lookup, proof);
         }
         if (

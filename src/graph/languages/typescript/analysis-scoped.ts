@@ -10,13 +10,8 @@ import type {
   ScopedAnalysis,
 } from "../../types.js";
 import { producerStatistics } from "./object-producers.js";
-import {
-  fromVirtual,
-  toVirtual,
-  type ProjectGroup,
-  type ProjectModel,
-} from "./project.js";
-import { neutralizeAssumed } from "./untrusted.js";
+import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
+import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
 import { compilerLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
@@ -199,8 +194,10 @@ export function scopedCandidate(attempt: ScopedAttempt):
        * extracted with it (`scopedAnalysis`). `scanned`: also what a
        * receiver walk may newly find in it from any file. */
       dependents?: { scanned: boolean };
-      /** Whether no program that loads the file can read it otherwise. */
-      contained?: () => boolean;
+      /** Whether no program that loads the file can read it otherwise;
+       * `unassumed`: whether none of them rests on an assumption, which
+       * reaches a file by a name it writes, in a body too. */
+      contained?: (unassumed: () => boolean) => boolean;
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -389,10 +386,12 @@ export function scopedCandidate(attempt: ScopedAttempt):
       },
     }),
     // Only positions moved, or no other file can read what changed.
-    contained: () =>
+    contained: (unassumed) =>
       !dependents &&
       outside.length === 0 &&
-      (sameSyntax() || containedEdit(previousSource, currentSource)),
+      (sameSyntax() ||
+        (containedEdit(previousSource, currentSource) &&
+          (sameNames(previousSource, currentSource) || unassumed()))),
   };
 }
 /**
@@ -476,7 +475,7 @@ export function scopedAnalysis(
   outside: readonly string[] = [],
   walkers: ReadonlySet<string> = new Set(),
   dependents?: { scanned: boolean },
-  contained = () => false,
+  contained: (unassumed: () => boolean) => boolean = () => false,
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -589,7 +588,6 @@ export function scopedAnalysis(
   const failuresBefore = new Set(model.parseFailures.keys());
   const lookupsBefore = producerStatistics.lookups;
   const budgetCutsBefore = receiverStatistics.budgetCuts;
-  const neutralBefore = statistics.neutralPrograms;
   const analysed = run(model, scope);
   // The edited file's lookups would fill the memo other files'
   // lookups read in a full analysis, and their answers can depend on
@@ -640,14 +638,11 @@ export function scopedAnalysis(
   // cache no more than in a full analysis, so they take at least as many
   // steps: when none reached the budget, neither did they there, and
   // their answers are the same.
-  // The program without an assumed workspace entry (analysis-group.ts)
-  // walks the files that can see the entry with one cache too.
   // Walkers extracted again share the argument: none of their walks may
   // have reached the budget either.
   if (
     receiverStatistics.budgetCuts !== budgetCutsBefore &&
     (also.size > 0 ||
-      statistics.neutralPrograms !== neutralBefore ||
       receiverWalkProjects(item.result).some((project) =>
         sharedReceiverPrograms?.has(project),
       ))
@@ -710,9 +705,6 @@ export function scopedAnalysis(
       )
     )
       return "a loading program changed files";
-    // Not in the program at all (the program without a route that alone
-    // brought it in): nothing there reads it.
-    if (!now.getSourceFile(virtual)) return undefined;
     let old: string | undefined;
     let next: string | undefined;
     if (!dependents)
@@ -729,13 +721,29 @@ export function scopedAnalysis(
       moduleKindOf(now.getSourceFile(virtual))
     )
       return "module kind";
+    // Which files the program's assumptions reach decides their links'
+    // labels (assumption-reach.ts), and the edit can add an import.
+    const reaches = assumedReaches(now, host, model);
+    // Without an assumption a program may resolve imports otherwise, so
+    // other files could see the edited file there.
+    if (dependents && reaches.length) return "a loading program's assumption";
+    if (reachText(reaches) !== reachText(assumedReaches(before, host, model)))
+      return "what an assumption reaches";
     return undefined;
   };
   // An edit no loading program can read otherwise (scoped-contained.ts), in
   // programs that stay within their source budget: with the same imports they
   // load the same files, and nothing is left to compare.
+  const unassumed = () =>
+    (loaders as ProjectGroup[]).every((group) => {
+      const session = scope.sessions.get(group);
+      return (
+        !!session &&
+        !assumedReaches(session.program, session.host, model).length
+      );
+    });
   const unread =
-    contained() &&
+    contained(unassumed) &&
     loadedBy.every(
       (name) => loadedCharacters(files, name) <= model.programCharacters,
     );
@@ -764,73 +772,6 @@ export function scopedAnalysis(
       return declined("a loading program");
     const changed = surfaceChange(now, host, roots, group);
     if (changed) return declined(changed);
-    if (sameSyntax()) continue;
-    // The differential programs (analysis-group.ts) extract the files
-    // again without an assumption, and they read the edited file there
-    // too: what it declares must look the same there before and after.
-    // - Without an assumed workspace route (C-46): the files that can see
-    //   the entry, by their imports, references and global declarations,
-    //   all in the syntactic surface (analysis-workspace.ts
-    //   assumedDependents).
-    // - Without the bundler assumption: every file, in the program whose
-    //   free require/module names are renamed to undeclared ones
-    //   (untrusted.ts); the scoped files run that differential themselves.
-    // (analysis-group.ts also runs both together, checked here too.)
-    const routed = [...(model.unbuiltEntries(host)?.values() ?? [])].some(
-      (entry) => entry.assumed,
-    );
-    const neutralTexts = new Map<string, string>();
-    // program-reader: renames (scoped-readers.ts PROGRAM_READERS)
-    for (const file of now.getSourceFiles()) {
-      const other = fromVirtual(file.fileName);
-      const offsets =
-        other === undefined ? [] : (model.renames.get(other)?.assumed ?? []);
-      if (offsets.length)
-        neutralTexts.set(
-          other!,
-          neutralizeAssumed(file.text, offsets, model.fresh.uncertain),
-        );
-    }
-    const variants: [ReadonlyMap<string, string>, boolean, string][] = [];
-    if (routed)
-      variants.push([new Map(), true, "without an assumed workspace entry"]);
-    if (neutralTexts.size)
-      variants.push([neutralTexts, false, "without the bundler assumption"]);
-    if (routed && neutralTexts.size)
-      variants.push([neutralTexts, true, "without either assumption"]);
-    // Without an assumption a program may resolve imports otherwise, so
-    // other files could see the edited file there.
-    if (dependents && variants.length)
-      return declined("a loading program's assumption");
-    // As the full analysis's differential programs do, each variant reuses
-    // the loading program's parse (and binding) of every file whose text it
-    // does not replace.
-    const sharedSources = model.parsedFiles(host);
-    for (const [texts, plainWorkspaceEntries, why] of variants) {
-      const failures = new Map(model.parseFailures);
-      const variantHost = model.host(group, {
-        texts,
-        sharedSources,
-        failures,
-        plainWorkspaceEntries,
-      });
-      const variantRoots = roots.filter((root) => !failures.has(root.slice(1)));
-      const variant = ts.createProgram({
-        rootNames: variantRoots,
-        options: group.options,
-        host: variantHost,
-        ...(group.references?.length
-          ? { projectReferences: group.references }
-          : {}),
-      });
-      const variantChanged = surfaceChange(
-        variant,
-        variantHost,
-        variantRoots,
-        group,
-      );
-      if (variantChanged) return declined(`${variantChanged} ${why}`);
-    }
   }
   for (const failure of model.parseFailures.keys())
     if (!failuresBefore.has(failure) && !quiet(failure))
