@@ -50,7 +50,7 @@ export interface RenameContext {
   ) => string | undefined;
   workspaceBoundaryKnown: (from: string) => boolean;
   unbuilt?: ReturnType<typeof entryProvenance>;
-  /** Nodes (and warm-up steps) whose checker lookups overflowed before. */
+  /** Nodes whose checker lookups overflowed before. */
   skip: ReadonlySet<string>;
   /**
    * What a captured target file is: a module, a script (no exports),
