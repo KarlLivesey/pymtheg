@@ -1,0 +1,13 @@
+# Temporary: what a Mac reports as its memory fills up. Removed before review.
+name: Mac memory
+on: { pull_request: { paths: [.github/workflows/mac-memory.yml] } }
+permissions: { contents: read }
+jobs:
+  fill:
+    runs-on: macos-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: node scripts/release/mac-memory.mjs
