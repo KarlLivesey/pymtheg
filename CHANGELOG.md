@@ -1,5 +1,26 @@
 # Changes
 
+## 0.9.1
+
+This release makes first indexes cheaper, keeps the code graph up to date faster on Macs, and gives more Rust links a target.
+
+Upgrading from 0.9.0 does not change your planning database. Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project.
+
+### Faster code graph
+
+- On a Mac, Pymtheg no longer throws away what it had ready after an edit because macOS reports little free memory. On our test Mac, updating the graph after a TypeScript edit went from 1.4 to 0.4 seconds. Macs with more processors also use helper processes for a first index now (#2570).
+- A first index of a Go or Rust project took 4% to 33% less processor work in our tests, not counting your own Go or Rust tools. Small Go projects gain most (#2569).
+- A first index of a TypeScript project with workspace packages that are not built yet takes less processor time: 19% less on mermaid with its packages installed, and 7% less without them, in our tests (#2563).
+
+### More links
+
+- In trusted Rust projects, links to a workspace package now have a target when a dependency also downloads that package at the same version. In our tests, links with a known target rose from 86% to 97% on crossbeam (#2562).
+- In TypeScript, more links that go through a workspace package that is not built yet have a target. They are marked with `ts-unbuilt-entry-is-compiler-emit`, because they rest on what the build would give (#2563).
+
+### Fixes
+
+- Studio clears the error of a design file that was broken for a moment, as while an editor saves it, once the file is whole again. If you open Studio directly on Architecture while a file is broken, you still have to load the page again (#2566).
+
 ## 0.9.0
 
 The code graph is now kept in a new, much smaller file.
