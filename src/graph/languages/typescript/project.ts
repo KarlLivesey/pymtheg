@@ -190,7 +190,6 @@ export interface ProjectModel {
   workspaceRoots: ReadonlySet<string>;
   workspaceBoundaries: ReadonlySet<string>;
   workspaceCatalogs: WorkspaceCatalogs;
-  hasWorkspacePackages: boolean;
   owner: Map<string, ProjectGroup>;
   /**
    * Files that two or more configs own equally (same containment, depth and
@@ -718,9 +717,6 @@ export function projectModel(
     workspaceRoots: new Set(workspace.links.values()),
     workspaceBoundaries: workspace.boundaries,
     workspaceCatalogs: workspace.catalogs,
-    // Installed directories can replace every synthetic link. The resulting
-    // programs still need the workspace policy for warming dependency types.
-    hasWorkspacePackages: workspace.links.size > 0,
     hasDenoImports: deno.active,
     selectSpecifier(specifier, from, literal) {
       const selected = deno.select(specifier, from);

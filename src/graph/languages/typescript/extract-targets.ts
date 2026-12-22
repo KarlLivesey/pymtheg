@@ -242,6 +242,16 @@ export function targetResolution(state: ExtractionState) {
           : undefined,
       );
     if (failed) return invalid(failed.files, failed.via, found.receiver);
+    if (
+      from &&
+      (result.targets.length || result.libraryFacts?.length) &&
+      ex.unordered(from)
+    )
+      return {
+        targets: [],
+        reason: "receiver-unverified",
+        receiver: found.receiver,
+      };
     if (!found.receiver) return result;
     if (
       !result.lexicalLibrary &&
