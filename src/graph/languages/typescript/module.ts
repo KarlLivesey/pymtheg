@@ -418,6 +418,7 @@ export function typescriptAnalysis(
                 candidate.outside,
                 candidate.walkers,
                 candidate.dependents,
+                candidate.contained,
               );
           if (result) {
             note(candidate.retriedOnly ? "reused" : "scoped");

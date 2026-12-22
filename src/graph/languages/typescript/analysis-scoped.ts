@@ -29,6 +29,7 @@ import {
   wholeFileSurface,
   surfaceSource,
 } from "./scoped.js";
+import { containedEdit } from "./scoped-contained.js";
 import { parsedWithinLimit } from "./nesting-limit.js";
 import { reproducesJavaScriptFailure } from "./syntax-retry.js";
 import { receiverStatistics } from "./receiver-arms-walk.js";
@@ -198,6 +199,8 @@ export function scopedCandidate(attempt: ScopedAttempt):
       /** The edit changed what the files that can see it read: they are
        * extracted with it (`scopedAnalysis`). */
       dependents?: true;
+      /** Whether no program that loads the file can read it otherwise. */
+      contained?: () => boolean;
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -396,6 +399,26 @@ export function scopedCandidate(attempt: ScopedAttempt):
     outside,
     ...(walkers && { walkers }),
     ...(dependents && { dependents: true as const }),
+    // Only positions moved, or no other file can read what changed. In the
+    // second case no loading program may have asked for a failed file, by the
+    // programs each failure records: its walk charges syntax (C-52, above).
+    contained: () =>
+      !dependents &&
+      outside.length === 0 &&
+      (sameSyntax() ||
+        (files.every(
+          (file) =>
+            // Its current record only awaits this analysis.
+            file.path === path ||
+            (file.result.status !== "failed" &&
+              !recoveredBaseline(file.result)) ||
+            (Array.isArray(
+              (file.result.data as { loadedBy?: unknown } | undefined)
+                ?.loadedBy,
+            ) &&
+              !inLoadingProgram(file)),
+        ) &&
+          containedEdit(previousSource, currentSource))),
   };
 }
 /**
@@ -454,6 +477,15 @@ export function retriedOnly(
     resolutionFiles: again.map((entry) => entry.path),
   };
 }
+/** The source text, in characters, of the files the program `name` loads. */
+function loadedCharacters(files: readonly GraphFile[], name: string): number {
+  let characters = 0;
+  for (const file of files) {
+    const data = file.result.data as { loadedBy?: string[] } | undefined;
+    if (data?.loadedBy?.includes(name)) characters += file.text.length;
+  }
+  return characters;
+}
 /**
  * Extracts only the edited file, in its own project, and keeps every
  * other stored result, when nothing another file's analysis reads of
@@ -470,6 +502,7 @@ export function scopedAnalysis(
   outside: readonly string[] = [],
   walkers: ReadonlySet<string> = new Set(),
   dependents = false,
+  contained = () => false,
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -714,7 +747,18 @@ export function scopedAnalysis(
       return "module kind";
     return undefined;
   };
-  for (const group of hooks.trustSurface ? [] : (loaders as ProjectGroup[])) {
+  // An edit no loading program can read otherwise (scoped-contained.ts), in
+  // programs that stay within their source budget: with the same imports they
+  // load the same files, and nothing is left to compare.
+  const unread =
+    contained() &&
+    loadedBy.every(
+      (name) => loadedCharacters(files, name) <= model.programCharacters,
+    );
+  if (unread) count("analyze.typescript.containedEdits");
+  for (const group of hooks.trustSurface || unread
+    ? []
+    : (loaders as ProjectGroup[])) {
     const roots = group.roots;
     // An owning project's extraction program: its files are reused.
     const session = scope.sessions.get(group);

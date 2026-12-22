@@ -61,6 +61,7 @@ export const PROGRAM_READERS: Record<
       "arrow",
       "initializer",
       "implicit-return",
+      "scope",
       "shallow",
     ],
     declines:
@@ -187,6 +188,7 @@ export type SurfacePart =
   | "assign"
   | "write"
   | "node-name"
+  | "scope"
   | "shallow"
   | "all"
   | "receiver"

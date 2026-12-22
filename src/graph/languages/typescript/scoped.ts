@@ -23,6 +23,7 @@
  */
 import ts from "typescript";
 import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
+import { NODE_NAMES } from "./extract-context.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import type { Json, ParseResult, SymbolDraft } from "../../types.js";
 import { surfaceTesting, type SurfacePart } from "./scoped-readers.js";
@@ -36,7 +37,34 @@ export {
 
 const syntax = ts as typeof ts & {
   getAssignmentTargetKind(node: ts.Node): number;
+  bindSourceFile?: (file: ts.SourceFile, options: ts.CompilerOptions) => void;
 };
+if (!syntax.bindSourceFile)
+  throw Error("The pinned TypeScript compiler no longer exposes its binder");
+
+/**
+ * The values a bound node declares, by the binder's escaped name, each
+ * with what a scan reads of its declaration: whether it is constant, and
+ * the only one.
+ */
+function declaredValues(node: ts.Node): Map<string, string> {
+  const found = new Map<string, string>();
+  const { locals } = node as { locals?: ReadonlyMap<string, ts.Symbol> };
+  for (const [name, { flags, declarations = [] }] of locals ?? [])
+    if (flags & (ts.SymbolFlags.Value | ts.SymbolFlags.Alias))
+      found.set(
+        name,
+        `${flags} ${declarations.map((item) => ts.getCombinedNodeFlags(item) & ts.NodeFlags.BlockScoped).join()}`,
+      );
+  if (
+    (ts.isFunctionExpression(node) || ts.isClassExpression(node)) &&
+    node.name
+  ) {
+    const own = node.name.escapedText as string;
+    if (!found.has(own)) found.set(own, "own name");
+  }
+  return found;
+}
 
 /** The body blocks of function-like nodes in `node` (itself included), outermost only. */
 function bodiesWithin(node: ts.Node): ts.Block[] {
@@ -153,6 +181,7 @@ const READ_BY_DEPENDENTS = new Set<SurfacePart>([
   "return",
   "arrow",
   "initializer",
+  "scope",
 ]);
 
 /**
@@ -223,6 +252,16 @@ function surfaceParts(
         `${name} ${JSON.stringify((one as { arguments?: unknown }).arguments ?? null)}`,
       );
   let open = true;
+  // The scans resolve the names they read. A name means the same in both
+  // texts when the scopes around it declare the same values.
+  syntax.bindSourceFile!(source, {});
+  // Read once a node: every reference below asks each scope around it.
+  const declared = new Map<ts.Node, ReadonlyMap<string, string>>();
+  const valuesOf = (node: ts.Node) => {
+    const values = declared.get(node) ?? declaredValues(node);
+    declared.set(node, values);
+    return values;
+  };
   // Inside function bodies: what the whole-program scans read
   // (object-producers.ts, extract.ts, global-types.ts) without the checker.
   const visit = (node: ts.Node): void => {
@@ -245,10 +284,6 @@ function surfaceParts(
         (ts.isIdentifier(callee) && callee.text === "require")
       )
         add("call-module", tokens(node, source));
-      // A direct `eval` may write any binding in scope (extract-targets.ts
-      // provenLocalCall reads that from the declaring file).
-      else if (ts.isIdentifier(callee) && callee.text === "eval")
-        add("write", "eval");
       else if (
         ts.isPropertyAccessExpression(callee) &&
         ts.isIdentifier(callee.expression) &&
@@ -286,22 +321,41 @@ function surfaceParts(
         "write",
         `${syntax.getAssignmentTargetKind(node)} ${tokens(node, source)}`,
       );
+    // A direct `eval` may write any binding in scope (extract-targets.ts
+    // provenLocalCall reads that from the declaring file).
+    if (ts.isIdentifier(node) && node.text === "eval") add("write", "eval");
     // Names the program-wide Node evidence probe reads from every file
     // (extract.ts): an unbound `process`, `__dirname`, `__filename` or
     // CommonJS `require` anywhere adds Node's library targets to every
     // file of the program.
-    // With its role and enclosing kinds: whether it is a free reference
-    // depends on the declarations in scope, not on its spelling alone.
+    // With its role, its enclosing kinds and whether the file declares it:
+    // its spelling alone does not say that it is a free reference.
     if (
       ts.isIdentifier(node) &&
-      ["process", "__dirname", "__filename", "require"].includes(node.text)
+      (NODE_NAMES.has(node.text) || node.text === "require")
     ) {
-      const kinds: number[] = [];
-      for (let at = node.parent; at; at = at.parent) kinds.push(at.kind);
+      const kinds: (number | string)[] = [];
+      for (let at = node.parent; at; at = at.parent)
+        kinds.push(at.kind, valuesOf(at).get(node.escapedText as string) ?? "");
       const named = (node.parent as ts.NamedDeclaration).name === node;
       add("node-name", `${node.text} ${named} ${kinds.join(",")}`);
     }
+    // What follows is read in this scope, up to its end. A function is one
+    // whatever it declares: it owns its returns, and whether its end is
+    // reachable (object-producers.ts `returned`).
+    const callable = ts.isFunctionLike(node);
+    const values =
+      callable && !(node as { body?: ts.Node }).body
+        ? undefined
+        : [...valuesOf(node)];
+    const scope = values && (callable || values.length > 0);
+    if (scope)
+      add(
+        "scope",
+        `${node.kind} ${node.flags & ts.NodeFlags.HasImplicitReturn} ${values.join(" ")}`,
+      );
     ts.forEachChild(node, visit);
+    if (scope) add("scope", "end");
   };
   visit(source);
   if (!open) return undefined;
