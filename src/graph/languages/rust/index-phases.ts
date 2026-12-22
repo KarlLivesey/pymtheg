@@ -6,7 +6,6 @@ import type {
   GraphFile,
   GraphLink,
   Json,
-  LinkResolution,
   ProjectAnalysisContext,
   ResolutionResult,
 } from "../../types.js";
