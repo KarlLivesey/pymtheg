@@ -67,10 +67,10 @@ export function numberedRows(path: string): Rows {
         ?.value,
     );
     const rows: Rows = {
-      graph_files: [],
-      graph_parse_failures: [],
-      graph_symbols: [],
-      graph_links: [],
+      files: [],
+      parseFailures: [],
+      symbols: [],
+      links: [],
       project: [project],
     };
     const symbols = db.prepare(
@@ -108,7 +108,7 @@ export function numberedRows(path: string): Rows {
         };
         const id = hex("symbol", row.public);
         const { ordinal } = row;
-        rows.graph_symbols!.push(
+        rows.symbols!.push(
           canonical({
             id,
             file: path,
@@ -141,7 +141,7 @@ export function numberedRows(path: string): Rows {
         if (row.public === null) parsed.push(body);
         if (row.targetId === null && state !== "unresolved")
           named.set(Number(row.id), { link: id, kind: kind as string });
-        rows.graph_links!.push(
+        rows.links!.push(
           canonical({
             id,
             file: path,
@@ -164,13 +164,13 @@ export function numberedRows(path: string): Rows {
         data: json(file.facts),
       };
       const body = { path, text, hash: digest, module, version, result };
-      rows.graph_files!.push(canonical({ path, body, status }));
+      rows.files!.push(canonical({ path, body, status }));
       if (file.parse_failed)
-        rows.graph_parse_failures!.push(
+        rows.parseFailures!.push(
           canonical({ path, hash: digest, module, version }),
         );
     }
-    rows.graph_candidates = db
+    rows.candidates = db
       .prepare(
         "SELECT c.link,s.public FROM candidate c JOIN symbol s ON s.id=c.symbol",
       )
@@ -181,7 +181,7 @@ export function numberedRows(path: string): Rows {
           symbol: hex("symbol", row.public),
         }),
       );
-    rows.graph_library_targets = db
+    rows.libraryTargets = db
       .prepare(
         "SELECT u.link,k.state,l.* FROM library_use u JOIN link k ON k.id=u.link JOIN library l ON l.id=u.library",
       )
@@ -194,7 +194,7 @@ export function numberedRows(path: string): Rows {
           role: state === 1 ? "target" : "candidate",
         }),
       );
-    rows.graph_contexts = db
+    rows.contexts = db
       .prepare("SELECT * FROM graph_contexts")
       .all()
       .map((row) => canonical({ ...row, body: json(row.body) }));
