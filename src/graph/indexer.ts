@@ -454,6 +454,7 @@ async function indexStaged(
   } finally {
     if (overlap) await closeOverlap(overlap);
   }
+  await stage("store.finishFiles", () => store.finishFiles?.());
   if (dependencies.size)
     await store.replaceContexts([
       ...contexts,

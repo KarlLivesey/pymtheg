@@ -13,10 +13,10 @@ import { beginImmediate } from "../storage/write-lock.js";
 import { totalmem } from "node:os";
 import { GraphIndexTakenOver, graphDamageError } from "./store-errors.js";
 import {
-  advanceSequence,
   checkClaimedCapture,
   indexGeneration,
   indexRunMark,
+  markRun,
   releaseClaim,
   verifyCapture,
   type IndexRun,
@@ -175,22 +175,27 @@ export interface SqliteGraphStore {
  */
 export function beforeWrite(store: SqliteGraphStore): void {
   if (store.path === undefined || store.db.isTransaction) return;
-  const version = store.sqliteVersion;
   // Changing the journal changes this connection's data version, which a
   // run compares with its own to find other connections' commits.
   const run = store.indexRun;
   const before =
     run.state === "idle" ? undefined : storeHooks.commandDataVersion(store);
+  chooseJournal(store);
+  // A run's own switch is not another connection's write: when nothing
+  // else has committed since the run's last check, it is the new baseline.
+  if (store.writeAheadLog && run.state !== "idle" && before === run.version)
+    run.version = storeHooks.commandDataVersion(store);
+}
+/** Chooses the journal of a connection that has not (see `beforeWrite`). */
+export function chooseJournal(store: WriteTurns): void {
+  if (store.path === undefined || store.db.isTransaction) return;
+  const version = store.sqliteVersion;
   store.writeAheadLog =
     version === undefined
       ? openWriteAheadLog(store.db, store.path)
       : openWriteAheadLog(store.db, store.path, version);
   if (store.writeAheadLog) {
     store.path = undefined;
-    // A run's own switch is not another connection's write: when nothing
-    // else has committed since the run's last check, it is the new baseline.
-    if (run.state !== "idle" && before === run.version)
-      run.version = storeHooks.commandDataVersion(store);
     return;
   }
   // The switch into the log never waits (openWriteAheadLog): another
@@ -211,6 +216,22 @@ export function beforeWrite(store: SqliteGraphStore): void {
     )
   )
     store.path = undefined;
+}
+/** Leaves the file with a rollback journal, as at rest. */
+export function leaveJournal(store: WriteTurns): void {
+  // A writable connection that wrote nothing but found a log left by a
+  // killed run still leaves the store at rest (C-6): a healthy store is
+  // not touched.
+  if (
+    !store.writeAheadLog &&
+    store.path !== undefined &&
+    store.db.isOpen &&
+    store.db.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal"
+  )
+    chooseJournal(store);
+  // The last connection checkpoints the log into the database (synced)
+  // and the store is left with a rollback journal, as at rest before C-6.
+  if (store.writeAheadLog && store.db.isOpen) closeWriteAheadLog(store.db);
 }
 
 /**
@@ -340,7 +361,14 @@ export function openSqliteGraphStore(
 /** What taking turns to write needs of a store. */
 export type WriteTurns = Pick<
   SqliteGraphStore,
-  "writeAheadLog" | "turnstile" | "turnstileFile" | "turnstileDepth"
+  | "db"
+  | "path"
+  | "sqliteVersion"
+  | "writeAheadLog"
+  | "writesWithoutLog"
+  | "turnstile"
+  | "turnstileFile"
+  | "turnstileDepth"
 >;
 export function openTurnstile(store: WriteTurns): DatabaseSync | null {
   if (store.turnstileFile === undefined) return null;
@@ -520,40 +548,15 @@ export function transactionUnhooked(
       // claim's own transaction: a published completion, which the claim
       // removes. A crashed claimer's state is never protection: its claim
       // already removed the completion.
-      const protectedCompletion =
-        store.db
-          .prepare("SELECT 1 FROM graph_meta WHERE key='command-complete'")
-          .get() !== undefined;
-      store.db
-        .prepare(
-          "INSERT INTO graph_meta VALUES ('index-run',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        )
-        .run(run.id);
-      // C-62: the claim starts a new generation; only the run holding the
-      // newest one publishes (finishIndexRun, completeGraphCommandState).
-      store.db
-        .prepare(
-          "INSERT INTO graph_meta VALUES ('index-generation','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1",
-        )
-        .run();
-      run.generation = indexGeneration(store.db);
-      advanceSequence(store.db);
-      run.claimSequence = Number(
-        store.db
-          .prepare("SELECT value FROM graph_meta WHERE key='index-sequence'")
-          .get()!.value,
-      );
       // Only what must go now, for safety: the command completion (so no
       // verified reader takes the shortcut). `analysis-complete` stays
       // true until the run writes a graph row: the first one deletes it,
       // in that same transaction, through the invalidation trigger (and
       // explicitly below). A refused claim never touches it, so the next
       // index is incremental (manager's ruling after the measured cost).
-      store.db
-        .prepare(
-          "DELETE FROM graph_meta WHERE key IN ('command-complete','completion-sequence')",
-        )
-        .run();
+      const protectedCompletion = markRun(store.db, run.id);
+      run.generation = indexGeneration(store.db);
+      run.claimSequence = indexRevision(store);
       // A cold index into an empty store builds the deferred indexes once
       // (the links' after its early rows, the rest as it finishes), instead
       // of row by row, and goes without the deferred triggers. A run taken
@@ -672,34 +675,24 @@ export function claimCommittedUnhooked(): void {}
  * Auto-sync: the store's revision, the sequence every committed change
  * advances (C-62): equal values mean the same graph, in any process.
  */
-export function indexRevision(store: SqliteGraphStore): number {
+export function indexRevision(store: { db: DatabaseSync }): number {
   const value = store.db
     .prepare("SELECT value FROM graph_meta WHERE key='index-sequence'")
     .get()?.value;
   return value === undefined ? 0 : Number(value);
 }
 /** The store's data version (SQLite's `PRAGMA data_version`). */
-export function commandDataVersion(store: SqliteGraphStore): number {
+export function commandDataVersion(store: { db: DatabaseSync }): number {
   return storeHooks.commandDataVersion(store);
 }
-export function commandDataVersionUnhooked(store: SqliteGraphStore): number {
+export function commandDataVersionUnhooked(store: {
+  db: DatabaseSync;
+}): number {
   return Number(store.db.prepare("PRAGMA data_version").get()!.data_version);
 }
 export function close(store: SqliteGraphStore): void {
   try {
-    // A writable connection that wrote nothing but found a log left by a
-    // killed run still leaves the store at rest (C-6): a healthy store is
-    // not touched.
-    if (
-      !store.writeAheadLog &&
-      store.path !== undefined &&
-      store.db.isOpen &&
-      store.db.prepare("PRAGMA journal_mode").get()?.journal_mode === "wal"
-    )
-      beforeWrite(store);
-    // The last connection checkpoints the log into the database (synced)
-    // and the store is left with a rollback journal, as at rest before C-6.
-    if (store.writeAheadLog && store.db.isOpen) closeWriteAheadLog(store.db);
+    leaveJournal(store);
   } finally {
     release(store);
   }

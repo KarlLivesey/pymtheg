@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { refreshRollup } from "./store-rollup.js";
 import { randomUUID } from "node:crypto";
-import { compare } from "./identity.js";
+import type { DatabaseSync } from "node:sqlite";
 import type { CommandCheckpoint } from "./command-checkpoint.js";
 import {
   beforeWrite,
@@ -17,6 +17,9 @@ import {
   indexGeneration,
   indexRunMark,
   readCompletedAnalysis,
+  recordFinish,
+  removeCompletion,
+  type RunBaseline,
 } from "./store-run-state.js";
 import {
   restoreDeferred,
@@ -38,7 +41,14 @@ import { checkReuse } from "./command-fingerprint.js";
 
 // The index-run lifecycle of a graph store (C-22, C-62): a run's baseline,
 // claim and finish, and the completion records a finished run publishes or
-// a stale one invalidates.
+// a stale one invalidates. What takes a `Records` or a `RunOwner` serves a
+// store of either layout.
+type Records = { readonly db: DatabaseSync };
+interface RunOwner {
+  readonly indexRun:
+    | { state: "idle" }
+    | ({ state: "pending" | "written" } & RunBaseline);
+}
 
 /**
  * C-62: the check the run's first write after this call makes under the
@@ -87,7 +97,7 @@ export function readCommandSnapshot<T>(
  * remove it). Equal values mean the same indexed graph, so a long-lived
  * reader may keep answers derived from it under this key.
  */
-export function publishedCompletion(store: SqliteGraphStore): string | null {
+export function publishedCompletion(store: Records): string | null {
   try {
     const row = store.db
       .prepare(
@@ -105,7 +115,7 @@ export function publishedCompletion(store: SqliteGraphStore): string | null {
  * the record, so an equal value means the same stored record: a cheap key
  * for one parsed earlier.
  */
-export function completionSequence(store: SqliteGraphStore): string | null {
+export function completionSequence(store: Records): string | null {
   try {
     const row = store.db
       .prepare(
@@ -134,7 +144,7 @@ let decodedState:
 const rowsQuery = "SELECT value FROM graph_meta WHERE key='command-rows'";
 const headerQuery =
   "SELECT value FROM graph_meta WHERE key='command-complete' AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')";
-export function graphCommandState(store: SqliteGraphStore): unknown {
+export function graphCommandState(store: Records): unknown {
   try {
     // The header and its rows, in one snapshot.
     const own = !store.db.isTransaction;
@@ -162,7 +172,7 @@ export function graphCommandState(store: SqliteGraphStore): unknown {
 }
 /** Last published Rust route, for recovery after a run invalidates completion. */
 export function lastRustToolchainState(
-  store: SqliteGraphStore,
+  store: Records,
 ): "used" | "stale" | undefined {
   const state = store.db
     .prepare("SELECT value FROM graph_meta WHERE key='command-rust-toolchain'")
@@ -175,7 +185,10 @@ export function lastRustToolchainState(
  * first change the file (an older schema, or a missing table, index,
  * column or trigger) or the read fails, for example on a lock.
  */
-export function verifiedCommandState(store: SqliteGraphStore): {
+export function verifiedCommandState(
+  store: Records,
+  current = () => schemaCurrent(store.db),
+): {
   state: unknown;
   revision: number;
   analysis: ReadonlyMap<string, string>;
@@ -184,7 +197,7 @@ export function verifiedCommandState(store: SqliteGraphStore): {
   try {
     store.db.exec("BEGIN");
     try {
-      if (!schemaCurrent(store.db)) return null;
+      if (!current()) return null;
       return {
         state: graphCommandState(store),
         revision: indexRevision(store),
@@ -214,31 +227,13 @@ export function invalidateGraphCommandStateUnhooked(
   // a newer completion published at the same generation).
   if (store.finishedClaimed) return;
   // Nothing to remove is no write (C-6).
-  if (
-    !store.db
-      .prepare("SELECT 1 FROM graph_meta WHERE key='command-complete'")
-      .get()
-  )
-    return;
+  if (!hasCompletion(store)) return;
   beforeWrite(store);
   const entered = enterTurnstile(store);
   try {
     beginImmediate(store.db);
     try {
-      const sequence = store.db
-        .prepare("SELECT value FROM graph_meta WHERE key='completion-sequence'")
-        .get()?.value as string | undefined;
-      if (
-        store.finishedObserved === undefined ||
-        (sequence ?? null) === store.finishedObserved
-      ) {
-        const removed = store.db
-          .prepare(
-            "DELETE FROM graph_meta WHERE key IN ('command-complete','completion-sequence')",
-          )
-          .run();
-        if (Number(removed.changes)) advanceSequence(store.db);
-      }
+      withdrawCompletion(store, store.finishedObserved);
       store.db.exec("COMMIT");
     } catch (error) {
       throw rolledBack(store.db, error);
@@ -247,12 +242,57 @@ export function invalidateGraphCommandStateUnhooked(
     if (entered) leaveTurnstile(store);
   }
 }
+export const hasCompletion = ({ db }: Records): boolean =>
+  !!db.prepare("SELECT 1 FROM graph_meta WHERE key='command-complete'").get();
+/** Removes the completion if it is the one `observed` (undefined: any), in a
+ * transaction the caller holds. */
+export function withdrawCompletion(
+  store: Records,
+  observed: string | null | undefined,
+): void {
+  if (observed !== undefined && publishedAt(store) !== observed) return;
+  if (removeCompletion(store.db)) advanceSequence(store.db);
+}
+/** The sequence value of the stored completion, null for none. */
+const publishedAt = ({ db }: Records): string | null =>
+  (db
+    .prepare("SELECT value FROM graph_meta WHERE key='completion-sequence'")
+    .get()?.value as string | undefined) ?? null;
 /**
  * C-22: whether an index run began writing and did not finish. Its writes
  * may have replaced some files' records and not others.
  */
-export function unfinishedIndexRun(store: SqliteGraphStore): boolean {
+export function unfinishedIndexRun(store: Records): boolean {
   return indexRunMark(store.db) !== undefined;
+}
+/** What a run that begins finds, in a snapshot the caller holds. */
+export function readBaseline(
+  store: Records,
+  hasToolchainLinks: () => boolean,
+): RunBaseline {
+  const takeOver = unfinishedIndexRun(store);
+  const completed = takeOver
+    ? new Map<string, string>()
+    : readCompletedAnalysis(store.db);
+  const commandState = graphCommandState(store);
+  return {
+    takeOver,
+    completed,
+    // The record that a run finished completely is kept across later runs,
+    // also one that was taken over; a store written before it existed
+    // shows a completed analysis instead.
+    indexedBefore:
+      completed.size > 0 ||
+      !!store.db
+        .prepare("SELECT 1 FROM graph_meta WHERE key='index-completed'")
+        .get(),
+    commandState,
+    lastRustToolchain: commandState
+      ? undefined
+      : (lastRustToolchainState(store) ??
+        (hasToolchainLinks() ? "used" : undefined)),
+    observedCompletion: publishedAt(store),
+  };
 }
 /**
  * Begins an index run with its own identifier. Its mark is written by its
@@ -273,56 +313,24 @@ export function beginIndexRunUnhooked(store: SqliteGraphStore): boolean {
   beforeWrite(store);
   // The baseline and the mark are one read snapshot.
   let version: number;
-  let takeOver: boolean;
-  let completed: ReadonlyMap<string, string>;
-  let indexedBefore: boolean;
-  let recorded: boolean;
-  let commandState: unknown;
-  let lastRustToolchain: ReturnType<typeof lastRustToolchainState>;
   let generation: number;
-  let observedCompletion: string | null;
+  let baseline: RunBaseline;
   store.db.exec("BEGIN");
   try {
     version = storeHooks.commandDataVersion(store);
     generation = indexGeneration(store.db);
-    takeOver = unfinishedIndexRun(store);
-    completed = takeOver ? new Map() : readCompletedAnalysis(store.db);
-    // The record that a run finished completely is kept across later runs,
-    // also one that was taken over; a store written before it existed
-    // shows a completed analysis instead.
-    recorded =
-      store.db
-        .prepare(
-          "SELECT 1 AS found FROM graph_meta WHERE key='index-completed'",
-        )
-        .get() !== undefined;
-    indexedBefore = recorded || completed.size > 0;
-    commandState = graphCommandState(store);
-    lastRustToolchain = commandState
-      ? undefined
-      : (lastRustToolchainState(store) ??
-        (hasRustToolchainLinks(store) ? "used" : undefined));
-    // C-62 (R3): the sequence value of the completion this baseline saw.
-    observedCompletion =
-      (store.db
-        .prepare("SELECT value FROM graph_meta WHERE key='completion-sequence'")
-        .get()?.value as string | undefined) ?? null;
+    baseline = readBaseline(store, () => hasRustToolchainLinks(store));
   } finally {
     store.db.exec("COMMIT");
   }
+  const { takeOver } = baseline;
   store.indexRun = {
+    ...baseline,
     state: "pending",
     id: randomUUID(),
     version,
-    takeOver,
-    completed,
-    indexedBefore,
-    recorded,
     interleaved: false,
-    commandState,
-    lastRustToolchain,
     generation,
-    observedCompletion,
   };
   if (!takeOver) return false;
   storeHooks.transaction(store, () => {});
@@ -356,7 +364,7 @@ export function buildEndIndexes(store: SqliteGraphStore): void {
  * another connection is caught by the run's own ownership checks.
  * Undefined outside a run.
  */
-export function baselineCommandState(store: SqliteGraphStore): unknown {
+export function baselineCommandState(store: RunOwner): unknown {
   return store.indexRun.state === "idle"
     ? undefined
     : store.indexRun.commandState;
@@ -367,7 +375,7 @@ export function baselineCommandState(store: SqliteGraphStore): unknown {
  * outside a run.
  */
 export function baselineCompletionSequence(
-  store: SqliteGraphStore,
+  store: RunOwner,
 ): string | null | undefined {
   return store.indexRun.state === "idle"
     ? undefined
@@ -378,17 +386,17 @@ export function baselineCompletionSequence(
  * published or found standing, read in the same statement or transaction.
  */
 export function publishedCompletionSequence(
-  store: SqliteGraphStore,
+  store: Pick<SqliteGraphStore, "publishedSequence">,
 ): string | undefined {
   return store.publishedSequence;
 }
-export function baselineRustToolchainState(store: SqliteGraphStore) {
+export function baselineRustToolchainState(store: RunOwner) {
   return store.indexRun.state === "idle"
     ? undefined
     : store.indexRun.lastRustToolchain;
 }
 /** C-38A: whether a run finished completely before the current one began. */
-export function indexedBefore(store: SqliteGraphStore): boolean {
+export function indexedBefore(store: RunOwner): boolean {
   return store.indexRun.state !== "idle" && store.indexRun.indexedBefore;
 }
 export function completedAnalysis(
@@ -397,7 +405,7 @@ export function completedAnalysis(
   return storeHooks.completedAnalysis(store);
 }
 export function completedAnalysisUnhooked(
-  store: SqliteGraphStore,
+  store: RunOwner,
 ): ReadonlyMap<string, string> {
   return store.indexRun.state === "idle" ? new Map() : store.indexRun.completed;
 }
@@ -425,22 +433,7 @@ export function finishIndexRunUnhooked(
         if (run.interleaved) return;
         // Before the mark goes and any completion is recorded.
         restoreDeferred(store.db);
-        store.db.prepare("DELETE FROM graph_meta WHERE key='index-run'").run();
-        // Written once: a later run that finds it writes nothing more.
-        if (!run.recorded)
-          store.db
-            .prepare(
-              "INSERT OR REPLACE INTO graph_meta VALUES ('index-completed','1')",
-            )
-            .run();
-        if (completed.size)
-          store.db
-            .prepare(
-              "INSERT INTO graph_meta VALUES ('analysis-complete',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-            )
-            .run(
-              JSON.stringify([...completed].sort(([a], [b]) => compare(a, b))),
-            );
+        recordFinish(store.db, completed);
         // The files this run changed, rolled up with the run's last write.
         refreshRollup(store.db);
       });
@@ -496,42 +489,21 @@ export function completeGraphCommandStateUnhooked(
   // over the same data and with no run unfinished, is left as it is.
   // The header carries the fingerprint of every row, and is written with
   // them: the same header text is the same record.
-  const { encoded, decoded } = encodeRecordFrom(state, heldRecord(store));
-  if (checkReuse()) {
-    const full = encodeRecord(state);
-    if (
-      JSON.stringify(full) !== JSON.stringify(encoded) ||
-      JSON.stringify(decodeRecord(full)) !== JSON.stringify(decoded)
-    )
-      throw Error(
-        "Completion rows taken from the held record differ from a full encoding",
-      );
-  }
-  const body = encoded.header;
-  const same = store.db
-    .prepare(
-      "SELECT (SELECT value FROM graph_meta WHERE key='completion-sequence') AS sequence FROM graph_meta WHERE key='command-complete' AND value=? AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
-    )
-    .get(body);
+  const { encoded, decoded } = encodeCompletion(store, state);
+  const same = standingCompletion(store, encoded);
   if (
     same &&
     finishedRunCurrent(store) &&
     (expectedVersion === undefined ||
       storeHooks.commandDataVersion(store) === expectedVersion)
   ) {
-    if (same.sequence != null) store.publishedSequence = String(same.sequence);
+    store.publishedSequence = same.sequence;
     keepDecoded(encoded, decoded);
     return true;
   }
   beforeWrite(store);
   let written = false;
-  // The completion record is durable when this returns: its commit is
-  // synced, and with it every earlier commit in the log.
-  const sync = Number(
-    store.db.prepare("PRAGMA synchronous").get()!.synchronous,
-  );
-  store.db.exec("PRAGMA synchronous=FULL");
-  try {
+  synced(store, () => {
     // Lock publication so another connection cannot commit between validation and publication.
     storeHooks.transaction(store, () => {
       // C-62: a newer run claimed the store since this run: it owns the
@@ -586,48 +558,78 @@ export function completeGraphCommandStateUnhooked(
         advanceSequence(store.db);
         return;
       }
-      // C-62 (R3): the completion carries the sequence value it was
-      // published at; an invalidation removes only the one it observed.
-      advanceSequence(store.db);
-      writeRows(store.db, encoded, storedRows(store));
-      store.db
-        .prepare(
-          "INSERT INTO graph_meta VALUES ('command-rows',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        )
-        .run(body);
-      store.db
-        .prepare(
-          "INSERT INTO graph_meta VALUES ('command-complete',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        )
-        .run(body);
-      const rust = (state as Partial<CommandCheckpoint> | null)?.toolchain?.rust
-        ?.state;
-      if (rust === "used" || rust === "stale")
-        store.db
-          .prepare(
-            "INSERT INTO graph_meta VALUES ('command-rust-toolchain',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-          )
-          .run(rust);
-      else
-        store.db
-          .prepare("DELETE FROM graph_meta WHERE key='command-rust-toolchain'")
-          .run();
-      store.db
-        .prepare(
-          "INSERT INTO graph_meta VALUES ('completion-sequence',(SELECT value FROM graph_meta WHERE key='index-sequence')) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-        )
-        .run();
-      const published = store.db
-        .prepare("SELECT value FROM graph_meta WHERE key='completion-sequence'")
-        .get()?.value;
-      if (published != null) store.publishedSequence = String(published);
+      store.publishedSequence = writeCompletion(store, encoded, state);
       written = true;
     });
-  } finally {
-    store.db.exec(`PRAGMA synchronous=${sync}`);
-  }
+  });
   if (written) keepDecoded(encoded, decoded);
   return written;
+}
+/** The texts of a completion record, and the record a later read decodes:
+ * what this process holds of the one before is taken over. */
+export function encodeCompletion(store: Records, state: unknown) {
+  const { encoded, decoded } = encodeRecordFrom(state, heldRecord(store));
+  if (checkReuse()) {
+    const full = encodeRecord(state);
+    if (
+      JSON.stringify(full) !== JSON.stringify(encoded) ||
+      JSON.stringify(decodeRecord(full)) !== JSON.stringify(decoded)
+    )
+      throw Error(
+        "Completion rows taken from the held record differ from a full encoding",
+      );
+  }
+  return { encoded, decoded };
+}
+/** The published completion, if it is this record and no run is unfinished:
+ * the header carries the fingerprint of every row, and is written with them. */
+export function standingCompletion(
+  { db }: Records,
+  { header }: EncodedRecord,
+): { sequence: string | undefined } | undefined {
+  const row = db
+    .prepare(
+      "SELECT (SELECT value FROM graph_meta WHERE key='completion-sequence') AS sequence FROM graph_meta WHERE key='command-complete' AND value=? AND NOT EXISTS(SELECT 1 FROM graph_meta WHERE key='index-run')",
+    )
+    .get(header);
+  return row && { sequence: (row.sequence as string | null) ?? undefined };
+}
+/** Runs a write whose commit is synced when this returns, and with it every
+ * earlier commit in the log. */
+export function synced({ db }: Records, write: () => void): void {
+  const sync = Number(db.prepare("PRAGMA synchronous").get()!.synchronous);
+  db.exec("PRAGMA synchronous=FULL");
+  try {
+    write();
+  } finally {
+    db.exec(`PRAGMA synchronous=${sync}`);
+  }
+}
+/** Publishes a completion record, in a transaction the caller holds, and
+ * gives the sequence value it carries (C-62, R3): an invalidation removes
+ * only the one it observed. */
+export function writeCompletion(
+  store: Records,
+  encoded: EncodedRecord,
+  state: unknown,
+): string {
+  const { db } = store;
+  advanceSequence(db);
+  writeRows(db, encoded, storedRows(store));
+  const put = db.prepare("INSERT OR REPLACE INTO graph_meta VALUES (?,?)");
+  put.run("command-rows", encoded.header);
+  put.run("command-complete", encoded.header);
+  const rust = (state as Partial<CommandCheckpoint> | null)?.toolchain?.rust
+    ?.state;
+  if (rust === "used" || rust === "stale")
+    put.run("command-rust-toolchain", rust);
+  else
+    db.prepare(
+      "DELETE FROM graph_meta WHERE key='command-rust-toolchain'",
+    ).run();
+  const sequence = String(indexRevision(store));
+  put.run("completion-sequence", sequence);
+  return sequence;
 }
 /**
  * The stored rows as this process last wrote or read them, when they are
@@ -635,7 +637,7 @@ export function completeGraphCommandStateUnhooked(
  * undefined. A record read back is encoded again: every row text was made
  * by JSON.stringify, which encodes its own decode to the same text.
  */
-function storedRows(store: SqliteGraphStore): EncodedRecord | undefined {
+function storedRows(store: Records): EncodedRecord | undefined {
   const rowsOf = store.db.prepare(rowsQuery).get()?.value;
   if (rowsOf === undefined || rowsOf !== decodedState?.text) return undefined;
   try {
@@ -649,7 +651,7 @@ function storedRows(store: SqliteGraphStore): EncodedRecord | undefined {
  * record's equal rows are taken from: when its texts are at hand, or are
  * the stored rows (which a write then compares with them anyway).
  */
-function heldRecord(store: SqliteGraphStore): HeldRecord | undefined {
+function heldRecord(store: Records): HeldRecord | undefined {
   if (!decodedState) return undefined;
   if (!decodedState.encoded) {
     if (store.db.prepare(rowsQuery).get()?.value !== decodedState.text)
@@ -663,7 +665,7 @@ function heldRecord(store: SqliteGraphStore): HeldRecord | undefined {
   return { encoded: decodedState.encoded, state: decodedState.state };
 }
 /** Keeps the texts this process stored and their decoded record, for the reads that follow. */
-function keepDecoded(encoded: EncodedRecord, decoded: unknown): void {
+export function keepDecoded(encoded: EncodedRecord, decoded: unknown): void {
   if (decodedState?.text !== encoded.header)
     decodedState = {
       text: encoded.header,

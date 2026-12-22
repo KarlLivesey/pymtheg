@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The parse phase: which claimed files changed, and their parse results.
-import { validateResult } from "./identity.js";
+import { resultText, validateResult } from "./identity.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
 import { AWAITING_ANALYSIS, failure, message } from "./indexer-common.js";
 import { holdParsed, type ParseStaging } from "./indexer-staging.js";
@@ -224,7 +224,7 @@ async function previousParse(
     source.hash !== "" &&
     old.hash === source.hash &&
     old.text === "" &&
-    JSON.stringify(old.result) === JSON.stringify(failure(options.undecodable))
+    resultText(old.result) === resultText(failure(options.undecodable))
   ) {
     if (
       !options.rebuild ||
