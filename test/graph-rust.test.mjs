@@ -239,13 +239,27 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
     })),
     {
       path: "app/src/many/mod.rs",
-      text: Array.from({ length: 70 }, (_, i) => `pub mod m${i};\n`).join(""),
+      text:
+        "use other::test;\nmacro_rules! body { () => { helper(); } }\nmod tests;\n" +
+        Array.from({ length: 70 }, (_, i) => `pub mod m${i};\n`).join(""),
+    },
+    {
+      path: "app/src/many/tests.rs",
+      text: "fn helper() {}\n#[test] fn t() { body!(); }\n",
     },
   ];
   const rows = (store) =>
     JSON.stringify([graphStore.findSymbols(store), graphStore.links(store)]);
   let here;
-  await project(many, async (store) => (here = rows(store)));
+  await project(many, async (store) => {
+    here = rows(store);
+    // A call in a macro body has the conditions the analysis gives its
+    // invocation: the parent's import replaces the standard `test`.
+    assert.deepEqual(
+      calls(store, "helper").map((l) => l.data.conditions),
+      [[]],
+    );
+  });
   await project(
     many,
     async (store) => assert.equal(rows(store), here),
