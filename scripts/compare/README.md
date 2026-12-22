@@ -15,7 +15,7 @@ globally and no project is installed.
 
 ```sh
 T=$PYM_SCRATCH/tools; mkdir -p $T
-npm install --prefix $T/pym pymtheg@0.1.0
+npm install --prefix $T/pym pymtheg@0.8.18
 npm install --prefix $T/cg @colbymchenry/codegraph@1.6.2
 # graphify is a Python package (PyPI `graphifyy`). The server has python3 but
 # no pip, so fetch uv's standalone binary and make a virtual environment.
@@ -46,7 +46,7 @@ What each tool runs:
 
 | Tool             | Command                                                                                              | Reads                               |
 | ---------------- | ---------------------------------------------------------------------------------------------------- | ----------------------------------- |
-| Pymtheg 0.1.0    | `pymtheg init`, `pymtheg graph index --json` (source only; the Go toolchain route is off by default) | `.pymtheg/rebuildable/graph.sqlite` |
+| Pymtheg 0.8.18   | `pymtheg init`, `pymtheg graph index --json` (source only; the Go toolchain route is off by default) | `.pymtheg/rebuildable/graph.sqlite` |
 | CodeGraph 1.6.2  | `codegraph init -y` (telemetry off)                                                                  | `.codegraph/codegraph.db`           |
 | graphify 0.9.112 | `graphify extract --code-only --no-cluster --max-workers 4`                                          | `graphify-out/graph.json`           |
 

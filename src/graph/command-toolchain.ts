@@ -80,6 +80,8 @@ export interface ToolchainModuleState {
    * non-default feature compiles, and the setting that answers them.
    */
   featureGated?: { files: number; setting: string };
+  /** Rust: why no macro expansion could be read, so answers under attribute macros stay withheld. */
+  expansionsUnavailable?: string;
   /**
    * C-109: the declared compiler inputs the route verified and used: each
    * Git link's path, commit, tree and content digest, the native digest and
@@ -242,6 +244,9 @@ function rustState(
       : {}),
     ...(Array.isArray(available.degraded)
       ? { degraded: (available.degraded as string[]).slice(0, 20) }
+      : {}),
+    ...(typeof available.expansionsUnavailable === "string"
+      ? { expansionsUnavailable: available.expansionsUnavailable }
       : {}),
   };
   if (partial.length)

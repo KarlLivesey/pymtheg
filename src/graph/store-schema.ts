@@ -181,6 +181,11 @@ const deferredTriggers = [
   name: /CREATE TRIGGER IF NOT EXISTS (\w+)/.exec(sql)![1]!,
   sql,
 }));
+/** What an unfinished first index goes without, by name. */
+export const deferredObjects: readonly string[] = [
+  ...allDeferredIndexes,
+  ...deferredTriggers.map(({ name }) => name),
+];
 
 /** Drops the deferred indexes and triggers, inside a cold run's claim. */
 export function dropDeferred(db: DatabaseSync): void {

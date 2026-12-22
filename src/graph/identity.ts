@@ -21,7 +21,7 @@ export function fileFacts(
   const keys = new Map(symbols.map((symbol) => [symbol.key, symbol.id]));
   const links: GraphLink[] = file.result.links.map((link, index) => ({
     ...link,
-    id: `link:${digest(["v1", projectId, file.module, file.path, index])}`,
+    id: parsedLinkId(projectId, file.module, file.path, index),
     file: file.path,
     module: file.module,
     origin: "parse" as const,
@@ -116,30 +116,39 @@ export function validateResult(
     if (!diagnostic.message) throw Error("Empty diagnostic");
     if (diagnostic.range) range(diagnostic.range);
   }
-  // Facts must survive persistence without lossy JSON conversions.
-  const ancestors = new Set<object>();
-  const json = (value: unknown): void => {
-    if (
-      value === null ||
-      typeof value === "string" ||
-      typeof value === "boolean"
-    )
-      return;
-    if (typeof value === "number" && Number.isFinite(value)) return;
-    if (typeof value !== "object" || value === null || ancestors.has(value))
-      throw Error("Non-JSON parse facts");
-    if (
-      !Array.isArray(value) &&
-      Object.getPrototypeOf(value) !== Object.prototype
-    )
-      throw Error("Non-JSON parse facts");
-    ancestors.add(value);
-    for (const item of Object.values(value)) json(item);
-    ancestors.delete(value);
-  };
-  json(result);
+  // Facts must survive persistence without lossy JSON conversions. Only a
+  // cycle, or nesting JSON.stringify refuses too, runs out of stack here.
+  try {
+    checkJson(result);
+  } catch (error) {
+    if (!(error instanceof RangeError)) throw error;
+    throw Error("Non-JSON parse facts", { cause: error });
+  }
+}
+function checkJson(value: unknown): void {
+  if (value === null || typeof value === "string" || typeof value === "boolean")
+    return;
+  if (typeof value === "number" && Number.isFinite(value)) return;
+  if (typeof value !== "object") throw Error("Non-JSON parse facts");
+  // An array's holes are skipped and its named properties checked.
+  if (Array.isArray(value)) {
+    for (const item of Object.values(value)) checkJson(item);
+    return;
+  }
+  if (Object.getPrototypeOf(value) !== Object.prototype)
+    throw Error("Non-JSON parse facts");
+  for (const key in value)
+    if (Object.hasOwn(value, key))
+      checkJson((value as Record<string, unknown>)[key]);
 }
 
+/** A parsed link's id, by its place in its file's parse result. */
+export const parsedLinkId = (
+  project: string,
+  module: string,
+  file: string,
+  position: number,
+): string => `link:${digest(["v1", project, module, file, position])}`;
 /** Locale-independent UTF-16 lexicographic order. */
 export const compare = (a: string, b: string): number =>
   a < b ? -1 : a > b ? 1 : 0;

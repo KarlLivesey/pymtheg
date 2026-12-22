@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Pymtheg adapter: runs the released package (`pymtheg init`, then
 // `pymtheg graph index --json`) and reads `.pymtheg/rebuildable/graph.sqlite`
-// (schema 4: library targets are external) read-only.
+// through the graph store, read-only (library targets are external).
 //
 // Certainty wording kept from Pymtheg:
 //   definite                  a resolved link (one target)
@@ -15,7 +15,8 @@
 import "../../isolated-home.mjs";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import * as graphStore from "../../../dist/graph/store.js";
+import type { GraphLink, GraphSymbol } from "../../../dist/graph/types.js";
 import {
   coarseKind,
   edgeClass,
@@ -27,13 +28,6 @@ import {
 } from "../lib/common.ts";
 import type { CandidateSet, End, NormEdge, NormSymbol } from "../lib/common.ts";
 
-/** A symbol body's fields this adapter reads. */
-type Body = {
-  data?: Record<string, unknown>;
-  identity?: unknown;
-  range?: { start?: number };
-  targetName?: string;
-};
 /** Link data fields this adapter reads. */
 type LinkData = {
   assumes?: unknown;
@@ -78,25 +72,24 @@ export const dbPath = (repoDir: string) =>
   join(repoDir, ".pymtheg", "rebuildable", "graph.sqlite");
 
 /** Container of a Pymtheg symbol from its recorded data or identity. */
-export function containerOf(body: Body) {
-  const data = body.data ?? {};
+export function containerOf(symbol: GraphSymbol) {
+  const data = (symbol.data ?? {}) as Record<string, unknown>;
   if (typeof data.receiver === "string") return normContainer(data.receiver);
   for (const key of ["container", "owner", "parent", "impl", "self", "class"]) {
     if (typeof data[key] === "string") return normContainer(data[key]);
   }
-  const identity = typeof body.identity === "string" ? body.identity : "";
-  const m = /^(.*?)(?:\.|::|#)([^.:#]+)$/.exec(identity);
+  const m = /^(.*?)(?:\.|::|#)([^.:#]+)$/.exec(symbol.identity);
   return m ? normContainer(m[1]) : undefined;
 }
 
-function certaintyOf(row: { resolution: string }, data: LinkData) {
+function certaintyOf(link: GraphLink, data: LinkData) {
   const extra = [];
   if (Array.isArray(data.assumes) && data.assumes.length)
     extra.push("unverified");
   if (data.decidedBy) extra.push(String(data.decidedBy));
-  if (row.resolution === "resolved") return ["definite", ...extra].join("+");
-  if (row.resolution === "ambiguous") return ["candidate", ...extra].join("+");
-  if (row.resolution === "library") return ["library", ...extra].join("+");
+  if (link.targetId) return ["definite", ...extra].join("+");
+  if (link.candidates.length) return ["candidate", ...extra].join("+");
+  if (link.resolution === "library") return ["library", ...extra].join("+");
   return data.reason === "invalid-code" ? "failed" : "unresolved";
 }
 
@@ -111,7 +104,9 @@ export function normalise({
   db: string;
   readText: (file: string) => string;
 }) {
-  const db = new DatabaseSync(path, { readOnly: true });
+  const store = graphStore.openSqliteGraphStore(path, undefined, {
+    readOnly: true,
+  });
   try {
     const lines = new Map<string, (offset: number) => number>();
     const lineOf = (file: string, offset: number | undefined) => {
@@ -130,26 +125,14 @@ export function normalise({
       return f(offset);
     };
 
-    const files = db
-      .prepare("SELECT path, status FROM graph_files ORDER BY path")
-      .all() as { path: string; status: string }[];
-    const failed = db
-      .prepare("SELECT path FROM graph_parse_failures ORDER BY path")
-      .all()
-      .map((r) => r.path as string);
-    const symRows = db
-      .prepare("SELECT id, file, name, kind, body FROM graph_symbols")
-      .all() as {
-      id: string;
-      file: string;
-      name: string;
-      kind: string;
-      body: string;
-    }[];
+    const files = graphStore.fileSummaries(store);
+    const failed = graphStore
+      .failedFiles(store)
+      .filter(({ path }) => graphStore.isParseFailure(store, path))
+      .map(({ path }) => path);
     const sym = new Map<string, SymbolRecord>();
     const symbols: NormSymbol[] = [];
-    for (const r of symRows) {
-      const body = JSON.parse(r.body) as Body;
+    for (const r of graphStore.findSymbols(store)) {
       const fileLevel =
         r.kind === "file" ||
         r.kind === "package" ||
@@ -157,24 +140,14 @@ export function normalise({
         r.kind === "crate";
       const s: NormSymbol = {
         file: r.file,
-        line: lineOf(r.file, body.range?.start) ?? 1,
+        line: lineOf(r.file, r.range.start) ?? 1,
         kind: r.kind,
         name: fileLevel ? r.name : normName(r.name),
       };
-      const container = fileLevel ? undefined : containerOf(body);
+      const container = fileLevel ? undefined : containerOf(r);
       if (container && container !== s.name) s.container = container;
       sym.set(r.id, { ...s, fileLevel });
       symbols.push(s);
-    }
-
-    const candidates = new Map<string, string[]>();
-    for (const c of db
-      .prepare(
-        "SELECT link, symbol FROM graph_candidates ORDER BY link, symbol",
-      )
-      .all() as { link: string; symbol: string }[]) {
-      if (!candidates.has(c.link)) candidates.set(c.link, []);
-      candidates.get(c.link)!.push(c.symbol);
     }
 
     const endpoint = (s: SymbolRecord | undefined) => {
@@ -191,76 +164,50 @@ export function normalise({
 
     const edges: NormEdge[] = [];
     const unresolvedReasons: Record<string, number> = {};
-    // Schema 3 (0.1.0) stores have no library-target table.
-    const libraries = db
-      .prepare(
-        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='graph_library_targets'",
-      )
-      .get();
-    for (const r of db
-      .prepare(
-        libraries
-          ? `SELECT l.id, l.file, l.source, l.target, l.kind, l.body, l.resolution, t.unit, t.symbol AS libsym
-         FROM graph_links l LEFT JOIN graph_library_targets t ON l.resolution='library' AND t.link=l.id AND t.role='target'`
-          : `SELECT id, file, source, target, kind, body, resolution, NULL AS unit, NULL AS libsym FROM graph_links`,
-      )
-      .all() as {
-      id: string;
-      file: string;
-      source: string;
-      target: string | null;
-      kind: string;
-      body: string;
-      resolution: string;
-      unit: string | null;
-      libsym: string | null;
-    }[]) {
-      const body = JSON.parse(r.body) as Body;
-      const data = (body.data ?? {}) as LinkData;
-      const src = sym.get(r.source);
+    for (const r of graphStore.links(store)) {
+      const data = (r.data ?? {}) as LinkData;
+      const src = sym.get(r.sourceId ?? "");
       const fromBase = endpoint(src) ?? { file: r.file, line: 1, symbol: "" };
       const from = {
         ...fromBase,
-        line: lineOf(r.file, body.range?.start) ?? fromBase.line,
+        line: lineOf(r.file, r.range.start) ?? fromBase.line,
         declLine: fromBase.line,
       };
       if (from.file !== r.file) from.file = r.file;
       const kind = r.kind;
       const cls = edgeClass(kind);
       const certainty = certaintyOf(r, data);
-      if (r.resolution === "resolved" && r.target && sym.has(r.target)) {
+      if (r.targetId && sym.has(r.targetId)) {
         edges.push({
           id: r.id,
           kind,
           class: cls,
           from,
-          to: endpoint(sym.get(r.target))!,
+          to: endpoint(sym.get(r.targetId))!,
           certainty,
         });
       } else if (r.resolution === "library") {
         // A library target: external, named by unit and symbol when known.
+        const library = r.libraries?.[0];
         edges.push({
           id: r.id,
           kind,
           class: cls,
           from,
           to: {
-            symbol: r.libsym
-              ? normName(r.libsym)
-              : writtenName(body.targetName),
-            unit: r.unit ?? "",
+            symbol: library?.symbol
+              ? normName(library.symbol)
+              : writtenName(r.targetName),
+            unit: library?.unit ?? "",
             external: true,
           },
           certainty,
         });
-      } else if (
-        // A set of several targets: resolved from graph schema 5, a
-        // candidate set (`ambiguous`) before it.
-        (r.resolution === "ambiguous" ||
-          (r.resolution === "resolved" && !r.target)) &&
-        candidates.has(r.id)
-      ) {
-        const members = candidates.get(r.id)!.filter((m) => sym.has(m));
+      } else if (r.candidates.length) {
+        // A set of several targets.
+        const members = r.candidates
+          .map((candidate) => candidate.id)
+          .filter((m) => sym.has(m));
         const set: CandidateSet = {
           id: r.id.slice(5, 17),
           size: members.length,
@@ -294,8 +241,8 @@ export function normalise({
           class: cls,
           from,
           to: {
-            symbol: writtenName(body.targetName),
-            written: body.targetName ?? "",
+            symbol: writtenName(r.targetName),
+            written: r.targetName,
             unresolved: true,
           },
           certainty,
@@ -313,7 +260,7 @@ export function normalise({
       notes: { unresolvedReasons },
     };
   } finally {
-    db.close();
+    graphStore.close(store);
   }
 }
 

@@ -2,12 +2,17 @@
 import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
+import {
+  boundedRecord,
+  MACRO_PROTOCOL,
+} from "../dist/graph/languages/rust/macro-recorder.js";
+import { recordedExpansions } from "../dist/graph/languages/rust/toolchain-expansions.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { storagePath } from "../dist/storage/local.js";
@@ -47,6 +52,61 @@ test(
       `use proc_macro::TokenStream;
 #[proc_macro_attribute]
 pub fn opaque(_: TokenStream, item: TokenStream) -> TokenStream { item }
+#[proc_macro_attribute]
+pub fn emptied(_: TokenStream, item: TokenStream) -> TokenStream {
+    let mut kept: Vec<_> = item.into_iter().collect();
+    kept.pop();
+    kept.into_iter().chain("{}".parse::<TokenStream>().unwrap()).collect()
+}
+#[proc_macro_attribute]
+pub fn copied(_: TokenStream, item: TokenStream) -> TokenStream {
+    let within = |name: &str, first: &str| {
+        let body = first.parse::<TokenStream>().unwrap().into_iter().chain(item.clone());
+        let body = proc_macro::Group::new(proc_macro::Delimiter::Brace, body.collect());
+        format!("mod {name}").parse::<TokenStream>().unwrap().into_iter()
+            .chain([proc_macro::TokenTree::Group(body)])
+    };
+    within("one", "use super::helper;").chain(within("two", "use super::other as helper;")).collect()
+}
+#[proc_macro_attribute]
+pub fn reparsed(_: TokenStream, item: TokenStream) -> TokenStream {
+    item.to_string().parse().unwrap()
+}
+// Puts the body once inside code that comes later: a condition, a macro
+// call, or a function under another attribute.
+fn wrapped(item: TokenStream, before: &str, around: &str, after: &str) -> TokenStream {
+    let mut trees: Vec<_> = item.into_iter().collect();
+    let body = TokenStream::from(trees.pop().unwrap());
+    let mut inner: TokenStream = around.parse().unwrap();
+    inner.extend(body);
+    inner.extend(after.parse::<TokenStream>().unwrap());
+    let group = proc_macro::Group::new(proc_macro::Delimiter::Brace, inner);
+    let mut out: TokenStream = before.parse().unwrap();
+    out.extend(trees);
+    out.extend([proc_macro::TokenTree::Group(group)]);
+    out
+}
+#[proc_macro_attribute]
+pub fn conditional(_: TokenStream, item: TokenStream) -> TokenStream {
+    let off = r##"#[cfg(not(feature = "runtime"))] {}"##;
+    wrapped(item, "", r##"#[cfg(feature = "runtime")]"##, off)
+}
+#[proc_macro_attribute]
+pub fn calling(_: TokenStream, item: TokenStream) -> TokenStream {
+    wrapped(item, "", "crate::gated!", "")
+}
+#[proc_macro_attribute]
+pub fn adds_emptied(_: TokenStream, item: TokenStream) -> TokenStream {
+    wrapped(item, "#[identity_macro::emptied]", "", "")
+}
+#[proc_macro_attribute]
+pub fn adds_unseen(_: TokenStream, item: TokenStream) -> TokenStream {
+    wrapped(item, "#[cfg_eval]", "", "")
+}
+#[proc_macro_attribute]
+pub fn adds_opaque(_: TokenStream, item: TokenStream) -> TokenStream {
+    wrapped(item, "#[identity_macro::opaque] #[inline]", "", "")
+}
 `,
     );
     const file = "src/lib.rs";
@@ -59,6 +119,33 @@ pub fn visible<T, const N: usize>(item: T) -> T {
 
 #[identity_macro::opaque]
 pub fn hidden(value: u32) -> u32 { value }
+pub fn helper() {}
+pub fn other() {}
+#[identity_macro::opaque]
+#[identity_macro::opaque]
+pub fn kept() { helper(); /* a kept call */ }
+#[identity_macro::emptied]
+pub fn emptied() { helper(); }
+#[identity_macro::opaque]
+#[identity_macro::emptied]
+pub fn emptied_later() { helper(); }
+#[identity_macro::copied]
+pub fn copied() { helper(); }
+#[identity_macro::reparsed]
+pub fn reparsed() { helper(); }
+#[macro_export]
+macro_rules! gated { ($($all:tt)*) => { #[cfg(feature = "runtime")] { $($all)* } } }
+#[identity_macro::conditional]
+pub fn conditional() { helper(); }
+#[identity_macro::calling]
+pub fn calling() { helper(); }
+#[identity_macro::adds_emptied]
+pub fn adds_emptied() { helper(); }
+#[identity_macro::adds_unseen]
+pub fn adds_unseen() { helper(); }
+#[identity_macro::adds_opaque]
+#[cfg(not(feature = "runtime"))]
+pub fn adds_opaque() { helper(); }
 `;
     write(file, source);
     await initializeWorkspace(root, undefined, { trust: "trusted" });
@@ -128,8 +215,32 @@ pub fn hidden(value: u32) -> u32 { value }
     const opaque = used.find(
       (l) => l.file === file && l.targetName === "value" && l.kind === "values",
     );
-    assert.equal(opaque.data.toolchainOutcome, "withheld:opaque-expansion");
-    assert.equal(opaque.data.toolchain, undefined);
+    // An attribute macro that gives a written name back once keeps its
+    // answer; one that drops, copies or rebuilds the name does not, nor one
+    // that puts it under a condition, in a macro call or under an attribute
+    // that does not keep it.
+    assert.equal(opaque.data.toolchain?.origin, "toolchain");
+    const calls = used.filter(
+      (l) => l.file === file && l.targetName === "helper" && l.kind === "calls",
+    );
+    assert.deepEqual(
+      calls
+        .sort((a, b) => a.range.start - b.range.start)
+        .map((l) => l.data.toolchainOutcome ?? l.data.toolchain?.origin),
+      ["toolchain", ...Array(8).fill("withheld:opaque-expansion"), "toolchain"],
+    );
+    // A recording over its limit says so and proves nothing.
+    const log = join(work, "expansions.jsonl");
+    const record = boundedRecord((line) => appendFileSync(log, line), {
+      records: 1,
+      bytes: 1000,
+    });
+    for (let i = 0; i < 3; i++) record({ protocol: MACRO_PROTOCOL });
+    assert.deepEqual(await recordedExpansions({ sysroot: "", log }, root, []), {
+      files: {},
+      unavailable:
+        "the record of macro expansions is over its limit of 1 records",
+    });
     const launches = [];
     const spawning = channel("child_process");
     const onSpawn = (e) => launches.push(e);

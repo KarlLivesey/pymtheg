@@ -1,33 +1,14 @@
 // SPDX-License-Identifier: MIT
-// Every stored graph row in a canonical order, for comparing an incremental
-// store with a cold index of the same tree (C-22). Both stores must share
-// the project id (symbol and link ids hash it); everything else is compared
-// as stored: files with their results, symbols, links with reasons and
-// targets, candidates, library targets, context files and failure markers.
+// Compares everything two graph stores hold, record by record (C-22): an
+// incremental store with a cold index of the same tree, or two builds'
+// cold indexes. Both must share the project id (symbol and link ids hash
+// it). The store itself says what it holds (src/graph/store-dump.ts).
 //   node scripts/reindex/dump.ts <graph.db> <other graph.db>   (compare)
 import { DatabaseSync } from "node:sqlite";
+import { close, openSqliteGraphStore } from "../../dist/graph/store.js";
+import { graphRows, type GraphRows } from "../../dist/graph/store-dump.js";
 
-const TABLES = {
-  graph_files: "path",
-  graph_contexts: "path",
-  graph_parse_failures: "path",
-  graph_symbols: "id",
-  graph_links: "id",
-  graph_candidates: "link,symbol",
-  graph_library_targets: "link,id,role",
-};
-
-/** Table name (and `project`) → canonical row strings, sorted. */
-export type StoreRows = Record<keyof typeof TABLES | "project", string[]>;
-
-/** A row as `JSON.parse` gives it back from a canonical row string. */
-type Row = Record<string, unknown>;
-/** A stored file's parsed body. */
-type FileBody = {
-  module?: string;
-  version?: string;
-  result: { data?: { surface?: unknown } };
-};
+export type StoreRows = GraphRows;
 
 /** Set a temporary store's SQLite page cache without changing its graph schema or indexing path. */
 export function setPageCache(path: string, pages: number) {
@@ -41,31 +22,16 @@ export function setPageCache(path: string, pages: number) {
   }
 }
 
-/** Table name → canonical row strings, sorted. */
-export function storeRows(path: string): StoreRows {
-  const db = new DatabaseSync(path, { readOnly: true });
+/** Everything the graph at `path` holds, as sorted texts. */
+export function storeRows(
+  path: string,
+  options?: { versions?: boolean },
+): StoreRows {
+  const store = openSqliteGraphStore(path, undefined, { readOnly: true });
   try {
-    const rows = {} as StoreRows;
-    for (const [table, order] of Object.entries(TABLES)) {
-      const exists = db
-        .prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?")
-        .get(table);
-      rows[table as keyof typeof TABLES] = exists
-        ? db
-            .prepare(`SELECT * FROM ${table} ORDER BY ${order}`)
-            .all()
-            .map((row) => JSON.stringify(row))
-        : [];
-    }
-    rows.project = [
-      String(
-        db.prepare("SELECT value FROM graph_meta WHERE key='project'").get()
-          ?.value,
-      ),
-    ];
-    return rows;
+    return graphRows(store, options);
   } finally {
-    db.close();
+    close(store);
   }
 }
 
@@ -101,77 +67,6 @@ export function compareRows(
       });
   }
   return differences;
-}
-
-/** C-27 cold comparisons across versions allow only the new cache metadata. */
-export function withoutGoSurface(rows: StoreRows): StoreRows {
-  return {
-    ...rows,
-    graph_files: rows.graph_files.map((line) => {
-      const row = JSON.parse(line) as Row & { body: string };
-      const file = JSON.parse(row.body) as FileBody;
-      if (file.module !== "go" || file.version !== "32") return line;
-      file.version = "31";
-      if (file.result.data) delete file.result.data.surface;
-      return JSON.stringify({ ...row, body: JSON.stringify(file) });
-    }),
-    graph_parse_failures: rows.graph_parse_failures.map((line) => {
-      const row = JSON.parse(line) as Row;
-      if (row.module === "go" && row.version === "32") row.version = "31";
-      return JSON.stringify(row);
-    }),
-    graph_contexts: rows.graph_contexts.filter(
-      (line) =>
-        !/(?:^|\/)vendor\/modules\.txt$/.test(
-          (JSON.parse(line) as { path: string }).path,
-        ),
-    ),
-  };
-}
-
-/**
- * Cold comparisons across builds: each module version carries a hash of the
- * module's source, so a changed module's version string differs (a record
- * can repeat it, as its analyzer); everything else is compared.
- */
-export function withoutVersions(rows: StoreRows): StoreRows {
-  return {
-    ...rows,
-    graph_files: rows.graph_files.map((line) => {
-      const row = JSON.parse(line) as Row & { body: string };
-      const { version } = JSON.parse(row.body) as FileBody;
-      const body = version ? row.body.split(version).join("*") : row.body;
-      return JSON.stringify({ ...row, body });
-    }),
-    graph_parse_failures: rows.graph_parse_failures.map((line) => {
-      const row = JSON.parse(line) as Row;
-      row.version = "*";
-      return JSON.stringify(row);
-    }),
-  };
-}
-
-/** C-36 cold comparisons across a Rust module version change compare everything else. */
-export function withRustVersion(
-  rows: StoreRows,
-  from: string,
-  to: string,
-): StoreRows {
-  return {
-    ...rows,
-    graph_files: rows.graph_files.map((line) => {
-      const row = JSON.parse(line) as Row & { body: string };
-      const file = JSON.parse(row.body) as FileBody;
-      if (file.module !== "rust" || file.version !== from) return line;
-      file.version = to;
-      return JSON.stringify({ ...row, body: JSON.stringify(file) });
-    }),
-    graph_parse_failures: rows.graph_parse_failures.map((line) => {
-      const row = JSON.parse(line) as Row;
-      if (row.module === "rust" && row.version === from) row.version = to;
-      return JSON.stringify(row);
-    }),
-  };
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

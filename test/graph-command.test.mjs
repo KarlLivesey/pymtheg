@@ -118,7 +118,7 @@ async function overlapping(source) {
     assert.deepEqual(failed.analysisErrors, [
       { module: "rust", message: "no Rust today" },
     ]);
-    assert.ok(failed.rows.graph_symbols.some((row) => /addedTs/.test(row)));
+    assert.ok(failed.rows.symbols.some((row) => /addedTs/.test(row)));
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
     process.env.PYMTHEG_TEST_OVERLAP_GIB = "64";
