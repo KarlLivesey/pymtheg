@@ -11,7 +11,7 @@
  * store made before rows existed), and `planRowsFresh` lets a reader fall
  * back to the documents when they are behind (a read-only store opened
  * before any refresh). */
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import type {
   DatabaseSync as Database,
   SQLInputValue,
@@ -613,8 +613,7 @@ export function refreshPlanRows(
       ensureTables(db);
       db.exec("COMMIT");
     } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
+      throw rolledBack(db, error);
     }
   }
   if (existed && planRowsFresh(db)) {
@@ -633,8 +632,7 @@ export function refreshPlanRows(
     applyPlanRows(db, snapshot, now, documents.text, existed);
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 
@@ -873,7 +871,6 @@ function fillPlanFacts(db: Database, text: (path: string) => string) {
     }
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }

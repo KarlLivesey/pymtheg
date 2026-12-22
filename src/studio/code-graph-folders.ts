@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 import { createHash } from "node:crypto";
 import { FOLDER_PAGE_SIZE } from "../shared/graph-pages.js";
 import { rollupData, rollupStatements } from "../graph/store-rollup.js";
+import { rolledBack } from "../storage/write-lock.js";
 import {
   folderRange,
   MORE,
@@ -117,8 +118,7 @@ export function refreshRollup(
     ).run(part, stamp);
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 

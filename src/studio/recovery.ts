@@ -21,6 +21,7 @@ import { z } from "zod";
 import { readInterfaceDraft, type InterfaceDraft } from "./interface-data.js";
 import { readTypeDraft, type TypeDraft } from "./type-edit-data.js";
 import { json } from "../shared/identity.js";
+import { rolledBack } from "../storage/write-lock.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { isCallableShape } from "./shapes.js";
 import { withoutRunBuffers, type StudioRun } from "./protocol.js";
@@ -265,8 +266,7 @@ export function save(
     store.db.exec("COMMIT");
     return { ...parsed, revision, error: store.cacheError, enabled: true };
   } catch (e) {
-    store.db.exec("ROLLBACK");
-    throw e;
+    throw rolledBack(store.db, e);
   }
 }
 
@@ -289,8 +289,7 @@ export function saveRun(store: RecoveryStore, run: StudioRun): void {
     );
     store.runsDb.exec("COMMIT");
   } catch (e) {
-    store.runsDb.exec("ROLLBACK");
-    throw e;
+    throw rolledBack(store.runsDb, e);
   }
 }
 

@@ -11,7 +11,7 @@ import {
   type SqliteGraphStore,
 } from "./store-connection.js";
 import { storeHooks } from "./store-hooks.js";
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import {
   advanceSequence,
   indexGeneration,
@@ -73,8 +73,7 @@ export function readCommandSnapshot<T>(
     store.db.exec("COMMIT");
     return result;
   } catch (error) {
-    store.db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(store.db, error);
   }
 }
 /**
@@ -237,8 +236,7 @@ export function invalidateGraphCommandStateUnhooked(
       }
       store.db.exec("COMMIT");
     } catch (error) {
-      if (store.db.isTransaction) store.db.exec("ROLLBACK");
-      throw error;
+      throw rolledBack(store.db, error);
     }
   } finally {
     if (entered) leaveTurnstile(store);

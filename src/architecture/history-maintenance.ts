@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
+import {
+  beginImmediate,
+  rolledBack,
+  withWriteLock,
+} from "../storage/write-lock.js";
 import { planningExists } from "./code-links-store.js";
 import { withDesignLock } from "./design-lock.js";
 import { historyPolicy, reclaimHistory } from "./history-space.js";
@@ -90,8 +94,7 @@ export function compactHistory(
         upgradePending: version < storageVersion,
       };
     } catch (error) {
-      if (db.isTransaction) db.exec("ROLLBACK");
-      throw error;
+      throw rolledBack(db, error);
     }
   });
 }
