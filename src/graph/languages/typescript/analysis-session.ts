@@ -8,17 +8,11 @@ import { boundedPhase, checkerCall, setCallBound } from "./checker-bound.js";
 import type { SourceOrderCheck } from "./analysis-source-order.js";
 import { nonReturningFlow } from "./flow.js";
 import {
-  setGraphBudgets,
-  setJudgeBudget,
-  setJudgeProgramBudget,
-} from "./judge.js";
-import {
   fromVirtual,
   detachLibraryFiles,
   toVirtual,
   type ProjectGroup,
 } from "./project.js";
-import { setTaintBudget } from "./taint.js";
 import {
   COMPILER_FAILURE,
   compilerFailure,
@@ -39,9 +33,9 @@ let lastAsked: ts.Node | undefined;
 /**
  * The checker, with every method recording the node it is asked about. A
  * compiler exception is then attributed to the file of the last node asked
- * about: a whole-program walk (taint.ts reads every file's declarations at a
- * file's first lookup) throws while reading another file's declaration, and
- * that file, not the one being extracted, is what the compiler cannot read.
+ * about: a lookup that follows a name throws while reading another file's
+ * declaration, and that file, not the one being extracted, is what the
+ * compiler cannot read.
  */
 function attributed(
   checker: ts.TypeChecker,
@@ -88,7 +82,6 @@ export interface Scope {
   also?: ReadonlySet<string>;
   /** The session of each project that owns the file (several when tied). */
   sessions: Map<ProjectGroup, Session>;
-  sameSyntax: () => boolean;
   broken: boolean;
 }
 
@@ -213,20 +206,6 @@ export function openSession(
       const checker = attributed(program.getTypeChecker(), hooks.checkerFault);
       if (hooks.checkerInstantiations !== undefined)
         setCallBound(checker, hooks.checkerInstantiations);
-      if (hooks.taintSteps !== undefined)
-        setTaintBudget(checker, hooks.taintSteps);
-      if (hooks.judgeSteps !== undefined)
-        setJudgeBudget(checker, hooks.judgeSteps);
-      if (hooks.judgeProgramSteps !== undefined)
-        setJudgeProgramBudget(checker, hooks.judgeProgramSteps);
-      const { graphSteps, graphProgramSteps } = hooks;
-      if (graphSteps !== undefined || graphProgramSteps !== undefined)
-        setGraphBudgets(checker, {
-          ...(graphSteps !== undefined ? { steps: graphSteps } : {}),
-          ...(graphProgramSteps !== undefined
-            ? { programSteps: graphProgramSteps }
-            : {}),
-        });
       return { program, checker };
     } catch (error) {
       lastProgram = program;

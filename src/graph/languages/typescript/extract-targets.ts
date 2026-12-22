@@ -16,7 +16,7 @@ import {
   type Targets,
 } from "./extract-context.js";
 
-/** Checker answers to link targets: local mutation, taint gates and environment globals. */
+/** Checker answers to link targets: local mutation, failed files and environment globals. */
 export function targetResolution(state: ExtractionState) {
   const ex = state as Extraction;
   const {
@@ -159,11 +159,9 @@ export function targetResolution(state: ExtractionState) {
     return resolveTargets(query, meaning);
   }
   /**
-   * T2, the one consumer of taint (taint.ts), before any checker answer is
-   * accepted: a name whose binding resolves into a failed file fails; a
-   * member reached through a tainted receiver (its symbols, its type, the
-   * names along its chain) fails unless the answer is an own member of the
-   * receiver's own declarations.
+   * A name that binds a failed file fails. The compiler's other answers
+   * stand, unless it chose one with an error type from such a file
+   * (failed-dependence.ts).
    */
   function resolveTargets(
     query: Lookup | ts.Symbol | undefined,
@@ -176,9 +174,8 @@ export function targetResolution(state: ExtractionState) {
       return { targets: [], reason: "compiler-limit" };
     const found: Lookup =
       query && "flags" in query ? { symbol: query } : (query ?? {});
-    const taint = ex.currentTaint();
-    const named = found.symbol && ex.namedCauses(taint, found.symbol);
-    if (named) return invalid(named.causes, named.via, found.receiver);
+    const bound = context.anyFailed && found.symbol && ex.named(found.symbol);
+    if (bound) return invalid(bound.files, bound.via, found.receiver);
     let result = ex.resolveChecked(found, meaning);
     if (
       !result.targets.length &&
@@ -233,9 +230,19 @@ export function targetResolution(state: ExtractionState) {
           lexicalLibrary: true,
         };
     }
+    const from = found.receiver ?? found.owner;
+    const failed =
+      context.anyFailed &&
+      from &&
+      ex.throughReceiver(
+        from,
+        found.name,
+        result.targets.length || result.libraryFacts?.length
+          ? (found.symbol?.declarations ?? [])
+          : undefined,
+      );
+    if (failed) return invalid(failed.files, failed.via, found.receiver);
     if (!found.receiver) return result;
-    const failed = ex.structural(taint, found.receiver, result);
-    if (failed) return invalid(failed.causes, failed.via, found.receiver);
     if (
       !result.lexicalLibrary &&
       result.libraryFacts?.length &&

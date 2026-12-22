@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { isStackLimit } from "./nesting-limit.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import type { Json } from "../../types.js";
 import { restoreNames } from "./rename.js";
@@ -22,7 +23,6 @@ import {
   type ExtractionState,
   insideWith,
   isEntityChain,
-  isLimit,
   LIMIT,
 } from "./extract-context.js";
 
@@ -161,7 +161,7 @@ export function nodeVisitor(state: ExtractionState) {
             "exports",
             (element.propertyName ?? element.name).text,
             element,
-            // A re-export from a failed module is a tainted binding (T2).
+            // A re-export from a failed module binds it, and fails there.
             reason && reason !== "invalid-code"
               ? (ex.importFact(
                   specifier,
@@ -442,7 +442,7 @@ export function nodeVisitor(state: ExtractionState) {
     try {
       next = handle(node, owner);
     } catch (error) {
-      if (isLimit(error)) throw new CheckerLimit(key);
+      if (isStackLimit(error)) throw new CheckerLimit(key);
       throw error;
     } finally {
       ex.limited = false;
