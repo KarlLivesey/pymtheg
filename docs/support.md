@@ -460,7 +460,9 @@ Source-only unless the Go toolchain route is on.
   func type on an unchanged local also preserves named callees and copies
   of func literals (`var copy func() = f`). Calls through unchanged local
   copies of instantiated functions (`pick := Identity[int]`) can also resolve
-  to the generic declaration.
+  to the generic declaration. Calling a function's result targets that
+  function (`data.closure`) when every `return` gives a func literal of its own
+  there (`stop := start(); stop()`).
 - **Several targets:** a declaration in several build variants (any name may be
   a build tag) gives every variant that can build with the referencing file.
 - **Library targets:** imports of outside packages (`go-std` for the standard
@@ -474,9 +476,11 @@ Source-only unless the Go toolchain route is on.
 - **Unresolved:** receivers whose type the source does not show; members of
   third-party types (`library-member-unproven`; the Go route can settle them);
   imports Go forbids or two modules provide (`import-destination-uncertain`);
-  calls through parameters, reassigned function values and per-variant
-  functions that disagree; generic method instantiation and type-parameter
-  results.
+  per-variant functions that disagree; generic method instantiation and
+  type-parameter results. Every call without a target says why: also `local`
+  (the callee is a parameter, result or receiver), `function-value` (any other
+  value of a func type), `type-parameter`, `import-unresolved` and
+  `declaration-not-found`.
 - **Not extracted:** locals and parameters as symbols; keys of keyed composite
   literals; generic type arguments; cgo; imports into `vendor/`.
 
