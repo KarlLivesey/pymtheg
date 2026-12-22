@@ -68,16 +68,17 @@ export function typescriptModule(
       (await import("./symbols-declared.js")).outlineSource(source),
     // Parsing every file for them in one thread held a large project's
     // analysis back for as long; the files are independent.
-    outlineMany: (sources, count, signal) => {
-      const processes = processesFor(count);
-      return processes < 2
-        ? undefined
-        : parseInWorkers(
-            new URL("./symbols-declared.js", import.meta.url),
-            "outlineSource",
-            sources,
-            { signal, processes },
-          );
+    outlineMany: (sources, size, signal) => {
+      const processes = processesFor(size);
+      return (
+        processes &&
+        parseInWorkers(
+          new URL("./symbols-declared.js", import.meta.url),
+          "outlineSource",
+          sources,
+          { signal, processes },
+        )
+      );
     },
     resolve: async (context, linkProgress) =>
       context.links.length

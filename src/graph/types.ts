@@ -52,6 +52,11 @@ export interface SourceInput {
   path: string;
   text: string;
 }
+/** How many files, and how many characters of text they hold. */
+export interface SourceSize {
+  readonly files: number;
+  readonly characters: number;
+}
 /** What reading one source in a worker gave: its result, or the error thrown. */
 export type SourceOutcome<T> =
   | { readonly result: T }
@@ -596,13 +601,14 @@ export interface LanguageModule {
     source: SourceInput,
   ) => Outline | undefined | Promise<Outline | undefined>;
   /**
-   * Outlines about `count` files, each as `outline` would, yielding one
+   * Outlines files of `size`, each as `outline` would, yielding one
    * outcome per source in the order given, reading `sources` as it goes.
-   * Undefined when they are not worth spreading over workers here.
+   * Undefined when they are not worth spreading over workers here. When the
+   * workers fail it ends early, leaving the sources it did not hand them.
    */
   outlineMany?: (
     sources: Iterable<SourceInput>,
-    count: number,
+    size: SourceSize,
     signal?: AbortSignal,
   ) => AsyncIterable<SourceOutcome<Outline | undefined>> | undefined;
   /** Explicit whole-program phase. May construct a compiler program from the supplied snapshot. */

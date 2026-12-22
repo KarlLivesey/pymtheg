@@ -7,7 +7,7 @@
 import { availableParallelism, freemem } from "node:os";
 import { Worker } from "node:worker_threads";
 import { startChildWorker } from "./child-worker.js";
-import type { SourceInput, SourceOutcome } from "./types.js";
+import type { SourceInput, SourceOutcome, SourceSize } from "./types.js";
 import { GRAPH_HEAP_MB } from "./worker-heap.js";
 
 /** Files a worker parses at once is at most this many, so few wait unparsed. */
@@ -28,8 +28,13 @@ const AHEAD_CHARACTERS = 16_000_000;
  * one process, would hold the most memory it ever does in these.
  */
 const FILES_PER_PROCESS = 250;
-/** Free memory a worker process is counted as taking when some are started. */
-const PROCESS_BYTES = 512 * 1024 * 1024;
+/** Nor for less source text than this: about two seconds of parsing. */
+const CHARACTERS_PER_PROCESS = 2_000_000;
+/**
+ * The least heap a worker process has, in MiB: 384 outlined a 14 MB script
+ * and then an 11 MB one.
+ */
+const MIN_PROCESS_HEAP_MB = 512;
 
 export type ParseRequest = { id: number; path: string; text: string };
 export type ParseReply = { id: number } & SourceOutcome<unknown>;
@@ -45,13 +50,25 @@ const workersFor = (files: number) =>
       Math.ceil(files / FILES_PER_WORKER),
     ),
   );
-/** As `workersFor`, for processes: no more than half the free memory holds. */
-export const processesFor = (files: number) =>
-  Math.min(
-    workersFor(files),
-    Math.floor(files / FILES_PER_PROCESS),
-    Math.floor(freemem() / 2 / PROCESS_BYTES),
+/** Worker processes and the heap each may use, in MiB. */
+export type Processes = { readonly count: number; readonly heapMb: number };
+/**
+ * The processes this source is worth, at least two, or undefined. Half of the
+ * free memory is shared between them: each one's share is its heap's cap, and
+ * no more start than have MIN_PROCESS_HEAP_MB.
+ */
+export function processesFor(size: SourceSize): Processes | undefined {
+  const freeMb = freemem() / 2 / (1024 * 1024);
+  const count = Math.min(
+    workersFor(size.files),
+    Math.floor(size.files / FILES_PER_PROCESS),
+    Math.floor(size.characters / CHARACTERS_PER_PROCESS),
+    Math.floor(freeMb / MIN_PROCESS_HEAP_MB),
   );
+  return count < 2
+    ? undefined
+    : { count, heapMb: Math.min(GRAPH_HEAP_MB, Math.floor(freeMb / count)) };
+}
 
 /** A worker as the pool uses it: a thread or a process. */
 interface PoolWorker {
@@ -86,28 +103,33 @@ const startThread: Start = (workerData, on) => {
 };
 /** A process gives its memory back when it ends, where a thread's heap pages
  * stay with this process: for work whose phase is not the run's largest. */
-const startProcess: Start = ({ entry, name }, on) => {
-  const child = startChildWorker(
-    new URL("./parse-worker.js", import.meta.url),
-    [entry, name],
-    GRAPH_HEAP_MB,
-    {
-      message: (message) => on.message(message as ParseReply),
-      exit: (code, signal) =>
-        on.ended(Error(`A parse worker ended (${signal ?? `code ${code}`})`)),
-    },
-  );
-  return {
-    busy: 0,
-    send: (request) => child.send(request),
-    stop: () => child.kill(),
+const startProcess =
+  (heapMb: number): Start =>
+  ({ entry, name }, on) => {
+    const child = startChildWorker(
+      new URL("./parse-worker.js", import.meta.url),
+      [entry, name],
+      heapMb,
+      {
+        message: (message) => on.message(message as ParseReply),
+        exit: (code, signal) =>
+          on.ended(Error(`A parse worker ended (${signal ?? `code ${code}`})`)),
+      },
+    );
+    return {
+      busy: 0,
+      send: (request) => child.send(request),
+      stop: () => child.kill(),
+    };
   };
-};
 
 /**
  * The outcomes of `name` exported by the module at `entry`, for each source
  * in order. Sources are read as workers can take them. Stops (and ends every
- * worker) when `signal` aborts or the caller stops iterating.
+ * worker) when `signal` aborts or the caller stops iterating. A thread that
+ * fails throws. When a process ends early, each source sent and not answered
+ * has an error and no more are sent: the caller keeps the rest, one of them
+ * perhaps already read from `sources`.
  */
 export async function* parseInWorkers<T>(
   entry: URL,
@@ -115,14 +137,14 @@ export async function* parseInWorkers<T>(
   sources: Iterable<SourceInput>,
   options: { signal?: AbortSignal | undefined } & (
     | { threadsFor: number }
-    | { processes: number }
+    | { processes: Processes }
   ),
 ): AsyncGenerator<SourceOutcome<T>> {
   const { signal } = options;
-  const [start, count] =
-    "processes" in options
-      ? [startProcess, options.processes]
-      : [startThread, workersFor(options.threadsFor)];
+  const inProcesses = "processes" in options;
+  const [start, count] = inProcesses
+    ? [startProcess(options.processes.heapMb), options.processes.count]
+    : [startThread, workersFor(options.threadsFor)];
   const remaining = sources[Symbol.iterator]();
   /** The next source, read but not yet sent. */
   let upcoming = remaining.next();
@@ -148,7 +170,7 @@ export async function* parseInWorkers<T>(
   /** Sends what fits, each file to the least busy worker: neighbouring large
    * files (a folder of bundles) then never wait for one another in one. */
   const send = () => {
-    while (!upcoming.done) {
+    while (!upcoming.done && !(failure && inProcesses)) {
       const worker = workers.reduce((a, b) => (b.busy < a.busy ? b : a));
       if (worker.busy >= IN_FLIGHT_PER_WORKER) return;
       const { path, text } = upcoming.value;
@@ -188,8 +210,9 @@ export async function* parseInWorkers<T>(
     send();
     for (let next = 0; next < sent; next++) {
       while (!arrived.has(next)) {
-        if (failure) throw failure;
-        await new Promise<void>((resolve) => (wake = resolve));
+        if (failure && (!inProcesses || signal?.aborted)) throw failure;
+        if (failure) arrived.set(next, { error: failure.message });
+        else await new Promise<void>((resolve) => (wake = resolve));
       }
       const outcome = arrived.get(next)!;
       arrived.delete(next);
@@ -201,7 +224,6 @@ export async function* parseInWorkers<T>(
     }
   } finally {
     signal?.removeEventListener("abort", onAbort);
-    remaining.return?.();
     await Promise.all(workers.map((worker) => worker.stop()));
   }
 }

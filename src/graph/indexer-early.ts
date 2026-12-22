@@ -6,7 +6,7 @@
 // (C-53 holds the rest).
 import { placeholder } from "./indexer-common.js";
 import {
-  heldModulePaths,
+  heldModuleSize,
   heldRecords,
   type ParseStaging,
 } from "./indexer-staging.js";
@@ -60,58 +60,53 @@ export async function publishEarly(
 /**
  * The staged files of `module` that have an outline, with it, in staging
  * order. Many are outlined in workers where the module offers that, read
- * from the stage as the workers take them. An outline that fails is left
- * out, as is every later one when the workers fail: it only answers early,
- * and analysis reports what is wrong with a file.
+ * from the stage as the workers take them; the rest in this thread, and so
+ * are those not yet handed out when the workers fail. An outline that fails
+ * is left out: it only answers early, and analysis reports what is wrong
+ * with a file.
  */
 async function* outlined(
   staging: ParseStaging,
   module: LanguageModule,
   signal: AbortSignal | undefined,
 ): AsyncGenerator<[GraphFile, Outline]> {
-  /** Files handed to the workers whose outlines have not come back. */
+  const files = heldRecords(staging, { only: module.id });
+  /** Files read for the workers whose outcomes have not come back. */
   const waiting: GraphFile[] = [];
-  function* awaiting(): Generator<GraphFile> {
-    for (const file of heldRecords(staging, { only: module.id }))
-      if (placeholder(file.result)) yield file;
-  }
   function* sources(): Generator<SourceInput> {
-    for (const file of awaiting()) {
-      waiting.push(file);
-      yield file;
-    }
+    for (let next = files.next(); !next.done; next = files.next())
+      if (placeholder(next.value.result)) {
+        waiting.push(next.value);
+        yield next.value;
+      }
   }
   const outcomes = module
-    .outlineMany?.(
-      sources(),
-      heldModulePaths(staging, module.id).length,
-      signal,
-    )
+    .outlineMany?.(sources(), heldModuleSize(staging, module.id), signal)
     ?.[Symbol.asyncIterator]();
-  if (!outcomes) {
-    for (const file of awaiting()) {
-      const outline = await stage(`outline.${module.id}`, () =>
-        module.outline!(file),
-      ).catch(() => undefined);
-      if (outline) yield [file, outline];
-    }
-    return;
-  }
   try {
-    for (;;) {
+    while (outcomes) {
       const next = await stage(`outline.${module.id}`, () =>
         outcomes.next(),
       ).catch((error: unknown) => {
         if (signal?.aborted) throw error;
-        count(`outline.${module.id}.workerFailures`);
       });
-      if (!next || next.done) return;
+      if (!next || next.done) break;
       count(`outline.${module.id}.inWorkers`);
       const file = waiting.shift()!;
       if ("result" in next.value && next.value.result)
         yield [file, next.value.result];
     }
+    for (;;) {
+      const file = waiting.shift() ?? (files.next().value as GraphFile | void);
+      if (!file) return;
+      if (!placeholder(file.result)) continue;
+      const outline = await stage(`outline.${module.id}`, () =>
+        module.outline!(file),
+      ).catch(() => undefined);
+      if (outline) yield [file, outline];
+    }
   } finally {
-    await outcomes.return?.();
+    await outcomes?.return?.();
+    files.return(undefined);
   }
 }
