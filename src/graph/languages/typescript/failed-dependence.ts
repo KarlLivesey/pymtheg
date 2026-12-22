@@ -15,6 +15,7 @@ import {
   loadedSpecifier,
   type FailedFiles,
 } from "./failed-bindings.js";
+import { clip } from "./extract-modules.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { inputsOf, writtenType } from "./failed-inputs.js";
 import { acceptingOverloads, signaturesCalled } from "./overloads.js";
@@ -31,7 +32,8 @@ type Answers = Map<ts.Node, Dependence | null>;
 export function failedDependence(files: FailedFiles) {
   const { checker } = files;
   const sources: Answers = new Map();
-  const choices: Answers = new Map();
+  /** By the class or interface asked about: see `chosen`. */
+  const choices = new Map<ts.Symbol | undefined, Answers>();
   const computedTypes = new Map<ts.Node, boolean>();
 
   /** The first dependence `test` finds on what decides the type of `start`. */
@@ -71,7 +73,9 @@ export function failedDependence(files: FailedFiles) {
   /** A name that is not the member of another. */
   const bare = (node: ts.Node): node is ts.Identifier =>
     ts.isIdentifier(node) &&
-    !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
+    !(
+      ts.isPropertyAccessExpression(node.parent) && node.parent.name === node
+    ) &&
     !(ts.isQualifiedName(node.parent) && node.parent.right === node);
   const global = (node: ts.Identifier, symbol: ts.Symbol | undefined) =>
     dependence(
@@ -177,8 +181,19 @@ export function failedDependence(files: FailedFiles) {
       .map(({ declaration }) => declaration && writtenType(declaration))
       .find((type) => type);
   }
+  /**
+   * Whether the type written on a member or function may be another type for
+   * another conditional answer: not when it names `asked` itself, whose
+   * arguments do not say which members it has.
+   */
+  const undecided = (written: ts.TypeNode, asked: ts.Symbol | undefined) =>
+    !(asked && checker.getTypeAtLocation(written).getSymbol() === asked) &&
+    computes(written);
   /** A conditional type `node` computes from an error type. */
-  function conditional(node: ts.Node): Dependence | undefined {
+  function conditional(
+    node: ts.Node,
+    asked: ts.Symbol | undefined,
+  ): Dependence | undefined {
     if (ts.isConditionalTypeNode(node))
       return sourceAmong([node.checkType, node.extendsType]);
     if (ts.isTypeReferenceNode(node)) {
@@ -190,7 +205,7 @@ export function failedDependence(files: FailedFiles) {
     if (isCall(node)) {
       const declaration = checker.getResolvedSignature(node)?.declaration;
       const written = declaration && writtenType(declaration);
-      return written && computes(written)
+      return written && undecided(written, asked)
         ? sourceAmong([calleeOf(node), ...argumentsOf(node)])
         : undefined;
     }
@@ -200,49 +215,62 @@ export function failedDependence(files: FailedFiles) {
     )
       return undefined;
     const written = memberType(node);
-    return written && computes(written) ? source(node.expression) : undefined;
+    return written && undecided(written, asked)
+      ? source(node.expression)
+      : undefined;
   }
   /**
    * An error type among the arguments or parameters of a call that more than
-   * one overload still accepts. Overloads that give the same type leave
-   * nothing to choose, nor do those that give one class or interface when
-   * only a member of the result itself is asked for (`own`).
+   * one overload still accepts. Overloads that all give the same type, or all
+   * `asked` with other arguments (a builder's), leave nothing to choose.
    */
-  function overload(node: CallLike, own: boolean): Dependence | undefined {
+  function overload(
+    node: CallLike,
+    asked: ts.Symbol | undefined,
+  ): Dependence | undefined {
     for (const signatures of signaturesCalled(checker, node)) {
       const left = acceptingOverloads(checker, signatures, node);
       const results = new Set(
         left.map((signature) => {
           const type = checker.getReturnTypeOfSignature(signature);
-          return own ? ((type as ts.TypeReference).target ?? type) : type;
+          return asked && type.getSymbol() === asked ? asked : type;
         }),
       );
       if (results.size < 2) continue;
       const found =
         sourceAmong(argumentsOf(node)) ??
-        sourceAmong(left.flatMap(({ declaration }) => parameterTypes(declaration)));
+        sourceAmong(
+          left.flatMap(({ declaration }) => parameterTypes(declaration)),
+        );
       if (found)
         return {
           files: found.files,
-          via: `overload of ${calleeOf(node).getText()} chosen by ${found.via}`,
+          via: `overload of ${clip(calleeOf(node).getText())}; ${found.via}`,
         };
     }
     return undefined;
   }
-  /** Whether the compiler chose the type of `start` with an error type. */
-  const chosen = (start: ts.Node): Dependence | undefined =>
-    search(
+  /**
+   * Whether the compiler chose the type of `start` with an error type. Only
+   * the class or interface matters: it says which members there are.
+   */
+  function chosen(start: ts.Node): Dependence | undefined {
+    const asked = checker.getTypeAtLocation(start).getSymbol();
+    let answers = choices.get(asked);
+    if (!answers) choices.set(asked, (answers = new Map()));
+    return search(
       start,
-      choices,
+      answers,
       (node) =>
-        (isCall(node) ? overload(node, node === start) : undefined) ??
-        conditional(node) ??
+        (isCall(node) ? overload(node, asked) : undefined) ??
+        conditional(node, asked) ??
         // A script value a failed script merges into or duplicates.
         (bare(node)
           ? global(node, checker.getSymbolAtLocation(node))
           : undefined),
       (node) => inputsOf(checker, node, false),
     );
+  }
 
   // ----- a member beside a base that was not read -----
   /**
@@ -276,7 +304,10 @@ export function failedDependence(files: FailedFiles) {
             ? sourceAmong(base.typeArguments ?? [])
             : undefined);
         if (found)
-          return { files: found.files, via: `base of ${symbol.name}; ${found.via}` };
+          return {
+            files: found.files,
+            via: `base of ${symbol.name}; ${found.via}`,
+          };
       }
       for (const base of bases) {
         const found = unreadBase(
@@ -346,7 +377,9 @@ const argumentsOf = (call: CallLike): readonly ts.Expression[] =>
   ts.isTaggedTemplateExpression(call) ? [] : (call.arguments ?? []);
 const parameterTypes = (declaration: ts.Node | undefined) =>
   declaration && ts.isFunctionLike(declaration)
-    ? declaration.parameters.flatMap((parameter) => writtenType(parameter) ?? [])
+    ? declaration.parameters.flatMap(
+        (parameter) => writtenType(parameter) ?? [],
+      )
     : [];
 
 /** Declared in a script, or in a `declare global` block. */

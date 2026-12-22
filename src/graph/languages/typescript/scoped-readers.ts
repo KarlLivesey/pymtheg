@@ -109,8 +109,7 @@ export const PROGRAM_READERS: Record<
   "instantiation-bound": {
     where: "checker-bound.ts boundFor",
     reads: "the per-call instantiation bound a test sets for a checker",
-    feeds:
-      "where warm-up calls stop (warm-up covers the outcomes)",
+    feeds: "where warm-up calls stop (warm-up covers the outcomes)",
     outside: "a number per checker; it reads no file",
   },
   "warm-up": {

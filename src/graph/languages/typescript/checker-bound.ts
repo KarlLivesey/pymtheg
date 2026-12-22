@@ -112,10 +112,7 @@ export function setCallBound(checker: ts.TypeChecker, instantiations: number) {
  * which treats a stack limit conservatively already. Extraction lookups are
  * never bounded.
  */
-export function boundedPhase<T>(
-  checker: ts.TypeChecker,
-  run: () => T,
-): T {
+export function boundedPhase<T>(checker: ts.TypeChecker, run: () => T): T {
   const outer = phase;
   const current: Phase = {
     bound: boundFor.get(checker) ?? QUERY_INSTANTIATIONS,

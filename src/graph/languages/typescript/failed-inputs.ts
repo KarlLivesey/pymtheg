@@ -54,9 +54,7 @@ function expectedParameter(
   if (
     !ts.isArrowFunction(fn) &&
     !ts.isFunctionExpression(fn) &&
-    !(
-      ts.isMethodDeclaration(fn) && ts.isObjectLiteralExpression(fn.parent)
-    )
+    !(ts.isMethodDeclaration(fn) && ts.isObjectLiteralExpression(fn.parent))
   )
     return [];
   const index = argumentParameters(fn).indexOf(parameter);

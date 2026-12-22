@@ -108,8 +108,7 @@ export function failedBinding(
 ): readonly string[] {
   return aliasChain(files.checker, symbol).flatMap((step) => {
     let found = files.bound.get(step);
-    if (!found)
-      files.bound.set(step, (found = boundDirectly(files, step)));
+    if (!found) files.bound.set(step, (found = boundDirectly(files, step)));
     return found;
   });
 }
@@ -142,7 +141,8 @@ export function failedGlobal(
 ): readonly string[] {
   const declared = files.names.get(name.text);
   if (!declared || (symbol && symbol.flags & ts.SymbolFlags.Alias)) return NONE;
-  return !symbol?.declarations?.length || symbol.declarations.some(isScriptGlobal)
+  return !symbol?.declarations?.length ||
+    symbol.declarations.some(isScriptGlobal)
     ? declared
     : NONE;
 }

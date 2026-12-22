@@ -174,7 +174,8 @@ export function targetResolution(state: ExtractionState) {
       return { targets: [], reason: "compiler-limit" };
     const found: Lookup =
       query && "flags" in query ? { symbol: query } : (query ?? {});
-    const bound = context.anyFailed && found.symbol && ex.bindsFailed(found.symbol);
+    const bound =
+      context.anyFailed && found.symbol && ex.bindsFailed(found.symbol);
     if (bound) return invalid(bound.files, bound.via, found.receiver);
     let result = ex.resolveChecked(found, meaning);
     if (

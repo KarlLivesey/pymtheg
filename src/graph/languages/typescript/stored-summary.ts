@@ -46,11 +46,7 @@ export function summarized(
   paths: ReadonlySet<string>,
 ): ParseResult {
   const before = result.data as Data | undefined;
-  const {
-    linkPaths: _paths,
-    compilerLimit: _compiler,
-    ...rest
-  } = before ?? {};
+  const { linkPaths: _paths, compilerLimit: _compiler, ...rest } = before ?? {};
   void _paths;
   void _compiler;
   const bare = { ...result, data: rest };
