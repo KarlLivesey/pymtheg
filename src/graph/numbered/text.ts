@@ -4,10 +4,11 @@
 // (an import of "\ud800"). Such text, and only that, is stored as its UTF-16
 // bytes. JSON columns need none of this: JSON.stringify escapes it.
 
-const HALF_PAIR = /\p{Surrogate}/u;
+/** In every supported Node, but not in the library types this project uses. */
+type UnicodeText = string & { isWellFormed(): boolean };
 /** The value to store for `text`, and to look it up by. */
 export const textColumn = (text: string): string | Uint8Array =>
-  HALF_PAIR.test(text) ? Buffer.from(text, "utf16le") : text;
+  (text as UnicodeText).isWellFormed() ? text : Buffer.from(text, "utf16le");
 /** The text of a column written with `textColumn`. */
 export const textOf = (column: unknown): string =>
   typeof column === "string"
