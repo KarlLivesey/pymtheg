@@ -124,7 +124,6 @@ export async function resolveModule(
             options.signal,
             scope,
             run.keptAccess.kept(module),
-            run.keptAccess.keptInput(module),
             emitDecisions,
             run.root,
             runStateOf(run.runStates, module.id),

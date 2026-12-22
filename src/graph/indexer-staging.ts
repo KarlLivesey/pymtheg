@@ -9,12 +9,20 @@
  * written, and so does a resolver that emits its decisions grouped by the
  * file of the links they decide (graph_decisions).
  *
+ * Records and results are held as the objects they are while their size is
+ * within a limit: the thread that made them then hands them on, and nothing
+ * encodes, copies or decodes them on the way. What comes after the limit is
+ * staged as JSON text, so memory does not grow with the project.
+ *
  * The stage is a private temporary SQLite database of its own connection:
  * SQLite keeps it in its temporary directory and removes it when it is
  * closed or the process ends. It is not part of the graph store, so it
  * takes no part in the store's transactions, run claims or row counts.
  */
 import { DatabaseSync } from "node:sqlite";
+import { getHeapStatistics } from "node:v8";
+import { guard } from "./kept-input.js";
+import { jsonSize } from "./stored-size.js";
 import type {
   AddedLink,
   AnalyzedFile,
@@ -22,29 +30,92 @@ import type {
   LinkResolution,
   SourceSize,
 } from "./types.js";
+import { count } from "./work.js";
 
+/**
+ * Records and results are held as objects up to this many bytes in all: a
+ * sixteenth of the heap this thread runs in, so about 512 MiB, or less on a
+ * machine with less memory or where NODE_OPTIONS sets a smaller heap. That
+ * holds a project with 230,000 links whole.
+ */
+const heldBytesLimit = () => getHeapStatistics().heap_size_limit / 16;
+
+/** One table's rows held as objects, by row id: their `body` is null. */
+type HeldRows<T> = Map<number, { value: T; bytes: number }>;
 export interface ParseStaging {
   readonly db: DatabaseSync;
+  readonly pending: HeldRows<GraphFile>;
+  readonly results: HeldRows<AnalyzedFile>;
+  readonly limitBytes: number;
+  /** The size of every object held now (`jsonSize`). */
+  heldBytes: number;
 }
 
-export function openStaging(): ParseStaging {
+/** A staged row: its text, or null when the object itself is held. */
+type StagedRow = { row: number; body: string | null };
+
+export function openStaging(limitBytes = heldBytesLimit()): ParseStaging {
   const db = new DatabaseSync("");
   // Nothing here outlives the run: no rollback journal, no sync.
   db.exec("PRAGMA journal_mode=OFF");
   db.exec("PRAGMA synchronous=OFF");
   db.exec(
-    "CREATE TABLE graph_pending(path TEXT PRIMARY KEY,module TEXT NOT NULL,characters INTEGER NOT NULL,body TEXT NOT NULL)",
+    "CREATE TABLE graph_pending(path TEXT PRIMARY KEY,module TEXT NOT NULL,characters INTEGER NOT NULL,body TEXT)",
   );
   db.exec("CREATE INDEX graph_pending_module ON graph_pending(module)");
   db.exec(
-    "CREATE TABLE graph_results(module TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL)",
+    "CREATE TABLE graph_results(module TEXT NOT NULL,path TEXT NOT NULL,body TEXT)",
   );
   db.exec("CREATE INDEX graph_results_module ON graph_results(module)");
   db.exec(
     "CREATE TABLE graph_decisions(file TEXT NOT NULL,resolutions INTEGER NOT NULL,links INTEGER NOT NULL,body TEXT NOT NULL)",
   );
   db.exec("CREATE INDEX graph_decisions_file ON graph_decisions(file)");
-  return { db };
+  return {
+    db,
+    pending: new Map(),
+    results: new Map(),
+    limitBytes,
+    heldBytes: 0,
+  };
+}
+
+/**
+ * Stages `value` through `insert`, which is given its text, or null when the
+ * object is held as it is: when it fits, and its text would say the same
+ * (`jsonSize`). A held object is shared with whoever made it and whoever
+ * reads it, so none may change it (the test suite freezes it).
+ */
+function hold<T extends object>(
+  staging: ParseStaging,
+  held: HeldRows<T>,
+  value: T,
+  insert: (body: string | null) => number | bigint,
+): void {
+  const bytes = jsonSize(value);
+  if (staging.heldBytes + bytes > staging.limitBytes) {
+    count("index.stagedAsText");
+    insert(JSON.stringify(value));
+    return;
+  }
+  held.set(Number(insert(null)), { value: guard(value), bytes });
+  staging.heldBytes += bytes;
+}
+
+/** A staged row's value: the held object, or its text decoded afresh. */
+const staged = <T>(held: HeldRows<T>, { row, body }: StagedRow): T =>
+  body === null ? held.get(row)!.value : (JSON.parse(body) as T);
+
+/** Lets the objects of deleted rows go. */
+function release(
+  staging: ParseStaging,
+  held: HeldRows<object>,
+  rows: readonly Record<string, unknown>[],
+): void {
+  for (const { row } of rows) {
+    staging.heldBytes -= held.get(row as number)?.bytes ?? 0;
+    held.delete(row as number);
+  }
 }
 
 export function closeStaging(staging: ParseStaging): void {
@@ -53,9 +124,17 @@ export function closeStaging(staging: ParseStaging): void {
 
 /** Stages a parsed record; each path is staged once. */
 export function holdParsed(staging: ParseStaging, file: GraphFile): void {
-  staging.db
-    .prepare("INSERT INTO graph_pending VALUES (?,?,?,?)")
-    .run(file.path, file.module, file.text.length, JSON.stringify(file));
+  const insert = staging.db.prepare(
+    "INSERT INTO graph_pending VALUES (?,?,?,?)",
+  );
+  hold(
+    staging,
+    staging.pending,
+    file,
+    (body) =>
+      insert.run(file.path, file.module, file.text.length, body)
+        .lastInsertRowid,
+  );
 }
 
 /** The staged paths, in staging order. */
@@ -68,7 +147,7 @@ export function heldPaths(staging: ParseStaging): string[] {
 
 /**
  * The staged records, in staging order: one module's, or (`except`) those
- * of every other module. Each is decoded as it is read.
+ * of every other module. Each staged as text is decoded as it is read.
  */
 export function* heldRecords(
   staging: ParseStaging,
@@ -78,15 +157,15 @@ export function* heldRecords(
     "only" in modules
       ? staging.db
           .prepare(
-            "SELECT body FROM graph_pending WHERE module=? ORDER BY rowid",
+            "SELECT rowid AS row,body FROM graph_pending WHERE module=? ORDER BY rowid",
           )
           .iterate(modules.only)
       : staging.db
           .prepare(
-            "SELECT body FROM graph_pending WHERE module NOT IN (SELECT value FROM json_each(?)) ORDER BY rowid",
+            "SELECT rowid AS row,body FROM graph_pending WHERE module NOT IN (SELECT value FROM json_each(?)) ORDER BY rowid",
           )
           .iterate(JSON.stringify([...modules.except]));
-  for (const row of rows) yield JSON.parse(row.body as string) as GraphFile;
+  for (const row of rows) yield staged(staging.pending, row as StagedRow);
 }
 
 /** One module's staged paths, in staging order. */
@@ -113,7 +192,16 @@ export function heldModuleSize(
   return { files: files as number, characters: characters as number };
 }
 
-/** The staged records at these paths, decoded afresh, in staging order. */
+/** Whether every one of `module`'s staged records is held as an object. */
+export function heldAsObjects(staging: ParseStaging, module: string): boolean {
+  return !staging.db
+    .prepare(
+      "SELECT 1 FROM graph_pending WHERE module=? AND body IS NOT NULL LIMIT 1",
+    )
+    .get(module);
+}
+
+/** The staged records at these paths, in staging order. */
 export function heldRecordsAt(
   staging: ParseStaging,
   paths: readonly string[],
@@ -121,21 +209,21 @@ export function heldRecordsAt(
   if (!paths.length) return [];
   return staging.db
     .prepare(
-      "SELECT body FROM graph_pending WHERE path IN (SELECT value FROM json_each(?)) ORDER BY rowid",
+      "SELECT rowid AS row,body FROM graph_pending WHERE path IN (SELECT value FROM json_each(?)) ORDER BY rowid",
     )
     .all(JSON.stringify(paths))
-    .map((row) => JSON.parse(row.body as string) as GraphFile);
+    .map((row) => staged(staging.pending, row as StagedRow));
 }
 
-/** The staged record at `path`, decoded afresh. */
+/** The staged record at `path`. */
 export function heldRecord(
   staging: ParseStaging,
   path: string,
 ): GraphFile | undefined {
   const row = staging.db
-    .prepare("SELECT body FROM graph_pending WHERE path=?")
+    .prepare("SELECT rowid AS row,body FROM graph_pending WHERE path=?")
     .get(path);
-  return row ? (JSON.parse(row.body as string) as GraphFile) : undefined;
+  return row ? staged(staging.pending, row as StagedRow) : undefined;
 }
 
 /** Whether any record is staged. */
@@ -148,16 +236,21 @@ export function releaseHeld(
   staging: ParseStaging,
   modules: { only: string } | { except: ReadonlySet<string> },
 ): void {
-  if ("only" in modules)
-    staging.db
-      .prepare("DELETE FROM graph_pending WHERE module=?")
-      .run(modules.only);
-  else
-    staging.db
-      .prepare(
-        "DELETE FROM graph_pending WHERE module NOT IN (SELECT value FROM json_each(?))",
-      )
-      .run(JSON.stringify([...modules.except]));
+  release(
+    staging,
+    staging.pending,
+    "only" in modules
+      ? staging.db
+          .prepare(
+            "DELETE FROM graph_pending WHERE module=? RETURNING rowid AS row",
+          )
+          .all(modules.only)
+      : staging.db
+          .prepare(
+            "DELETE FROM graph_pending WHERE module NOT IN (SELECT value FROM json_each(?)) RETURNING rowid AS row",
+          )
+          .all(JSON.stringify([...modules.except])),
+  );
 }
 
 /** Stages one file `module` analysed. Modules may analyse at the same time. */
@@ -166,9 +259,13 @@ export function stageResult(
   module: string,
   file: AnalyzedFile,
 ): void {
-  staging.db
-    .prepare("INSERT INTO graph_results VALUES (?,?,?)")
-    .run(module, file.path, JSON.stringify(file));
+  const insert = staging.db.prepare("INSERT INTO graph_results VALUES (?,?,?)");
+  hold(
+    staging,
+    staging.results,
+    file,
+    (body) => insert.run(module, file.path, body).lastInsertRowid,
+  );
 }
 
 /**
@@ -181,19 +278,24 @@ export function reviseStagedResults(
   revise: (file: AnalyzedFile) => AnalyzedFile,
 ): void {
   const page = staging.db.prepare(
-    "SELECT rowid AS row, body FROM graph_results WHERE module=? AND rowid > ? ORDER BY rowid LIMIT 200",
+    "SELECT rowid AS row,body FROM graph_results WHERE module=? AND rowid > ? ORDER BY rowid LIMIT 200",
   );
   const update = staging.db.prepare(
     "UPDATE graph_results SET body=? WHERE rowid=?",
   );
   for (let after = 0; ; ) {
-    const rows = page.all(module, after) as { row: number; body: string }[];
+    const rows = page.all(module, after) as StagedRow[];
     if (!rows.length) return;
-    for (const { row, body } of rows) {
-      const file = JSON.parse(body) as AnalyzedFile;
+    for (const item of rows) {
+      const file = staged(staging.results, item);
       const revised = revise(file);
-      if (revised !== file) update.run(JSON.stringify(revised), row);
-      after = row;
+      if (revised !== file)
+        hold(staging, staging.results, revised, (body) => {
+          release(staging, staging.results, [item]);
+          update.run(body, item.row);
+          return item.row;
+        });
+      after = item.row;
     }
   }
 }
@@ -217,9 +319,11 @@ export function* stagedResultPages(
 ): Generator<AnalyzedFile[]> {
   let page: AnalyzedFile[] = [];
   for (const row of staging.db
-    .prepare("SELECT body FROM graph_results WHERE module=? ORDER BY rowid")
+    .prepare(
+      "SELECT rowid AS row,body FROM graph_results WHERE module=? ORDER BY rowid",
+    )
     .iterate(module)) {
-    page.push(JSON.parse(row.body as string) as AnalyzedFile);
+    page.push(staged(staging.results, row as StagedRow));
     if (page.length === size) {
       yield page;
       page = [];
@@ -230,7 +334,15 @@ export function* stagedResultPages(
 
 /** Releases one module's staged results. */
 export function clearResults(staging: ParseStaging, module: string): void {
-  staging.db.prepare("DELETE FROM graph_results WHERE module=?").run(module);
+  release(
+    staging,
+    staging.results,
+    staging.db
+      .prepare(
+        "DELETE FROM graph_results WHERE module=? RETURNING rowid AS row",
+      )
+      .all(module),
+  );
 }
 
 /** One file's emitted decisions and added links, as a resolver emitted them. */
