@@ -1197,14 +1197,14 @@ test("an older database opens with its revision IDs, documents and draft intact"
       .prepare("PRAGMA max_page_count")
       .get();
     store.db.exec("PRAGMA max_page_count=1");
-    const { version, draft } = readStoreDraft(store);
+    const held = readStoreDraft(store);
     const document = { path: "new.md", text: randomBytes(1e5).toString("hex") };
     await assert.rejects(
-      () => saveStoreDraft(store, version, { ...draft, document }),
+      () => saveStoreDraft(store, held.version, { ...held.draft, document }),
       /project volume is full\. The write that ran out of space was undone\./,
     );
     store.db.exec(`PRAGMA max_page_count=${pages}`);
-    assert.deepEqual(readStoreDraft(store), { version, draft });
+    assert.deepEqual(readStoreDraft(store), held);
     assert.equal(
       readStoreDocument(store, index.id, "design.md").text,
       "Legacy design",

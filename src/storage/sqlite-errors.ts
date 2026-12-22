@@ -36,7 +36,6 @@ export class DiskFullError extends Error {
       `Insufficient disk space: the project volume is full. ${outcome} Free space and retry.`,
       { cause },
     );
-    this.name = "DiskFullError";
   }
 }
 
