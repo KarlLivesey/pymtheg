@@ -90,6 +90,38 @@ export function cleanContext(db: DatabaseSync, path: string): boolean {
   );
 }
 
+/** Gives the writes that make the stored context files these, or none when
+ * they are. The caller runs them in its transaction. */
+export function contextWrites(
+  db: DatabaseSync,
+  files: readonly ContextFile[],
+): (() => void) | undefined {
+  // This writer stores JSON.stringify(file) verbatim. Compare one stored
+  // body at a time without decoding and cloning every context again.
+  const changed = new Map(
+    files.map((file) => [file.path, JSON.stringify(file)]),
+  );
+  if (changed.size !== files.length) throw Error("Duplicate context file");
+  const removed: string[] = [];
+  const rows = db.prepare("SELECT path,body FROM graph_contexts");
+  for (const row of rows.iterate()) {
+    const path = row.path as string;
+    const body = changed.get(path);
+    if (body === undefined) removed.push(path);
+    else if (body === row.body) changed.delete(path);
+  }
+  if (!changed.size && !removed.length) return undefined;
+  removed.sort(compare);
+  return () => {
+    const remove = db.prepare("DELETE FROM graph_contexts WHERE path=?");
+    const insert = db.prepare(
+      "INSERT INTO graph_contexts VALUES (?,?) ON CONFLICT(path) DO UPDATE SET body=excluded.body",
+    );
+    for (const path of removed) remove.run(path);
+    for (const [path, body] of changed) insert.run(path, body);
+  };
+}
+
 export function validateFile(file: GraphFile): void {
   if (
     !file.path ||

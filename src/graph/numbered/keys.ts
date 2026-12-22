@@ -45,6 +45,8 @@ export const parsedLinkKey = (file: number, position: number): number =>
   keyAt(file, position, 0, ADDED);
 export const addedLinkKey = (file: number, position: number): number =>
   keyAt(file, position, ADDED, POSITIONS);
+/** The file a row belongs to. */
+export const fileOfRow = (key: number): number => Math.floor(key / POSITIONS);
 /** Whether a link was added by an analysis: only those store a public id. */
 export const isAddedLink = (key: number): boolean => key % POSITIONS >= ADDED;
 

@@ -4,9 +4,15 @@
 import { validateFile } from "../store-files.js";
 import type { GraphFile } from "../types.js";
 import { parsedLinkKey } from "./keys.js";
-import { insertRows, insertSymbols, linkRow, resultRow } from "./rows.js";
+import {
+  insertRows,
+  insertSymbols,
+  linkRow,
+  resultRow,
+  writeFile,
+} from "./rows.js";
 import { indexSymbolIds } from "./schema.js";
-import { statement, write, writeFile, type NumberedStore } from "./store.js";
+import { statement, write, type NumberedStore } from "./store.js";
 
 /**
  * Writes one analysed file of a first index. `parseFailed` marks a failure
