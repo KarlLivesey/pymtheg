@@ -130,7 +130,7 @@ const scriptKind = (path: string): ts.ScriptKind =>
 
 /**
  * A file's text parsed as the surfaces below read it, once for all of
- * them; undefined past the nesting limit (nesting-limit.ts).
+ * them (the first binds it); undefined past the nesting limit (nesting-limit.ts).
  */
 export function surfaceSource(
   path: string,
@@ -212,6 +212,34 @@ export function outsideDependentsSurface(
   return JSON.stringify([
     parts.filter(([part]) => !READ_BY_DEPENDENTS.has(part)),
     [...specifiers].sort(),
+  ]);
+}
+
+/** The parts of a file's writes that receiver walks scan every file for. */
+const SCANNED_WRITES = new Set<SurfacePart>(["write", "assign", "reflect"]);
+
+/**
+ * What a receiver walk in any other file may find in this one without having
+ * read it before (receiver-arms: the program-wide member writes and import
+ * index): its writes, and its import and export declarations.
+ */
+export function scannedSurface(
+  path: string,
+  text: string,
+  source: ts.SourceFile,
+): string {
+  return JSON.stringify([
+    surfaceParts(path, text, source)?.filter(([part]) =>
+      SCANNED_WRITES.has(part),
+    ),
+    source.statements
+      .filter(
+        (statement) =>
+          ts.isImportDeclaration(statement) ||
+          ts.isImportEqualsDeclaration(statement) ||
+          ts.isExportDeclaration(statement),
+      )
+      .map((statement) => tokens(statement, source)),
   ]);
 }
 
