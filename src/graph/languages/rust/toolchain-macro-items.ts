@@ -131,34 +131,36 @@ interface Call {
 }
 
 function itemCalls({ text, result }: Source): Call[] {
-  const { standardMacroScopes = [] } = fields(result) as {
-    standardMacroScopes?: { name: string; start: number; block?: boolean }[];
-  };
-  const calls = standardMacroScopes.filter(({ block }) => !block);
-  if (!calls.length) return [];
-  const owners = new Map(result.symbols.map((symbol) => [symbol.key, symbol]));
-  const links = new Map(
-    result.links
-      .filter(({ kind }) => kind === "macros")
-      .map((link) => [link.range.start, link]),
+  const owners = new Map(
+    result.symbols
+      .filter(({ kind }) => ["module", "impl", "trait"].includes(kind))
+      .map((symbol) => [symbol.key, symbol]),
   );
-  const opaque = result.symbols.filter(
-    (symbol) => ((fields(symbol).opaqueItemAttributes ?? []) as Json[]).length,
-  );
-  return calls.flatMap(({ name, start }) => {
-    const link = links.get(start);
-    const owner = owners.get(link?.sourceKey ?? "");
-    if (!link || !owner || !["module", "impl", "trait"].includes(owner.kind))
-      return [];
+  const isOpaque = (data: Fields) =>
+    ((data.opaqueItemAttributes ?? []) as Json[]).length > 0;
+  const opaque = result.symbols.filter((symbol) => isOpaque(fields(symbol)));
+  const calls: Call[] = [];
+  for (const link of [...result.links].sort(
+    (a, b) => a.range.start - b.range.start,
+  )) {
+    const { start, end: from } = link.range;
+    const owner = owners.get(link.sourceKey ?? "");
     const data = fields(link);
     if (
-      ((data.opaqueItemAttributes ?? []) as Json[]).length ||
+      link.kind !== "macros" ||
+      !owner ||
+      // In the arguments of the call before it.
+      start < (calls.at(-1)?.end ?? 0) ||
+      // A derive or an attribute.
+      !/^\s*!/.test(text.slice(from, from + 20)) ||
+      isOpaque(data) ||
       opaque.some(({ range }) => range.start <= start && start < range.end)
     )
-      return [];
-    const end = groupEnd(text, link.range.end);
-    return [{ name: name.split("::").at(-1)!, start, end, owner, data }];
-  });
+      continue;
+    const name = link.targetName.replace(/!$/, "").split("::").at(-1)!;
+    calls.push({ name, start, end: groupEnd(text, from), owner, data });
+  }
+  return calls;
 }
 
 const path = (scope: Json | undefined) =>
