@@ -144,9 +144,7 @@ export async function* parseInWorkers<T>(
     }
   };
   const onAbort = () =>
-    fail(
-      signal!.reason instanceof Error ? signal!.reason : Error("aborted"),
-    );
+    fail(signal!.reason instanceof Error ? signal!.reason : Error("aborted"));
   signal?.addEventListener("abort", onAbort, { once: true });
   try {
     signal?.throwIfAborted();
