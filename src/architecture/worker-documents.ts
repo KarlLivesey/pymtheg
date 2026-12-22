@@ -26,9 +26,7 @@ export type PostedInput =
       kind: "prepare";
       current: DocumentRef[];
       next: DocumentRef[];
-      save?: true;
       measureCapacity?: boolean;
-      linked?: string[];
     }
   | HistoryWork;
 

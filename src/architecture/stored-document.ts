@@ -45,3 +45,14 @@ export const documentHash = (
   cache: IndexCache | undefined,
   d: ArchitectureDocument,
 ) => knownDocument(d)?.hash ?? textHash(cache, d.text);
+
+/** `d`'s content hash where a stored text must be known to match it: the
+ * known hash while `cache` says the stored texts were checked, else its
+ * text's own. */
+export const checkedHash = (
+  cache: IndexCache | undefined,
+  d: ArchitectureDocument,
+) =>
+  cache?.textsChecked || cache?.headingState
+    ? documentHash(cache, d)
+    : textHash(cache, d.text);
