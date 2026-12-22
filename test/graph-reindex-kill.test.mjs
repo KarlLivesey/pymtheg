@@ -31,9 +31,10 @@ const write = (root, files) => {
     writeFileSync(join(root, path), text);
   }
 };
-const killAt = (root, n) =>
+const killAt = (root, n, ...batchRows) =>
   new Promise((resolve) => {
-    const process_ = spawn(process.execPath, [child, root, String(n)], {
+    const args = [child, root, n, ...batchRows].map(String);
+    const process_ = spawn(process.execPath, args, {
       stdio: ["ignore", "pipe", "inherit"],
     });
     let out = "";
@@ -57,9 +58,10 @@ function schemaObjects(path) {
 /**
  * Indexes `files`, applies `edit`, and kills the re-index after its first,
  * middle, second-to-last and last write, each on a fresh copy, then checks
- * one normal re-index against a cold index.
+ * one normal re-index against a cold index. With `firstIndex`, a first index
+ * is killed too, once it has published its first file.
  */
-async function killPoints(files, edit) {
+async function killPoints(files, edit, { firstIndex = false } = {}) {
   const base = mkdtempSync(join(tmpdir(), "c22-kill-"));
   try {
     const start = join(base, "start");
@@ -84,6 +86,23 @@ async function killPoints(files, edit) {
     const emptyPath = join(base, "empty.sqlite");
     graphStore.close(openSqliteGraphStore(emptyPath, project));
     assert.deepEqual(schemaObjects(coldPath), schemaObjects(emptyPath));
+    if (firstIndex) {
+      const root = join(base, "first");
+      write(root, { ...files, ...edit });
+      mkdirSync(dirname(graph(root)), { recursive: true });
+      cpSync(emptyPath, graph(root));
+      // Its contexts, then one file, each committed on its own.
+      const killed = await killAt(root, 2, 1);
+      assert.equal(killed.signal, "SIGKILL", killed.out);
+      assert.equal(storeRows(graph(root)).graph_files.length, 1);
+      // Killed before it built the link indexes its early rows go without.
+      const names = schemaObjects(graph(root)).map(({ name }) => name);
+      assert.ok(!names.includes("graph_link_file"));
+      const repaired = await executeGraph({ command: "index", root });
+      assert.equal(repaired.sync.complete, true);
+      assert.deepEqual(compareRows(storeRows(graph(root)), cold), []);
+      assert.deepEqual(schemaObjects(graph(root)), schemaObjects(emptyPath));
+    }
     // How many writes the re-index makes when nothing kills it.
     const whole = join(base, "whole");
     cpSync(start, whole, { recursive: true });
@@ -143,6 +162,7 @@ test("TypeScript: a re-index killed at its first, middle or last write is repair
       "src/a.ts":
         "// moved\n" + tsA.replace("function other", "function renamed"),
     },
+    { firstIndex: true },
   );
 });
 
