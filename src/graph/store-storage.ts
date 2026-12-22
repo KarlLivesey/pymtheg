@@ -7,6 +7,7 @@ import {
 } from "./store-connection.js";
 import {
   beginIndexRun,
+  buildLinkIndexes,
   claimIndexRun,
   completedAnalysis,
   finishIndexRun,
@@ -107,6 +108,7 @@ export function graphStorage(store: SqliteGraphStore): GraphStorage {
     unfinishedIndexRun: () => unfinishedIndexRun(store),
     beginIndexRun: () => beginIndexRun(store),
     claimIndexRun: () => claimIndexRun(store),
+    buildLinkIndexes: () => buildLinkIndexes(store),
     verifyIndexCapture: (verify) => verifyIndexCapture(store, verify),
     indexedBefore: () => indexedBefore(store),
     completedAnalysis: () => completedAnalysis(store),
@@ -114,7 +116,8 @@ export function graphStorage(store: SqliteGraphStore): GraphStorage {
       finishIndexRun(store, incomplete, completed),
     writeBatch: (action) => writeBatch(store, action),
     failedFiles: () => failedFiles(store),
-    replaceFile: (file, parseFailure) => replaceFile(store, file, parseFailure),
+    replaceFile: (file, parseFailure, early) =>
+      replaceFile(store, file, parseFailure, early),
     removeFile: (path) => removeFile(store, path),
     findSymbols: (query) => findSymbols(store, query),
     symbolReferences: (ids) => symbolReferences(store, ids),

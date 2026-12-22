@@ -28,6 +28,7 @@ import {
   fileStatusIndex,
   forgetStatements,
   readGraphProject,
+  restoreLinkIndexes,
   schemaCurrent,
 } from "./store-schema.js";
 import { storeHooks, storeSettings } from "./store-hooks.js";
@@ -543,13 +544,15 @@ export function transactionUnhooked(
           "DELETE FROM graph_meta WHERE key IN ('command-complete','completion-sequence')",
         )
         .run();
-      // A cold index into an empty store builds the deferred indexes once,
-      // as it finishes, instead of row by row.
-      if (
+      // A cold index into an empty store builds the deferred indexes once
+      // (the links' after its early rows, the rest as it finishes), instead
+      // of row by row. A run taken over may have stopped before it built the
+      // links', which this run's writes look up.
+      run.linkIndexesDeferred =
         !run.takeOver &&
-        !store.db.prepare("SELECT 1 FROM graph_files LIMIT 1").get()
-      )
-        dropDeferredIndexes(store.db);
+        !store.db.prepare("SELECT 1 FROM graph_files LIMIT 1").get();
+      if (run.linkIndexesDeferred) dropDeferredIndexes(store.db);
+      else if (run.takeOver) restoreLinkIndexes(store.db);
       const claimVersion = storeHooks.commandDataVersion(store);
       store.db.exec("COMMIT");
       count("index.claimCommits");

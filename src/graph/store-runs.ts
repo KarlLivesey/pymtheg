@@ -18,7 +18,11 @@ import {
   indexRunMark,
   readCompletedAnalysis,
 } from "./store-run-state.js";
-import { restoreDeferredIndexes, schemaCurrent } from "./store-schema.js";
+import {
+  restoreDeferredIndexes,
+  restoreLinkIndexes,
+  schemaCurrent,
+} from "./store-schema.js";
 import { deepFreeze } from "./kept-input.js";
 import {
   decodeRecord,
@@ -326,6 +330,13 @@ export function beginIndexRunUnhooked(store: SqliteGraphStore): boolean {
 export function claimIndexRun(store: SqliteGraphStore): void {
   if (store.indexRun.state === "pending")
     storeHooks.transaction(store, () => {});
+}
+/** Builds the links' indexes if this run's claim dropped them. */
+export function buildLinkIndexes(store: SqliteGraphStore): void {
+  const run = store.indexRun;
+  if (run.state !== "written" || !run.linkIndexesDeferred) return;
+  storeHooks.transaction(store, () => restoreLinkIndexes(store.db));
+  run.linkIndexesDeferred = false;
 }
 /**
  * C-45: the completion record as the current run's baseline snapshot read
