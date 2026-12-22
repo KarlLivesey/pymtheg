@@ -173,7 +173,7 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
           ],
           [
             `packages/${name}/src/globals.d.ts`,
-            `interface From_${name} { go(): void }`,
+            `interface From_${name} { go(): void }\ndeclare module "virtual:${name}" { export const data: number; }`,
           ],
           [`packages/${name}/src/other.ts`, "export function other() {}"],
         ]),
@@ -186,9 +186,14 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
           .join("\n") +
         '\nimport { other } from "unconfigured/dist/other"; other();' +
         '\nimport * as all from "unconfigured"; all.open().toFixed();\nfunction own() {} own();',
-      "tsconfig.json": '{"files":["use.ts","global.ts","apart.ts"]}',
+      "tsconfig.json":
+        '{"files":["use.ts","global.ts","hidden.ts","virtual.ts","apart.ts"]}',
       "global.ts":
         "export function run(from: From_unconfigured) { from.go(); }",
+      // A value hides the global type of its name; no import names the entry.
+      "hidden.ts":
+        "export const From_unconfigured: From_unconfigured = { go() {} }; From_unconfigured.go();",
+      "virtual.ts": 'import "virtual:unconfigured";',
       "apart.ts":
         "export const list = [1]; list.map(String); export type Own = From_plain;",
     },
@@ -217,13 +222,16 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
       // Every answer that can come through the assumed entry says so, a
       // library's too, with or without an import; no other does.
       const label = ["ts-unbuilt-entry-is-compiler-emit"];
-      for (const [file, name, assumes] of [
+      for (const [file, name, assumes, kind = "calls"] of [
         ["use.ts", "toFixed", label],
         ["use.ts", "own", undefined],
         ["global.ts", "go", label],
+        ["hidden.ts", "go", label],
+        ["hidden.ts", "From_unconfigured", label, "references"],
+        ["virtual.ts", '"virtual:unconfigured"', label, "imports"],
         ["apart.ts", "map", undefined],
       ]) {
-        const link = graph.link(file, name, "calls");
+        const link = graph.link(file, name, kind);
         assert.notEqual(link.resolution, "unresolved", name);
         assert.deepEqual(link.data.assumes, assumes, name);
       }

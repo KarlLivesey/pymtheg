@@ -11,7 +11,7 @@ import type {
 } from "../../types.js";
 import { producerStatistics } from "./object-producers.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
-import { assumedReaches, reachText } from "./assumption-reach.js";
+import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
 import { compilerLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
@@ -194,8 +194,10 @@ export function scopedCandidate(attempt: ScopedAttempt):
        * extracted with it (`scopedAnalysis`). `scanned`: also what a
        * receiver walk may newly find in it from any file. */
       dependents?: { scanned: boolean };
-      /** Whether no program that loads the file can read it otherwise. */
-      contained?: () => boolean;
+      /** Whether no program that loads the file can read it otherwise;
+       * `unassumed`: whether none of them rests on an assumption, which
+       * reaches a file by a name it writes, in a body too. */
+      contained?: (unassumed: () => boolean) => boolean;
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -384,10 +386,12 @@ export function scopedCandidate(attempt: ScopedAttempt):
       },
     }),
     // Only positions moved, or no other file can read what changed.
-    contained: () =>
+    contained: (unassumed) =>
       !dependents &&
       outside.length === 0 &&
-      (sameSyntax() || containedEdit(previousSource, currentSource)),
+      (sameSyntax() ||
+        (containedEdit(previousSource, currentSource) &&
+          (sameNames(previousSource, currentSource) || unassumed()))),
   };
 }
 /**
@@ -471,7 +475,7 @@ export function scopedAnalysis(
   outside: readonly string[] = [],
   walkers: ReadonlySet<string> = new Set(),
   dependents?: { scanned: boolean },
-  contained = () => false,
+  contained: (unassumed: () => boolean) => boolean = () => false,
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -730,8 +734,16 @@ export function scopedAnalysis(
   // An edit no loading program can read otherwise (scoped-contained.ts), in
   // programs that stay within their source budget: with the same imports they
   // load the same files, and nothing is left to compare.
+  const unassumed = () =>
+    (loaders as ProjectGroup[]).every((group) => {
+      const session = scope.sessions.get(group);
+      return (
+        !!session &&
+        !assumedReaches(session.program, session.host, model).length
+      );
+    });
   const unread =
-    contained() &&
+    contained(unassumed) &&
     loadedBy.every(
       (name) => loadedCharacters(files, name) <= model.programCharacters,
     );

@@ -165,8 +165,9 @@ const SHAPES = [
 for (const shape of SHAPES) shapeTest(shape);
 
 // consumer.ts's receiver walk reads editor.ts, so an edit of editor.ts's body
-// re-extracts consumer.ts (C-41); an import added in that body lets viewer.ts
-// reach the bundler assumption, which labels its links (assumption-reach.ts).
+// re-extracts consumer.ts (C-41). An import added in that body, or a global
+// name of the assuming file written there, lets viewer.ts reach the bundler
+// assumption, which labels its links (assumption-reach.ts).
 test("TypeScript re-index equals cold: an edited body a receiver walk reads, and one that reaches an assumption", () =>
   equalAfterEdits(
     {
@@ -174,35 +175,42 @@ test("TypeScript re-index equals cold: an edited body a receiver walk reads, and
       "src/lib.ts":
         "const a = { run() { return 1; } };\nconst b = { run() { return 2; }, extra: 1 };\nexport const state = { inner: Math.random() ? a : b };\n",
       "src/loader.js":
-        'export {};\nconst loaded = require("./lib");\nvoid loaded;\n',
+        'export {};\nconst loaded = require("./lib");\nglobalThis.loadedLib = loaded;\n',
       "src/write.ts":
         "export function write(value: any) {\n  value.inner = undefined;\n}\n",
       "src/consumer.ts": 'import { state } from "./lib";\nstate.inner.run();\n',
       "src/editor.ts":
-        'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void 0;\n}\n',
+        'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  void 0;\n}\n',
       "src/viewer.ts":
         'import { change } from "./editor";\nimport { state } from "./lib";\nchange();\nstate.inner.run();\n',
     },
     [
       {
+        name: "a global of the assuming file named in a body",
+        edit: {
+          "src/editor.ts":
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  const loadedLib = 1;\n}\n',
+        },
+      },
+      {
         name: "an import of the assuming file in a body",
         edit: {
           "src/editor.ts":
-            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void import("./loader.js");\n}\n',
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  void import("./loader.js");\n}\n',
         },
       },
       {
         name: "a call passing the receiver",
         edit: {
           "src/editor.ts":
-            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  sink(state);\n}\n',
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  sink(state);\n}\n',
         },
       },
       {
         name: "the call removed again",
         edit: {
           "src/editor.ts":
-            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void 0;\n}\n',
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change(): void {\n  void 0;\n}\n',
         },
       },
     ],

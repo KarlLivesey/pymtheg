@@ -28,6 +28,8 @@ export interface AssumedReach {
   readonly ordinary: ReadonlySet<string>;
   /** Whether a module specifier is resolved by the assumption. */
   readonly imports: (specifier: ts.StringLiteralLike) => boolean;
+  /** Whether a file an assumed import leads to declares a module so named. */
+  readonly declares: (module: string) => boolean;
   /** Whether a name exists only under the assumption. */
   readonly names: (name: ts.Identifier) => boolean;
 }
@@ -51,7 +53,6 @@ type Source = ts.SourceFile & {
   path: string;
   imports?: readonly ts.StringLiteralLike[];
   moduleAugmentations?: readonly (ts.StringLiteral | ts.Identifier)[];
-  ambientModuleNames?: readonly string[];
   patternAmbientModules?: readonly {
     pattern: { prefix: string; suffix: string };
   }[];
@@ -68,8 +69,23 @@ interface Edge {
   readonly augments: boolean;
 }
 
-/** The global names a file declares: a script's own, `declare global`,
- * `export as namespace`, and JavaScript's `globalThis.x = ...`. */
+/** Whether a file declares a module of this name (`declare module "x"`). */
+function declaresModule(source: Source, name: string): boolean {
+  return (
+    (!ts.isExternalModule(source) &&
+      !!source.locals?.has(`"${name}"` as ts.__String)) ||
+    !!source.patternAmbientModules?.some(
+      ({ pattern: { prefix, suffix } }) =>
+        name.length >= prefix.length + suffix.length &&
+        name.startsWith(prefix) &&
+        name.endsWith(suffix),
+    )
+  );
+}
+
+/** What a file declares globally: a script's own names, `declare global`,
+ * `export as namespace`, JavaScript's `globalThis.x = ...`, and the modules
+ * of a script, in quotes. */
 function globalNames(source: Source): string[] {
   const tables: (ts.SymbolTable | undefined)[] = [
     source.jsGlobalAugmentations,
@@ -84,8 +100,7 @@ function globalNames(source: Source): string[] {
       );
   return tables
     .flatMap((table) => [...(table?.keys() ?? [])])
-    .map((name) => ts.unescapeLeadingUnderscores(name))
-    .filter((name) => !name.startsWith('"'));
+    .map((name) => ts.unescapeLeadingUnderscores(name));
 }
 
 /**
@@ -127,6 +142,7 @@ function filesSeeing(
       if (augments) reached.add(to);
     const names = globalNames(source);
     for (const name of names) {
+      if (name.startsWith('"')) continue;
       const declarations =
         checker.resolveName(name, undefined, ts.SymbolFlags.All, false)
           ?.declarations ?? [];
@@ -138,26 +154,19 @@ function filesSeeing(
       )
         return undefined;
     }
-    const modules = new Set(source.ambientModuleNames);
-    for (const name of source.moduleAugmentations ?? [])
-      if (ts.isStringLiteral(name)) modules.add(name.text);
-    const patterns = source.patternAmbientModules ?? [];
-    if (names.length || modules.size || patterns.length)
-      for (const [other, { identifiers, imports = [], locals }] of sources)
+    // A file that writes one of these names reaches it, whatever else the
+    // name stands for there: a value can hide a type of the same name.
+    const augmented = new Set(
+      source.moduleAugmentations
+        ?.filter(ts.isStringLiteral)
+        .map(({ text }) => text),
+    );
+    if (names.length || augmented.size || source.patternAmbientModules?.length)
+      for (const [other, { identifiers, imports = [] }] of sources)
         if (
-          // A file's own declaration or import of the name hides the global.
-          names.some(
-            (name) =>
-              identifiers.has(name) &&
-              !locals?.has(ts.escapeLeadingUnderscores(name)),
-          ) ||
+          names.some((name) => identifiers.has(name)) ||
           imports.some(
-            ({ text }) =>
-              modules.has(text) ||
-              patterns.some(
-                ({ pattern: { prefix, suffix } }) =>
-                  text.startsWith(prefix) && text.endsWith(suffix),
-              ),
+            ({ text }) => augmented.has(text) || declaresModule(source, text),
           )
         )
           reached.add(other);
@@ -236,6 +245,8 @@ function reachOf(
     files: filesSeeing(program, sources, outgoing, seeds, ordinary),
     through,
     ordinary,
+    declares: (module) =>
+      [...through].some((path) => declaresModule(sources.get(path)!, module)),
   };
 }
 
@@ -336,7 +347,9 @@ export function assumptionReader(state: ExtractionState) {
     const here = (declaration: ts.Node) => declaration.getSourceFile() === file;
     const declarations = found.declarations ?? [];
     if (ts.isStringLiteralLike(node) && !found.receiver)
-      return !!reach.files && !reach.imports(node);
+      return (
+        !!reach.files && !reach.imports(node) && !reach.declares(node.text)
+      );
     const at = nameOf(node);
     if (!at || !ts.isMemberName(at)) return false;
     if (ts.isIdentifier(at) && reach.names(at)) return false;
@@ -373,6 +386,15 @@ export function assumptionReader(state: ExtractionState) {
     reaches
       .filter((reach) => !settled(kind, at, found, reach))
       .map(({ label }) => label);
+}
+
+/** Whether two texts of a file write the same names. */
+export function sameNames(before: ts.SourceFile, after: ts.SourceFile) {
+  const names = (source: ts.SourceFile) => (source as Source).identifiers;
+  return (
+    names(before).size === names(after).size &&
+    [...names(before).keys()].every((name) => names(after).has(name))
+  );
 }
 
 /** What the assumptions of a program reach, as text two programs share when
