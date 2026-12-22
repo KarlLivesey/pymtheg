@@ -2478,7 +2478,7 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     // One judge reads the whole version: a satisfies chain far longer than
     // a chunk of entries (each record satisfies the next) is judged once
     // along its length, not again from its start in each chunk.
-    const chain = 12000;
+    const chain = 3600;
     await changePlanVersion({
       ...options,
       action: "plan",
@@ -2494,13 +2494,13 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     assert.equal(chained.version.itemsTotal >= 10001 + chain, true);
     // A chain planned the other way (each record satisfies the one before,
     // the last an accepted decision) is judged depth first from its start,
-    // as deep as it is long, far deeper than the call stack would allow; and
-    // a satisfier whose ID holds a NUL counts.
+    // past the chunk it starts in (how deep a chain may be is asked of the
+    // judge itself, below); and a satisfier whose ID holds a NUL counts.
     const accepted = async () =>
       (await planVersionStatus({ ...options, limit: 1 })).version.progress
         .accepted;
     const acceptedBefore = await accepted();
-    const back = 12000;
+    const back = 600;
     await changePlanVersion({
       ...options,
       action: "plan",
@@ -2528,6 +2528,37 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       ],
     });
     assert.equal((await accepted()) - acceptedBefore, back + 2);
+    // The judge itself, of chains far deeper than the call stack: from an
+    // accepted decision at the end of one, and asked of every record along
+    // one, reading each at most twice.
+    {
+      const length = 100_000;
+      const judging = (satisfier) => {
+        const read = { count: 0 };
+        const judge = progressContext(
+          {
+            record: (id) =>
+              id === length - 1
+                ? { kind: "decision", status: "accepted" }
+                : { kind: "requirement", status: "draft" },
+            satisfiersOf: (id) => satisfier(id),
+            partsOf: () => [],
+          },
+          () => [],
+          () => (read.count++, undefined),
+        );
+        return { judge, read };
+      };
+      const deep = judging((id) => [id + 1]);
+      assert.deepEqual(
+        [deep.judge.state(0), deep.read.count],
+        ["accepted", length],
+      );
+      const along = judging((id) => (id ? [id - 1] : []));
+      for (let id = 0; id < length - 1; id++)
+        assert.equal(along.judge.state(id), "planned");
+      assert.ok(along.read.count <= 2 * length, String(along.read.count));
+    }
     // A change reads only the pages it touches: records on pages it names
     // nothing on are left unread and as they were, a parent loop through
     // them is still refused, and a rename reaches records on other pages.
@@ -2549,7 +2580,7 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     {
       const [kept, edited] = [
         (await recordOf("S100")).path,
-        (await recordOf("S11000")).path,
+        (await recordOf("S3500")).path,
       ];
       assert.notEqual(kept, edited);
       const s = await openArchitectureStore(root, { writer });
@@ -2579,7 +2610,7 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
           changePlanVersion({
             ...options,
             action: "plan",
-            items: [{ item: "S11000", note: "Over a corrupt page" }],
+            items: [{ item: "S3500", note: "Over a corrupt page" }],
           }),
           /Stored architecture document is corrupt/,
         );
@@ -2621,21 +2652,21 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
       }
     }
     const beforeEdit = await pages();
-    const middle = await planItemDetail({ ...options, item: "S5000" });
+    const middle = await planItemDetail({ ...options, item: "S1500" });
     await changePlanVersion({
       ...options,
       action: "plan",
       items: [
-        { item: "S5000", note: "Middle", expectedHash: middle.contentHash },
-        { item: "N1", title: "New", parent: "S5000" },
-        { item: "S100", parent: "S6000" },
-        { item: "S6000", parent: "S11000" },
+        { item: "S1500", note: "Middle", expectedHash: middle.contentHash },
+        { item: "N1", title: "New", parent: "S1500" },
+        { item: "S100", parent: "S2500" },
+        { item: "S2500", parent: "S3500" },
       ],
     });
     const afterEdit = await pages();
     const touched = new Set(
       await Promise.all(
-        ["S5000", "N1", "S100", "S6000"].map(
+        ["S1500", "N1", "S100", "S2500"].map(
           async (id) => (await recordOf(id)).path,
         ),
       ),
@@ -2646,35 +2677,34 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     );
     assert.deepEqual(
       [
-        (await recordOf("S5000")).detail,
+        (await recordOf("S1500")).detail,
         (await recordOf("N1")).parent,
         afterEdit.length,
       ],
-      ["Middle", "plan:S5000", beforeEdit.length],
+      ["Middle", "plan:S1500", beforeEdit.length],
     );
     await assert.rejects(
       changePlanVersion({
         ...options,
         action: "plan",
-        items: [{ item: "S11000", parent: "S100" }],
+        items: [{ item: "S3500", parent: "S100" }],
       }),
       (error) =>
         /part of itself/.test(error.message) &&
-        assert.deepEqual(error.items, ["S100", "S6000", "S11000"]) ===
-          undefined,
+        assert.deepEqual(error.items, ["S100", "S2500", "S3500"]) === undefined,
     );
     await changePlanVersion({
       ...options,
       action: "plan",
-      items: [{ item: "S5000b", renameFrom: "S5000" }],
+      items: [{ item: "S1500b", renameFrom: "S1500" }],
     });
     assert.deepEqual(
       [
         (await recordOf("N1")).parent,
-        (await recordOf("S4999")).links.map((l) => l.target),
-        (await recordOf("S5000")) === undefined,
+        (await recordOf("S1499")).links.map((l) => l.target),
+        (await recordOf("S1500")) === undefined,
       ],
-      ["plan:S5000b", ["plan:S5000b"], true],
+      ["plan:S1500b", ["plan:S1500b"], true],
     );
     // A page the rows could not read as a plan (its schema spelt with an
     // escaped slash, the same JSON) is read with the whole plan, so its
@@ -2699,15 +2729,15 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
         closeArchitectureStore(s);
       }
     };
-    await rewritePage((await recordOf("S3000")).path, (text) =>
+    await rewritePage((await recordOf("S1200")).path, (text) =>
       text.replace('"pymtheg.plan/v1"', '"pymtheg.plan\\/v1"'),
     );
     await changePlanVersion({
       ...options,
       action: "plan",
-      items: [{ item: "S3000", note: "Escaped page" }],
+      items: [{ item: "S1200", note: "Escaped page" }],
     });
-    assert.equal((await recordOf("S3000")).detail, "Escaped page");
+    assert.equal((await recordOf("S1200")).detail, "Escaped page");
     // A store an earlier version wrote keeps no page facts: the plan is
     // read whole.
     {
@@ -2721,10 +2751,10 @@ test("plan versions have no entry limit: 10,001 items page from the store", asyn
     await changePlanVersion({
       ...options,
       action: "plan",
-      items: [{ item: "S3001", note: "No facts" }],
+      items: [{ item: "S1201", note: "No facts" }],
     });
-    assert.equal((await recordOf("S3001")).detail, "No facts");
-    await rewritePage((await recordOf("S8000")).path, (text) =>
+    assert.equal((await recordOf("S1201")).detail, "No facts");
+    await rewritePage((await recordOf("S2600")).path, (text) =>
       text.replace('"items": [', '"items": [{ "id": 5 },'),
     );
     await assert.rejects(
