@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as pause } from "node:timers/promises";
+import { diskFailure } from "./sqlite-errors.js";
 
 /**
  * How a write waits for another connection's write lock. A graph
@@ -68,6 +69,21 @@ export function beginImmediate(db: DatabaseSync, statements = ""): void {
   if (statements) db.exec(statements);
 }
 
+/**
+ * Undoes `db`'s transaction after `error` and returns the error to throw.
+ * On a full disk or an I/O error SQLite has already rolled back itself; a
+ * ROLLBACK would then fail and hide the cause. `outcome` is what a full
+ * disk's message says became of the write.
+ */
+export function rolledBack(
+  db: DatabaseSync,
+  error: unknown,
+  outcome?: string,
+): unknown {
+  if (db.isTransaction) db.exec("ROLLBACK");
+  return diskFailure(error, outcome);
+}
+
 /** Connections whose write transaction `takeWriteLock` began for the next write. */
 const begun = new WeakSet<DatabaseSync>();
 
@@ -92,7 +108,9 @@ export async function takeWriteLock(
       begun.add(db);
       return;
     } catch (error) {
-      if (!busy(error)) throw error;
+      // Beginning on a database that is still empty (the design lock's)
+      // writes its first page, so this too can find the disk full.
+      if (!busy(error)) throw diskFailure(error);
     } finally {
       db.exec(`PRAGMA busy_timeout=${previous}`);
     }

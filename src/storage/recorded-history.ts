@@ -11,6 +11,7 @@ import {
   type FrozenIndex,
 } from "../architecture/schema.js";
 import { packageVersion } from "../shared/package-version.js";
+import { rolledBack } from "./write-lock.js";
 export interface Origin {
   machine: string;
   actor: string;
@@ -509,8 +510,7 @@ export function adoptDigestForm(
     ).run(digestFormMark, digestForm);
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 

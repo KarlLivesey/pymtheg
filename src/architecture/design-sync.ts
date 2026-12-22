@@ -22,7 +22,11 @@ import {
   storagePath,
   openDatabase,
 } from "../storage/local.js";
-import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
+import {
+  beginImmediate,
+  rolledBack,
+  withWriteLock,
+} from "../storage/write-lock.js";
 import type { HistoryWriter } from "../storage/recorded-history.js";
 import {
   designText,
@@ -760,8 +764,7 @@ async function keepStatKeys(
               writeManifest(db, readManifest(db), next, digest);
             db.exec("COMMIT");
           } catch (error) {
-            db.exec("ROLLBACK");
-            throw error;
+            throw rolledBack(db, error);
           }
         });
       } finally {
@@ -798,8 +801,7 @@ async function keepKeysOf(
               writeManifestChanges(db, keys, held);
             db.exec("COMMIT");
           } catch (error) {
-            db.exec("ROLLBACK");
-            throw error;
+            throw rolledBack(db, error);
           }
         });
       } finally {
