@@ -38,6 +38,7 @@ export function claimFirstIndex(store: NumberedStore): boolean {
     emptyGraph(store.db);
     store.numbers.library.clear();
     store.numbers.symbol.clear();
+    store.readsAnalysed = false;
     const run = randomUUID();
     statement(
       store,

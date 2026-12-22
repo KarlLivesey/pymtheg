@@ -2,19 +2,12 @@
 // The parsed files of an index that has not finished. They answer while its
 // analysis runs, the analysis reads them, and they outlive a run that was
 // stopped, so the next one parses only what changed.
-import type {
-  Diagnostic,
-  GraphFile,
-  Json,
-  LinkDraft,
-  ParseResult,
-  SymbolDraft,
-} from "../types.js";
+import type { GraphFile } from "../types.js";
 import { firstKey } from "./keys.js";
 import { insertSymbols, resultRow } from "./rows.js";
 import { indexParsed } from "./schema.js";
 import { statement, write, writeFile, type NumberedStore } from "./store.js";
-import { textColumn, textOf } from "./text.js";
+import { textOf } from "./text.js";
 
 /** What a file was parsed from. */
 export type ParsedFrom = Pick<
@@ -90,51 +83,3 @@ export function keepParsedFiles(
     }
   }
 }
-
-/** A parsed file as it was written, while its index has not finished. */
-export function parsedFile(
-  store: NumberedStore,
-  path: string,
-): GraphFile | undefined {
-  const row = statement(
-    store,
-    `SELECT f.id,s.text,f.hash,w.text AS module,f.version,p.status,p.failure,p.diagnostics,p.facts,p.links
-     FROM file f JOIN parsed_file p ON p.id=f.id JOIN source s ON s.id=f.id JOIN word w ON w.id=f.module
-     WHERE f.path=?`,
-  ).get(textColumn(path));
-  if (!row) return undefined;
-  const result: ParseResult = {
-    status: row.status as ParseResult["status"],
-    diagnostics: JSON.parse(row.diagnostics as string) as Diagnostic[],
-    symbols: parsedSymbols(store, Number(row.id)),
-    links: JSON.parse(row.links as string) as LinkDraft[],
-  };
-  if (row.failure !== null)
-    result.failureKind = row.failure as NonNullable<ParseResult["failureKind"]>;
-  if (row.facts !== null) result.data = JSON.parse(row.facts as string) as Json;
-  return {
-    path,
-    text: textOf(row.text),
-    hash: row.hash as string,
-    module: textOf(row.module),
-    version: textOf(row.version),
-    result,
-  };
-}
-const parsedSymbols = (store: NumberedStore, id: number): SymbolDraft[] =>
-  statement(
-    store,
-    `SELECT s.key,s.name,w.text AS kind,s.identity,s.start,s.stop,s.data
-     FROM parsed_symbol s JOIN word w ON w.id=s.kind WHERE s.id>=? AND s.id<? ORDER BY s.id`,
-  )
-    .all(firstKey(id), firstKey(id + 1))
-    .map((row) => ({
-      key: textOf(row.key),
-      name: textOf(row.name),
-      kind: textOf(row.kind),
-      identity: textOf(row.identity ?? row.name),
-      range: { start: row.start as number, end: row.stop as number },
-      ...(row.data === null
-        ? {}
-        : { data: JSON.parse(row.data as string) as Json }),
-    }));

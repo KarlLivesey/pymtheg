@@ -19,7 +19,7 @@ import {
 import { GraphIndexTakenOver } from "../store-errors.js";
 import { storeSettings } from "../store-hooks.js";
 import { indexRunMark } from "../store-run-state.js";
-import type { GraphFile } from "../types.js";
+import type { ContextFile, GraphFile } from "../types.js";
 import {
   byPublicId,
   createTables,
@@ -40,6 +40,15 @@ export interface NumberedStore extends WriteTurns {
   readonly statements: Map<string, StatementSync>;
   /** Numbers already looked up, by word, library and public symbol id. */
   readonly numbers: Record<"word" | "library" | "symbol", Map<string, number>>;
+  /** The text of each word read so far, by its number. */
+  readonly words: Map<number, string>;
+  /** Reads take the analysed files (read.ts): the index has finished, or it
+   * is this connection's and has written them all. */
+  readsAnalysed: boolean;
+  /** Called at each read, so that a cancel is acted on at the next. */
+  readCheckpoint: (() => void) | undefined;
+  /** Decoded context files by stored body (see `contexts`). */
+  readonly decodedContexts: Map<string, ContextFile>;
 }
 
 /** Opens the graph at `path`, creating it for a writer when it is new. */
@@ -77,6 +86,10 @@ export function openNumberedStore(
       openRows: undefined,
       statements: new Map(),
       numbers: { word: new Map(), library: new Map(), symbol: new Map() },
+      words: new Map(),
+      readsAnalysed: false,
+      readCheckpoint: undefined,
+      decodedContexts: new Map(),
       writeAheadLog,
       turnstile: undefined,
       turnstileFile:
@@ -176,8 +189,10 @@ export function commitWrites(store: NumberedStore): void {
 export function undoWrites(store: NumberedStore): void {
   if (store.openRows === undefined) return;
   store.openRows = undefined;
+  store.readsAnalysed = false;
   // Some of these may have been given in the transaction.
   for (const known of Object.values(store.numbers)) known.clear();
+  store.words.clear();
   // SQLite undoes it by itself on a full disk or an I/O error.
   if (store.db.isTransaction) store.db.exec("ROLLBACK");
 }
