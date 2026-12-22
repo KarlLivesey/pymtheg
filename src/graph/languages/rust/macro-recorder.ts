@@ -40,6 +40,8 @@ interface TokenTree {
   subtree: number[];
   /** Per name: span, text, raw or not. */
   ident: number[];
+  /** Per mark: span, character, spacing. */
+  punct: number[];
   text: string[];
 }
 const SPAN = 5;
@@ -50,13 +52,21 @@ const SPAN = 5;
 const LAST_INTERNED = 0xffff_ff00;
 
 function names(tree: TokenTree, spans: readonly number[]) {
-  const out: { span: readonly number[]; text: string; raw: boolean }[] = [];
+  // A doc comment arrives as `#[doc = "..."]`, every token at its span.
+  const marks = new Set(tree.punct.filter((_, i) => i % 3 === 0));
+  const out: {
+    span: readonly number[];
+    text: string;
+    raw: boolean;
+    shared: boolean;
+  }[] = [];
   for (let i = 0; i < tree.ident.length; i += 3) {
     const at = tree.ident[i]! * SPAN;
     out.push({
       span: spans.slice(at, at + SPAN),
       text: tree.text[tree.ident[i + 1]!]!,
       raw: tree.ident[i + 2] === 1,
+      shared: marks.has(tree.ident[i]!),
     });
   }
   return out;
@@ -84,18 +94,25 @@ function expansionRecord(
   }
   const kept: WrittenName[] = [];
   const lost: WrittenName[] = [];
-  for (const { span, text, raw } of names(
+  for (const { span, text, raw, shared } of names(
     request.macro_body,
     request.span_data_table,
   )) {
-    const [file, anchor, start, , context] = span as [
+    const [file, anchor, start, end, context] = span as [
       number,
       number,
       number,
       number,
       number,
     ];
-    if (context <= LAST_INTERNED) continue;
+    // A lifetime, a doc comment and a name a macro replaced stand where
+    // something else is written.
+    if (
+      context <= LAST_INTERNED ||
+      shared ||
+      end - start !== Buffer.byteLength(text)
+    )
+      continue;
     const found = out.get(place(span)) ?? [];
     const once =
       !raw &&
