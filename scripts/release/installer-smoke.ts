@@ -192,7 +192,10 @@ r = run(join(installedA, windows ? "node/node.exe" : "node/bin/node"), [
   "--input-type=module",
   "-e",
   `const { startCompiler } = await import(${JSON.stringify(module)});
-const { api, fileSystem, pid } = startCompiler();
+const started = startCompiler();
+if (!started)
+  throw Error("No compiler process; " + (startCompiler(1024) ? "with 1 GB there is one" : "none with 1 GB either"));
+const { api, fileSystem, pid } = started;
 const { createdPrograms: [program] } = api.createSnapshot({
   fileSystem: fileSystem([["/a.ts", "export const a = [1].map(String);"]]),
   createPrograms: [{ rootFiles: ["/a.ts"], compilerOptions: { strict: true } }],

@@ -18,6 +18,7 @@ import { spawn, type ChildProcess } from "node:child_process";
 import { openSync, closeSync, readdirSync, readFileSync } from "node:fs";
 import { randomBytes } from "node:crypto";
 import { createRequire } from "node:module";
+import { totalmem } from "node:os";
 import { dirname, join } from "node:path";
 import type { API } from "typescript-native/sync";
 import type * as Sync from "typescript-native/sync";
@@ -223,11 +224,25 @@ function startOnWindows(
 }
 
 /**
- * Starts a compiler process with a budget of `memoryMb` (by default half of
- * what this process may still use), or answers undefined where it cannot run.
+ * Half of what this process may still use. macOS keeps nearly all memory in
+ * use and calls little of it free, whatever could be had: a quarter of the
+ * machine's there.
+ */
+const defaultBudgetMb = () =>
+  Math.min(
+    MOST_MB,
+    Math.floor(
+      (process.platform === "darwin" ? totalmem() / 4 : usableMemory() / 2) /
+        2 ** 20,
+    ),
+  );
+
+/**
+ * Starts a compiler process with a budget of `memoryMb`, or answers undefined
+ * where it cannot run.
  */
 export function startCompiler(
-  memoryMb = Math.min(MOST_MB, Math.floor(usableMemory() / 2 / 2 ** 20)),
+  memoryMb = defaultBudgetMb(),
 ): CompilerProcess | undefined {
   if (memoryMb < LEAST_MB) return undefined;
   installed ??= findInstalled();
