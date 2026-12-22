@@ -29,6 +29,7 @@
  */
 import type { ParseResult } from "../../types.js";
 import { parseSymbol, type ScipDocument } from "./scip.js";
+import { cargoVersion } from "./toolchain-cargo.js";
 import {
   category,
   GRAPH_KINDS,
@@ -400,7 +401,7 @@ export function joinScip(
             ecosystem: STD.has(p.crate) ? "rust-std" : "cargo",
             unit: p.crate,
             symbol,
-            scipVersion: p.version,
+            scipVersion: cargoVersion(p.version),
           });
           // Design B governs library answers too.
           trace(index, site.s, e);

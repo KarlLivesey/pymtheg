@@ -18,10 +18,11 @@ export interface CargoFacts {
   /** Workspace library roots under the project, relative. */
   libraryRoots: string[];
   /**
-   * `name version` keys more than one package has (a checkout package and
-   * a registry one of the same name and version): SCIP names both the same
-   * way, so an answer under that key cannot say which (Sol review of
-   * 3d7fe37e, item 1).
+   * `name version` keys, as SCIP has them, of more than one package: an
+   * answer under such a key cannot say which (Sol review of 3d7fe37e, item
+   * 1). A run from our own project file marks what is not source here
+   * (`markedVersion`), so there a checkout package and a registry one of the
+   * same name and version have different keys.
    */
   ambiguousCrates?: string[];
   selected?: SelectedTarget;
@@ -287,18 +288,44 @@ export function cargoFacts(metadata: Metadata, project: string): CargoFacts {
     }
   }
   const sorted = (set: Set<string>) => [...set].sort();
-  const keys = new Map<string, number>();
-  for (const pkg of metadata.packages) {
-    const key = `${pkg.name} ${pkg.version ?? ""}`;
-    keys.set(key, (keys.get(key) ?? 0) + 1);
-  }
   return {
     procMacroPackages: sorted(procMacroPackages),
     procMacroTargets: sorted(procMacroTargets),
     libraryRoots: sorted(libraryRoots),
-    ambiguousCrates: [...keys]
-      .filter(([, n]) => n > 1)
-      .map(([key]) => key)
-      .sort(),
+    ambiguousCrates: sharedKeys(metadata, ({ version = "" }) => version),
   };
 }
+
+type Package = Metadata["packages"][number];
+
+/** The `name version` keys more than one package has, by the version given. */
+export function sharedKeys(
+  { packages }: Metadata,
+  versionOf: (pkg: Package) => string,
+): string[] {
+  const keys = new Map<string, number>();
+  for (const pkg of packages) {
+    const key = `${pkg.name} ${versionOf(pkg)}`;
+    keys.set(key, (keys.get(key) ?? 0) + 1);
+  }
+  return [...keys]
+    .filter(([, n]) => n > 1)
+    .map(([key]) => key)
+    .sort();
+}
+
+const MARK = "pymtheg.not-in-checkout";
+
+/**
+ * The version our project file gives a package. SCIP names a crate by its
+ * package's name and version only, so one that is not source here gets build
+ * metadata, which no version comparison reads.
+ */
+export const markedVersion = ({ version, source }: Package): string =>
+  source == null
+    ? (version ?? "0.0.0")
+    : `${version ?? "0.0.0"}${version?.includes("+") ? "." : "+"}${MARK}`;
+
+/** The version Cargo knows a package by, from the one SCIP has. */
+export const cargoVersion = (version: string): string =>
+  version.endsWith(MARK) ? version.slice(0, -MARK.length - 1) : version;

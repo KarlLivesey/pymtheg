@@ -146,7 +146,7 @@ const SEL_CRATE = {
   "src/bin/needs.rs": "fn main() {\n    sel::make();\n}\n",
   // One crate, built with another feature for the build script.
   "host/Cargo.toml":
-    '[package]\nname = "host"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { path = "../shared" }\ndouble = { path = "../double" }\n[build-dependencies]\nshared = { path = "../shared", features = ["scripts"] }\n[dev-dependencies]\ndouble = { path = "../double", features = ["mock"] }\n[[test]]\nname = "beside"\npath = "src/sub/check.rs"\n',
+    '[package]\nname = "host"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { path = "../shared" }\ndouble = { path = "../double" }\nouter = "0.1"\n[build-dependencies]\nshared = { path = "../shared", features = ["scripts"] }\n[dev-dependencies]\ndouble = { path = "../double", features = ["mock"] }\n[[test]]\nname = "beside"\npath = "src/sub/check.rs"\n',
   // Another feature for the tests than for the program.
   "double/Cargo.toml":
     '[package]\nname = "double"\nversion = "0.1.0"\nedition = "2021"\n[features]\nmock = []\n',
@@ -157,7 +157,7 @@ const SEL_CRATE = {
     'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(scripted)");\n    if std::env::var_os("CARGO_FEATURE_SCRIPTS").is_some() {\n        println!("cargo:rustc-cfg=scripted");\n    }\n}\n',
   "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
   "host/src/lib.rs":
-    "pub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
+    "pub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n    outer::shared::plain();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
   // A test beside the program's own module.
   "host/src/sub/mod.rs": "pub fn uses() {\n    double::serve();\n}\n",
   "host/src/sub/check.rs": "fn uses() {}\n",
@@ -297,6 +297,21 @@ const SEL_CRATE = {
   "src/extra.rs": "pub fn extra() -> u32 {\n    crate::plain()\n}\n",
 };
 
+/**
+ * Registry packages: one that brings a copy of the project's own `shared`,
+ * with the same name and version.
+ */
+const REGISTRY = {
+  "outer/Cargo.toml":
+    '[package]\nname = "outer"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = "0.1"\n',
+  "outer/src/lib.rs": "pub use shared;\n",
+  "outer/.cargo-checksum.json": '{"files":{}}',
+  "shared/Cargo.toml":
+    '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n',
+  "shared/src/lib.rs": "pub fn plain() {}\n",
+  "shared/.cargo-checksum.json": '{"files":{}}',
+};
+
 test(
   "real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows",
   needsAnalyzer,
@@ -304,7 +319,11 @@ test(
     const environment = await ownCargoHome(t);
     await scratch(async (root) => {
       const project = join(root, "sel");
-      writeProject(project, SEL_CRATE);
+      writeProject(join(root, "registry"), REGISTRY);
+      writeProject(project, {
+        ...SEL_CRATE,
+        ".cargo/config.toml": `[source.crates-io]\nreplace-with = "local"\n[source.local]\ndirectory = ${JSON.stringify(join(root, "registry"))}\n`,
+      });
       const options = { environment, store: "warm.sqlite" };
       const dump = await index(project, root, options);
       if (
@@ -381,6 +400,14 @@ test(
       assert.deepEqual(outcomes("host/src/lib.rs", "shared::plain"), [
         "toolchain",
       ]);
+      // The registry's copy of a package is not the project's own.
+      const copy = dump.links.find(
+        (l) => l.targetName === "outer::shared::plain",
+      );
+      assert.deepEqual(
+        [copy?.targetSymbol, copy?.libraries?.map((x) => [x.unit, x.symbol])],
+        [undefined, [["shared", "plain"]]],
+      );
       for (const l of all("Plain::p_go"))
         assert.equal(l.resolution, "resolved");
       writeFileSync(

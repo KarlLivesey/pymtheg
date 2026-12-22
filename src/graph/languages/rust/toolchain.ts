@@ -553,6 +553,11 @@ export async function runAnalyzer(
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const { withheld, expansions } = indexed;
     const builds = indexed.builds ? { builds: indexed.builds } : {};
+    // Only an index made from our project file has its marked versions.
+    const indexedFacts: CargoFacts =
+      built && indexed.builds
+        ? { ...facts, ambiguousCrates: built.ambiguousCrates }
+        : facts;
     // Sixth review D: decoded before anything is cached; an index that
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
@@ -678,7 +683,7 @@ export async function runAnalyzer(
         stem,
         {
           partial,
-          facts,
+          facts: indexedFacts,
           withheld,
           ...(scriptGaps.length ? { scriptGaps } : {}),
           inactive,
@@ -703,7 +708,7 @@ export async function runAnalyzer(
       ...builds,
       target: buildFor,
       cfgFlags,
-      facts,
+      facts: indexedFacts,
       cached: false,
       ...(cacheIdentity ? { cacheIdentity } : {}),
       key: hashParts(key, fingerprint),

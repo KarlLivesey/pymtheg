@@ -9,7 +9,11 @@
  */
 import { dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
-import type { Metadata, MetadataTarget } from "./toolchain-cargo.js";
+import {
+  markedVersion,
+  type Metadata,
+  type MetadataTarget,
+} from "./toolchain-cargo.js";
 import type { UnitFeatures } from "./toolchain-cargo-run.js";
 
 /** What `cargo check` made for one package. */
@@ -326,7 +330,7 @@ function addWorkspace(
         edition: EDITIONS.includes(pkg.edition ?? "")
           ? pkg.edition!
           : EDITIONS.at(-1)!,
-        version: pkg.version ?? "0.0.0",
+        version: markedVersion(pkg),
         deps: [],
         cfg: [...cfgFlags, ...ownFlags(nodes.get(pkg.id)?.features, built)],
         env: {
