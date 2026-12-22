@@ -6,7 +6,6 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
-import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { languageRegistry } from "../dist/graph/index.js";
@@ -192,17 +191,19 @@ test("the index report names the TypeScript analysis path", async () => {
       { registry: small },
     );
     // The call to f in app/use.ts: resolved into lib/edit.ts, as cold.
-    const db = new DatabaseSync(
+    const graph = openSqliteGraphStore(
       join(budgeted, ".pymtheg/rebuildable/graph.sqlite"),
+      undefined,
       { readOnly: true },
     );
-    const call = db
-      .prepare(
-        "SELECT l.resolution, s.file FROM graph_links l LEFT JOIN graph_symbols s ON s.id = l.target WHERE l.file = 'app/use.ts' AND l.kind = 'calls'",
-      )
-      .all()
-      .map((row) => ({ ...row }));
-    db.close();
+    const call = graphStore
+      .linksForFile(graph, "app/use.ts")
+      .filter(({ kind }) => kind === "calls")
+      .map(({ resolution, targetId }) => ({
+        resolution,
+        file: graphStore.getSymbol(graph, targetId)?.file,
+      }));
+    graphStore.close(graph);
     assert.deepEqual(
       [synced.sync.report?.analysisPaths?.[0]?.path, call],
       ["full", [{ resolution: "resolved", file: "lib/edit.ts" }]],

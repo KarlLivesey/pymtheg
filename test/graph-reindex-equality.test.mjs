@@ -16,7 +16,6 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
@@ -415,17 +414,19 @@ test("a no-edit index writes nothing and answers beside another writer", async (
     assert.deepEqual(readFileSync(tree.graph), before);
     // Another connection holds the write lock with an uncommitted graph
     // write and does not wait: the answer is the committed graph.
-    const writer = new DatabaseSync(tree.graph, { timeout: 0 });
+    const writer = openSqliteGraphStore(tree.graph);
     try {
-      writer.exec("BEGIN IMMEDIATE");
-      writer.exec("DELETE FROM graph_links");
+      writer.db.exec("BEGIN IMMEDIATE");
+      for (const { path } of graphStore.fileInventory(writer))
+        graphStore.removeFile(writer, path);
+      assert.equal(graphStore.counts(writer).links, 0);
       const beside = await executeGraph({ command: "index", root: tree.root });
       assert.equal(beside.sync.complete, true);
       assert.equal(beside.sync.revision, first.sync.revision);
       assert.deepEqual(beside.counts, first.counts);
     } finally {
-      writer.exec("ROLLBACK");
-      writer.close();
+      writer.db.exec("ROLLBACK");
+      graphStore.close(writer);
     }
     assert.deepEqual(readFileSync(tree.graph), before);
     // Metadata a copy or restore of the tree moves (ctime here; inodes too),

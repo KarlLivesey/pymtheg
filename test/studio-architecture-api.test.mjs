@@ -28,6 +28,7 @@ import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { until } from "./until.ts";
 import * as graphStore from "../dist/graph/store.js";
+import { executeGraph } from "../dist/graph/commands.js";
 import { storagePath } from "../dist/storage/local.js";
 import { startStudio } from "../dist/studio/server.js";
 import { HistoryArchiveTooLarge } from "../dist/architecture/history.js";
@@ -2241,29 +2242,6 @@ test("a planning record shows its requirement links to code and their state afte
         .recordChanged,
       true,
     );
-    // A consistent copy of the graph store as it is now; with `sequence`,
-    // its completion sequence set to that (and the file made larger).
-    const graphCopies = await mkdtemp(join(tmpdir(), "pym-graph-copy-"));
-    const graphCopy = (name, sequence) => {
-      const path = join(graphCopies, name);
-      const live = new DatabaseSync(storagePath(root, "graph"), {
-        readOnly: true,
-      });
-      live.exec(`VACUUM INTO '${path}'`);
-      live.close();
-      if (sequence !== undefined) {
-        const db = new DatabaseSync(path);
-        db.prepare(
-          "UPDATE graph_meta SET value = ? WHERE key = 'completion-sequence'",
-        ).run(sequence);
-        db.prepare("INSERT INTO graph_meta VALUES ('padding', ?)").run(
-          "x".repeat(1 << 16),
-        );
-        db.close();
-      }
-      return readFileSync(path);
-    };
-    const graphBefore = graphCopy("before.sqlite");
     await writeFile(
       file,
       "export function total(n: number) { return n + 2; }\n",
@@ -2278,6 +2256,25 @@ test("a planning record shows its requirement links to code and their state afte
       const { readCheckpoint } = await import(
         "../dist/graph/command-checkpoint.js"
       );
+      const graphCopies = await mkdtemp(join(tmpdir(), "pym-graph-copy-"));
+      // First indexes of two trees under one project: each publishes its
+      // completion at the same sequence. The second graph is larger.
+      const graphOf = async (name, functions) => {
+        const tree = join(graphCopies, name);
+        await mkdir(tree);
+        await writeFile(
+          join(tree, "a.ts"),
+          Array.from(
+            { length: functions },
+            (_, i) => `export function f${i}() { return ${i}; }\n`,
+          ).join(""),
+        );
+        const path = storagePath(tree, "graph", true);
+        graphStore.close(graphStore.openSqliteGraphStore(path, "copied"));
+        const index = await executeGraph({ command: "index", root: tree });
+        assert.equal(index.sync.complete, true);
+        return readFileSync(path);
+      };
       const target = join(graphCopies, "store.sqlite");
       const read = (bytes) => {
         writeFileSync(target, bytes);
@@ -2294,10 +2291,8 @@ test("a planning record shows its requirement links to code and their state afte
           graphStore.close(store);
         }
       };
-      const [sequence, kept] = read(graphBefore);
-      const [copied, keptAfter, stored] = read(
-        graphCopy("after.sqlite", sequence),
-      );
+      const [sequence, kept] = read(await graphOf("before", 1));
+      const [copied, keptAfter, stored] = read(await graphOf("after", 100));
       assert.equal(copied, sequence);
       assert.notDeepEqual(stored, kept);
       assert.deepEqual(keptAfter, stored);

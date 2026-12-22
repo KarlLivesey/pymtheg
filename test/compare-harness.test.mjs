@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT
 // SW-2 comparison harness: normalising and matching on tiny fixtures.
 // No network, no tools installed: the adapters' readers are fed hand-made
-// SQLite stores and graph files in a temporary folder.
+// graphs and graph files in a temporary folder.
 
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
+import { contentHash } from "../dist/graph/identity.js";
+import * as graphStore from "../dist/graph/store.js";
 import * as pymtheg from "../scripts/compare/adapters/pymtheg.ts";
 import {
   countBy,
@@ -49,94 +50,83 @@ test("names: harmless spelling differences normalise to one name", () => {
 });
 
 function pymthegStore(dir) {
-  const db = new DatabaseSync(join(dir, "graph.sqlite"));
-  db.exec(`CREATE TABLE graph_files(path TEXT PRIMARY KEY, body TEXT NOT NULL, status TEXT NOT NULL);
-    CREATE TABLE graph_parse_failures(path TEXT PRIMARY KEY, hash TEXT, module TEXT, version TEXT);
-    CREATE TABLE graph_symbols(id TEXT PRIMARY KEY, file TEXT NOT NULL, name TEXT NOT NULL, kind TEXT NOT NULL, body TEXT NOT NULL);
-    CREATE TABLE graph_links(id TEXT PRIMARY KEY, file TEXT NOT NULL, source TEXT, target TEXT, kind TEXT NOT NULL, body TEXT NOT NULL, module TEXT NOT NULL, origin TEXT NOT NULL, resolution TEXT NOT NULL);
-    CREATE TABLE graph_candidates(link TEXT NOT NULL, symbol TEXT NOT NULL, kind TEXT NOT NULL, PRIMARY KEY(link, symbol));
-    CREATE TABLE graph_library_targets(link TEXT NOT NULL, role TEXT NOT NULL, unit TEXT, symbol TEXT);`);
   const src =
     "package shop\n\n// é😀\nfunc Restock(s *Store) {\n\ts.Put(1)\n\tunknown()\n\tx.Get()\n}\n\nfunc (s *Store) Put(n int) {}\nfunc (b *Box) Get() {}\nfunc (c *Cart) Get() {}\n";
-  const at = (needle) => src.indexOf(needle);
-  db.prepare("INSERT INTO graph_files VALUES ('shop.go','{}','clean')").run();
-  const sym = (id, name, kind, start, data = {}, identity = name) =>
-    db.prepare("INSERT INTO graph_symbols VALUES (?,?,?,?,?)").run(
-      id,
-      "shop.go",
-      name,
-      kind,
-      JSON.stringify({
-        name,
-        kind,
-        identity,
-        range: { start, end: start + 1 },
-        data,
-      }),
-    );
-  sym("symbol:f", "shop.go", "file", 0);
-  sym("symbol:restock", "Restock", "function", at("func Restock"));
-  sym(
-    "symbol:put",
-    "Put",
-    "method",
-    at("func (s *Store) Put"),
-    { receiver: "Store", pointer: true },
-    "(*Store).Put",
-  );
-  sym(
-    "symbol:boxget",
-    "Get",
-    "method",
-    at("func (b *Box)"),
-    { receiver: "Box" },
-    "(*Box).Get",
-  );
-  sym(
-    "symbol:cartget",
-    "Get",
-    "method",
-    at("func (c *Cart)"),
-    { receiver: "Cart" },
-    "(*Cart).Get",
-  );
-  const link = (id, target, start, targetName, resolution, data = {}) =>
-    db
-      .prepare("INSERT INTO graph_links VALUES (?,?,?,?,?,?,?,?,?)")
-      .run(
-        id,
-        "shop.go",
-        "symbol:restock",
-        target,
-        "calls",
-        JSON.stringify({ targetName, range: { start, end: start + 1 }, data }),
-        "go",
-        "parse",
-        resolution,
-      );
-  link(
-    "link:aaaaaaaaaaaaaaaa1",
-    "symbol:put",
-    at("s.Put"),
-    "s.Put",
-    "resolved",
-  );
-  link(
-    "link:aaaaaaaaaaaaaaaa2",
-    null,
-    at("unknown()"),
-    "unknown",
-    "unresolved",
-    { reason: "no-symbol" },
-  );
-  link("link:aaaaaaaaaaaaaaaa3", null, at("x.Get"), "x.Get", "ambiguous", {
-    open: { reason: "receiver-type-unknown" },
+  const range = (needle) => {
+    const start = src.indexOf(needle);
+    return { start, end: start + 1 };
+  };
+  const sym = (key, name, kind, needle, data = {}, identity = name) => ({
+    key,
+    name,
+    kind,
+    identity,
+    range: range(needle),
+    data,
   });
-  db.prepare(
-    "INSERT INTO graph_candidates VALUES ('link:aaaaaaaaaaaaaaaa3','symbol:boxget','calls'),('link:aaaaaaaaaaaaaaaa3','symbol:cartget','calls')",
-  ).run();
-  db.close();
-  return { db: join(dir, "graph.sqlite"), readText: () => src };
+  const call = (targetName, data = {}) => ({
+    sourceKey: "restock",
+    kind: "calls",
+    targetName,
+    range: range(targetName),
+    data,
+  });
+  const db = join(dir, "graph.sqlite");
+  const store = graphStore.openSqliteGraphStore(db, "compare");
+  graphStore.replaceFile(store, {
+    path: "shop.go",
+    text: src,
+    hash: contentHash(src),
+    module: "go",
+    version: "1",
+    result: {
+      status: "clean",
+      diagnostics: [],
+      symbols: [
+        sym("file", "shop.go", "file", "package"),
+        sym("restock", "Restock", "function", "func Restock"),
+        sym(
+          "put",
+          "Put",
+          "method",
+          "func (s *Store) Put",
+          { receiver: "Store", pointer: true },
+          "(*Store).Put",
+        ),
+        sym(
+          "boxget",
+          "Get",
+          "method",
+          "func (b *Box)",
+          { receiver: "Box" },
+          "(*Box).Get",
+        ),
+        sym(
+          "cartget",
+          "Get",
+          "method",
+          "func (c *Cart)",
+          { receiver: "Cart" },
+          "(*Cart).Get",
+        ),
+      ],
+      links: [
+        call("s.Put"),
+        call("unknown", { reason: "no-symbol" }),
+        call("x.Get", { open: { reason: "receiver-type-unknown" } }),
+      ],
+    },
+  });
+  const id = (key) =>
+    graphStore.findSymbols(store).find((symbol) => symbol.key === key).id;
+  const link = (name) =>
+    graphStore.links(store).find(({ targetName }) => targetName === name).id;
+  graphStore.resolveLinks(store, [
+    { linkId: link("s.Put"), targetId: id("put") },
+    { linkId: link("x.Get"), candidateIds: [id("boxget"), id("cartget")] },
+  ]);
+  graphStore.close(store);
+  return { db, readText: () => src };
 }
 
 test("pymtheg: definite, candidate set and unresolved stay distinct", () => {

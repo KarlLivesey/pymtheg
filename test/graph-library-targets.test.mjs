@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { DatabaseSync } from "node:sqlite";
-import { cp, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import {
@@ -14,9 +14,15 @@ import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import toy from "../dist/graph/languages/toy/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import { storedRows } from "../dist/graph/store-dump.js";
+import { GRAPH_SCHEMA } from "../dist/graph/store-schema.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 const fixture = new URL("./fixtures/graph-library-targets/", import.meta.url);
+const schema3 = new URL(
+  "./fixtures/graph-command/main-schema-3.sql",
+  import.meta.url,
+);
 const registry = languageRegistry([toy]);
 async function project(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-library-targets-"));
@@ -185,19 +191,6 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
   });
 });
 
-/** The schema-3 (0.1.0) triggers, as that release created them. */
-const schema3Triggers = `CREATE TRIGGER graph_target_changed AFTER UPDATE OF target ON graph_links
-  WHEN OLD.target IS NOT NEW.target BEGIN
-    UPDATE graph_links SET resolution=CASE WHEN NEW.target IS NOT NULL THEN 'resolved'
-      WHEN EXISTS(SELECT 1 FROM graph_candidates WHERE link=NEW.id) THEN 'ambiguous' ELSE 'unresolved' END WHERE id=NEW.id;
-  END;
-  CREATE TRIGGER graph_candidate_removed AFTER DELETE ON graph_candidates BEGIN
-    UPDATE graph_links SET resolution=CASE WHEN target IS NOT NULL THEN 'resolved'
-      WHEN EXISTS(SELECT 1 FROM graph_candidates WHERE link=OLD.link) THEN 'ambiguous' ELSE 'unresolved' END
-      WHERE id=OLD.link AND resolution IS NOT CASE WHEN target IS NOT NULL THEN 'resolved'
-      WHEN EXISTS(SELECT 1 FROM graph_candidates WHERE link=OLD.link) THEN 'ambiguous' ELSE 'unresolved' END;
-  END;`;
-
 test("a 0.1.0 (schema 3) graph needs a writable open, which migrates it in place", async () => {
   await project(async (root, scratch) => {
     await writeFile(join(root, "a.toy"), "def main\ncall helper\n");
@@ -207,11 +200,10 @@ test("a 0.1.0 (schema 3) graph needs a writable open, which migrates it in place
     await indexProject(root, registry, graphStore.graphStorage(store));
     const before = graphStore.links(store);
     graphStore.close(store);
+    // The same tree's graph, as that release stored it.
+    await rm(database);
     const raw = new DatabaseSync(database);
-    raw.exec(`DROP TABLE graph_library_targets;
-      DROP TRIGGER graph_target_changed; DROP TRIGGER graph_candidate_removed;
-      ${schema3Triggers}
-      UPDATE graph_meta SET value='3' WHERE key='schema';`);
+    raw.exec(await readFile(schema3, "utf8"));
     raw.close();
     // Its sets of possible targets would read as resolved: no read-only open.
     assert.throws(
@@ -232,12 +224,13 @@ test("a 0.1.0 (schema 3) graph needs a writable open, which migrates it in place
       ["library"],
     );
     graphStore.close(store);
-    const check = new DatabaseSync(database, { readOnly: true });
-    assert.equal(
-      check.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()
-        .value,
-      "6",
+    // Migrated to the current schema, which a read-only open takes.
+    const check = openSqliteGraphStore(database, "p", { readOnly: true });
+    assert.ok(
+      storedRows(check).graph_meta.includes(
+        JSON.stringify(["schema", GRAPH_SCHEMA]),
+      ),
     );
-    check.close();
+    graphStore.close(check);
   });
 });
