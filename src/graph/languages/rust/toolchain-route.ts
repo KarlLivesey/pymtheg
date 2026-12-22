@@ -323,6 +323,7 @@ async function route(
       withheld: subWithheld,
       partial,
       facts: run.facts,
+      expansions: run.expansions,
       standardImpls: standardImpls.methods,
       // As the freshness check resolves it: an uncached run by its base key.
       key: run.cached || run.cacheIdentity ? run.key : base.key,
@@ -421,6 +422,10 @@ async function route(
       ? { featureGated: { files: gates.size, setting: ALL_FEATURES_SETTING } }
       : {}),
     withheld: withheld as unknown as Json,
+    // Why answers under attribute macros stay withheld, when none is read.
+    ...(run.expansions.unavailable
+      ? { expansionsUnavailable: run.expansions.unavailable }
+      : {}),
     join: joined.counts as unknown as Json,
   });
   // A partial index answers no link: a missing build script output or

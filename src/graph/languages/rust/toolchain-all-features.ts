@@ -57,7 +57,7 @@ export function joinPass(
         result: file.result,
         symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
       })),
-    { ...run.facts, standardImpls },
+    { ...run.facts, standardImpls, expansions: run.expansions.files },
     false,
     missingSites,
   );

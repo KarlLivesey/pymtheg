@@ -19,6 +19,8 @@ export type SymbolFact = {
   end: number;
   conditions: string[];
   opaque: boolean;
+  /** The attribute macros over the item, as written. */
+  opaqueAttributes: string[];
   gatedFields: string[];
   /** Named fields (not cfg-gated): name and declared type text. */
   fieldTypes: Map<string, string>;
@@ -71,7 +73,10 @@ export interface SelectionFacts {
   /** The checkout symbols by name, for names written in a type. */
   symbolsByName: Map<string, string[]>;
   /** Items under an attribute macro source-only cannot see through, by file. */
-  opaqueItems: Map<string, { start: number; end: number }[]>;
+  opaqueItems: Map<
+    string,
+    { start: number; end: number; attributes: string[] }[]
+  >;
   /** Bindings per scope and name (see `importNamespaces`). */
   bindings: Map<string, number>;
   /** Per answer, the scopes whose `use` re-exports it. */
@@ -122,6 +127,9 @@ function symbolFacts(
         end: symbol.range.end,
         conditions: ((data.conditions ?? []) as string[]).map(String),
         opaque: !!data.underOpaqueAttribute,
+        opaqueAttributes: ((data.opaqueAttributes ?? []) as string[]).map(
+          String,
+        ),
         gatedFields: ((data.gatedFields ?? []) as Json[]).map(String),
         fieldTypes: new Map(
           ((data.fields ?? []) as Json[]).flatMap((x) =>
@@ -362,7 +370,11 @@ export function selectionFacts(
   for (const fact of selection.symbolFact.values())
     if (fact.opaque) {
       const list = selection.opaqueItems.get(fact.file) ?? [];
-      list.push({ start: fact.start, end: fact.end });
+      list.push({
+        start: fact.start,
+        end: fact.end,
+        attributes: fact.opaqueAttributes,
+      });
       selection.opaqueItems.set(fact.file, list);
     }
   bindingFacts(selection, updated, facts, byPath, resolutions);

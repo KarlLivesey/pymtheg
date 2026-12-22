@@ -38,12 +38,14 @@ import {
   STD,
 } from "./toolchain-join-symbols.js";
 import {
+  type FileText,
   type Occurrence,
   openFileText,
   textByte,
   textLineAt,
   textSlice,
 } from "./toolchain-join-text.js";
+import type { KeptNames } from "./toolchain-expansions.js";
 import {
   createTraceRecorder,
   indexOccurrences,
@@ -62,7 +64,7 @@ export {
 export interface JoinFile {
   path: string;
   text: string;
-  result: Pick<ParseResult, "symbols" | "links">;
+  result: Pick<ParseResult, "symbols" | "links" | "data">;
   /** The graph id of each of result.symbols, in order. */
   symbolIds: readonly string[];
 }
@@ -74,6 +76,8 @@ export interface JoinFacts {
   selected?: SelectedTarget;
   /** Exact impl monikers verified against the trusted compiler's sources. */
   standardImpls?: ReadonlyMap<string, string>;
+  /** The names attribute macros kept, by file (toolchain-expansions). */
+  expansions?: Readonly<Record<string, readonly KeptNames[]>>;
 }
 
 export interface SelectedTarget {
@@ -106,6 +110,8 @@ export interface LinkTrace {
   enclosing?: string;
   /** A second pass can fill one missing site in an otherwise indexed file. */
   configuration?: string;
+  /** The attribute macros, as written, whose expansion kept this name. */
+  keptBy?: string[];
   functionKey?: string;
   /** A path's trace. */
   entries?: TraceEntry[];
@@ -151,6 +157,34 @@ export interface LibraryKey {
   scipVersion: string;
 }
 
+/** Each name's byte offset, with the written attributes that kept it. */
+function keptNames(
+  file: JoinFile,
+  text: FileText,
+  expansions: readonly KeptNames[] = [],
+): Map<number, string[]> {
+  const kept = new Map<number, string[]>();
+  if (!expansions.length) return kept;
+  const written = (
+    file.result.data as
+      | { opaqueAttributes?: { start: number; name: string }[] }
+      | undefined
+  )?.opaqueAttributes;
+  const names = new Map(
+    written?.map(({ start, name }) => [textByte(text, start), name]),
+  );
+  for (const { attribute, kept: starts } of expansions) {
+    const name = names.get(attribute);
+    if (name === undefined) continue;
+    for (const start of starts) {
+      const by = kept.get(start);
+      if (by) by.push(name);
+      else kept.set(start, [name]);
+    }
+  }
+  return kept;
+}
+
 export function joinScip(
   documents: readonly ScipDocument[],
   files: readonly JoinFile[],
@@ -186,6 +220,12 @@ export function joinScip(
     const t = texts.get(f.path)!;
     const list = occurrences.get(f.path);
     let ownerIndices: Map<string, number> | undefined;
+    const kept = keptNames(f, t, facts.expansions?.[f.path]);
+    const trace = (index: number, siteStart: number, end: number) => {
+      recordTrace(tracer, f, f.result.links[index]!, index, siteStart, end);
+      const keptBy = kept.get(textByte(t, siteStart));
+      if (keptBy) tracer.traces.get(f.path)!.get(index)!.keptBy = keptBy;
+    };
     f.result.links.forEach((link, index) => {
       const why = ((): string => {
         const allowed = KINDS[link.kind];
@@ -286,7 +326,7 @@ export function joinScip(
           let locals = localAnswers.get(f.path);
           if (!locals) localAnswers.set(f.path, (locals = new Set()));
           locals.add(index);
-          recordTrace(tracer, f, link, index, site.s, e);
+          trace(index, site.s, e);
           return binding
             ? "answer:local-binding"
             : `answer:${namespace === "type" ? "type" : "const"}-parameter`;
@@ -356,7 +396,7 @@ export function joinScip(
             scipVersion: p.version,
           });
           // Design B governs library answers too.
-          recordTrace(tracer, f, link, index, site.s, e);
+          trace(index, site.s, e);
           return "library";
         }
         const name = textSlice(texts.get(def.path)!, def.s, def.e).replace(
@@ -372,7 +412,7 @@ export function joinScip(
         );
         if (!found) return "none:no-graph-symbol";
         offer(f.path, index, found.id);
-        recordTrace(tracer, f, link, index, site.s, e);
+        trace(index, site.s, e);
         // C-43 review: an associated type or const named through a trait
         // (`S::Error`, `Self::SIDES` in generic code) is answered with the
         // trait's declaration, which is what the code names; counted apart.
