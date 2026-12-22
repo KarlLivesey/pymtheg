@@ -10,7 +10,7 @@ import type {
   ProjectAnalysisContext,
   ResolutionContext,
 } from "../../types.js";
-import type { crates } from "./cargo.js";
+import type { Crate, crates } from "./cargo.js";
 import type { LibraryAudit } from "./library-audit.js";
 import type { MacroScopeAudit } from "./macro-scope.js";
 import { readAttributeContexts } from "./resolve-attributes.js";
@@ -56,6 +56,8 @@ export function resolveRust(
   ctx: Pick<ResolutionContext, "projectId" | "symbols" | "links"> & {
     linkProgress?: ProjectAnalysisContext["linkProgress"];
     contextFiles: Parameters<typeof crates>[0];
+    /** Its crates, when the caller has worked them out (index-input.ts). */
+    crates?: readonly Crate[];
     /** Locked dependency source of this index (dependency-source.ts). */
     dependencyReader?: DependencyReader;
     files: readonly {

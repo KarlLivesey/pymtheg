@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-// A parse-pool.ts worker: parses each file it is sent with the module's
-// parse function and replies with its outcome, in the order sent.
+// A parse-pool.ts worker, a thread or a process: calls the module's function
+// on each file it is sent and replies with its outcome, in the order sent.
 import "../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import type {
@@ -8,29 +8,36 @@ import type {
   ParseRequest,
   ParseWorkerData,
 } from "./parse-pool.js";
-import type { ParseResult, SourceInput } from "./types.js";
+import type { SourceInput } from "./types.js";
 
-const { entry, name } = workerData as ParseWorkerData;
-const parse = (
-  (await import(entry)) as Record<
-    string,
-    (source: SourceInput) => ParseResult | Promise<ParseResult>
-  >
-)[name]!;
+const { entry, name } = parentPort
+  ? (workerData as ParseWorkerData)
+  : { entry: process.argv[2]!, name: process.argv[3]! };
+const reply = (message: ParseReply) =>
+  parentPort ? parentPort.postMessage(message) : process.send!(message);
+const loaded = import(entry) as Promise<
+  Record<string, (source: SourceInput) => unknown>
+>;
 // One file at a time, in arrival order: the parse may keep state between
 // its awaits (a module-level parser), as it does in the indexer's thread.
-let queue = Promise.resolve();
-parentPort!.on("message", ({ id, path, text }: ParseRequest) => {
+let queue: Promise<unknown> = loaded;
+const receive = ({ id, path, text }: ParseRequest) => {
   queue = queue.then(async () => {
-    let reply: ParseReply;
+    const read = (await loaded)[name]!;
+    let outcome;
     try {
-      reply = { id, result: await parse({ path, text }) };
+      outcome = { result: await read({ path, text }) };
     } catch (error) {
-      reply = {
-        id,
+      outcome = {
         error: error instanceof Error ? error.message : String(error),
       };
     }
-    parentPort!.postMessage(reply);
+    reply({ id, ...outcome });
   });
-});
+};
+if (parentPort) parentPort.on("message", receive);
+else {
+  process.on("message", receive);
+  // The index has gone: so does this worker.
+  process.on("disconnect", () => process.exit(0));
+}

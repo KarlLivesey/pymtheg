@@ -28,9 +28,11 @@ import { linkOrder, pathOrder, symbolOrder } from "./order.js";
 import {
   analysisInput,
   beyondTest,
-  crateRoots,
+  cratesOf,
   decodedInput,
   OPEN_DATA,
+  type PerFileResults,
+  rootsOf,
   type RustAnalysisInput,
   type ScopedRequest,
   type ToolchainDecisions,
@@ -73,6 +75,8 @@ function scopedAnalysis(request: ScopedRequest):
       isomorphic: boolean;
       /** File facts read as text to find those spelling a changed name. */
       nameTextsRead: number;
+      /** Resolver setups built: none, one, or one per state of the files. */
+      setupsMade: number;
       /** The kept process's setup stood for its analysis (keptSetup). */
       keptSetupReused?: true;
       /** It stood for the check of the scope's old facts. */
@@ -85,9 +89,9 @@ function scopedAnalysis(request: ScopedRequest):
     dependencySources,
     scope: edited,
     previous,
-    perFile,
     keptSetup,
     wordFilters,
+    crates = cratesOf(pathOrder(contextFiles), files),
   } = request;
   const dependencyReader = request.dependencyReader;
   const sources = dependencySources
@@ -95,7 +99,7 @@ function scopedAnalysis(request: ScopedRequest):
     : {};
   const before = new Map(previous.map((file) => [file.path, file]));
   const current = new Map(files.map((file) => [file.path, file]));
-  const roots = crateRoots(contextFiles, files);
+  const roots = rootsOf(crates);
   // Isomorphic: every fact of the file is the same up to offset ranks, so
   // its old and new lookups are the same and one check covers both.
   let isomorphic = true;
@@ -138,35 +142,50 @@ function scopedAnalysis(request: ScopedRequest):
   // The scope decided with its old facts: whether those lookups met a cut.
   // Run first, while the kept setup is the one made from these records (the
   // last run's): it stands for this pass's, so an edit that changes a
-  // surface makes one setup, not two. It gets a copy of the kept setup's
-  // record, so what it keeps is never kept; the snapshot it restores from
-  // is refilled from its own copies on each use (resolve-twice.ts), so a
-  // pass that throws leaves it as it was.
+  // surface makes one setup, not two. When no surface changed, a setup this
+  // pass makes stands for the analysis below too, so it is kept for it (in
+  // this run's own record without a kept process). When one changed it does
+  // not: the pass gets a copy of the kept record, so what it keeps is never
+  // kept, or none. The snapshot it restores from is refilled from its own
+  // copies on each use (resolve-twice.ts), so a pass that throws leaves it
+  // as it was.
+  const setup = keptSetup ?? (isomorphic || names.size ? undefined : {});
+  const checkSetup = !names.size
+    ? setup
+    : keptSetup?.snapshot && { ...keptSetup };
+  // What both passes read, made once: the crates, the setup's key and each
+  // unedited file's input and identities.
+  const shared = {
+    projectId,
+    contextFiles,
+    ...sources,
+    crates,
+    scope,
+    handOverScope: true,
+    perFile: request.perFile ?? (new WeakMap() satisfies PerFileResults),
+    ...(setup
+      ? { setupKey: setupKeyOf(projectId, contextFiles, dependencySources) }
+      : {}),
+  };
   let checkSetupReused = false;
+  let setupsMade = 0;
   if (!isomorphic) {
     const check = rustPhases.analyze({
-      projectId,
+      ...shared,
       files: restored,
-      contextFiles,
-      ...sources,
-      scope,
-      handOverScope: true,
-      ...(perFile ? { perFile } : {}),
-      ...(keptSetup ? { keptSetup: { ...keptSetup } } : {}),
+      ...(checkSetup ? { keptSetup: checkSetup } : {}),
     });
     checkSetupReused = !!check.keptSetupReused;
+    if (!checkSetupReused) setupsMade++;
     if (cut(check)) return { reason: "lookup-cut" };
   }
   const analysis = rustPhases.analyze({
-    projectId,
+    ...shared,
     files,
-    contextFiles,
-    ...sources,
-    scope,
-    handOverScope: true,
-    ...(perFile ? { perFile } : {}),
-    ...(keptSetup ? { keptSetup } : {}),
+    ...(setup ? { keptSetup: setup } : {}),
   });
+  const keptSetupReused = !!analysis.keptSetupReused && !setupsMade;
+  if (!analysis.keptSetupReused) setupsMade++;
   if (!analysis.resolution || (cut(analysis) && !isomorphic))
     return { reason: "lookup-cut" };
   // An answer met through a cut can depend on which lookups ran first.
@@ -204,7 +223,8 @@ function scopedAnalysis(request: ScopedRequest):
     cuts: analysis.cuts,
     isomorphic,
     nameTextsRead,
-    ...(analysis.keptSetupReused ? { keptSetupReused: true as const } : {}),
+    setupsMade,
+    ...(keptSetupReused ? { keptSetupReused: true as const } : {}),
     ...(checkSetupReused ? { checkSetupReused: true as const } : {}),
   };
 }
@@ -258,6 +278,27 @@ export function analyzeScopedOnly(encoded: ScopedRequest) {
     : { scoped: false as const, reason: scoped.reason };
 }
 
+/**
+ * What a kept setup was made from besides the files: the project, its
+ * contexts and dependency sources. Also which locked packages' sources are
+ * not in Cargo's cache (a `cargo fetch` elsewhere adds them): setup reads
+ * the ones it finds. Taken before a run's setup, so a change during it
+ * counts too.
+ */
+const setupKeyOf = (
+  projectId: string,
+  contextFiles: RustAnalysisInput["contextFiles"],
+  dependencySources: DependencySources | undefined,
+) =>
+  contentHash(
+    JSON.stringify([
+      projectId,
+      pathOrder(contextFiles),
+      dependencySources ?? null,
+      dependencySources ? absentSources(dependencySources, false).absent : null,
+    ]),
+  );
+
 /** What a scoped analysis read outside the checkout (DependencyReads). */
 const scopedReads = (reader: DependencyReader | undefined) =>
   reader ? { dependencyReads: [...reader.reads] } : {};
@@ -274,7 +315,8 @@ export const rustPhases = {
           dependencyReader: openDependencySources(dependencySources),
         }
       : {};
-    const scoped = scopedAnalysis({ ...request, ...dependency });
+    const crates = cratesOf(pathOrder(contextFiles), files);
+    const scoped = scopedAnalysis({ ...request, ...dependency, crates });
     if ("files" in scoped)
       return {
         scoped: true as const,
@@ -289,6 +331,7 @@ export const rustPhases = {
         files,
         contextFiles,
         ...dependency,
+        crates,
         ...(toolchain ? { toolchain } : {}),
       }),
     };
@@ -310,6 +353,7 @@ export const rustPhases = {
     /** What its reader read outside the checkout (DependencyReads). */
     dependencyReads?: [string, string][];
   } {
+    const given = decodedInput(encoded);
     const {
       projectId,
       files: listed,
@@ -321,11 +365,12 @@ export const rustPhases = {
       handOverScope,
       perFile,
       keptSetup,
-    } = decodedInput(encoded);
+    } = given;
     const files = pathOrder(listed),
       contextFiles = pathOrder(contexts);
     const inScope = scope ? new Set(scope) : undefined;
-    const roots = crateRoots(contextFiles, files);
+    const crates = given.crates ?? cratesOf(contextFiles, files);
+    const roots = rootsOf(crates);
     // A kept record's input and identities depend only on it, its own crate
     // entry and the project: computed once while the record is kept. The
     // input is handed out as a shallow copy, whose fields this pass replaces.
@@ -419,21 +464,10 @@ export const rustPhases = {
     // nothing else (setup-surface.ts). Such a file's run uses the kept
     // symbols and surface links (the same ids, labels and data, surface links
     // first: parse.ts) with its own file-local links.
-    // Also which locked packages' sources are not in Cargo's cache (a
-    // `cargo fetch` elsewhere adds them): setup reads the ones it finds.
-    // Taken before this run's setup, so a change during it counts too.
     const setupKey =
       keptSetup && !toolchain
-        ? contentHash(
-            JSON.stringify([
-              projectId,
-              contextFiles,
-              dependencySources ?? null,
-              dependencySources
-                ? absentSources(dependencySources, false).absent
-                : null,
-            ]),
-          )
+        ? (given.setupKey ??
+          setupKeyOf(projectId, contextFiles, dependencySources))
         : undefined;
     const kept = keptSetup?.files;
     const reuse =
@@ -555,6 +589,7 @@ export const rustPhases = {
         files: resolverFiles,
         linkProgress: inScope ? undefined : linkProgress,
         contextFiles,
+        crates,
         ...(reader ? { dependencyReader: reader } : {}),
         symbols: symbolOrder(facts.flatMap((f) => f.symbols)),
         links: linkOrder(facts.flatMap((f) => f.links)),

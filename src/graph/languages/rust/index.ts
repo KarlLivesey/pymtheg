@@ -53,7 +53,6 @@ import { moduleVersion } from "../module-version.js";
 
 export {
   analysisInput,
-  crateRoots,
   uncertaintyReasons,
   type ToolchainDecisions,
 } from "./index-input.js";
@@ -292,10 +291,14 @@ async function sourcesFor(
   await prepareDependencyParser();
   const factsFolder = await usedDependencyFactsFolder(VERSION, root);
   // The toolchain's facts go with the contexts this run derived them for.
-  const standardMacros =
-    current?.contexts === contexts ? current.standardMacros : undefined;
+  // So do their parsed locks.
+  const { standardMacros, locks } =
+    current?.contexts === contexts ? current : {};
+  const home = cargoHome(process.env);
   return {
-    ...dependencySources(contexts, cargoHome(process.env)),
+    ...(locks?.home === home
+      ? locks.sources
+      : dependencySources(contexts, home)),
     ...(factsFolder ? { factsFolder } : {}),
     ...(standardMacros ? { standardMacros } : {}),
   };
@@ -327,7 +330,7 @@ const rust: LanguageModule = {
       new URL("./parse.js", import.meta.url),
       "parseRust",
       sources,
-      signal,
+      { signal, threadsFor: sources.length },
     ),
   // A sync with no Rust change skips the analysis while the Cargo
   // resolution it reads still holds.
@@ -537,6 +540,7 @@ const rust: LanguageModule = {
           if (answer.checkSetupReused) count("analyze.rust.checkSetupReused");
           count("analyze.rust.scopedFiles", answer.scope.length);
           count("analyze.rust.nameTextsRead", answer.nameTextsRead);
+          count("analyze.rust.setupsMade", answer.setupsMade);
           if (answer.isomorphic) count("analyze.rust.isomorphicScopes");
           carryReads(kept, answer.dependencyReads);
           return {
@@ -561,6 +565,7 @@ const rust: LanguageModule = {
           if (output.checkSetupReused) count("analyze.rust.checkSetupReused");
           count("analyze.rust.scopedFiles", output.scope.length);
           count("analyze.rust.nameTextsRead", output.nameTextsRead);
+          count("analyze.rust.setupsMade", output.setupsMade);
           if (output.isomorphic) count("analyze.rust.isomorphicScopes");
           carryReads(kept, output.dependencyReads);
           return {

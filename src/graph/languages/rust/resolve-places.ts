@@ -22,7 +22,8 @@ export function indexSymbols(st: RustResolver) {
   st.files = new Set(
     st.ctx.files.filter((f) => f.module === "rust").map((f) => f.path),
   );
-  st.packages = crates(st.ctx.contextFiles, st.files);
+  // A list of its own: a kept setup empties its containers after each run.
+  st.packages = [...(st.ctx.crates ?? crates(st.ctx.contextFiles, st.files))];
   st.byLocalKey = new Map(st.symbols.map((s) => [`${s.file}|${s.key}`, s]));
 
   for (const s of st.symbols)
