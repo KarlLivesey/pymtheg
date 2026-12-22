@@ -22,6 +22,7 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { conditionsIn, groupEnd, macroBuilds } from "./macro-builds.js";
+import { possible } from "./cfg.js";
 import { compact } from "./parse-syntax.js";
 import { parseSymbol, type ParsedSymbol, type ScipDocument } from "./scip.js";
 import { category, GRAPH_KINDS } from "./toolchain-join-symbols.js";
@@ -177,6 +178,9 @@ function itemCalls({ text, result }: Source): Call[] {
   return calls;
 }
 
+const conditionsOf = (data: Fields): string[] =>
+  ((data.conditions ?? []) as Json[]).map(String);
+
 const path = (scope: Json | undefined) =>
   typeof scope === "string" && scope ? scope.split("::") : [];
 
@@ -236,6 +240,8 @@ function moduleOf(document: ScipDocument): string[] | undefined {
  * its name where it stands (or on its type), a `use` that can bring one, or
  * another macro call there that holds the name. Without one, code that is
  * built where this item is not would not compile, so no answer is wrong.
+ * Nor does one count that is written never to be built beside this item:
+ * those conditions say all there is to say of the two.
  */
 function otherVersions(
   files: readonly Source[],
@@ -245,19 +251,27 @@ function otherVersions(
 ) {
   const word = (text: string, name: string) =>
     new RegExp(`(?<!\\w)${name}(?!\\w)`).test(text);
-  const declared = new Map<string, { path: string; scope: string }[]>();
+  const declared = new Map<
+    string,
+    { path: string; scope: string; conditions: string[] }[]
+  >();
   const uses = new Map<
     string,
-    { scope: string; name: string; glob: string }[]
+    { scope: string; name: string; glob: string; conditions: string[] }[]
   >();
   for (const { path, result } of files) {
-    for (const { key, kind, name, identity } of result.symbols) {
+    for (const symbol of result.symbols) {
+      const { key, kind, name, identity } = symbol;
       if (key === "file" || kind === "impl") continue;
       const same = declared.get(name) ?? [];
       declared.set(name, same);
-      same.push({ path, scope: identity.slice(0, -name.length - 2) });
+      same.push({
+        path,
+        scope: identity.slice(0, -name.length - 2),
+        conditions: conditionsOf(fields(symbol)),
+      });
     }
-    const own: { scope: string; name: string; glob: string }[] = [];
+    const own = [];
     for (const link of result.links) {
       if (link.kind !== "imports") continue;
       const { alias, glob, scope } = fields(link);
@@ -266,6 +280,7 @@ function otherVersions(
         scope: typeof scope === "string" ? scope : "",
         name: typeof alias === "string" && alias ? alias : written.at(-1)!,
         glob: glob || written.at(-1) === "*" ? written[0]! : "",
+        conditions: conditionsOf(fields(link)),
       });
     }
     if (own.length) uses.set(path, own);
@@ -275,9 +290,16 @@ function otherVersions(
   );
   return (path: string, call: Call, item: ParsedSymbol, identity: string) => {
     const name = item.last;
+    const here = conditionsOf(call.data);
+    const beside = ({ conditions }: { conditions: string[] }) =>
+      possible([...here, ...conditions]);
     const others = every.filter(
-      (each) => each.call !== call && each.call.words.has(name),
+      (each) =>
+        each.call !== call &&
+        each.call.words.has(name) &&
+        beside({ conditions: conditionsOf(each.call.data) }),
     );
+    const items = (declared.get(name) ?? []).filter(beside);
     const modules = item.kinds.findIndex((kind) => kind !== "namespace");
     if (item.path.length - modules > 1) {
       // A member: of the same type, wherever its impl is.
@@ -287,7 +309,7 @@ function otherVersions(
         .split("::")
         .at(-1)!;
       return (
-        (declared.get(name) ?? []).some(({ scope }) => word(scope, type)) ||
+        items.some(({ scope }) => word(scope, type)) ||
         others.some(
           ({ call: { words, owner } }) =>
             words.has(type) || word(owner.identity, type),
@@ -295,11 +317,9 @@ function otherVersions(
       );
     }
     const scope = identity.slice(0, -name.length - 2);
-    const elsewhere = declared.has(name) || others.length > 0;
+    const elsewhere = items.length > 0 || others.length > 0;
     return (
-      (declared.get(name) ?? []).some(
-        (each) => each.path === path && each.scope === scope,
-      ) ||
+      items.some((each) => each.path === path && each.scope === scope) ||
       others.some(
         (each) =>
           each.path === path &&
@@ -309,6 +329,7 @@ function otherVersions(
       (uses.get(path) ?? []).some(
         (use) =>
           use.scope === scope &&
+          beside(use) &&
           (use.glob
             ? // What a dependency's module holds is not read here.
               elsewhere ||
@@ -388,13 +409,22 @@ export function macroItems(
       const identity = identityOf(item, module, call);
       if (identity === undefined) continue;
       const macro = buildsOf(call.macro);
+      // What the macro puts over an item decides only between two of them.
+      const chosen =
+        (macro.unread || macro.conditions.size > 0) &&
+        (versions ??= otherVersions(files, calls, crates))(
+          document.path,
+          call,
+          item,
+          identity,
+        );
       const conditions = [
         ...new Set([
           // An attribute stands before what it is for: not on a field.
           ...call.conditions
             .filter(({ at }) => call.start + at < start)
             .map(({ condition }) => condition),
-          ...macro.conditions,
+          ...(chosen ? macro.conditions : []),
         ]),
       ];
       const { scope = "", attributeContext } = call.data;
@@ -414,15 +444,7 @@ export function macroItems(
             macroCall: call.name,
             codeRange: { start: call.start, end: call.end },
             ...(conditions.length ? { macroConditions: conditions } : {}),
-            ...(macro.unread &&
-            (versions ??= otherVersions(files, calls, crates))(
-              document.path,
-              call,
-              item,
-              identity,
-            )
-              ? { macroUnread: true }
-              : {}),
+            ...(chosen && macro.unread ? { macroUnread: true } : {}),
           },
         },
       });
