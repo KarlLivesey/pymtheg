@@ -128,7 +128,7 @@ export function placeExpansions(
         files.set(file, (entry = { dirs: new Set(), groups: new Map() }));
       entry.dirs.add(run.dir);
       let group = entry.groups.get(anchor);
-      if (!group) entry.groups.set(anchor, (group = new Map()));
+      if (!group) entry.groups.set(anchor, (group = new Map<number, string>()));
       group.set(start, latin(text));
     }
   // One pass over the sources finds the files that hold each file's
@@ -198,9 +198,13 @@ export function placeExpansions(
         return at === undefined ? [] : [at];
       }),
     );
-    const known = byPath(attributes, path, () => new Map());
+    const known = byPath(
+      attributes,
+      path,
+      () => new Map<number, Set<number>>(),
+    );
     const earlier = known.get(start);
-    known.set(start, earlier ? earlier.intersection(kept) : kept);
+    known.set(start, earlier ? new Set([...earlier].filter((at) => kept.has(at))) : kept);
   }
   return Object.fromEntries(
     [...attributes].sort().map(([path, list]) => [

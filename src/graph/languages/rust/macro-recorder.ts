@@ -43,6 +43,11 @@ interface TokenTree {
   text: string[];
 }
 const SPAN = 5;
+/**
+ * Contexts above every interned one are roots (one per edition): the name is
+ * written in a file. A lower one is some macro's output, whatever its span.
+ */
+const LAST_INTERNED = 0xffff_ff00;
 
 function names(tree: TokenTree, spans: readonly number[]) {
   const out: { span: readonly number[]; text: string; raw: boolean }[] = [];
@@ -90,6 +95,7 @@ function expansionRecord(
       number,
       number,
     ];
+    if (context <= LAST_INTERNED) continue;
     const found = out.get(place(span)) ?? [];
     const once =
       !raw &&
@@ -175,7 +181,7 @@ export function macroRecorder(
   return {
     request: (line: string) => void requests.push(line),
     /** Called before the answer is passed on, so no record can be missed. */
-    answer(line: string) {
+    answer: (line: string) => {
       const request = requests.shift();
       if (request === undefined) return;
       try {
