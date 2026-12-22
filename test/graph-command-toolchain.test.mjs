@@ -6,7 +6,7 @@ import "./isolated-config.ts";
 // usable one on PATH (missing, or older than the route needs) the toolchain
 // cases are skipped, and say why.
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import {
   cp,
   mkdir,
@@ -25,7 +25,11 @@ import { formatGraph } from "../dist/cli/graph.js";
 import { languageRegistry } from "../dist/graph/registry.js";
 import { openSqliteGraphStore } from "../dist/graph/store.js";
 import go from "../dist/graph/languages/go/index.js";
-import { installation } from "../dist/graph/languages/go/toolchain.js";
+import {
+  installation,
+  runHelper,
+} from "../dist/graph/languages/go/toolchain.js";
+import { systemClock } from "../dist/backends/process.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import {
   revokeTrust,
@@ -341,6 +345,52 @@ test(
       }
       // A synced query re-checks them and sees the edit.
       assert.equal(await implementsA(), false);
+      // An edit between the helper's two runs (the fingerprint, then the
+      // facts) gives no facts and keeps none under the key of the text before.
+      const real = await realpath(root);
+      const tools = join(dir, "tools");
+      const helper = async (work, edit) => {
+        let runs = 0;
+        const clock = {
+          ...systemClock,
+          schedule: (callback, milliseconds) => {
+            if (milliseconds === 600_000 && ++runs === 2) edit?.();
+            return systemClock.schedule(callback, milliseconds);
+          },
+        };
+        const controls = { clock, limitMs: 600_000 };
+        const at = join(dir, work);
+        return runHelper(real, goFound, [], at, undefined, controls, tools);
+      };
+      const dep = join(dir, "replace", "dep");
+      const source = join(dep, "dep.go");
+      const original = join(FIXTURES, "replace", "dep");
+      const text = readFileSync(join(original, "dep.go"), "utf8");
+      const mod = readFileSync(join(original, "go.mod"), "utf8");
+      writeFileSync(source, text);
+      const cold = await helper("cold");
+      assert.match(cold.output, /^S\tuniverse-clean\ttrue$/m);
+      const added = join(dep, "added.go");
+      for (const [edit, restore] of [
+        [() => writeFileSync(source, `//go:build windows\n\n${text}`)],
+        [() => writeFileSync(added, "package dep\n"), () => rmSync(added)],
+        [() => rmSync(source)],
+        [() => writeFileSync(join(dep, "go.mod"), `${mod}\n// edited\n`)],
+        [
+          () => writeFileSync(join(real, "extra.go"), "package app\n"),
+          () => rmSync(join(real, "extra.go")),
+        ],
+      ]) {
+        const during = await helper("edited", edit);
+        assert.match(during.unavailable ?? "facts", /changed during indexing/);
+        restore?.();
+        writeFileSync(source, text);
+        writeFileSync(join(dep, "go.mod"), mod);
+      }
+      const after = await helper("edited");
+      assert.equal(after.key, cold.key);
+      assert.equal(after.cached, false);
+      assert.equal(after.output, cold.output);
     } finally {
       await rm(dir, { recursive: true, force: true });
     }

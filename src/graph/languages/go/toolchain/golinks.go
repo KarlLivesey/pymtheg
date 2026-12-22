@@ -10,7 +10,7 @@
 // project that opted in (`graph.toolchain.go` in .pymtheg/settings.json):
 // running the toolchain on a project is as trusted as building it.
 //
-//	golinks -go <abs go> -goos <os> -goarch <arch> -gopath <dir> -gomodcache <dir> -gocache <fresh dir> [-overlay <file>] <module-dir>
+//	golinks -go <abs go> -goos <os> -goarch <arch> -gopath <dir> -gomodcache <dir> -gocache <fresh dir> [-overlay <file>] [-listing <file>] <module-dir>
 //
 // Everything below follows the W2-L prototype, cut
 // to what the product needs: source mode only, test files included, cgo off
@@ -21,17 +21,30 @@
 // -overlay, and every local directory is hashed before and after (exit 3 if
 // anything under it changed).
 //
+// Facts are for the inputs the caller's key was made from. With -listing, the
+// -fingerprint run writes what it saw (see recorded); the run for the facts
+// takes go list's report from there and exits 3, giving no facts, if the
+// module directory, any file it reads, or any Go file or go.mod beside those
+// is not what was recorded.
+//
 // Soundness rules:
+//   - an error is a list error, a parse error anywhere in a file, or a type
+//     error; in a package outside the main module (standard library, module
+//     cache, vendor, local replace target) function bodies are not
+//     type-checked, so a type error inside one is not seen, nor are an
+//     unused import and an initialisation cycle through a function. No fact
+//     depends on these: records are only for main-module files, and they use
+//     a dependency through its declarations;
 //   - C and U records (calls, identifier uses) only for packages whose whole
-//     import closure has no parse, type or list error;
+//     import closure has no such error;
 //   - D and I records (implementer sets, implements pairs) only when NO loaded
-//     package has an error.
+//     package has one.
 //
 // Records (paths relative to the module directory, else "$GOROOT/..." or
 // "$GOMODCACHE/..."; offsets are BYTE offsets in the file):
 //
 //	V  goversion configuration
-//	P  id main clean nfiles nerrors          a loaded package (clean = whole closure error-free)
+//	P  id main clean nfiles nerrors          a loaded package (clean = no error in its whole closure)
 //	F  file id clean                         a main-module file in this configuration
 //	X  file id reason                        a main-module file go list left out (ignored, invalid)
 //	E  id where message                      first errors (at most 20 in all)
@@ -61,9 +74,12 @@ import (
 	"go/types"
 	"io"
 	"io/fs"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime/debug"
+	"runtime/metrics"
 	"sort"
 	"strings"
 )
@@ -110,7 +126,19 @@ var (
 	nerrs    int
 )
 
+// rel: a path as the records name it (a few thousand files, asked for every record).
 func rel(p string) string {
+	r, ok := relOf[p]
+	if !ok {
+		r = relPath(p)
+		relOf[p] = r
+	}
+	return r
+}
+
+var relOf = map[string]string{}
+
+func relPath(p string) string {
 	if p == "" {
 		return "-"
 	}
@@ -152,12 +180,14 @@ func pos(p token.Pos) (string, int) {
 	return rel(pp.Filename), pp.Offset
 }
 
+var oneLine = strings.NewReplacer("\t", " ", "\n", " ")
+
 func emit(fields ...string) {
 	for i, f := range fields {
 		if i > 0 {
 			out.WriteByte('\t')
 		}
-		out.WriteString(strings.NewReplacer("\t", " ", "\n", " ").Replace(f))
+		out.WriteString(oneLine.Replace(f))
 	}
 	out.WriteByte('\n')
 }
@@ -178,6 +208,7 @@ func main() {
 	gocacheF := flag.String("gocache", "", "REQUIRED: a fresh, empty build cache directory for this run (the caller removes it)")
 	ovF := flag.String("overlay", "", "go list -overlay file; the helper reads those files from the overlay too")
 	fpF := flag.Bool("fingerprint", false, "print only the FP record: a digest of every input of the facts (the caller's cache key)")
+	listF := flag.String("listing", "", "file for the inputs as recorded: -fingerprint writes it, and the run for the facts reads it instead of asking go list again")
 	flag.Parse()
 	if flag.NArg() != 1 {
 		fail(2, "usage: golinks [flags] <module-dir>")
@@ -212,9 +243,7 @@ func main() {
 	before := treeHash(root)
 	defer func() {
 		if after := treeHash(root); after != before {
-			emit("E", "project", ".", "files under the module root changed during indexing")
-			out.Flush()
-			os.Exit(3)
+			changed("files under the module root")
 		}
 	}()
 	b, err := runGo(root, "version").Output()
@@ -258,36 +287,38 @@ func main() {
 	check(os.WriteFile(ovFile, ovb, 0o444))
 
 	if *fpF {
-		emit("FP", fingerprint(ovFile))
+		report := listPackages(ovFile)
+		files := localFiles(decodePackages(report.Data))
+		emit("FP", fingerprint(report, files))
+		if *listF != "" {
+			b, err := json.Marshal(recorded{report, before, files})
+			check(err)
+			check(os.WriteFile(*listF, b, 0o600))
+		}
 		return
 	}
-	// Only the fields used: a plain `go list -json` would also stamp VCS
-	// information (running git with the project's .git/config).
-	fields := "ImportPath,Dir,Name,GoFiles,CgoFiles,IgnoredGoFiles,InvalidGoFiles,TestGoFiles,XTestGoFiles,ForTest,ImportMap,Imports,Standard,Module,Error,DepsErrors"
-	cmd := runGo(root, "list", "-e", "-deps", "-test", "-buildvcs=false", "-json="+fields, "-overlay", ovFile, "./...")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	data, err := cmd.Output()
-	if err != nil && len(data) == 0 {
-		msg := strings.TrimSpace(stderr.String())
+	var from recorded
+	if *listF != "" {
+		b, err := os.ReadFile(*listF)
+		check(err)
+		check(json.Unmarshal(b, &from))
+		if from.Tree != before {
+			changed("files under the module root")
+		}
+	} else {
+		from.Report = listPackages(ovFile)
+		from.Files = localFiles(decodePackages(from.Report.Data))
+	}
+	if data := from.Report.Data; from.Report.Err != "" && len(data) == 0 {
+		msg := strings.TrimSpace(from.Report.Said)
 		if msg == "" {
-			msg = err.Error()
+			msg = from.Report.Err
 		}
 		emit("E", "go-list", "-", msg)
 		emit("S", "list-failed", "1")
 		return
 	}
-	var pkgs []*pkg
-	dec := json.NewDecoder(bytes.NewReader(data))
-	for {
-		var p pkg
-		if err := dec.Decode(&p); err == io.EOF {
-			break
-		} else {
-			check(err)
-		}
-		pkgs = append(pkgs, &p)
-	}
+	pkgs := decodePackages(from.Report.Data)
 	isMain := func(p *pkg) bool { return p.Module != nil && p.Module.Main }
 
 	checked := map[string]*types.Package{}
@@ -301,7 +332,7 @@ func main() {
 			checked["unsafe"] = types.Unsafe
 			continue
 		}
-		if strings.HasSuffix(p.ImportPath, ".test") && p.ForTest == "" && p.Name == "main" {
+		if generatedTestMain(p) {
 			continue // the generated test main
 		}
 		if p.Error != nil {
@@ -329,9 +360,16 @@ func main() {
 				full = filepath.Join(p.Dir, f)
 			}
 			var src any
-			if r, ok := overlay[full]; ok {
-				b, err := os.ReadFile(r)
-				check(err)
+			if want, ok := from.Files[full]; ok {
+				b, sum := readLocal(full)
+				if sum != want {
+					changed(rel(full))
+				}
+				if b == nil {
+					bad[p.ImportPath] = true
+					errorf(p.ImportPath, rel(full), sum)
+					continue
+				}
 				src = b
 			}
 			af, err := parser.ParseFile(fset, full, src, parser.AllErrors|parser.SkipObjectResolution)
@@ -377,8 +415,13 @@ func main() {
 				bad[this.ImportPath] = true
 			},
 		}
+		if !isMain(p) {
+			// Only its declarations are used (see the soundness rules).
+			conf.IgnoreFuncBodies, info = true, nil
+		}
 		tp, _ := conf.Check(p.ImportPath, fset, afiles, info)
 		checked[p.ImportPath] = tp
+		paceCollector()
 		if isMain(p) {
 			infos[p.ImportPath] = info
 			files[p.ImportPath] = afiles
@@ -386,7 +429,8 @@ func main() {
 			infoOf[tp] = info
 		}
 	}
-	// clean: the package and its whole import closure have no error.
+	// clean: the package and its whole import closure have no error (as the
+	// soundness rules define one).
 	clean := map[string]bool{}
 	byID := map[string]*pkg{}
 	for _, p := range pkgs {
@@ -415,7 +459,7 @@ func main() {
 	}
 	universe := true
 	for _, p := range pkgs {
-		if strings.HasSuffix(p.ImportPath, ".test") && p.ForTest == "" && p.Name == "main" {
+		if generatedTestMain(p) {
 			continue
 		}
 		c := isClean(p.ImportPath, map[string]bool{})
@@ -550,12 +594,140 @@ func main() {
 			})
 		}
 	}
+	// A file added beside those read, or one go list left out, may now belong
+	// to a package: the report no longer describes the project.
+	if !maps.Equal(localFiles(pkgs), from.Files) {
+		changed("Go files of a local package")
+	}
 	emit("S", "universe-clean", fmt.Sprint(universe))
 	emit("S", "errors", fmt.Sprint(nerrs))
 	if universe {
 		implementsPairs(mainPkgs, checked)
 		dispatch(pkgs, checked, dyn)
 	}
+}
+
+// listReport: what go list printed, said on stderr, and how it failed.
+type listReport struct {
+	Data []byte
+	Said string
+	Err  string
+}
+
+// recorded: what the fingerprint, and so the caller's key, was made from: go
+// list's report, the module directory (treeHash) and the local files.
+type recorded struct {
+	Report listReport
+	Tree   string
+	Files  map[string]string
+}
+
+// listPackages: go list's report of every package of the module, its tests
+// and their dependencies, dependencies first.
+func listPackages(ovFile string) listReport {
+	// Only the fields used: a plain `go list -json` would also stamp VCS
+	// information (running git with the project's .git/config).
+	fields := "ImportPath,Dir,Name,GoFiles,CgoFiles,IgnoredGoFiles,InvalidGoFiles,TestGoFiles,XTestGoFiles,ForTest,ImportMap,Imports,Standard,Module,Error,DepsErrors"
+	cmd := runGo(root, "list", "-e", "-deps", "-test", "-buildvcs=false", "-json="+fields, "-overlay", ovFile, "./...")
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	data, err := cmd.Output()
+	report := listReport{Data: data, Said: stderr.String()}
+	if err != nil {
+		report.Err = err.Error()
+	}
+	return report
+}
+
+func decodePackages(data []byte) []*pkg {
+	var pkgs []*pkg
+	dec := json.NewDecoder(bytes.NewReader(data))
+	for {
+		var p pkg
+		err := dec.Decode(&p)
+		if err == io.EOF {
+			return pkgs
+		}
+		check(err)
+		pkgs = append(pkgs, &p)
+	}
+}
+
+// generatedTestMain: it lives in the per-run build cache (its paths change
+// every run) and is not type-checked.
+func generatedTestMain(p *pkg) bool {
+	return strings.HasSuffix(p.ImportPath, ".test") && p.ForTest == "" && p.Name == "main"
+}
+
+// readLocal: a file's content, from the overlay where the caller gave one,
+// and its digest (or why it cannot be read).
+func readLocal(path string) ([]byte, string) {
+	if r, ok := overlay[path]; ok {
+		path = r
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, fmt.Sprintf("unreadable %v", err)
+	}
+	return b, fmt.Sprintf("%x", sha256.Sum256(b))
+}
+
+// isLocal: outside GOROOT and the module cache, whose files are immutable for
+// their version (which go list's report includes).
+func isLocal(dir string) bool {
+	return dir != "" && !strings.HasPrefix(dir, goroot+"/") && dir != goroot && !strings.HasPrefix(dir, modroot+"/")
+}
+
+// localFiles: the digest of every Go file in the directory of every local
+// package (the main module, local replace targets inside or outside the
+// project, vendored packages), listed or not, and of their go.mod files.
+func localFiles(pkgs []*pkg) map[string]string {
+	files := map[string]string{}
+	add := func(path string) {
+		if _, ok := files[path]; !ok {
+			_, files[path] = readLocal(path)
+		}
+	}
+	dirs := map[string]bool{}
+	for _, p := range pkgs {
+		if generatedTestMain(p) || p.Standard || !isLocal(p.Dir) {
+			continue
+		}
+		if !dirs[p.Dir] {
+			dirs[p.Dir] = true
+			entries, _ := os.ReadDir(p.Dir)
+			for _, e := range entries {
+				if strings.HasSuffix(e.Name(), ".go") {
+					add(filepath.Join(p.Dir, e.Name()))
+				}
+			}
+		}
+		for _, path := range listedFiles(p) {
+			add(path)
+		}
+		if p.Module != nil && p.Module.GoMod != "" && isLocal(filepath.Dir(p.Module.GoMod)) {
+			add(p.Module.GoMod)
+		}
+	}
+	return files
+}
+
+// listedFiles: the files go list names for a package that a build may read.
+func listedFiles(p *pkg) []string {
+	var paths []string
+	for _, list := range [][]string{p.GoFiles, p.CgoFiles, p.TestGoFiles, p.XTestGoFiles} {
+		for _, f := range list {
+			paths = append(paths, filepath.Join(p.Dir, f))
+		}
+	}
+	return paths
+}
+
+// changed: the inputs are not what the caller's key says, so give no facts.
+func changed(what string) {
+	msg := what + " changed during indexing"
+	emit("E", "project", ".", msg)
+	fail(3, msg)
 }
 
 // fingerprint: a digest of everything the facts depend on that can change
@@ -565,12 +737,7 @@ func main() {
 // local replace targets inside or outside the project, vendored packages),
 // read from the overlay where the caller gave one. Module-cache and GOROOT
 // files are immutable for their version, which the report includes.
-func fingerprint(ovFile string) string {
-	fields := "ImportPath,Dir,Name,GoFiles,CgoFiles,IgnoredGoFiles,InvalidGoFiles,TestGoFiles,XTestGoFiles,ForTest,ImportMap,Imports,Standard,Module,Error,DepsErrors"
-	cmd := runGo(root, "list", "-e", "-deps", "-test", "-buildvcs=false", "-json="+fields, "-overlay", ovFile, "./...")
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
-	data, _ := cmd.Output()
+func fingerprint(report listReport, files map[string]string) string {
 	h := sha256.New()
 	// What go list says is kept, but not what varies between runs with the
 	// same inputs when modules are missing: its "go: downloading" progress
@@ -578,7 +745,7 @@ func fingerprint(ovFile string) string {
 	// the position it reports for a missing import (whichever importing
 	// file it loaded first). Sorted, so the order of the rest is not an input.
 	var said []string
-	for _, line := range strings.Split(stderr.String(), "\n") {
+	for _, line := range strings.Split(report.Said, "\n") {
 		if line != "" && !strings.HasPrefix(line, "go: downloading ") {
 			said = append(said, line)
 		}
@@ -586,30 +753,12 @@ func fingerprint(ovFile string) string {
 	sort.Strings(said)
 	h.Write([]byte("stderr\x00"))
 	h.Write([]byte(strings.Join(said, "\n")))
-	mutable := func(dir string) bool {
-		return dir != "" && !strings.HasPrefix(dir, goroot+"/") && dir != goroot && !strings.HasPrefix(dir, modroot+"/")
-	}
 	content := func(path string) {
-		fmt.Fprintf(h, "\x00%s\x00", path)
-		if r, ok := overlay[path]; ok {
-			path = r
-		}
-		if b, err := os.ReadFile(path); err == nil {
-			h.Write(b)
-		} else {
-			fmt.Fprintf(h, "unreadable %v", err)
-		}
+		fmt.Fprintf(h, "\x00%s\x00%s", path, files[path])
 	}
 	mods := map[string]bool{}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	for {
-		var p pkg
-		if err := dec.Decode(&p); err != nil {
-			break
-		}
-		// The generated test main lives in the per-run build cache (its paths
-		// change every run) and is not type-checked: left out.
-		if strings.HasSuffix(p.ImportPath, ".test") && p.ForTest == "" && p.Name == "main" {
+	for _, p := range decodePackages(report.Data) {
+		if generatedTestMain(p) {
 			continue
 		}
 		// go list's report of the package, re-encoded (stable field order),
@@ -625,15 +774,13 @@ func fingerprint(ovFile string) string {
 		p.DepsErrors = deps
 		b, _ := json.Marshal(p)
 		h.Write(b)
-		if p.Standard || !mutable(p.Dir) {
+		if p.Standard || !isLocal(p.Dir) {
 			continue
 		}
-		for _, list := range [][]string{p.GoFiles, p.CgoFiles, p.TestGoFiles, p.XTestGoFiles} {
-			for _, f := range list {
-				content(filepath.Join(p.Dir, f))
-			}
+		for _, path := range listedFiles(p) {
+			content(path)
 		}
-		if p.Module != nil && p.Module.GoMod != "" && mutable(filepath.Dir(p.Module.GoMod)) && !mods[p.Module.GoMod] {
+		if p.Module != nil && p.Module.GoMod != "" && isLocal(filepath.Dir(p.Module.GoMod)) && !mods[p.Module.GoMod] {
 			mods[p.Module.GoMod] = true
 			content(p.Module.GoMod)
 		}
@@ -840,6 +987,11 @@ func dispatch(pkgs []*pkg, checked map[string]*types.Package, dyn []ifaceCall) {
 			}
 		}
 	}
+	candTypes := make([]types.Type, len(cands))
+	for i, k := range cands {
+		candTypes[i] = k.t
+	}
+	byMethod := indexMethods(candTypes)
 	memo := map[string]string{}
 	for _, d := range dyn {
 		tp, isTP := d.t.(*types.TypeParam)
@@ -874,7 +1026,8 @@ func dispatch(pkgs []*pkg, checked map[string]*types.Package, dyn []ifaceCall) {
 		if !ok || key == "" {
 			ext := 0
 			var meth []string
-			for _, k := range cands {
+			for _, at := range withMethods(byMethod, len(cands), it) {
+				k := cands[at]
 				if !(sat(k.t, it) || sat(types.NewPointer(k.t), it)) {
 					continue
 				}
@@ -904,6 +1057,69 @@ func dispatch(pkgs []*pkg, checked map[string]*types.Package, dyn []ifaceCall) {
 	}
 }
 
+// methodNames: the names in the method set of *t, which holds t's own.
+func methodNames(t types.Type) []string {
+	names, ok := methodNamesOf[t]
+	if !ok {
+		ms := types.NewMethodSet(types.NewPointer(t))
+		for i := 0; i < ms.Len(); i++ {
+			names = append(names, ms.At(i).Obj().Name())
+		}
+		methodNamesOf[t] = names
+	}
+	return names
+}
+
+var methodNamesOf = map[types.Type][]string{}
+
+// indexMethods: by method name, the positions in ts (ascending) of the types
+// that have a method of that name.
+func indexMethods(ts []types.Type) map[string][]int {
+	index := map[string][]int{}
+	for i, t := range ts {
+		for _, n := range methodNames(t) {
+			// Unexported methods of different packages may share a name.
+			if at := index[n]; len(at) == 0 || at[len(at)-1] != i {
+				index[n] = append(at, i)
+			}
+		}
+	}
+	return index
+}
+
+// withMethods: the positions (ascending) of the n indexed types that have a
+// method of every name `it` asks for, embedded interfaces included. No other
+// type can implement it; whether one of these does is still go/types' answer
+// (signatures, the package of an unexported method, type sets).
+func withMethods(index map[string][]int, n int, it *types.Interface) []int {
+	if it.NumMethods() == 0 {
+		all := make([]int, n)
+		for i := range all {
+			all[i] = i
+		}
+		return all
+	}
+	have := index[it.Method(0).Name()]
+	for m := 1; m < it.NumMethods() && len(have) > 0; m++ {
+		next := index[it.Method(m).Name()]
+		var both []int
+		for i, j := 0, 0; i < len(have) && j < len(next); {
+			switch {
+			case have[i] < next[j]:
+				i++
+			case have[i] > next[j]:
+				j++
+			default:
+				both = append(both, have[i])
+				i++
+				j++
+			}
+		}
+		have = both
+	}
+	return have
+}
+
 func dedup(xs []string) []string {
 	var res []string
 	for i, x := range xs {
@@ -919,9 +1135,14 @@ func dedup(xs []string) []string {
 // sets, not constraints; interfaces with at least one method; no generic
 // types), and the same within each test variant's closure.
 func implementsPairs(mainPkgs []*pkg, checked map[string]*types.Package) {
+	type declared struct{ ts, is []*types.TypeName }
+	collected := map[*types.Package]declared{}
 	collect := func(p *types.Package) (ts, is []*types.TypeName) {
 		if p == nil {
 			return
+		}
+		if d, ok := collected[p]; ok {
+			return d.ts, d.is
 		}
 		for _, tn := range namedTypes(p) {
 			nt := tn.Type().(*types.Named)
@@ -936,12 +1157,35 @@ func implementsPairs(mainPkgs []*pkg, checked map[string]*types.Package) {
 				ts = append(ts, tn)
 			}
 		}
+		collected[p] = declared{ts, is}
 		return
 	}
 	seen := map[string]bool{}
+	plain := map[*types.TypeName]bool{} // compared with each other by the first call
 	pairs := func(ts, is []*types.TypeName) {
-		for _, t := range ts {
-			for _, i := range is {
+		tts := make([]types.Type, len(ts))
+		for at, t := range ts {
+			tts[at] = t.Type()
+		}
+		byMethod := indexMethods(tts)
+		asked := make([][]*types.TypeName, len(ts)) // per type, in the order of is
+		for _, i := range is {
+			for _, at := range withMethods(byMethod, len(ts), i.Type().Underlying().(*types.Interface)) {
+				if !(plain[ts[at]] && plain[i]) {
+					asked[at] = append(asked[at], i)
+				}
+			}
+		}
+		for at, t := range ts {
+			for _, i := range asked[at] {
+				// A test variant declares its packages' types again: a pair
+				// already written needs no second answer.
+				tf, to := pos(t.Pos())
+				iff, io := pos(i.Pos())
+				k := fmt.Sprint(tf, to, iff, io)
+				if seen[k] {
+					continue
+				}
 				it := i.Type().Underlying().(*types.Interface)
 				how := ""
 				if types.Implements(t.Type(), it) {
@@ -950,12 +1194,6 @@ func implementsPairs(mainPkgs []*pkg, checked map[string]*types.Package) {
 					how = "pointer"
 				}
 				if how == "" {
-					continue
-				}
-				tf, to := pos(t.Pos())
-				iff, io := pos(i.Pos())
-				k := fmt.Sprint(tf, to, iff, io)
-				if seen[k] {
 					continue
 				}
 				seen[k] = true
@@ -975,13 +1213,22 @@ func implementsPairs(mainPkgs []*pkg, checked map[string]*types.Package) {
 		}
 	}
 	pairs(pts, pis)
+	for _, tn := range append(append([]*types.TypeName{}, pts...), pis...) {
+		plain[tn] = true
+	}
+	idOf := map[*types.Package]string{} // the first by name, should two share a package
+	for id, c := range checked {
+		if first, ok := idOf[c]; !ok || id < first {
+			idOf[c] = id
+		}
+	}
 	for _, p := range mainPkgs {
 		if p.ForTest == "" && !strings.HasSuffix(p.ImportPath, "_test") {
 			continue
 		}
 		var ts, is []*types.TypeName
 		for _, cp := range closure(checked[p.ImportPath]) {
-			if !main[pathID(cp, checked)] {
+			if !main[idOf[cp]] {
 				continue
 			}
 			t, i := collect(cp)
@@ -989,20 +1236,6 @@ func implementsPairs(mainPkgs []*pkg, checked map[string]*types.Package) {
 		}
 		pairs(ts, is)
 	}
-}
-
-func pathID(p *types.Package, checked map[string]*types.Package) string {
-	var ids []string
-	for id, c := range checked {
-		if c == p {
-			ids = append(ids, id)
-		}
-	}
-	sort.Strings(ids)
-	if len(ids) == 0 {
-		return ""
-	}
-	return ids[0]
 }
 
 func closure(p *types.Package) []*types.Package {
@@ -1039,6 +1272,29 @@ func emitOnce(fields ...string) {
 		emit(fields...)
 	}
 }
+
+// paceCollector: collect garbage less often while little is live (the checker
+// keeps most of what it allocates), and at Go's own pace from 256 MiB on, so
+// what this adds to the peak does not grow with the project.
+func paceCollector() {
+	metrics.Read(liveHeap)
+	percent := 100
+	switch live := liveHeap[0].Value.Uint64(); {
+	case live < 128<<20:
+		percent = 400
+	case live < 256<<20:
+		percent = 200
+	}
+	if percent != gcPercent {
+		gcPercent = percent
+		debug.SetGCPercent(percent)
+	}
+}
+
+var (
+	gcPercent = 100
+	liveHeap  = []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+)
 
 type importerFunc func(string) (*types.Package, error)
 

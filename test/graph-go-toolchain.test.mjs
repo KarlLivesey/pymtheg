@@ -5,6 +5,8 @@
 //     CGO_ENABLED=1 and with GOOS=windows);
 //   conversion: `go build ./... && go vet ./...` pass;
 //   library: `go build ./... && go vet ./...` pass (standard library only);
+//   vendored: `go build ./...` fails in the vendored packages only: dep (a
+//     function body, "cannot use "three"") and dep/broken (a declaration);
 //   typeerror: `go build ./...` fails in package bad only ("cannot use
 //     "three" (untyped string constant) as int value"), `go build ./good` passes.
 // These tests need the user's `go` (the toolchain route's own requirement);
@@ -368,7 +370,7 @@ test(
 );
 
 test(
-  "a vendored module's import and calls are consistent definite links",
+  "a vendored module's import and calls are consistent definite links; only errors in its declarations withhold them",
   needsGo,
   async () => {
     const off = await index("vendored");
@@ -384,6 +386,17 @@ test(
     assert.equal(
       link(dump, "use/use.go", "dep.New().Do").target,
       "vendor/example.com/dep/dep.go:(*Client).Do",
+    );
+    // A type error inside a dependency's function body withholds nothing; one
+    // in a dependency's declarations withholds what depends on it.
+    const status = (path) =>
+      dump.files.find((file) => file.path === path).result.data.toolchain
+        .status;
+    assert.equal(status("use/use.go"), "in-configuration");
+    assert.equal(status("declared/declared.go"), "package-has-errors");
+    assert.equal(
+      link(dump, "declared/declared.go", "broken.Name").data.toolchain,
+      undefined,
     );
   },
 );
