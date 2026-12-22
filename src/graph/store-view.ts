@@ -7,6 +7,7 @@ import type { SqliteGraphStore } from "./store-connection.js";
 import { linkEnd } from "./store-link-ends.js";
 import { STRUCTURE } from "./store-rollup.js";
 import { fileSummaryIndex, prepared, problemStatus } from "./store-schema.js";
+import { queryLimit } from "./store-symbols.js";
 
 /**
  * How a counted link reaches its target. `resolved`: one target.
@@ -195,14 +196,15 @@ export function filesLinkingTo(
   limit: number,
 ): { busiest: string[]; total: number } {
   store.readCheckpoint?.();
+  queryLimit(limit);
   const rows = store.db
     .prepare(
       `SELECT file,sum(n) AS n,count(*) OVER () AS files FROM
        (SELECT l.file AS file,count(*) AS n ${intoFile} GROUP BY l.file
         UNION ALL SELECT l.file,count(*) ${intoFileAllOf} GROUP BY l.file)
-       GROUP BY file ORDER BY n DESC,file LIMIT :limit`,
+       GROUP BY file ORDER BY n DESC,file LIMIT ${limit}`,
     )
-    .all({ path, limit });
+    .all({ path });
   return {
     busiest: rows.map((row) => row.file as string),
     total: Number(rows[0]?.files ?? 0),
@@ -322,7 +324,7 @@ export function linkFan(store: SqliteGraphStore, node: NodeRef): FanCount[] {
 
 const linkedSql = (links: string) =>
   `SELECT other AS id,kind,class,count(*) AS count FROM (${links})
-   WHERE other<>:id GROUP BY other,kind,class ORDER BY count DESC,other LIMIT :limit`;
+   WHERE other<>:id GROUP BY other,kind,class ORDER BY count DESC,other`;
 // Built once: a focus reads the links of many declarations.
 const linkedDeclarationsSql = {
   out: linkedSql(
@@ -347,10 +349,12 @@ export function linkedDeclarations(
   limit: number,
 ): { id: string; kind: string; class: EdgeClass; count: number }[] {
   store.readCheckpoint?.();
-  return prepared(store.db, linkedDeclarationsSql[direction]).all({
-    id,
-    limit,
-  }) as ReturnType<typeof linkedDeclarations>;
+  queryLimit(limit);
+  // Written out, not bound: SQLite plans this better when it knows the limit.
+  const sql = `${linkedDeclarationsSql[direction]} LIMIT ${limit}`;
+  return prepared(store.db, sql).all({ id }) as ReturnType<
+    typeof linkedDeclarations
+  >;
 }
 
 /** One link of a node, as an example of why links like it did not resolve. */
