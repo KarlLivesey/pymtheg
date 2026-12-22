@@ -8,11 +8,13 @@
  * The server's messages carry each token's span (file, anchor item, start,
  * end, hygiene context), so a kept name is exact: the same span and text
  * comes out once. A name the macro drops, copies, rebuilds from text or
- * gives another context is not kept.
+ * gives another context is not kept, nor is one it puts where the name may
+ * still be dropped or rewritten: under a condition or in a macro call.
  */
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
 import { sep } from "node:path";
+import { attributeRules } from "./parse-attribute-rules.js";
 
 /** The message layout read here; any other version is passed through unread. */
 export const MACRO_PROTOCOL = 6;
@@ -24,20 +26,37 @@ export type WrittenName = [
   start: number,
   text: string,
 ];
+/** A token's whole span; its context tells one expansion from another. */
+export type Span = [
+  file: number,
+  anchor: number,
+  start: number,
+  end: number,
+  context: number,
+];
 export type ExpansionRecord =
   | { protocol: number }
+  /** Nothing more is recorded: the record is incomplete. */
+  | { over: string }
   | {
       /** The package's folder. */
       dir: string;
-      /** The attribute as written; absent for a function-like macro. */
-      attribute?: [file: number, anchor: number, start: number];
+      /** The attribute's first token; absent for a function-like macro. */
+      attribute?: Span;
       kept: WrittenName[];
       lost: WrittenName[];
+      /**
+       * Kept names now under an attribute the macro added, which may be a
+       * macro itself: kept only if that one's own expansion keeps them too.
+       */
+      awaits?: [attribute: Span, names: WrittenName[]][];
     };
 
 interface TokenTree {
   /** Per subtree: open and close span, delimiter kind, first and last token. */
   subtree: number[];
+  /** Per token: its place in the table of its kind, and the kind. */
+  token_tree: number[];
   /** Per name: span, text, raw or not. */
   ident: number[];
   /** Per mark: span, character, spacing. */
@@ -45,11 +64,135 @@ interface TokenTree {
   text: string[];
 }
 const SPAN = 5;
+/** The kinds of token (a literal is 1), and the marks and group told apart. */
+const GROUP = 0;
+const MARK = 2;
+const NAME = 3;
+const NO_DELIMITER = 0;
+const BANG = "!".charCodeAt(0);
+const COLON = ":".charCodeAt(0);
+const HASH = "#".charCodeAt(0);
 /**
  * The contexts from here up are roots, one per edition: the name is written
  * in a file. A lower one is some macro's output, whatever its span.
  */
-const FIRST_ROOT = 0xffff_ff00;
+export const FIRST_ROOT = 0xffff_ff00;
+
+/** An attribute or a macro call with the tokens it reaches. */
+interface Enclosure {
+  kind: "attribute" | "call";
+  /** The path's names. */
+  path: string[];
+  /** The path's first token. */
+  span: Span;
+}
+
+/**
+ * What stands over each name of a tree. An attribute reaches from its `#` to
+ * the end of the group it stands in: more than the item it is written on,
+ * never less. A group without delimiters is no group to the parser.
+ */
+function enclosures(tree: TokenTree, spans: readonly number[]) {
+  const spanAt = (id: number) =>
+    spans.slice(id * SPAN, id * SPAN + SPAN) as Span;
+  const over: (readonly Enclosure[])[] = [];
+  const token = (at: number) =>
+    [tree.token_tree[at]! & 3, tree.token_tree[at]! >> 2] as const;
+  const inside = (group: number) =>
+    [tree.subtree[group * SPAN + 3]!, tree.subtree[group * SPAN + 4]!] as const;
+  /** An attribute's path: its names, and its first token. */
+  const pathOf = (group: number) => {
+    const path: string[] = [];
+    let span: Span | undefined;
+    const read = (from: number): boolean => {
+      const [first, last] = inside(from);
+      for (let at = first; at < last; at++) {
+        const [kind, i] = token(at);
+        if (kind === GROUP) {
+          if (tree.subtree[i * SPAN + 2] !== NO_DELIMITER || !read(i))
+            return false;
+        } else if (kind === NAME) {
+          span ??= spanAt(tree.ident[i * 3]!);
+          path.push(tree.text[tree.ident[i * 3 + 1]!]!);
+        } else if (kind === MARK && tree.punct[i * 3 + 1] === COLON)
+          span ??= spanAt(tree.punct[i * 3]!);
+        else return false;
+      }
+      return true;
+    };
+    read(group);
+    return { path, span: span ?? spanAt(tree.subtree[group * SPAN]!) };
+  };
+  type State = {
+    over: readonly Enclosure[];
+    /** The tokens just read: `#` or `#!`, a name, or a name and `!`. */
+    last?: "#" | "name" | "call" | undefined;
+    name?: number;
+  };
+  const walk = (group: number, state: State) => {
+    const [first, last] = inside(group);
+    for (let at = first; at < last; at++) {
+      const [kind, i] = token(at);
+      if (kind === NAME) {
+        over[i] = state.over;
+        // `macro_rules! name { ... }` stays a call.
+        if (state.last !== "call") {
+          state.last = "name";
+          state.name = i;
+        }
+      } else if (kind === MARK) {
+        const mark = tree.punct[i * 3 + 1];
+        if (mark === HASH) state.last = "#";
+        else if (mark === BANG && state.last === "name") state.last = "call";
+        else if (mark !== BANG || state.last !== "#") state.last = undefined;
+      } else if (kind !== GROUP) state.last = undefined;
+      else if (tree.subtree[i * SPAN + 2] === NO_DELIMITER) walk(i, state);
+      else {
+        let within = state.over;
+        if (state.last === "#") {
+          within = [...within, { kind: "attribute", ...pathOf(i) }];
+          state.over = within;
+        } else if (state.last === "call") {
+          const name = state.name! * 3;
+          within = [
+            ...within,
+            {
+              kind: "call",
+              path: [tree.text[tree.ident[name + 1]!]!],
+              span: spanAt(tree.ident[name]!),
+            },
+          ];
+        }
+        state.last = undefined;
+        walk(i, { over: within });
+      }
+    }
+  };
+  walk(0, { over: [] });
+  return over;
+}
+
+const keyOf = ({ kind, path, span }: Enclosure) =>
+  `${kind} ${path.join("::")} ${span.join()}`;
+
+/**
+ * Whether an attribute is the language's own and leaves its item in place.
+ * A project may give a macro such a name; that macro then has its own
+ * record, which takes its lost names away.
+ */
+function leavesItem(path: readonly string[]): boolean {
+  const prelude =
+    (path[0] === "std" || path[0] === "core") && path[1] === "prelude";
+  const rule = attributeRules.get(prelude ? path.at(-1)! : path[0]!);
+  return (
+    !!rule &&
+    rule.effect !== "opaque" &&
+    !isCondition(path) &&
+    (prelude || path.length === 1 || rule.category === "tool")
+  );
+}
+const isCondition = (path: readonly string[]) =>
+  path.at(-1) === "cfg" || path.at(-1) === "cfg_attr";
 
 function names(tree: TokenTree, spans: readonly number[]) {
   // A doc comment arrives as `#[doc = "..."]`, every token at its span.
@@ -59,7 +202,9 @@ function names(tree: TokenTree, spans: readonly number[]) {
     text: string;
     raw: boolean;
     shared: boolean;
+    over: readonly Enclosure[];
   }[] = [];
+  const over = enclosures(tree, spans);
   for (let i = 0; i < tree.ident.length; i += 3) {
     const at = tree.ident[i]! * SPAN;
     out.push({
@@ -67,6 +212,7 @@ function names(tree: TokenTree, spans: readonly number[]) {
       text: tree.text[tree.ident[i + 1]!]!,
       raw: tree.ident[i + 2] === 1,
       shared: marks.has(tree.ident[i]!),
+      over: over[i / 3] ?? [],
     });
   }
   return out;
@@ -85,16 +231,23 @@ function expansionRecord(
   const dir = request.env.find(([name]) => name === "CARGO_MANIFEST_DIR")?.[1];
   if (!dir) return undefined;
   const place = (span: readonly number[]) => span.slice(0, 4).join();
-  const out = new Map<string, { context: number; text: string }[]>();
-  for (const { span, text } of names(response.tree, response.span_data_table)) {
+  const out = new Map<
+    string,
+    { context: number; text: string; over: readonly Enclosure[] }[]
+  >();
+  for (const { span, text, over } of names(
+    response.tree,
+    response.span_data_table,
+  )) {
     const same = out.get(place(span));
-    const name = { context: span[4]!, text };
+    const name = { context: span[4]!, text, over };
     if (same) same.push(name);
     else out.set(place(span), [name]);
   }
   const kept: WrittenName[] = [];
   const lost: WrittenName[] = [];
-  for (const { span, text, raw, shared } of names(
+  const awaits = new Map<string, [Span, WrittenName[]]>();
+  for (const { span, text, raw, shared, over } of names(
     request.macro_body,
     request.span_data_table,
   )) {
@@ -119,21 +272,39 @@ function expansionRecord(
       found.length === 1 &&
       found[0]!.text === text &&
       found[0]!.context === context;
-    (once ? kept : lost).push([file, anchor, start, text]);
+    const written = new Set(over.map(keyOf));
+    const added = (once ? found[0]!.over : []).filter(
+      (enclosure) => !written.has(keyOf(enclosure)),
+    );
+    const unknown = added.filter(
+      ({ kind, path }) => kind === "attribute" && !leavesItem(path),
+    );
+    const name: WrittenName = [file, anchor, start, text];
+    // Two added attributes with one span could not be told apart.
+    const keeps =
+      once &&
+      (attribute || !unknown.length) &&
+      !added.some(({ kind, path }) => kind === "call" || isCondition(path)) &&
+      new Set(unknown.map((each) => each.span.join())).size === unknown.length;
+    (keeps ? kept : lost).push(name);
+    if (keeps)
+      for (const each of unknown) {
+        const key = each.span.join();
+        const known = awaits.get(key);
+        if (known) known[1].push(name);
+        else awaits.set(key, [each.span, [name]]);
+      }
   }
   // The outermost group's delimiter carries the written attribute's span.
   const at = request.macro_body.subtree[0]! * SPAN;
-  const [file, anchor, start] = request.span_data_table.slice(at) as [
-    number,
-    number,
-    number,
-  ];
+  const called = request.span_data_table.slice(at, at + SPAN) as Span;
   return {
     dir,
-    ...(attribute ? { attribute: [file, anchor, start] } : {}),
+    ...(attribute ? { attribute: called } : {}),
     // A function-like macro inside an item only ever takes proof away.
     kept: attribute ? kept : [],
     lost,
+    ...(attribute && awaits.size ? { awaits: [...awaits.values()] } : {}),
   };
 }
 
@@ -227,11 +398,38 @@ function lines(take: (line: string) => void) {
   };
 }
 
+/** The most a recording holds: far above any real project's. */
+export const RECORDING_LIMITS = { records: 200_000, bytes: 128 * 1024 * 1024 };
+
+/** Writes each entry until a limit is met, then says so and stops. */
+export function boundedRecord(
+  write: (line: string) => void,
+  limits = RECORDING_LIMITS,
+) {
+  let records = 0;
+  let bytes = 0;
+  let over = false;
+  return (entry: ExpansionRecord) => {
+    if (over) return;
+    const line = JSON.stringify(entry) + "\n";
+    records++;
+    bytes += Buffer.byteLength(line);
+    over = records > limits.records || bytes > limits.bytes;
+    if (!over) return write(line);
+    const limit =
+      records > limits.records
+        ? `${limits.records} records`
+        : `${limits.bytes} bytes`;
+    write(JSON.stringify({ over: limit }) + "\n");
+  };
+}
+
 /** The process rust-analyzer starts: SERVER LOG PROJECT, then its arguments. */
 function main([server, log, project, ...args]: string[]) {
   const child = spawn(server!, args, { stdio: ["pipe", "pipe", "ignore"] });
-  const recorder = macroRecorder(project!, (entry) =>
-    appendFileSync(log!, JSON.stringify(entry) + "\n"),
+  const recorder = macroRecorder(
+    project!,
+    boundedRecord((line) => appendFileSync(log!, line)),
   );
   process.stdin.on("data", lines(recorder.request));
   process.stdin.pipe(child.stdin);

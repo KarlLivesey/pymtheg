@@ -18,13 +18,16 @@ import {
   readdir,
   readFile,
   rm,
+  stat,
   symlink,
   writeFile,
 } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  FIRST_ROOT,
   MACRO_PROTOCOL,
+  RECORDING_LIMITS,
   type ExpansionRecord,
   type WrittenName,
 } from "./macro-recorder.js";
@@ -171,7 +174,7 @@ export function placeExpansions(
     number,
     number,
     number,
-    string?,
+    ...unknown[],
   ]) => {
     const base = placed.get(file)?.at.get(anchor);
     return base === undefined ? undefined : base + start;
@@ -185,13 +188,27 @@ export function placeExpansions(
     if (value === undefined) map.set(path, (value = fresh()));
     return value;
   };
+  // What each attribute's own expansion kept, for the names that wait on it.
+  const keptBy = new Map<string, Set<string>>();
+  for (const { attribute, kept } of runs)
+    if (attribute) {
+      const names = byPath(keptBy, attribute.join(), () => new Set<string>());
+      for (const name of kept) names.add(name.join());
+    }
   for (const run of runs) {
-    for (const name of run.lost) {
+    const unproven = (run.awaits ?? []).flatMap(([attribute, names]) =>
+      names.filter((name) => !keptBy.get(attribute.join())?.has(name.join())),
+    );
+    for (const name of [...run.lost, ...unproven]) {
       const at = offset(name);
       if (at !== undefined)
         byPath(lost, placed.get(name[0])!.path, () => new Set()).add(at);
     }
-    const start = run.attribute && offset(run.attribute);
+    // An attribute a macro added is written nowhere.
+    const start =
+      run.attribute && run.attribute[4] >= FIRST_ROOT
+        ? offset(run.attribute)
+        : undefined;
     if (!run.attribute || start === undefined) continue;
     const path = placed.get(run.attribute[0])!.path;
     const kept = new Set(
@@ -236,10 +253,19 @@ export async function recordedExpansions(
     return { files: {}, unavailable: recording.unavailable };
   // No record at all: no package of this run has a proc macro.
   if (!existsSync(recording.log)) return { files: {} };
+  const over = (limit: string) => ({
+    files: {},
+    unavailable: `the record of macro expansions is over its limit of ${limit}`,
+  });
+  // The recorder stops at its limit; its last line may go just past it.
+  if ((await stat(recording.log)).size > RECORDING_LIMITS.bytes + 1024)
+    return over(`${RECORDING_LIMITS.bytes} bytes`);
   const entries = (await readFile(recording.log, "utf8"))
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line) as ExpansionRecord);
+  const stopped = entries.find((entry) => "over" in entry);
+  if (stopped) return over(stopped.over);
   const other = entries.find(
     (entry) => "protocol" in entry && entry.protocol !== MACRO_PROTOCOL,
   );
