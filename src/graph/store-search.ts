@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
+// Studio's searches of the graph: declarations by name in tiers, files by
+// path or problem, and declarations by their notes. Each reads one page.
 import type { ProblemScope } from "../shared/graph-problems.js";
-import type { SqliteGraphStore } from "../graph/store.js";
-import { fileSummaryIndex, problemStatus } from "../graph/store-schema.js";
-import { hasNotes } from "../graph/store-notes.js";
-import { firstDiagnostic, folderRange } from "./code-graph.js";
+import type { SqliteGraphStore } from "./store-connection.js";
+import { folderRange } from "./store-folders.js";
+import { hasNotes } from "./store-notes.js";
+import { fileSummaryIndex, problemStatus } from "./store-schema.js";
+import { firstDiagnostic } from "./store-view.js";
 
 /** Kinds searched after the others: what a declaration holds, not declares. */
 const MEMBER_KINDS = [
@@ -62,7 +65,8 @@ function pathParameters(path: SearchPath) {
   return path ? { path } : {};
 }
 
-/** Read only the next tier needed to fill the result page. */
+/** Ids of the declarations whose name matches, best tier first. Read only
+ * the next tier needed to fill the result page. */
 export function* nameTiers(
   store: SqliteGraphStore,
   text: string,
@@ -177,11 +181,35 @@ export interface FileFilter {
   folder?: string;
 }
 
-export function fileRows(
+export interface FileMatch {
+  path: string;
+  status: string;
+  /** A passage of the file's first diagnostic, in a search of problems. */
+  excerpt?: string;
+}
+
+/** Files whose path (or, for messages, first diagnostic) holds the text, in
+ * path order. A file with exactly this path is always among them. */
+export function matchingFiles(
   store: SqliteGraphStore,
   text: string,
   limit: number,
-  { problems, folder }: FileFilter = {},
+  filter: FileFilter = {},
+): FileMatch[] {
+  return fileRows(store, text, limit, filter).map((row) => ({
+    path: row.path as string,
+    status: row.status as string,
+    ...(typeof row.passage === "string" && {
+      excerpt: searchExcerpt(row.passage, row.matchAt as number),
+    }),
+  }));
+}
+
+function fileRows(
+  store: SqliteGraphStore,
+  text: string,
+  limit: number,
+  { problems, folder }: FileFilter,
 ) {
   store.readCheckpoint?.();
   if (problems === "messages" && text) {
@@ -246,7 +274,7 @@ function passage(doc: string) {
 // UTF-16 length is an upper bound on the number of code points. For
 // longer passages, count code points across newlines as SQLite does.
 const prefix = new RegExp(`^.{0,${width}}`, "su");
-export function searchExcerpt(passage: string, matchAt = 1) {
+function searchExcerpt(passage: string, matchAt: number) {
   const visible = passage.length <= width ? passage : prefix.exec(passage)![0];
   return (
     (matchAt > before + 1 ? "…" : "") +
@@ -268,7 +296,8 @@ function noteResult(row: Record<string, unknown>) {
   };
 }
 
-export function noteRows(
+/** Declarations whose note holds the text, except those already `shown`. */
+export function matchingNotes(
   store: SqliteGraphStore,
   text: string,
   limit: number,

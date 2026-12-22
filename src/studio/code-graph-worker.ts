@@ -10,17 +10,19 @@ import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { fileView, type FileView, type SourceCache } from "./code-graph.js";
 import { dirname, join } from "node:path";
-import type { DatabaseSync } from "node:sqlite";
 import { FOLDER_PAGE_SIZE, matchesFilePage } from "../shared/graph-pages.js";
 import { storagePath } from "../storage/local.js";
-import { rollupCurrent } from "../graph/store-rollup.js";
+import {
+  currentRollup,
+  openRollup,
+  refreshRollup,
+  type FolderRollup,
+} from "../graph/store-folders.js";
 import {
   folderLinks,
   type FolderLinks,
   folderNodes,
   type FolderNodes,
-  openRollup,
-  refreshRollup,
 } from "./code-graph-folders.js";
 import { nodeDetail, searchNodes, symbolSource } from "./code-graph-detail.js";
 import {
@@ -46,7 +48,7 @@ interface WorkerState {
   locations: FocusLocations;
   source: SourceCache;
   /** The folder rollup, opened on first use, and its parts checked for this data version. */
-  rollup: DatabaseSync | null;
+  rollup: FolderRollup | null;
   fresh: Set<"files" | "pairs">;
 }
 const ANSWERS = 64;
@@ -69,8 +71,9 @@ function rollup(
   state: WorkerState,
   store: SqliteGraphStore,
   part: "files" | "pairs",
-): DatabaseSync {
-  if (rollupCurrent(store.db)) return store.db;
+): FolderRollup {
+  const current = currentRollup(store);
+  if (current) return current;
   const graph = storagePath(state.root, "graph");
   state.rollup ??= openRollup(
     graph,
