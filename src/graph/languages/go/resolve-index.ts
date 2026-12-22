@@ -198,7 +198,10 @@ export function index(r: GoResolver): void {
       addMember(r, pkg, data.owner, symbol);
   }
   for (const { pkg, receiver, symbol } of receiverMethods) {
-    const base = receiverBase(r, pkg, receiver);
+    const base = receiverBase(
+      (name) => (r.decls.get(pkg.key)?.get(name) ?? []).filter(isTypeSymbol),
+      receiver,
+    );
     if (base === undefined) r.uncertainMethodSets.add(pkg.key);
     addMember(r, pkg, base ?? receiver, symbol);
   }
@@ -261,16 +264,14 @@ export function index(r: GoResolver): void {
  * of a pointer, of another package's type, a cycle, build variants).
  */
 export function receiverBase(
-  r: GoResolver,
-  pkg: Pkg,
+  /** The package's type declarations of a name. */
+  typesOf: (name: string) => readonly Pick<GraphSymbol, "kind" | "data">[],
   receiver: string,
 ): string | undefined {
   const seen = new Set<string>();
   let current = receiver;
   for (;;) {
-    const types = (r.decls.get(pkg.key)?.get(current) ?? []).filter(
-      isTypeSymbol,
-    );
+    const types = typesOf(current);
     if (!types.some((symbol) => symbol.kind === "alias")) return current;
     if (types.length !== 1 || seen.has(current)) return undefined;
     seen.add(current);

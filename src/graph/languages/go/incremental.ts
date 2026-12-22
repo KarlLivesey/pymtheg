@@ -10,19 +10,30 @@ import type {
 } from "../../types.js";
 import { count } from "../../work.js";
 import { directoryOf } from "./gomod.js";
-import type { FileFact } from "./model.js";
+import {
+  type ImportEdit,
+  importEdit,
+  importSides,
+  type ImportSides,
+} from "./incremental-imports.js";
+import { type FileFact, TYPE_KINDS } from "./model.js";
+import { receiverBase } from "./resolve-index.js";
 
 type Surface = { global: string; functions: string };
 type GoData = { go?: FileFact; surface?: Surface; toolchain?: unknown };
 const dataOf = (result: ParseResult) => result.data as GoData | undefined;
 const ordinaryFunction = (symbol: SymbolDraft) =>
   symbol.kind === "function" && symbol.name !== "init";
-const symbolFacts = (symbol: SymbolDraft) => [
+const symbolFacts = (
+  symbol: SymbolDraft,
+  /** What the facts mean (`ImportEdit`), where that is not what is written. */
+  meant: (data: Json) => Json = (data) => data,
+): Json[] => [
   symbol.kind,
   symbol.name,
   symbol.identity,
   // Neither a note nor a token fingerprint is read by any resolution.
-  resolutionData(symbol.data),
+  meant(resolutionData(symbol.data)),
 ];
 const embedFacts = (data: Json | undefined) => {
   const embed = data as { t?: Json; pointer?: boolean } | undefined;
@@ -57,7 +68,7 @@ export function surface(result: ParseResult, fact: FileFact): Surface {
         fact.goos,
         fact.goarch,
         fact.test,
-        global.map(symbolFacts),
+        global.map((symbol) => symbolFacts(symbol)),
         // Unknown embeds use their start as a deduplication key. Preserve which
         // starts coincide as well as their order, independently of byte offsets.
         embeds.map((link, index) => [
@@ -72,21 +83,29 @@ export function surface(result: ParseResult, fact: FileFact): Surface {
     // A named constraint used in a result descriptor is already in symbol data.
     // The resolver does not check type arguments against the full constraint.
     functions: contentHash(
-      JSON.stringify(symbols.filter(ordinaryFunction).map(symbolFacts)),
+      JSON.stringify(
+        symbols.filter(ordinaryFunction).map((symbol) => symbolFacts(symbol)),
+      ),
     ),
   };
 }
 
-/** Each name's symbol facts, in source order, over the chosen symbols. */
+/**
+ * Each name's symbol facts, in source order, over the chosen symbols. The
+ * package symbol is left out: analysis adds it to one stored file of a
+ * package, so an edited file's new parse has none, and its name and
+ * directory are in the `frame`.
+ */
 function symbolsByName(
   file: GraphFile,
   chosen: (symbol: SymbolDraft) => boolean,
+  meant?: (data: Json) => Json,
 ) {
-  const byName = new Map<string, ReturnType<typeof symbolFacts>[]>();
+  const byName = new Map<string, Json[][]>();
   for (const symbol of file.result.symbols) {
-    if (!chosen(symbol)) continue;
+    if (symbol.kind === "package" || !chosen(symbol)) continue;
     const group = byName.get(symbol.name) ?? [];
-    group.push(symbolFacts(symbol));
+    group.push(symbolFacts(symbol, meant));
     byName.set(symbol.name, group);
   }
   return byName;
@@ -239,17 +258,23 @@ const ownerOf = (symbol: SymbolDraft): string | undefined => {
   return typeof owner === "string" ? owner : undefined;
 };
 
-/** Whether facts may read an import's name: a qualified type or value
- * (`{ q: "pkg", n: "Name" }`), or a selector on a plain name
- * (`{ k: "sel", x: { k: "name" } }`, as `var E = io.EOF` is described),
- * which may be a package's. */
-function readsImport(data: unknown): boolean {
-  if (!data || typeof data !== "object") return false;
-  const { q, k, x } = data as { q?: unknown; k?: unknown; x?: unknown };
-  if (typeof q === "string" && q) return true;
-  if (k === "sel" && (x as { k?: unknown } | undefined)?.k === "name")
-    return true;
-  return Object.values(data).some(readsImport);
+/**
+ * The type a method written on `receiver` belongs to, as the resolver
+ * follows aliases (`receiverBase`), over one side of the edit.
+ */
+function receiverBases(files: readonly GraphFile[]) {
+  const types = new Map<string, SymbolDraft[]>();
+  for (const file of files)
+    for (const symbol of file.result.symbols) {
+      if (!TYPE_KINDS.has(symbol.kind)) continue;
+      const key = `${directoryOf(file.path)}\u0000${symbol.name}`;
+      types.set(key, [...(types.get(key) ?? []), symbol]);
+    }
+  return (directory: string, receiver: string) =>
+    receiverBase(
+      (name) => types.get(`${directory}\u0000${name}`) ?? [],
+      receiver,
+    );
 }
 
 /** Matches any of the names as a whole Go identifier. */
@@ -269,9 +294,10 @@ function spelling(names: ReadonlySet<string>): RegExp {
  * every file whose toolchain facts changed.
  */
 export function affectedFiles(
-  { files, previousFiles, changedContextFiles }: ProjectAnalysisContext,
+  context: ProjectAnalysisContext,
   toolchain = false,
 ): ReadonlySet<string> | undefined {
+  const { files, previousFiles, changedContextFiles } = context;
   if (
     !previousFiles ||
     changedContextFiles.length ||
@@ -282,6 +308,7 @@ export function affectedFiles(
   const changedDirectories = new Set<string>();
   const edited = new Set<string>();
   const names: Changed = new Map();
+  let sides: ImportSides | undefined;
   for (const file of files) {
     const old = previousFiles.get(file.path);
     if (!old) continue;
@@ -304,8 +331,8 @@ export function affectedFiles(
     // change is to named declarations: either way it is a set of names.
     // Imports are file-scoped (a dot import's names too): a frame that
     // differs only in them changes what the file's own references read (the
-    // file is decided again) and what its declarations that read an import
-    // mean (their names change, below).
+    // file is decided again), what its declarations that read a changed
+    // import mean (their names change, below) and what its package reaches.
     const sameFrame =
       before.global === after.global ||
       frame(old.result, oldFact) === frame(file.result, newFact);
@@ -319,40 +346,47 @@ export function affectedFiles(
           ? () => true
           : undefined;
     if (!chosen) return;
-    const earlier = symbolsByName(old, chosen);
-    const later = symbolsByName(file, chosen);
+    const directory = directoryOf(file.path);
+    let edit: ImportEdit | undefined;
+    if (importsOnly) {
+      sides ??= importSides(context, previousFiles);
+      edit = importEdit(sides, old, file, files);
+      if (!edit) return;
+      // Any unqualified name may now be another package's.
+      if (edit.dots)
+        for (const symbol of [...old.result.symbols, ...file.result.symbols])
+          add(names, symbol.name, directory);
+    }
+    const earlier = symbolsByName(old, chosen, edit?.before);
+    const later = symbolsByName(file, chosen, edit?.after);
     for (const name of new Set([...earlier.keys(), ...later.keys()]))
       if (JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name)))
-        add(names, name, directoryOf(file.path));
-    if (importsOnly) {
-      // A dot import puts the imported names in the file block, where any
-      // unqualified name may now be read: every declared name changes.
-      // Any other import binds only its qualifier, so only a declaration
-      // whose facts may read one (`readsImport`) can change meaning.
-      const dots = (fact: FileFact) =>
-        JSON.stringify(
-          fact.imports.filter((i) => i.alias === ".").map((i) => i.path),
-        );
-      const every = dots(oldFact) !== dots(newFact);
-      // An embed is read by other files without naming its owner (method
-      // sets, through `embedsBySource`): one that may read an import, or any
-      // embed when the dot imports change, takes the full pass, as an
-      // embedding of a changed name does below.
-      for (const result of [old.result, file.result])
-        for (const link of result.links)
-          if (
-            link.kind === "embeds" &&
-            (every || readsImport(embedFacts(link.data)))
-          )
-            return;
-      for (const symbol of [...old.result.symbols, ...file.result.symbols])
-        if (every || readsImport(resolutionData(symbol.data)))
-          add(names, symbol.name, directoryOf(file.path));
-    }
-    changedDirectories.add(directoryOf(file.path));
+        add(names, name, directory);
+    changedDirectories.add(directory);
     edited.add(file.path);
   }
   if (!changedDirectories.size) return dirty;
+  // Names declared as aliases, before or after the edit. A changed one, in a
+  // package with a method written on an alias, may move methods from one type
+  // to another that nothing here names: the full pass.
+  const aliases: Changed = new Map();
+  const sources = [...files, ...previousFiles.values()];
+  for (const file of sources)
+    for (const symbol of file.result.symbols)
+      if (symbol.kind === "alias")
+        add(aliases, symbol.name, directoryOf(file.path));
+  const onAlias = (symbol: SymbolDraft, directory: string) =>
+    !!aliases.get(methodData(symbol)?.receiver ?? "")?.has(directory);
+  const moved = new Set(
+    [...aliases].flatMap(([name, directories]) =>
+      [...directories].filter((at) => names.get(name)?.has(at)),
+    ),
+  );
+  for (const file of moved.size ? sources : []) {
+    const at = directoryOf(file.path);
+    if (moved.has(at) && file.result.symbols.some((item) => onAlias(item, at)))
+      return;
+  }
   // A declaration whose facts mention a changed name (a signature, field,
   // variable or type that reads it) changes meaning with it: its own name
   // joins, since every file that reads it spells it. Repeat until no more.
@@ -360,7 +394,11 @@ export function affectedFiles(
   // owner type gives: the owner's name joins, so every declaration that
   // reads the type (and with it any value of the type) does.
   // Each declaration joins once, by itself: two members of one name (on
-  // two types of a package) both bring their own owner.
+  // two types of a package) both bring their own owner. A method written on
+  // an alias belongs to the aliased type, whose name joins too; where that
+  // cannot be followed, the full pass.
+  let bases: ReturnType<typeof receiverBases>[] | undefined;
+  let unfollowed = false;
   const changed: { symbol: SymbolDraft; directory: string }[] = [];
   const joined = new Set<SymbolDraft>();
   const join = (symbol: SymbolDraft, directory: string) => {
@@ -368,6 +406,17 @@ export function affectedFiles(
     changed.push({ symbol, directory });
     const owner = ownerOf(symbol);
     if (owner !== undefined) add(names, owner, directory);
+    const receiver = methodData(symbol)?.receiver;
+    if (receiver === undefined || !onAlias(symbol, directory)) return;
+    bases ??= [
+      receiverBases(files.map((file) => previousFiles.get(file.path) ?? file)),
+      receiverBases(files),
+    ];
+    for (const baseOf of bases) {
+      const base = baseOf(directory, receiver);
+      if (base === undefined) unfollowed = true;
+      else add(names, base, directory);
+    }
   };
   for (const path of edited)
     for (const file of [
@@ -394,6 +443,7 @@ export function affectedFiles(
       }
     }
   }
+  if (unfollowed) return;
   // A changed method changes its receiver's method set, and a changed
   // interface method its interface's. A method set is read without naming
   // the method when it is promoted through embedding (then the full pass),
