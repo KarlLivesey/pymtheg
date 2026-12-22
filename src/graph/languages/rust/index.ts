@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import claims from "./claims.js";
 import type {
+  AnalysisInput,
   AnalyzedFile,
   ContextFile,
   DerivedInputCheck,
@@ -319,6 +320,7 @@ const rust: LanguageModule = {
   // The full pass's results come back from the worker a page at a time and
   // are handed over as they arrive, never decoded whole on this thread.
   emitsAnalysisResults: true,
+  analyzesApart: true,
   // Its decisions go back grouped by file, a page of files at a time, so the
   // main thread's write never holds them all.
   emitsResolutions: true,
@@ -442,8 +444,11 @@ const rust: LanguageModule = {
       scoped && input && since && kept?.programBytes !== undefined
         ? { kept: kept as KeptState & { programBytes: number }, input, since }
         : undefined;
+    // A cold index's facts go to the worker a page at a time, so this thread,
+    // which may be analysing another language, never holds them all.
+    const paged = !!signal && !!input && !toolchain && !scoped;
     const facts =
-      input && !toolchain && !resident
+      input && !toolchain && !resident && !paged
         ? await input.readFacts(input.paths)
         : undefined;
     let context: RustAnalysisInput = {
@@ -588,7 +593,7 @@ const rust: LanguageModule = {
       ? await runRustPhase(
           { phase: "analyze", context, ...(emit ? { pagedFiles: true } : {}) },
           signal,
-          undefined,
+          paged ? factPages(input) : undefined,
           {
             linkProgress,
             onFiles: emit
@@ -692,6 +697,16 @@ const rust: LanguageModule = {
   },
 };
 export default rust;
+
+/** Files' facts read and sent to the analysis worker at a time. */
+const FACT_PAGE = 256;
+/** The analysis input's facts, in path order, as the worker takes them. */
+async function* factPages(input: AnalysisInput) {
+  for (let start = 0; start < input.paths.length; start += FACT_PAGE)
+    yield {
+      facts: await input.readFacts(input.paths.slice(start, start + FACT_PAGE)),
+    };
+}
 
 /** One page of resolution input as the resolve phase takes it. */
 const phasePart = (page: ResolutionPage) => ({

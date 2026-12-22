@@ -36,7 +36,10 @@ export function openStaging(): ParseStaging {
     "CREATE TABLE graph_pending(path TEXT PRIMARY KEY,module TEXT NOT NULL,characters INTEGER NOT NULL,body TEXT NOT NULL)",
   );
   db.exec("CREATE INDEX graph_pending_module ON graph_pending(module)");
-  db.exec("CREATE TABLE graph_results(path TEXT NOT NULL,body TEXT NOT NULL)");
+  db.exec(
+    "CREATE TABLE graph_results(module TEXT NOT NULL,path TEXT NOT NULL,body TEXT NOT NULL)",
+  );
+  db.exec("CREATE INDEX graph_results_module ON graph_results(module)");
   db.exec(
     "CREATE TABLE graph_decisions(file TEXT NOT NULL,resolutions INTEGER NOT NULL,links INTEGER NOT NULL,body TEXT NOT NULL)",
   );
@@ -157,29 +160,34 @@ export function releaseHeld(
       .run(JSON.stringify([...modules.except]));
 }
 
-/** Stages one analysed file of the module being analysed. */
-export function stageResult(staging: ParseStaging, file: AnalyzedFile): void {
+/** Stages one file `module` analysed. Modules may analyse at the same time. */
+export function stageResult(
+  staging: ParseStaging,
+  module: string,
+  file: AnalyzedFile,
+): void {
   staging.db
-    .prepare("INSERT INTO graph_results VALUES (?,?)")
-    .run(file.path, JSON.stringify(file));
+    .prepare("INSERT INTO graph_results VALUES (?,?,?)")
+    .run(module, file.path, JSON.stringify(file));
 }
 
 /**
- * Rewrites the staged results in the order they were staged, a page at a
- * time; only a result `revise` changes (a new object) is written again.
+ * Rewrites one module's staged results in the order they were staged, a page
+ * at a time; only a result `revise` changes (a new object) is written again.
  */
 export function reviseStagedResults(
   staging: ParseStaging,
+  module: string,
   revise: (file: AnalyzedFile) => AnalyzedFile,
 ): void {
   const page = staging.db.prepare(
-    "SELECT rowid AS row, body FROM graph_results WHERE rowid > ? ORDER BY rowid LIMIT 200",
+    "SELECT rowid AS row, body FROM graph_results WHERE module=? AND rowid > ? ORDER BY rowid LIMIT 200",
   );
   const update = staging.db.prepare(
     "UPDATE graph_results SET body=? WHERE rowid=?",
   );
   for (let after = 0; ; ) {
-    const rows = page.all(after) as { row: number; body: string }[];
+    const rows = page.all(module, after) as { row: number; body: string }[];
     if (!rows.length) return;
     for (const { row, body } of rows) {
       const file = JSON.parse(body) as AnalyzedFile;
@@ -190,23 +198,27 @@ export function reviseStagedResults(
   }
 }
 
-/** The staged results' paths, in the order they were staged. */
-export function stagedResultPaths(staging: ParseStaging): string[] {
+/** One module's staged results' paths, in the order they were staged. */
+export function stagedResultPaths(
+  staging: ParseStaging,
+  module: string,
+): string[] {
   return staging.db
-    .prepare("SELECT path FROM graph_results ORDER BY rowid")
-    .all()
+    .prepare("SELECT path FROM graph_results WHERE module=? ORDER BY rowid")
+    .all(module)
     .map((row) => row.path as string);
 }
 
-/** The staged results in pages of `size`, in the order they were staged. */
+/** One module's staged results in pages of `size`, in staging order. */
 export function* stagedResultPages(
   staging: ParseStaging,
+  module: string,
   size: number,
 ): Generator<AnalyzedFile[]> {
   let page: AnalyzedFile[] = [];
   for (const row of staging.db
-    .prepare("SELECT body FROM graph_results ORDER BY rowid")
-    .iterate()) {
+    .prepare("SELECT body FROM graph_results WHERE module=? ORDER BY rowid")
+    .iterate(module)) {
     page.push(JSON.parse(row.body as string) as AnalyzedFile);
     if (page.length === size) {
       yield page;
@@ -216,9 +228,9 @@ export function* stagedResultPages(
   if (page.length) yield page;
 }
 
-/** Releases every staged result. */
-export function clearResults(staging: ParseStaging): void {
-  staging.db.exec("DELETE FROM graph_results");
+/** Releases one module's staged results. */
+export function clearResults(staging: ParseStaging, module: string): void {
+  staging.db.prepare("DELETE FROM graph_results WHERE module=?").run(module);
 }
 
 /** One file's emitted decisions and added links, as a resolver emitted them. */
