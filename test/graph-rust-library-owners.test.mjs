@@ -19,6 +19,8 @@ import {
   joinScip,
   libraryPath,
 } from "../dist/graph/languages/rust/toolchain-join.js";
+import { openDependencySources } from "../dist/graph/languages/rust/dependency-source.js";
+import { openLibraryImpls } from "../dist/graph/languages/rust/library-impls.js";
 import { toolchainState } from "../dist/graph/command-toolchain.js";
 import * as graphStore from "../dist/graph/store.js";
 
@@ -75,75 +77,115 @@ test("library owner paths follow impl structure; anything unprovable is unnamed"
     assert.equal(path(crate, tail), expected, `${crate} ${tail}`);
 });
 
-test("verified standard impl bodies answer exact call tokens; blankets and trait declarations do not", () => {
-  const into = symbol("core", "convert/impl#[T][`Into<U>`]into().");
-  const toString = symbol("alloc", "string/impl#[T][ToString]to_string().");
-  const clone = symbol("alloc", "string/impl#[String][Clone]clone().");
-  const trait = symbol("core", "iter/traits/iterator/Iterator#map().");
-  const dependency =
-    "rust-analyzer cargo foreign 1.0.0 convert/impl#[T][`Into<U>`]into().";
-  const calls = [
-    ["into", into],
-    ["to_string", toString],
-    ["clone", clone],
-    ["map", trait],
-    ["into", dependency],
-  ];
-  const text = calls.map(([name]) => `x.${name}()`).join("\n");
-  const documents = [
-    {
-      path: "src/lib.rs",
-      occurrences: calls.map(([name, symbol], line) => ({
-        range: [line, 2, line, 2 + name.length],
-        symbol,
-        roles: 0,
-      })),
-    },
-  ];
-  let start = 0;
-  const links = calls.map(([name]) => {
-    const end = start + 2 + name.length;
-    const link = {
-      kind: "calls",
-      targetName: `x.${name}`,
-      range: { start, end },
-    };
-    start = end + 3;
-    return link;
-  });
-  const files = [
-    { path: "src/lib.rs", text, symbolIds: [], result: { symbols: [], links } },
-  ];
-  assert.equal(
-    joinScip(documents, files, { procMacroPackages: [] }).libraryAnswers.size,
-    0,
-  );
-  const joined = joinScip(
-    documents,
-    files,
-    {
-      procMacroPackages: [],
-      standardImpls: new Map([
-        [into, "convert::<T as Into<U>>::into"],
-        [toString, "string::<T as ToString>::to_string"],
-        [clone, "<string::String as Clone>::clone"],
-        [trait, "unused"],
-      ]),
-    },
-    true,
-  );
-  assert.deepEqual(
-    [...joined.libraryAnswers.get("src/lib.rs")].map(([index, answer]) => [
-      index,
-      answer.unit,
-      answer.symbol,
-    ]),
-    [
-      [0, "core", "convert::<T as Into<U>>::into"],
-      [1, "alloc", "string::<T as ToString>::to_string"],
-      [2, "alloc", "<string::String as Clone>::clone"],
-    ],
-  );
+test("the library's source tells an impl's type from its type parameter", async () => {
+  const sysroot = await mkdtemp(join(tmpdir(), "pym-impls-"));
+  try {
+    const library = join(sysroot, "lib/rustlib/src/rust/library");
+    for (const [file, text] of [
+      ["core/src/lib.rs", "pub mod convert;\ncfg_pick! { mod hidden; }"],
+      [
+        "core/src/convert/mod.rs",
+        `mod num;
+/// impl<Celsius> From<u8> for Celsius
+const impl<T, U: ~const From<T>> Into<U> for T { fn into(self) -> U { U::from(self) } }
+const impl<T> From<T> for T { fn from(t: T) -> T { t } }
+impl<T> From<!> for T { fn from(t: !) -> T { t } }
+impl<Celsius> Other for Vec<Celsius> { fn other() { let a = '"'; } }
+impl<const N: usize> From<[u8; N]> for Celsius { fn from(t: [u8; N]) -> Self { r#"}"#; Self } }
+impl From<u8> for units::Celsius { fn from(t: u8) -> Self { Self } }
+impl<T: Units> Named for T::Unit { fn named() {} }
+impl Named for units::Unit { fn named() {} }
+#[derive(Clone, fmt::Debug)] pub struct Celsius;
+`,
+      ],
+      [
+        "core/src/convert/num.rs",
+        `macro_rules! widen { ($a:ty => $b:ty) => { impl From<$a> for $b { fn from(a: $a) -> $b { other!(a) } } } }
+macro_rules! blanket { ($x:ident) => { impl<$x> Tr for $x { fn tr() {} } } }
+widen!(u8 => u16);
+mod made { blanket!(W); }
+mod unread { elsewhere!(W); }
+`,
+      ],
+      ["core/src/hidden.rs", "impl Tr for W { fn tr() {} }"],
+    ]) {
+      await mkdir(join(library, file, ".."), { recursive: true });
+      await writeFile(join(library, file), text);
+    }
+    const calls = [
+      ["convert/impl#[T][`Into<U>`]into().", "convert::<T as Into<U>>::into"],
+      ["convert/impl#[T][`From<T>`]from().", "convert::<T as From<T>>::from"],
+      [
+        "convert/impl#[Celsius][`From<[u8; N]>`]from().",
+        "<convert::Celsius as From>::from",
+      ],
+      [
+        "convert/impl#[`units::Celsius`][`From<u8>`]from().",
+        "<convert::Celsius as From>::from",
+      ],
+      [
+        "convert/impl#[Celsius][Debug]fmt().",
+        "<convert::Celsius as Debug>::fmt",
+      ],
+      ["convert/num/impl#[u16][`From<u8>`]from().", "<convert::num::u16 as From>::from"],
+      // The file where Rust looks for a module some macro declares.
+      ["hidden/impl#[W][Tr]tr().", "<hidden::W as Tr>::tr"],
+      // Which of the two is not said, or a macro may have written it.
+      ["convert/impl#[`T::Unit`][Named]named()."],
+      ["convert/num/made/impl#[W][Tr]tr()."],
+      ["convert/num/unread/impl#[W][Tr]tr()."],
+      ["hidden/impl#[W][Other]other()."],
+      ["absent/impl#[W][Tr]tr()."],
+    ].map(([tail, expected]) => [symbol("core", tail), expected]);
+    // A package no lockfile pins has no source to ask.
+    calls.push(["rust-analyzer cargo foreign 1.0.0 impl#[T][Tr]tr()."]);
+    const name = (symbol) => /(\w+)\(\)\.$/.exec(symbol)[1];
+    const text = calls.map(([symbol]) => `x.${name(symbol)}()`).join("\n");
+    const documents = [
+      {
+        path: "src/lib.rs",
+        occurrences: calls.map(([symbol], line) => ({
+          range: [line, 2, line, 2 + name(symbol).length],
+          symbol,
+          roles: 0,
+        })),
+      },
+    ];
+    let start = 0;
+    const links = calls.map(([symbol]) => {
+      const end = start + 2 + name(symbol).length;
+      const range = { start, end };
+      start = end + 3;
+      return { kind: "calls", targetName: `x.${name(symbol)}`, range };
+    });
+    const joined = joinScip(
+      documents,
+      [
+        {
+          path: "src/lib.rs",
+          text,
+          symbolIds: [],
+          result: { symbols: [], links },
+        },
+      ],
+      {
+        procMacroPackages: [],
+        libraryImpls: openLibraryImpls(
+          openDependencySources({ home: sysroot, checksums: {}, links: {} }),
+          sysroot,
+        ),
+      },
+      true,
+    );
+    const answers = joined.libraryAnswers.get("src/lib.rs");
+    assert.deepEqual(
+      calls.map(([symbol], index) => [symbol, answers.get(index)?.symbol]),
+      calls.map(([symbol, expected]) => [symbol, expected]),
+    );
+    assert.equal(joined.counts["unapplied:library-owner-unproven"], 6);
+  } finally {
+    await rm(sysroot, { recursive: true, force: true });
+  }
 });
 const haveAnalyzer = (process.env.PATH ?? "")
   .split(delimiter)
@@ -181,6 +223,8 @@ pub fn results(xs: &mut [u8]) {
     let _ = xs.as_mut_ptr().wrapping_add(1);
     let _ = pair().map(u16::from);
     let _ = pair().into_iter().map(u16::from);
+    let _ = std::path::PathBuf::from("a");
+    let _: u64 = 1u32.into();
 }
 `,
       );
@@ -217,6 +261,8 @@ pub fn results(xs: &mut [u8]) {
         ["xs.is_ascii", "slice::ascii::[u8]::is_ascii"],
         ["xs.as_ptr().wrapping_add", "ptr::const_ptr::*const T::wrapping_add"],
         ["xs.as_mut_ptr().wrapping_add", "ptr::mut_ptr::*mut T::wrapping_add"],
+        ["std::path::PathBuf::from", "<path::PathBuf as From>::from"],
+        ["1u32.into", "convert::<T as Into<U>>::into"],
       ]) {
         const call = calls.find((link) => link.targetName === name);
         assert.equal(call?.resolution, "library");

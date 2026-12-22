@@ -25,9 +25,11 @@
  * Checkout answers are returned as targets. An answer naming another crate
  * is returned as a library key (D24): the unit (a dependency's package, or
  * a standard-library crate) and the normalised declaring path
- * (`libraryPath`). Fields, blanket impls and crate roots are not keyed.
+ * (`libraryPath`, or `implOwner` where only the library's source can tell a
+ * type from a type parameter). Fields and crate roots are not keyed.
  */
 import type { ParseResult } from "../../types.js";
+import { implOwner, type LibraryImpls } from "./library-impls.js";
 import { parseSymbol, type ScipDocument } from "./scip.js";
 import { cargoVersion } from "./toolchain-cargo.js";
 import {
@@ -83,8 +85,8 @@ export interface JoinFacts {
    */
   unmarked?: { files: ReadonlySet<string>; outside: ReadonlySet<string> };
   selected?: SelectedTarget;
-  /** Exact impl monikers verified against the trusted compiler's sources. */
-  standardImpls?: ReadonlyMap<string, string>;
+  /** The library source that says which impl a bare owner's name means. */
+  libraryImpls?: LibraryImpls;
   /** The names attribute macros kept, by file (toolchain-expansions). */
   expansions?: Readonly<Record<string, readonly KeptNames[]>>;
 }
@@ -403,8 +405,10 @@ export function joinScip(
           )
             return "none:library-field";
           const symbol =
-            facts.standardImpls?.get(best.symbol) ?? libraryPath(p);
-          if (!symbol) return "unapplied:library-blanket";
+            libraryPath(p) ??
+            (facts.libraryImpls &&
+              implOwner(facts.libraryImpls, best.symbol, p));
+          if (!symbol) return "unapplied:library-owner-unproven";
           let group = libraryAnswers.get(f.path);
           if (!group)
             libraryAnswers.set(f.path, (group = new Map<number, LibraryKey>()));

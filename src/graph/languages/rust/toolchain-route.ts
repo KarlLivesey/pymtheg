@@ -15,6 +15,7 @@ import type {
   ToolchainRequest,
 } from "../../types.js";
 import { contentHash } from "../../identity.js";
+import type { LibraryImpls } from "./library-impls.js";
 import type { JoinOutcome } from "./toolchain-join.js";
 import type { MacroItems } from "./toolchain-macro-items.js";
 import {
@@ -50,7 +51,6 @@ import {
   routeKey,
   runAnalyzer,
   sweepStaleRuns,
-  verifiedStandardImpls,
   type AnalyzerRun,
   type RunControls,
 } from "./toolchain.js";
@@ -87,6 +87,12 @@ export interface RouteAnswers {
   /** With the pass off: files a non-default feature compiles, with the gate. */
   featureGates?: ReadonlyMap<string, string>;
 }
+
+/**
+ * Opens the library source the join reads: the index's locked packages and
+ * the library of the toolchain whose sysroot is given.
+ */
+export type OpenLibrary = (sysroot: string) => Promise<LibraryImpls>;
 
 /** Test hooks for the run (controlled clock and limit). */
 let controls: RunControls = {};
@@ -136,6 +142,7 @@ export async function rustRoute(
   projectId: string,
   files: readonly GraphFile[],
   contextFiles: readonly ContextFile[],
+  openLibrary: OpenLibrary,
 ): Promise<RouteAnswers | undefined> {
   if (request.rustRefresh?.mode === "defer") {
     stale(request, "Rust toolchain answers are pending refresh");
@@ -148,8 +155,21 @@ export async function rustRoute(
       !contextFiles.some((file) => file.path === "Cargo.toml") &&
       files.length
     )
-      return await rootlessRoute(request, projectId, files, contextFiles);
-    return await route(request, projectId, files, contextFiles, known);
+      return await rootlessRoute(
+        request,
+        projectId,
+        files,
+        contextFiles,
+        openLibrary,
+      );
+    return await route(
+      request,
+      projectId,
+      files,
+      contextFiles,
+      openLibrary,
+      known,
+    );
   } catch (error) {
     if (request.signal?.aborted) throw error;
     const reason = `the toolchain route failed: ${error instanceof Error ? error.message : String(error)}`;
@@ -171,6 +191,7 @@ async function route(
   projectId: string,
   files: readonly GraphFile[],
   contextFiles: readonly ContextFile[],
+  openLibrary: OpenLibrary,
   /** The route's key once it is known, for a failure after that point. */
   known: { key?: string },
   /** One root of a rootless checkout: its run's part, not answers. */
@@ -290,9 +311,6 @@ async function route(
   if ("pending" in run) return pendingRoute(request);
   if ("unavailable" in run) return unavailable(run.unavailable);
   known.key = run.key;
-  const standardImpls = await verifiedStandardImpls(install, request.signal);
-  if (standardImpls.stamp !== base.standardImpls.stamp)
-    return unavailable("standard-library implementation evidence changed");
   // Decoded by the run, before it was cached (sixth review D).
   const documents = run.documents;
   // A library root rust-analyzer did not index: its files have no answers.
@@ -335,7 +353,6 @@ async function route(
       facts: run.facts,
       expansions: run.expansions,
       ...(run.builds ? { builds: run.builds } : {}),
-      standardImpls: standardImpls.methods,
       // As the freshness check resolves it: an uncached run by its base key.
       key: run.cached || run.cacheIdentity ? run.key : base.key,
       cached: run.cached,
@@ -351,6 +368,7 @@ async function route(
   }
   // Files where a proc macro failed to expand give no answers, nor do the
   // files of a package whose build script did not finish.
+  const libraryImpls = await openLibrary(install.sysroot);
   const missingSites = request.rustAllFeatures
     ? new Map<string, number[]>()
     : undefined;
@@ -358,7 +376,7 @@ async function route(
     run,
     rust,
     projectId,
-    standardImpls.methods,
+    libraryImpls,
     missingSites,
   );
   // Rust files the default configuration does not compile. One behind a
@@ -394,7 +412,7 @@ async function route(
             cacheOnly:
               !!previous || request.rustRefresh?.mode === "source-first",
             projectId,
-            standardImpls: standardImpls.methods,
+            libraryImpls,
             configuration: (second) =>
               configurationFor(install, second.target, second.cfgFlags).replace(
                 "default features",
@@ -551,6 +569,7 @@ async function rootlessRoute(
   projectId: string,
   files: readonly GraphFile[],
   contextFiles: readonly ContextFile[],
+  openLibrary: OpenLibrary,
 ): Promise<RouteAnswers | undefined> {
   const plainContexts = contextFiles.map((file) => ({
     path: file.path,
@@ -633,6 +652,7 @@ async function rootlessRoute(
         projectId,
         runFiles,
         runContexts,
+        openLibrary,
         {},
         {
           cacheOnly: check !== undefined || sourceFirst,
@@ -697,6 +717,7 @@ async function rootlessRoute(
     parts,
     failed,
     rust,
+    await openLibrary((parts[0]!.probe as unknown as RustProbe).sysroot),
   );
   if (check && (note as { key: string }).key !== check.key) {
     stale(request, "Rust toolchain inputs changed");
