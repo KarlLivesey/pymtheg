@@ -14,6 +14,7 @@ import type { RustResolver } from "./resolve-state.js";
 import type { Found, Namespace, Place } from "./resolve-types.js";
 import { walk } from "./resolve-walk.js";
 import { posix as p } from "node:path";
+import { addToGroup } from "../../../shared/groups.js";
 
 /**
  * Reports each decided link's gates (`markConditions`), from the contexts
@@ -144,10 +145,7 @@ export function layoutCrates(st: RustResolver) {
       members.has(`${s.file}|${str(data(s).scope)}`) &&
       ["const", "type"].includes(s.kind)
     ) {
-      st.associatedNames.set(s.name, [
-        ...(st.associatedNames.get(s.name) ?? []),
-        s,
-      ]);
+      addToGroup(st.associatedNames, s.name, s);
     }
 
   for (const s of st.symbols) {
