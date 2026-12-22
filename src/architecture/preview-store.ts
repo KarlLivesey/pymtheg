@@ -6,7 +6,12 @@ import { pathToFileURL } from "node:url";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { digestFormMark } from "../storage/recorded-history.js";
 import { ensurePlanVersionTables } from "./plan-versions-table.js";
-import { retainedBytes } from "./store-accounting.js";
+import { retainedBytes, storedVersion } from "./store-accounting.js";
+import {
+  copyDocumentLists,
+  listedDocuments,
+  listsNamedBy,
+} from "./store-document-lists.js";
 import { blobLayout, chunkManifest } from "./store-blobs.js";
 import { storageVersion } from "./store-open.js";
 import {
@@ -15,11 +20,22 @@ import {
   type ArchitectureStore,
 } from "./store.js";
 
+/** Bring over the lists of the snapshots loaded, as they are stored. */
+function loadLists(db: Database) {
+  const where = "revision IN (SELECT id FROM main.revisions)";
+  db.exec(`
+    INSERT OR IGNORE INTO main.document_lists SELECT * FROM original.document_lists WHERE ${where};
+    INSERT OR IGNORE INTO main.document_list_rows SELECT * FROM original.document_list_rows
+      WHERE list IN (${listsNamedBy(where, "original")});
+  `);
+}
+
 /** Pull in only the texts this checkpoint references, once each. */
 function loadTexts(db: Database) {
   db.exec(`
     INSERT OR IGNORE INTO main.blobs
-      SELECT * FROM original.blobs WHERE hash IN (SELECT hash FROM main.documents);
+      SELECT * FROM original.blobs WHERE hash IN
+        (SELECT hash FROM main.documents WHERE revision IN (SELECT id FROM main.revisions));
     INSERT OR IGNORE INTO main.blob_chunks SELECT * FROM original.blob_chunks
       WHERE hash IN (SELECT j.value FROM main.blobs b, json_each(b.parts) j);
   `);
@@ -50,7 +66,8 @@ export async function loadPreviewStore(
   checkSource();
   // A version 9 store gains document and plan-history accounting on
   // its next write. Measure the same rows without migrating the source.
-  const used = retainedBytes(source.db, storageVersion);
+  let used = retainedBytes(source.db, storageVersion);
+  const listed = listedDocuments(storedVersion(source.db, 0));
   db.exec("BEGIN");
   try {
     // Tombstones identify reintroduced records. Their previous IDs may
@@ -77,8 +94,12 @@ export async function loadPreviewStore(
       `INSERT INTO main.checkpoints SELECT * FROM original.checkpoints
       WHERE id IN ((SELECT value FROM main.meta WHERE key='active'),?)`,
     ).run(revision ?? null);
-    db.exec(`INSERT INTO main.documents SELECT * FROM original.documents
-      WHERE revision IN (SELECT id FROM main.revisions)`);
+    if (listed) loadLists(db);
+    else {
+      const before = retainedBytes(db, storageVersion);
+      copyDocumentLists(db, "original", "documents");
+      used += retainedBytes(db, storageVersion) - before;
+    }
     loadTexts(db);
     if (
       db
@@ -107,9 +128,7 @@ export async function loadPreviewStore(
     db.prepare(
       "INSERT OR IGNORE INTO main.revisions SELECT * FROM original.revisions WHERE id=?",
     ).run(snapshot);
-    db.prepare(
-      "INSERT OR IGNORE INTO main.documents SELECT * FROM original.documents WHERE revision=?",
-    ).run(snapshot);
+    if (listed) loadLists(db);
     // The active and base revisions already have all their texts. For
     // each other document, reuse its stored chunk list if it has one.
     const present = db.prepare("SELECT 1 FROM main.blobs WHERE hash=?");

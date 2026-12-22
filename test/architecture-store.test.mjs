@@ -37,6 +37,7 @@ import {
   searchStore,
   searchStorePage,
   storeActiveRevisionId,
+  storeDocumentHashes,
   storeIndexHeader,
   storeRecordSide,
   storeRevisions,
@@ -1088,6 +1089,26 @@ test("search is case-insensitive for Unicode and hides internal registry files",
       { path: "kept.md", text: "Kept text" },
       { path: "gone.md", text: "Gone text" },
     ]);
+    // A small edit stores a row for each document it changed or removed,
+    // not one for every document, and each revision still lists its own.
+    const stored = () =>
+      store.db.prepare("SELECT count(*) AS n FROM document_list_rows").get().n;
+    const many = Array.from({ length: 100 }, (_, i) => ({
+      path: `many/${i}.md`,
+      text: `Part ${i}`,
+    }));
+    const base = await saveStoreCheckpoint(store, "Many", "test", many);
+    const listed = storeDocumentHashes(store, base.id);
+    const rows = stored();
+    const small = await saveStoreCheckpoint(store, "Small edit", "test", [
+      { path: "many/0.md", text: "Edited" },
+      ...many.slice(1, -1),
+    ]);
+    assert.equal(stored() - rows, 2);
+    assert.deepEqual(storeDocumentHashes(store, base.id), listed);
+    const expected = new Map(listed).set("many/0.md", hash("Edited"));
+    expected.delete("many/99.md");
+    assert.deepEqual(storeDocumentHashes(store, small.id), expected);
     // Damage the first result between pages without changing its hash.
     await readStoreRevisionView(store, index.id);
     const first = searchStorePage(store, index.id, ".md", 0, 1);
@@ -1112,7 +1133,7 @@ test("search is case-insensitive for Unicode and hides internal registry files",
     );
     store.db
       .prepare(
-        "DELETE FROM documents WHERE path = 'gone.md' AND revision = (SELECT snapshot FROM checkpoints WHERE id = ?)",
+        "DELETE FROM document_list_rows WHERE path = 'gone.md' AND list = (SELECT base FROM document_lists WHERE revision = (SELECT snapshot FROM checkpoints WHERE id = ?))",
       )
       .run(later.id);
     assert.throws(
@@ -1557,18 +1578,23 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       const { snapshot } = db
         .prepare("SELECT snapshot FROM checkpoints WHERE id=?")
         .get(paged.id);
+      const lists =
+        "(SELECT base FROM document_lists WHERE revision=?1 UNION SELECT changes FROM document_lists WHERE revision=?1)";
       const rows = db
-        .prepare("SELECT * FROM documents WHERE revision=? ORDER BY path")
+        .prepare(`SELECT * FROM document_list_rows WHERE list IN ${lists}`)
         .all(snapshot);
+      const held = db
+        .prepare("SELECT path FROM documents WHERE revision=? ORDER BY path")
+        .get(snapshot).path;
       const refused = async (damage) => {
         const other = studio.createStudioService(root);
         try {
           if (damage === "one") await studio.architectureOverview(other);
           db.prepare(
             damage === "one"
-              ? "DELETE FROM documents WHERE revision=? AND path=?"
-              : "DELETE FROM documents WHERE revision=?",
-          ).run(snapshot, ...(damage === "one" ? [rows[0].path] : []));
+              ? `DELETE FROM document_list_rows WHERE list IN ${lists} AND path=?2`
+              : `DELETE FROM document_list_rows WHERE list IN ${lists}`,
+          ).run(snapshot, ...(damage === "one" ? [held] : []));
           await assert.rejects(
             studio.compareArchitecture(other, paged.id, paged.id),
             /identity mismatch/,
@@ -1582,7 +1608,7 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
       await refused("all");
       const columns = Object.keys(rows[0]);
       const put = db.prepare(
-        `INSERT INTO documents (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
+        `INSERT INTO document_list_rows (${columns.join(",")}) VALUES (${columns.map(() => "?").join(",")})`,
       );
       for (const row of rows) put.run(...columns.map((c) => row[c]));
       db.close();

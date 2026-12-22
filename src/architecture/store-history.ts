@@ -16,8 +16,13 @@ import {
 } from "./history.js";
 import { ArchitectureConflict, sourceRegistryPath } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
-import { historyHeadroom, retainedBytes } from "./store-accounting.js";
+import {
+  historyHeadroom,
+  retainedBytes,
+  snapshotId,
+} from "./store-accounting.js";
 import { blobText, eachBlob, putBlob } from "./store-blobs.js";
+import { snapshotDocumentWriter } from "./store-document-lists.js";
 import { sharedSnapshot } from "./design-local.js";
 import { headingRegistryPath } from "./headings.js";
 import { exportedDraft, readDraft } from "./store-records.js";
@@ -278,10 +283,7 @@ export function commitValidatedHistory(
     const added = archive.revisions.filter(
       (checkpoint) => !knownCheckpoint.get(checkpoint.id),
     ).length;
-    const putSnapshot = db.prepare(
-        "INSERT OR IGNORE INTO revisions VALUES(?,?,?,?,?)",
-      ),
-      putDocument = db.prepare("INSERT OR IGNORE INTO documents VALUES(?,?,?)"),
+    const putSnapshot = db.prepare("INSERT INTO revisions VALUES(?,?,?,?,?)"),
       putCheckpoint = db.prepare(
         "INSERT OR IGNORE INTO checkpoints VALUES(?,?,?,?,?)",
       );
@@ -290,7 +292,18 @@ export function commitValidatedHistory(
     const knownBlob = db.prepare("SELECT 1 FROM blobs WHERE hash=?");
     for (const blob of archive.blobs)
       if (!knownBlob.get(blob.hash)) putBlob(db, version, blob.hash, blob.text);
-    for (const snapshot of archive.snapshots) {
+    // Oldest first, so that each snapshot is stored as its changes to one
+    // near it. The archive lists them by ID.
+    const snapshots = new Map(archive.snapshots.map((s) => [s.id, s]));
+    const ordered = new Set(
+      [...archive.revisions].reverse().map((r) => snapshots.get(r.snapshot)!),
+    );
+    const putDocuments = snapshotDocumentWriter(
+      db,
+      typeof current === "string" ? snapshotId(db, version, current) : null,
+    );
+    for (const snapshot of new Set([...ordered, ...archive.snapshots])) {
+      if (knownSnapshot.get(snapshot.id)) continue;
       putSnapshot.run(
         snapshot.id,
         "",
@@ -302,8 +315,7 @@ export function commitValidatedHistory(
           contentHash: snapshot.contentHash,
         }),
       );
-      for (const document of snapshot.documents)
-        putDocument.run(snapshot.id, document.path, document.hash);
+      putDocuments(snapshot.id, snapshot.documents);
     }
     // Portable archives list newest first; append oldest first to preserve that order.
     for (const checkpoint of [...archive.revisions].reverse()) {
