@@ -153,7 +153,7 @@ export interface PackageBuilds {
   /** Roots of targets that need a feature that is off, and of the others. */
   off: string[];
   on: string[];
-  /** Roots of tests, benches and examples: built with dev-dependencies. */
+  /** Folders with only tests, benches and examples: built with dev edges. */
   dev: string[];
 }
 
@@ -162,6 +162,19 @@ const ownFlags = (features: readonly string[] = [], built?: BuildOutput) => [
   ...features.map((feature) => `feature=${JSON.stringify(feature)}`),
   ...(built?.cfgs ?? []),
 ];
+
+/** Where tests, benches or examples have their roots, and nothing else has. */
+function devFolders(targets: readonly MetadataTarget[]): string[] {
+  const isDev = ({ kind }: MetadataTarget) =>
+    kind.some((each) => ["test", "bench", "example"].includes(each));
+  const others = targets.filter((target) => !isDev(target));
+  return [
+    ...new Set(targets.filter(isDev).map(({ src_path }) => dirname(src_path))),
+  ].filter(
+    (folder) =>
+      !others.some(({ src_path }) => src_path.startsWith(folder + sep)),
+  );
+}
 
 /** The cfgs of every package that is source here, not a registry's. */
 export function packageBuilds(
@@ -204,11 +217,7 @@ export function packageBuilds(
           : {}),
         off: roots(false),
         on: roots(true),
-        dev: pkg.targets
-          .filter(({ kind }) =>
-            kind.some((each) => ["test", "bench", "example"].includes(each)),
-          )
-          .map((target) => target.src_path),
+        dev: devFolders(pkg.targets),
       };
     });
 }

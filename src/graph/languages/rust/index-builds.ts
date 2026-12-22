@@ -11,7 +11,6 @@ import type { AnalyzedFile, Json } from "../../types.js";
 import { valueOf } from "./cfg.js";
 import { inScopeChain, type SelectionFacts } from "./index-selection-facts.js";
 import { importSelects, type Entry } from "./index-selection.js";
-import { moduleFiles } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 
 type Link = AnalyzedFile["result"]["links"][number];
@@ -29,9 +28,9 @@ export interface Builds {
     builds: Build[];
     /** One more for code that can be in the shipped program. */
     shipped: Build[];
+    /** Folders with only tests, benches and examples. */
+    dev: readonly string[];
   }[];
-  /** Files only tests, benches and examples have. */
-  dev: ReadonlySet<string>;
 }
 
 const build = (
@@ -43,14 +42,10 @@ const build = (
 };
 export const openBuilds = (
   packages: readonly PackageBuilds[] = [],
-  sources: ReadonlyMap<string, Pick<AnalyzedFile, "result">>,
 ): Builds => ({
-  dev: moduleFiles(
-    packages.flatMap((pkg) => pkg.dev),
-    sources,
-  ),
-  packages: packages.map(({ folder, flags, units, shipped, unsure }) => ({
+  packages: packages.map(({ folder, flags, units, shipped, unsure, dev }) => ({
     folder,
+    dev,
     indexed: build(flags),
     builds: units?.map((each) => build(each, unsure)) ?? [build(flags)],
     shipped: shipped?.map((each) => build(each, unsure)) ?? [],
@@ -61,7 +56,7 @@ const nothing: Build = {
   flags: new Set(),
   unknown: (flag) => flag !== "test",
 };
-const UNKNOWN = { indexed: nothing, builds: [nothing], shipped: [] };
+const UNKNOWN = { indexed: nothing, builds: [nothing], shipped: [], dev: [] };
 
 /** The package a file belongs to: the deepest folder that holds it. */
 function packageOf({ packages }: Builds, file: string) {
@@ -82,7 +77,7 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
     valueOf(each, build.flags, test, build.unknown);
   // Never built without dev-dependencies.
   const tests =
-    all.dev.has(file) ||
+    !!home?.dev.some((folder) => file.startsWith(`${folder}/`)) ||
     (home ?? UNKNOWN).builds.every(
       (each) => value(conditions, each, false) === false,
     );
