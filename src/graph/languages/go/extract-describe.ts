@@ -201,20 +201,28 @@ export function indexedCallee(
     (index?.type === "unary_expression" && index.children[0]?.text === "*")
   )
     index = named(index)[0] ?? null;
+  // `Box[int]` is a type exactly when `Box` is; so is `held[i]` a value.
+  while (
+    index?.type === "generic_type" ||
+    index?.type === "index_expression" ||
+    index?.type === "type_instantiation_expression"
+  )
+    index = named(index)[0] ?? null;
   if (index?.type === "identifier" || index?.type === "type_identifier") {
     const bound = lookupLocal(local, index.text);
     if (bound?.k === "localtype") return x;
     if (!bound) return { k: "inst", x, arg: { k: "name", n: index.text } };
-  } else if (index?.type === "qualified_type") {
-    const arg = typeNameDesc(local, index);
+  } else if (
+    index?.type === "qualified_type" ||
+    index?.type === "selector_expression"
+  ) {
+    const arg =
+      index.type === "qualified_type"
+        ? typeNameDesc(local, index)
+        : describe(local, index);
     if (arg?.k === "sel" && arg.x.k === "name" && !lookupLocal(local, arg.x.n))
       return { k: "inst", x, arg };
-  } else if (
-    index &&
-    TYPE_NODES.has(index.type) &&
-    index.type !== "generic_type"
-  )
-    return x;
+  } else if (index && TYPE_NODES.has(index.type)) return x;
   return { k: "inst", x };
 }
 

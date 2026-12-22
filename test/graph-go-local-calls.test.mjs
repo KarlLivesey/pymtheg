@@ -257,6 +257,10 @@ func Results() {
 
 var table = []func(){Closure}
 
+var index = []int{0}
+
+type box[T any] struct{ value T }
+
 type router struct{ handlers []func() }
 
 func Convert[T ~int](n int, fs []func(), r router) T {
@@ -267,6 +271,9 @@ func Convert[T ~int](n int, fs []func(), r router) T {
 	table[n]()
 	r.handlers[n]()
 	lib.Handlers[0]()
+	lib.New[box[int]]()
+	lib.New[lib.Box[int]]()
+	lib.Handlers[index[0]]()
 	for _, each := range fs {
 		each()
 	}
@@ -484,6 +491,9 @@ test("calls through one local func literal target the enclosing function; parame
         ["celsius", "p.go:Convert.celsius"],
         ["each", "function-value"],
         ["lib.Handlers[0]", "function-value"],
+        ["lib.Handlers[index[0]]", "function-value"],
+        ["lib.New", "import-unresolved"],
+        ["lib.New", "import-unresolved"],
         ["nosuch.Do", "import-unresolved"],
         ["r.handlers[n]", "function-value"],
         ["T", "type-parameter"],
