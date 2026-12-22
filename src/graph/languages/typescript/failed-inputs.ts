@@ -246,6 +246,31 @@ function declarationsOfType(
 }
 
 /**
+ * Where a value of a plain type is written with its type: the compiler makes
+ * `string` of `keyof T & string` when it could not read `T`. What a call was
+ * given or an operator read has no part in a plain result.
+ */
+function writtenAs(
+  checker: ts.TypeChecker,
+  node: ts.Expression,
+): readonly ts.Node[] {
+  if (ts.isIdentifier(node)) return declarationsNamed(checker, node);
+  if (ts.isPropertyAccessExpression(node)) return [node.name];
+  if (ts.isCallExpression(node)) {
+    const { declaration } = checker.getResolvedSignature(node) ?? {};
+    const written = declaration && writtenType(declaration);
+    return written ? [written] : [];
+  }
+  return ts.isAsExpression(node) ||
+    ts.isTypeAssertionExpression(node) ||
+    ts.isNonNullExpression(node) ||
+    ts.isParenthesizedExpression(node) ||
+    ts.isConditionalExpression(node)
+    ? inputsOf(checker, node, true)
+    : [];
+}
+
+/**
  * The nodes that say what the type of `node` is and, at any depth, holds:
  * all that can decide whether one type fits another.
  */
@@ -261,6 +286,7 @@ export function heldBy(
   }
   if (ts.isExpression(node)) {
     const found = declarationsOfType(checker, checker.getTypeAtLocation(node));
+    if (found && !found.length) return writtenAs(checker, node);
     // A literal's type is declared by the literal: its parts say the rest.
     if (found && !found.includes(node)) return found;
     // A member written without its owner's type parameters says it all.

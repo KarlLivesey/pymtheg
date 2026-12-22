@@ -477,6 +477,14 @@ test("what holds an unread type decides nothing, and a type a failed file also d
         "declare function choose(v: object): B;",
         "declare const copy: { [K in keyof Data]: Data[K] };",
         "choose(copy).run(); // mapped",
+        "type Name = keyof Data & string;",
+        "declare function name(): Name;",
+        "declare function emit(v: 'key'): A;",
+        "declare function emit(v: string): B;",
+        "export const send = (event: Name) => emit(event).run(); // event",
+        "const named = name();",
+        "emit(named).run(); // named",
+        "emit(String(id)).run(); // plain",
         "declare function check(p: (v?: Data) => v is Data): A;",
         "declare function check(p: (v?: Data) => boolean): B;",
         "const defined = (v?: Data) => v !== undefined;",
@@ -520,6 +528,8 @@ test("what holds an unread type decides nothing, and a type a failed file also d
         "later",
         "key",
         "mapped",
+        "event",
+        "named",
         "predicate",
         "keys",
         "constraint",
@@ -529,6 +539,7 @@ test("what holds an unread type decides nothing, and a type a failed file also d
         failedLink(at(marker, "run"), { file: "data.ts" }, marker);
       failedLink(at("twice", "twice"), { file: "data.ts" }, "twice");
       flagged(graph, at("read", "run"), "use.ts#B.run", "read");
+      flagged(graph, at("plain", "run"), "use.ts#B.run", "plain");
       flagged(graph, at("own", "own"), "use.ts#global.Router.own", "own");
     },
   );
