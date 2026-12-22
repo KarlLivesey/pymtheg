@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** The design-folder write of a save from the folder state the store holds
  * (its manifest), with no walk of the folder (design-sync.ts). */
-import { lstat, readFile } from "node:fs/promises";
+import { lstatSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { settledKey, statKey } from "../shared/file-stat.js";
 import { designFolder } from "../storage/layout.js";
@@ -29,7 +29,7 @@ import {
   written,
 } from "./design-marks.js";
 import { changedNext } from "./design-next.js";
-import { ChangedOutside, writeDesignChanges } from "./design-text.js";
+import { ChangedOutside, eachFile, writeDesignChanges } from "./design-text.js";
 import type { ArchitectureStore } from "./store.js";
 import { savingOwnFiles } from "./design-vouch.js";
 
@@ -88,7 +88,7 @@ async function fromManifest(
     return null;
   // A folder removed as a whole is written again by the full path.
   try {
-    if (!(await lstat(join(root, designFolder))).isDirectory()) return null;
+    if (!lstatSync(join(root, designFolder)).isDirectory()) return null;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw error;
@@ -183,9 +183,12 @@ async function fromManifest(
       : undefined;
   };
   const absentDirectories = new Map<string, boolean>();
-  for (const path of touched.keys())
-    if (!(await asHeld(root, path, heldEntry(path), absentDirectories)))
-      return null;
+  if (
+    !(await eachFile(touched.keys(), (path) =>
+      asHeld(root, path, heldEntry(path), absentDirectories),
+    ))
+  )
+    return null;
   if (!touched.size) {
     await holdFolderChanges(
       store,
@@ -242,13 +245,13 @@ async function fromManifest(
     // the same clock tick as this write is still read. Files left as they
     // were keep their manifest entry.
     const changes = new Map<string, FolderFile | null>();
-    for (const [path, now] of touched)
+    await eachFile(touched.keys(), (path) => {
+      const now = touched.get(path)!;
       changes.set(
         path,
-        now === null
-          ? null
-          : { digest: now, ...(await writtenStat(root, path, now)) },
+        now === null ? null : { digest: now, ...writtenStat(root, path, now) },
       );
+    });
     await holdFolderChanges(
       store,
       changes,
@@ -266,7 +269,7 @@ async function fromManifest(
  * entry's stat, or when that is not kept, its digest; absent when it has
  * no entry. A new file in a directory that does not exist is absent
  * (`absentDirectories` remembers each directory checked). */
-async function asHeld(
+function asHeld(
   root: string,
   path: string,
   entry: { digest: string; stat: string } | undefined,
@@ -277,21 +280,21 @@ async function asHeld(
     const directory = dirname(file);
     let absent = absentDirectories.get(directory);
     if (absent === undefined) {
-      absent = !(await exists(directory));
+      absent = !exists(directory);
       absentDirectories.set(directory, absent);
     }
     if (absent) return true;
   }
   let info;
   try {
-    info = await lstat(file, { bigint: true });
+    info = lstatSync(file, { bigint: true });
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return !entry;
     throw error;
   }
   if (!entry || !info.isFile()) return false;
   if (entry.stat && statKey(info) === entry.stat) return true;
-  return fileDigest(await readFile(file, "utf8")) === entry.digest;
+  return fileDigest(readFileSync(file, "utf8")) === entry.digest;
 }
 
 /**
@@ -304,8 +307,9 @@ async function asHeld(
  * The racy window is taken from `checkedNs`, a moment just before the stat
  * and read-back: a file modified within it of that moment keeps no key,
  * however long the rest of the save takes before the manifest is recorded.
+ * It is not read back either: the next check reads it whatever it holds.
  */
-export async function writtenStat(
+export function writtenStat(
   root: string,
   path: string,
   digest: string,
@@ -314,22 +318,21 @@ export async function writtenStat(
   const file = join(root, designFolder, path);
   const none = { stat: "", modifiedNs: 0n };
   try {
-    const info = await lstat(file, { bigint: true });
-    if (!info.isFile()) return none;
-    const stat = {
-      stat: settledKey(statKey(info), info.mtimeNs, checkedNs),
-      modifiedNs: info.mtimeNs,
-    };
-    return fileDigest(await readFile(file, "utf8")) === digest ? stat : none;
+    const info = lstatSync(file, { bigint: true });
+    const stat = settledKey(statKey(info), info.mtimeNs, checkedNs);
+    if (!info.isFile() || !stat) return none;
+    return fileDigest(readFileSync(file, "utf8")) === digest
+      ? { stat, modifiedNs: info.mtimeNs }
+      : none;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return none;
     throw error;
   }
 }
 
-async function exists(path: string) {
+function exists(path: string) {
   try {
-    await lstat(path);
+    lstatSync(path);
     return true;
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;

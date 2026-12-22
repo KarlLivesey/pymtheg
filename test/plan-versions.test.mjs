@@ -2102,25 +2102,25 @@ test("plan versions: built comes from code links; finish needs every item built,
       const records = join(root, ".pymtheg/design/plan/records");
       const removedFile = join(records, `${first}.json`),
         checkedFile = join(records, `${last}.json`);
-      const fsp = createRequire(import.meta.url)("node:fs/promises");
-      const lstat = fsp.lstat;
+      const fs = createRequire(import.meta.url)("node:fs");
+      const { lstatSync, readFileSync, writeFileSync } = fs;
       let edited = false;
-      fsp.lstat = async (path, ...rest) => {
+      fs.lstatSync = (path, ...rest) => {
         if (!edited && String(path) === checkedFile) {
           edited = true;
-          const record = JSON.parse(await readFile(removedFile, "utf8"));
-          await writeFile(
+          const record = JSON.parse(readFileSync(removedFile, "utf8"));
+          writeFileSync(
             removedFile,
             JSON.stringify({ ...record, title: "Outside edit" }, null, 2),
           );
         }
-        return lstat(path, ...rest);
+        return lstatSync(path, ...rest);
       };
       syncBuiltinESMExports();
       try {
         assert.equal(await saveDesignText(direct), "changed-outside");
       } finally {
-        fsp.lstat = lstat;
+        fs.lstatSync = lstatSync;
         syncBuiltinESMExports();
       }
       assert.ok(edited);
