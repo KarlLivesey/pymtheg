@@ -8,12 +8,7 @@ import type { argumentCalls } from "./macro-rules.js";
 import type { ReceiverType } from "./parse-bindings.js";
 import { parameterBounds } from "./parse-bounds.js";
 import type { ParseContext } from "./parse-context.js";
-import {
-  arity,
-  compact,
-  field,
-  receiverInfo,
-} from "./parse-syntax.js";
+import { arity, compact, field, receiverInfo } from "./parse-syntax.js";
 
 export function createCallLinks(cx: ParseContext) {
   const { text, bindings, receiverData, chainData } = cx;

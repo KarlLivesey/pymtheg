@@ -117,7 +117,7 @@ function buildLine(ex: GoExtractor, node: Node): void {
     ex.modernBuild = true;
   }
   const legacy = /^\/\/\s*\+build\s+(.+)$/.exec(comment);
-  if (legacy) 
+  if (legacy)
     ex.legacyLines.push({ text: legacy[1]!.trim(), row: rowOf(ex, node) });
 }
 
@@ -377,9 +377,7 @@ function bodyFacts(node: Node): { [key: string]: Json } {
   const call =
     only?.type === "expression_statement" ? only.namedChildren[0] : null;
   const callee =
-    call?.type === "call_expression"
-      ? field(call, "function")
-      : null;
+    call?.type === "call_expression" ? field(call, "function") : null;
   const args = named(call && field(call, "arguments"));
   const stub =
     call &&

@@ -43,6 +43,8 @@ export function syntaxTree(
   const cursor = root.walk();
   try {
     let next = 0;
+    // What a node's type decides is asked of the parser once per type.
+    const types = new Map<number, { type: string; isNamed: boolean }>();
     const read = (
       parent: SyntaxNode | null,
       index: number,
@@ -50,15 +52,22 @@ export function syntaxTree(
     ): SyntaxNode => {
       const startIndex = cursor.startIndex,
         endIndex = cursor.endIndex,
-        isMissing = cursor.nodeIsMissing,
-        type = cursor.nodeType;
+        typeId = cursor.nodeTypeId,
+        // The parser inserts a missing node without any text.
+        isMissing = startIndex === endIndex && cursor.nodeIsMissing;
+      let known = types.get(typeId);
+      if (!known) {
+        known = { type: cursor.nodeType, isNamed: cursor.nodeIsNamed };
+        types.set(typeId, known);
+      }
+      const { type, isNamed } = known;
       return {
         id: next++,
         type,
         startIndex,
         endIndex,
         text: text.slice(startIndex, endIndex),
-        isNamed: cursor.nodeIsNamed,
+        isNamed,
         isMissing,
         hasError: isMissing || type === "ERROR",
         parent,

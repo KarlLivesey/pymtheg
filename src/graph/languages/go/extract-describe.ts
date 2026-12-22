@@ -131,7 +131,10 @@ export function undescribed(local: LocalScopes, callee: Node, depth = 0): Desc {
   let current = unparen(callee);
   let stars = 0;
   for (;;) {
-    if (current.type === "unary_expression" && current.children[0]?.text === "*") {
+    if (
+      current.type === "unary_expression" &&
+      current.children[0]?.text === "*"
+    ) {
       const operand = fieldOf(current, "operand");
       if (!operand) break;
       current = unparen(operand);

@@ -66,8 +66,7 @@ export async function createTagsParser(
   let query: Query | undefined;
   try {
     parser.setLanguage(language);
-    if (options.query !== undefined)
-      query = new Query(language, options.query);
+    if (options.query !== undefined) query = new Query(language, options.query);
   } catch (error) {
     parser.delete();
     throw error;

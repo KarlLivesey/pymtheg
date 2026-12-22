@@ -59,15 +59,16 @@ export function createAttributeAnalysis(root: Node) {
     }
     return [];
   }
-  // Nodes without a gate of their own share their parent's list of gates, so
-  // one answer serves everything inside a gated item.
-  const viableGates = new WeakMap<readonly string[], boolean>();
+  // Most of a file sits under the same few lists of gates, and answering
+  // for one expands its predicates.
+  const viableGates = new Map<string, boolean>();
   function viable(gates: readonly string[]): boolean {
     if (!gates.length) return true;
-    let answer = viableGates.get(gates);
+    const key = gates.join("\n");
+    let answer = viableGates.get(key);
     if (answer === undefined) {
       answer = possible(gates);
-      viableGates.set(gates, answer);
+      viableGates.set(key, answer);
     }
     return answer;
   }
@@ -149,7 +150,10 @@ export function createAttributeAnalysis(root: Node) {
       if (c.type !== "inner_attribute_item") break;
       attrs.push(c);
     }
-    const result = [...new Map(attrs.map((a) => [a.id, a])).values()];
+    const result =
+      attrs.length < 2
+        ? attrs
+        : [...new Map(attrs.map((a) => [a.id, a])).values()];
     attributeCache.set(n.id, result);
     return result;
   }
@@ -431,5 +435,6 @@ export function createAttributeAnalysis(root: Node) {
     noImplicitPrelude,
     procMacro,
     shadowed,
+    viable,
   };
 }

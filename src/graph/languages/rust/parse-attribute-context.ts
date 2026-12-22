@@ -41,6 +41,10 @@ export function createAttributeContexts(
     const cached = implicitCache.get(n.id);
     if (cached) return cached;
     const inherited = parentOf(n) ? implicitConditionsOn(parentOf(n)!) : [];
+    if (!attributesOn(n).length) {
+      implicitCache.set(n.id, inherited);
+      return inherited;
+    }
     function from(m: Meta): {
       name: string;
       scope: string;
@@ -110,16 +114,18 @@ export function createAttributeContexts(
           : [];
       });
     }
-    const result = [
-      ...new Map(
-        [
-          ...(parentOf(n) ? shadowableOn(parentOf(n)!) : []),
-          ...attributesOn(n).flatMap((a) => from(meta(a))),
-        ].map((x) => [JSON.stringify(x), x]),
-      ).values(),
-    ].sort(
-      (a, b) => a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope),
-    );
+    const inherited = parentOf(n) ? shadowableOn(parentOf(n)!) : [];
+    const own = attributesOn(n).flatMap((a) => from(meta(a)));
+    const result = own.length
+      ? [
+          ...new Map(
+            [...inherited, ...own].map((x) => [JSON.stringify(x), x]),
+          ).values(),
+        ].sort(
+          (a, b) =>
+            a.name.localeCompare(b.name) || a.scope.localeCompare(b.scope),
+        )
+      : inherited;
     shadowableCache.set(n.id, result);
     return result;
   }

@@ -9,10 +9,10 @@
  * result is stored in the symbol's data as `tokenHash: [signature, body]`
  * (body "" when there is no `{`), which requirement links compare.
  *
- * Tree-sitter trees (Go, Rust) give their leaves (`syntaxTokens`). The TypeScript module gives
- * the compiler tree's node kinds and leaf values instead (see its
- * token-stream.ts), so semicolons, trailing commas and quote style, which
- * the compiler tree does not hold, do not count either. */
+ * Tree-sitter trees (Go, Rust) give their leaves (`syntaxTokens`). The
+ * TypeScript module gives the compiler tree's node kinds and leaf values
+ * instead (see its token-stream.ts), so semicolons, trailing commas and quote
+ * style, which the compiler tree does not hold, do not count either. */
 import { hash } from "node:crypto";
 import type { SymbolDraft } from "./types.js";
 

@@ -9,12 +9,7 @@ import type { SyntaxMemo } from "./parse-memo.js";
 import { inner, pieces } from "./macro-rules-tokens.js";
 import { bindingRecipe } from "./parse-recipe-bindings.js";
 import { standardMacroResult } from "./std-macro-table.js";
-import {
-  arity,
-  compact,
-  field,
-  receiverInfo,
-} from "./parse-syntax.js";
+import { arity, compact, field, receiverInfo } from "./parse-syntax.js";
 
 type Recipe = Record<string, Json>;
 const gap = (w: string): Recipe => ({ k: "?", w });
