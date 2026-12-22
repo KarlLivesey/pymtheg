@@ -7,7 +7,7 @@
  * relies on (plan-status-carry.ts); a store copied or restored over it
  * carries a mark of its own, never one that matches by chance. */
 import type { DatabaseSync as Database } from "node:sqlite";
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 
 const marked = "code_link_mark";
 const events = ["insert", "update", "delete"] as const;
@@ -48,7 +48,6 @@ export function markCodeLinkChanges(db: Database) {
     }
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }

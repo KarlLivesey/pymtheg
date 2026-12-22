@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Saving checkpoints and reading their documents and indexes. */
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
 import type {
   DatabaseSync as Database,
@@ -318,8 +318,7 @@ function writeCheckpoint(
     db.exec("COMMIT");
     return { checkpoint: id, snapshot: snapshotId };
   } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 

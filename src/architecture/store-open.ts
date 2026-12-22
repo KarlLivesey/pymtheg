@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /** Locating, opening and migrating the planning database file. */
 import { packedSize, packedText } from "../storage/packed-text.js";
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import { existsSync, rmSync, statSync } from "node:fs";
 import {
   chmod,
@@ -249,8 +249,7 @@ export function migrateSchema(db: Database, version: number | bigint) {
       db.exec(`PRAGMA user_version=${storageVersion}`);
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error, "Nothing was changed.");
   }
 }
 
@@ -395,8 +394,7 @@ export function recordStoreProject(db: Database, project: string) {
     db.prepare("INSERT OR IGNORE INTO meta VALUES('project',?)").run(project);
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
   checkStoreProject(db, project);
 }

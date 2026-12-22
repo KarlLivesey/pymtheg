@@ -3,7 +3,11 @@
  * (design-sync.ts): the digest of the text it last wrote or loaded, whether
  * a write is under way, and the manifest of the folder it holds. */
 import { settledKey } from "../shared/file-stat.js";
-import { beginImmediate, withWriteLock } from "../storage/write-lock.js";
+import {
+  beginImmediate,
+  rolledBack,
+  withWriteLock,
+} from "../storage/write-lock.js";
 import {
   heldDigestMark,
   manifestOf,
@@ -94,8 +98,7 @@ export async function setMeta(
       writeMetaValues(store, values);
       store.db.exec("COMMIT");
     } catch (error) {
-      store.db.exec("ROLLBACK");
-      throw error;
+      throw rolledBack(store.db, error);
     }
   });
 }
@@ -134,8 +137,7 @@ export async function clearFailedWriteMark(
           store.db.prepare("DELETE FROM meta WHERE key=?").run(dirty);
         store.db.exec("COMMIT");
       } catch (error) {
-        store.db.exec("ROLLBACK");
-        throw error;
+        throw rolledBack(store.db, error);
       }
     },
     signal,

@@ -3,7 +3,7 @@
  * planning database. */
 import fs from "node:fs";
 import type { DatabaseSync as Database } from "node:sqlite";
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import { hash } from "../shared/identity.js";
 import type { ArchitectureDocument } from "./model.js";
 import { listedDocuments } from "./store-document-lists.js";
@@ -223,8 +223,7 @@ export function keepRetainedBytes(db: Database, version: number) {
     keep(db, version);
     db.exec("COMMIT");
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 function keep(db: Database, version: number) {

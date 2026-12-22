@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Shared records beside checkpoints: the active pointer, the recovery draft and code links. */
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { sharedProjectPath } from "../storage/paths.js";
 import {
@@ -103,8 +103,7 @@ export function claimDraft(
     db.exec("COMMIT");
     return version + 1;
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 
@@ -210,8 +209,7 @@ export function saveDraft(
     db.exec("COMMIT");
     return { version: expectedVersion + 1, draft };
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 
@@ -264,8 +262,7 @@ export function adoptDraft(
     db.exec("COMMIT");
     return { version: expectedVersion + 1, draft: other.draft };
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 
@@ -482,7 +479,6 @@ export function writeCodeLinks(
     db.exec("COMMIT");
     return written;
   } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }

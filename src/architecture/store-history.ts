@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Portable history archives: export, and the merge of a validated archive. */
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import type { DatabaseSync as Database } from "node:sqlite";
 import { compareText } from "../shared/order.js";
 import {
@@ -384,7 +384,6 @@ export function commitValidatedHistory(
       design,
     };
   } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }

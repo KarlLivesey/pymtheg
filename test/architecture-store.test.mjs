@@ -15,6 +15,7 @@ import {
 } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
+import { randomBytes } from "node:crypto";
 import { compactHistory } from "../dist/architecture/history-maintenance.js";
 import { pruneHistory } from "../dist/architecture/history-prune.js";
 import { DatabaseSync, StatementSync } from "node:sqlite";
@@ -48,6 +49,10 @@ import {
   storedVersion,
   summedRetainedBytes,
 } from "../dist/architecture/store-accounting.js";
+import {
+  migrateSchema,
+  storedVersionOnOpen,
+} from "../dist/architecture/store-open.js";
 import {
   compareArchitecture,
   indexArchitecture,
@@ -1173,11 +1178,33 @@ test("an older database opens with its revision IDs, documents and draft intact"
         document: { path: "new.md", text: "Draft" },
       }),
     );
+    // A disk that fills during the upgrade: the cause is reported, nothing
+    // is changed, and the open below succeeds.
+    const old = await readFile(database(root));
+    db.exec("PRAGMA max_page_count=1");
+    assert.throws(
+      () => migrateSchema(db, storedVersionOnOpen(db)),
+      /project volume is full\. Nothing was changed\./,
+    );
     db.close();
+    assert.deepEqual(await readFile(database(root)), old);
     const store = track(await openArchitectureStore(root));
     assert.equal(readStoreIndex(store).id, index.id);
     assert.equal(readStoreIndex(store).indexVersion, architectureIndexVersion);
     assert.equal(readStoreDraft(store).draft.baseRevision, index.id);
+    // One that fills during a save; the saves below succeed.
+    const { max_page_count: pages } = store.db
+      .prepare("PRAGMA max_page_count")
+      .get();
+    store.db.exec("PRAGMA max_page_count=1");
+    const held = readStoreDraft(store);
+    const document = { path: "new.md", text: randomBytes(1e5).toString("hex") };
+    await assert.rejects(
+      () => saveStoreDraft(store, held.version, { ...held.draft, document }),
+      /project volume is full\. The write that ran out of space was undone\./,
+    );
+    store.db.exec(`PRAGMA max_page_count=${pages}`);
+    assert.deepEqual(readStoreDraft(store), held);
     assert.equal(
       readStoreDocument(store, index.id, "design.md").text,
       "Legacy design",
