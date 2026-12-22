@@ -13,7 +13,7 @@ import { guard } from "../../kept-input.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { analyzeScopedOnly } from "./index-phases.js";
 import type { WordFilters } from "./name-delta.js";
-import { setupBytes } from "./resolve-twice.js";
+import { setupBytes } from "./analyze-and-resolve.js";
 import type { ResidentMessage, ResidentRequest } from "./resident.js";
 import type { KeptSetup, PerFileResults } from "./index-input.js";
 

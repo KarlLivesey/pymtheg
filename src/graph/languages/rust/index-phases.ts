@@ -12,7 +12,7 @@ import type {
 import { contentHash, fileFacts } from "../../identity.js";
 import { guard } from "../../kept-input.js";
 import { resolveRust, type RustDecisionScope } from "./resolve.js";
-import { resolveRustTwice } from "./resolve-twice.js";
+import { analyzeAndResolve } from "./analyze-and-resolve.js";
 import {
   keptSetupDifferences,
   setupSurface,
@@ -151,11 +151,10 @@ function scopedAnalysis(request: ScopedRequest):
     nameTextsRead = widened.textsRead;
   }
   const restored = files.map((file) => before.get(file.path) ?? file);
-  // One resolver for both passes (resolve-twice.ts): the analysis of the
+  // One resolver for both (analyze-and-resolve.ts): the analysis of the
   // scope and the scope's resolution over the analyzed records, which the
   // resolution phase would read back from the store.
-  const cut = (pass: { decisionCuts: number; resolveDecisionCuts?: number }) =>
-    pass.decisionCuts > 0 || (pass.resolveDecisionCuts ?? 0) > 0;
+  const cut = (pass: { decisionCuts: number }) => pass.decisionCuts > 0;
   // The scope decided with its old facts: whether those lookups met a cut.
   // Run first, while the kept setup is the one made from these records (the
   // last run's): it stands for this pass's, so an edit that changes a
@@ -164,7 +163,7 @@ function scopedAnalysis(request: ScopedRequest):
   // this run's own record without a kept process). When one changed it does
   // not: the pass gets a copy of the kept record, so what it keeps is never
   // kept, or none. The snapshot it restores from is refilled from its own
-  // copies on each use (resolve-twice.ts), so a pass that throws leaves it
+  // copies on each use (analyze-and-resolve.ts), so a pass that throws leaves it
   // as it was.
   const setup = keptSetup ?? (isomorphic || names.size ? undefined : {});
   const checkSetup = !names.size
@@ -363,8 +362,6 @@ export const rustPhases = {
     resolution?: ResolutionResult;
     cuts: number;
     decisionCuts: number;
-    /** With `resolution`: the cuts its decisions met. */
-    resolveDecisionCuts?: number;
     /** The kept process's setup stood for this pass's (keptSetup). */
     keptSetupReused?: true;
     /** What its reader read outside the checkout (DependencyReads). */
@@ -587,10 +584,9 @@ export const rustPhases = {
     // Design B: every symbol's module-chain conditions (`test` included).
     const moduleChain = new Map<string, string[]>();
     const decide: RustDecisionScope = inScope ? { files: inScope } : {};
-    // Over the whole project and without the toolchain route, this pass
-    // also makes the resolve phase's decisions, from the same setup and
-    // decision loop (resolve-twice.ts), and hands them over with the derived
-    // links: the resolver runs once.
+    // Without the toolchain route this pass is the resolve phase's too
+    // (analyze-and-resolve.ts): it hands its decisions over with the derived
+    // links, so the resolver runs once.
     const handOver = (!inScope || !!handOverScope) && !toolchain;
     const answered: { id: string; data?: Json | undefined }[] = [];
     // One reader for the analysis and the resolution it hands over: what
@@ -649,8 +645,8 @@ export const rustPhases = {
       undefined,
       decide,
     ];
-    // A scope's resolve tail reads every other file's links as the resolve
-    // pass reads them: as stored.
+    // A scope's derived links and retries read every other file's links as
+    // the resolve phase reads them: as stored.
     const outside = new Map<GraphLink, Json | undefined>();
     if (handOver && inScope)
       files.forEach((file, i) => {
@@ -682,8 +678,8 @@ export const rustPhases = {
           `Rust setup reads more than the surface: ${differing.join(", ")}`,
         );
     }
-    const twice = handOver
-      ? resolveRustTwice(
+    const whole = handOver
+      ? analyzeAndResolve(
           args,
           outside,
           keptSetup && setupKey !== undefined
@@ -707,7 +703,7 @@ export const rustPhases = {
         )
       : undefined;
 
-    const resolutions = twice ? twice.analysis : resolveRust(...args);
+    const resolutions = whole ? whole.resolutions : resolveRust(...args);
     for (let i = 0; i < updated.length; i++) {
       const f = updated[i]!,
         a = inScope && !inScope.has(f.path) ? undefined : byPath.get(f.path);
@@ -760,7 +756,7 @@ export const rustPhases = {
                 assumes: [macroScopeAssumption],
               },
             };
-          if (twice) answered.push({ id, data: l.data });
+          if (whole) answered.push({ id, data: l.data });
           return u
             ? {
                 ...l,
@@ -780,9 +776,9 @@ export const rustPhases = {
             : l;
         });
     }
-    const handedOver = twice && {
-      resolutions: withToolchainAnswers(answered, twice.resolved),
-      links: twice.derived.map(rawLink),
+    const handedOver = whole && {
+      resolutions: withToolchainAnswers(answered, whole.resolutions),
+      links: whole.derived.map(rawLink),
       missingLinkReason: "analysis-resolution-disagreement",
     };
     // Each analysed file records a digest of its decisions, which a later
@@ -815,7 +811,6 @@ export const rustPhases = {
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
       ...(reuse ? { keptSetupReused: true as const } : {}),
-      ...(twice ? { resolveDecisionCuts: twice.resolveDecisionCuts } : {}),
       ...(toolchain
         ? {
             toolchain: decideToolchain(

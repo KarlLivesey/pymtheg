@@ -191,7 +191,7 @@ export type ScopeRetry = {
   associatedFallback?: true;
   trace?: ScopeTrace;
   selected?: true;
-  /** Kept for the resolve tail only (`bothTails`). */
+  /** Kept for the resolution alone: the link keeps the reason the loop gave. */
   resolveOnly?: true;
 };
 

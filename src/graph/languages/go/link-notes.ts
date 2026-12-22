@@ -4,8 +4,9 @@ import type {
   GraphSymbol,
   GraphLink,
   ProjectAnalysisContext,
+  ResolutionResult,
 } from "../../types.js";
-import { fileSymbols } from "../../identity.js";
+import { fileSymbols, parsedLinkIds } from "../../identity.js";
 import { guard } from "../../kept-input.js";
 import type { DependencySource } from "./dependency-table.js";
 import type { OpenReason } from "./decision.js";
@@ -43,12 +44,10 @@ export interface LinkNote {
 }
 
 /**
- * C-56a: a file's symbols as the notes pass names them: the ids the core
- * gives stored symbols (kind, identity, and the ordinal among symbols that
- * share both, by source order). C-56b: under the store's project id, so
- * they are the ids the store gives them, and both builds of the global
- * index name each declaration alike. The project id changes no output of
- * the pass: its notes are keyed by file and link index, never by an id.
+ * C-56a: a file's symbols as the resolver names them: the ids the core gives
+ * stored symbols (kind, identity, and the ordinal among symbols that share
+ * both, by source order), under the store's project id (C-56b), so the
+ * resolution made here names the symbols the store will hold.
  */
 export function notesSymbols(
   projectId: string,
@@ -71,27 +70,30 @@ const notesIds = new WeakMap<
   { projectId: string; symbols: GraphSymbol[] }
 >();
 /**
- * Runs the same resolution over the symbols' notes ids (`notesSymbols`, C-56a)
- * to find links whose candidate sets exceed their cap. Used by `analyze`, the
- * only phase that may write link data, so the reason is recorded on the link
- * itself.
- */
-/**
- * Test seam (C-56b review): when set, receives the symbols each notes pass
+ * Test seam (C-56b review): when set, receives the symbols each pass
  * names, so a test can check through `analyze` that they carry the stored
  * ids. Unset in production.
  */
 export const notesProbe: {
   symbols?: (symbols: readonly GraphSymbol[]) => void;
 } = {};
-export function linkNotes(
+/**
+ * The module's one resolution (of `resolutionFiles`, or of every file), made
+ * from the records `analyze` is about to return: what it says about each link
+ * by file and link index, for the link's data, and the resolution itself for
+ * the indexer to store. The resolver reads nothing the notes add.
+ */
+export function resolveWithNotes(
   context: ProjectAnalysisContext,
   moduleId: string,
   files: readonly GraphFile[],
   resolutionFiles?: ReadonlySet<string>,
   source?: DependencySource,
-): Map<string, Map<number, LinkNote>> {
-  const { projectId, contextFiles, kept, otherFiles = [], runState } = context;
+): {
+  notes: Map<string, Map<number, LinkNote>>;
+  resolution: ResolutionResult;
+} {
+  const { projectId, contextFiles, kept, otherFiles = [] } = context;
   const symbols: GraphSymbol[] = [];
   const links: GraphLink[] = [];
   // C-56a: the symbols are named as the store names them (kind, identity
@@ -133,9 +135,7 @@ export function linkNotes(
     moduleId,
     {
       projectId,
-      // Other modules' files by path, as the resolution build is given
-      // them: the directory facts, and with them the implements decisions'
-      // key, are the same in both builds (resolve-implements.ts).
+      // Other modules' files by path, for the directory facts.
       files: [
         ...files,
         ...otherFiles.map(({ path, module }) => ({
@@ -148,31 +148,24 @@ export function linkNotes(
       symbols,
       links,
       ...(resolutionFiles ? { resolutionFiles } : {}),
-      ...(runState ? { runState } : {}),
-      // C-56: the notes build's own kept values.
-      ...(kept
-        ? {
-            kept: {
-              get: (name, key) => kept.get(`notes:${name}`, key),
-              set: (name, key, value, options) =>
-                kept.set(`notes:${name}`, key, value, options),
-              take: (name, key) => kept.take(`notes:${name}`, key),
-              release: () => kept.release(),
-            },
-          }
-        : {}),
+      ...(kept ? { kept } : {}),
     },
     false,
     source,
   );
-  runGoResolver(resolver, resolutionFiles ? undefined : context.linkProgress);
+  const decided = runGoResolver(
+    resolver,
+    resolutionFiles ? undefined : context.linkProgress,
+  );
   const output = new Map<string, Map<number, LinkNote>>();
-  const note = (linkId: string): LinkNote => {
+  const place = (linkId: string): [path: string, index: number] => {
     const split = linkId.lastIndexOf("\u0000");
-    const path = linkId.slice(0, split);
+    return [linkId.slice(0, split), Number(linkId.slice(split + 1))];
+  };
+  const note = (linkId: string): LinkNote => {
+    const [path, index] = place(linkId);
     let group = output.get(path);
     if (!group) output.set(path, (group = new Map<number, LinkNote>()));
-    const index = Number(linkId.slice(split + 1));
     let item = group.get(index);
     if (!item) group.set(index, (item = {}));
     return item;
@@ -188,7 +181,15 @@ export function linkNotes(
   for (const [linkId, reason] of resolver.unresolved)
     note(linkId).unresolved = reason;
   for (const linkId of resolver.closures) note(linkId).closure = true;
-  for (const [linkId, decided] of resolver.toolchain)
-    note(linkId).toolchain = decided;
-  return output;
+  for (const [linkId, record] of resolver.toolchain)
+    note(linkId).toolchain = record;
+  const storedIds = new Map<string, (index: number) => string>();
+  for (const resolution of decided.resolutions) {
+    const [path, index] = place(resolution.linkId);
+    let idOf = storedIds.get(path);
+    if (!idOf)
+      storedIds.set(path, (idOf = parsedLinkIds(projectId, moduleId, path)));
+    resolution.linkId = idOf(index);
+  }
+  return { notes: output, resolution: decided };
 }

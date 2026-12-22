@@ -14,6 +14,7 @@ import type {
   Json,
   LanguageModule,
   ParseResult,
+  ResolvedAnalysis,
   ScopedAnalysis,
   SourceInput,
   SymbolDraft,
@@ -26,8 +27,7 @@ import { syntaxFailure } from "./failure.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
 import { affectedFiles, surface } from "./incremental.js";
 import { GO_MODULE_VERSION, type FileFact } from "./model.js";
-import { linkNotes } from "./link-notes.js";
-import { resolveGo } from "./resolve.js";
+import { resolveWithNotes } from "./link-notes.js";
 import { installation, runHelper } from "./toolchain.js";
 import {
   factFor,
@@ -258,10 +258,10 @@ function sameFacts(stored: ParseResult, now: ParseResult): boolean {
 
 async function analyze(
   context: Parameters<NonNullable<LanguageModule["analyze"]>>[0],
-): Promise<AnalyzedFile[] | ScopedAnalysis> {
+): Promise<ResolvedAnalysis | ScopedAnalysis> {
   const { files, contextFiles, toolchain } = context;
   // The opt-in toolchain route (W3-L): its facts on each file and link, read
-  // by the resolver (both the notes run below and the real resolution).
+  // by the resolver.
   const facts = toolchain
     ? await toolchainFacts(toolchain, files, contextFiles)
     : undefined;
@@ -473,16 +473,17 @@ async function analyze(
       if (!grown.has(path)) next.delete(path);
     scope = grown;
   }
-  // Over-cap candidate sets (left unresolved) and real builtin calls are only known
-  // project-wide; record them on the links themselves.
+  // The links are resolved here, once, and the resolution handed to the
+  // indexer: over-cap candidate sets (left unresolved), real builtin calls and
+  // why a link stays open are known only then, and are recorded on the links.
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
   count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
   const dependencySource = await dependencyParser(contextFiles, context.root);
-  const notes = await stage("analyze.go.notes", () =>
+  const { notes, resolution } = await stage("analyze.go.resolve", () =>
     synchronousStretch(() =>
-      linkNotes(
+      resolveWithNotes(
         context,
         ID,
         files.map((file) =>
@@ -606,7 +607,9 @@ async function analyze(
     if (result && JSON.stringify(result) !== JSON.stringify(file.result))
       output.push({ path: file.path, result });
   }
-  return scope ? { files: output, resolutionFiles: [...scope] } : output;
+  return scope
+    ? { files: output, resolutionFiles: [...scope], resolution }
+    : { files: output, resolution };
 }
 
 const go: LanguageModule = {
@@ -617,7 +620,6 @@ const go: LanguageModule = {
   incrementalAnalysis: true,
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,
-  scopedFileLinkKinds: ["embeds"],
   parse: parseGo,
   // Each file's parse reads that file alone, so many are spread over worker
   // threads (parse-pool.ts), with the outcomes a parse here gives.
@@ -626,18 +628,7 @@ const go: LanguageModule = {
       signal,
       threadsFor: sources.length,
     }),
+  // It resolves its links too: the module has no resolve phase.
   analyze,
-  resolve: async (context, linkProgress) => {
-    count(
-      "resolve.go.decisionFiles",
-      context.resolutionFiles?.size ??
-        context.files.filter((file) => file.module === ID).length,
-    );
-    const dependencySource = await dependencyParser(
-      context.contextFiles,
-      context.root,
-    );
-    return resolveGo(ID, context, dependencySource, linkProgress);
-  },
 };
 export default go;

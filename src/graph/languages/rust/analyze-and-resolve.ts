@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: MIT
 /**
- * The analysis pass and the resolve pass from one setup and one decision
- * loop. The two passes differ only after that loop: the resolve pass adds
- * the derived links and looks up a library target for every eligible site,
- * while the analysis pass reports why links stay open. Each tail starts from
- * the state the loop left, as in its own pass: the resolver's state is saved
- * after the loop and put back between the tails, because a lookup that meets
- * a cut can answer differently once other lookups have run.
+ * The analysis and the resolution of one set of links from one run of the
+ * resolver: its targets and derived links, and, for the links' stored data,
+ * why the others stay open. A kept setup can stand for the run's own.
  */
 import type {
   AddedLink,
@@ -15,29 +11,22 @@ import type {
   LinkResolution,
 } from "../../types.js";
 import { decideLoop, finishDecisions } from "./resolve-decide.js";
-import { retryAndReport } from "./resolve-retry.js";
 import { RustResolver } from "./resolve-state.js";
-import { libraryTraitImplMethods } from "./resolve-trait-objects.js";
-import { setUpResolver, type resolveRust } from "./resolve.js";
+import {
+  finishResolutions,
+  setUpResolver,
+  type resolveRust,
+} from "./resolve.js";
 import { markLinkConditions } from "./resolve-layout.js";
 import { markSymbolPresence } from "./resolve-scope-effects.js";
 
-type Callbacks = {
-  -readonly [K in
-    | "uncertain"
-    | "annotate"
-    | "markScopeResult"
-    | "derived"]: RustResolver[K];
-};
-
 /**
- * The analysis pass's resolutions, with its callbacks called as that pass
- * calls them, and the resolve pass's resolutions, derived links and the
- * lookup cuts its decisions met. For a scope (C-36), `outside` holds each
- * other file's link with its data as the resolve pass reads it (stored):
- * its tail reads them so.
+ * Resolves with the analysis pass's arguments: its callbacks are called, and
+ * the resolutions and derived links returned. For a scope (C-36), `outside`
+ * holds each other file's link with its data as stored, which the derived
+ * links and the retries read.
  */
-export function resolveRustTwice(
+export function analyzeAndResolve(
   args: Parameters<typeof resolveRust>,
   outside?: ReadonlyMap<GraphLink, Json | undefined>,
   /**
@@ -47,13 +36,13 @@ export function resolveRustTwice(
    * fuzzer's guard).
    */
   setup?: Setup,
-): Twice {
+): Resolved {
   // The setup this run used or made: once the run ends, what it added to
   // the setup's containers is let go, so the setup holds only what it held
   // when it was made (setupBytes); each use fills them again from its copies.
   let used = setup?.reuse;
   try {
-    return twice(
+    return run(
       args,
       outside,
       setup && {
@@ -78,30 +67,27 @@ type Setup = {
   keep?: (snapshot: SetupSnapshot) => void;
   check?: (st: RustResolver) => void;
 };
-type Twice = {
-  analysis: LinkResolution[];
-  resolved: LinkResolution[];
-  derived: AddedLink[];
-  resolveDecisionCuts: number;
-};
+type Resolved = { resolutions: LinkResolution[]; derived: AddedLink[] };
 
-function twice(
+function run(
   args: Parameters<typeof resolveRust>,
   outside: ReadonlyMap<GraphLink, Json | undefined> | undefined,
   setup: Setup | undefined,
-): Twice {
-  // The links whose conditions the analysis decides: the resolve pass reads
-  // them back with those conditions, so its tail reads them so too.
+): Resolved {
+  const [, uncertain, , markConditions, given, libraryAudit, , , scopeAudit] =
+    args;
+  if (!uncertain || given || libraryAudit || scopeAudit)
+    throw Error("analyzeAndResolve takes the analysis pass's arguments");
+  // The conditions setup gives each link, which its stored data will hold.
   const gates = new Map<GraphLink, string[]>();
+  const derived: AddedLink[] = [];
   args = [...args] as Parameters<typeof resolveRust>;
-  const [, , , markConditions] = args;
   args[3] = (link, conditions) => {
     gates.set(link, conditions);
     markConditions?.(link, conditions);
   };
+  args[4] = (link) => derived.push(link);
   const st = new RustResolver(...args);
-  if (!st.uncertain || st.derived || st.libraryAudit || st.scopeAudit)
-    throw Error("resolveRustTwice takes the analysis pass's arguments");
   if (setup?.reuse) {
     restoreSetup(st, setup.reuse);
     // What setup reports to the analysis is this run's.
@@ -112,28 +98,12 @@ function twice(
     setUpResolver(st);
     setup?.keep?.(saveSetup(st));
   }
-  st.bothTails = true;
   decideLoop(st);
-  st.bothTails = false;
-  const saved = saveState(st);
-  const passes = st as unknown as Callbacks;
-  const analysis = {
-    uncertain: st.uncertain,
-    annotate: st.annotate,
-    markScopeResult: st.markScopeResult,
-  };
-  // The resolve pass: no analysis callbacks, every library site.
-  const derived: AddedLink[] = [];
-  passes.uncertain = undefined;
-  passes.annotate = undefined;
-  passes.markScopeResult = undefined;
-  passes.derived = (link) => derived.push(link);
-  st.missing = undefined;
-  // Each link's data is set for this pass and restored after it, whatever
-  // fails: the links are the caller's (the kept process reuses them).
+  // After the loop each link is read as the store will hold it: a call in a
+  // macro body takes its conditions from its invocation's. The data is put
+  // back whatever fails: the links are the caller's (the kept process reuses
+  // them).
   const plain = new Map<GraphLink, Json | undefined>();
-  let resolved: LinkResolution[];
-  let resolveDecisionCuts: number;
   try {
     for (const [link, conditions] of gates) {
       plain.set(link, link.data);
@@ -148,27 +118,11 @@ function twice(
       (link as { data?: Json | undefined }).data = data;
     }
     finishDecisions(st);
-    const decided = retryAndReport(st);
-    resolveDecisionCuts = st.decide?.decisionCuts ?? 0;
-    libraryTraitImplMethods(st, decided, passes.derived);
-    resolved = [...decided];
+    return { resolutions: finishResolutions(st), derived };
   } finally {
     for (const [link, data] of plain)
       (link as { data?: Json | undefined }).data = data;
   }
-  restoreState(st, saved);
-  Object.assign(passes, analysis, { derived: undefined });
-  // The analysis pass: its own library sites only.
-  const own = st.librarySites.filter((site) => !site.resolveOnly);
-  st.librarySites.length = 0;
-  for (const site of own) st.librarySites.push(site);
-  finishDecisions(st);
-  return {
-    analysis: [...retryAndReport(st)],
-    resolved,
-    derived,
-    resolveDecisionCuts,
-  };
 }
 
 type LookupMemoLike = {
