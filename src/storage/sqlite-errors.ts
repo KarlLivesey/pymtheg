@@ -24,3 +24,24 @@ export function sqliteFailure(error: unknown) {
   if (/^(?:UNIQUE|FOREIGN KEY) constraint failed\b/i.test(message))
     return "constraint";
 }
+
+/** A write that ran out of disk space (SQLITE_FULL), as a person or agent
+ * reads it. `outcome` says what became of the write. */
+export class DiskFullError extends Error {
+  readonly code = "disk-full";
+  readonly action =
+    "Free space on the project volume, then call again. No complete answer is claimed.";
+  constructor(outcome: string, cause: unknown) {
+    super(
+      `Insufficient disk space: the project volume is full. ${outcome} Free space and retry.`,
+      { cause },
+    );
+  }
+}
+
+/** `error`, or for a full disk (SQLITE_FULL) the one saying so. */
+export const diskFailure = (
+  error: unknown,
+  outcome = "The write that ran out of space was undone.",
+): unknown =>
+  sqlitePrimaryCode(error) === 13 ? new DiskFullError(outcome, error) : error;

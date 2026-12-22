@@ -4,7 +4,7 @@
  * invent a new parent for the first survivor. A later archive import can
  * restore its missing parent. Never discard audit receipts or identities. */
 import { createHash } from "node:crypto";
-import { beginImmediate } from "../storage/write-lock.js";
+import { beginImmediate, rolledBack } from "../storage/write-lock.js";
 import { projectLimits, withHistoryStore } from "./history-maintenance.js";
 import { namedRevisions, planningRecordsReader } from "./plan-entities.js";
 import { hasPlanVersionTables } from "./plan-versions-table.js";
@@ -274,8 +274,7 @@ function prune(
       applied: !!apply,
     };
   } catch (error) {
-    if (db.isTransaction) db.exec("ROLLBACK");
-    throw error;
+    throw rolledBack(db, error);
   }
 }
 

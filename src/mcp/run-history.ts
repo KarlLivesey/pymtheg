@@ -9,6 +9,7 @@ import { existsSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { json } from "../shared/identity.js";
 import { openDatabase, storagePath } from "../storage/local.js";
+import { rolledBack } from "../storage/write-lock.js";
 import type { AgentRun } from "./workspace.js";
 
 /** The newest runs kept; older rows are removed as new ones are written. */
@@ -89,8 +90,7 @@ export function saveRun(history: RunHistory, run: AgentRun): void {
       );
       db.exec("COMMIT");
     } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
+      throw rolledBack(db, error);
     }
     history.error = null;
   } catch (error) {
@@ -215,8 +215,7 @@ export function importRuns(
       );
       db.exec("COMMIT");
     } catch (error) {
-      db.exec("ROLLBACK");
-      throw error;
+      throw rolledBack(db, error);
     }
     return { added, existing: runs.length - added };
   } finally {
