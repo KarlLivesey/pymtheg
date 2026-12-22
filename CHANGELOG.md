@@ -1,5 +1,35 @@
 # Changes
 
+## 0.8.18
+
+**Back up your project and upgrade every Pymtheg client that opens it.** The first save after upgrading moves the planning database to format 11 and keeps all your history. Older versions refuse to open the project afterwards. Opening it only to read changes nothing (#2523).
+
+This release makes history much smaller, and makes saves, first indexes and answers after an edit faster.
+
+### Designs and history
+
+- A small edit now adds history for what changed, not for every document. In a design with 1,000 documents, a one-word edit adds about 2 KB instead of 158 KB (#2523).
+- Saving a small document edit is about three times faster in designs with 1,000 documents or more (#2527).
+- Set history limits in familiar sizes, such as `"800 MB"` or `"1 GiB"` (#2519).
+- Pruning previews name the last revision that would be removed and the first that would stay (#2517).
+- When a save exceeds your history limit, the message shows by how much. In Studio you can review history space from there without losing your edit (#2515, #2518).
+- In Studio, choose **Paths only** to filter design documents by path (#2521).
+- `plan status` and `plan next` are faster on a large plan in the first commands after an update (#2532).
+
+### Code graph
+
+- A large repository with both Rust and TypeScript indexes them at the same time when memory allows, cutting the first index by about a third in our tests (#2534).
+- First indexes also parse large TypeScript projects in parallel and save results with less work (#2526, #2531, #2536).
+- Very large generated Rust files no longer stall a first index (#2529).
+- After editing one Go file in a large project, adding a call or an import is answered several times sooner (#2530, #2533).
+- After editing one Rust file, answers arrive sooner, most of all from one-off commands (#2524, #2528).
+- Inside a container, indexing now respects the container's memory limit (#2534).
+
+### Fixes
+
+- When the disk fills up during a save or an upgrade, Pymtheg says so and tells you what to do, instead of reporting a rollback error (#2525).
+- Changing a Go type alias, or a method declared through one, no longer leaves outdated "implements" links (#2533).
+
 ## 0.8.17
 
 **See how much history would remain before pruning.** Run `pymtheg history prune --keep 100` to preview keeping at least the latest 100 revisions on the active branch. The preview estimates the bytes you would recover and shows how the remaining history fits your configured limits when no storage upgrade is pending. Only explicit CLI confirmation removes revisions (#2502, #2513).
