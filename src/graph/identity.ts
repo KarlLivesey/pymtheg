@@ -130,13 +130,12 @@ function checkJson(value: unknown): void {
     return;
   if (typeof value === "number" && Number.isFinite(value)) return;
   if (typeof value !== "object") throw Error("Non-JSON parse facts");
-  if (Array.isArray(value)) {
-    for (const item of value) checkJson(item);
-    return;
-  }
-  if (Object.getPrototypeOf(value) !== Object.prototype)
+  if (
+    !Array.isArray(value) &&
+    Object.getPrototypeOf(value) !== Object.prototype
+  )
     throw Error("Non-JSON parse facts");
-  for (const key in value) checkJson((value as Record<string, unknown>)[key]);
+  for (const item of Object.values(value)) checkJson(item);
 }
 
 /** A parsed link's id, by its place in its file's parse result. */

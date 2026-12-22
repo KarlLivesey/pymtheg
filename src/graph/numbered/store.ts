@@ -20,8 +20,14 @@ import { GraphIndexTakenOver } from "../store-errors.js";
 import { storeSettings } from "../store-hooks.js";
 import { indexRunMark } from "../store-run-state.js";
 import type { GraphFile } from "../types.js";
-import { byPublicId, createTables, NUMBERED_SCHEMA } from "./schema.js";
-import { idBytes } from "./keys.js";
+import {
+  byPublicId,
+  createTables,
+  givePagesBack,
+  NUMBERED_SCHEMA,
+} from "./schema.js";
+import { idBytes, newFileNumber } from "./keys.js";
+import { textColumn } from "./text.js";
 
 export interface NumberedStore extends WriteTurns {
   readonly db: DatabaseSync;
@@ -54,6 +60,8 @@ export function openNumberedStore(
       if (!isCreated(db)) db.exec("PRAGMA auto_vacuum=INCREMENTAL");
       writeAheadLog = openWriteAheadLog(db, path);
       createOnce(db, projectId);
+      // A run stopped between its finish and this.
+      givePagesBack(db);
     }
     const meta = (key: string) =>
       db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
@@ -195,9 +203,11 @@ export function wordNumber(store: NumberedStore, text: string): number {
   if (known !== undefined) return known;
   return numberOf(store.numbers.word, text, () =>
     Number(
-      statement(store, "SELECT id FROM word WHERE text=?").get(text)?.id ??
-        statement(store, "INSERT INTO word(text) VALUES (?)").run(text)
-          .lastInsertRowid,
+      statement(store, "SELECT id FROM word WHERE text=?").get(textColumn(text))
+        ?.id ??
+        statement(store, "INSERT INTO word(text) VALUES (?)").run(
+          textColumn(text),
+        ).lastInsertRowid,
     ),
   );
 }
@@ -218,23 +228,30 @@ export function fileNumber(
   store: NumberedStore,
   path: string,
 ): number | undefined {
-  const row = statement(store, "SELECT id FROM file WHERE path=?").get(path);
+  const row = statement(store, "SELECT id FROM file WHERE path=?").get(
+    textColumn(path),
+  );
   return row && Number(row.id);
 }
 /** The file's number, with its text and what it was read as stored under it.
  * Text already there is not written again. */
 export function writeFile(store: NumberedStore, file: GraphFile): number {
-  const { path, text, hash, version } = file;
+  const path = textColumn(file.path);
+  const text = textColumn(file.text);
+  const version = textColumn(file.version);
+  const { hash } = file;
   const module = wordNumber(store, file.module);
   const known = statement(store, "SELECT id,hash FROM file WHERE path=?").get(
     path,
   );
   if (!known) {
-    const id = Number(
-      statement(
-        store,
-        "INSERT INTO file(path,module,hash,version) VALUES (?,?,?,?)",
-      ).run(path, module, hash, version).lastInsertRowid,
+    const id = newFileNumber(
+      Number(
+        statement(
+          store,
+          "INSERT INTO file(path,module,hash,version) VALUES (?,?,?,?)",
+        ).run(path, module, hash, version).lastInsertRowid,
+      ),
     );
     statement(store, "INSERT INTO source VALUES (?,?)").run(id, text);
     return id;

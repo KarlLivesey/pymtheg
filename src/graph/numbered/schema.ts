@@ -3,6 +3,7 @@
 // once: a row's file, module and origin follow from its key, its status from
 // its file, and only `data` and `facts` are JSON.
 import type { DatabaseSync } from "node:sqlite";
+import { sqliteFailure } from "../../storage/sqlite-errors.js";
 import { STRUCTURE } from "../store-rollup.js";
 import { fileOfKey } from "./keys.js";
 
@@ -16,35 +17,48 @@ const ALL_OF = linkStates.length;
 
 /** `public` is the id's 32 bytes; `identity` is null where it is the name. */
 const symbolColumns = `(id INTEGER PRIMARY KEY,public BLOB NOT NULL,name TEXT NOT NULL,identity TEXT,kind INTEGER NOT NULL,start INTEGER NOT NULL,stop INTEGER NOT NULL,ordinal INTEGER NOT NULL,key TEXT NOT NULL,data TEXT)`;
-/** A file's result without its symbols and links. `facts` is written as its
+/** A file's result without its symbols and links: what queries over many
+ * files read, then the columns that can be long. `facts` is written as its
  * language hands it over, in text or bytes. */
-const resultColumns = `id INTEGER PRIMARY KEY,status TEXT NOT NULL,failure TEXT,diagnostics TEXT NOT NULL,facts`;
+const resultHead = `id INTEGER PRIMARY KEY,status TEXT NOT NULL,failure TEXT`;
+const resultBody = `diagnostics TEXT NOT NULL,facts`;
 
-/** What both stages of a first index share: the files, their text and the
- * words (kinds and modules) that rows hold by number. */
+/** What both stages of a first index share: the files, their text, the words
+ * (kinds and modules) that rows hold by number, and the context files as the
+ * store in use keeps them. */
 const sharedTables = `CREATE TABLE word(id INTEGER PRIMARY KEY,text TEXT NOT NULL UNIQUE);
-  CREATE TABLE file(id INTEGER PRIMARY KEY,path TEXT NOT NULL UNIQUE,module INTEGER NOT NULL,hash TEXT NOT NULL,version TEXT NOT NULL);
-  CREATE TABLE source(id INTEGER PRIMARY KEY,text TEXT NOT NULL);`;
+  CREATE TABLE file(id INTEGER PRIMARY KEY AUTOINCREMENT,path TEXT NOT NULL UNIQUE,module INTEGER NOT NULL,hash TEXT NOT NULL,version TEXT NOT NULL);
+  CREATE TABLE source(id INTEGER PRIMARY KEY,text TEXT NOT NULL);
+  CREATE TABLE graph_contexts(path TEXT PRIMARY KEY,body TEXT NOT NULL);`;
 /** The parsed files of an index that has not finished: what its analysis
  * reads and what answers meanwhile. */
-const parsedTables = `CREATE TABLE parsed_file(${resultColumns},links TEXT NOT NULL);
+const parsedTables = `CREATE TABLE parsed_file(${resultHead},${resultBody},links TEXT NOT NULL);
   CREATE TABLE parsed_symbol${symbolColumns};`;
 /** The graph. A parsed link's public id follows from its key, so only an
- * added link stores one. */
+ * added link stores one. A link's `data` stays as it was analysed; where a
+ * decision changed it, `link_data` holds the decided version (null: none). */
 const graphTables = {
-  result: `(${resultColumns},parse_failed INTEGER NOT NULL,symbols INTEGER NOT NULL)`,
+  result: `(${resultHead},parse_failed INTEGER NOT NULL,symbols INTEGER NOT NULL,${resultBody})`,
   symbol: symbolColumns,
   link: `(id INTEGER PRIMARY KEY,source INTEGER,target INTEGER,kind INTEGER NOT NULL,state INTEGER NOT NULL,start INTEGER NOT NULL,stop INTEGER NOT NULL,name TEXT NOT NULL,data TEXT,public BLOB)`,
+  link_data: `(link INTEGER PRIMARY KEY,data TEXT)`,
   candidate: `(link INTEGER NOT NULL,symbol INTEGER NOT NULL,PRIMARY KEY(link,symbol)) WITHOUT ROWID`,
   library: `(id INTEGER PRIMARY KEY,public BLOB NOT NULL,ecosystem TEXT NOT NULL,unit TEXT NOT NULL,symbol TEXT,version TEXT,version_source TEXT,evidence TEXT NOT NULL)`,
   library_use: `(link INTEGER NOT NULL,library INTEGER NOT NULL,PRIMARY KEY(link,library)) WITHOUT ROWID`,
   file_pair: `(src INTEGER NOT NULL,dst INTEGER,kind INTEGER NOT NULL,state INTEGER NOT NULL,links INTEGER NOT NULL)`,
 };
 
+/** The links with their data as decided; `link` has it as analysed. */
+const decidedLinks = `CREATE VIEW decided_link AS
+  SELECT l.id,l.source,l.target,l.kind,l.state,l.start,l.stop,l.name,
+    CASE WHEN d.link IS NULL THEN l.data ELSE d.data END AS data,l.public
+  FROM link l LEFT JOIN link_data d ON d.link=l.id;`;
+
 /** The tables of a new store. */
 export function createTables(db: DatabaseSync): void {
   db.exec(`${sharedTables}\n${parsedTables}`);
   emptyGraph(db);
+  db.exec(decidedLinks);
 }
 /** Starts the graph's rows again, keeping the files and their parses. */
 export function emptyGraph(db: DatabaseSync): void {
@@ -67,13 +81,15 @@ export function indexParsed(db: DatabaseSync): void {
 export function indexSymbolIds(db: DatabaseSync): void {
   db.exec(publicIndex("symbol"));
 }
-/** The graph's other indexes, each built once from the finished rows. */
+/** The graph's other indexes, each built once from the finished rows. SQLite
+ * counts open and library links from `link_state` only in a query that says
+ * `state<2` too. */
 const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX symbol_identity ON symbol(identity) WHERE identity IS NOT NULL;
   CREATE INDEX symbol_kind ON symbol(kind);
   CREATE INDEX link_source ON link(source,kind);
   CREATE INDEX link_target ON link(target,kind) WHERE target IS NOT NULL;
-  CREATE INDEX link_open ON link(kind) WHERE state=0;
+  CREATE INDEX link_state ON link(state,kind) WHERE state<2;
   CREATE INDEX candidate_symbol ON candidate(symbol);
   CREATE INDEX library_unit ON library(unit,symbol);
   CREATE INDEX library_use_library ON library_use(library);
@@ -106,4 +122,26 @@ export function finishTables(db: DatabaseSync): void {
   db.exec("DROP TABLE parsed_file; DROP TABLE parsed_symbol;");
   indexSymbolIds(db);
   db.exec(`${finishedIndexes}\n${pairs}\n${notes}`);
+  db.exec("INSERT INTO graph_meta VALUES ('spare-pages','1')");
+}
+/**
+ * Gives back the pages of the parsed files that the finished graph did not
+ * take over, once: a run stopped before this leaves it to the next writer
+ * that opens the store. It never waits: while another connection writes, a
+ * later writer does it.
+ */
+export function givePagesBack(db: DatabaseSync): void {
+  const due = "SELECT 1 FROM graph_meta WHERE key='spare-pages'";
+  if (!db.prepare(due).get()) return;
+  const wait = Number(db.prepare("PRAGMA busy_timeout").get()!.timeout);
+  db.exec("PRAGMA busy_timeout=0");
+  try {
+    db.exec(`BEGIN IMMEDIATE; PRAGMA incremental_vacuum;
+      DELETE FROM graph_meta WHERE key='spare-pages'; COMMIT;`);
+  } catch (error) {
+    if (db.isTransaction) db.exec("ROLLBACK");
+    if (sqliteFailure(error) !== "locked") throw error;
+  } finally {
+    db.exec(`PRAGMA busy_timeout=${wait}`);
+  }
 }

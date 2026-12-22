@@ -5,16 +5,23 @@ import { fileSymbols } from "../identity.js";
 import type { GraphFile, Json } from "../types.js";
 import { idBytes, symbolKey } from "./keys.js";
 import { statement, wordNumber, type NumberedStore } from "./store.js";
+import { textColumn } from "./text.js";
 
 /** A JSON column: null where the fact is absent. */
 export const jsonColumn = (value: Json | undefined): string | null =>
   value === undefined ? null : JSON.stringify(value);
 
-/** What the result tables of both stages begin with. */
-export const resultValues = (id: number, { result }: GraphFile) => [
+/** A file's result without its symbols and links, for the result tables:
+ * `counts` go between what is short and what can be long. */
+export const resultRow = (
+  id: number,
+  { result }: GraphFile,
+  ...counts: number[]
+): SQLInputValue[] => [
   id,
   result.status,
   result.failureKind ?? null,
+  ...counts,
   JSON.stringify(result.diagnostics),
   jsonColumn(result.data),
 ];
@@ -54,13 +61,13 @@ export function insertSymbols(
     return [
       key,
       idBytes(symbol.id),
-      symbol.name,
-      symbol.identity === symbol.name ? null : symbol.identity,
+      textColumn(symbol.name),
+      symbol.identity === symbol.name ? null : textColumn(symbol.identity),
       wordNumber(store, symbol.kind),
       symbol.range.start,
       symbol.range.end,
       symbol.ordinal,
-      symbol.key,
+      textColumn(symbol.key),
       jsonColumn(symbol.data),
     ];
   });
@@ -88,7 +95,7 @@ export const linkRow = (
   ends.state,
   link.range.start,
   link.range.end,
-  link.targetName,
+  textColumn(link.targetName),
   jsonColumn(link.data),
   id,
 ];

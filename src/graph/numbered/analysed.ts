@@ -4,7 +4,7 @@
 import { validateFile } from "../store-files.js";
 import type { GraphFile } from "../types.js";
 import { parsedLinkKey } from "./keys.js";
-import { insertRows, insertSymbols, linkRow, resultValues } from "./rows.js";
+import { insertRows, insertSymbols, linkRow, resultRow } from "./rows.js";
 import { indexSymbolIds } from "./schema.js";
 import { statement, write, writeFile, type NumberedStore } from "./store.js";
 
@@ -41,9 +41,14 @@ export function writeAnalysedFile(
       ),
     );
     statement(store, "INSERT INTO result VALUES (?,?,?,?,?,?,?)").run(
-      ...resultValues(id, file),
-      Number(parseFailed && status === "failed" && failureKind !== "transient"),
-      symbols.length,
+      ...resultRow(
+        id,
+        file,
+        Number(
+          parseFailed && status === "failed" && failureKind !== "transient",
+        ),
+        symbols.length,
+      ),
     );
     return symbols.length + links.length + 1;
   });

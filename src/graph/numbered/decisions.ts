@@ -13,13 +13,20 @@ import {
   write,
   type NumberedStore,
 } from "./store.js";
+import { textColumn } from "./text.js";
 
 type Targets = Pick<
   GraphLink,
   "targetId" | "candidates" | "libraries" | "resolution"
 >;
-/** The decision for a parsed link, by its place in its file's parse result.
- * `data` is present only where the decision changed it. */
+/**
+ * The decision for a parsed link, by its place in its file's parse result.
+ * `data` is given only where the decided link's data differs from the
+ * analysed one's (a toolchain record taken or withdrawn, a reason for an open
+ * link given or cleared): both are kept. Nothing else of a link has two
+ * versions: its kind, name, range and source are the analysis's, and its
+ * targets and class only a decision's.
+ */
 export interface DecidedLink extends Targets {
   position: number;
   data?: Json | undefined;
@@ -27,7 +34,8 @@ export interface DecidedLink extends Targets {
 
 /**
  * Writes the decisions for one file's parsed links and the links its analysis
- * added, in place of those written before. A link without a decision is open.
+ * added, in place of those written before. A link without a decision is open, with its
+ * data as analysed.
  */
 export function writeDecisions(
   store: NumberedStore,
@@ -47,9 +55,9 @@ export function writeDecisions(
     for (const link of decided) {
       const key = parsedLinkKey(file, link.position);
       if (Object.hasOwn(link, "data"))
-        statement(store, "UPDATE link SET data=? WHERE id=?").run(
-          jsonColumn(link.data),
+        statement(store, "INSERT INTO link_data VALUES (?,?)").run(
           key,
+          jsonColumn(link.data),
         );
       if (link.resolution === "unresolved") continue;
       update.run(target(store, link), state(link), key);
@@ -79,7 +87,7 @@ const target = (store: NumberedStore, link: Targets) =>
 
 function clearDecisions(store: NumberedStore, file: number): void {
   const rows = [firstKey(file), firstKey(file + 1)];
-  for (const table of ["candidate", "library_use"])
+  for (const table of ["link_data", "candidate", "library_use"])
     statement(store, `DELETE FROM ${table} WHERE link>=? AND link<?`).run(
       ...rows,
     );
@@ -111,8 +119,10 @@ function insertTargets(store: NumberedStore, key: number, link: Targets): void {
 function libraryNumber(store: NumberedStore, library: GraphLibrary): number {
   const { id, ecosystem, unit, symbol, version, versionSource, evidence } =
     library;
-  const source = versionSource ?? null;
-  const known = JSON.stringify([id, evidence, source]);
+  const optional = (value: string | undefined) =>
+    value === undefined ? null : textColumn(value);
+  const source = optional(versionSource);
+  const known = JSON.stringify([id, evidence, versionSource]);
   return numberOf(store.numbers.library, known, () =>
     Number(
       statement(
@@ -125,9 +135,9 @@ function libraryNumber(store: NumberedStore, library: GraphLibrary): number {
         ).run(
           idBytes(id),
           ecosystem,
-          unit,
-          symbol ?? null,
-          version ?? null,
+          textColumn(unit),
+          optional(symbol),
+          optional(version),
           source,
           evidence,
         ).lastInsertRowid,

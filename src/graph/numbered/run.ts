@@ -4,7 +4,7 @@
 // point to (decisions.ts), and becomes the graph in one transaction.
 import { randomUUID } from "node:crypto";
 import { advanceSequence } from "../store-run-state.js";
-import { emptyGraph, finishTables } from "./schema.js";
+import { emptyGraph, finishTables, givePagesBack } from "./schema.js";
 import {
   beginWrites,
   commitWrites,
@@ -74,6 +74,5 @@ export function finishFirstIndex(store: NumberedStore): void {
   });
   commitWrites(store);
   store.run = undefined;
-  // The pages of the parsed files that the graph did not take over.
-  store.db.exec("PRAGMA incremental_vacuum");
+  givePagesBack(store.db);
 }

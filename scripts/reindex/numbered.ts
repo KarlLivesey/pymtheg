@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // The rows of a graph stored by number (src/graph/numbered) as the rows
 // dump.ts reads from the store in use, so compareRows shows whether two
-// stores hold the same graph. Read with SQL of its own, not the store's code.
-// Context files are not stored by number yet and are left out of both.
+// stores hold the same graph: each file's own result and each link as decided.
+// Read with SQL of its own, not the store's code.
 //   node scripts/reindex/numbered.ts <graph.db> <graph by number>   (compare)
 import { hash } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -22,6 +22,9 @@ const canonical = (value: unknown): string =>
   );
 const json = (value: unknown): unknown =>
   value === null ? undefined : JSON.parse(value as string);
+/** Text that UTF-8 has no form for is stored as its UTF-16 bytes. */
+const plain = (value: unknown): unknown =>
+  value instanceof Uint8Array ? Buffer.from(value).toString("utf16le") : value;
 const hex = (kind: string, value: unknown) =>
   value === null
     ? null
@@ -35,10 +38,8 @@ const DERIVED = {
 };
 /** The rows of the store in use, with bodies compared as values. */
 export function comparableRows(path: string): Rows {
-  const { graph_contexts: _contexts, ...stored } = storeRows(path);
-  void _contexts;
   const rows: Rows = {};
-  for (const [table, lines] of Object.entries(stored))
+  for (const [table, lines] of Object.entries(storeRows(path)))
     rows[table] =
       table === "project"
         ? lines
@@ -76,8 +77,8 @@ export function numberedRows(path: string): Rows {
       "SELECT s.*,w.text AS kind FROM symbol s JOIN word w ON w.id=s.kind WHERE s.id>>24=? ORDER BY s.id",
     );
     const links = db.prepare(
-      `SELECT l.*,w.text AS kind,s.public AS sourceId,s.key AS sourceKey,t.public AS targetId
-       FROM link l JOIN word w ON w.id=l.kind LEFT JOIN symbol s ON s.id=l.source LEFT JOIN symbol t ON t.id=l.target
+      `SELECT l.*,d.data AS decided,w.text AS kind,s.public AS sourceId,s.key AS sourceKey,t.public AS targetId
+       FROM link l JOIN decided_link d ON d.id=l.id JOIN word w ON w.id=l.kind LEFT JOIN symbol s ON s.id=l.source LEFT JOIN symbol t ON t.id=l.target
        WHERE l.id>>24=? ORDER BY l.id`,
     );
     /** The id and kind of each link that has rows of its own. */
@@ -89,13 +90,19 @@ export function numberedRows(path: string): Rows {
          FROM file f JOIN word w ON w.id=f.module JOIN source s ON s.id=f.id JOIN result r ON r.id=f.id`,
       )
       .all()) {
-      const { path, module, hash: digest, version, text, status } = file;
+      const { hash: digest, status } = file;
+      const [path, module, version, text] = [
+        plain(file.path),
+        plain(file.module),
+        plain(file.version),
+        plain(file.text),
+      ];
       const drafts = symbols.all(file.id!).map((row) => {
         const draft = {
-          key: row.key,
-          name: row.name,
+          key: plain(row.key),
+          name: plain(row.name),
           kind: row.kind,
-          identity: row.identity ?? row.name,
+          identity: plain(row.identity ?? row.name),
           range: range(row),
           data: json(row.data),
         };
@@ -105,7 +112,8 @@ export function numberedRows(path: string): Rows {
           canonical({
             id,
             file: path,
-            name: row.name,
+            // The store in use keeps the exact name in the body alone.
+            name: Buffer.from(String(draft.name)).toString(),
             kind: row.kind,
             body: { ...draft, id, ordinal, file: path, module, status },
           }),
@@ -120,7 +128,9 @@ export function numberedRows(path: string): Rows {
         const id =
           hex("link", row.public) ??
           `link:${hash("sha256", JSON.stringify(["v1", project, module, path, position]), "hex")}`;
-        const { kind, sourceKey, name: targetName } = row;
+        const { kind } = row;
+        const sourceKey = plain(row.sourceKey);
+        const targetName = plain(row.name);
         const body = {
           sourceKey,
           kind,
@@ -138,7 +148,7 @@ export function numberedRows(path: string): Rows {
             source: hex("symbol", row.sourceId),
             target: hex("symbol", row.targetId),
             kind,
-            body,
+            body: { ...body, data: json(row.decided) },
             module,
             origin: row.public === null ? "parse" : "analysis",
             resolution: state,
@@ -184,6 +194,10 @@ export function numberedRows(path: string): Rows {
           role: state === 1 ? "target" : "candidate",
         }),
       );
+    rows.graph_contexts = db
+      .prepare("SELECT * FROM graph_contexts")
+      .all()
+      .map((row) => canonical({ ...row, body: json(row.body) }));
     rows.graph_notes = db
       .prepare("SELECT s.public FROM note n JOIN symbol s ON s.id=n.rowid")
       .all()

@@ -11,9 +11,10 @@ import type {
   SymbolDraft,
 } from "../types.js";
 import { firstKey } from "./keys.js";
-import { insertSymbols, resultValues } from "./rows.js";
+import { insertSymbols, resultRow } from "./rows.js";
 import { indexParsed } from "./schema.js";
 import { statement, write, writeFile, type NumberedStore } from "./store.js";
+import { textColumn, textOf } from "./text.js";
 
 /** What a file was parsed from. */
 export type ParsedFrom = Pick<
@@ -28,7 +29,7 @@ export function writeParsedFile(store: NumberedStore, file: GraphFile): void {
     removeParse(store, id);
     insertSymbols(store, "parsed_symbol", id, file);
     statement(store, "INSERT INTO parsed_file VALUES (?,?,?,?,?,?)").run(
-      ...resultValues(id, file),
+      ...resultRow(id, file),
       JSON.stringify(file.result.links),
     );
     return file.result.symbols.length + 1;
@@ -71,9 +72,15 @@ export function keepParsedFiles(
   for (let after = 0; ; ) {
     const rows = page.all(after);
     if (!rows.length) return;
-    for (const { id, parsed, ...from } of rows) {
-      after = Number(id);
-      if (parsed !== null && keep(from as unknown as ParsedFrom)) continue;
+    for (const row of rows) {
+      after = Number(row.id);
+      const from: ParsedFrom = {
+        path: textOf(row.path),
+        hash: row.hash as string,
+        module: textOf(row.module),
+        version: textOf(row.version),
+      };
+      if (row.parsed !== null && keep(from)) continue;
       write(store, () => {
         removeParse(store, after);
         for (const table of ["source", "file"])
@@ -94,7 +101,7 @@ export function parsedFile(
     `SELECT f.id,s.text,f.hash,w.text AS module,f.version,p.status,p.failure,p.diagnostics,p.facts,p.links
      FROM file f JOIN parsed_file p ON p.id=f.id JOIN source s ON s.id=f.id JOIN word w ON w.id=f.module
      WHERE f.path=?`,
-  ).get(path);
+  ).get(textColumn(path));
   if (!row) return undefined;
   const result: ParseResult = {
     status: row.status as ParseResult["status"],
@@ -107,10 +114,10 @@ export function parsedFile(
   if (row.facts !== null) result.data = JSON.parse(row.facts as string) as Json;
   return {
     path,
-    text: row.text as string,
+    text: textOf(row.text),
     hash: row.hash as string,
-    module: row.module as string,
-    version: row.version as string,
+    module: textOf(row.module),
+    version: textOf(row.version),
     result,
   };
 }
@@ -122,10 +129,10 @@ const parsedSymbols = (store: NumberedStore, id: number): SymbolDraft[] =>
   )
     .all(firstKey(id), firstKey(id + 1))
     .map((row) => ({
-      key: row.key as string,
-      name: row.name as string,
-      kind: row.kind as string,
-      identity: (row.identity ?? row.name) as string,
+      key: textOf(row.key),
+      name: textOf(row.name),
+      kind: textOf(row.kind),
+      identity: textOf(row.identity ?? row.name),
       range: { start: row.start as number, end: row.stop as number },
       ...(row.data === null
         ? {}

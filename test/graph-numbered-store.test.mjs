@@ -17,7 +17,9 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import * as analysed from "../dist/graph/numbered/analysed.js";
+import * as contexts from "../dist/graph/numbered/contexts.js";
 import * as decisions from "../dist/graph/numbered/decisions.js";
+import { newFileNumber, symbolKey } from "../dist/graph/numbered/keys.js";
 import * as parsed from "../dist/graph/numbered/parsed.js";
 import * as run from "../dist/graph/numbered/run.js";
 import * as numbered from "../dist/graph/numbered/store.js";
@@ -37,6 +39,8 @@ const SOURCES = {
     "#[cfg(unix)]\nfn os() {}\n#[cfg(windows)]\nfn os() {}\npub fn run() { os(); String::new(); }\n",
   "web/one.ts":
     "/** Adds one. */\nexport function one(n: number) { return n + 1; }\n",
+  // A name UTF-8 cannot hold.
+  "web/half.ts": 'import "\\ud800";\n',
   "web/two.ts":
     'import { one } from "./one";\nexport const two = () => one(one(0));\nMath.max(two(), 1);\nclass Cat { speak() {} }\nclass Dog { speak() {} }\nexport const speak = (pet: Cat | Dog) => pet.speak();\n',
 };
@@ -80,6 +84,7 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   await indexProject(root, await discoverLanguages(), graphStorage(current));
   const files = recordedFiles(current);
   const { projectId } = current;
+  const contextFiles = graphStorage(current).contexts();
   graphStorage(current).close();
   const recorded = join(root, "recorded.json");
   writeFileSync(recorded, JSON.stringify(files));
@@ -136,8 +141,13 @@ test("a first index by number survives a second run, a kill and a restart", asyn
       .filter((path) => !parsed.parsedFile(store, path)),
     [changed],
   );
-  parsed.writeParsedFile(store, files.at(-1).file);
+  // A parse too long for the finished graph to take over all its pages.
+  const { file: last } = files.at(-1);
+  const diagnostics = [{ message: "long ".repeat(100_000) }];
+  const long = { ...last.result, diagnostics };
+  parsed.writeParsedFile(store, { ...last, result: long });
   parsed.finishParsedFiles(store);
+  contexts.writeContexts(store, contextFiles);
   for (const { file, parseFailed } of files.slice(1))
     analysed.writeAnalysedFile(store, file, parseFailed);
   // A write that fails is undone with those that share its transaction.
@@ -145,17 +155,35 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.throws(() => run.finishFirstIndex(store), /has not been analysed/);
   analysed.writeAnalysedFile(store, files[0].file, files[0].parseFailed);
   analysed.finishAnalysedFiles(store);
-  // Decisions written again replace the ones before.
-  for (let times = 0; times < 2; times++)
+  // A decision that changes a link's data leaves the analysed data in place,
+  // and one written again replaces the one before, its data with it.
+  const changedData = () =>
+    store.db
+      .prepare(
+        "SELECT count(*) AS n FROM link l JOIN decided_link d ON d.id=l.id WHERE l.data IS NOT d.data",
+      )
+      .get().n;
+  const decide = (change) => {
     for (const { file, decided, added } of files)
-      decisions.writeDecisions(store, file.path, decided, added);
+      decisions.writeDecisions(store, file.path, decided.map(change), added);
+  };
+  decide((link) => ({ ...link, data: { uncertainty: "asked before" } }));
+  assert.ok(changedData() > 0);
+  decide((link) => link);
+  assert.equal(changedData(), 0);
   numbered.commitWrites(store);
 
   // A read begun before the finish goes on with the parsed files. Without a
   // write-ahead log the finish would wait for it.
   if (store.writeAheadLog) reader.db.exec("BEGIN");
   assert.ok(parsed.parsedFile(reader, changed));
-  run.finishFirstIndex(store);
+  // Stopped just before it gives the parsed files' pages back.
+  const { exec } = store.db;
+  store.db.exec = (sql) => {
+    if (sql.includes("incremental_vacuum")) throw Error("stopped");
+    return exec.call(store.db, sql);
+  };
+  assert.throws(() => run.finishFirstIndex(store), /stopped/);
   if (store.writeAheadLog) {
     assert.ok(parsed.parsedFile(reader, changed));
     reader.db.exec("COMMIT");
@@ -163,9 +191,20 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.equal(run.isFinished(reader), true);
   numbered.closeNumberedStore(reader);
   assert.equal(run.claimFirstIndex(store), false);
-  const free = store.db.prepare("PRAGMA freelist_count").get();
-  assert.equal(free.freelist_count, 0);
+  const sparePages = ({ db }) =>
+    db.prepare("PRAGMA freelist_count").get().freelist_count;
+  assert.ok(sparePages(store) > 0);
   numbered.closeNumberedStore(store);
+  const reopened = numbered.openNumberedStore(graph, projectId);
+  assert.equal(sparePages(reopened), 0);
+  numbered.closeNumberedStore(reopened);
+
+  // The last file's last key is the last one a double holds exactly.
+  assert.equal(
+    symbolKey(newFileNumber(2 ** 29 - 1), 2 ** 24 - 1),
+    Number.MAX_SAFE_INTEGER,
+  );
+  assert.throws(() => newFileNumber(2 ** 29), /no number left/);
 
   const rows = comparableRows(inUse);
   for (const [table, lines] of Object.entries(rows))
