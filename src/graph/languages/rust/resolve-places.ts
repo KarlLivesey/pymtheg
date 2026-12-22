@@ -8,6 +8,7 @@ import { layoutPlaces, ownerPlace } from "./resolve-layout.js";
 import { shadowFromParents } from "./resolve-lazy.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Data } from "./resolve-types.js";
+import { macroCallOf } from "./toolchain-macro-items.js";
 import { posix as p } from "node:path";
 
 export function indexSymbols(st: RustResolver) {
@@ -16,15 +17,17 @@ export function indexSymbols(st: RustResolver) {
       .filter((f) => f.module === "rust" && f.result.status === "failed")
       .map((f) => f.path),
   );
-  st.symbols = st.ctx.symbols.filter(
+  const symbols = st.ctx.symbols.filter(
     (s) => s.module === "rust" && !st.failedFiles.has(s.file),
   );
+  // Only rust-analyzer's answers name a macro call's items.
+  st.symbols = symbols.filter((s) => !macroCallOf(s));
   st.files = new Set(
     st.ctx.files.filter((f) => f.module === "rust").map((f) => f.path),
   );
   // A list of its own: a kept setup empties its containers after each run.
   st.packages = [...(st.ctx.crates ?? crates(st.ctx.contextFiles, st.files))];
-  st.byLocalKey = new Map(st.symbols.map((s) => [`${s.file}|${s.key}`, s]));
+  st.byLocalKey = new Map(symbols.map((s) => [`${s.file}|${s.key}`, s]));
 
   for (const s of st.symbols)
     if (s.kind === "module" && !data(s).unit) {

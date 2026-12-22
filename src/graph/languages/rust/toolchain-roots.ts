@@ -15,6 +15,7 @@ import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import type { Expansions, KeptNames } from "./toolchain-expansions.js";
 import { joinScip } from "./toolchain-join.js";
+import { macroItems, withMacroItems } from "./toolchain-macro-items.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScipDocument } from "./scip.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
@@ -161,6 +162,7 @@ const rootOf = (roots: readonly string[], path: string) =>
 export interface RootlessOutcome {
   builds: PackageBuilds[];
   answers: ReturnType<typeof joinScip>;
+  items: ReturnType<typeof macroItems>;
   note: Json;
 }
 
@@ -226,12 +228,14 @@ export function joinRoots(
       .sort(),
     ambiguousCrates: union((f) => f.ambiguousCrates ?? []).sort(),
   };
+  const answering = rust.filter(
+    (file) => file.result.status !== "failed" && !(file.path in withheld),
+  );
+  const items = macroItems([...documents.values()], answering);
   const answers = joinScip(
     [...documents.values()],
-    rust
-      .filter(
-        (file) => file.result.status !== "failed" && !(file.path in withheld),
-      )
+    answering
+      .map((file) => withMacroItems(file, items))
       .map((file) => ({
         path: file.path,
         text: file.text,
@@ -259,6 +263,7 @@ export function joinRoots(
   const first = parts[0]!;
   return {
     answers,
+    items,
     builds: parts.flatMap((part) =>
       (part.builds ?? []).map((pkg) => ({
         ...pkg,

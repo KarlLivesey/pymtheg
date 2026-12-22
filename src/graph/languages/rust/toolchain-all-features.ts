@@ -14,6 +14,7 @@
 import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
+import { macroItems, withMacroItems } from "./toolchain-macro-items.js";
 import { gapOf, withoutScriptOutputs } from "./toolchain-script-gaps.js";
 import {
   runAnalyzer,
@@ -42,15 +43,17 @@ export function joinPass(
     for (const symbol of fileFacts(projectId, file).symbols)
       gapSymbols.add(symbol.id);
   }
+  const answering = files.filter(
+    (file) =>
+      file.result.status !== "failed" &&
+      !(file.path in withheld) &&
+      (!run.facts.selected || file.path === run.facts.selected.source),
+  );
+  const items = macroItems(run.documents, answering);
   const joined = joinScip(
     run.documents,
-    files
-      .filter(
-        (file) =>
-          file.result.status !== "failed" &&
-          !(file.path in withheld) &&
-          (!run.facts.selected || file.path === run.facts.selected.source),
-      )
+    answering
+      .map((file) => withMacroItems(file, items))
       .map((file) => ({
         path: file.path,
         text: file.text,
@@ -66,13 +69,41 @@ export function joinPass(
     run.scriptGaps,
     gapSymbols,
   );
-  return { joined, withheld, scriptWithheld };
+  return { joined, items, withheld, scriptWithheld };
 }
 
 function group<T>(groups: Map<string, T>, file: string, create: () => T): T {
   let value = groups.get(file);
   if (value === undefined) groups.set(file, (value = create()));
   return value;
+}
+
+/**
+ * Takes out the pass's answers that name a macro call's item written
+ * elsewhere than the one of that identity which is kept: with other
+ * features on, another call can declare it.
+ */
+function dropOtherVersions(
+  pass: ReturnType<typeof joinPass>,
+  kept: ReturnType<typeof macroItems>,
+  files: Files,
+  projectId: string,
+) {
+  const places = (items: ReturnType<typeof macroItems>) =>
+    new Map(
+      files
+        .filter(({ path }) => pass.items.has(path))
+        .flatMap((file) =>
+          fileFacts(projectId, withMacroItems(file, items)).symbols.map(
+            ({ id, key }) => [id, key] as const,
+          ),
+        ),
+    );
+  const here = places(pass.items);
+  const there = places(kept);
+  for (const group of pass.joined.answers.values())
+    for (const [index, id] of group)
+      if (here.get(id) !== there.get(id)) group.delete(index);
 }
 
 /** Only absent occurrences qualify. A rejected or ambiguous occurrence stays
@@ -153,6 +184,8 @@ export async function allFeaturesPass(
     configuration: (run: AnalyzerRun) => string;
   },
   joined: JoinOutcome,
+  /** The default pass's; this one adds those of the files it answers. */
+  items: ReturnType<typeof macroItems>,
   configurations: Map<string, string>,
   /** Takes how Cargo builds each package with every feature on. */
   noteBuilds: (builds: AnalyzerRun["builds"]) => void,
@@ -214,6 +247,9 @@ export async function allFeaturesPass(
   // Every file supplies definitions. Take whole files skipped in the default pass.
   const pass = joinPass(run, args.rust, args.projectId, args.standardImpls);
   const answered = new Set(files.map((file) => file.path));
+  for (const [file, own] of pass.items)
+    if (answered.has(file)) items.set(file, own);
+  dropOtherVersions(pass, items, args.rust, args.projectId);
   for (const [file, group] of pass.joined.answers)
     if (answered.has(file)) {
       joined.answers.set(file, group);

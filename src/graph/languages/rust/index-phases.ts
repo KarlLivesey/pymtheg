@@ -37,6 +37,7 @@ import {
   type ToolchainDecisions,
 } from "./index-input.js";
 import { decideToolchain } from "./index-toolchain.js";
+import { macroCallOf } from "./toolchain-macro-items.js";
 import { withToolchainAnswers } from "./index-answers.js";
 import {
   absentSources,
@@ -421,7 +422,7 @@ export const rustPhases = {
           ? undefined
           : entries[i]
             ? { path: f.path, result: { ...entries[i].input!.result } }
-            : analysisInput(f, roots),
+            : analysisInput(f, roots, !!toolchain),
       )
       .filter((a) => a !== undefined);
     const byPath = new Map(analyzed.map((a) => [a.path, a]));
@@ -704,6 +705,15 @@ export const rustPhases = {
       : undefined;
 
     const resolutions = whole ? whole.resolutions : resolveRust(...args);
+    // The resolver reads no macro call's items: they are where their file is.
+    for (const { symbols } of facts) {
+      const chain = moduleChain.get(
+        symbols.find(({ key }) => key === "file")?.id ?? "",
+      );
+      if (chain)
+        for (const symbol of symbols)
+          if (macroCallOf(symbol)) moduleChain.set(symbol.id, chain);
+    }
     for (let i = 0; i < updated.length; i++) {
       const f = updated[i]!,
         a = inScope && !inScope.has(f.path) ? undefined : byPath.get(f.path);
