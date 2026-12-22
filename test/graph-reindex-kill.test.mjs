@@ -20,6 +20,7 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
+import { linkEnd } from "../dist/graph/store-link-ends.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const child = new URL("graph-reindex-kill-child.mjs", import.meta.url).pathname;
@@ -50,6 +51,22 @@ function schemaObjects(path) {
     return db
       .prepare("SELECT type,name,sql FROM sqlite_master ORDER BY type,name")
       .all();
+  } finally {
+    db.close();
+  }
+}
+
+/** How a store finds the links that have a symbol at `end`. */
+function linkPlan(path, end) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    return db
+      .prepare(
+        `EXPLAIN QUERY PLAN SELECT id FROM graph_links WHERE ${linkEnd(end, "?")} AND kind='calls'`,
+      )
+      .all("", "")
+      .map(({ detail }) => detail)
+      .join();
   } finally {
     db.close();
   }
@@ -114,6 +131,13 @@ async function killPoints(files, edit, { firstIndex = false } = {}) {
       // Killed before it built the link indexes its early rows go without.
       const names = schemaObjects(graph(root)).map(({ name }) => name);
       assert.ok(!names.includes("graph_link_file"));
+      // Its source and target indexes are the small ones until it finishes,
+      // and a link is found by either end through them.
+      for (const end of ["source", "target"]) {
+        assert.ok(!names.includes(`graph_link_${end}`));
+        assert.match(linkPlan(graph(root), end), /graph_link_\w+_digits/);
+        assert.match(linkPlan(coldPath, end), /graph_link_(source|target) /);
+      }
       // Nor has it the triggers its rows go without, so its rollup is not
       // current; the run that repairs it restores both.
       assert.ok(!names.includes("graph_rollup_link_added"));

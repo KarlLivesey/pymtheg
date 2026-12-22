@@ -9,6 +9,7 @@ import { queryView } from "../graph/command-queries-view.js";
 import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
+import { linkEnd } from "../graph/store-link-ends.js";
 import { problemStatus } from "../graph/store-schema.js";
 import {
   fileRows,
@@ -164,22 +165,22 @@ export function nodeDetail(
         db
           .prepare(
             `SELECT l.kind AS kind,${linkClass} AS class,count(*) AS n FROM graph_links l
-             WHERE l.source=? AND l.kind<>'${STRUCTURE}' GROUP BY kind,class`,
+             WHERE ${linkEnd("l.source", "?")} AND l.kind<>'${STRUCTURE}' GROUP BY kind,class`,
           )
-          .all(node.id),
+          .all(node.id, node.id),
         "out",
       ),
       ...fanRows(
         db
           .prepare(
             `SELECT kind,'resolved' AS class,count(*) AS n FROM graph_links
-             WHERE target=? AND kind<>'${STRUCTURE}' GROUP BY kind
+             WHERE ${linkEnd("target", "?")} AND kind<>'${STRUCTURE}' GROUP BY kind
              UNION ALL
              SELECT l.kind,'all-of',count(*) FROM graph_candidates c
              JOIN graph_links l ON l.id=c.link
              WHERE c.symbol=? AND l.kind<>'${STRUCTURE}' GROUP BY l.kind`,
           )
-          .all(node.id, node.id),
+          .all(node.id, node.id, node.id),
         "in",
       ),
     ];
@@ -226,7 +227,7 @@ export function nodeDetail(
       db
         .prepare(
           `SELECT l.kind AS kind,'resolved' AS class,count(*) AS n FROM graph_symbols t
-           JOIN graph_links l ON l.target=t.id
+           JOIN graph_links l ON ${linkEnd("l.target", "t.id")}
            WHERE t.file=? AND l.file<>? AND l.kind<>'${STRUCTURE}' GROUP BY l.kind
            UNION ALL
            SELECT l.kind,'all-of',count(DISTINCT l.id) FROM graph_symbols t

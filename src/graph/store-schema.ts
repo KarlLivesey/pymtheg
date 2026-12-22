@@ -12,6 +12,12 @@ import {
   unmarkedRollup,
 } from "./store-rollup.js";
 import { installNotes } from "./store-notes.js";
+import {
+  createFirstRunIndexes,
+  dropFirstRunIndexes,
+  endIndexes,
+  firstRunIndexes,
+} from "./store-link-ends.js";
 
 /**
  * Resolution derived from the stored target, set-member and library rows
@@ -116,12 +122,16 @@ const deferredIndexes = [
  * The links' file and module indexes. A cold index's early rows are all of
  * new files, whose writes look up no link. These two are dropped with the
  * ones above and built once the early rows are written, before analysis,
- * whose writes find a file's links through them. The source, target and
- * resolution indexes stay: an early answer finds a symbol's calls and
- * callers through them.
+ * whose writes find a file's links through them. The source and target
+ * indexes are built as the run finishes; until then small ones serve
+ * (store-link-ends.ts). The resolution index stays.
  */
 const deferredLinkIndexes = ["graph_link_file", "graph_link_module"];
-const allDeferredIndexes = [...deferredIndexes, ...deferredLinkIndexes];
+const allDeferredIndexes = [
+  ...deferredIndexes,
+  ...deferredLinkIndexes,
+  ...endIndexes,
+];
 const indexDefinitions = (names: readonly string[]) =>
   names
     .map(
@@ -133,6 +143,7 @@ const indexDefinitions = (names: readonly string[]) =>
     .join("\n");
 const deferredDefinitions = indexDefinitions(allDeferredIndexes);
 const deferredLinkDefinitions = indexDefinitions(deferredLinkIndexes);
+const endDefinitions = indexDefinitions(endIndexes);
 
 /** The triggers that remove the completion records at any graph write. */
 const invalidationTriggers = [
@@ -177,13 +188,14 @@ export function dropDeferred(db: DatabaseSync): void {
     [
       ...allDeferredIndexes.map((name) => `DROP INDEX ${name};`),
       ...deferredTriggers.map(({ name }) => `DROP TRIGGER IF EXISTS ${name};`),
+      createFirstRunIndexes,
       unmarkedRollup,
     ].join("\n"),
   );
 }
 /** Restores the deferred indexes and triggers that are missing, if any. */
 export function restoreDeferred(db: DatabaseSync): void {
-  db.exec(deferredDefinitions);
+  db.exec(`${deferredDefinitions}\n${dropFirstRunIndexes}`);
   restoreTriggers(db);
 }
 /** Restores the deferred triggers; every file is then to be rolled up. */
@@ -201,6 +213,10 @@ export function restoreTriggers(db: DatabaseSync): void {
 /** Builds the links' deferred indexes that are missing. */
 export function restoreLinkIndexes(db: DatabaseSync): void {
   db.exec(deferredLinkDefinitions);
+}
+/** Builds the full source and target indexes that are missing. */
+export function restoreEndIndexes(db: DatabaseSync): void {
+  db.exec(`${endDefinitions}\n${dropFirstRunIndexes}`);
 }
 
 /**
@@ -434,7 +450,10 @@ export function createGraphSchema(
     });
   installInvalidationTriggers(db);
   // Those of a first index an older build took over and finished without them.
-  migrate(() => restoreTriggers(db));
+  migrate(() => {
+    db.exec(dropFirstRunIndexes);
+    restoreTriggers(db);
+  });
   db.prepare("INSERT OR IGNORE INTO graph_meta VALUES ('project',?)").run(
     projectId ?? randomUUID(),
   );
@@ -468,7 +487,9 @@ export function schemaCurrent(db: DatabaseSync): boolean {
           names.has(name) || (marked && allDeferredIndexes.includes(name)),
       ) &&
       names.has("graph_rollup_dirty") &&
-      (marked || deferredTriggers.every(({ name }) => names.has(name))) &&
+      (marked ||
+        (deferredTriggers.every(({ name }) => names.has(name)) &&
+          !firstRunIndexes.some((name) => names.has(name)))) &&
       names.has("graph_notes_changed") &&
       names.has("graph_note_rows") &&
       ["hash", "module", "version"].every((name) => columns.has(name))

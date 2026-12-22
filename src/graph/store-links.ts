@@ -2,6 +2,7 @@
 import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { compare } from "./identity.js";
 import { linkFromBody, type LinkColumns } from "./store-link-body.js";
+import { linkEnd } from "./store-link-ends.js";
 import type {
   GraphLibrary,
   GraphLink,
@@ -151,10 +152,10 @@ export function libraryUseCount(
 export function incomingCallCount(db: DatabaseSync, id: string): number {
   const row = db
     .prepare(
-      `SELECT COUNT(*) AS links FROM (SELECT id FROM graph_links WHERE target=? AND kind='calls'
+      `SELECT COUNT(*) AS links FROM (SELECT id FROM graph_links WHERE ${linkEnd("target", "?")} AND kind='calls'
         UNION SELECT link FROM graph_candidates WHERE symbol=? AND kind='calls')`,
     )
-    .get(id, id)!;
+    .get(id, id, id)!;
   return Number(row.links);
 }
 /** Exact counts by kind of the links to symbol `id` (its target, or one
@@ -171,10 +172,10 @@ export function incomingLinkCounts(
   const counts: Record<string, number> = {};
   for (const row of db
     .prepare(
-      `SELECT kind, COUNT(*) AS links FROM (SELECT id, kind FROM graph_links WHERE target=?${filter}
+      `SELECT kind, COUNT(*) AS links FROM (SELECT id, kind FROM graph_links WHERE ${linkEnd("target", "?")}${filter}
         UNION SELECT link, kind FROM graph_candidates WHERE symbol=?${filter}) GROUP BY kind ORDER BY kind`,
     )
-    .all(...values, ...values))
+    .all(id, ...values, ...values))
     counts[row.kind as string] = Number(row.links);
   return counts;
 }
@@ -193,8 +194,8 @@ export function neighbourhood(
   if (!symbolById.get(id)) return { symbols: [], links: [] };
   const filter = kind === undefined ? "" : " AND kind=?";
   const incident =
-    db.prepare(`SELECT id FROM graph_links WHERE source=?${filter}
-      UNION SELECT id FROM graph_links WHERE target=?${filter}
+    db.prepare(`SELECT id FROM graph_links WHERE ${linkEnd("source", "?")}${filter}
+      UNION SELECT id FROM graph_links WHERE ${linkEnd("target", "?")}${filter}
       UNION SELECT link AS id FROM graph_candidates WHERE symbol=?${filter}`);
   const visited = new Set([id]);
   const links = new Map<string, GraphLink>();
@@ -204,8 +205,8 @@ export function neighbourhood(
     for (const current of frontier)
       for (const row of incident.all(
         ...(kind === undefined
-          ? [current, current, current]
-          : [current, kind, current, kind, current, kind]),
+          ? [current, current, current, current, current]
+          : [current, current, kind, current, current, kind, current, kind]),
       )) {
         const linkId = row.id as string;
         if (links.has(linkId)) continue;
