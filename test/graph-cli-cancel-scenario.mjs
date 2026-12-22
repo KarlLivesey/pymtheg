@@ -15,6 +15,7 @@ import { runGraphInWorker } from "../dist/cli/graph-runner.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
+import { until } from "./until.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 const [scenario, scratch] = process.argv.slice(2);
@@ -79,16 +80,13 @@ if (scenario === "compiler") {
   const { together } = await import(
     "../dist/graph/languages/typescript/together.js"
   );
-  /** Whether `pid` has ended (a dead child of an ended thread stays listed
-   * until this process ends too). The bound only ends a failed test. */
-  const gone = async (pid) => {
-    for (let left = 600; left > 0; left--) {
+  /** Once `pid` has ended: a dead child of an ended thread stays listed
+   * until this process ends too. */
+  const gone = (pid) =>
+    until(() => {
       const { stdout } = spawnSync("ps", ["-o", "stat=", "-p", String(pid)]);
-      if (/^(?:Z|$)/.test(stdout.toString().trim())) return true;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
-    return false;
-  };
+      return /^(?:Z|$)/.test(stdout.toString().trim());
+    });
   // On the disk and not handed over: the compiler must not find it.
   await writeFile(join(scratch, "unseen.ts"), "export const unseen = 1;\n");
   const texts = new Map([

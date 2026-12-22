@@ -19,15 +19,16 @@ type Step =
   | APIRequestGeneratorYield
   | { readonly waitFor: Shared<unknown> }
   | { readonly settled: Shared<unknown> };
-/** A rule: yields its questions, returns what it found. */
-export type Walk<T> = Generator<Step, T, any>;
+/** A rule: yields its questions, returns what it found. What a yield gives
+ * back is typed by the API method it stands in (`yield* method.gen()`). */
+export type Walk<T> = Generator<Step, T, never>;
 
 /** What became of a walk: a question that fails ends only its own. */
 export type Outcome<T> = { value: T } | { error: unknown };
 
 /** A walk under way, what it is given next, and who takes its outcome. */
 type Task = {
-  readonly walk: Walk<unknown>;
+  readonly walk: Generator<Step, unknown, unknown>;
   next: Outcome<unknown>;
   readonly finish: (outcome: Outcome<unknown>) => void;
 };
@@ -54,7 +55,11 @@ export function together<T>(
     ready.push(task);
   };
   const begin = (walk: Walk<unknown>, finish: Task["finish"]) =>
-    ready.push({ walk, next: { value: undefined }, finish });
+    ready.push({
+      walk: walk as Task["walk"],
+      next: { value: undefined },
+      finish,
+    });
   /** Runs `parts` for `task`, which goes on with all their values. */
   const beginAll = (task: Task, parts: readonly Walk<unknown>[]) => {
     const values = new Array<unknown>(parts.length);
