@@ -22,7 +22,7 @@ import { collectStandardImportProviders } from "./resolve-macro-safety.js";
 import { indexMembers } from "./resolve-members.js";
 import { indexImportsInScope } from "./resolve-methods.js";
 import { indexSymbols } from "./resolve-places.js";
-import { retryAndReport } from "./resolve-retry.js";
+import { reportMissing, retryLibrarySites } from "./resolve-retry.js";
 import { finishSetup, prepareScopeEffects } from "./resolve-scope-effects.js";
 import { indexStandardMacroUses } from "./resolve-standard-macros.js";
 import { RustResolver } from "./resolve-state.js";
@@ -109,9 +109,23 @@ export function resolveRust(
   );
   setUpResolver(st);
   decideLinks(st);
-  const resolutions = retryAndReport(st);
-  if (st.derived) libraryTraitImplMethods(st, resolutions, st.derived);
-  return resolutions;
+  return finishResolutions(st);
+}
+
+/**
+ * What follows the decision loop: the library lookups and retries, the links
+ * derived from them and, last, why links stay open: those lookups fill the
+ * caches too, so no target depends on whether a run reports reasons.
+ */
+export function finishResolutions(st: RustResolver): LinkResolution[] {
+  retryLibrarySites(st);
+  if (st.derived) libraryTraitImplMethods(st, st.resolutions, st.derived);
+  reportMissing(st);
+  if (st.decide) {
+    st.decide.decisionCuts = st.cycleCuts - st.decisionCuts;
+    st.decide.runCuts = st.cycleCuts + st.isolatedCuts;
+  }
+  return st.resolutions;
 }
 
 /** The project-wide facts every decision reads. */

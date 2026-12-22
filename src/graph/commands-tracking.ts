@@ -4,7 +4,7 @@
 import type { GraphExecutionOptions, GraphProgress } from "./commands.js";
 import { languageRegistry, type LanguageRegistry } from "./registry.js";
 import { awaitingModuleCall } from "./sections.js";
-import type { ToolchainRequest } from "./types.js";
+import type { ParseOutcome, SourceInput, ToolchainRequest } from "./types.js";
 
 /** A property read through a store proxy that can be called as a method. */
 export const isMethod = (
@@ -91,6 +91,30 @@ export function trackedRegistry(
       signal.throwIfAborted();
     };
   }
+  async function* parsedTogether(
+    module: string,
+    sources: readonly SourceInput[],
+    batch: AsyncIterable<ParseOutcome>,
+  ) {
+    const outcomes = batch[Symbol.asyncIterator]();
+    try {
+      for (const source of sources) {
+        const next = await inModule(() => outcomes.next());
+        if (next.done) break;
+        progress?.({
+          phase: "parse",
+          done: ++parsed,
+          total: parseTotal,
+          path: source.path,
+          module,
+        });
+        yield next.value;
+        signal.throwIfAborted();
+      }
+    } finally {
+      await outcomes.return?.();
+    }
+  }
   return languageRegistry(
     registry.modules.map((module) => ({
       ...module,
@@ -117,30 +141,12 @@ export function trackedRegistry(
       // Checked, announced and reported per file, as `parse` is.
       ...(module.parseMany
         ? {
-            parseMany: async function* (
+            parseMany: (
               sources: Parameters<NonNullable<typeof module.parseMany>>[0],
-            ) {
+            ) => {
               signal.throwIfAborted();
-              const outcomes = module.parseMany!(sources, signal)[
-                Symbol.asyncIterator
-              ]();
-              try {
-                for (const source of sources) {
-                  const next = await inModule(() => outcomes.next());
-                  if (next.done) break;
-                  progress?.({
-                    phase: "parse",
-                    done: ++parsed,
-                    total: parseTotal,
-                    path: source.path,
-                    module: module.id,
-                  });
-                  yield next.value;
-                  signal.throwIfAborted();
-                }
-              } finally {
-                await outcomes.return?.();
-              }
+              const batch = module.parseMany!(sources, signal);
+              return batch && parsedTogether(module.id, sources, batch);
             },
           }
         : {}),

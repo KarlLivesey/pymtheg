@@ -67,7 +67,7 @@ const modules = registry.modules.map((module) => ({
         async analyze(context) {
           sample(`${module.id} analyze input`, { files: context.files.length });
           const output = await module.analyze(context);
-          const results = "resolutionFiles" in output ? output.files : output;
+          const results = "files" in output ? output.files : output;
           let bytes = 0;
           let links = 0;
           let symbols = 0;

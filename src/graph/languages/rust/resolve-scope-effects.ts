@@ -395,7 +395,7 @@ export function finishSetup(st: RustResolver) {
 /**
  * Reports each decided symbol's presence attributes and gates
  * (`markPresence`), with the captured import providers in place. A kept
- * setup (resolve-twice.ts) reports them again for its run.
+ * setup (analyze-and-resolve.ts) reports them again for its run.
  */
 export function markSymbolPresence(st: RustResolver) {
   st.helperImportProviders = st.capturedImportProviders;

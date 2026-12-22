@@ -18,7 +18,7 @@ import { addToGroup } from "../../../shared/groups.js";
 
 /**
  * Reports each decided link's gates (`markConditions`), from the contexts
- * setup reads. A kept setup (resolve-twice.ts) reports them again for its
+ * setup reads. A kept setup (analyze-and-resolve.ts) reports them again for its
  * run's links.
  */
 export function markLinkConditions(st: RustResolver) {

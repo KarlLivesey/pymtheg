@@ -54,8 +54,6 @@ export interface ImplementsDecisions {
   ][];
 }
 
-/** Where a build leaves its record in the run's own state (`runState`). */
-const HANDED = "go:implements:handed:";
 /** The key a session keeps a build's record under (its own key is inside). */
 const RECORD = "record";
 
@@ -69,34 +67,24 @@ interface ImplementsRecord {
 
 export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
   // C-56: the decisions are used again under a key of everything they are
-  // made from: a session keeps them, and within one index run a build hands
-  // them to the next (the notes build to the resolution build, which see
-  // the same files) through the run's own state, which ends with the run.
-  // Under another key they are made again, from the last record where an
-  // edit cannot change them (C-56c). The resolver that ignores lossy
-  // packages has its own (the mode is in the key; its decisions differ).
+  // made from: a session keeps them. Under another key they are made again,
+  // from the last record where an edit cannot change them (C-56c). The
+  // resolver that ignores lossy packages has its own (the mode is in the
+  // key; its decisions differ).
   const kept = r.context.kept;
   const name = r.ignoreLossy ? IMPLEMENTS_LOSSLESS : IMPLEMENTS;
   const parts = implementsKeyParts(r);
   const fromKept = kept?.get(name, RECORD) as ImplementsRecord | undefined;
-  const run = r.context.runState;
-  const made = run?.get(HANDED + name) as ImplementsRecord | undefined;
-  run?.delete(HANDED + name);
-  const exact = [fromKept, made].find(
-    (record) => record?.key === parts.key && knowsAll(r, record.decisions),
-  );
   let record: ImplementsRecord;
-  if (exact) {
-    count(
-      exact === fromKept ? "go.implementsReused" : "go.implementsHandedOver",
-    );
-    record = exact;
+  if (fromKept?.key === parts.key && knowsAll(r, fromKept.decisions)) {
+    count("go.implementsReused");
+    record = fromKept;
     // Under the tests, and when asked (seeded edits), the kept value is
     // made again and must be identical, or the run fails.
     if (checkKept()) {
       if (
         JSON.stringify(implementsDecisions(r)) !==
-        JSON.stringify(exact.decisions)
+        JSON.stringify(record.decisions)
       )
         throw Error(
           "C-56: the kept implements decisions differ from a recomputation",
@@ -104,10 +92,15 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
       count("go.implementsChecked");
     }
   } else {
-    const last = made ?? fromKept;
     const previous =
-      last &&
-      previousFor(r, last.decisions, last.reuse, parts.global, parts.files);
+      fromKept &&
+      previousFor(
+        r,
+        fromKept.decisions,
+        fromKept.reuse,
+        parts.global,
+        parts.files,
+      );
     count(previous ? "go.implementsUpdated" : "go.implementsMade");
     const { decisions, hidden } = makeDecisions(r, previous);
     // Under the tests, decisions made again from a previous record must be
@@ -138,8 +131,6 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
   // Saved for the next session too (session-saved.ts): it is checked as
   // a kept one, by its key and `previousFor`, before anything is reused.
   kept?.set(name, RECORD, record, { save: true });
-  // Handed on to the next build, unless it was taken from the last one.
-  if (record !== made) run?.set(HANDED + name, record);
   const decisions = record.decisions;
   // Under the test suite the decisions cross JSON before they are used, so
   // every Go test shows they are plain data, as a kept value must be.
@@ -157,14 +148,15 @@ type KeyFile = GoResolver["context"]["files"][number];
  * C-56: each file's part of `implementsKey`, kept on its record while the
  * record and its symbols are the same objects. A session's kept inputs hand
  * an unchanged file over as it was, so a run hashes only the files that
- * changed. A record may reach more than one build (notes, resolution,
- * lossless), each with its own symbol objects: one part per build is kept.
+ * changed. A record may reach two resolvers (the module's and the one that
+ * ignores lossy packages), each with its own symbol objects: one part each
+ * is kept.
  */
 const fileParts = new WeakMap<
   KeyFile,
   { symbols: readonly GraphSymbol[]; part: string }[]
 >();
-const BUILDS = 3;
+const BUILDS = 2;
 
 /** One file's facts in the key (see `implementsKey`), as a digest. */
 function filePart(file: KeyFile, fileSymbols: readonly GraphSymbol[]): string {

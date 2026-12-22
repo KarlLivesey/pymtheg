@@ -19,7 +19,6 @@ import {
   discoverLanguages,
   indexProject,
   indexSession,
-  languageRegistry,
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
@@ -236,25 +235,19 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       assert.equal((await index()).sync.complete, true, name);
       // A body edit changes no declaration's resolution data: the session
       // keeps the implements decisions. Once the previous run wrote only
-      // that file, the key hashes only it again, once per build (each kept
-      // value checked against a remake under the tests, C-56).
+      // that file, the key hashes only it again, once: each link is resolved
+      // in one pass (each kept value checked against a remake under the
+      // tests, C-56).
       if (step < 2)
         assert.deepEqual(
           [
             graphWork.counts["go.implementsMade"] ?? 0,
             (graphWork.counts["go.implementsReused"] ?? 0) > 0,
-            step === 1 ? graphWork.counts["go.implementsKeyParts"] : 2,
+            step === 1 ? graphWork.counts["go.implementsKeyParts"] : 1,
           ],
-          [0, true, 2],
+          [0, true, 1],
           name,
         );
-      // What the notes build makes, the resolution build, which sees the
-      // same files, takes (one key, both builds): nothing is made twice.
-      assert.ok(
-        (graphWork.counts["go.implementsMade"] ?? 0) <=
-          (graphWork.counts["go.implementsHandedOver"] ?? 0),
-        name,
-      );
       // A signature change in one package: the session's last decisions
       // stand for every pair no package of which can read it (C-56c).
       if (name === "a signature changes")
@@ -441,43 +434,6 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     ]) {
       aliased.put("service/client.go", text);
       await aliased.step(what);
-    }
-    // A run that fails between the notes build and the resolution build
-    // takes what the notes build made with it: the next run, in another
-    // store of the same project (the same key), makes its own and is
-    // handed nothing.
-    const go = registry.modules.find((module) => module.id === "go");
-    const failing = languageRegistry([
-      {
-        ...go,
-        resolve: () => {
-          throw Error("resolution forced to fail");
-        },
-      },
-    ]);
-    for (const attempt of [0, 1]) {
-      const store = openSqliteGraphStore(
-        join(base, `failed-${attempt}.sqlite`),
-        "forced-failure",
-      );
-      resetGraphWork();
-      try {
-        await indexProject(root, failing, graphStore.graphStorage(store), {
-          excludeDirectories: [".pymtheg"],
-        });
-      } catch {
-        // The forced failure.
-      } finally {
-        graphStore.close(store);
-      }
-      assert.deepEqual(
-        [
-          graphWork.counts["go.implementsMade"] ?? 0,
-          graphWork.counts["go.implementsHandedOver"] ?? 0,
-        ],
-        [1, 0],
-        `failed run ${attempt}`,
-      );
     }
   } finally {
     rmSync(base, { recursive: true, force: true });
