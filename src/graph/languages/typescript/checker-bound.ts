@@ -4,9 +4,8 @@ import ts from "typescript";
 /**
  * The type instantiations one checker call of a bounded phase may perform.
  * A call past it stops as a checker stack limit does, and the phase handles
- * it as one. Without it, Babel's warm-up and dependence-walk queries took
- * the checker out of the default heap; Vitest's largest walk query needs
- * 311,879.
+ * it as one. Without it, Babel's warm-up queries took the checker out of the
+ * default heap.
  */
 export const QUERY_INSTANTIATIONS = 400_000;
 
@@ -18,15 +17,9 @@ export const boundStatistics = {
   largestCall: 0,
 };
 
-/** A failed-file walk can keep only this location when rebuilding its checker. */
-export interface CheckerStopSite {
-  position: number;
-  key: string;
-}
-
 /** Also identified as a stack limit by the warm-up's existing retry. */
 export class CheckerInstantiationLimit extends RangeError {
-  constructor(readonly site: CheckerStopSite | undefined) {
+  constructor() {
     super(
       "The TypeScript checker reached its type instantiation bound for one call; handled as a call stack limit",
     );
@@ -35,7 +28,6 @@ export class CheckerInstantiationLimit extends RangeError {
 
 interface Phase {
   bound: number;
-  locate: (() => CheckerStopSite | undefined) | undefined;
   stopped?: CheckerInstantiationLimit;
 }
 
@@ -73,7 +65,7 @@ function installBound() {
       ) {
         if (phase?.stopped) throw phase.stopped;
         boundStatistics.stops++;
-        const stop = new CheckerInstantiationLimit(phase?.locate?.());
+        const stop = new CheckerInstantiationLimit();
         if (phase) phase.stopped = stop;
         throw stop;
       }
@@ -116,24 +108,19 @@ export function setCallBound(checker: ts.TypeChecker, instantiations: number) {
 }
 
 /**
- * Runs `run`, a phase whose checker calls are each bounded: the warm-up
- * and the failed-file dependence walk (taint.ts). Both treat a stack limit
- * conservatively already. Extraction lookups are never bounded.
+ * Runs `run`, a phase whose checker calls are each bounded: the warm-up,
+ * which treats a stack limit conservatively already. Extraction lookups are
+ * never bounded.
  */
-export function boundedPhase<T>(
-  checker: ts.TypeChecker,
-  run: () => T,
-  locate?: () => CheckerStopSite | undefined,
-): T {
+export function boundedPhase<T>(checker: ts.TypeChecker, run: () => T): T {
   const outer = phase;
   const current: Phase = {
     bound: boundFor.get(checker) ?? QUERY_INSTANTIATIONS,
-    locate,
   };
   phase = current;
   try {
     const result = run();
-    // The walk may absorb a stack limit. The checker still needs a rebuild.
+    // The phase may absorb a stack limit. The checker still needs a rebuild.
     if (current.stopped) throw current.stopped;
     return result;
   } catch (error) {

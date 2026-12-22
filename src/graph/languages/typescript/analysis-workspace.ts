@@ -233,6 +233,8 @@ export function withWorkspaceAssumptions(
         (changed || entry?.assumed)
       )
         return previous;
+      // Failed with the route: the failed file is why there is no answer.
+      if (data.reason === "invalid-code") return link;
       // The same outcome with library facts that differ elsewhere (Puppeteer's
       // `mime`: the same version at another install location, reached from
       // the routed source): the facts without the route stand (C-46 review 6).

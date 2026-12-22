@@ -59,7 +59,7 @@ import { keptParses, sharedParses, type KeptParses } from "./project-parses.js";
 import { workspaceOutput } from "./project-resolution.js";
 import { sharedBaseRule } from "./project-shared-base.js";
 import {
-  declaredGlobalNames,
+  declaredGlobals,
   syntaxFailure,
   type SyntaxFailure,
 } from "./project-syntax.js";
@@ -76,7 +76,7 @@ export {
   toVirtual,
 } from "./project-paths.js";
 export {
-  declaredGlobalNames,
+  declaredGlobals,
   heritageErrors,
   syntaxFailure,
   type SyntaxFailure,
@@ -238,8 +238,8 @@ export interface ProjectModel {
   refusedIn: (group: ProjectGroup, path: string) => string | undefined;
   /** The most characters of checkout source one program loads. */
   programCharacters: number;
-  /** The global names a readable file declares (`declaredGlobalNames`), cached. */
-  globalNames: (path: string) => readonly string[];
+  /** What a readable file declares beyond itself (`declaredGlobals`), cached. */
+  declaredGlobals: (path: string) => ReturnType<typeof declaredGlobals>;
   /** Failed files a host was asked for (roots or imports): unseen declarations. */
   requested: (host: ts.CompilerHost) => ReadonlySet<string>;
   /** A host's parses, reusable without retaining the host. */
@@ -658,7 +658,7 @@ export function projectModel(
       parseFailures.set(path, message);
     }
   }
-  const namesCache = new Map<string, readonly string[]>();
+  const globalsCache = new Map<string, ReturnType<typeof declaredGlobals>>();
   const syntaxFailures = new Map<string, SyntaxFailure>();
   const caches = new WeakMap<ts.CompilerHost, Map<string, ts.SourceFile>>();
   const asked = new WeakMap<ts.CompilerHost, Set<string>>();
@@ -745,13 +745,13 @@ export function projectModel(
     parsedFiles: (host) => caches.get(host),
     omitted,
     refusedIn: (group, path) => loads.get(group)?.refused.get(path),
-    globalNames: (path) => {
-      let names = namesCache.get(path);
-      if (!names) {
-        names = declaredGlobalNames(path, originals.get(path) ?? "");
-        namesCache.set(path, names);
+    declaredGlobals: (path) => {
+      let globals = globalsCache.get(path);
+      if (!globals) {
+        globals = declaredGlobals(path, originals.get(path) ?? "");
+        globalsCache.set(path, globals);
       }
-      return names;
+      return globals;
     },
     failSyntax: (path, extra) => {
       if (syntaxFailures.has(path)) return false;
