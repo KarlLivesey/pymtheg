@@ -77,6 +77,11 @@ import {
   cargoRunFacts,
   checkSelectedBinary,
 } from "./toolchain-cargo-run.js";
+import {
+  recordedExpansions,
+  recordingSysroot,
+  type Expansions,
+} from "./toolchain-expansions.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 
@@ -134,6 +139,8 @@ export interface AnalyzerRun {
   withheld: Record<string, string>;
   /** Packages whose build script did not finish (toolchain-script-gaps). */
   scriptGaps: ScriptGap[];
+  /** The names each attribute macro's expansion kept (toolchain-expansions). */
+  expansions: Expansions;
   /** The build target the run used: the host, or `[build] target`. */
   target: string;
   /**
@@ -240,6 +247,7 @@ export async function runAnalyzer(
           partial: record.partial,
           withheld: record.withheld ?? {},
           scriptGaps: record.scriptGaps ?? [],
+          expansions: record.expansions ?? { files: {} },
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -489,10 +497,17 @@ export async function runAnalyzer(
       if (unchecked) return unchecked;
     }
     const limitMs = controls.limitMs;
+    const recording = await recordingSysroot(run, install.sysroot, project);
     mark("analyzer");
     const indexed = await analyzerIndex(install.analyzer, options, limitMs, {
       run,
-      config,
+      config:
+        "sysroot" in recording
+          ? {
+              ...config,
+              cargo: { ...config.cargo, sysroot: recording.sysroot },
+            }
+          : config,
       target,
       cwd,
       units,
@@ -502,6 +517,7 @@ export async function runAnalyzer(
     if ("unavailable" in indexed) return indexed;
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const withheld = indexed.withheld;
+    const expansions = await recordedExpansions(recording, project, sources);
     // Sixth review D: decoded before anything is cached; an index that
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
@@ -631,6 +647,7 @@ export async function runAnalyzer(
           withheld,
           ...(scriptGaps.length ? { scriptGaps } : {}),
           inactive,
+          expansions,
           target: buildFor,
           cfgFlags,
           inputs,
@@ -646,6 +663,7 @@ export async function runAnalyzer(
       partial,
       withheld,
       scriptGaps,
+      expansions,
       target: buildFor,
       cfgFlags,
       facts,

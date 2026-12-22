@@ -115,15 +115,27 @@ const importSelects = (
     );
   });
 
-/** The site lies inside an item under an attribute macro source-only cannot see through. */
+/**
+ * The site lies inside an item under an attribute macro, and no recorded
+ * expansion shows that each such macro kept the written name.
+ */
 export const insideOpaque = (
   selection: SelectionFacts,
   file: string,
   range: { start: number; end: number },
-) =>
-  (selection.opaqueItems.get(file) ?? []).some(
-    (item) => item.start <= range.start && range.end <= item.end,
+  trace: Json | undefined,
+) => {
+  const kept = (trace as { keptBy?: string[] } | undefined)?.keptBy ?? [];
+  return (selection.opaqueItems.get(file) ?? []).some(
+    (item) =>
+      item.start <= range.start &&
+      range.end <= item.end &&
+      !(
+        item.attributes.length &&
+        item.attributes.every((name) => kept.includes(name))
+      ),
   );
+};
 
 /** Design B: why a trace leaves the answer undecided, or null. */
 const traceVerdict = (
