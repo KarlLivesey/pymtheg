@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
+import { GRAPH_HEAP_MB } from "../dist/graph/worker-heap.js";
 
 test("a broken config fails only the files it governs and is never silently ignored", async () => {
   await project(
@@ -359,6 +361,20 @@ test("several tsconfig projects in one repository each resolve by their own sett
   } finally {
     delete process.env.PYMTHEG_TEST_TS_CRASH_GROUP;
     delete process.env.PYMTHEG_TEST_TS_CRASH_ALONE;
+  }
+  // The second worker killed as it starts: the first does the work, and no
+  // other starts beside it, least of all with the full heap.
+  process.env.PYMTHEG_TEST_TS_KILL_STARTING = "1";
+  resetGraphWork();
+  try {
+    await project(withInstalled, async (graph) => {
+      assert.deepEqual(rows(graph), inOneThread);
+    });
+    assert.equal(graphWork.counts["analyze.typescript.workers"], 2);
+    const caps = graphWork.counts["analyze.typescript.worker-heap-mb"];
+    assert.ok(caps < GRAPH_HEAP_MB, `workers started with ${caps} MiB`);
+  } finally {
+    delete process.env.PYMTHEG_TEST_TS_KILL_STARTING;
   }
 });
 
