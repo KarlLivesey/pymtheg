@@ -2,7 +2,8 @@
 // Studio's side of the code graph worker: one worker per Studio server,
 // started on the first read, answering one request at a time in order.
 import { Worker } from "node:worker_threads";
-import type { NodeRef, SearchScope } from "./code-graph-detail.js";
+import type { NodeRef } from "../graph/store-view.js";
+import type { SearchScope } from "./code-graph-detail.js";
 
 export type CodeGraphRequest =
   | { op: "status"; existsOnly?: boolean }
