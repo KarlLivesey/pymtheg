@@ -341,9 +341,9 @@ test("loops whose flow analysis returns are not failed", async () => {
       "for (let i = 0; i < 3; i++) {\n  (function () { throw 1; })();\n  console.log(i);\n}\n",
     // JavaScript bodies too large for the checker's flow analysis, in the
     // program of a later file whose call needs a narrowed receiver.
-    // Two immediately invoked functions make a file one the module checks first.
+    // Both files' repeated top-level calls make the module check them first.
     "flow-a.js": "(function () {})(); (function () {})();\n" + tooLarge,
-    "flow-c.js": tooLarge,
+    "flow-c.js": "(function () {})(); (function () {})();\n" + tooLarge,
     "flow-b.ts":
       'import "./flow-a.js";\nimport "./flow-c.js";\ninterface Left { alpha(): void }\ninterface Right { beta(): void }\nexport function use(value: Left | Right) {\n  if ("alpha" in value) value.alpha(); // narrowed-call\n}\n',
   });
