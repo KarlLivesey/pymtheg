@@ -164,6 +164,10 @@ mod used { use other::helper; fn f() { helper(); } }
 fn plain() { helper(); }
 #[cfg(feature = "extra")]
 impl Named for helper { fn helper() {} fn f() { helper(); } }
+#[external_attr]
+pub fn made() {}
+#[cfg(feature = "extra")]
+fn uses_made() { made(); }
 `;
 
 test("gates: in code its configuration switches off, an answer stands only when it would be the same with the code on", async () => {
@@ -177,14 +181,14 @@ test("gates: in code its configuration switches off, an answer stands only when 
     });
     const scip = join(root, "answer.scip");
     const outer = sym("off/helper().");
-    const calls = [...OFF.matchAll(/(helper|twin)\(\);/g)].map((m) => {
+    const calls = [...OFF.matchAll(/(helper|twin|made)\(\);/g)].map((m) => {
       const before = OFF.slice(0, m.index).split("\n");
       const column = before.at(-1).length;
       return [
         before.length - 1,
         column,
         column + m[1].length,
-        m[1] === "twin" ? sym("off/twin().") : outer,
+        m[1] === "helper" ? outer : sym(`off/${m[1]}().`),
       ];
     });
     writeFileSync(
@@ -194,6 +198,7 @@ test("gates: in code its configuration switches off, an answer stands only when 
           "src/off.rs": [
             [...at(OFF, "pub fn helper", "helper"), outer, true],
             [...at(OFF, "fn twin", "twin"), sym("off/twin()."), true],
+            [...at(OFF, "fn made", "made"), sym("off/made()."), true],
             ...calls,
           ],
         },
@@ -253,6 +258,11 @@ test("gates: in code its configuration switches off, an answer stands only when 
           // An impl and its members bind no bare name.
           [
             OFF.indexOf("pub fn helper"),
+            `${dump.state.configuration}, which switches this code off`,
+          ],
+          // An attribute macro over the item is no condition.
+          [
+            OFF.indexOf("pub fn made"),
             `${dump.state.configuration}, which switches this code off`,
           ],
         ],

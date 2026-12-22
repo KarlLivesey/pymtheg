@@ -31,7 +31,7 @@ const selectedItem = (
 ) => {
   const fact = selection.symbolFact.get(id);
   if (!fact) return true;
-  if (fact.opaque) return true;
+  if (fact.opaque && selection.opaqueSelects) return true;
   return unmet(
     [...fact.conditions, ...(selection.moduleChain.get(id) ?? [])],
     site,

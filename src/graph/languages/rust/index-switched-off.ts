@@ -151,7 +151,7 @@ export function standsSwitchedOff(
   ];
   if (
     otherwiseSelected(
-      selection,
+      { ...selection, opaqueSelects: false },
       file,
       link,
       rest,
