@@ -121,19 +121,22 @@ const SHAPES = [
 for (const shape of SHAPES) shapeTest(shape);
 
 test("TypeScript re-index equals cold: a receiver walk that newly finds the edited file", async () => {
-  // The walk in g.ts asks every file for writes to `state.h`: f.ts, which it
-  // had not read, and whose edit g.ts cannot see, comes to hold one; then the
-  // type d.ts writes through follows f.ts.
+  // Walks ask every file for writes to a member. For `state.h` one finds
+  // f.ts, which it had not read and g.ts cannot see; for `state.k`, d.ts,
+  // whose types come to follow f.ts.
   const f =
-    'import { state, B } from "./h";\nexport function set(): void {\n  void state;\n  void B;\n}\nexport const own = { h: 1 };\n';
+    'import { state, B } from "./h";\nexport function set(): void {\n  void state;\n  void B;\n}\nexport const own = { other: 1 };\n';
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
       "src/h.ts":
-        "export interface G {\n  go(): void;\n}\nexport class A implements G {\n  go() {}\n}\nexport class B implements G {\n  go() {}\n}\nexport const state = { h: new A() as G };\n",
+        "export interface G {\n  go(): void;\n}\nexport class A implements G {\n  go() {}\n}\nexport class B implements G {\n  go() {}\n}\nexport const state = { h: new A() as G, k: new A() as G };\n",
       "src/g.ts": 'import { state } from "./h";\nstate.h.go();\n',
+      "src/k.ts": 'import { state } from "./h";\nstate.k.go();\n',
       "src/f.ts": f,
-      "src/d.ts": 'import { own } from "./f";\nown.h = null!;\n',
+      "src/e.ts": 'import { own } from "./f";\nexport const mid = own;\n',
+      "src/d.ts":
+        'import { mid } from "./e";\nimport { B } from "./h";\nmid.k = new B();\n',
     },
     [
       {
@@ -148,7 +151,7 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       { name: "both removed", edit: { "src/f.ts": f }, scoped: true },
       {
         name: "the object another file writes a member of",
-        edit: { "src/f.ts": f.replace("own = { h: 1 }", "own = state") },
+        edit: { "src/f.ts": f.replace("own = { other: 1 }", "own = state") },
         scoped: true,
       },
       { name: "that undone", edit: { "src/f.ts": f }, scoped: true },
