@@ -416,9 +416,7 @@ async function route(
     ...(run.stages ? { stages: run.stages as unknown as Json } : {}),
     documents: joined.documents,
     partial,
-    ...(degraded(run).length
-      ? { degraded: degraded(run).slice(0, 20) }
-      : {}),
+    ...(degraded(run).length ? { degraded: degraded(run).slice(0, 20) } : {}),
     ...(run.scriptGaps.length ? { buildScriptWithheld: scriptWithheld } : {}),
     ...(allFeatures ? { allFeatures } : {}),
     ...(gates.size && !allFeatures

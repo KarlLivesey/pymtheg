@@ -25,7 +25,14 @@ interface SwitchedOffFile {
   ranges: readonly Range[];
   /** The conditions of the module the file is. */
   module: readonly string[];
-  items: { scope: string; name: string; range: Range; kind: string }[];
+  items: {
+    scope: string;
+    name: string;
+    range: Range;
+    kind: string;
+    /** A bare name can mean it: not an impl, a variant or a member. */
+    binds: boolean;
+  }[];
   imports: { scope: string; name: string; glob: boolean; range: Range }[];
   /** Scopes where a macro may add items, unless the scope itself is on. */
   macroScopes: string[];
@@ -58,7 +65,7 @@ export function switchedOffCode(
       macroScopes: [],
     };
     const on = new Set([""]);
-    for (const { name, kind, range, data } of result.symbols) {
+    for (const { name, kind, identity, range, data } of result.symbols) {
       const scope = scopeOf(data);
       if (inside(ranges, range))
         file.items.push({
@@ -66,6 +73,9 @@ export function switchedOffCode(
           name,
           range: [range.start, range.end],
           kind,
+          binds:
+            !["impl", "variant", "method"].includes(kind) &&
+            !/(^|::)impl\b/.test(identity),
         });
       else on.add(scope ? `${scope}::${name}` : name);
     }
@@ -174,6 +184,7 @@ export function standsSwitchedOff(
   return !(
     off.items.some(
       (item) =>
+        item.binds &&
         item.name === first &&
         // `macro_rules!` is in scope by where it is written, not by module.
         (item.kind === "macro" || visible(item.scope)),

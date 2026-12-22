@@ -162,6 +162,8 @@ mod own { fn helper() {} fn f() { helper(); } }
 mod used { use other::helper; fn f() { helper(); } }
 #[cfg(feature = "extra")]
 fn plain() { helper(); }
+#[cfg(feature = "extra")]
+impl Named for helper { fn helper() {} fn f() { helper(); } }
 `;
 
 test("gates: in code its configuration switches off, an answer stands only when it would be the same with the code on", async () => {
@@ -175,10 +177,16 @@ test("gates: in code its configuration switches off, an answer stands only when 
     });
     const scip = join(root, "answer.scip");
     const outer = sym("off/helper().");
-    const calls = [...OFF.matchAll(/(helper|twin)\(\);/g)].map((m) => [
-      ...at(OFF, OFF.slice(m.index), m[1]),
-      m[1] === "twin" ? sym("off/twin().") : outer,
-    ]);
+    const calls = [...OFF.matchAll(/(helper|twin)\(\);/g)].map((m) => {
+      const before = OFF.slice(0, m.index).split("\n");
+      const column = before.at(-1).length;
+      return [
+        before.length - 1,
+        column,
+        column + m[1].length,
+        m[1] === "twin" ? sym("off/twin().") : outer,
+      ];
+    });
     writeFileSync(
       scip,
       gateScip(undefined, {
@@ -238,6 +246,11 @@ test("gates: in code its configuration switches off, an answer stands only when 
           [OFF.indexOf("fn helper() {} fn f"), "withheld:switched-off"],
           [null, "withheld:switched-off"],
           // Nothing there binds the name: the item outside is meant.
+          [
+            OFF.indexOf("pub fn helper"),
+            `${dump.state.configuration}, which switches this code off`,
+          ],
+          // An impl and its members bind no bare name.
           [
             OFF.indexOf("pub fn helper"),
             `${dump.state.configuration}, which switches this code off`,
