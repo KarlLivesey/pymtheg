@@ -203,7 +203,7 @@ export function failedDependence(files: FailedFiles) {
     if (ts.isTypeReferenceNode(node)) {
       const alias = node.typeArguments && aliasDeclaration(node.typeName);
       return alias && computes(alias.type)
-        ? sourceAmong(node.typeArguments!)
+        ? sourceAmong(node.typeArguments)
         : undefined;
     }
     if (isCall(node)) {
@@ -265,7 +265,10 @@ export function failedDependence(files: FailedFiles) {
   function chosen(start: ts.Node): Dependence | undefined {
     const asked = checker.getTypeAtLocation(start).getSymbol();
     let answers = choices.get(asked);
-    if (!answers) choices.set(asked, (answers = new Map()));
+    if (!answers) {
+      answers = new Map<ts.Node, Dependence | null>();
+      choices.set(asked, answers);
+    }
     return search(
       start,
       answers,
