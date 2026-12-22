@@ -287,7 +287,8 @@ export function macroItems(
       if (identity === undefined) continue;
       const conditions = [
         ...new Set([
-          ...conditionsIn(written),
+          // An attribute stands before what it is for: not on a field.
+          ...conditionsIn(text.slice(call.start, start)),
           ...(bodies.get(call.name) ?? []),
         ]),
       ];
