@@ -1,5 +1,11 @@
 # Changes
 
+## 0.8.21
+
+**Upgrade if you trust a project whose Rust code is in a subfolder.** When such a project had no `Cargo.toml` at its root and the subfolder had its own `Cargo.lock`, a call into a downloaded package that only rust-analyzer could resolve made the whole Rust index fail. Every Rust link was then left without a target, and `pymtheg graph index` ended with an error. This happened in 0.8.20 and in every earlier version we tried, back to 0.8.0 (#2564).
+
+Rust code is indexed again the first time you use the code graph after upgrading. Go and TypeScript code is not, if you upgrade from 0.8.20. Nothing else changes, and your planning database stays as it is.
+
 ## 0.8.20
 
 This release makes indexing after a TypeScript edit much faster, cuts the cost of the Go toolchain, and finds many more links in Rust and Go.

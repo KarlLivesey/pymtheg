@@ -443,7 +443,8 @@ async function route(
   return {
     ...routeAnswers(
       joined,
-      () => lockedIn(contextFiles, "Cargo.lock"),
+      contextFiles,
+      () => "Cargo.lock",
       install.analyzerVersion,
       configuration,
       configurations,
@@ -489,10 +490,11 @@ function lockedIn(
   return locked;
 }
 
-/** The route's answers; `lockFor` gives the lock that versions a file's library answers. */
+/** The route's answers; `lockFor` names the lock that versions a file's library answers. */
 function routeAnswers(
   joined: JoinOutcome,
-  lockFor: (path: string) => Set<string>,
+  contextFiles: readonly ContextFile[],
+  lockFor: (path: string) => string,
   rustAnalyzer: string,
   configuration: string,
   /** Files answered by the all-features pass, with its configuration. */
@@ -502,7 +504,8 @@ function routeAnswers(
 ): RouteAnswers {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
-    const locked = lockFor(path);
+    const lock = lockFor(path);
+    const locked = lockedIn(contextFiles, lock);
     const out = new Map<number, LibraryAnswer>();
     for (const [index, key] of group)
       out.set(index, {
@@ -511,7 +514,7 @@ function routeAnswers(
         symbol: key.symbol,
         ...(key.ecosystem === "cargo" &&
         locked.has(`${key.unit} ${key.scipVersion}`)
-          ? { version: key.scipVersion, versionSource: "Cargo.lock" }
+          ? { version: key.scipVersion, versionSource: lock }
           : {}),
       });
     libraryAnswers.set(path, out);
@@ -705,11 +708,12 @@ async function rootlessRoute(
   });
   const rootless = routeAnswers(
     answers,
+    contextFiles,
     (path) => {
       const dir = roots
         .filter((root) => path.startsWith(root + "/"))
         .sort((a, b) => b.length - a.length)[0];
-      return lockedIn(contextFiles, posix.join(dir ?? "", "Cargo.lock"));
+      return posix.join(dir ?? "", "Cargo.lock");
     },
     parts[0]!.analyzerVersion,
     (note as { configuration: string }).configuration,
