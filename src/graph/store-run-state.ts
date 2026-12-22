@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync } from "node:sqlite";
+import { compare } from "./identity.js";
 import { GraphIndexStale } from "./store-errors.js";
 import { beginImmediate } from "../storage/write-lock.js";
 import { count } from "./work.js";
@@ -12,22 +13,13 @@ import { restoreDeferred } from "./store-schema.js";
  */
 export type IndexRun =
   | { state: "idle" }
-  | {
+  | (RunBaseline & {
       state: "pending" | "written";
       id: string;
       /** The data version after its last commit (or at its beginning). */
       version: number;
-      takeOver: boolean;
-      completed: ReadonlyMap<string, string>;
-      /** A run finished completely before this one began (C-38A). */
-      indexedBefore: boolean;
-      /** The store already holds that record (written once, then kept). */
-      recorded: boolean;
       /** Another connection committed between two of its commits. */
       interleaved: boolean;
-      /** The completion record in the run's baseline snapshot (C-45). */
-      commandState: unknown;
-      lastRustToolchain: "used" | "stale" | undefined;
       /**
        * C-62: the run generation, as its baseline read it and, once it
        * has claimed the store, as its claim set it.
@@ -53,15 +45,26 @@ export type IndexRun =
       endIndexesDeferred?: boolean;
       /** Its claim dropped the deferred triggers, until it finishes. */
       triggersDeferred?: boolean;
-      /** C-62 (R3): the completion's sequence value in the baseline. */
-      observedCompletion: string | null;
       /**
        * C-62 (manager's ruling): the capture check failed on a store that
        * had no completion before the claim: the run writes its rows, as
        * main did, and publishes no completion.
        */
       captureStale?: boolean;
-    };
+    });
+/** What a run finds in the store as it begins, read in one snapshot. */
+export interface RunBaseline {
+  /** The mark of a run that did not finish, or is still running. */
+  takeOver: boolean;
+  completed: ReadonlyMap<string, string>;
+  /** A run finished completely before this one began (C-38A). */
+  indexedBefore: boolean;
+  /** The completion record (C-45). */
+  commandState: unknown;
+  lastRustToolchain: "used" | "stale" | undefined;
+  /** C-62 (R3): the completion's sequence value. */
+  observedCompletion: string | null;
+}
 
 /** The identifier of the index run that marked the store, if one did. */
 export function indexRunMark(db: DatabaseSync): string | undefined {
@@ -86,6 +89,45 @@ export function indexGeneration(db: DatabaseSync): number {
     .prepare("SELECT value FROM graph_meta WHERE key='index-generation'")
     .get()?.value;
   return value === undefined ? 0 : Number(value);
+}
+
+/**
+ * Marks the store as this run's, in a transaction the caller holds: a new
+ * generation (C-62), without the completion published before, if there was
+ * one, which it says.
+ */
+export function markRun(db: DatabaseSync, run: string): boolean {
+  db.prepare("INSERT OR REPLACE INTO graph_meta VALUES ('index-run',?)").run(
+    run,
+  );
+  db.prepare(
+    "INSERT INTO graph_meta VALUES ('index-generation','1') ON CONFLICT(key) DO UPDATE SET value=CAST(value AS INTEGER)+1",
+  ).run();
+  advanceSequence(db);
+  return removeCompletion(db);
+}
+/** Removes the published completion, and says whether there was one. */
+export function removeCompletion(db: DatabaseSync): boolean {
+  db.prepare("DELETE FROM graph_meta WHERE key='completion-sequence'").run();
+  return !!db
+    .prepare("DELETE FROM graph_meta WHERE key='command-complete'")
+    .run().changes;
+}
+/** Ends a run that wrote all it had to: its mark goes, and what each module's
+ * analysis was completed with is recorded (`readCompletedAnalysis`). */
+export function recordFinish(
+  db: DatabaseSync,
+  completed: ReadonlyMap<string, string>,
+): void {
+  db.prepare("DELETE FROM graph_meta WHERE key='index-run'").run();
+  // Written once: a later run that finds it writes nothing more.
+  db.prepare(
+    "INSERT OR IGNORE INTO graph_meta VALUES ('index-completed','1')",
+  ).run();
+  if (completed.size)
+    db.prepare(
+      "INSERT OR REPLACE INTO graph_meta VALUES ('analysis-complete',?)",
+    ).run(JSON.stringify([...completed].sort(([a], [b]) => compare(a, b))));
 }
 
 /**

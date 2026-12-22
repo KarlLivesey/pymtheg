@@ -3,6 +3,7 @@ import type { StatementSync } from "node:sqlite";
 import type { fileFacts } from "./identity.js";
 import { count } from "./work.js";
 import type { GraphFile, GraphLink } from "./types.js";
+import { samePlain } from "./command-fingerprint.js";
 import { linkBody } from "./store-link-body.js";
 
 /** A write operation's statements, each prepared once (see `writer`). */
@@ -15,7 +16,11 @@ export function sameLinks(
 ): boolean {
   return (
     a.length === b.length &&
-    a.every((link, i) => JSON.stringify(link) === JSON.stringify(b[i]))
+    a.every(
+      (link, i) =>
+        // By value first: that costs a third of making the texts.
+        samePlain(link, b[i]) || JSON.stringify(link) === JSON.stringify(b[i]),
+    )
   );
 }
 /** One link's rows: the link, its candidates and its library targets. */

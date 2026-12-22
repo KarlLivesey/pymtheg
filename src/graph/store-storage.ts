@@ -56,12 +56,13 @@ import type { GraphStorage } from "./types.js";
  * writes on this one. Never keep a count from a transaction that may roll
  * back. Read the counters first so a concurrent commit forces a recount.
  */
-export function indexCounts(store: SqliteGraphStore) {
-  let last:
-    | { version: number; changes: number; counts: ReturnType<typeof counts> }
-    | undefined;
+export function indexCounts<Counts>(
+  store: Pick<SqliteGraphStore, "db" | "readCheckpoint">,
+  counts: () => Counts,
+) {
+  let last: { version: number; changes: number; counts: Counts } | undefined;
   return () => {
-    if (store.db.isTransaction) return counts(store);
+    if (store.db.isTransaction) return counts();
     const version = commandDataVersion(store);
     const changes = Number(
       store.db.prepare("SELECT total_changes() AS n").get()!.n,
@@ -70,7 +71,7 @@ export function indexCounts(store: SqliteGraphStore) {
       store.readCheckpoint?.();
       return last.counts;
     }
-    last = { version, changes, counts: counts(store) };
+    last = { version, changes, counts: counts() };
     return last.counts;
   };
 }

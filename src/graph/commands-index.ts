@@ -132,7 +132,9 @@ export async function runCommandIndex(
     () => captured,
     () => rustRefresh,
   );
-  const readCounts = indexCounts(currentStore);
+  const readCounts = indexCounts(currentStore, () =>
+    graphStore.counts(currentStore),
+  );
   const storage = graphStore.graphStorage(currentStore);
   storage.counts = readCounts;
   const adapter = new Proxy(storage, {
