@@ -320,7 +320,7 @@ export async function runCommandIndex(
           ...(reportedToolchain ? { toolchain: reportedToolchain } : {}),
         });
         if (written) {
-          removeGraphBefore(root);
+          removeGraphBefore(root, currentStore);
           // The stored text was encoded from the values just fingerprinted,
           // with no other code run in between: that is its check.
           const kept = graphStore.graphCommandState(currentStore);

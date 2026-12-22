@@ -178,7 +178,10 @@ export function readGraphProject(db: DatabaseSync): string {
     db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
   if (!isCreated(db) || meta("schema") !== NUMBERED_SCHEMA)
     throw Error("Unsupported graph schema; rebuild the index");
-  return meta("project") as string;
+  const project = meta("project");
+  if (typeof project !== "string")
+    throw Error("Graph has no project identity; rebuild the index");
+  return project;
 }
 const isCreated = (db: DatabaseSync) =>
   !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='graph_meta'").get();

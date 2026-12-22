@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { inOneWrite } from "../graph/numbered/store.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
 import { rmSync } from "node:fs";
 import { dirname, join } from "node:path";
@@ -14,12 +15,17 @@ export function openProjectGraph(
 
 /**
  * Removes the graph a release before the numbered layout left, with the files
- * beside it. Called when an index has completed: it was not read, and nothing
- * else is kept in it. A program of that release may still have it open. Then
- * Windows refuses, nothing beside it goes, and the next completed index tries
- * again; elsewhere that program goes on with the file it has.
+ * beside it, once: when an index into `store` has completed. The store then
+ * records that it is gone, and one that such a release makes later is its own
+ * and stays. A file that a program has open cannot be removed on Windows:
+ * nothing beside it goes, and the next completed index tries again.
  */
-export function removeGraphBefore(root: string): void {
+export function removeGraphBefore(root: string, store: SqliteGraphStore): void {
+  const { db } = store;
+  if (
+    db.prepare("SELECT 1 FROM graph_meta WHERE key='graph-before-gone'").get()
+  )
+    return;
   try {
     const graph = storagePath(root, "graphBefore");
     const folders = join(dirname(graph), "code-graph-rollup.sqlite");
@@ -30,5 +36,13 @@ export function removeGraphBefore(root: string): void {
       rmSync(file, { force: true });
   } catch {
     // It only takes disk space.
+    return;
   }
+  inOneWrite(store, () =>
+    db
+      .prepare(
+        "INSERT OR IGNORE INTO graph_meta VALUES ('graph-before-gone','1')",
+      )
+      .run(),
+  );
 }

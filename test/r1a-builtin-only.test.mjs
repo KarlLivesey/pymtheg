@@ -9,6 +9,7 @@ import { cp, mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { DatabaseSync } from "node:sqlite";
 import { dirname, join, resolve } from "node:path";
+import { close, openSqliteGraphStore } from "../dist/graph/store.js";
 import { nodeCheck } from "../dist/project/doctor.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { writeLocalTrust } from "../dist/project/local-trust.js";
@@ -363,6 +364,18 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
     assert.match(checks["Project design"].detail, /plan\/order names gone/);
     assert.equal(report.ready, false);
     assert.equal(status, 3);
+    // A graph that does not say whose it is, is not used.
+    const graph = join(project, ".pymtheg/rebuildable/code-graph.sqlite");
+    await rm(graph);
+    const nameless = openSqliteGraphStore(graph);
+    nameless.db.exec("DELETE FROM graph_meta WHERE key='project'");
+    close(nameless);
+    const again = byName((await doctor({ main, cwd: project })).report);
+    assert.equal(again["Project code graph"].status, "failed");
+    assert.match(
+      again["Project code graph"].detail,
+      /no project identity; rebuild the index/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

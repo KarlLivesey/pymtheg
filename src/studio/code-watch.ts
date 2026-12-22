@@ -5,10 +5,9 @@
  * the log file before the store file: the two files' size, time and inode
  * show that something was written, and the store's revision (C-62's index
  * sequence) with whether an index run is unfinished whether the graph
- * changed. A run advances the revision when it starts writing; its last
- * write, which ends the run, does not always (an index that cannot publish
- * a completion, such as one with an unreadable file), so a screen refreshed
- * only on the revision would keep what it read mid-run. */
+ * changed. A run advances the revision when it takes the store and again
+ * with its last write, whether or not it publishes a completion, so a screen
+ * refreshed on it does not keep what it read mid-run. */
 import { stat } from "node:fs/promises";
 import { storagePath } from "../storage/local.js";
 import * as graphStore from "../graph/store.js";

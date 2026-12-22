@@ -20,7 +20,7 @@ import {
   writeFileSync,
   realpathSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -779,6 +779,13 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     // Nothing a language module reads yet: the code is written once the
     // server runs (below).
     write(root, "README.md", "# A design, for now\n");
+    // A server of a release with a graph of its own keeps that one current:
+    // it holds its lease, and this server watches all the same.
+    write(
+      root,
+      ".pymtheg/rebuildable/graph-sync.lease",
+      JSON.stringify({ pid: process.pid, host: hostname() }) + "\n",
+    );
     const session = async () => {
       const opened = new Client({ name: "auto-sync", version: "1" });
       await opened.connect(
@@ -1134,7 +1141,10 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     // afterwards serves the new folder. The first session's daemon holds
     // the sync lease at this path.
     const daemon = JSON.parse(
-      readFileSync(join(root, ".pymtheg/rebuildable/graph-sync.lease"), "utf8"),
+      readFileSync(
+        join(root, ".pymtheg/rebuildable/code-graph-sync.lease"),
+        "utf8",
+      ),
     ).pid;
     const aside = join(base, "aside");
     renameSync(root, aside);
