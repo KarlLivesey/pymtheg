@@ -86,14 +86,17 @@ export function writeDecisions(
   });
 }
 
-const list = (numbers: Iterable<number>) =>
-  [...new Set(numbers)].sort((a, b) => a - b).join();
+/** Most links have neither members nor libraries, or one library. */
+const list = <T>(items: readonly T[], numberOf: (item: T) => number) =>
+  items.length < 2
+    ? items.map(numberOf).join()
+    : [...new Set(items.map(numberOf))].sort((a, b) => a - b).join();
 const decisionOf = (store: NumberedStore, link: Targets): Decision => ({
   target: link.targetId === null ? null : symbolNumber(store, link.targetId),
   state: linkStates.indexOf(link.resolution),
-  members: list(link.candidates.map(({ id }) => symbolNumber(store, id))),
-  libraries: list(
-    (link.libraries ?? []).map((library) => libraryNumber(store, library)),
+  members: list(link.candidates, ({ id }) => symbolNumber(store, id)),
+  libraries: list(link.libraries ?? [], (library) =>
+    libraryNumber(store, library),
   ),
 });
 /** The decisions a file's links hold, but for the open ones. */
@@ -130,13 +133,14 @@ function writeDecision(
   stored: Decision,
   wanted: Decision,
 ): boolean {
-  let changed = updateRow(
-    store,
-    "link",
-    ["target", "state"],
-    { ...stored, id: key },
-    [wanted.target, wanted.state],
-  );
+  let changed =
+    stored.target !== wanted.target || stored.state !== wanted.state;
+  if (changed)
+    statement(store, "UPDATE link SET target=?,state=? WHERE id=?").run(
+      wanted.target,
+      wanted.state,
+      key,
+    );
   const replace = (table: string, before: string, after: string) => {
     if (before === after) return;
     changed = true;

@@ -31,11 +31,11 @@ import { fileNumber, statement, write, type NumberedStore } from "./store.js";
 import { textColumn, textOf } from "./text.js";
 
 type Row = Record<string, unknown>;
-const rowsOf = (store: NumberedStore, table: string, file: number): Row[] =>
-  statement(
-    store,
-    `SELECT * FROM ${table} WHERE id>=? AND id<? ORDER BY id`,
-  ).all(firstKey(file), firstKey(file + 1));
+const symbolsOf = (store: NumberedStore, file: number): Row[] =>
+  statement(store, "SELECT * FROM symbol WHERE id>=? AND id<?").all(
+    firstKey(file),
+    firstKey(file + 1),
+  );
 
 /** Writes one analysed file in place of what is stored of it, if anything. */
 export function replaceFile(
@@ -79,9 +79,11 @@ export function removeFile(store: NumberedStore, path: string): void {
 function removeRows(store: NumberedStore, path: string): number {
   const file = fileNumber(store, path);
   if (file === undefined) return 0;
-  const symbols = rowsOf(store, "symbol", file);
+  const symbols = symbolsOf(store, file);
   removeSymbols(store, symbols);
-  const links = rowsOf(store, "link", file).map((row) => Number(row.id));
+  const links = statement(store, "SELECT id FROM link WHERE id>=? AND id<?")
+    .all(firstKey(file), firstKey(file + 1))
+    .map((row) => Number(row.id));
   removeLinks(store, links);
   for (const table of ["result", "source", "file"])
     statement(store, `DELETE FROM ${table} WHERE id=?`).run(file);
@@ -102,10 +104,10 @@ function writeFacts(
   if (failed) openLinksTo(store, keys.values());
   removeLinks(
     store,
-    rowsOf(store, "link", id)
+    statement(store, "SELECT id,source FROM link WHERE id>=? AND id<?")
+      .all(addedLinkKey(id, 0), firstKey(id + 1))
       .filter(
-        ({ public: added, source }) =>
-          added !== null && (failed || renamed || removed.has(Number(source))),
+        ({ source }) => failed || renamed || removed.has(Number(source ?? -1)),
       )
       .map((row) => Number(row.id)),
   );
@@ -141,7 +143,7 @@ const sameSymbol = (row: Row) =>
  * those that are gone, and whether the others' public ids changed. */
 function writeSymbols(store: NumberedStore, id: number, file: GraphFile) {
   const stored = new Map(
-    rowsOf(store, "symbol", id).map((row) => [sameSymbol(row), row]),
+    symbolsOf(store, id).map((row) => [sameSymbol(row), row]),
   );
   const wanted = symbolRows(store, file).map(({ key, values }) => {
     const named = Object.fromEntries(

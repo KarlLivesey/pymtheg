@@ -67,6 +67,8 @@ export interface NumberedStore extends WriteTurns {
 export interface Claim {
   /** It removed a published completion, which a stale capture must not cost. */
   readonly guarded: boolean;
+  /** The run before did not finish: the graph may hold rows of either state. */
+  readonly unfinished: boolean;
   /** Whether what the run read is still what is on disk; asked once. */
   verify: (() => boolean) | undefined;
 }
@@ -207,9 +209,10 @@ function firstWrite(store: NumberedStore, claim: Claim): void {
   ).run();
 }
 /** Gives the store back when a run's first rows were not written: the graph
- * is as it was, without the completion the claim removed. */
+ * is as it was, without the completion the claim removed. One that an earlier
+ * run left unfinished keeps the mark that says so. */
 function releaseClaim(store: NumberedStore): void {
-  if (!store.claim || store.run === undefined) return;
+  if (!store.claim || store.claim.unfinished) return;
   store.claim = undefined;
   try {
     beginWrites(store);

@@ -61,18 +61,16 @@ export function claimEdits(
   baseline: number,
   verify?: Claim["verify"],
 ): boolean {
-  let unfinished = false;
-  claim(store, verify, () => {
+  claim(store, verify, (unfinished) => {
     if (!isFinished(store))
       throw Error("Edits need a graph whose first index has finished");
     if (runSequence(store) !== baseline) throw new GraphIndexTakenOver();
-    unfinished = indexRunMark(store.db) !== undefined;
     store.changedFiles = new Set();
     // That run may have left some.
     store.librariesFreed = unfinished;
     return true;
   });
-  return unfinished;
+  return !!store.claim?.unfinished;
 }
 /** The number of times a run has taken or finished the graph. */
 export const runSequence = (store: NumberedStore): number =>
@@ -88,12 +86,13 @@ export const runSequence = (store: NumberedStore): number =>
 function claim(
   store: NumberedStore,
   verify: Claim["verify"],
-  take: () => boolean,
+  take: (unfinished: boolean) => boolean,
 ): boolean {
   commitWrites(store);
   beginWrites(store);
   try {
-    if (!take()) {
+    const unfinished = indexRunMark(store.db) !== undefined;
+    if (!take(unfinished)) {
       undoWrites(store);
       return false;
     }
@@ -112,7 +111,7 @@ function claim(
     advanceSequence(store.db);
     commitWrites(store);
     store.run = run;
-    store.claim = { guarded: !!changes, verify };
+    store.claim = { guarded: !!changes, unfinished, verify };
     store.captureStale = false;
     return true;
   } catch (error) {

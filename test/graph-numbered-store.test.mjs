@@ -345,8 +345,13 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   // file again, and finds every row as it is to be.
   numbered.closeNumberedStore(editing);
   editing = open();
-  assert.ok(mark());
-  assert.equal(run.claimEdits(editing, run.runSequence(editing)), true);
+  // Also when that run stops at its first write.
+  for (let stopped = 0; stopped < 2; stopped++) {
+    assert.ok(mark());
+    assert.equal(run.claimEdits(editing, run.runSequence(editing)), true);
+    if (!stopped)
+      assert.throws(() => edited.replaceFile(editing, { path: "/" }));
+  }
   const rowsWritten = () => value("SELECT total_changes()");
   const written = rowsWritten();
   applyEdits();
