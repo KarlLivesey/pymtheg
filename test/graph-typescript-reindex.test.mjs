@@ -120,6 +120,43 @@ const SHAPES = [
 
 for (const shape of SHAPES) shapeTest(shape);
 
+test("TypeScript re-index equals cold: a receiver walk that newly finds the edited file", async () => {
+  // The walk in g.ts asks every file for writes to `state.h`: f.ts, which it
+  // had not read, and whose edit g.ts cannot see, comes to hold one; then the
+  // type d.ts writes through follows f.ts.
+  const f =
+    'import { state, B } from "./h";\nexport function set(): void {\n  void state;\n  void B;\n}\nexport const own = { h: 1 };\n';
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/h.ts":
+        "export interface G {\n  go(): void;\n}\nexport class A implements G {\n  go() {}\n}\nexport class B implements G {\n  go() {}\n}\nexport const state = { h: new A() as G };\n",
+      "src/g.ts": 'import { state } from "./h";\nstate.h.go();\n',
+      "src/f.ts": f,
+      "src/d.ts": 'import { own } from "./f";\nown.h = null!;\n',
+    },
+    [
+      {
+        name: "a member write added with an export",
+        edit: {
+          "src/f.ts":
+            f.replace("void B;", "state.h = new B();") +
+            "export const more = 1;\n",
+        },
+        scoped: true,
+      },
+      { name: "both removed", edit: { "src/f.ts": f }, scoped: true },
+      {
+        name: "the object another file writes a member of",
+        edit: { "src/f.ts": f.replace("own = { h: 1 }", "own = state") },
+        scoped: true,
+      },
+      { name: "that undone", edit: { "src/f.ts": f }, scoped: true },
+    ],
+    typescriptModule(),
+  );
+});
+
 test("TypeScript re-index equals cold: the body of an exported arrow function", async () => {
   // Hono's shape: `export const splitPath = (path: string): string[] => {…}`.
   const f =

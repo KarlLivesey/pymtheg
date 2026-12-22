@@ -192,6 +192,34 @@ export function outsideDependentsSurface(
   ]);
 }
 
+/** The parts of a file's writes that receiver walks scan every file for. */
+const SCANNED_WRITES = new Set<SurfacePart>(["write", "assign", "reflect"]);
+
+/**
+ * What a receiver walk in any other file may find in this one without having
+ * read it before (receiver-arms: the program-wide member writes and import
+ * index): its writes, and its import and export declarations.
+ */
+export function scannedSurface(
+  path: string,
+  text: string,
+  source: ts.SourceFile,
+): string {
+  return JSON.stringify([
+    surfaceParts(path, text, source)?.filter(([part]) =>
+      SCANNED_WRITES.has(part),
+    ),
+    source.statements
+      .filter(
+        (statement) =>
+          ts.isImportDeclaration(statement) ||
+          ts.isImportEqualsDeclaration(statement) ||
+          ts.isExportDeclaration(statement),
+      )
+      .map((statement) => tokens(statement, source)),
+  ]);
+}
+
 /** The named parts of the syntactic surface, in order (see above). */
 function surfaceParts(
   path: string,

@@ -27,6 +27,7 @@ import {
   rekey,
   syntacticSurface,
   receiverSurface,
+  scannedSurface,
   wholeFileSurface,
   surfaceSource,
 } from "./scoped.js";
@@ -140,14 +141,14 @@ export function recoveredBaseline(result: ParseResult): boolean {
 }
 export { taintLimited };
 /**
- * Whether this file's receiver walks in `project` may have read the file at
- * `path`: its recorded reads (receiver-arms-walk.ts) name it, or it walked
+ * Whether this file's receiver walks in `project` may have read a file of
+ * `paths`: its recorded reads (receiver-arms-walk.ts) name one, or it walked
  * there with no record of what it read (a store from before the record).
  */
 export function walkMayRead(
   result: ParseResult,
   project: string,
-  path: string,
+  paths: ReadonlySet<string>,
 ): boolean {
   const data = result.data as
     | {
@@ -157,7 +158,7 @@ export function walkMayRead(
     | undefined;
   const reads =
     data?.byProject?.[project]?.receiverReads ?? data?.receiverReads;
-  return !reads || reads.includes(path);
+  return !reads || reads.some((read) => paths.has(read));
 }
 /** The owning programs whose extraction walked a receiver in this file. */
 export function receiverWalkProjects(result: ParseResult): string[] {
@@ -197,8 +198,9 @@ export function scopedCandidate(attempt: ScopedAttempt):
       outside?: readonly string[];
       walkers?: ReadonlySet<string>;
       /** The edit changed what the files that can see it read: they are
-       * extracted with it (`scopedAnalysis`). */
-      dependents?: true;
+       * extracted with it (`scopedAnalysis`). `scanned`: also what a
+       * receiver walk may newly find in it from any file. */
+      dependents?: { scanned: boolean };
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -353,13 +355,14 @@ export function scopedCandidate(attempt: ScopedAttempt):
   // changed.
   const sharedReceiverPrograms = new Set<string>();
   const readers = new Set<string>();
+  const own = new Set([path]);
   if (!hooks.trustSurface)
     for (const file of files) {
       if (file.path === path) continue;
       for (const project of receiverWalkProjects(file.result))
         if (loaders.has(project)) {
           sharedReceiverPrograms.add(project);
-          if (walkMayRead(file.result, project, path)) readers.add(file.path);
+          if (walkMayRead(file.result, project, own)) readers.add(file.path);
         }
     }
   // With the edited file's tokens unchanged, a full analysis walks
@@ -396,7 +399,13 @@ export function scopedCandidate(attempt: ScopedAttempt):
     sameSyntax,
     outside,
     ...(walkers && { walkers }),
-    ...(dependents && { dependents: true as const }),
+    ...(dependents && {
+      dependents: {
+        scanned:
+          scannedSurface(path, previous.text, previousSource) !==
+          scannedSurface(path, current.text, currentSource),
+      },
+    }),
   };
 }
 /**
@@ -470,7 +479,7 @@ export function scopedAnalysis(
   sameSyntax = () => false,
   outside: readonly string[] = [],
   walkers: ReadonlySet<string> = new Set(),
-  dependents = false,
+  dependents?: { scanned: boolean },
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -558,6 +567,27 @@ export function scopedAnalysis(
       )
         return declined("a dependent's object producers");
     }
+    // A receiver walk in a file that cannot see the edited one still reads
+    // it, or a file whose types follow it, where a program-wide scan finds a
+    // write or a use there: extracted again too.
+    const seeing = new Set(also).add(path);
+    for (const file of files)
+      if (
+        !seeing.has(file.path) &&
+        receiverWalkProjects(file.result).some(
+          (project) =>
+            names.has(project) &&
+            (dependents.scanned || walkMayRead(file.result, project, seeing)),
+        )
+      ) {
+        if (
+          JSON.stringify(file.result.data).includes(
+            '"sharedDependenceBudget":true',
+          )
+        )
+          return declined("receiver walk input");
+        also.add(file.path);
+      }
   }
   const scope: Scope = {
     path,
