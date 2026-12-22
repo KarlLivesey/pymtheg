@@ -56,7 +56,7 @@ export async function prepareDesign(
 /** `prepareDesign` for a save over the revision `head` of `store`, checked
  * and recorded from views of both (prepared-save.ts): no whole index of
  * either is made. */
-export async function prepareDesignSave(
+export function prepareDesignSave(
   store: ArchitectureStore,
   head: string | null,
   current: ArchitectureDocument[],

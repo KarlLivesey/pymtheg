@@ -495,7 +495,7 @@ export async function savePlanItem(
     // Prepared from views of the head and the next design (prepared-save.ts):
     // a first record is checked against an empty design, as later saves are
     // against their head.
-    const prepared = await prepareDesignSave(
+    const prepared = prepareDesignSave(
       store,
       headId,
       (head?.documents ?? []).map((d) => stored(d.path)),

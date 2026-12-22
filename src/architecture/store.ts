@@ -1117,7 +1117,7 @@ const utf8 = (store: ArchitectureStore) => {
 /** Checks every document of revision `id` as a read of it does, one at a
  * time, keeping none (a chunked text is hashed chunk by chunk, never
  * joined): a text not stored as its hash says is refused now (as any
- * any read of it is). A save whose head documents it did not read (stored
+ * read of it is). A save whose head documents it did not read (stored
  * documents) checks them so before it writes anything. Asked again before
  * anything was written to the database, the last check still holds. */
 export function checkStoredDocuments(store: ArchitectureStore, id: string) {
