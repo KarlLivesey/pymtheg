@@ -51,6 +51,7 @@
  * The session holds no store connection or lock between runs: every run is
  * an ordinary index run with its own ownership checks.
  */
+import { keptInputBytes } from "./kept-input.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 
 /** A module's view of the state kept for it. */
@@ -162,7 +163,11 @@ export function indexSession(
   options: {
     registry?: LanguageRegistry;
     maxValuesPerModule?: number;
-    /** C-55: above this many bytes of stored JSON no input is kept. */
+    /**
+     * C-55: above this many bytes of stored JSON no input is kept (default:
+     * `keptInputBytes`, or `programBytes` where that is more: a session that
+     * may keep a program may keep a module's decoded inputs of that size).
+     */
     keptInputBytes?: number;
     /** KeptState.programBytes; absent: no program is kept. */
     programBytes?: number;
@@ -170,6 +175,11 @@ export function indexSession(
     collect?: () => void;
   } = {},
 ): IndexSession {
+  const inputBytes =
+    options.keptInputBytes ??
+    (options.programBytes !== undefined
+      ? Math.max(keptInputBytes, options.programBytes)
+      : undefined);
   return {
     injectedRegistry: !!options.registry,
     loaded: options.registry ? Promise.resolve(options.registry) : undefined,
@@ -179,9 +189,7 @@ export function indexSession(
     // C-56: Go keeps five names (its inputs, and the implements decisions
     // of two builds in two resolver modes).
     maxValues: options.maxValuesPerModule ?? 8,
-    ...(options.keptInputBytes !== undefined
-      ? { keptInputBytes: options.keptInputBytes }
-      : {}),
+    ...(inputBytes !== undefined ? { keptInputBytes: inputBytes } : {}),
     ...(options.programBytes !== undefined
       ? { programBytes: options.programBytes }
       : {}),
