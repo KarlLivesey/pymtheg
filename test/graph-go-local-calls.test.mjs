@@ -19,6 +19,12 @@ import * as graphStore from "../dist/graph/store.js";
 
 const source = `package p
 
+import (
+	"example.org/lib"
+	"nosuch"
+	"os"
+)
+
 type Op func(int) int
 
 func Closure() int {
@@ -201,6 +207,82 @@ var typed func() int = func() int {
 }
 
 func Package() int { return pkg() }
+
+func start(bad bool) (func(), error) {
+	if bad {
+		return nil, nil
+	}
+	stop := func() { _ = func() int { return 1 } }
+	return stop, nil
+}
+
+func adder(n int) func(int) func() int {
+	return func(m int) func() int { return func() int { return n + m } }
+}
+
+func either(given func()) func() {
+	if given != nil {
+		return given
+	}
+	return func() {}
+}
+
+func named() (run func()) {
+	run = func() {}
+	return
+}
+
+func deferred() (run func()) {
+	defer func() { run = Other1 }()
+	return func() {}
+}
+
+func handler() HF { return func() {} }
+
+func Results() {
+	stop, _ := start(false)
+	defer stop()
+	adder(1)(2)
+	adder(1)(2)()
+	mine := either(nil)
+	mine()
+	other := named()
+	other()
+	later := deferred()
+	later()
+	h := handler()
+	h.Reset()
+	h()
+	handler()()
+}
+
+var table = []func(){Closure}
+
+var index = []int{0}
+
+type box[T any] struct{ value T }
+
+type router struct{ handlers []func() }
+
+func Convert[T ~int](n int, fs []func(), r router) T {
+	type celsius int
+	_ = celsius(n)
+	_ = (*celsius)(&n)
+	_ = (*T)(nil)
+	table[n]()
+	r.handlers[n]()
+	lib.Handlers[0]()
+	lib.New[box[int]]()
+	lib.New[lib.Box[int]]()
+	lib.Handlers[index[0]]()
+	lib.Handlers[os.Args[1]]()
+	for _, each := range fs {
+		each()
+	}
+	nosuch.Do()
+	undeclared()
+	return T(n)
+}
 `;
 
 function tree(text) {
@@ -210,7 +292,10 @@ function tree(text) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), body);
   };
-  write("go.mod", "module example.com/m\n\ngo 1.22\n");
+  write(
+    "go.mod",
+    "module example.com/m\n\ngo 1.22\n\nrequire example.org/lib v1.0.0\n",
+  );
   write("p/p.go", text);
   return { base, root, write };
 }
@@ -238,6 +323,7 @@ test("calls through one local func literal target the enclosing function; parame
         target: link.targetId ? symbols.get(link.targetId)?.name : null,
         localBinding: link.data?.localBinding?.name ?? null,
         reason: link.data?.reason ?? null,
+        ...(link.data?.closure ? { closure: true } : {}),
       }))
       .sort((a, b) =>
         `${a.from} ${a.name}`.localeCompare(`${b.from} ${b.name}`),
@@ -295,7 +381,7 @@ test("calls through one local func literal target the enclosing function; parame
           call.localBinding,
           call.reason,
         ]),
-        [[null, null, null]],
+        [[null, null, "function-value"]],
         `${from} ${name}`,
       );
     // Declared without a value and written once, but not with a func
@@ -369,6 +455,55 @@ test("calls through one local func literal target the enclosing function; parame
       by("Shadowed", "s").map((call) => [call.target, call.localBinding]),
       [["Closure", null]],
     );
+    // A func literal that the called function gives at every `return` is
+    // that function's own code. Not where one path gives something else, a
+    // named result can be assigned, a pointer method may have written the
+    // variable, or it is the literal's own result that is called.
+    const results = Object.fromEntries(
+      calls
+        .filter(
+          (call) => call.from === "Results" && !/^[a-z]+$/.test(call.name),
+        )
+        .concat(
+          ["stop", "mine", "other", "later", "h"].flatMap((name) =>
+            by("Results", name),
+          ),
+        )
+        .map((call) => [call.name, call.closure ? call.target : call.reason]),
+    );
+    assert.deepEqual(results, {
+      "adder(1)": "adder",
+      "adder(1)(2)": "function-value",
+      "h.Reset": null,
+      "handler()": "handler",
+      stop: "start",
+      mine: "function-value",
+      other: "function-value",
+      later: "function-value",
+      h: "function-value",
+    });
+    // A conversion to the function's own type; and why the others have none.
+    assert.deepEqual(
+      calls
+        .filter((call) => call.from === "Convert")
+        .map((call) => [call.name, call.target ?? call.reason]),
+      [
+        ["*celsius", "p.go:Convert.celsius"],
+        ["*T", "type-parameter"],
+        ["celsius", "p.go:Convert.celsius"],
+        ["each", "function-value"],
+        ["lib.Handlers[0]", "function-value"],
+        ["lib.Handlers[index[0]]", "function-value"],
+        ["lib.Handlers[os.Args[1]]", "function-value"],
+        ["lib.New", "import-unresolved"],
+        ["lib.New", "import-unresolved"],
+        ["nosuch.Do", "import-unresolved"],
+        ["r.handlers[n]", "function-value"],
+        ["T", "type-parameter"],
+        ["table[n]", "function-value"],
+        ["undeclared", "declaration-not-found"],
+      ],
+    );
     // Parameter, result and receiver calls: unresolved, `local`.
     for (const [from, name] of [
       ["Param", "pf"],
@@ -398,8 +533,8 @@ test("calls through one local func literal target the enclosing function; parame
         .filter((call) => call.name === "c" && call.from !== "Multi")
         .map((call) => [call.target, call.localBinding, call.reason]),
       [
-        [null, null, null],
-        [null, null, null],
+        [null, null, "function-value"],
+        [null, null, "function-value"],
       ],
     );
   } finally {

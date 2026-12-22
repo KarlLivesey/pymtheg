@@ -178,3 +178,28 @@ export function localCallee(binding: Binding): "literal" | Desc | undefined {
     current = value.b as Binding;
   }
 }
+
+/** A returned value: a func literal, `nil`, a local variable, or anything else. */
+export type ReturnedValue = "literal" | "nil" | "other" | Binding;
+
+/**
+ * The result positions at which every `return` gives a func literal or
+ * `nil`, and one at least a literal: calling such a result (calling `nil`
+ * panics) runs code written in the function itself.
+ */
+export function returnedClosures(
+  returns: readonly (readonly ReturnedValue[])[],
+): number[] {
+  const kinds = returns.map((values) =>
+    values.map((value) =>
+      typeof value === "string" ? value : (localCallee(value) ?? "other"),
+    ),
+  );
+  return (kinds[0] ?? []).flatMap((_, index) =>
+    kinds.every(
+      (values) => values[index] === "literal" || values[index] === "nil",
+    ) && kinds.some((values) => values[index] === "literal")
+      ? [index]
+      : [],
+  );
+}

@@ -198,8 +198,10 @@ export function toolchainDecide(
   }
   // A standard-library, dependency or builtin object: the store has no
   // external symbols, so the link stays as it is, unless the source-only
-  // route named a project target (a disagreement: withdrawn).
-  if ((fact.ext || fact.b) && (sourceTarget || from === "invalid"))
+  // route named a project target (a disagreement: withdrawn) or only guessed
+  // at some by name.
+  const guessed = source.ids.length > 0 && !source.definite;
+  if ((fact.ext || fact.b) && (sourceTarget || guessed || from === "invalid"))
     // A failed-file cause (a valid file the grammar could not read) is
     // withdrawn too: go/types checked this link clean.
     return {

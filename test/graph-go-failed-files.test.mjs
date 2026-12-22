@@ -185,7 +185,7 @@ test("what a failed file could declare is uncertain; what it cannot touch stays 
   });
   const plain = call(links, "n/use.go", "Gone");
   assert.equal(plain.target, null);
-  assert.equal(plain.data.reason, undefined);
+  assert.equal(plain.data.reason, "declaration-not-found");
   assert.equal(plain.data.cause, undefined);
 
   const all = ["q/a.go", "q/b.go"];
@@ -307,11 +307,11 @@ test("every way of reaching a failed file's type fails with it as the cause; val
   ])
     failedWith(at("q/q.go", text), ["p/bad.go"], text);
   // Type arguments are not followed: `X` is Box's type parameter.
-  assert.equal(at("q/q.go", "b.X.M").data.reason, undefined);
+  assert.equal(at("q/q.go", "b.X.M").data.reason, "type-parameter");
   // Valid code: a type wholly in valid files of the failed package, a plain
   // external call, and an unrelated package.
   assert.equal(at("q/q.go", "g.M").target, "p/ok.go:method:(Good).M");
   assert.equal(at("q/q.go", "fmt.Println").data.reason, undefined);
   assert.equal(at("r/r.go", "u.N").target, "r/r.go:method:(U).N");
-  assert.equal(at("r/r.go", "u.Missing").data.reason, undefined);
+  assert.equal(at("r/r.go", "u.Missing").data.reason, "declaration-not-found");
 });
