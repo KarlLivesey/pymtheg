@@ -113,11 +113,14 @@ function groupEnd(text: string, from: number): number {
   return from;
 }
 
-/** The conditions written in a text, each as the parser writes one. */
+/** The conditions written in a text, each as the parser writes one, with their places. */
 const conditionsIn = (text: string) =>
   [...text.matchAll(/\bcfg\s*(?=\()/g)].map((m) => {
     const start = m.index + m[0].length;
-    return compact(text.slice(start + 1, groupEnd(text, start) - 1));
+    return {
+      at: m.index,
+      condition: compact(text.slice(start + 1, groupEnd(text, start) - 1)),
+    };
   });
 
 /** A call among a file's items, with what it is written in. */
@@ -128,6 +131,22 @@ interface Call {
   owner: SymbolDraft;
   /** Its own link's data: the conditions over the call. */
   data: Fields;
+  /** The words and the build conditions written in it. */
+  words: ReadonlySet<string>;
+  conditions: ReturnType<typeof conditionsIn>;
+}
+
+/** The call, of those in order, that holds an offset. */
+function callAt(calls: readonly Call[], offset: number): Call | undefined {
+  let lo = 0;
+  let hi = calls.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (calls[mid]!.start < offset) lo = mid + 1;
+    else hi = mid;
+  }
+  const call = calls[lo - 1];
+  return call && offset < call.end ? call : undefined;
 }
 
 function itemCalls({ text, result }: Source): Call[] {
@@ -140,14 +159,13 @@ function itemCalls({ text, result }: Source): Call[] {
     ((data.opaqueItemAttributes ?? []) as Json[]).length > 0;
   const opaque = result.symbols.filter((symbol) => isOpaque(fields(symbol)));
   const calls: Call[] = [];
-  for (const link of [...result.links].sort(
-    (a, b) => a.range.start - b.range.start,
-  )) {
+  for (const link of result.links
+    .filter(({ kind }) => kind === "macros")
+    .sort((a, b) => a.range.start - b.range.start)) {
     const { start, end: from } = link.range;
     const owner = owners.get(link.sourceKey ?? "");
     const data = fields(link);
     if (
-      link.kind !== "macros" ||
       !owner ||
       // In the arguments of the call before it.
       start < (calls.at(-1)?.end ?? 0) ||
@@ -158,7 +176,17 @@ function itemCalls({ text, result }: Source): Call[] {
     )
       continue;
     const name = link.targetName.replace(/!$/, "").split("::").at(-1)!;
-    calls.push({ name, start, end: groupEnd(text, from), owner, data });
+    const end = groupEnd(text, from);
+    const written = text.slice(start, end);
+    calls.push({
+      name,
+      start,
+      end,
+      owner,
+      data,
+      words: new Set(written.match(/\w+/g)),
+      conditions: conditionsIn(written),
+    });
   }
   return calls;
 }
@@ -170,8 +198,7 @@ const path = (scope: Json | undefined) =>
 function identityOf(
   item: ParsedSymbol,
   fileModule: readonly string[],
-  { owner }: Call,
-  written: string,
+  { owner, words }: Call,
 ): string | undefined {
   const inModule = owner.kind === "module";
   const inline = inModule
@@ -192,8 +219,7 @@ function identityOf(
       ? `${owner.identity}::${item.last}`
       : undefined;
   const added = item.path.slice(place.length, modules);
-  if (added.some((name) => !new RegExp(`\\b${name}\\b`).test(written)))
-    return undefined;
+  if (added.some((name) => !words.has(name))) return undefined;
   const names = [...inline, ...added];
   for (let i = modules; i < item.path.length; i++) {
     if (item.path[i] !== "impl" || item.kinds[i + 1] !== "typeparam") {
@@ -242,7 +268,8 @@ export function macroItems(
     for (const { kind, name, range } of result.symbols)
       if (kind === "macro") {
         const body = bodies.get(name) ?? [];
-        body.push(...conditionsIn(text.slice(range.start, range.end)));
+        const own = conditionsIn(text.slice(range.start, range.end));
+        body.push(...own.map(({ condition }) => condition));
         bodies.set(name, body);
       }
   const sources = new Map(files.map((file) => [file.path, file]));
@@ -273,7 +300,7 @@ export function macroItems(
       const to = textOffset(file, range[2], range[3], true);
       if (from < 0 || to <= from) continue;
       const start = textUnit(file, from);
-      const call = own.find((each) => each.start < start && start < each.end);
+      const call = callAt(own, start);
       const item = parseSymbol(symbol);
       const name = textSlice(file, from, to).replace(/^r#/, "");
       if (
@@ -282,13 +309,14 @@ export function macroItems(
         !GRAPH_KINDS[category(item)]?.has(kind)
       )
         continue;
-      const written = text.slice(call.start, call.end);
-      const identity = identityOf(item, module, call, written);
+      const identity = identityOf(item, module, call);
       if (identity === undefined) continue;
       const conditions = [
         ...new Set([
           // An attribute stands before what it is for: not on a field.
-          ...conditionsIn(text.slice(call.start, start)),
+          ...call.conditions
+            .filter(({ at }) => call.start + at < start)
+            .map(({ condition }) => condition),
           ...(bodies.get(call.name) ?? []),
         ]),
       ];

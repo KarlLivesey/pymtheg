@@ -632,7 +632,10 @@ compiles gets no route answer (`toolchainOutcome: "none:feature-off"`, naming
 the feature); `"rustAllFeatures": true` under `graph` adds a second run with
 every feature on for those files. That pass can also fill gaps where the
 default index had no occurrence at a name in an indexed file. Each link
-records the configuration that supplied its answer. Running it runs the project's build
+records the configuration that supplied its answer. An item whose name is
+written in a macro call among a file's items gets a symbol, and links to it a
+target, when rust-analyzer defines exactly that item there; without this route
+such an item has none. Running it runs the project's build
 scripts and proc macros, as a build would; there is no sandbox. It runs in a
 throwaway copy outside the project, from a project file Pymtheg writes there;
 a `rust-project.json` in the repository is not used. Bounds: `cargo metadata` and `cargo tree`
