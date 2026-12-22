@@ -249,6 +249,8 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         edit: { "src/f.ts": f + "export const added = 1;\n" },
         scoped: true,
         extracted: 3,
+      },
+      {
         name: "a reference moved out of the scope that declares its name",
         edit: { "src/shadow.ts": shadow("0", "() => process.cwd()") },
         scoped: false,
