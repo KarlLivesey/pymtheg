@@ -19,9 +19,6 @@ import type {
 } from "./types.js";
 import { count, stage } from "./work.js";
 
-/** Fewer files than this are outlined in this thread. */
-const OUTLINE_MANY_FILES = 64;
-
 /**
  * Publishes the staged files of `modules`: each file as it was parsed, or,
  * for a module that parses only in its analysis, its outline (its symbols
@@ -84,13 +81,13 @@ async function* outlined(
       yield file;
     }
   }
-  const files = heldModulePaths(staging, module.id).length;
-  const outcomes =
-    files < OUTLINE_MANY_FILES
-      ? undefined
-      : module
-          .outlineMany?.(sources(), files, signal)
-          ?.[Symbol.asyncIterator]();
+  const outcomes = module
+    .outlineMany?.(
+      sources(),
+      heldModulePaths(staging, module.id).length,
+      signal,
+    )
+    ?.[Symbol.asyncIterator]();
   if (!outcomes) {
     for (const file of awaiting()) {
       const outline = await stage(`outline.${module.id}`, () =>

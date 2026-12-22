@@ -22,6 +22,12 @@ const MAX_WORKERS = 8;
  * waiting for a slow file or caller grow with the project.
  */
 const AHEAD_CHARACTERS = 16_000_000;
+/**
+ * A worker process is worth starting only for this many files, as many as an
+ * analysis worker is (analysis-parallel.ts): a smaller project, analysed in
+ * one process, would hold the most memory it ever does in these.
+ */
+const FILES_PER_PROCESS = 250;
 /** Free memory a worker process is counted as taking when some are started. */
 const PROCESS_BYTES = 512 * 1024 * 1024;
 
@@ -41,7 +47,11 @@ const workersFor = (files: number) =>
   );
 /** As `workersFor`, for processes: no more than half the free memory holds. */
 export const processesFor = (files: number) =>
-  Math.min(workersFor(files), Math.floor(freemem() / 2 / PROCESS_BYTES));
+  Math.min(
+    workersFor(files),
+    Math.floor(files / FILES_PER_PROCESS),
+    Math.floor(freemem() / 2 / PROCESS_BYTES),
+  );
 
 /** A worker as the pool uses it: a thread or a process. */
 interface PoolWorker {
@@ -87,7 +97,11 @@ const startProcess: Start = ({ entry, name }, on) => {
         on.ended(Error(`A parse worker ended (${signal ?? `code ${code}`})`)),
     },
   );
-  return { busy: 0, send: child.send, stop: child.kill };
+  return {
+    busy: 0,
+    send: (request) => child.send(request),
+    stop: () => child.kill(),
+  };
 };
 
 /**
@@ -131,8 +145,12 @@ export async function* parseInWorkers<T>(
     notify();
   };
   const workers: PoolWorker[] = [];
-  const send = (worker: PoolWorker) => {
-    while (!upcoming.done && worker.busy < IN_FLIGHT_PER_WORKER) {
+  /** Sends what fits, each file to the least busy worker: neighbouring large
+   * files (a folder of bundles) then never wait for one another in one. */
+  const send = () => {
+    while (!upcoming.done) {
+      const worker = workers.reduce((a, b) => (b.busy < a.busy ? b : a));
+      if (worker.busy >= IN_FLIGHT_PER_WORKER) return;
       const { path, text } = upcoming.value;
       if (ahead.size && aheadCharacters + text.length > AHEAD_CHARACTERS)
         return;
@@ -156,7 +174,7 @@ export async function* parseInWorkers<T>(
             arrived.set(id, outcome as SourceOutcome<T>);
             worker.busy--;
             try {
-              send(worker);
+              send();
             } catch (error) {
               fail(error as Error);
             }
@@ -166,8 +184,8 @@ export async function* parseInWorkers<T>(
         },
       );
       workers.push(worker);
-      send(worker);
     }
+    send();
     for (let next = 0; next < sent; next++) {
       while (!arrived.has(next)) {
         if (failure) throw failure;
@@ -179,7 +197,7 @@ export async function* parseInWorkers<T>(
       // Taken: the room it leaves may let any worker have more.
       aheadCharacters -= ahead.get(next)!;
       ahead.delete(next);
-      for (const worker of workers) send(worker);
+      send();
     }
   } finally {
     signal?.removeEventListener("abort", onAbort);

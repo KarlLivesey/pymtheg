@@ -159,41 +159,39 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       join(root, "g.go"),
       "package fixture\n\nfunc Greet() {}\n\nfunc Hi() { Greet() }\n",
     );
-    // Enough files that their outlines are read in worker processes, one of
-    // them not valid code, which has none.
-    const many = Array.from({ length: 70 }, (_, i) => ({
+    // The outlines are read in worker processes, as a large project's are
+    // (in this one where fewer than two fit), one file not valid code.
+    const large = 500;
+    const typescript = production.modules.find((m) => m.id === "typescript");
+    const sources = Array.from({ length: 12 }, (_, i) => ({
       path: `many/m${i}.ts`,
-      text:
-        i === 40
-          ? "export function ("
-          : `export function many${i}() {\n  return hello(${i});\n}\n`,
+      text: i === 4 ? "export function (" : `export const many${i} = Date();\n`,
     }));
     mkdirSync(join(root, "many"));
-    for (const { path, text } of many) writeFileSync(join(root, path), text);
-    // Each is what an outline in this thread gives, in the order given (none
-    // are started where fewer than two fit).
-    const typescript = production.modules.find((m) => m.id === "typescript");
-    const together = typescript.outlineMany(many, many.length);
+    for (const { path, text } of sources) writeFileSync(join(root, path), text);
+    const together = typescript.outlineMany(sources, large);
     if (together) {
+      // Each as an outline in this thread gives it, in the order given.
       const outcomes = [];
-      for await (const outcome of together) outcomes.push(outcome);
-      assert.deepEqual(
-        outcomes,
-        await Promise.all(
-          many.map(async (source) => ({
-            result: await typescript.outline(source),
-          })),
-        ),
-      );
-      assert.equal(outcomes[40].result, undefined);
+      for await (const outcome of together) outcomes.push(outcome.result);
+      const alone = sources.map((source) => typescript.outline(source));
+      assert.deepEqual(outcomes, await Promise.all(alone));
+      assert.equal(outcomes[4], undefined);
     }
     // Go's and TypeScript's analyses are both held.
     const analysing = gate();
     const goAnalysing = gate();
-    const first = executeGraph(
-      { command: "index", root },
-      { registry: pausing([goAnalysing, analysing], ["go", "typescript"]) },
+    const gated = pausing([goAnalysing, analysing], ["go", "typescript"]);
+    const registry = languageRegistry(
+      gated.modules.map((module) => ({
+        ...module,
+        ...(module.outlineMany && {
+          outlineMany: (files, _count, signal) =>
+            module.outlineMany(files, large, signal),
+        }),
+      })),
     );
+    const first = executeGraph({ command: "index", root }, { registry });
     await goAnalysing.reached;
     // A parsed file's own links are published with it, unresolved: a
     // caller meanwhile is a possible one, never a definite one.
@@ -235,13 +233,13 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
     );
     const last = await executeGraph({
       command: "search",
-      args: ["many69"],
+      args: ["many11"],
       root,
       noSync: true,
     });
     assert.deepEqual(
       last.data.matches.map((symbol) => [symbol.name, symbol.status]),
-      [["many69", "partial"]],
+      [["many11", "partial"]],
     );
     // The outline's call sites too: b.ts's call of hello is a possible
     // caller, never a definite one.
@@ -258,13 +256,7 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
         call.file,
         call.targetName,
       ]),
-      [
-        ...many
-          .filter((_, i) => i !== 40)
-          .map(({ path }) => [path, "hello"])
-          .sort(([x], [y]) => (x < y ? -1 : 1)),
-        ["src/b.ts", "hello"],
-      ],
+      [["src/b.ts", "hello"]],
     );
     analysing.open();
     assert.equal((await first).sync.complete, true);
