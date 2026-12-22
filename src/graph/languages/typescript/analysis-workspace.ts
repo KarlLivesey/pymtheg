@@ -131,7 +131,7 @@ function declaresBeyondItself(source: ts.SourceFile): boolean {
  * (`globalThis.x = …`, `Lib.x = …` with no `Lib` in scope). Only JavaScript
  * has those: in TypeScript an assignment to a property of the global object
  * is checked against its declared type and declares nothing. `source` is
- * bound: by its program's checker, or by `boundSource` (scoped.ts).
+ * bound: by its program's checker, or by its syntactic surface (scoped.ts).
  */
 export function declaresGlobalsOtherwise(source: ts.SourceFile): boolean {
   return (

@@ -71,6 +71,12 @@ export interface RenameContext {
 }
 // program-reader: node-evidence (scoped-readers.ts PROGRAM_READERS)
 export const programNodeEvidence = new WeakMap<ts.Program, boolean>();
+/** Names that, unbound anywhere in a program, are evidence of Node. */
+export const NODE_NAMES: ReadonlySet<string> = new Set([
+  "process",
+  "__dirname",
+  "__filename",
+]);
 
 // These syntax classifiers are exported by the pinned compiler alongside its
 // checker. Assignment targets include updates, destructuring and for-in/of.

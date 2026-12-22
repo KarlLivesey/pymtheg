@@ -20,7 +20,6 @@ import { neutralizeAssumed } from "./untrusted.js";
 import { compilerLimited, taintLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
-  boundSource,
   checkerSurface,
   moveTargets,
   outsideDependentsSurface,
@@ -31,6 +30,7 @@ import {
   wholeFileSurface,
   surfaceSource,
 } from "./scoped.js";
+import { containedEdit } from "./scoped-contained.js";
 import { parsedWithinLimit } from "./nesting-limit.js";
 import { reproducedJavaScriptFailure } from "./syntax-retry.js";
 import { receiverStatistics } from "./receiver-arms-walk.js";
@@ -201,6 +201,8 @@ export function scopedCandidate(attempt: ScopedAttempt):
        * extracted with it (`scopedAnalysis`). `scanned`: also what a
        * receiver walk may newly find in it from any file. */
       dependents?: { scanned: boolean };
+      /** Whether no program that loads the file can read it otherwise. */
+      contained?: () => boolean;
     }
   | undefined {
   const { context, files, hooks, firstIndex, declined, quiet } = attempt;
@@ -289,7 +291,10 @@ export function scopedCandidate(attempt: ScopedAttempt):
     (
       (file.result.data as { loadedBy?: string[] } | undefined)?.loadedBy ?? []
     ).some((name) => loaders.has(name));
-  const failedInPrograms = files.filter(
+  // A retried failure's current record only awaits this analysis: its
+  // stored one says which programs asked for it.
+  const recorded = [...files, ...retried];
+  const failedInPrograms = recorded.filter(
     (file) =>
       (file.result.status === "failed" || recoveredBaseline(file.result)) &&
       inLoadingProgram(file),
@@ -336,8 +341,8 @@ export function scopedCandidate(attempt: ScopedAttempt):
     // A global it declares, before or after, reaches files that do not
     // import it (the program walk checks the files that can see it).
     if (
-      declaresGlobalsOtherwise(boundSource(previousSource)) ||
-      declaresGlobalsOtherwise(boundSource(currentSource))
+      declaresGlobalsOtherwise(previousSource) ||
+      declaresGlobalsOtherwise(currentSource)
     )
       return declined("a dependent declares beyond itself");
     dependents = true;
@@ -406,6 +411,26 @@ export function scopedCandidate(attempt: ScopedAttempt):
           scannedSurface(path, current.text, currentSource),
       },
     }),
+    // Only positions moved, or no other file can read what changed. In the
+    // second case no loading program may have asked for a failed file, by the
+    // programs each failure records: its walk charges syntax (C-52, above).
+    contained: () =>
+      !dependents &&
+      outside.length === 0 &&
+      (sameSyntax() ||
+        (recorded.every(
+          (file) =>
+            // Its current record only awaits this analysis.
+            file.path === path ||
+            (file.result.status !== "failed" &&
+              !recoveredBaseline(file.result)) ||
+            (Array.isArray(
+              (file.result.data as { loadedBy?: unknown } | undefined)
+                ?.loadedBy,
+            ) &&
+              !inLoadingProgram(file)),
+        ) &&
+          containedEdit(previousSource, currentSource))),
   };
 }
 /**
@@ -464,6 +489,15 @@ export function retriedOnly(
     resolutionFiles: again.map((entry) => entry.path),
   };
 }
+/** The source text, in characters, of the files the program `name` loads. */
+function loadedCharacters(files: readonly GraphFile[], name: string): number {
+  let characters = 0;
+  for (const file of files) {
+    const data = file.result.data as { loadedBy?: string[] } | undefined;
+    if (data?.loadedBy?.includes(name)) characters += file.text.length;
+  }
+  return characters;
+}
 /**
  * Extracts only the edited file, in its own project, and keeps every
  * other stored result, when nothing another file's analysis reads of
@@ -480,6 +514,7 @@ export function scopedAnalysis(
   outside: readonly string[] = [],
   walkers: ReadonlySet<string> = new Set(),
   dependents?: { scanned: boolean },
+  contained = () => false,
 ): ScopedAnalysis | undefined {
   const { files, hooks, declined, quiet, buildModel, run } = attempt;
   const model = buildModel();
@@ -753,7 +788,18 @@ export function scopedAnalysis(
       return "module kind";
     return undefined;
   };
-  for (const group of hooks.trustSurface ? [] : (loaders as ProjectGroup[])) {
+  // An edit no loading program can read otherwise (scoped-contained.ts), in
+  // programs that stay within their source budget: with the same imports they
+  // load the same files, and nothing is left to compare.
+  const unread =
+    contained() &&
+    loadedBy.every(
+      (name) => loadedCharacters(files, name) <= model.programCharacters,
+    );
+  if (unread) count("analyze.typescript.containedEdits");
+  for (const group of hooks.trustSurface || unread
+    ? []
+    : (loaders as ProjectGroup[])) {
     const roots = group.roots;
     // An owning project's extraction program: its files are reused.
     const session = scope.sessions.get(group);

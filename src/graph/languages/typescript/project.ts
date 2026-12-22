@@ -233,6 +233,8 @@ export interface ProjectModel {
    * read it.
    */
   refusedIn: (group: ProjectGroup, path: string) => string | undefined;
+  /** The most characters of checkout source one program loads. */
+  programCharacters: number;
   /** The global names a readable file declares (`declaredGlobalNames`), cached. */
   globalNames: (path: string) => readonly string[];
   /** Failed files a host was asked for (roots or imports): unseen declarations. */
@@ -723,6 +725,7 @@ export function projectModel(
     parseFailures,
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),
+    programCharacters: programBudget.characters,
     parsedFiles: (host) => caches.get(host),
     omitted,
     refusedIn: (group, path) => loads.get(group)?.refused.get(path),
