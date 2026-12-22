@@ -334,7 +334,7 @@ export function failedDependence(files: FailedFiles) {
         node,
         // The compiler reads an unread part as another type: `keyof` one is
         // any key, arithmetic on one is `number`.
-        (argument, taken) => !!heldAmong([argument, taken]),
+        (value, taken) => !!heldAmong([value, taken]),
       );
       const results = new Set(
         left.map((signature) => {

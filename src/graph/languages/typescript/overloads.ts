@@ -30,10 +30,10 @@ export function acceptingOverloads(
   signatures: readonly ts.Signature[],
   call: CallLike,
   /**
-   * Whether the compiler's no says nothing, for an argument and the type its
-   * parameter is written with.
+   * Whether the compiler's no says nothing, for what is given and the type
+   * its parameter is written with.
    */
-  open: (argument: ts.Expression, taken: ts.TypeNode | undefined) => boolean,
+  open: (value: ts.Node, taken: ts.TypeNode | undefined) => boolean,
 ): readonly ts.Signature[] {
   if (signatures.length < 2 || ts.isTaggedTemplateExpression(call))
     return signatures;
@@ -42,7 +42,7 @@ export function acceptingOverloads(
       !declaration ||
       ts.isJSDocSignature(declaration) ||
       (mayAccept(checker, declaration, call, open) &&
-        predicatesGiven(checker, declaration, call)),
+        predicatesGiven(checker, declaration, call, open)),
   );
 }
 
@@ -54,6 +54,7 @@ function predicatesGiven(
   checker: ts.TypeChecker,
   declaration: ts.SignatureDeclaration,
   call: ts.CallExpression | ts.NewExpression,
+  open: (value: ts.Node, taken: ts.TypeNode) => boolean,
 ): boolean {
   return declaration.parameters.every(({ type }, index) => {
     const argument = call.arguments?.[index];
@@ -67,9 +68,15 @@ function predicatesGiven(
     const given = checker.getTypeAtLocation(argument);
     return (
       !!(given.flags & ts.TypeFlags.Any) ||
-      given
-        .getCallSignatures()
-        .some((signature) => checker.getTypePredicateOfSignature(signature))
+      given.getCallSignatures().some(
+        (signature) =>
+          !!checker.getTypePredicateOfSignature(signature) ||
+          // The compiler sees no predicate over a type it could not read.
+          signature.parameters.some(
+            ({ valueDeclaration }) =>
+              valueDeclaration && open(valueDeclaration, type),
+          ),
+      )
     );
   });
 }
@@ -96,7 +103,7 @@ export function mayAccept(
   checker: ts.TypeChecker,
   declaration: ts.Declaration,
   call: ts.CallExpression | ts.NewExpression,
-  open?: (argument: ts.Expression, taken: ts.TypeNode | undefined) => boolean,
+  open?: (value: ts.Node, taken: ts.TypeNode | undefined) => boolean,
 ): boolean {
   if (!ts.isFunctionLike(declaration)) return true;
   const signature = checker.getSignatureFromDeclaration(declaration);

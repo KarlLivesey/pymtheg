@@ -253,6 +253,12 @@ export function heldBy(
   checker: ts.TypeChecker,
   node: ts.Node,
 ): readonly ts.Node[] {
+  // A written type: each part of it can (a mapped type's keys too).
+  if (ts.isTypeNode(node)) {
+    const parts: ts.Node[] = [];
+    ts.forEachChild(node, (child) => void parts.push(child));
+    return parts;
+  }
   if (ts.isExpression(node)) {
     const found = declarationsOfType(checker, checker.getTypeAtLocation(node));
     // A literal's type is declared by the literal: its parts say the rest.
