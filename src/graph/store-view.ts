@@ -320,6 +320,25 @@ export function linkFan(store: SqliteGraphStore, node: NodeRef): FanCount[] {
   return [...read(out, "out"), ...read(into, "in")];
 }
 
+const linkedSql = (links: string) =>
+  `SELECT other AS id,kind,class,count(*) AS count FROM (${links})
+   WHERE other<>:id GROUP BY other,kind,class ORDER BY count DESC,other LIMIT :limit`;
+// Built once: a focus reads the links of many declarations.
+const linkedDeclarationsSql = {
+  out: linkedSql(
+    `SELECT l.target AS other,l.kind AS kind,'resolved' AS class FROM graph_links l
+     WHERE ${linkEnd("l.source", ":id")} AND l.target IS NOT NULL AND l.kind<>'${STRUCTURE}'
+     UNION ALL SELECT c.symbol,l.kind,'all-of' FROM graph_links l
+     JOIN graph_candidates c ON c.link=l.id WHERE ${linkEnd("l.source", ":id")} AND l.kind<>'${STRUCTURE}'`,
+  ),
+  in: linkedSql(
+    `SELECT l.source AS other,l.kind AS kind,'resolved' AS class FROM graph_links l
+     WHERE ${linkEnd("l.target", ":id")} AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'
+     UNION ALL SELECT l.source,l.kind,'all-of' FROM graph_candidates c
+     JOIN graph_links l ON l.id=c.link
+     WHERE c.symbol=:id AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'`,
+  ),
+};
 /** The declarations `id` links to (`out`) or is linked from (`in`), busiest first. */
 export function linkedDeclarations(
   store: SqliteGraphStore,
@@ -328,22 +347,10 @@ export function linkedDeclarations(
   limit: number,
 ): { id: string; kind: string; class: EdgeClass; count: number }[] {
   store.readCheckpoint?.();
-  const links =
-    direction === "out"
-      ? `SELECT l.target AS other,l.kind AS kind,'resolved' AS class FROM graph_links l
-         WHERE ${linkEnd("l.source", ":id")} AND l.target IS NOT NULL AND l.kind<>'${STRUCTURE}'
-         UNION ALL SELECT c.symbol,l.kind,'all-of' FROM graph_links l
-         JOIN graph_candidates c ON c.link=l.id WHERE ${linkEnd("l.source", ":id")} AND l.kind<>'${STRUCTURE}'`
-      : `SELECT l.source AS other,l.kind AS kind,'resolved' AS class FROM graph_links l
-         WHERE ${linkEnd("l.target", ":id")} AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'
-         UNION ALL SELECT l.source,l.kind,'all-of' FROM graph_candidates c
-         JOIN graph_links l ON l.id=c.link
-         WHERE c.symbol=:id AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'`;
-  return prepared(
-    store.db,
-    `SELECT other AS id,kind,class,count(*) AS count FROM (${links})
-     WHERE other<>:id GROUP BY other,kind,class ORDER BY count DESC,other LIMIT :limit`,
-  ).all({ id, limit }) as ReturnType<typeof linkedDeclarations>;
+  return prepared(store.db, linkedDeclarationsSql[direction]).all({
+    id,
+    limit,
+  }) as ReturnType<typeof linkedDeclarations>;
 }
 
 /** One link of a node, as an example of why links like it did not resolve. */
