@@ -6,7 +6,7 @@
 import { possibleCallsOf } from "./command-possible.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { Located } from "./command-locations.js";
-import { codeLines, codeRange } from "./symbol-code.js";
+import { codeLines, madeByCall } from "./symbol-code.js";
 import type { GraphSymbol } from "./types.js";
 import { callRoute, ROUTE_SEARCH_BOUND } from "./command-queries-path.js";
 import {
@@ -71,7 +71,7 @@ export function exploreQuery(
       ?.docLines;
     const code = text && codeLines(symbol, lineIn(text), EXPLORE_SOURCE_LINES);
     // The range of anything else ends on its last line.
-    const called = !!code && codeRange(symbol) !== symbol.range;
+    const called = !!code && madeByCall(symbol);
     const top = called ? code.first : symbol.line;
     const endLine = called ? code.last : symbol.endLine;
     const first =

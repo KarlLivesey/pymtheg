@@ -8,6 +8,7 @@ import { delimiter, join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { graphView } from "../dist/architecture/code-links-graph.js";
+import { heldCode } from "../dist/architecture/plan-code.js";
 import {
   close,
   findSymbols,
@@ -229,13 +230,13 @@ const SEL_CRATE = {
   "double/Cargo.toml":
     '[package]\nname = "double"\nversion = "0.1.0"\nedition = "2021"\n[features]\nmock = []\n',
   "double/src/lib.rs":
-    '#[cfg(feature = "mock")]\npub fn serve() {}\n#[cfg(not(feature = "mock"))]\npub fn serve() {}\nmacro_rules! mocked { ($i:item) => { #[cfg(feature = "mock")] $i }; }\nmacro_rules! plain { ($i:item) => { #[cfg(not(feature = "mock"))] $i }; }\nmocked! { pub fn made() {} }\nplain! { pub fn made() {} }\nmacro_rules! same { ($i:item) => { $i }; }\nsame! { pub struct Part { #[cfg(feature = "mock")] pub mock: u8 } }\nmacro_rules! testing { ($i:item) => { #[cfg(test)] $i }; }\nmacro_rules! nested { ($n:ident) => { testing! { pub fn $n() {} } }; }\nnested!(within);\n#[cfg(not(test))]\nsame! { pub fn within() {} }\n',
+    '#[cfg(feature = "mock")]\npub fn serve() {}\n#[cfg(not(feature = "mock"))]\npub fn serve() {}\nmacro_rules! mocked { ($i:item) => { #[cfg(feature = "mock")] $i }; }\nmacro_rules! plain { ($i:item) => { #[cfg(not(feature = "mock"))] $i }; }\nmocked! { pub fn made() {} }\nplain! { pub fn made() {} }\nmacro_rules! same { ($i:item) => { $i }; }\nsame! { pub struct Part { #[cfg(feature = "mock")] pub mock: u8 } }\nmacro_rules! testing { ($i:item) => { #[cfg(test)] $i }; }\nmacro_rules! nested { ($n:ident) => { testing! { pub fn $n() {} } }; }\nnested!(within);\n#[cfg(not(test))]\nsame! { pub fn within() {} }\nmacro_rules! stand_in { ($n:ident) => { #[cfg(test)] pub fn $n() {} }; }\nmacro_rules! production { () => { pub fn clock() {} }; }\nstand_in!(clock);\n#[cfg(not(test))]\nproduction!();\nstand_in!(tick);\n#[cfg(not(test))]\npub use platform::*;\npub mod platform {\n    pub use super::actual as tick;\n}\npub fn actual() {}\n',
   // A build script that prints a cfg for one of the two builds only.
   "shared/build.rs":
     'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(scripted)");\n    if std::env::var_os("CARGO_FEATURE_SCRIPTS").is_some() {\n        println!("cargo:rustc-cfg=scripted");\n    }\n}\n',
   "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
   "host/src/lib.rs":
-    "outer::for_tests! { pub fn foreign() {} }\n#[cfg(not(test))]\nouter::as_is! { pub fn foreign() {} }\nouter::as_is! { pub fn alone() {} }\npub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n    double::made();\n    core::mem::size_of::<double::Part>();\n    double::within();\n    foreign();\n    alone();\n    outer::shared::plain();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
+    "outer::for_tests! { pub fn foreign() {} }\n#[cfg(not(test))]\nouter::as_is! { pub fn foreign() {} }\nouter::as_is! { pub fn alone() {} }\npub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n    double::made();\n    core::mem::size_of::<double::Part>();\n    double::within();\n    double::clock();\n    double::tick();\n    foreign();\n    alone();\n    outer::shared::plain();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
   // A test beside the program's own module.
   "host/src/sub/mod.rs": "pub fn uses() {\n    double::serve();\n}\n",
   "host/src/sub/check.rs": "fn uses() {}\n",
@@ -490,10 +491,13 @@ test(
       ]);
       // A macro of the project can choose between two as well.
       assert.deepEqual(outcomes("host/src/lib.rs", "double::made"), [differs]);
-      // So can one that another calls, or one of a dependency, which is not
-      // read: an answer stands when no second version is written.
+      // So can one that another calls, wherever the other version comes from.
+      // One of a dependency is not read: an answer stands when no second
+      // version is written.
       for (const [name, want] of [
         ["double::within", differs],
+        ["double::clock", differs],
+        ["double::tick", differs],
         ["foreign", differs],
         ["alone", "toolchain"],
       ])
@@ -526,16 +530,19 @@ test(
           "\npub fn extra_two() -> u32 {\n    crate::plain()\n}\n",
       );
       // A requirement on a macro call's item sees a change in the call.
-      const partCode = () => {
-        const store = openSqliteGraphStore(join(root, "warm.sqlite"), "tc");
+      const read = (file, use) => {
+        const store = openSqliteGraphStore(join(root, file), "tc");
         try {
-          const [symbol] = findSymbols(store, { name: "Part" });
-          const view = graphView(store, []);
-          return [view.fingerprint(symbol).body, view.text(symbol)];
+          return use(store, graphView(store, []));
         } finally {
           close(store);
         }
       };
+      const partCode = () =>
+        read("warm.sqlite", (store, view) => {
+          const [symbol] = findSymbols(store, { name: "Part" });
+          return [view.fingerprint(symbol).body, view.text(symbol)];
+        });
       const before = partCode();
       const double = join(project, "double/src/lib.rs");
       writeFileSync(
@@ -558,7 +565,17 @@ test(
         ...options,
         toolchains: null,
       });
-      assert.deepEqual([items(cold), items(without)], [5, 0]);
+      assert.deepEqual([items(cold), items(without)], [7, 0]);
+      // So a version planned from the module does not see it come or go.
+      const planned = (file) =>
+        read(file, (store, view) => {
+          const [symbol] = findSymbols(store, {
+            file: "double/src/lib.rs",
+            kind: "module",
+          }).filter(({ key }) => key === "file");
+          return heldCode(store, view, symbol);
+        });
+      assert.equal(planned("warm.sqlite"), planned("cold.sqlite"));
       const roots = join(root, "roots");
       writeProject(roots, {
         ...ROOTS,

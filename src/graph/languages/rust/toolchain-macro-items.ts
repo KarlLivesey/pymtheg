@@ -239,9 +239,10 @@ function moduleOf(document: ScipDocument): string[] | undefined {
  * Whether a second version of a call's item can be written: another item of
  * its name where it stands (or on its type), a `use` that can bring one, or
  * another macro call there that holds the name. Without one, code that is
- * built where this item is not would not compile, so no answer is wrong.
- * Nor does one count that is written never to be built beside this item:
- * those conditions say all there is to say of the two.
+ * built where this item is not would not compile. One that is written never
+ * to be built beside this item does not count: their conditions are read.
+ * Asked only for a macro that is not read: a name another macro makes, or a
+ * path that leads to one, is not seen here.
  */
 function otherVersions(
   files: readonly Source[],
@@ -409,9 +410,10 @@ export function macroItems(
       const identity = identityOf(item, module, call);
       if (identity === undefined) continue;
       const macro = buildsOf(call.macro);
-      // What the macro puts over an item decides only between two of them.
-      const chosen =
-        (macro.unread || macro.conditions.size > 0) &&
+      // A macro that is not read may put a condition over it. That matters
+      // only between two versions, and most such items have one.
+      const unread =
+        macro.unread &&
         (versions ??= otherVersions(files, calls, crates))(
           document.path,
           call,
@@ -424,7 +426,7 @@ export function macroItems(
           ...call.conditions
             .filter(({ at }) => call.start + at < start)
             .map(({ condition }) => condition),
-          ...(chosen ? macro.conditions : []),
+          ...macro.conditions,
         ]),
       ];
       const { scope = "", attributeContext } = call.data;
@@ -444,7 +446,7 @@ export function macroItems(
             macroCall: call.name,
             codeRange: { start: call.start, end: call.end },
             ...(conditions.length ? { macroConditions: conditions } : {}),
-            ...(chosen && macro.unread ? { macroUnread: true } : {}),
+            ...(unread ? { macroUnread: true } : {}),
           },
         },
       });

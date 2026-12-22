@@ -16,6 +16,14 @@ export function codeRange({
 }
 
 /**
+ * Whether a macro call makes the symbol. What the call is written in covers
+ * its text, and has such symbols only while a toolchain gives them: a stored
+ * fingerprint of that code must not count them.
+ */
+export const madeByCall = (symbol: Pick<GraphSymbol, "data" | "range">) =>
+  codeRange(symbol) !== symbol.range;
+
+/**
  * The lines to show of a symbol's code, at most `most` of them: from the
  * start of a call, or from the name's line when it lies further down.
  */
