@@ -19,7 +19,7 @@ import type { RustResolver } from "./resolve-state.js";
 export const scopedMembers = (st: RustResolver, s: GraphSymbol) =>
   st.membersByOwner.get(s.id) ?? [];
 
-/** Each member list's positions by symbol id, while indexMembers grows it. */
+/** Each member list's positions by symbol id, while an index grows it. */
 type Positions = Map<GraphSymbol[], Map<string, number>>;
 
 /**
@@ -262,11 +262,12 @@ export function unknownMethods(
   let index = st.unknownCache.get(key);
   if (!index) {
     index = new Map();
+    const positions: Positions = new Map();
     for (const r of st.dependencyGraphKnown
       ? new Set(["*", ...reachable(st, root)])
       : st.unknownImpls.keys())
       for (const m of st.unknownImpls.get(r) ?? [])
-        index.set(m.name, unique([...(index.get(m.name) ?? []), m]));
+        appendUnique(positions, index, m.name, [m]);
     st.unknownCache.set(key, index);
   }
   return index.get(name) ?? [];

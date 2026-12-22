@@ -6,7 +6,6 @@ import type {
   GraphFile,
   GraphLink,
   Json,
-  LinkResolution,
   ProjectAnalysisContext,
   ResolutionResult,
 } from "../../types.js";
@@ -47,6 +46,24 @@ import {
 } from "./dependency-source.js";
 
 const TARGET_HINT_LIMIT = 16;
+
+/**
+ * The items under each key, in their order. Each list is appended to: a copy
+ * per item takes time that grows with the square of a large file's links.
+ */
+function groupedBy<T>(
+  items: readonly T[],
+  keyOf: (item: T) => string,
+): Map<string, T[]> {
+  const groups = new Map<string, T[]>();
+  for (const item of items) {
+    const key = keyOf(item);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return groups;
+}
 
 /**
  * C-36: why the edited files' links cannot be re-decided alone, or undefined
@@ -775,14 +792,11 @@ export const rustPhases = {
       updated.forEach((f, i) =>
         facts[i]!.links.forEach((link) => fileOf.set(link.id, f.path)),
       );
-      const resolutions = new Map<string, LinkResolution[]>();
-      for (const r of handedOver.resolutions) {
-        const path = fileOf.get(r.linkId)!;
-        resolutions.set(path, [...(resolutions.get(path) ?? []), r]);
-      }
-      const derived = new Map<string, AddedLink[]>();
-      for (const link of handedOver.links)
-        derived.set(link.file, [...(derived.get(link.file) ?? []), link]);
+      const resolutions = groupedBy(
+        handedOver.resolutions,
+        (r) => fileOf.get(r.linkId)!,
+      );
+      const derived = groupedBy(handedOver.links, (link) => link.file);
       for (const a of analyzed)
         if (!inScope || inScope.has(a.path))
           a.result.data = {
