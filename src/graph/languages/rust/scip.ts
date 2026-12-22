@@ -13,10 +13,14 @@ export interface ScipOccurrence {
   symbol: string;
   /** Bit 1: a definition. */
   roles: number;
+  /** In code the run's configuration switches off (toolchain-inactive.ts). */
+  inactive?: true;
 }
 export interface ScipDocument {
   path: string;
   occurrences: ScipOccurrence[];
+  /** That code's ranges, in order. */
+  inactive?: [number, number, number, number][];
 }
 
 interface Reader {

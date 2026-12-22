@@ -19,7 +19,7 @@ import type { PreparedRun } from "./toolchain-prepare.js";
 import { skipped } from "./toolchain-run-folder.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-18";
+export const ROUTE_VERSION = "c43-21";
 const standardImplToolchains = [
   {
     compiler: "48a229ceaefd4985c50990b14116b6d856af0985",
