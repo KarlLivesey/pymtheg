@@ -20,6 +20,7 @@ import {
   freshNames,
   renameShadowed,
   type FreshNames,
+  type ModuleNames,
   type Renamed,
 } from "./rename.js";
 import {
@@ -325,6 +326,8 @@ export function projectModel(
    * model records its own for the next (`KeptParses`).
    */
   scopedParses?: { kept: KeptParses | undefined },
+  /** JS files' module names already read from these same texts, by path. */
+  names?: ReadonlyMap<string, ModuleNames>,
 ): ProjectModel {
   const renamesMemo = new Map<string, RenameEntry>();
   const scansMemo = new Map<string, ScanEntry>();
@@ -432,7 +435,11 @@ export function projectModel(
           reasons: {},
           assumed: [],
         })
-      : renameShadowed(file.path, file.text, fresh, esm ? { esm } : {});
+      : renameShadowed(file.path, file.text, fresh, {
+          ...(esm ? { esm } : {}),
+          known: names?.get(file.path),
+        });
+    if (!hit && names?.has(file.path)) statistics.outlinedNames++;
     if (memo) {
       memoKeys.set(file.path, key);
       const keeps =

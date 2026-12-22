@@ -432,6 +432,7 @@ async function indexStaged(
             staging,
             registry.modules.filter((module) => deferring.has(module.id)),
             options.signal,
+            runStates,
             !!overlap,
           );
         }

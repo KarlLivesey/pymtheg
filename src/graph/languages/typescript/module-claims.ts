@@ -57,11 +57,17 @@ export const statistics = {
   declined: {} as Record<string, number>,
   /** Model memo entries reused (`ModelMemo`): JS renames, loose import scans. */
   modelMemo: { renames: 0, scans: 0 },
+  /** JS files whose names a model took from their outlines' parse. */
+  outlinedNames: 0,
   /** Files a program took from the last scoped run's kept parses. */
   keptParses: 0,
   /** Sessions renewed after a source-order check (analysis-extract.ts). */
   renewals: 0,
 };
+
+/** Where a run's outlines leave the `ModuleNames` they read, by path, for its
+ * full analysis (`runState`). */
+export const OUTLINED_NAMES = "typescript.outlined-names";
 
 /**
  * The start of the reason recorded for a file the TypeScript compiler threw

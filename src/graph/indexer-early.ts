@@ -5,7 +5,7 @@
 // possible one, never a definite one). Analysis writes each file again, whole
 // (C-53 holds the rest).
 import { setImmediate } from "node:timers/promises";
-import { placeholder } from "./indexer-common.js";
+import { placeholder, runStateOf } from "./indexer-common.js";
 import {
   heldModuleSize,
   heldRecords,
@@ -30,6 +30,8 @@ export async function publishEarly(
   staging: ParseStaging,
   modules: readonly LanguageModule[],
   signal: AbortSignal | undefined,
+  /** Each module's values for this run, which its outlines may add to. */
+  runStates: Map<string, Map<string, unknown>>,
   /** An analysis runs meanwhile: this thread serves it between files. */
   beside = false,
 ): Promise<void> {
@@ -56,7 +58,12 @@ export async function publishEarly(
   };
   for (const module of modules)
     if (module.outline)
-      for await (const [file, outline] of outlined(staging, module, signal))
+      for await (const [file, outline] of outlined(
+        staging,
+        module,
+        signal,
+        runStateOf(runStates, module.id),
+      ))
         await publish(file, "partial", outline);
     else
       for (const file of heldRecords(staging, { only: module.id })) {
@@ -78,6 +85,7 @@ async function* outlined(
   staging: ParseStaging,
   module: LanguageModule,
   signal: AbortSignal | undefined,
+  runState: Map<string, unknown>,
 ): AsyncGenerator<[GraphFile, Outline]> {
   const files = heldRecords(staging, { only: module.id });
   /** Files read for the workers whose outcomes have not come back. */
@@ -90,7 +98,12 @@ async function* outlined(
       }
   }
   const outcomes = module
-    .outlineMany?.(sources(), heldModuleSize(staging, module.id), signal)
+    .outlineMany?.(
+      sources(),
+      heldModuleSize(staging, module.id),
+      signal,
+      runState,
+    )
     ?.[Symbol.asyncIterator]();
   try {
     while (outcomes) {

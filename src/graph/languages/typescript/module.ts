@@ -121,7 +121,9 @@ const KEPT_PARSES = "scoped-parses";
 const LIBRARY_FILES = "library-files";
 /** Above this estimate (ModelMemo.bytes) the memo is not kept. */
 export const MODEL_MEMO_BYTES = 64 * 1024 * 1024;
+import { OUTLINED_NAMES } from "./module-claims.js";
 import { receiverStatistics } from "./receiver-arms.js";
+import type { ModuleNames } from "./rename.js";
 import {
   MODULE_VERSION,
   statistics,
@@ -296,7 +298,10 @@ export function typescriptAnalysis(
           | undefined,
         model: undefined,
       };
-      const buildModel = (inScope = false) => {
+      const buildModel = (
+        inScope = false,
+        names?: ReadonlyMap<string, ModuleNames>,
+      ) => {
         const model = projectModel(
           files,
           context.contextFiles,
@@ -305,6 +310,7 @@ export function typescriptAnalysis(
           undefined,
           inScope && context.kept ? { previous: scoped.memo } : undefined,
           inScope && context.kept ? { kept: scoped.parses } : undefined,
+          names,
         );
         if (inScope) scoped.model = model;
         return model;
@@ -448,7 +454,12 @@ export function typescriptAnalysis(
         context.releaseStoredResults();
         files = context.files.filter(readable);
       }
-      const model = buildModel();
+      // Held until the model has them, no longer.
+      const names = context.runState?.get(OUTLINED_NAMES) as
+        | ReadonlyMap<string, ModuleNames>
+        | undefined;
+      context.runState?.delete(OUTLINED_NAMES);
+      const model = buildModel(false, names);
       // Collected before the analysis begins, once the model is built: until
       // then an optimizing compile of the declined attempt's checker code
       // can still hold its closures, and through them its program (V8).
