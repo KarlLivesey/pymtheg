@@ -131,6 +131,11 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
   const service =
     "export class Left {\n  mode = 1;\n}\nexport class Right {\n  mode = 2;\n}\nglobalThis.service = new Left();\n";
   const node = "export const process = 0;\nexport const env = process;\n";
+  // What another file sees of a body: nothing where the return type is
+  // written; the inferred type of a class member a constructor assigns; what
+  // a function called where it is written narrows after it.
+  const seen =
+    "class A {\n  a() {}\n}\nclass B {\n  b() {}\n}\nexport class Box {\n  item;\n  constructor(x: A, y: B) {\n    const v = { x, y };\n    this.item = v.x;\n  }\n  size(): number {\n    return 1;\n  }\n}\ndeclare const either: A | B;\n((): void => {\n  if (either instanceof B) throw 0;\n})();\nexport const one = either;\n";
   await equalAfterEdits(
     {
       "tsconfig.json": JSON.stringify({
@@ -151,12 +156,35 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
       "src/mode.ts": "export const m: typeof service.mode = service.mode;\n",
       // Whether `process` is free decides Node's library targets.
       "src/node.ts": node,
+      "src/seen.ts": seen,
+      "src/sees.ts":
+        'import { Box, one } from "./seen";\ndeclare const box: Box;\nbox.item.a();\none.a();\nbox.size();\n',
     },
     [
       {
         name: "a statement in the arrow function's body",
         edit: { "src/f.ts": f.replace("=> {\n", "=> {\n  void 0;\n") },
         scoped: true,
+        compared: false,
+      },
+      {
+        name: "a call in a method with a written return type",
+        edit: {
+          "src/seen.ts": seen.replace("return 1;", "String(1);\n    return 1;"),
+        },
+        scoped: true,
+        compared: false,
+      },
+      {
+        name: "what a constructor's local gives a member",
+        edit: { "src/seen.ts": seen.replace("{ x, y }", "{ x: y, y }") },
+      },
+      {
+        name: "what a function called in place narrows",
+        edit: {
+          "src/seen.ts": seen.replace("instanceof B", "instanceof A"),
+        },
+        compared: true,
       },
       {
         name: "its returned value",

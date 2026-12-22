@@ -32,6 +32,9 @@ export interface EditStep {
   reused?: boolean;
   /** How many files the re-index extracts. */
   extracted?: number;
+  /** Whether the re-index compares the edited file in programs built over
+   * its previous and current text. */
+  compared?: boolean;
   check?(store: SqliteGraphStore, report: IndexReport): void;
 }
 /** A project shape: its files, the edited file and its visible edit. */
@@ -80,10 +83,12 @@ export async function equalAfterEdits(
       scoped: boolean | undefined,
       reused: boolean | undefined,
       extracted: number | undefined,
+      compared: boolean | undefined,
     ) => {
       const before = statistics.scoped;
       const extractedBefore = statistics.extracted;
       const reusedBefore = statistics.reused;
+      const surfacesBefore = statistics.surfacePrograms;
       const report = await indexProject(
         root,
         registry,
@@ -100,6 +105,12 @@ export async function equalAfterEdits(
           statistics.extracted - extractedBefore,
           extracted,
           `${name}: files extracted`,
+        );
+      if (compared !== undefined)
+        assert.equal(
+          statistics.surfacePrograms > surfacesBefore,
+          compared,
+          `${name}: programs ${compared ? "" : "not "}compared`,
         );
       if (reused !== undefined)
         assert.equal(
@@ -132,6 +143,7 @@ export async function equalAfterEdits(
         step.scoped,
         step.reused,
         step.extracted,
+        step.compared,
       );
       step.check?.(incremental, report);
     }
@@ -192,6 +204,7 @@ export function shapeTest(shape: Shape): void {
               text.replace("  return 0;", "  void 0;\n  return 0;"),
           },
           scoped,
+          ...(scoped && { compared: false }),
         },
         {
           name: shape.name,
