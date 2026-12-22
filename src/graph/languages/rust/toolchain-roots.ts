@@ -202,11 +202,14 @@ export function joinRoots(
   const documents = new Map<string, ScipDocument>();
   // What macros kept is known for the run whose document answers.
   const expansions: Record<string, readonly KeptNames[]> = {};
+  const unmarked = new Set<string>();
   for (const part of parts)
     for (const doc of part.documents) {
       const path = posix.normalize(posix.join(part.dir, doc.path));
       if (path.startsWith("..") || documents.has(path)) continue;
       documents.set(path, { ...doc, path });
+      // Only a run from our own project file knows its builds.
+      if (!part.builds) unmarked.add(path);
       const kept = part.expansions.files[doc.path];
       if (kept) expansions[path] = kept;
     }
@@ -235,7 +238,15 @@ export function joinRoots(
         result: file.result,
         symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
       })),
-    { ...facts, standardImpls: parts[0]!.standardImpls, expansions },
+    {
+      ...facts,
+      standardImpls: parts[0]!.standardImpls,
+      expansions,
+      unmarked: {
+        files: unmarked,
+        outside: new Set(union((f) => f.outsideCrates ?? [])),
+      },
+    },
   );
   const keys: [string, string][] = roots.map((dir) => {
     const part = parts.find((p) => p.covers.includes(dir));
