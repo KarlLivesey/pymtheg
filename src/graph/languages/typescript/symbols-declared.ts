@@ -9,7 +9,13 @@
  */
 import ts from "typescript";
 import { NestingLimit } from "./nesting-limit.js";
-import type { Json, LinkDraft, SymbolDraft } from "../../types.js";
+import type {
+  Json,
+  LinkDraft,
+  Outline,
+  SourceInput,
+  SymbolDraft,
+} from "../../types.js";
 import { syntaxFailure, syntaxSource } from "./project-syntax.js";
 import {
   anchorOf,
@@ -113,10 +119,7 @@ function callSite(
  * sites, each from the innermost anchor around it, as extraction's visit
  * gives them their owner.
  */
-export function declaredSymbols(file: ts.SourceFile): {
-  symbols: SymbolDraft[];
-  links: LinkDraft[];
-} {
+export function declaredSymbols(file: ts.SourceFile): Outline {
   const symbols: SymbolDraft[] = [];
   const links: LinkDraft[] = [];
   const visit = (node: ts.Node, owner: string): void => {
@@ -141,11 +144,11 @@ export function declaredSymbols(file: ts.SourceFile): {
 /** The symbols and call sites of a source text parsed alone (no program,
  * no checker), under the file name analysis gives it, which its identity is
  * read from. None for a file with a syntax error: its analysis stores it
- * failed. */
-export function outlineSource(
-  path: string,
-  text: string,
-): { symbols: SymbolDraft[]; links: LinkDraft[] } | undefined {
+ * failed. Also loaded by parse-pool.ts workers (`outlineMany`). */
+export function outlineSource({
+  path,
+  text,
+}: SourceInput): Outline | undefined {
   let source: ts.SourceFile;
   try {
     source = syntaxSource(path, text);
