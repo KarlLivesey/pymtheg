@@ -107,7 +107,7 @@ interface Call {
   owner: SymbolDraft;
   /** Its own link's data: the conditions over the call. */
   data: Fields;
-  /** The names it can declare (none is written after `::` or `.`) and the build conditions written in it. */
+  /** The names it can declare (none is written after `::` or `.`, nor as a field's type, `: T<`) and the build conditions written in it. */
   words: ReadonlySet<string>;
   conditions: ReturnType<typeof conditionsIn>;
 }
@@ -167,7 +167,9 @@ function itemCalls({ text, result }: Source): Call[] {
       owner,
       data,
       words: new Set(
-        written.replace(UNCODED, " ").match(/(?<!\w|::\s*|\.\s*)\w+/g),
+        written
+          .replace(UNCODED, " ")
+          .match(/(?<!\w|::\s*|\.\s*)(?!(?<=:\s*)\w+\s*<)\w+/g),
       ),
       conditions: conditionsIn(written),
     });
