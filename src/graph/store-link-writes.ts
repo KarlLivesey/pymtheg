@@ -115,7 +115,9 @@ function replaceParsedLinks(
 }
 /**
  * One file's rows (the record, its parse-failure marker, symbols and links),
- * written inside the store's transaction; `insertLink` writes one link's rows.
+ * written inside the store's transaction; `insertLink` writes one link's rows,
+ * and `beforeRemoval` runs before the links of a symbol are looked up to
+ * remove it or its uses.
  */
 export function writeFileRows(
   file: GraphFile,
@@ -123,6 +125,7 @@ export function writeFileRows(
   parseFailure: boolean,
   sql: Sql,
   insertLink: (link: GraphLink) => void,
+  beforeRemoval: () => void,
 ): void {
   // A new file has no symbols or links, and nothing refers to its symbols.
   const known = !!sql("SELECT 1 FROM graph_files WHERE path=?").get(file.path);
@@ -170,9 +173,11 @@ export function writeFileRows(
   // New sources now exist. Move links off old sources before their deletion.
   replaceParsedLinks(file.path, facts.links, sql, insertLink);
   const retained = new Set(facts.symbols.map((symbol) => symbol.id));
-  for (const id of stored.keys())
-    if (!retained.has(id)) sql("DELETE FROM graph_symbols WHERE id=?").run(id);
-  if (file.result.status === "failed")
+  const removed = [...stored.keys()].filter((id) => !retained.has(id));
+  const failed = file.result.status === "failed";
+  if (removed.length || (failed && facts.symbols.length)) beforeRemoval();
+  for (const id of removed) sql("DELETE FROM graph_symbols WHERE id=?").run(id);
+  if (failed)
     for (const symbol of facts.symbols) {
       sql("UPDATE graph_links SET target=NULL WHERE target=?").run(symbol.id);
       sql("DELETE FROM graph_candidates WHERE symbol=?").run(symbol.id);
