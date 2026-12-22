@@ -5,7 +5,12 @@ import { sqlitePrimaryCode } from "../storage/sqlite-errors.js";
 import { beginImmediate } from "../storage/write-lock.js";
 import { GraphIndexUnborn } from "./store-errors.js";
 import { count } from "./work.js";
-import { rollupTables } from "./store-rollup.js";
+import {
+  markRollup,
+  rollupTables,
+  rollupTriggers,
+  unmarkedRollup,
+} from "./store-rollup.js";
 import { installNotes } from "./store-notes.js";
 
 /**
@@ -84,7 +89,10 @@ const graphObjects = [
   ...graphTables.matchAll(
     /CREATE (?:TABLE|INDEX|TRIGGER) IF NOT EXISTS (\w+)/g,
   ),
-].map((match) => match[1]!);
+]
+  .map((match) => match[1]!)
+  // Checked with the deferred triggers.
+  .filter((name) => name !== "graph_target_changed");
 
 /**
  * The declarations' name, kind and identity indexes. No write of an index
@@ -125,13 +133,70 @@ const indexDefinitions = (names: readonly string[]) =>
     .join("\n");
 const deferredDefinitions = indexDefinitions(allDeferredIndexes);
 const deferredLinkDefinitions = indexDefinitions(deferredLinkIndexes);
-/** Drops the deferred indexes, inside a cold run's claim transaction. */
-export function dropDeferredIndexes(db: DatabaseSync): void {
-  db.exec(allDeferredIndexes.map((name) => `DROP INDEX ${name};`).join("\n"));
+
+/** The triggers that remove the completion records at any graph write. */
+const invalidationTriggers = [
+  "graph_files",
+  "graph_contexts",
+  "graph_symbols",
+  "graph_links",
+  "graph_candidates",
+  "graph_library_targets",
+  "graph_parse_failures",
+].flatMap((table) =>
+  ["INSERT", "UPDATE", "DELETE"].map(
+    (event) => `CREATE TRIGGER IF NOT EXISTS graph_index_dirty_${table}_${event}
+          AFTER ${event} ON ${table}
+          WHEN EXISTS(SELECT 1 FROM graph_meta WHERE key='command-complete')
+            OR EXISTS(SELECT 1 FROM graph_meta WHERE key='analysis-complete') BEGIN
+            DELETE FROM graph_meta WHERE key IN ('command-complete','analysis-complete'); END;`,
+  ),
+);
+/**
+ * The triggers a cold index into an empty store goes without, from its claim
+ * until it finishes: they ran for every row, about a third of its write time.
+ * It does their work itself: its claim removed the completions that a write
+ * invalidates, it writes a link's class with its target, and as it finishes
+ * every file is rolled up. They are missing only while a run's mark stands;
+ * a run that takes the store over restores them with its claim.
+ */
+const deferredTriggers = [
+  /CREATE TRIGGER IF NOT EXISTS graph_target_changed [\s\S]*?END;\n/.exec(
+    libraryTables,
+  )![0],
+  ...rollupTriggers,
+  ...invalidationTriggers,
+].map((sql) => ({
+  name: /CREATE TRIGGER IF NOT EXISTS (\w+)/.exec(sql)![1]!,
+  sql,
+}));
+
+/** Drops the deferred indexes and triggers, inside a cold run's claim. */
+export function dropDeferred(db: DatabaseSync): void {
+  db.exec(
+    [
+      ...allDeferredIndexes.map((name) => `DROP INDEX ${name};`),
+      ...deferredTriggers.map(({ name }) => `DROP TRIGGER IF EXISTS ${name};`),
+      unmarkedRollup,
+    ].join("\n"),
+  );
 }
-/** Builds the deferred indexes that are missing (none, if all are there). */
-export function restoreDeferredIndexes(db: DatabaseSync): void {
+/** Restores the deferred indexes and triggers that are missing, if any. */
+export function restoreDeferred(db: DatabaseSync): void {
   db.exec(deferredDefinitions);
+  restoreTriggers(db);
+}
+/** Restores the deferred triggers; every file is then to be rolled up. */
+export function restoreTriggers(db: DatabaseSync): void {
+  const present = new Set(
+    db
+      .prepare("SELECT name FROM sqlite_master WHERE type='trigger'")
+      .all()
+      .map((row) => row.name),
+  );
+  const missing = deferredTriggers.filter(({ name }) => !present.has(name));
+  if (!missing.length) return;
+  db.exec([...missing.map(({ sql }) => sql), markRollup].join("\n"));
 }
 /** Builds the links' deferred indexes that are missing. */
 export function restoreLinkIndexes(db: DatabaseSync): void {
@@ -350,9 +415,7 @@ export function createGraphSchema(
   if (rollupNew)
     migrate(() => {
       db.exec(rollupTables);
-      db.exec(
-        "INSERT OR IGNORE INTO graph_rollup_dirty SELECT path FROM graph_files",
-      );
+      db.exec(markRollup);
     });
   migrate(() => installNotes(db));
   // Path-only markers from early W2-M builds have unknown provenance. Adding
@@ -370,6 +433,8 @@ export function createGraphSchema(
           db.exec(`ALTER TABLE graph_parse_failures ADD COLUMN ${name} TEXT`);
     });
   installInvalidationTriggers(db);
+  // Those of a first index an older build took over and finished without them.
+  migrate(() => restoreTriggers(db));
   db.prepare("INSERT OR IGNORE INTO graph_meta VALUES ('project',?)").run(
     projectId ?? randomUUID(),
   );
@@ -391,8 +456,8 @@ export function schemaCurrent(db: DatabaseSync): boolean {
         .all()
         .map((row) => row.name),
     );
-    // A run's mark stands while its deferred indexes are missing: the run
-    // (or the next, taking it over) builds them before removing it.
+    // A run's mark stands while its deferred indexes and triggers are
+    // missing: the run (or the next, taking it over) restores them first.
     const marked = !!db
       .prepare("SELECT 1 FROM graph_meta WHERE key='index-run'")
       .get();
@@ -402,8 +467,8 @@ export function schemaCurrent(db: DatabaseSync): boolean {
         (name) =>
           names.has(name) || (marked && allDeferredIndexes.includes(name)),
       ) &&
-      names.has("graph_index_dirty_graph_files_INSERT") &&
-      names.has("graph_rollup_member_removed") &&
+      names.has("graph_rollup_dirty") &&
+      (marked || deferredTriggers.every(({ name }) => names.has(name))) &&
       names.has("graph_notes_changed") &&
       names.has("graph_note_rows") &&
       ["hash", "module", "version"].every((name) => columns.has(name))
@@ -424,22 +489,10 @@ function installInvalidationTriggers(db: DatabaseSync): void {
     return;
   // Upgrade the command-only triggers together. Both receipts belong to
   // the graph itself, so writes through another connection invalidate them too.
-  const ddl = [];
-  for (const table of [
-    "graph_files",
-    "graph_contexts",
-    "graph_symbols",
-    "graph_links",
-    "graph_candidates",
-    "graph_library_targets",
-    "graph_parse_failures",
-  ])
-    for (const event of ["INSERT", "UPDATE", "DELETE"])
-      ddl.push(`DROP TRIGGER IF EXISTS graph_command_dirty_${table}_${event};
-          CREATE TRIGGER IF NOT EXISTS graph_index_dirty_${table}_${event}
-          AFTER ${event} ON ${table}
-          WHEN EXISTS(SELECT 1 FROM graph_meta WHERE key='command-complete')
-            OR EXISTS(SELECT 1 FROM graph_meta WHERE key='analysis-complete') BEGIN
-            DELETE FROM graph_meta WHERE key IN ('command-complete','analysis-complete'); END;`);
+  const ddl = invalidationTriggers.map(
+    (sql) =>
+      `DROP TRIGGER IF EXISTS ${/graph_index_dirty_\w+/.exec(sql)![0].replace("index", "command")};
+          ${sql}`,
+  );
   beginImmediate(db, `\n${ddl.join("\n")}\nCOMMIT;`);
 }

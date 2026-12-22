@@ -57,8 +57,10 @@ export function insertLibraries(link: GraphLink, sql: Sql): void {
 }
 /**
  * A first index publishes unresolved parse links before analysis. If those
- * rows still match the incoming ids in order, rewrite their contents in
- * place. An id names a position, so even the source and kind can change.
+ * rows still match the incoming ids in order, rewrite what changed of their
+ * contents in place. An id names a position, so even the source and kind can
+ * change; when they did not, only the body is written, since setting them
+ * rewrites the row's source and target index entries too.
  * Any other layout or prior resolution takes the usual cascade-delete path.
  */
 function replaceParsedLinks(
@@ -68,8 +70,10 @@ function replaceParsedLinks(
   insertLink: (link: GraphLink) => void,
 ): void {
   let prefix = 0;
+  const moved: GraphLink[] = [];
+  const rewritten: { id: string; body: string }[] = [];
   for (const row of sql(
-    "SELECT id,module,origin,resolution FROM graph_links WHERE file=? ORDER BY rowid",
+    "SELECT id,module,origin,resolution,source,kind,body FROM graph_links WHERE file=? ORDER BY rowid",
   ).iterate(path)) {
     const link = links[prefix];
     if (
@@ -83,6 +87,12 @@ function replaceParsedLinks(
       break;
     }
     prefix++;
+    if (row.source !== link.sourceId || row.kind !== link.kind)
+      moved.push(link);
+    else {
+      const body = linkBody(link);
+      if (row.body !== body) rewritten.push({ id: link.id, body });
+    }
   }
   if (prefix < 0) {
     count(
@@ -95,11 +105,11 @@ function replaceParsedLinks(
     const update = sql(
       "UPDATE graph_links SET source=?,kind=?,body=? WHERE id=?",
     );
-    for (let i = 0; i < prefix; i++) {
-      const link = links[i]!;
+    for (const link of moved)
       update.run(link.sourceId, link.kind, linkBody(link), link.id);
-    }
-    count("store.linkRowsUpdated", prefix);
+    const updateBody = sql("UPDATE graph_links SET body=? WHERE id=?");
+    for (const { id, body } of rewritten) updateBody.run(body, id);
+    count("store.linkRowsUpdated", moved.length + rewritten.length);
   }
   for (let i = prefix; i < links.length; i++) insertLink(links[i]!);
 }
@@ -169,12 +179,15 @@ export function writeFileRows(
     }
 }
 /** Rewrites the targets, candidates and library targets of the links of
- * `desired` that differ from `current`, each link in one `write` step. */
+ * `desired` that differ from `current`, each link in one `write` step.
+ * `withClass` writes a link's class with its target, in one row write: for
+ * a store without the trigger that derives it (`deferredTriggers`). */
 export function writeTargets(
   current: readonly GraphLink[],
   desired: readonly GraphLink[],
   sql: Sql,
   write: (step: () => void) => void,
+  withClass: boolean,
 ): void {
   const byId = new Map(current.map((link) => [link.id, link]));
   for (const link of desired)
@@ -204,11 +217,19 @@ export function writeTargets(
       )
         return;
       count("store.linkTargetsRewritten");
-      sql("UPDATE graph_links SET target=? WHERE id=?").run(
-        link.targetId,
-        link.id,
-      );
-      sql("DELETE FROM graph_candidates WHERE link=?").run(link.id);
+      if (withClass)
+        sql("UPDATE graph_links SET target=?,resolution=? WHERE id=?").run(
+          link.targetId,
+          link.resolution,
+          link.id,
+        );
+      else
+        sql("UPDATE graph_links SET target=? WHERE id=?").run(
+          link.targetId,
+          link.id,
+        );
+      if (!before || before.candidates.length)
+        sql("DELETE FROM graph_candidates WHERE link=?").run(link.id);
       for (const candidate of link.candidates)
         sql("INSERT INTO graph_candidates VALUES (?,?,?)").run(
           link.id,
@@ -229,6 +250,7 @@ export function writeAnalysisRows(
   sql: Sql,
   write: (step: () => void) => void,
   insertLink: (link: GraphLink) => void,
+  withClass: boolean,
 ): void {
   const wanted = new Map(desired.map((link) => [link.id, link]));
   const previous = new Map(current.map((link) => [link.id, link]));
@@ -253,5 +275,6 @@ export function writeAnalysisRows(
     desired.filter((link) => link.origin === "parse"),
     sql,
     write,
+    withClass,
   );
 }
