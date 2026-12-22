@@ -632,7 +632,10 @@ compiles gets no route answer (`toolchainOutcome: "none:feature-off"`, naming
 the feature); `"rustAllFeatures": true` under `graph` adds a second run with
 every feature on for those files. That pass can also fill gaps where the
 default index had no occurrence at a name in an indexed file. Each link
-records the configuration that supplied its answer. Running it runs the project's build
+records the configuration that supplied its answer. An item whose name is
+written in a macro call among a file's items gets a symbol, and links to it a
+target, when rust-analyzer defines exactly that item there; without this route
+such an item has none. Running it runs the project's build
 scripts and proc macros, as a build would; there is no sandbox. It runs in a
 throwaway copy outside the project, from a project file Pymtheg writes there;
 a `rust-project.json` in the repository is not used. Bounds: `cargo metadata` and `cargo tree`
@@ -654,7 +657,8 @@ or the network.
 them to Go, Rust and TypeScript/JavaScript graph symbols. A link stores the
 symbol's path, qualified name, kind and a fingerprint of its code (with Rust
 attributes and Go directives above it; not doc comments; formatting and
-comments do not count). States: `ok`, `changed`, `moved` (only when identical
+comments do not count). For a Rust item written in a macro call that is the
+whole call; a change in the macro's definition is not seen. States: `ok`, `changed`, `moved` (only when identical
 text appears at a single new path), `missing` (with suggestions, never applied)
 and `unverifiable` (failed file named). `link check` exits 1 on `missing`,
 `changed`, `unverifiable` and `moved` (unless `--allow-moved`). Also built:

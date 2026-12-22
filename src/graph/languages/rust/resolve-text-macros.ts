@@ -10,6 +10,7 @@ import { conditionsFor } from "./resolve-places.js";
 import { clearIncompleteLookups, merge } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Place, TextMacro } from "./resolve-types.js";
+import { macroCallOf } from "./toolchain-macro-items.js";
 
 export function indexMacrosAndImports(st: RustResolver) {
   st.directText = st.symbols
@@ -141,7 +142,7 @@ export function indexMacrosAndImports(st: RustResolver) {
   for (const l of st.ctx.links) {
     if (l.kind !== "contains" || !l.sourceId) continue;
     const member = st.byLocalKey.get(`${l.file}|${str(data(l).key)}`);
-    if (member?.kind !== "method") continue;
+    if (member?.kind !== "method" || macroCallOf(member)) continue;
     const list = st.membersByOwner.get(l.sourceId) ?? [];
     list.push(member);
     st.membersByOwner.set(l.sourceId, list);

@@ -5,6 +5,7 @@ import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
 import { lineOf } from "../shared/lines.js";
 import { nearMatches, selectSymbols } from "../graph/command-queries-select.js";
 import { queryView } from "../graph/command-queries-view.js";
+import { codeLines } from "../graph/symbol-code.js";
 import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
@@ -128,7 +129,7 @@ export function nodeDetail(
       module: symbol.module,
       status: symbol.status,
       line,
-      ...(includeSource ? { source: excerpt(symbol, file, line) } : {}),
+      ...(includeSource ? { source: excerpt(symbol, file) } : {}),
       note: noteOf(symbol.data),
       fan,
       ...linkHints(store, node, symbol.module, fan, (offset) =>
@@ -181,22 +182,18 @@ export function symbolSource(
   const symbol = graphStore.getSymbol(store, id);
   if (!symbol) return null;
   const file = fileSource(store, symbol.file, cache);
-  return excerpt(symbol, file, declarationLine(file, symbol.range.start));
+  return excerpt(symbol, file);
 }
 
 function declarationLine(file: GraphSource, offset: number) {
   return lineOf(sourceLines(file, offset), offset);
 }
 
-function excerpt(
-  symbol: GraphSymbol,
-  file: GraphSource,
-  line: number,
-): SymbolSource {
-  // The range ends just past the declaration, even when the excerpt is capped.
-  const endLine = declarationLine(
-    file,
-    Math.max(symbol.range.start, symbol.range.end - 1),
+function excerpt(symbol: GraphSymbol, file: GraphSource): SymbolSource {
+  const { first: line, last: endLine } = codeLines(
+    symbol,
+    (offset) => declarationLine(file, offset),
+    SOURCE_LINES,
   );
   const start = file.starts[line - 1]!;
   const end = file.starts[Math.min(endLine, line + SOURCE_LINES - 1)];

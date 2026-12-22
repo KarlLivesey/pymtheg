@@ -19,8 +19,10 @@ import type {
 import { ownedMembers } from "./plan-ownership.js";
 import { jsonReadable, readFresh } from "./plan-rows.js";
 import { fingerprintHash, type ItemLink } from "./plan-versions.js";
+import { madeByCall } from "../graph/symbol-code.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
+import type { GraphSymbol } from "../graph/types.js";
 
 export interface PlanCode {
   /** One item's active code links, resolved now (`R1`, not `plan:R1`). */
@@ -60,8 +62,26 @@ const toLink = (row: Record<string, unknown>): StoredCodeLink => ({
   removed: false,
 });
 
-/** The current code of a resolved link: a hash of its text and of the
- * members its symbol holds, so built-ness sees a change since a baseline. */
+/** A hash of a symbol's code and of the members it holds, which a version's
+ * baseline keeps. Its own text covers what macro calls in it declare. */
+export function heldCode(
+  graph: SqliteGraphStore,
+  view: GraphView,
+  symbol: GraphSymbol,
+): string {
+  const own = view.fingerprint(symbol);
+  const members = ownedMembers(graph, symbol)
+    .filter((m) => !madeByCall(m))
+    .map((m): [string, string] => [
+      `${m.file}|${m.kind}|${m.identity}|${m.ordinal}`,
+      fingerprintHash(view.fingerprint(m)),
+    ])
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+  return fingerprintHash(members.length ? [own, members] : own);
+}
+
+/** The current code of a resolved link, so built-ness sees a change since a
+ * baseline. */
 function itemLink(
   r: ResolvedCodeLink,
   graph: SqliteGraphStore | null,
@@ -72,18 +92,7 @@ function itemLink(
     graph && view && r.current
       ? graphStore.getSymbol(graph, r.current.graphId)
       : undefined;
-  if (symbol && view && graph) {
-    const own = view.fingerprint(symbol);
-    const members = ownedMembers(graph, symbol)
-      .map((m): [string, string] => [
-        `${m.file}|${m.kind}|${m.identity}|${m.ordinal}`,
-        fingerprintHash(view.fingerprint(m)),
-      ])
-      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
-    fingerprint = members.length
-      ? fingerprintHash([own, members])
-      : fingerprintHash(own);
-  }
+  if (symbol && view && graph) fingerprint = heldCode(graph, view, symbol);
   return {
     id: r.link.id,
     state: r.state,

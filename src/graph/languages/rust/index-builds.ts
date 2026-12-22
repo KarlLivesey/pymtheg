@@ -81,7 +81,21 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
     (home ?? UNKNOWN).builds.every(
       (each) => value(conditions, each, false) === false,
     );
-  return (written: readonly string[], where: string): boolean => {
+  /** The builds a place meets those of the item's package in. */
+  const met = (where: string) => {
+    const there = packageOf(all, where);
+    const { builds, shipped } = there ?? UNKNOWN;
+    return (tests ? builds : [...builds, ...shipped]).flatMap((build) =>
+      [false, true]
+        .filter(
+          (test) =>
+            !(test && there !== home) &&
+            !(there === home && value(conditions, build, test) === false),
+        )
+        .map((test) => ({ build, test })),
+    );
+  };
+  const decides = (written: readonly string[], where: string): boolean => {
     const there = packageOf(all, where);
     // What the place itself needs holds wherever the place is.
     const theirs =
@@ -89,18 +103,24 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
         ? written.filter((each) => !conditions.includes(each))
         : written;
     if (!theirs.length) return false;
-    const { indexed, builds, shipped } = there ?? UNKNOWN;
+    const { indexed } = there ?? UNKNOWN;
     // What rust-analyzer read: every feature some unit has, and `test`.
     const seen = new Set([value(theirs, indexed, true)]);
-    for (const build of tests ? builds : [...builds, ...shipped])
-      for (const test of [false, true]) {
-        if (test && there !== home) continue;
-        if (there === home && value(conditions, build, test) === false)
-          continue;
-        seen.add(value(theirs, build, test));
-      }
+    for (const { build, test } of met(where))
+      seen.add(value(theirs, build, test));
     return seen.size > 1;
   };
+  /** Whether a place can be in a build unlike the indexed one. */
+  const unlike = (where: string): boolean => {
+    const { indexed } = packageOf(all, where) ?? UNKNOWN;
+    return met(where).some(
+      ({ build, test }) =>
+        !test ||
+        build.flags.size !== indexed.flags.size ||
+        [...build.flags].some((flag) => !indexed.flags.has(flag)),
+    );
+  };
+  return { decides, unlike };
 }
 
 /** Whether what an answer names is there in only some of those builds. */
@@ -117,7 +137,7 @@ export function differsByBuild(
 ): boolean {
   const trace = (tcTrace ?? {}) as { receiver?: boolean; entries?: Entry[] };
   const site = [...((rest.conditions ?? []) as Json[]).map(String), ...module];
-  const decides = placeIn(builds, file, site);
+  const { decides, unlike } = placeIn(builds, file, site);
   // A method is judged by the one it names. What the function mentions on
   // the way to a value says too much: most of it has no part in its type.
   const entries = trace.receiver ? [] : (trace.entries ?? []);
@@ -130,10 +150,12 @@ export function differsByBuild(
       const fact = selection.symbolFact.get(id);
       return (
         !!fact &&
-        decides(
+        (decides(
           [...fact.conditions, ...(selection.moduleChain.get(id) ?? [])],
           fact.file,
-        )
+        ) ||
+          fact.macroConditions.some((each) => decides([each], fact.file)) ||
+          (fact.macroUnread && unlike(fact.file)))
       );
     })
   )

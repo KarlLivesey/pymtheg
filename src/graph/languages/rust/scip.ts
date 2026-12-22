@@ -19,6 +19,8 @@ export interface ScipOccurrence {
 export interface ScipDocument {
   path: string;
   occurrences: ScipOccurrence[];
+  /** SymbolInformation.Kind of the symbols it describes, locals left out. */
+  kinds?: Map<string, number>;
   /** That code's ranges, in order. */
   inactive?: [number, number, number, number][];
 }
@@ -109,6 +111,19 @@ function occurrence(
   return undefined;
 }
 
+/** A symbol's name and kind. */
+function information(
+  buf: Uint8Array,
+  [s, e]: [number, number],
+): [symbol: string, kind: number] {
+  let symbol = "";
+  let kind = 0;
+  for (const [f, w, v] of fields(openReader(buf, s, e)))
+    if (f === 1 && w === 2) symbol = text(buf, v as [number, number]);
+    else if (f === 5 && w === 0) kind = v as number;
+  return [symbol, kind];
+}
+
 /** The documents of a SCIP index (external symbol information is not read). */
 export function readScip(buf: Uint8Array): ScipDocument[] {
   const top = openReader(buf, 0, buf.length);
@@ -124,6 +139,10 @@ export function readScip(buf: Uint8Array): ScipDocument[] {
       else if (g === 2) {
         const o = occurrence(buf, x as [number, number]);
         if (o && o.symbol) doc.occurrences.push(o);
+      } else if (g === 3) {
+        const [symbol, kind] = information(buf, x as [number, number]);
+        if (kind && !symbol.startsWith("local "))
+          (doc.kinds ??= new Map()).set(symbol, kind);
       }
     }
     documents.push(doc);
