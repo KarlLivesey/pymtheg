@@ -5,6 +5,7 @@
  * line, and `_GOOS`/`_GOARCH` filename suffixes). Nothing here selects one
  * configuration; an expression it cannot read is unknown.
  */
+import { count } from "../../work.js";
 import {
   KNOWN_GOARCH,
   KNOWN_GOOS,
@@ -129,16 +130,6 @@ export function fileConstraint(fact: FileFact): Formula | undefined {
   return formula;
 }
 
-function names(formula: Formula, out: Set<string>): Set<string> {
-  if (formula.k === "v") out.add(formula.n);
-  else if (formula.k === "not") names(formula.x, out);
-  else if (formula.k === "and" || formula.k === "or") {
-    names(formula.a, out);
-    names(formula.b, out);
-  }
-  return out;
-}
-
 /**
  * Is there an assignment of the named tags, each one free (a GOOS or GOARCH
  * name too: `-tags=freebsd` sets `freebsd` on Linux), in which every formula
@@ -188,9 +179,24 @@ export function satisfiableOrdinary(given: Formula[]): boolean | undefined {
   const key = `o\u0000${JSON.stringify(given)}`;
   if (anyTagsMemo.has(key)) return anyTagsMemo.get(key);
   let answer: boolean | undefined = false;
-  for (const port of PORTS) {
+  for (const preset of (ordinaryBuilds ??= listOrdinaryBuilds())) {
+    const found = searchWith(given, preset);
+    if (found) {
+      answer = true;
+      break;
+    }
+    if (found === undefined) answer = undefined;
+  }
+  if (anyTagsMemo.size > MAX_MEMO) anyTagsMemo.clear();
+  anyTagsMemo.set(key, answer);
+  return answer;
+}
+let ordinaryBuilds: ReadonlyMap<string, boolean>[] | undefined;
+/** The reserved names of each real port, with cgo off and on. */
+function listOrdinaryBuilds(): ReadonlyMap<string, boolean>[] {
+  return [...PORTS].flatMap((port) => {
     const [goos, goarch] = port.split("/") as [string, string];
-    for (const cgo of [false, true]) {
+    return [false, true].map((cgo) => {
       const preset = new Map<string, boolean>();
       for (const name of KNOWN_GOOS) preset.set(name, false);
       for (const name of KNOWN_GOARCH) preset.set(name, false);
@@ -201,18 +207,9 @@ export function satisfiableOrdinary(given: Formula[]): boolean | undefined {
       preset.set("unix", UNIX_GOOS.has(goos));
       preset.set("cgo", cgo);
       preset.set(CGO_ENABLED, cgo);
-      const found = searchWith(given, preset);
-      if (found) {
-        answer = true;
-        break;
-      }
-      if (found === undefined) answer = undefined;
-    }
-    if (answer === true) break;
-  }
-  if (anyTagsMemo.size > MAX_MEMO) anyTagsMemo.clear();
-  anyTagsMemo.set(key, answer);
-  return answer;
+      return preset;
+    });
+  });
 }
 /** GOOS values whose builds also set another GOOS tag (go/build). */
 const IMPLIED_GOOS: { [goos: string]: string } = {
@@ -236,22 +233,28 @@ const UNIX_GOOS = new Set([
   "solaris",
 ]);
 
-/** A backtracking search over the names not in `preset`. */
+/**
+ * A backtracking search over the names not in `preset`. Before each choice it
+ * settles every name the formulas already decide (`linux && amd64` with
+ * `!(freebsd && amd64)` leaves no choice for `freebsd`), so a type declared
+ * once per platform does not multiply the choices of all its files.
+ */
 function searchWith(
   formulas: Formula[],
-  preset: Map<string, boolean>,
+  preset: ReadonlyMap<string, boolean>,
 ): boolean | undefined {
-  const all = [
-    ...formulas.reduce((out, f) => names(f, out), new Set<string>()),
-  ].filter((name) => !preset.has(name));
-  const value = new Map<string, boolean>(preset);
+  // The names set by the search itself, besides `preset`.
+  const chosen = new Map<string, boolean>();
+  const valueOf = (name: string) => preset.get(name) ?? chosen.get(name);
+  // The names set since the start, in order: a failed choice is undone to its mark.
+  const assigned: string[] = [];
   // Three-valued: undefined while a name it needs is not assigned.
   const partial = (formula: Formula): boolean | undefined => {
     switch (formula.k) {
       case "t":
         return true;
       case "v":
-        return value.get(formula.n);
+        return valueOf(formula.n);
       case "not": {
         const inner = partial(formula.x);
         return inner === undefined ? undefined : !inner;
@@ -272,31 +275,73 @@ function searchWith(
       }
     }
   };
-  let steps = 0;
-  const search = (at: number): boolean | undefined => {
-    if (++steps > MAX_STEPS) return undefined;
-    let open = false;
-    for (const formula of formulas) {
-      const known = partial(formula);
-      if (known === false) return false;
-      if (known === undefined) open = true;
-    }
-    if (!open) return true;
-    const name = all[at]!;
-    let unknown = false;
-    for (const choice of [true, false]) {
-      value.set(name, choice);
-      const found = search(at + 1);
-      if (found) {
-        value.delete(name);
+  // Assign the names that must hold for `formula` to be `want`; false when it cannot be.
+  const settle = (formula: Formula, want: boolean): boolean => {
+    switch (formula.k) {
+      case "t":
+        return want;
+      case "v": {
+        const known = valueOf(formula.n);
+        if (known !== undefined) return known === want;
+        chosen.set(formula.n, want);
+        assigned.push(formula.n);
         return true;
       }
-      if (found === undefined) unknown = true;
+      case "not":
+        return settle(formula.x, !want);
+      case "and":
+      case "or": {
+        // A true "and" and a false "or" need both sides.
+        if ((formula.k === "and") === want)
+          return settle(formula.a, want) && settle(formula.b, want);
+        // Otherwise one side is enough: settled only once the other is ruled out.
+        const a = partial(formula.a);
+        if (a === want) return true;
+        const b = partial(formula.b);
+        if (b === want) return true;
+        if (a !== undefined) return settle(formula.b, want);
+        return b === undefined || settle(formula.a, want);
+      }
     }
-    value.delete(name);
+  };
+  const openName = (formula: Formula): string | undefined => {
+    switch (formula.k) {
+      case "t":
+        return undefined;
+      case "v":
+        return valueOf(formula.n) === undefined ? formula.n : undefined;
+      case "not":
+        return openName(formula.x);
+      default:
+        return openName(formula.a) ?? openName(formula.b);
+    }
+  };
+  let steps = 0;
+  const search = (): boolean | undefined => {
+    if (++steps > MAX_STEPS) return undefined;
+    let before: number;
+    do {
+      before = assigned.length;
+      if (!formulas.every((formula) => settle(formula, true))) return false;
+    } while (assigned.length > before);
+    const open = formulas.find((formula) => partial(formula) === undefined);
+    if (!open) return true;
+    const name = openName(open)!;
+    const mark = assigned.length;
+    let unknown = false;
+    for (const choice of [true, false]) {
+      chosen.set(name, choice);
+      assigned.push(name);
+      const found = search();
+      if (found) return true;
+      if (found === undefined) unknown = true;
+      for (const undone of assigned.splice(mark)) chosen.delete(undone);
+    }
     return unknown ? undefined : false;
   };
-  return search(0);
+  const answer = search();
+  count("go.buildTagSteps", steps);
+  return answer;
 }
 /** Above this many search steps `satisfiableAnyTags` is not computed (unknown). */
 const MAX_STEPS = 1 << 16;
