@@ -17,6 +17,11 @@ import {
 } from "./index-input.js";
 import { lastSegment, selectionFacts } from "./index-selection-facts.js";
 import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
+import {
+  isSwitchedOff,
+  standsSwitchedOff,
+  switchedOffCode,
+} from "./index-switched-off.js";
 import { ALL_FEATURES_SETTING } from "./toolchain-feature-gates.js";
 
 const DISAGREEMENT_LIMIT = 50;
@@ -72,10 +77,17 @@ export function decideToolchain(
   // the sample is the first by position (pruned as it grows).
   let disagreements: Disagreement[] = [];
   const bump = (key: string) => (counts[key] = (counts[key] ?? 0) + 1);
-  const configuration = (file: string, trace: Json | undefined) =>
-    (trace as { configuration?: string } | undefined)?.configuration ??
-    toolchain.configurations?.[file] ??
-    toolchain.configuration;
+  const configuration = (
+    file: string,
+    trace: Json | undefined,
+    link: AnalyzedFile["result"]["links"][number],
+  ) =>
+    ((trace as { configuration?: string } | undefined)?.configuration ??
+      toolchain.configurations?.[file] ??
+      toolchain.configuration) +
+    (isSwitchedOff(off, file, link, trace)
+      ? ", which switches this code off"
+      : "");
   /**
    * D24: a library answer is offered here and decided in the resolve phase.
    * The analysis cannot see source-only library targets: the resolver proves
@@ -124,6 +136,26 @@ export function decideToolchain(
         },
       };
     }
+    if (
+      isSwitchedOff(off, file, l, tcTrace) &&
+      !standsSwitchedOff(
+        checkout,
+        off,
+        file,
+        l,
+        rest,
+        tcTrace,
+        undefined,
+        ((rest.targets ?? []) as Json[]).map(String),
+        false,
+      )
+    ) {
+      bump("library:withheld:switched-off");
+      return {
+        ...l,
+        data: { ...rest, toolchainOutcome: "library:withheld:switched-off" },
+      };
+    }
     // D17 clarified: a library answer is definite for the configuration it
     // records, like a checkout answer. The selection label says whether the
     // route saw a build-condition selection on the way to the site (a crate
@@ -155,7 +187,7 @@ export function decideToolchain(
           // The path the code writes, beside the declaring path the key uses.
           written: l.targetName,
           rustAnalyzer: toolchain.rustAnalyzer,
-          configuration: configuration(file, tcTrace),
+          configuration: configuration(file, tcTrace, l),
           selection: selection ? "seen" : "none-seen",
           ...(selection ? { selectionReason: selection } : {}),
           // The complete route-off data (D17 clarified).
@@ -173,6 +205,14 @@ export function decideToolchain(
     resolutions,
     moduleChain,
   );
+  const fileOf = new Map(updated.map((f, i) => [f.path, i]));
+  const off = switchedOffCode(toolchain.switchedOff, byPath, (path) => {
+    const at = byPath
+      .get(path)!
+      .result.symbols.findIndex(({ key }) => key === "file");
+    const symbol = facts[fileOf.get(path)!]?.symbols[at];
+    return (symbol && moduleChain.get(symbol.id)) ?? [];
+  });
   updated.forEach((f, i) => {
     const a = byPath.get(f.path);
     if (!a) return;
@@ -183,6 +223,20 @@ export function decideToolchain(
         // A file only a non-default feature compiles: the default pass has
         // no answer there, and the link says what would give one.
         const gate = toolchain.featureGates?.[f.path];
+        const known = resolutions.get(facts[i]!.links[j]!.id);
+        if (
+          !gate &&
+          l.kind !== "contains" &&
+          !known?.targetId &&
+          !known?.library &&
+          isSwitchedOff(off, f.path, l, undefined)
+        ) {
+          bump("none:switched-off");
+          return {
+            ...l,
+            data: { ...data, toolchainOutcome: "none:switched-off" },
+          };
+        }
         if (!gate) return l;
         bump("none:feature-off");
         return {
@@ -227,6 +281,24 @@ export function decideToolchain(
         insideOpaque(checkout, f.path, l.range, tcTrace)
       )
         return kept("withheld:opaque-expansion");
+      if (
+        isSwitchedOff(off, f.path, l, tcTrace) &&
+        !standsSwitchedOff(
+          checkout,
+          off,
+          f.path,
+          l,
+          rest,
+          tcTrace,
+          target,
+          [
+            ...((rest.targets ?? []) as Json[]).map(String),
+            ...(r?.candidateIds ?? []),
+          ],
+          !!tcLocal,
+        )
+      )
+        return kept("withheld:switched-off");
       const reasons = uncertaintyReasons(rest.uncertainty);
       // The selection label (no gate): what build conditions the trace met.
       const selection = beyondTest(rest.conditions as Json[] | undefined)
@@ -307,7 +379,7 @@ export function decideToolchain(
       decided.toolchain = {
         origin: "toolchain",
         rustAnalyzer: toolchain.rustAnalyzer,
-        configuration: configuration(f.path, tcTrace),
+        configuration: configuration(f.path, tcTrace, l),
         upgrade: "definite",
         from,
         ...(from === "definite" ? {} : { target }),

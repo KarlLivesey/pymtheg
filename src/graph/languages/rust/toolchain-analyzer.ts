@@ -16,12 +16,13 @@ import { cancelled, type Unavailable } from "./toolchain-install.js";
 import { selectedDocument } from "./toolchain-join.js";
 import {
   inactiveCode,
-  withoutInactive,
+  markInactive,
+  testOnly,
   type ConditionalSource,
   type InactiveRanges,
 } from "./toolchain-inactive.js";
 import { writeProjectFile, type BuiltProject } from "./toolchain-build.js";
-import type { Expansions } from "./toolchain-expansions.js";
+import type { Expansions, FailedMacro } from "./toolchain-expansions.js";
 import { inactiveRanges, procMacroFailures } from "./toolchain-macros.js";
 
 /** The fresh index of a run, and why it is partial so far. */
@@ -151,7 +152,14 @@ export async function analyzerIndex(
     );
   const read = { scip, scipHash: captured.hash, missing, expansions };
   if (!diagnostics) {
-    const failed = expansions.failed ?? [];
+    // What a macro would have added to test code is called from test code: a
+    // failure there costs its own file. Any other can be called from any
+    // file, where rust-analyzer may then name another item of that name.
+    const { inTests, elsewhere: failed } = failedMacros(
+      expansions.failed ?? [],
+      ({ path, at }) =>
+        path !== undefined && testOnly(sources, built!.packages, path, at!),
+    );
     if (failed.length)
       partial.push(
         `${failed.length} proc macro${failed.length === 1 ? "" : "s"} failed to expand: ${failed.slice(0, 3).join("; ")}`,
@@ -159,7 +167,7 @@ export async function analyzerIndex(
     return {
       ...read,
       failures: { files: new Map(), complete: true },
-      withheld: {},
+      withheld: inTests,
       inactive: inactiveCode(sources, built!.packages),
       elapsedMs: performance.now() - started,
     };
@@ -209,6 +217,20 @@ export async function analyzerIndex(
   };
 }
 
+/** Failures by file where only tests are, and every other one. */
+function failedMacros(
+  failed: readonly FailedMacro[],
+  onlyTests: (macro: FailedMacro) => boolean,
+) {
+  const inTests: Record<string, string> = {};
+  const elsewhere = new Set<string>();
+  for (const macro of failed)
+    if (onlyTests(macro))
+      inTests[macro.path!] ??= `proc macro failed to expand: ${macro.what}`;
+    else elsewhere.add(macro.what);
+  return { inTests, elsewhere: [...elsewhere].sort() };
+}
+
 /**
  * Whether the record says of every macro if it failed. The server writes
  * one as soon as it starts, so macros without any never reached it.
@@ -225,7 +247,7 @@ export function analyzerDocuments(
   manifest: string | undefined,
   inactive: InactiveRanges,
 ): ScipDocument[] {
-  const documents = withoutInactive(readScip(scip), inactive);
+  const documents = markInactive(readScip(scip), inactive);
   if (!manifest) return documents;
   const target = facts.selected;
   if (

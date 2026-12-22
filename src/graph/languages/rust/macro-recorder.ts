@@ -39,7 +39,12 @@ export type ExpansionRecord =
   /** Nothing more is recorded: the record is incomplete. */
   | { over: string }
   /** A macro that gave no expansion, or a library that could not be read. */
-  | { failed: string }
+  | {
+      failed: string;
+      /** Where it was called: the package's folder and names in its input. */
+      dir?: string;
+      names?: WrittenName[];
+    }
   | {
       /** The package's folder. */
       dir: string;
@@ -344,6 +349,22 @@ function expansionRecord(
   };
 }
 
+/** The first names of a macro's input that a file holds as written. */
+function writtenNames(tree: TokenTree, spans: readonly number[]) {
+  const found: WrittenName[] = [];
+  for (const { span, text, shared } of names(tree, spans)) {
+    const [file, anchor, start, end, context] = span as Span;
+    if (
+      context >= FIRST_ROOT &&
+      !shared &&
+      end - start === Buffer.byteLength(text) &&
+      found.push([file, anchor, start, text]) >= 100
+    )
+      break;
+  }
+  return found;
+}
+
 /** What the server said instead of an expansion. */
 function refusal(line: string): string {
   const { ExpandMacroExtended, Error: failure } = JSON.parse(line) as {
@@ -364,9 +385,10 @@ export function macroRecorder(
   const kinds = new Map<string, string>();
   const requests: string[] = [];
   const failed = new Set<string>();
-  const fail = (what: string) => {
-    if (!failed.has(what)) record({ failed: what });
-    failed.add(what);
+  const fail = (what: string, call?: { dir: string; names: WrittenName[] }) => {
+    const key = `${what} ${call?.names.join() ?? ""}`;
+    if (!failed.has(key)) record({ failed: what, ...call });
+    failed.add(key);
   };
   const inProject = (dir: string | undefined): dir is string =>
     dir === project || !!dir?.startsWith(project + sep);
@@ -397,12 +419,17 @@ export function macroRecorder(
         "macro_name",
       );
       if (!line.startsWith('{"ExpandMacroExtended":{"Ok":')) {
-        const { env } = (
-          JSON.parse(request) as { ExpandMacro: { env: [string, string][] } }
+        const { env, macro_body, span_data_table } = (
+          JSON.parse(request) as {
+            ExpandMacro: Parameters<typeof expansionRecord>[0];
+          }
         ).ExpandMacro;
         const dir = env.find(([key]) => key === "CARGO_MANIFEST_DIR")?.[1];
         if (inProject(dir))
-          fail(`${name} in ${relative(project, dir) || "."}: ${refusal(line)}`);
+          fail(
+            `${name} in ${relative(project, dir) || "."}: ${refusal(line)}`,
+            { dir, names: writtenNames(macro_body, span_data_table) },
+          );
         return;
       }
       const kind = kinds.get(`${library(request, "lib")}\0${name}`);

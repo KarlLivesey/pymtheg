@@ -85,6 +85,27 @@ export function inactiveCode(
   return inactive;
 }
 
+/** Whether a byte of a file is in code only its package's tests have. */
+export function testOnly(
+  sources: readonly ConditionalSource[],
+  packages: readonly PackageFlags[],
+  path: string,
+  at: number,
+): boolean {
+  const source = sources.find((each) => each.path === path);
+  const flags = flagsOf(packages, path);
+  if (!source?.result || !flags) return false;
+  const plain = new Set(flags);
+  plain.delete("test");
+  const file = openFileText(source.text);
+  return source.result.symbols.some(({ data, range }) => {
+    if (textByte(file, range.start) > at || textByte(file, range.end) <= at)
+      return false;
+    const { conditions = [] } = (data ?? {}) as { conditions?: string[] };
+    return conditions.some((condition) => holds(condition, plain) === false);
+  });
+}
+
 const before = (a: number, b: number, c: number, d: number) =>
   a < c || (a === c && b < d);
 
@@ -101,28 +122,40 @@ function merged(ranges: InactiveRanges[string]): InactiveRanges[string] {
   return out;
 }
 
-/** The index without occurrences in inactive code. */
-export function withoutInactive(
+/**
+ * The index as inactive code leaves it: no definition there counts, and a
+ * use there is marked, for the analysis to say if its answer stands
+ * (index-switched-off.ts).
+ */
+export function markInactive(
   documents: ScipDocument[],
   inactive: InactiveRanges,
 ): ScipDocument[] {
   return documents.map((doc) => {
     if (!inactive[doc.path]) return doc;
     const ranges = merged(inactive[doc.path]!);
+    const within = ([line, col]: readonly number[]) => {
+      // The last range that starts at or before the occurrence.
+      let lo = 0;
+      let hi = ranges.length;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        if (before(line!, col!, ranges[mid]![0], ranges[mid]![1])) hi = mid;
+        else lo = mid + 1;
+      }
+      const found = ranges[lo - 1];
+      return !!found && before(line!, col!, found[2], found[3]);
+    };
     return {
       ...doc,
-      occurrences: doc.occurrences.filter(({ range: [line, col] }) => {
-        // The last range that starts at or before the occurrence.
-        let lo = 0;
-        let hi = ranges.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (before(line, col, ranges[mid]![0], ranges[mid]![1])) hi = mid;
-          else lo = mid + 1;
-        }
-        const found = ranges[lo - 1];
-        return !found || !before(line, col, found[2], found[3]);
-      }),
+      inactive: ranges,
+      occurrences: doc.occurrences.flatMap((occurrence) =>
+        !within(occurrence.range)
+          ? [occurrence]
+          : occurrence.roles & 1
+            ? []
+            : [{ ...occurrence, inactive: true as const }],
+      ),
     };
   });
 }

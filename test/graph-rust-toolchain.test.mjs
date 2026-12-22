@@ -148,19 +148,61 @@ test("gates: a checkout answer at the link's own name site upgrades an unresolve
   assert.equal(dump.state.confirmedLinks, 1);
 });
 
-test("gates: no answer inside code rust-analyzer reports inactive for its configuration", async () => {
+/** Code under conditions the gate project's configuration does not meet. */
+const OFF = `pub fn helper() {}
+#[cfg(unix)]
+fn twin() {}
+#[cfg(windows)]
+fn twin() {}
+#[cfg(windows)]
+fn on_windows() { twin(); }
+#[cfg(feature = "extra")]
+mod own { fn helper() {} fn f() { helper(); } }
+#[cfg(feature = "extra")]
+mod used { use other::helper; fn f() { helper(); } }
+#[cfg(feature = "extra")]
+fn plain() { helper(); }
+`;
+
+test("gates: in code its configuration switches off, an answer stands only when it would be the same with the code on", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     writeProject(project, {
       ...GATES,
+      "src/lib.rs": GATES["src/lib.rs"] + "mod off;\n",
+      "src/off.rs": OFF,
       ".cargo/config.toml": "[net]\noffline = true\n",
     });
     const scip = join(root, "answer.scip");
-    writeFileSync(scip, gateScip());
+    const outer = sym("off/helper().");
+    const calls = [...OFF.matchAll(/(helper|twin)\(\);/g)].map((m) => [
+      ...at(OFF, OFF.slice(m.index), m[1]),
+      m[1] === "twin" ? sym("off/twin().") : outer,
+    ]);
+    writeFileSync(
+      scip,
+      gateScip(undefined, {
+        docs: {
+          "src/off.rs": [
+            [...at(OFF, "pub fn helper", "helper"), outer, true],
+            [...at(OFF, "fn twin", "twin"), sym("off/twin()."), true],
+            ...calls,
+          ],
+        },
+      }),
+    );
+    const off = OFF.split("\n").flatMap((line, i) =>
+      /^#\[cfg\((windows|feature)/.test(line)
+        ? [
+            `at crate gates, file @ROOT@/src/off.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: ${i}, col: 0 } to LineCol { line: ${i + 1}, col: ${OFF.split("\n")[i + 1].length} }: code is inactive due to #[cfg] directives: it is disabled\n`,
+          ]
+        : [],
+    );
     const tools = fakeToolchain(join(root, "tools"), {
       scip,
       metadata: metadata(),
       diagnostics:
+        off.join("") +
         'at crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 9, col: 0 } to LineCol { line: 12, col: 1 }: code is inactive due to #[cfg] directives: feature = "extra" is disabled\nat crate gates, file @ROOT@/src/lib.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: 4, col: 0 } to LineCol { line: 7, col: 1 }: code is inactive due to #[cfg] directives: test is disabled\ndiagnostic scan complete\n',
     });
     mkdirSync(join(root, "backing"));
@@ -181,6 +223,27 @@ test("gates: no answer inside code rust-analyzer reports inactive for its config
       assert.equal(caller.resolution, "resolved");
       assert.equal(gated.resolution, "unresolved");
       assert.equal(gated.data.toolchain, undefined);
+      assert.deepEqual(
+        dump.links
+          .filter((l) => l.file === "src/off.rs" && l.kind === "calls")
+          .sort((x, y) => x.range.start - y.range.start)
+          .map((l) => [
+            l.targetSymbol?.range.start ?? null,
+            l.data.toolchainOutcome ?? l.data.toolchain?.configuration,
+          ]),
+        [
+          // A Windows call does not land on the Unix twin.
+          [null, "withheld:switched-off"],
+          // What a switched-off module declares or imports comes first.
+          [OFF.indexOf("fn helper() {} fn f"), "withheld:switched-off"],
+          [null, "withheld:switched-off"],
+          // Nothing there binds the name: the item outside is meant.
+          [
+            OFF.indexOf("pub fn helper"),
+            `${dump.state.configuration}, which switches this code off`,
+          ],
+        ],
+      );
     }
   });
 });

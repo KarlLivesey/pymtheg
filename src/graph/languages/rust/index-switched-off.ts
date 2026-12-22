@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: MIT
+/**
+ * D17 and D21 (amended 22 December 2026): when an answer for a name in code
+ * the recorded configuration switches off stands. rust-analyzer does not
+ * put such code into its module tree, so it reads the name from the nearest
+ * module that is on. That is the right item only if it is there whenever
+ * the code is, and nothing written in switched-off code could bind the name
+ * first. Everything else is withheld: a call written for one platform must
+ * not land on the other platform's twin.
+ */
+import type { AnalyzedFile, Json } from "../../types.js";
+import {
+  inScopeChain,
+  lastSegment,
+  type SelectionFacts,
+} from "./index-selection-facts.js";
+import { otherwiseSelected, type Entry } from "./index-selection.js";
+
+type Result = AnalyzedFile["result"];
+type Link = Result["links"][number];
+type Range = readonly [start: number, end: number];
+
+/** What a file's switched-off code declares, and where. */
+interface SwitchedOffFile {
+  ranges: readonly Range[];
+  /** The conditions of the module the file is. */
+  module: readonly string[];
+  items: { scope: string; name: string; range: Range; kind: string }[];
+  imports: { scope: string; name: string; glob: boolean; range: Range }[];
+  /** Scopes where a macro may add items, unless the scope itself is on. */
+  macroScopes: string[];
+}
+
+export type SwitchedOffCode = ReadonlyMap<string, SwitchedOffFile>;
+
+const inside = (ranges: readonly Range[], { start, end }: Link["range"]) =>
+  ranges.some(([from, to]) => from <= start && end <= to);
+const scopeOf = (data: unknown) => {
+  const scope = (data as { scope?: unknown } | undefined)?.scope;
+  return typeof scope === "string" ? scope : "";
+};
+
+export function switchedOffCode(
+  switchedOff: Readonly<Record<string, readonly Range[]>> | undefined,
+  byPath: ReadonlyMap<string, { result: Result }>,
+  /** The module-chain conditions of the file at a path. */
+  moduleOf: (path: string) => readonly string[],
+): SwitchedOffCode {
+  const files = new Map<string, SwitchedOffFile>();
+  for (const [path, ranges] of Object.entries(switchedOff ?? {})) {
+    const result = byPath.get(path)?.result;
+    if (!result) continue;
+    const file: SwitchedOffFile = {
+      ranges,
+      module: moduleOf(path),
+      items: [],
+      imports: [],
+      macroScopes: [],
+    };
+    const on = new Set([""]);
+    for (const { name, kind, range, data } of result.symbols) {
+      const scope = scopeOf(data);
+      if (inside(ranges, range))
+        file.items.push({
+          scope,
+          name,
+          range: [range.start, range.end],
+          kind,
+        });
+      else on.add(scope ? `${scope}::${name}` : name);
+    }
+    for (const { kind, targetName, range, data } of result.links) {
+      if (kind !== "imports" || !inside(ranges, range)) continue;
+      const { alias, glob } = (data ?? {}) as Record<string, Json>;
+      file.imports.push({
+        scope: scopeOf(data),
+        name:
+          typeof alias === "string" && alias ? alias : lastSegment(targetName),
+        glob: !!glob || targetName.endsWith("*"),
+        range: [range.start, range.end],
+      });
+    }
+    const { opaqueItemScopes = [], standardMacroScopes = [] } = (result.data ??
+      {}) as {
+      opaqueItemScopes?: string[];
+      standardMacroScopes?: { scope: string; start: number }[];
+    };
+    file.macroScopes = [
+      ...opaqueItemScopes.filter((scope) => !on.has(scope)),
+      ...standardMacroScopes
+        .filter(({ start }) => inside(ranges, { start, end: start }))
+        .map(({ scope }) => scope),
+    ];
+    files.set(path, file);
+  }
+  return files;
+}
+
+/** Whether the recorded configuration switches the link's code off. */
+export const isSwitchedOff = (
+  code: SwitchedOffCode,
+  file: string,
+  link: Link,
+  /** Another pass answered, with the code on. */
+  trace: Json | undefined,
+) =>
+  (trace as { configuration?: string } | undefined)?.configuration ===
+    undefined && inside(code.get(file)?.ranges ?? [], link.range);
+
+/** A name the parser knows a local or generic parameter may bind. */
+const LEXICAL = [
+  "blocked",
+  "stdFallbackBlocked",
+  "stdFallbackConditional",
+  "conditionalBinding",
+  "localBinding",
+  "typeParameter",
+];
+
+/** Whether the answer would be the same with the code switched on. */
+export function standsSwitchedOff(
+  selection: SelectionFacts,
+  code: SwitchedOffCode,
+  file: string,
+  link: Link,
+  rest: Record<string, Json>,
+  tcTrace: Json | undefined,
+  /** The checkout item it names; undefined for a library answer. */
+  target: string | undefined,
+  candidates: readonly string[],
+  /** The parser proved the same local binding (C-77). */
+  local: boolean,
+): boolean {
+  const off = code.get(file)!;
+  const trace = (tcTrace ?? {}) as { receiver?: boolean; entries?: Entry[] };
+  // A receiver's type is not worked out in code that is not analysed.
+  if (trace.receiver || !trace.entries) return false;
+  const site = [
+    ...((rest.conditions ?? []) as Json[]).map(String),
+    ...off.module,
+  ];
+  if (
+    otherwiseSelected(
+      selection,
+      file,
+      link,
+      rest,
+      site,
+      trace.entries,
+      target,
+      candidates,
+    )
+  )
+    return false;
+  if (local) return true;
+  if (LEXICAL.some((key) => rest[key])) return false;
+  const written =
+    typeof rest.pathSyntax === "string" ? rest.pathSyntax : link.targetName;
+  if (/^\s*</.test(written)) return false;
+  const first = /^\s*(?:::\s*)?(?:r#)?([\w$]+)/.exec(written)?.[1];
+  if (!first) return false;
+  if (first === "crate") return true;
+  const { start, end } = link.range;
+  const around = off.items.filter(
+    ({ range }) => range[0] <= start && end <= range[1],
+  );
+  // Read from the written place, which rust-analyzer does not know.
+  if (first === "self" || first === "super")
+    return !around.some(({ kind }) => kind === "module");
+  if (first === "Self")
+    return !around.some(({ kind }) => kind !== "function" && kind !== "method");
+  const scope = scopeOf(rest);
+  const visible = (place: string) => inScopeChain(place, scope);
+  return !(
+    off.items.some(
+      (item) =>
+        item.name === first &&
+        // `macro_rules!` is in scope by where it is written, not by module.
+        (item.kind === "macro" || visible(item.scope)),
+    ) ||
+    off.imports.some(
+      (use) =>
+        (use.glob || use.name === first) &&
+        visible(use.scope) &&
+        !(use.range[0] === start && use.range[1] === end),
+    ) ||
+    off.macroScopes.some(visible)
+  );
+}

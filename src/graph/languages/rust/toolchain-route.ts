@@ -70,6 +70,8 @@ export interface RouteAnswers {
   /** Design B: each answered link's trace, and each function's. */
   traces: JoinOutcome["traces"];
   functionTraces: JoinOutcome["functionTraces"];
+  /** Per file, the code the answers' configuration switches off. */
+  switchedOff: JoinOutcome["switchedOff"];
   rustAnalyzer: string;
   configuration: string;
   /** Files answered by the all-features pass, with its configuration. */
@@ -414,9 +416,10 @@ async function route(
     ...(run.stages ? { stages: run.stages as unknown as Json } : {}),
     documents: joined.documents,
     partial,
-    ...(run.scriptGaps.length
-      ? { degraded: degraded(run), buildScriptWithheld: scriptWithheld }
+    ...(degraded(run).length
+      ? { degraded: degraded(run).slice(0, 20) }
       : {}),
+    ...(run.scriptGaps.length ? { buildScriptWithheld: scriptWithheld } : {}),
     ...(allFeatures ? { allFeatures } : {}),
     ...(gates.size && !allFeatures
       ? { featureGated: { files: gates.size, setting: ALL_FEATURES_SETTING } }
@@ -509,6 +512,7 @@ function routeAnswers(
     libraryAnswers,
     traces: joined.traces,
     functionTraces: joined.functionTraces,
+    switchedOff: joined.switchedOff,
     rustAnalyzer,
     configuration,
     ...(configurations.size ? { configurations } : {}),

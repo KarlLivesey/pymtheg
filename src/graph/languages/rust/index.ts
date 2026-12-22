@@ -508,6 +508,9 @@ const rust: LanguageModule = {
               rustAnalyzer: route.rustAnalyzer,
               configuration: route.configuration,
               functionTraces: Object.fromEntries(route.functionTraces),
+              ...(route.switchedOff.size
+                ? { switchedOff: Object.fromEntries(route.switchedOff) }
+                : {}),
               ...(route.configurations
                 ? { configurations: Object.fromEntries(route.configurations) }
                 : {}),

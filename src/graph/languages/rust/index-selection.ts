@@ -11,7 +11,7 @@ import {
 } from "./index-selection-facts.js";
 
 const STANDARD = new Set(["std", "core", "alloc"]);
-type Entry =
+export type Entry =
   | { k: "item"; id: string; written?: string }
   | { k: "generated" }
   | { k: "field"; owner: string; name: string }
@@ -189,6 +189,31 @@ export const importNamespaces = (
     if ((selection.bindings.get(`${scope}\u0000${name}`) ?? 0) > 1) return true;
   return false;
 };
+
+/**
+ * Whether conditions the site does not have decide a path answer, whatever
+ * other crates are on its way.
+ */
+export const otherwiseSelected = (
+  selection: SelectionFacts,
+  file: string,
+  l: AnalyzedFile["result"]["links"][number],
+  rest: Record<string, Json>,
+  site: readonly string[],
+  entries: readonly Entry[],
+  target: string | undefined,
+  candidates: readonly string[],
+): boolean =>
+  pathSelection(
+    selection,
+    file,
+    l,
+    rest,
+    site,
+    entries.filter((entry) => entry.k !== "library"),
+    target,
+    candidates,
+  ) !== null;
 
 /** A path: each segment's binding, the `use` hops a segment may pass through, and any selected source-only candidate. */
 function pathSelection(

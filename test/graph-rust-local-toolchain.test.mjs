@@ -104,6 +104,8 @@ pub fn widened(_: TokenStream, item: TokenStream) -> TokenStream {
     trees.into_iter().chain([block(inner)]).collect()
 }
 #[proc_macro_attribute]
+pub fn refusing(_: TokenStream, _: TokenStream) -> TokenStream { panic!("refused") }
+#[proc_macro_attribute]
 pub fn calling(_: TokenStream, item: TokenStream) -> TokenStream {
     wrapped(item, "", "crate::gated!", "")
 }
@@ -162,8 +164,14 @@ pub fn adds_opaque() { helper(); }
 pub fn widened() { #[cfg(feature = "runtime")] other(); helper(); }
 #[identity_macro::opaque]
 pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
+mod tested;
 `;
     write(file, source);
+    // A macro that fails where only tests are costs that file its answers.
+    write(
+      "src/tested.rs",
+      "#[cfg(test)]\nmod tests {\n    #[identity_macro::refusing]\n    fn refused() {}\n}\n",
+    );
     await initializeWorkspace(root, undefined, { trust: "trusted" });
     const settings = (rust) =>
       write(
@@ -204,6 +212,9 @@ pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
       "used",
       JSON.stringify(cold.toolchain.rust),
     );
+    assert.deepEqual(cold.toolchain.rust.degraded, [
+      "src/tested.rs: proc macro failed to expand: refusing in .: refused",
+    ]);
     const used = rows();
     const shadows = used.filter(
       (l) => l.file === file && l.targetName === "saved" && l.kind === "values",
