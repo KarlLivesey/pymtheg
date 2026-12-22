@@ -52,10 +52,12 @@ export interface SourceInput {
   path: string;
   text: string;
 }
-/** One file's parse from `parseMany`: its result, or the error `parse` threw. */
-export type ParseOutcome =
-  | { readonly result: ParseResult }
+/** What reading one source in a worker gave: its result, or the error thrown. */
+export type SourceOutcome<T> =
+  | { readonly result: T }
   | { readonly error: string };
+/** One file's parse from `parseMany`: its result, or the error `parse` threw. */
+export type ParseOutcome = SourceOutcome<ParseResult>;
 export interface ContextFile extends SourceInput {
   /** Hash of original bytes, even when decoding failed. */
   hash: string;
@@ -593,6 +595,16 @@ export interface LanguageModule {
   outline?: (
     source: SourceInput,
   ) => Outline | undefined | Promise<Outline | undefined>;
+  /**
+   * Outlines about `count` files, each as `outline` would, yielding one
+   * outcome per source in the order given, reading `sources` as it goes.
+   * Undefined when they are not worth spreading over workers here.
+   */
+  outlineMany?: (
+    sources: Iterable<SourceInput>,
+    count: number,
+    signal?: AbortSignal,
+  ) => AsyncIterable<SourceOutcome<Outline | undefined>> | undefined;
   /** Explicit whole-program phase. May construct a compiler program from the supplied snapshot. */
   analyze?: (
     context: ProjectAnalysisContext,

@@ -327,7 +327,7 @@ const rust: LanguageModule = {
       new URL("./parse.js", import.meta.url),
       "parseRust",
       sources,
-      signal,
+      { signal, threadsFor: sources.length },
     ),
   // A sync with no Rust change skips the analysis while the Cargo
   // resolution it reads still holds.

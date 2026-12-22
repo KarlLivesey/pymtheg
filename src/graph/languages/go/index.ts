@@ -613,7 +613,7 @@ const go: LanguageModule = {
       new URL("./index.js", import.meta.url),
       "parseGo",
       sources,
-      signal,
+      { signal, threadsFor: sources.length },
     ),
   analyze,
   resolve: async (context, linkProgress) => {

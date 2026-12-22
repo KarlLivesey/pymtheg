@@ -6,6 +6,7 @@
  * command on a project with no TypeScript or JavaScript, never loads the
  * compiler.
  */
+import { parseInWorkers, processesFor } from "../../parse-pool.js";
 import type { LanguageModule } from "../../types.js";
 import type { TypeScriptModuleOptions } from "./analysis-common.js";
 import claims from "./claims.js";
@@ -63,8 +64,21 @@ export function typescriptModule(
     },
     // Its declared symbols and call sites from syntax alone, for a first
     // index's early answers (symbols-declared.ts, the visit's own rules).
-    outline: async ({ path, text }) =>
-      (await import("./symbols-declared.js")).outlineSource(path, text),
+    outline: async (source) =>
+      (await import("./symbols-declared.js")).outlineSource(source),
+    // Parsing every file for them in one thread held a large project's
+    // analysis back for as long; the files are independent.
+    outlineMany: (sources, count, signal) => {
+      const processes = processesFor(count);
+      return processes < 2
+        ? undefined
+        : parseInWorkers(
+            new URL("./symbols-declared.js", import.meta.url),
+            "outlineSource",
+            sources,
+            { signal, processes },
+          );
+    },
     resolve: async (context, linkProgress) =>
       context.links.length
         ? (await analysis()).resolve(context, linkProgress)
