@@ -5,7 +5,7 @@
  * and the one selected binary of a selected manifest.
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, posix, relative, sep } from "node:path";
+import { dirname, isAbsolute, join, posix, relative, sep } from "node:path";
 import type { ExpectedUnits } from "./cargo-units.js";
 import type { SelectedTarget } from "./toolchain-join.js";
 import { checkoutRelative, confinedFile } from "./toolchain-prepare.js";
@@ -237,15 +237,23 @@ function countUnits(pkg: Metadata["packages"][number], units: ExpectedUnits) {
 /** How `cargo tree` is asked to print a unit: its package and features. */
 export const TREE_FORMAT = "{p}|{f}";
 
-/** The units it printed: `name version`, and the features of each. */
-function treeUnits(output: string): { key: string; features: string[] }[] {
+/**
+ * The units it printed: `name version`, whether it is source here (Cargo
+ * then prints its folder), and the features of each.
+ */
+function treeUnits(
+  output: string,
+): { key: string; local: boolean; features: string[] }[] {
   return output.split("\n").flatMap((line) => {
-    const match = /^(\S+) v([^\s|]+)[^|]*(?:\|(\S*))?/.exec(line.trim());
+    const match = /^(\S+) v([^\s|]+)([^|]*)(?:\|(\S*))?/.exec(line.trim());
     return match
       ? [
           {
             key: `${match[1]} ${match[2]}`,
-            features: (match[3] ?? "").split(",").filter(Boolean).sort(),
+            local: [...match[3]!.matchAll(/\(([^()]*)/g)].some((part) =>
+              isAbsolute(part[1]!),
+            ),
+            features: (match[4] ?? "").split(",").filter(Boolean).sort(),
           },
         ]
       : [];
@@ -256,10 +264,14 @@ function treeUnits(output: string): { key: string; features: string[] }[] {
 export const treePackages = (output: string): Set<string> =>
   new Set(treeUnits(output).map(({ key }) => key));
 
-/** The different feature lists it has per `name version`. */
+/**
+ * The different feature lists it has per `name version`, of what is source
+ * here: a registry copy of such a package is built with its own.
+ */
 export function treeFeatures(output: string): Map<string, string[][]> {
   const lists = new Map<string, Map<string, string[]>>();
-  for (const { key, features } of treeUnits(output)) {
+  for (const { key, local, features } of treeUnits(output)) {
+    if (!local) continue;
     let known = lists.get(key);
     if (!known) lists.set(key, (known = new Map<string, string[]>()));
     known.set(features.join(), features);

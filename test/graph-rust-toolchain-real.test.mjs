@@ -163,9 +163,9 @@ const SEL_CRATE = {
   "host/src/sub/check.rs": "fn uses() {}\n",
   "host/tests/whole.rs": "fn uses() {\n    double::serve();\n}\n",
   "shared/Cargo.toml":
-    '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nscripts = []\n',
+    '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nscripts = []\nown = []\n',
   "shared/src/lib.rs":
-    '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\npub fn plain() {}\n#[cfg(scripted)]\npub fn printed() {}\n#[cfg(not(scripted))]\npub fn printed() {}\n',
+    '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\n#[cfg(not(feature = "own"))]\npub fn plain() {}\n#[cfg(scripted)]\npub fn printed() {}\n#[cfg(not(scripted))]\npub fn printed() {}\n',
   // A build script that fails: only its own package goes without answers.
   "broken/Cargo.toml":
     '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -299,15 +299,15 @@ const SEL_CRATE = {
 
 /**
  * Registry packages: one that brings a copy of the project's own `shared`,
- * with the same name and version.
+ * with the same name and version and another feature.
  */
 const REGISTRY = {
   "outer/Cargo.toml":
-    '[package]\nname = "outer"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = "0.1"\n',
+    '[package]\nname = "outer"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { version = "0.1", features = ["own"] }\n',
   "outer/src/lib.rs": "pub use shared;\n",
   "outer/.cargo-checksum.json": '{"files":{}}',
   "shared/Cargo.toml":
-    '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n',
+    '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nown = []\n',
   "shared/src/lib.rs": "pub fn plain() {}\n",
   "shared/.cargo-checksum.json": '{"files":{}}',
 };
