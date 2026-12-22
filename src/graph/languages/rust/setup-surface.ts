@@ -92,7 +92,8 @@ export function setupSurface<T extends { kind: string; data?: unknown }>(
  * links nor in the file records, and each symbol as setupSurface gives it.
  */
 function replay(args: Args, surface: boolean): Args {
-  const { crates: _shared, ...ctx } = args[0];
+  const ctx = { ...args[0] };
+  delete ctx.crates;
   const keep = (link: { kind: string }) =>
     !surface || !FILE_LOCAL_LINKS.has(link.kind);
   return args.map((arg, i) =>
