@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync } from "node:sqlite";
 import { setTimeout as pause } from "node:timers/promises";
-import { DiskFullError, sqlitePrimaryCode } from "./sqlite-errors.js";
+import { diskFailure } from "./sqlite-errors.js";
 
 /**
  * How a write waits for another connection's write lock. A graph
@@ -78,12 +78,10 @@ export function beginImmediate(db: DatabaseSync, statements = ""): void {
 export function rolledBack(
   db: DatabaseSync,
   error: unknown,
-  outcome = "The write that ran out of space was undone.",
+  outcome?: string,
 ): unknown {
   if (db.isTransaction) db.exec("ROLLBACK");
-  return sqlitePrimaryCode(error) === 13 // SQLITE_FULL
-    ? new DiskFullError(outcome, error)
-    : error;
+  return diskFailure(error, outcome);
 }
 
 /** Connections whose write transaction `takeWriteLock` began for the next write. */
@@ -110,7 +108,9 @@ export async function takeWriteLock(
       begun.add(db);
       return;
     } catch (error) {
-      if (!busy(error)) throw error;
+      // Beginning on a database that is still empty (the design lock's)
+      // writes its first page, so this too can find the disk full.
+      if (!busy(error)) throw diskFailure(error);
     } finally {
       db.exec(`PRAGMA busy_timeout=${previous}`);
     }
