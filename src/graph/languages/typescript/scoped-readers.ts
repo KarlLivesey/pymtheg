@@ -106,6 +106,19 @@ export const PROGRAM_READERS: Record<
     declines:
       "a loading program reads a nonquiet failure (a quiet one is bound by no name and declares no global, so no link rests on it), or the edited file newly names a failed file",
   },
+  "declared-types": {
+    where: "declared-types.ts declareNamedTypes",
+    reads: "the named types every loaded file declares outside bodies",
+    feeds: "the order the compiler creates them in",
+    surface: ["shallow"],
+  },
+  "merged-overloads": {
+    where: "extract-causes.ts failedFileCauses; merged-overloads.ts",
+    reads:
+      "the declarations, values and returned expressions a receiver's type is read from",
+    feeds: "receiver-unverified for a member of an unordered overload's result",
+    surface: ["inferred", "initializer", "return", "assign", "write"],
+  },
   "own-file": {
     where:
       "analysis-session.ts failNonReturning; analysis-group.ts analyzeGroup, the syntactic diagnostics pass",

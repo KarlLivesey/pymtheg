@@ -4,6 +4,7 @@
 // a compiler exception to the file last asked about.
 import { isStackLimit } from "./nesting-limit.js";
 import ts from "typescript";
+import { declareNamedTypes } from "./declared-types.js";
 import { nonReturningFlow } from "./flow.js";
 import {
   fromVirtual,
@@ -216,6 +217,8 @@ export function openSession(
     }
   };
   let renewals = 0;
+  /** Off once the compiler threw at it: the program is then built without. */
+  let namesFirst = true;
   /** Files this session failed for compiler exceptions. */
   let compilerFailures = 0;
   /**
@@ -363,6 +366,13 @@ export function openSession(
     // A file whose flow analysis would not return (flow.ts) fails before
     // any checker query reaches it, and the program is built without it.
     if (failNonReturning(compiled.program)) return undefined;
+    if (namesFirst)
+      try {
+        declareNamedTypes(compiled.program, compiled.checker);
+      } catch {
+        namesFirst = false;
+        return undefined;
+      }
     return compiled;
   };
   const build = (): { program: ts.Program; checker: ts.TypeChecker } => {
