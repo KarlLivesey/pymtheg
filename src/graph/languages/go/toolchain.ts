@@ -318,7 +318,9 @@ export async function runHelper(
   const run = join(workDir, `run-${randomUUID()}`);
   const cache = join(run, "cache");
   const overlay = join(run, "overlay");
-  // go list's report: written by the fingerprint, read by the facts run.
+  // The inputs as the fingerprint recorded them, go list's report included.
+  // The facts run gives no facts (exit 3) when they are no longer so: what is
+  // kept under a key was made from what the key was made from.
   const listing = join(run, "listing.json");
   const exec = async (extra: string[]) => {
     await rm(cache, { recursive: true, force: true });

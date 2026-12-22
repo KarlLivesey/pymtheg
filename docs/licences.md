@@ -31,7 +31,7 @@ All shipped third-party components are declared under MIT, Apache-2.0, BSD-3-Cla
 - Components with no licence text: none.
 - Declared licence disagreeing with the licence file, or text not recognised: @modelcontextprotocol/core@2.4.0, @modelcontextprotocol/server@2.4.0.
 - Components with NOTICE or third-party notice files (their text must travel with redistributions; all are in THIRD-PARTY-NOTICES): typescript@5.9.3 (ThirdPartyNoticeText.txt).
-- Go helper `src/graph/languages/go/toolchain/golinks.go` (shipped as source, run only with the user's own `go`): imports `bufio`, `bytes`, `crypto/sha256`, `encoding/json`, `flag`, `fmt`, `go/ast`, `go/parser`, `go/token`, `go/types`, `io`, `io/fs`, `os`, `os/exec`, `path/filepath`, `runtime/debug`, `runtime/metrics`, `sort`, `strings`; standard library only.
+- Go helper `src/graph/languages/go/toolchain/golinks.go` (shipped as source, run only with the user's own `go`): imports `bufio`, `bytes`, `crypto/sha256`, `encoding/json`, `flag`, `fmt`, `go/ast`, `go/parser`, `go/token`, `go/types`, `io`, `io/fs`, `maps`, `os`, `os/exec`, `path/filepath`, `runtime/debug`, `runtime/metrics`, `sort`, `strings`; standard library only.
 - Fonts: none (system fonts only). Images referenced by the web app: none.
 - `dist/` contains only the TypeScript compiler's output of `src/`; no third-party source is copied into it.
 
