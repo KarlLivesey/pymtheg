@@ -187,11 +187,21 @@ export interface GoResolver extends HopBudget {
   dependencies: DependencyReader;
   importMemo: Map<string, ImportTargets>;
   buildableMemo: Map<string, boolean>;
-  variantMemo: Map<string, GraphSymbol[] | undefined>;
+  /** Which of several variants a call can reach, by their constraints' numbers. */
+  variantMemo: Map<string, boolean[] | undefined>;
   constraints: Map<string, Formula | undefined>;
+  /** A number per distinct constraint, by file and by its text (`constraintId`). */
+  constraintIds: { byFile: Map<string, number>; byText: Map<string, number> };
+  /** Whether files build together, by their constraints' numbers. */
+  buildMemo: Map<string, boolean | undefined>;
   reachSets: Map<string, Set<string>>;
   views: FileMemo<Kept<View>>;
   hiddenMemo: FileMemo<boolean>;
+  /** Types that may carry unexported methods out of the project (`hiddenCarrier`). */
+  carriers: {
+    all?: { type: GraphSymbol; only: string | undefined }[];
+    byPackage: Map<string, GraphSymbol[]>;
+  };
   externalMemo: FileMemo<boolean>;
   selections: FileMemo<Selection>;
   decisionFile?: string;
@@ -257,9 +267,12 @@ export function createGoResolver(
     buildableMemo: new Map(),
     variantMemo: new Map(),
     constraints: new Map(),
+    constraintIds: { byFile: new Map(), byText: new Map() },
+    buildMemo: new Map(),
     reachSets: new Map(),
     views: createFileMemo(),
     hiddenMemo: createFileMemo(),
+    carriers: { byPackage: new Map() },
     externalMemo: createFileMemo(),
     inProgress: new Set(),
     cutoffs: 0,
@@ -493,12 +506,13 @@ export function runGoResolver(
  * target in the configurations that build its file (build constraints).
  */
 function buildAlternatives(r: GoResolver, ids: string[]): boolean {
-  const members = ids.map((id) => r.symbolsById.get(id));
-  const first = members[0];
+  const first = r.symbolsById.get(ids[0] ?? "");
   const pkg = first && pkgOf(r, first);
   if (!first || !pkg) return false;
   const files = new Set<string>();
-  for (const member of members) {
+  // One at a time: a name-only set can hold every method of a common name.
+  for (const id of ids) {
+    const member = r.symbolsById.get(id);
     const other = member && pkgOf(r, member);
     if (
       !member ||
