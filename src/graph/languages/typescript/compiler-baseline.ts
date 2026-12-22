@@ -124,6 +124,7 @@ function sectionResult(
       explicitTypes: true,
       resolveModule: outside,
       hasDenoImports: false,
+      assumed: [],
       selectSpecifier: (name) => name,
       workspaceReason: outside,
       workspaceBoundaryKnown: () => false,

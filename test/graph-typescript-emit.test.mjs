@@ -167,7 +167,14 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
             `packages/${name}/tsconfig.build.json`,
             '{"compilerOptions":{"rootDir":"src","outDir":"dist","declaration":true},"files":["src/index.ts"]}',
           ],
-          [`packages/${name}/src/index.ts`, "export function open() {}"],
+          [
+            `packages/${name}/src/index.ts`,
+            '/// <reference path="./globals.d.ts" />\nexport function open() { return 1; }',
+          ],
+          [
+            `packages/${name}/src/globals.d.ts`,
+            `interface From_${name} { go(): void }`,
+          ],
           [`packages/${name}/src/other.ts`, "export function other() {}"],
         ]),
       ),
@@ -177,7 +184,13 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
             (name) => `import { open as ${name} } from "${name}"; ${name}();`,
           )
           .join("\n") +
-        '\nimport { other } from "unconfigured/dist/other"; other();',
+        '\nimport { other } from "unconfigured/dist/other"; other();' +
+        '\nimport * as all from "unconfigured"; all.open().toFixed();\nfunction own() {} own();',
+      "tsconfig.json": '{"files":["use.ts","global.ts","apart.ts"]}',
+      "global.ts":
+        "export function run(from: From_unconfigured) { from.go(); }",
+      "apart.ts":
+        "export const list = [1]; list.map(String); export type Own = From_plain;",
     },
     async (graph, report) => {
       clean(report);
@@ -201,6 +214,19 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
         assumed.data.unbuiltEntry.output,
         "packages/unconfigured/dist/index.d.ts",
       );
+      // Every answer that can come through the assumed entry says so, a
+      // library's too, with or without an import; no other does.
+      const label = ["ts-unbuilt-entry-is-compiler-emit"];
+      for (const [file, name, assumes] of [
+        ["use.ts", "toFixed", label],
+        ["use.ts", "own", undefined],
+        ["global.ts", "go", label],
+        ["apart.ts", "map", undefined],
+      ]) {
+        const link = graph.link(file, name, "calls");
+        assert.notEqual(link.resolution, "unresolved", name);
+        assert.deepEqual(link.data.assumes, assumes, name);
+      }
       // An output the manifest does not declare is not mapped.
       assert.equal(
         graph.link("use.ts", "other", "calls").resolution,

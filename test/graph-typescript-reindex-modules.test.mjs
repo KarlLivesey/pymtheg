@@ -164,11 +164,10 @@ const SHAPES = [
 
 for (const shape of SHAPES) shapeTest(shape);
 
-// A receiver walk in the bundler-neutral program (analysis-group.ts) reads
-// files as the normal one does: consumer.ts's walk there reads editor.ts,
-// so an edit of editor.ts's body re-extracts consumer.ts (C-41), and its
-// link's bundler assumption follows the edit as in a cold index.
-test("TypeScript re-index equals cold: a receiver walk read only in the bundler-neutral program", () =>
+// consumer.ts's receiver walk reads editor.ts, so an edit of editor.ts's body
+// re-extracts consumer.ts (C-41); an import added in that body lets viewer.ts
+// reach the bundler assumption, which labels its links (assumption-reach.ts).
+test("TypeScript re-index equals cold: an edited body a receiver walk reads, and one that reaches an assumption", () =>
   equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
@@ -181,8 +180,17 @@ test("TypeScript re-index equals cold: a receiver walk read only in the bundler-
       "src/consumer.ts": 'import { state } from "./lib";\nstate.inner.run();\n',
       "src/editor.ts":
         'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void 0;\n}\n',
+      "src/viewer.ts":
+        'import { change } from "./editor";\nimport { state } from "./lib";\nchange();\nstate.inner.run();\n',
     },
     [
+      {
+        name: "an import of the assuming file in a body",
+        edit: {
+          "src/editor.ts":
+            'import { state } from "./lib";\nfunction sink(_: unknown) {}\nexport function change() {\n  void import("./loader.js");\n}\n',
+        },
+      },
       {
         name: "a call passing the receiver",
         edit: {

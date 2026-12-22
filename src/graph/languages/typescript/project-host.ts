@@ -9,7 +9,7 @@ import {
 import type { denoImports } from "./deno.js";
 import type { workspaceLinks } from "./workspace.js";
 import type { UnbuiltEntry, workspaceEntries } from "./workspace-entries.js";
-import type { HostVariant, ProjectGroup } from "./project.js";
+import type { ProjectGroup } from "./project.js";
 import {
   realVirtualPath,
   type SnapshotAccess,
@@ -70,7 +70,6 @@ export interface HostState {
   loadOf: (group: ProjectGroup) => ProgramLoad;
   parseFailures: Map<string, string>;
   syntaxFailures: Map<string, SyntaxFailure>;
-  caches: WeakMap<ts.CompilerHost, Map<string, ts.SourceFile>>;
   /** Parsed files the next project's program may reuse. */
   parses: SharedParses;
   /** Library resolutions every program of the analysis shares. */
@@ -79,11 +78,10 @@ export interface HostState {
   redirects: WeakMap<ts.CompilerHost, Map<ts.ResolvedModuleFull, UnbuiltEntry>>;
 }
 
-/** A compiler host over the snapshot; a variant replaces some files' text. */
+/** A compiler host over the snapshot. */
 export function createHost(
   state: HostState,
   group: ProjectGroup,
-  variant?: HostVariant,
 ): ts.CompilerHost {
   const {
     fs,
@@ -94,9 +92,9 @@ export function createHost(
     programBudget,
     budgets,
     loadOf,
-    parseFailures,
+    parseFailures: failures,
     syntaxFailures,
-    caches,
+    parses,
     asked,
   } = state;
   const {
@@ -116,12 +114,8 @@ export function createHost(
   };
   budgets.set(group, budget);
   const sources = new Map<string, ts.SourceFile>();
-  const failures = variant?.failures ?? parseFailures;
-  const shared = variant?.sharedSources;
-  // Only a project's own program shares parses with the next project's.
-  const parses = variant ? undefined : state.parses;
-  if (parses) beginProgram(parses, group);
-  const options = parses && optionsKey(group);
+  beginProgram(parses, group);
+  const options = optionsKey(group);
   const requested = new Set<string>();
   const created: ts.CompilerHost & {
     useSourceOfProjectReferenceRedirect: () => boolean;
@@ -130,11 +124,10 @@ export function createHost(
     getSourceFile(name, languageVersion) {
       if (name.startsWith(LIB_ROOT + "/")) return libFile(name);
       const path = real(name);
-      const override = variant?.texts.get(path.slice(1));
-      const captured = override ?? fs.files.get(path);
+      const captured = fs.files.get(path);
       const at = sourceKey(name, languageVersion);
       if (captured === undefined && dependencies && declarationPath(name)) {
-        const cached = sources.get(at) ?? shared?.get(at);
+        const cached = sources.get(at);
         if (cached) return cached;
         if (budget.limited) return undefined;
         const text = readDependency(dependencies, dependencyPath(name));
@@ -148,8 +141,7 @@ export function createHost(
           }
         }
         const key = options && parseKey(options, languageVersion);
-        const reused =
-          parses && key ? reuseParse(parses, name, key, text) : undefined;
+        const reused = key ? reuseParse(parses, name, key, text) : undefined;
         if (reused) {
           sources.set(at, reused);
           return reused;
@@ -165,7 +157,7 @@ export function createHost(
         )
           return undefined;
         sources.set(at, source);
-        if (parses && key) keepParse(parses, name, key, text, source);
+        if (key) keepParse(parses, name, key, text, source);
         return source;
       }
       const text = captured;
@@ -199,12 +191,10 @@ export function createHost(
           load.names.add(relative);
         }
       }
-      // An unchanged file reuses the base host's parse (and binding).
       const key = options && parseKey(options, languageVersion);
       let file =
         sources.get(at) ??
-        (override === undefined ? shared?.get(at) : undefined) ??
-        (parses && key ? reuseParse(parses, name, key, text) : undefined);
+        (key ? reuseParse(parses, name, key, text) : undefined);
       if (!file) {
         // Each file parses in its own guard, and past this index's nesting
         // limit (or out of stack while parsing) fails before anything else
@@ -244,7 +234,7 @@ export function createHost(
           requested.add(relative);
           return undefined;
         }
-        if (parses && key) keepParse(parses, name, key, text, file);
+        if (key) keepParse(parses, name, key, text, file);
       }
       sources.set(at, file);
       return file;
@@ -289,8 +279,7 @@ export function createHost(
   // through it when it is present.
   (created as { resolveLibrary?: unknown }).resolveLibrary =
     sharedLibraryResolution(state.libraries, created);
-  installResolvers(state, created, group, variant);
-  caches.set(created, sources);
+  installResolvers(state, created, group);
   asked.set(created, requested);
   return created;
 }
