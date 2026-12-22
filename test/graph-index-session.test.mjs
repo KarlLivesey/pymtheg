@@ -487,9 +487,21 @@ test("seeded edits through one production session each equal a cold index", asyn
     });
     try {
       const last = indexSession();
+      const parsed = statistics.libraryParses;
       assert.equal((await index(wasm.root, last)).sync.complete, true);
       assert.equal(await live("/w.ts"), 0);
+      const once = statistics.libraryParses - parsed;
+      assert.ok(once > 0);
       dropSession(last);
+      assert.equal(await live("/w.ts"), 0);
+      // A second program, with other options and some of the same library
+      // files, parses none of them again.
+      wasm.write("old/tsconfig.json", '{"compilerOptions":{"lib":["es5"]}}');
+      wasm.write("old/o.ts", "export const o = [1].concat(2);\n");
+      const programs = statistics.programs;
+      assert.equal((await index(wasm.root)).sync.complete, true);
+      assert.equal(statistics.programs - programs, 2);
+      assert.equal(statistics.libraryParses - parsed, 2 * once);
       assert.equal(await live("/w.ts"), 0);
       const session = indexSession();
       assert.equal((await index(cancelled.root, session)).sync.complete, true);

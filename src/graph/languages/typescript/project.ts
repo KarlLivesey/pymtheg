@@ -66,10 +66,10 @@ import {
 
 export {
   CONTEXT_PATTERNS,
+  detachLibraryFiles,
   fromVirtual,
   keptLibraryFiles,
   LIB_ROOT,
-  libraryFilesFor,
   matchesPathAlias,
   relativeSpecifier,
   releaseLibraryFiles,

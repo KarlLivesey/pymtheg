@@ -14,6 +14,7 @@ import { linkTargets } from "./link-targets.js";
 import {
   projectModel,
   type ProjectModel,
+  detachLibraryFiles,
   keptLibraryFiles,
   releaseLibraryFiles,
   syntaxFailure,
@@ -442,7 +443,7 @@ export function typescriptAnalysis(
       scoped.parses = undefined;
       scoped.model = undefined;
       if (held) {
-        releaseLibraryFiles();
+        detachLibraryFiles();
         forgetAsked();
       }
       // The full analysis reads the installed declarations afresh.
