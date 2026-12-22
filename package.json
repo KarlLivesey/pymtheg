@@ -30,8 +30,8 @@
     "pymtheg": "dist/cli/main.js"
   },
   "scripts": {
-    "build": "npm run build:outputs && tsc -p web/tsconfig.json && tsc -p test/tsconfig.json && tsc -p scripts/tsconfig.json",
-    "build:outputs": "node scripts/schema.mjs && tsc && node scripts/module-hashes.mjs && vite build --configLoader runner --config web/vite.config.ts",
+    "build": "npm run build:outputs && node node_modules/typescript/bin/tsc -p web/tsconfig.json && node node_modules/typescript/bin/tsc -p test/tsconfig.json && node node_modules/typescript/bin/tsc -p scripts/tsconfig.json",
+    "build:outputs": "node scripts/schema.mjs && node node_modules/typescript/bin/tsc && node scripts/native-client.mjs && node scripts/module-hashes.mjs && vite build --configLoader runner --config web/vite.config.ts",
     "test": "npm run build:core && node scripts/test/run.ts",
     "test:full": "npm run build:core && node scripts/test/run.ts --full",
     "check": "node dist/cli/main.js check",
@@ -41,7 +41,7 @@
     "format:check": "prettier --check \"src/**/*.ts\" \"test/*.{mjs,ts}\" \"scripts/{test,licences,keys,release,reindex,store-cost,acceptance,compare,compare/adapters,compare/lib}/*.ts\" \"web/src/**/*.{ts,tsx,css}\" eslint.config.mjs package.json tsconfig.json test/tsconfig.json scripts/tsconfig.json docs/report.schema.json",
     "lint": "eslint . && node scripts/lint-corpus-names.mjs",
     "capture": "npm run build && node test/capture.mjs",
-    "build:core": "tsc && node scripts/module-hashes.mjs",
+    "build:core": "node node_modules/typescript/bin/tsc && node scripts/native-client.mjs && node scripts/module-hashes.mjs",
     "studio": "node dist/cli/main.js studio",
     "pack:local": "npm run build && npm pack --ignore-scripts --pack-destination /tmp",
     "test:gui": "node scripts/gui-check.mjs",
@@ -78,6 +78,7 @@
     "tree-sitter-go": "0.25.0",
     "tree-sitter-rust": "0.24.0",
     "typescript-eslint": "8.73.0",
+    "typescript-native": "npm:typescript@7.1.2",
     "vite": "7.2.2"
   },
   "dependencies": {
@@ -86,6 +87,14 @@
     "typescript": "5.9.3",
     "web-tree-sitter": "0.27.2",
     "zod": "4.6.6"
+  },
+  "optionalDependencies": {
+    "@typescript/typescript-darwin-arm64": "7.1.2",
+    "@typescript/typescript-darwin-x64": "7.1.2",
+    "@typescript/typescript-linux-arm64": "7.1.2",
+    "@typescript/typescript-linux-x64": "7.1.2",
+    "@typescript/typescript-win32-arm64": "7.1.2",
+    "@typescript/typescript-win32-x64": "7.1.2"
   },
   "files": [
     "dist/",

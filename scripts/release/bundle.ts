@@ -17,8 +17,9 @@
 // Needs git and tar, and for the Windows target unzip, on PATH. On Windows
 // itself it uses the system's tar.exe (bsdtar), which also reads zip
 // archives, and npm.cmd. The app is
-// pure JavaScript (plus wasm grammars), so its dependencies are installed
-// once, from the lockfile, and copied into every bundle.
+// JavaScript and wasm grammars, but for the native TypeScript compiler, a
+// program per platform: its dependencies are installed from the lockfile once
+// for each target, as npm would there.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -41,12 +42,25 @@ import { archiveTime, writeTarGz, writeZip } from "./archive.ts";
 const root = resolve(import.meta.dirname, "../..");
 /** Node 24 LTS release the bundles carry unless --node says otherwise. */
 const NODE_VERSION = "24.23.0";
-const TARGETS: Record<string, { node: string; ext: string }> = {
-  "linux-x64": { node: "linux-x64", ext: "tar.xz" },
-  "linux-arm64": { node: "linux-arm64", ext: "tar.xz" },
-  "darwin-x64": { node: "darwin-x64", ext: "tar.gz" },
-  "darwin-arm64": { node: "darwin-arm64", ext: "tar.gz" },
-  "win-x64": { node: "win-x64", ext: "zip" },
+const TARGETS: Record<
+  string,
+  { node: string; ext: string; os: string; cpu: string }
+> = {
+  "linux-x64": { node: "linux-x64", ext: "tar.xz", os: "linux", cpu: "x64" },
+  "linux-arm64": {
+    node: "linux-arm64",
+    ext: "tar.xz",
+    os: "linux",
+    cpu: "arm64",
+  },
+  "darwin-x64": { node: "darwin-x64", ext: "tar.gz", os: "darwin", cpu: "x64" },
+  "darwin-arm64": {
+    node: "darwin-arm64",
+    ext: "tar.gz",
+    os: "darwin",
+    cpu: "arm64",
+  },
+  "win-x64": { node: "win-x64", ext: "zip", os: "win32", cpu: "x64" },
 };
 
 const { values } = parseArgs({
@@ -116,7 +130,7 @@ async function verifiedDownload(
 }
 
 try {
-  // 1. The app: the packed package with its production dependencies.
+  // 1. The app: the packed package.
   const appSource = join(work, "app");
   mkdirSync(appSource);
   run(tar, ["-xzf", pack, "-C", appSource]);
@@ -127,11 +141,6 @@ try {
     }
   ).version;
   cpSync(join(root, "package-lock.json"), join(app, "package-lock.json"));
-  run(
-    "npm",
-    ["ci", "--omit=dev", "--ignore-scripts", "--no-audit", "--no-fund"],
-    app,
-  );
 
   // 2. Node's checksums, fresh from nodejs.org, then each target.
   const base = `https://nodejs.org/dist/v${nodeVersion}`;
@@ -156,7 +165,7 @@ try {
     return seconds;
   });
   for (const target of targets) {
-    const { node, ext } = TARGETS[target]!;
+    const { node, ext, os, cpu } = TARGETS[target]!;
     const name = `node-v${nodeVersion}-${node}`;
     const archive = join(cache, `${name}.${ext}`);
     const want = expected.get(`${name}.${ext}`);
@@ -182,9 +191,24 @@ try {
       cpSync(join(nodeDir, "bin/node"), join(dir, "node/bin/node"));
     }
     cpSync(join(nodeDir, "LICENSE"), join(dir, "node/LICENSE"));
-    // Links as written (npm's are relative), not rewritten to this build's
-    // temporary folder.
-    cpSync(app, join(dir, "app"), { recursive: true, verbatimSymlinks: true });
+    // The app with its production dependencies, as npm installs them there.
+    cpSync(app, join(dir, "app"), { recursive: true });
+    run(
+      "npm",
+      [
+        "ci",
+        "--omit=dev",
+        "--ignore-scripts",
+        "--no-audit",
+        "--no-fund",
+        `--os=${os}`,
+        `--cpu=${cpu}`,
+      ],
+      join(dir, "app"),
+    );
+    const native = `node_modules/@typescript/typescript-${os}-${cpu}/lib`;
+    if (!existsSync(join(dir, "app", native)))
+      throw Error(`npm installed no native TypeScript compiler for ${target}`);
 
     // Launcher, installer copy (for `pymtheg upgrade`) and notices.
     if (ext === "zip") {
