@@ -130,10 +130,11 @@ export function differsByBuild(
       const fact = selection.symbolFact.get(id);
       return (
         !!fact &&
-        decides(
+        (decides(
           [...fact.conditions, ...(selection.moduleChain.get(id) ?? [])],
           fact.file,
-        )
+        ) ||
+          fact.macroConditions.some((each) => decides([each], fact.file)))
       );
     })
   )

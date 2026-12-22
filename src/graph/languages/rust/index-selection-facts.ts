@@ -9,6 +9,7 @@ import type {
   LinkResolution,
 } from "../../types.js";
 import { implies } from "./cfg.js";
+import { macroCallOf } from "./toolchain-macro-items.js";
 
 export type SymbolFact = {
   file: string;
@@ -18,6 +19,8 @@ export type SymbolFact = {
   start: number;
   end: number;
   conditions: string[];
+  /** Those written in the macro call that declares it, or in that macro. */
+  macroConditions: string[];
   opaque: boolean;
   /** The attribute macros over the item, as written. */
   opaqueAttributes: string[];
@@ -131,7 +134,12 @@ function symbolFacts(
         identity: symbol.identity,
         start: symbol.range.start,
         end: symbol.range.end,
-        conditions: ((data.conditions ?? []) as string[]).map(String),
+        conditions: [
+          ...((data.conditions ?? []) as string[]).map(String),
+          // What the macro puts over an item is not known.
+          ...(macroCallOf(symbol) ? ["?macro-call"] : []),
+        ],
+        macroConditions: ((data.macroConditions ?? []) as string[]).map(String),
         opaque: !!data.underOpaqueAttribute,
         opaqueAttributes: ((data.opaqueAttributes ?? []) as string[]).map(
           String,

@@ -12,6 +12,7 @@ import type {
   ResolutionPage,
 } from "../../types.js";
 import type { Json } from "../../types.js";
+import { withMacroItems, withoutMacroItems } from "./toolchain-macro-items.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
 import { parseInWorkers } from "../../parse-pool.js";
@@ -360,15 +361,18 @@ const rust: LanguageModule = {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
     // C-43: the toolchain route reads source text, so it reads whole records.
-    const files = !input
-      ? given
-      : toolchain
-        ? await input.read(input.paths)
-        : [];
+    let files = !input ? given : toolchain ? await input.read(input.paths) : [];
+    // An earlier run's items are not this parse's: the route finds them again.
+    if (toolchain)
+      files = files.map((file) => ({
+        ...file,
+        result: withoutMacroItems(file.result),
+      }));
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(toolchain, projectId, files, contextFiles)
       : undefined;
+    if (route) files = files.map((file) => withMacroItems(file, route.items));
     const checkout = root ?? toolchain?.root;
     const { contexts, resolutionChanged } = await rustContexts(
       contextFiles,

@@ -10,6 +10,7 @@ import type {
 } from "./dependency-source.js";
 import { fileFacts } from "../../identity.js";
 import type { WordFilters } from "./name-delta.js";
+import { withoutMacroItems } from "./toolchain-macro-items.js";
 import type { Labels } from "./positions.js";
 import type { SetupSnapshot } from "./resolve-twice.js";
 
@@ -206,11 +207,16 @@ function without(
   return kept;
 }
 
-/** The facts the analysis pass starts from: the parse facts without earlier annotations. */
+/**
+ * The facts the analysis pass starts from: the parse facts without earlier
+ * annotations. With `route`, the items this run's toolchain found stay.
+ */
 export function analysisInput(
   f: Pick<GraphFile, "path" | "result">,
   roots: Crates,
+  route = false,
 ): Pick<GraphFile, "path" | "result"> {
+  if (!route) f = { ...f, result: withoutMacroItems(f.result) };
   const crate = roots.get(f.path);
   const metadata = (f.result.data ?? {}) as Record<string, Json>;
   const contexts = (metadata.attributeContexts ?? []) as {

@@ -56,7 +56,34 @@ test(
           'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
         "app/src/lib.rs":
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
-          "mod configured;\n",
+          "mod configured;\nmod made;\n",
+        // Items a macro makes of names written in its call.
+        "app/src/made.rs": [
+          "macro_rules! handler { ($name:ident, $kind:ident) => { pub fn $name() {} pub struct $kind; }; }",
+          "macro_rules! methods { ($($name:ident)*) => { $(pub fn $name(&self) {})* }; }",
+          "macro_rules! flags { ($name:ident $($flag:ident)*) => { pub struct $name; impl $name { $(pub const $flag: u8 = 1;)* } }; }",
+          "macro_rules! hidden { ($($name:ident)*) => { pub mod helper { $(pub const $name: u8 = 1;)* } }; }",
+          "macro_rules! dropped { ($name:ident) => {}; }",
+          "handler!(get, Get /* ) } */);",
+          "dropped!(never);",
+          "hidden!(INSIDE);",
+          "pub struct Router;",
+          "impl Router {",
+          "    methods!(post);",
+          "}",
+          "mod inner {",
+          "    flags!(Flags ON);",
+          "}",
+          "pub fn uses(r: Router) -> (Get, u8) {",
+          "    get();",
+          "    r.post();",
+          "    dropped!(uses);",
+          "    handler!(local, Local);",
+          "    local();",
+          "    (Get, inner::Flags::ON)",
+          "}",
+          "",
+        ].join("\n"),
       });
       const before = treeContents(project);
       const dump = await index(project, root, { environment });
@@ -88,6 +115,32 @@ test(
       assert.ok(
         dump.links.some((l) => l.data?.toolchain?.from === "unresolved"),
       );
+      // Each of them is one symbol where its name is written, and links name
+      // it; a name the macro drops, or puts in a place of its own, is none.
+      const made = dump.links.filter((l) => l.file === "app/src/made.rs");
+      const symbol = (l) => [l.targetSymbol?.kind, l.targetSymbol?.identity];
+      assert.deepEqual(
+        made
+          .filter((l) => l.kind === "contains" && l.data.macroCall)
+          .map((l) => [...symbol(l), l.range.end - l.range.start])
+          .sort((a, b) => (a[1] < b[1] ? -1 : 1)),
+        [
+          ["struct", "Get", 3],
+          ["function", "get", 3],
+          ["method", "impl Router::post", 4],
+          ["struct", "inner::Flags", 5],
+          ["const", "inner::impl Flags::ON", 2],
+        ],
+      );
+      for (const [name, ...want] of [
+        ["get", "function", "get"],
+        ["Get", "struct", "Get"],
+        ["r.post", "method", "impl Router::post"],
+        ["inner::Flags::ON", "const", "inner::impl Flags::ON"],
+        ["local", undefined, undefined],
+      ])
+        for (const l of made.filter((x) => x.targetName === name))
+          if (l.kind !== "contains") assert.deepEqual(symbol(l), want, name);
       // Design B: paths are decided through their bindings.
       const helper = dump.links.find(
         (l) => l.file === "app/src/lib.rs" && l.targetName === "util::helper",
@@ -151,13 +204,13 @@ const SEL_CRATE = {
   "double/Cargo.toml":
     '[package]\nname = "double"\nversion = "0.1.0"\nedition = "2021"\n[features]\nmock = []\n',
   "double/src/lib.rs":
-    '#[cfg(feature = "mock")]\npub fn serve() {}\n#[cfg(not(feature = "mock"))]\npub fn serve() {}\n',
+    '#[cfg(feature = "mock")]\npub fn serve() {}\n#[cfg(not(feature = "mock"))]\npub fn serve() {}\nmacro_rules! mocked { ($i:item) => { #[cfg(feature = "mock")] $i }; }\nmacro_rules! plain { ($i:item) => { #[cfg(not(feature = "mock"))] $i }; }\nmocked! { pub fn made() {} }\nplain! { pub fn made() {} }\n',
   // A build script that prints a cfg for one of the two builds only.
   "shared/build.rs":
     'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(scripted)");\n    if std::env::var_os("CARGO_FEATURE_SCRIPTS").is_some() {\n        println!("cargo:rustc-cfg=scripted");\n    }\n}\n',
   "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
   "host/src/lib.rs":
-    "pub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n    outer::shared::plain();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
+    "pub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n    double::made();\n    outer::shared::plain();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
   // A test beside the program's own module.
   "host/src/sub/mod.rs": "pub fn uses() {\n    double::serve();\n}\n",
   "host/src/sub/check.rs": "fn uses() {}\n",
@@ -409,6 +462,8 @@ test(
         differs,
         "toolchain",
       ]);
+      // A macro of the project can choose between two as well.
+      assert.deepEqual(outcomes("host/src/lib.rs", "double::made"), [differs]);
       assert.deepEqual(outcomes("host/src/sub/mod.rs", "double::serve"), [
         differs,
       ]);
@@ -440,6 +495,13 @@ test(
       });
       assert.equal(warm.state.state, "used");
       sameRows(warm, cold);
+      // What only rust-analyzer knows goes with it.
+      const items = (of) => of.links.filter((l) => l.data?.macroCall).length;
+      const without = await index(project, root, {
+        ...options,
+        toolchains: null,
+      });
+      assert.deepEqual([items(cold), items(without)], [1, 0]);
       const roots = join(root, "roots");
       writeProject(roots, {
         ...ROOTS,

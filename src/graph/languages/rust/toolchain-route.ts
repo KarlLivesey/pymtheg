@@ -16,6 +16,7 @@ import type {
 } from "../../types.js";
 import { contentHash } from "../../identity.js";
 import type { JoinOutcome } from "./toolchain-join.js";
+import type { MacroItems } from "./toolchain-macro-items.js";
 import {
   combinedKey,
   joinRoots,
@@ -66,6 +67,8 @@ export interface LibraryAnswer {
 export interface RouteAnswers {
   /** Per file, per parsed link index: the checkout symbol id. */
   answers: Map<string, Map<number, string>>;
+  /** Per file, the items its macro calls declare by a name written there. */
+  items: ReadonlyMap<string, MacroItems>;
   localAnswers: JoinOutcome["localAnswers"];
   /** Per file, per parsed link index: the library answer (D24). */
   libraryAnswers: Map<string, Map<number, LibraryAnswer>>;
@@ -351,7 +354,7 @@ async function route(
   const missingSites = request.rustAllFeatures
     ? new Map<string, number[]>()
     : undefined;
-  const { joined, withheld, scriptWithheld } = joinPass(
+  const { joined, items, withheld, scriptWithheld } = joinPass(
     run,
     rust,
     projectId,
@@ -399,6 +402,7 @@ async function route(
               ),
           },
           joined,
+          items,
           configurations,
           (builds) => (allFeaturesBuilds = builds),
         )
@@ -441,6 +445,7 @@ async function route(
   // dependency can make rust-analyzer name another item of the same name.
   if (partial.length) return undefined;
   return {
+    items,
     ...routeAnswers(
       joined,
       contextFiles,
@@ -501,7 +506,7 @@ function routeAnswers(
   configurations: ReadonlyMap<string, string> = new Map(),
   /** With that pass off: files a non-default feature compiles, with the gate. */
   gates: ReadonlyMap<string, string> = new Map(),
-): RouteAnswers {
+): Omit<RouteAnswers, "items"> {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
     const lock = lockFor(path);
@@ -686,7 +691,7 @@ async function rootlessRoute(
   const rust = files.filter(
     (file) => file.module === "rust" && file.path.endsWith(".rs"),
   );
-  const { answers, builds, note } = joinRoots(
+  const { answers, items, builds, note } = joinRoots(
     projectId,
     roots,
     parts,
@@ -718,7 +723,7 @@ async function rootlessRoute(
     parts[0]!.analyzerVersion,
     (note as { configuration: string }).configuration,
   );
-  return { ...rootless, builds };
+  return { ...rootless, items, builds };
 }
 
 /**

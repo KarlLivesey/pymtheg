@@ -14,6 +14,7 @@
 import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
+import { macroItems, withMacroItems } from "./toolchain-macro-items.js";
 import { gapOf, withoutScriptOutputs } from "./toolchain-script-gaps.js";
 import {
   runAnalyzer,
@@ -42,15 +43,17 @@ export function joinPass(
     for (const symbol of fileFacts(projectId, file).symbols)
       gapSymbols.add(symbol.id);
   }
+  const answering = files.filter(
+    (file) =>
+      file.result.status !== "failed" &&
+      !(file.path in withheld) &&
+      (!run.facts.selected || file.path === run.facts.selected.source),
+  );
+  const items = macroItems(run.documents, answering);
   const joined = joinScip(
     run.documents,
-    files
-      .filter(
-        (file) =>
-          file.result.status !== "failed" &&
-          !(file.path in withheld) &&
-          (!run.facts.selected || file.path === run.facts.selected.source),
-      )
+    answering
+      .map((file) => withMacroItems(file, items))
       .map((file) => ({
         path: file.path,
         text: file.text,
@@ -66,7 +69,7 @@ export function joinPass(
     run.scriptGaps,
     gapSymbols,
   );
-  return { joined, withheld, scriptWithheld };
+  return { joined, items, withheld, scriptWithheld };
 }
 
 function group<T>(groups: Map<string, T>, file: string, create: () => T): T {
@@ -153,6 +156,8 @@ export async function allFeaturesPass(
     configuration: (run: AnalyzerRun) => string;
   },
   joined: JoinOutcome,
+  /** The default pass's; this one adds those of the files it answers. */
+  items: ReturnType<typeof macroItems>,
   configurations: Map<string, string>,
   /** Takes how Cargo builds each package with every feature on. */
   noteBuilds: (builds: AnalyzerRun["builds"]) => void,
@@ -214,6 +219,8 @@ export async function allFeaturesPass(
   // Every file supplies definitions. Take whole files skipped in the default pass.
   const pass = joinPass(run, args.rust, args.projectId, args.standardImpls);
   const answered = new Set(files.map((file) => file.path));
+  for (const [file, own] of pass.items)
+    if (answered.has(file)) items.set(file, own);
   for (const [file, group] of pass.joined.answers)
     if (answered.has(file)) {
       joined.answers.set(file, group);
