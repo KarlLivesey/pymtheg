@@ -5,12 +5,6 @@
 // analysis need not build each loading program twice to compare it.
 import ts from "typescript";
 
-const { bindSourceFile } = ts as unknown as {
-  bindSourceFile?: (file: ts.SourceFile, options: ts.CompilerOptions) => void;
-};
-if (!bindSourceFile)
-  throw Error("The pinned TypeScript compiler no longer exposes its binder");
-
 type Body = ts.FunctionLikeDeclaration & { body: ts.Block };
 
 /**
@@ -37,28 +31,11 @@ function closed(node: ts.Node): node is Body {
   );
 }
 
-/** Whether the end of each function with a body is reachable, in source order. */
-function implicitReturns(source: ts.SourceFile): string {
-  bindSourceFile!(source, {});
-  const out: string[] = [];
-  const visit = (node: ts.Node): void => {
-    if (ts.isFunctionLike(node) && (node as { body?: ts.Node }).body)
-      out.push(
-        `${node.kind} ${node.flags & ts.NodeFlags.HasImplicitReturn ? 1 : 0}`,
-      );
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return out.join(",");
-}
-
 /**
  * Whether two texts of one TypeScript module have the same tokens outside
- * the bodies of its outermost `closed` functions, and the same functions
- * whose end is reachable (object-producers.ts reads that from every file).
- * The caller has compared their syntactic surfaces, which hold what the
- * whole-program scans read inside bodies: imports, returns, writes. Both
- * sources are parsed for this comparison alone: they are bound here.
+ * the bodies of its outermost `closed` functions. The caller has compared
+ * their syntactic surfaces (scoped.ts), which hold what the whole-program
+ * scans read inside bodies, each in the scopes that give its names meaning.
  */
 export function containedEdit(
   before: ts.SourceFile,
@@ -96,8 +73,5 @@ export function containedEdit(
         (skip && child === a.body) || same(child, right[index]!, inside),
     );
   };
-  return (
-    same(before, after, true) &&
-    implicitReturns(before) === implicitReturns(after)
-  );
+  return same(before, after, true);
 }

@@ -136,6 +136,9 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
   // a function called where it is written narrows after it.
   const seen =
     "class A {\n  a() {}\n}\nclass B {\n  b() {}\n}\nexport class Box {\n  item;\n  constructor(x: A, y: B) {\n    const v = { x, y };\n    this.item = v.x;\n  }\n  size(): number {\n    return 1;\n  }\n}\ndeclare const either: A | B;\n((): void => {\n  if (either instanceof B) throw 0;\n})();\nexport const one = either;\n";
+  // `process` is the local one in the first branch, Node's in the second.
+  const shadow = (first, second) =>
+    `declare const shim: { cwd(): string };\ndeclare function register(x: unknown): void;\nexport function setup(mock: boolean): void {\n  if (mock) {\n    const process = shim;\n    register(${first});\n  } else {\n    register(${second});\n  }\n}\n`;
   await equalAfterEdits(
     {
       "tsconfig.json": JSON.stringify({
@@ -157,6 +160,8 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
       // Whether `process` is free decides Node's library targets.
       "src/node.ts": node,
       "src/seen.ts": seen,
+      "src/shadow.ts": shadow("() => process.cwd()", "0"),
+      "src/json.ts": 'export const value = JSON.parse("{}");\n',
       "src/sees.ts":
         'import { Box, one } from "./seen";\ndeclare const box: Box;\nbox.item.a();\none.a();\nbox.size();\n',
     },
@@ -192,6 +197,25 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
           "src/f.ts": f.replace('path.split("/")', 'path.split("/").reverse()'),
         },
         scoped: true,
+      },
+      {
+        name: "a reference moved out of the scope that declares its name",
+        edit: { "src/shadow.ts": shadow("0", "() => process.cwd()") },
+        scoped: false,
+      },
+      {
+        name: "the same reference moved back",
+        edit: { "src/shadow.ts": shadow("process", "0") },
+        scoped: false,
+      },
+      {
+        name: "the reference moved with no function",
+        edit: { "src/shadow.ts": shadow("0", "process") },
+        scoped: false,
+      },
+      {
+        name: "the reference local again",
+        edit: { "src/shadow.ts": shadow("process", "0") },
       },
       {
         name: "what a UMD global's re-export names",

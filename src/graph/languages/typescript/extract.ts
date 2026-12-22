@@ -21,6 +21,7 @@ import {
   insideWith,
   invalid,
   isLimit,
+  NODE_NAMES,
   programNodeEvidence,
   REFERENCE_PATHS,
   type RenameContext,
@@ -176,9 +177,7 @@ export function extractFile(
                 specifier = node.arguments[0];
             } else if (
               ts.isIdentifier(node) &&
-              (node.text === "process" ||
-                node.text === "__dirname" ||
-                node.text === "__filename") &&
+              NODE_NAMES.has(node.text) &&
               syntax.isInExpressionContext(node) &&
               !(
                 ts.isPropertyAccessExpression(node.parent) &&
