@@ -27,8 +27,9 @@ const hex = (kind: string, value: unknown) =>
     ? null
     : `${kind}:${Buffer.from(value as Uint8Array).toString("hex")}`;
 
-/** The rollup of the store in use, which dump.ts leaves out. */
-const ROLLUP = {
+/** What the store in use derives from its rows, which dump.ts leaves out. */
+const DERIVED = {
+  graph_notes: "SELECT id FROM graph_notes",
   graph_rollup_files: "SELECT path,symbols FROM graph_rollup_files",
   graph_rollup_pairs: "SELECT src,dst,kind,class,n FROM graph_rollup_pairs",
 };
@@ -48,7 +49,7 @@ export function comparableRows(path: string): Rows {
           });
   const db = new DatabaseSync(path, { readOnly: true });
   try {
-    for (const [table, sql] of Object.entries(ROLLUP))
+    for (const [table, sql] of Object.entries(DERIVED))
       rows[table] = db.prepare(sql).all().map(canonical);
   } finally {
     db.close();
@@ -183,6 +184,10 @@ export function numberedRows(path: string): Rows {
           role: state === 1 ? "target" : "candidate",
         }),
       );
+    rows.graph_notes = db
+      .prepare("SELECT s.public FROM note n JOIN symbol s ON s.id=n.rowid")
+      .all()
+      .map((row) => canonical({ id: hex("symbol", row.public) }));
     rows.graph_rollup_files = db
       .prepare("SELECT f.path,r.symbols FROM result r JOIN file f ON f.id=r.id")
       .all()

@@ -49,8 +49,9 @@ export function openNumberedStore(
     if (!readOnly) {
       growPageCache(db);
       // Before the first page is written: the pages of a finished index's
-      // parsed files can then be given back.
-      db.exec("PRAGMA auto_vacuum=INCREMENTAL");
+      // parsed files can then be given back. On an existing store this would
+      // wait for another writer.
+      if (!isCreated(db)) db.exec("PRAGMA auto_vacuum=INCREMENTAL");
       writeAheadLog = openWriteAheadLog(db, path);
       createOnce(db, projectId);
     }
@@ -80,14 +81,14 @@ export function openNumberedStore(
   }
 }
 
+const isCreated = (db: DatabaseSync) =>
+  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='graph_meta'").get();
 function createOnce(db: DatabaseSync, projectId: string | undefined): void {
-  const created = () =>
-    db.prepare("SELECT 1 FROM sqlite_master WHERE name='graph_meta'").get();
-  if (created()) return;
+  if (isCreated(db)) return;
   beginImmediate(db);
   try {
     // Another process may have created it while this one waited.
-    if (!created()) {
+    if (!isCreated(db)) {
       db.exec(
         "CREATE TABLE graph_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)",
       );
