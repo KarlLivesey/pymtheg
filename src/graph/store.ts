@@ -471,6 +471,13 @@ export function libraryUseCount(
     !libraryTable(store) ? 0 : linkRows.libraryUseCount(store.db, unit, symbol),
   );
 }
+/** Whether this connection's first index runs without the deferred triggers.
+ * It has links to decide only after its claim, which dropped them. */
+function withoutTriggers(store: SqliteGraphStore): boolean {
+  return (
+    store.indexRun.state === "written" && !!store.indexRun.triggersDeferred
+  );
+}
 /**
  * C-37: a write of many rows, one module's resolution, as steps of one
  * link each. Inside a batch scope (under the write-ahead log, with the
@@ -509,7 +516,9 @@ export function resolveLinks(
   );
   if (!sameLinks(current, desired)) {
     const sql = writer(store);
-    inSteps(store, (write) => writeTargets(current, desired, sql, write));
+    inSteps(store, (write) =>
+      writeTargets(current, desired, sql, write, withoutTriggers(store)),
+    );
   }
 }
 export function replaceAnalysis(
@@ -607,8 +616,13 @@ function writeAnalysis(
   if (sameLinks(current, desired)) return;
   const sql = writer(store);
   inSteps(store, (write) => {
-    writeAnalysisRows(current, desired, sql, write, (link) =>
-      storeHooks.insertLink(store, link, sql),
+    writeAnalysisRows(
+      current,
+      desired,
+      sql,
+      write,
+      (link) => storeHooks.insertLink(store, link, sql),
+      withoutTriggers(store),
     );
   });
 }

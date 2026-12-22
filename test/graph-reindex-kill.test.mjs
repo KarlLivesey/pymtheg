@@ -55,6 +55,22 @@ function schemaObjects(path) {
   }
 }
 
+/** A store's per-file rollup, and the files waiting to be rolled up. */
+function rollupRows(path) {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    return {
+      files: db.prepare("SELECT * FROM graph_rollup_files ORDER BY path").all(),
+      pairs: db
+        .prepare("SELECT * FROM graph_rollup_pairs ORDER BY src,dst,kind,class")
+        .all(),
+      waiting: db.prepare("SELECT path FROM graph_rollup_dirty").all().length,
+    };
+  } finally {
+    db.close();
+  }
+}
+
 /**
  * Indexes `files`, applies `edit`, and kills the re-index after its first,
  * middle, second-to-last and last write, each on a fresh copy, then checks
@@ -98,10 +114,16 @@ async function killPoints(files, edit, { firstIndex = false } = {}) {
       // Killed before it built the link indexes its early rows go without.
       const names = schemaObjects(graph(root)).map(({ name }) => name);
       assert.ok(!names.includes("graph_link_file"));
+      // Nor has it the triggers its rows go without, so its rollup is not
+      // current; the run that repairs it restores both.
+      assert.ok(!names.includes("graph_rollup_link_added"));
+      assert.ok(rollupRows(graph(root)).waiting > 0);
       const repaired = await executeGraph({ command: "index", root });
       assert.equal(repaired.sync.complete, true);
       assert.deepEqual(compareRows(storeRows(graph(root)), cold), []);
       assert.deepEqual(schemaObjects(graph(root)), schemaObjects(emptyPath));
+      assert.deepEqual(rollupRows(graph(root)), rollupRows(coldPath));
+      assert.equal(rollupRows(coldPath).waiting, 0);
     }
     // How many writes the re-index makes when nothing kills it.
     const whole = join(base, "whole");
