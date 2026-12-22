@@ -100,12 +100,18 @@ function reasonOf(r: GoResolver, desc: Desc, from: string): UnresolvedReason {
   }
 }
 
-/** Whether a name or member was found, and is a variable, constant or field. */
+/** Whether a name or member is known to be a value: not a type or function. */
 function namesValue(r: GoResolver, desc: Desc, from: string): boolean {
+  // Only a package has types as members: what a value has is a value.
+  if (desc.k === "sel") {
+    const base = denote(r, desc.x, from, 0);
+    if (base.e === "syms" && !base.syms.some(isTypeSymbol)) return true;
+  }
   const found =
     desc.k === "sel"
       ? select(r, desc, from, 0, true)
       : denote(r, desc, from, 0);
+  if (found.e === "external") return found.std?.t === "value";
   return (
     found.e === "syms" &&
     found.syms.length > 0 &&

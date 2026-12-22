@@ -22,6 +22,7 @@ const source = `package p
 import (
 	"example.org/lib"
 	"nosuch"
+	"os"
 )
 
 type Op func(int) int
@@ -274,6 +275,7 @@ func Convert[T ~int](n int, fs []func(), r router) T {
 	lib.New[box[int]]()
 	lib.New[lib.Box[int]]()
 	lib.Handlers[index[0]]()
+	lib.Handlers[os.Args[1]]()
 	for _, each := range fs {
 		each()
 	}
@@ -492,6 +494,7 @@ test("calls through one local func literal target the enclosing function; parame
         ["each", "function-value"],
         ["lib.Handlers[0]", "function-value"],
         ["lib.Handlers[index[0]]", "function-value"],
+        ["lib.Handlers[os.Args[1]]", "function-value"],
         ["lib.New", "import-unresolved"],
         ["lib.New", "import-unresolved"],
         ["nosuch.Do", "import-unresolved"],
