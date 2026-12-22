@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import ts from "typescript";
 import { matchesPattern } from "../../registry.js";
-import { CONTEXT_PATTERNS } from "./module-claims.js";
+import { CONTEXT_PATTERNS, statistics } from "./module-claims.js";
 
 export const LIB_ROOT = "/__pymtheg_typescript_lib__";
 const libDirectory = dirname(
@@ -12,6 +12,11 @@ const libDirectory = dirname(
 );
 // Library declarations are package assets of the pinned compiler, never project files.
 const libCache = new Map<string, ts.SourceFile | null>();
+/**
+ * A library file's parse, made once and shared by every program of the
+ * process, whatever its options: the parse asks for the latest target, and
+ * the compiler binds a declaration file the same way under every option.
+ */
 export function libFile(path: string): ts.SourceFile | undefined {
   const name = path.slice(LIB_ROOT.length + 1);
   if (!/^lib\.[\w.]+\.d\.ts$|^lib\.d\.ts$/.test(name)) return undefined;
@@ -22,6 +27,7 @@ export function libFile(path: string): ts.SourceFile | undefined {
     } catch {
       text = undefined;
     }
+    if (text !== undefined) statistics.libraryParses++;
     libCache.set(
       name,
       text === undefined
@@ -32,37 +38,42 @@ export function libFile(path: string): ts.SourceFile | undefined {
   return libCache.get(name) ?? undefined;
 }
 /**
- * C-40: forgets the parsed library files. Programs share them, and a
- * checker can record its own facts on their symbols, so the cache can keep
- * the last program and its checker alive after an analysis: on
- * microsoft/TypeScript the 27,000-file program, 2.7 GB of a 4.2 GB heap,
- * held through every later write and resolution. Called when an analysis
- * returns, unless its session keeps them (`keptLibraryFiles`); the next
- * one parses them again.
+ * C-40: forgets the parsed library files, when an analysis returns whose
+ * session does not keep them (`keptLibraryFiles`).
  */
 export function releaseLibraryFiles(): void {
   libCache.clear();
-  libraryKey = undefined;
   keptHandle = undefined;
 }
-/** The key of the programs the cached library files were parsed for. */
-let libraryKey: string | undefined;
 /**
- * Before a program is built (C-69): forgets the parsed library files unless
- * the last program was built under the same `key`. Programs of one key have
- * the same compiler options, so each checker merges the same library
- * declarations and replaces the facts the previous one recorded on them:
- * at most the previous program stays reachable while this one is built.
- * The small inferred programs share a key, and so do a session's runs over
- * the same project: parsing the library files for each of thousands of them,
- * or for each edit's sync, would cost most of their analysis.
+ * Takes the last checker's symbols off the library files, which would
+ * otherwise keep its whole program alive while the next one is built (C-69)
+ * and after the analysis (C-40). When two declarations of a namespace's
+ * member conflict (`WebAssembly` in both the dom and the webworker
+ * libraries), the compiler makes its merged namespace the parent of the
+ * library's own member. That is the only object a checker writes on a symbol
+ * it did not make (TypeScript 5.9, `mergeSymbolTable`); its other facts are
+ * its own, looked up by the symbol's number. The binder's parent of an
+ * exported symbol is the symbol that exports it.
  */
-export function libraryFilesFor(key: string | undefined): void {
-  if (key === undefined || key !== libraryKey) {
-    libCache.clear();
-    keptHandle = undefined;
+export function detachLibraryFiles(): void {
+  const pending: { table: ts.SymbolTable; owner?: ts.Symbol }[] = [];
+  for (const file of libCache.values()) {
+    const locals = (file as { locals?: ts.SymbolTable } | null)?.locals;
+    if (locals) pending.push({ table: locals });
   }
-  libraryKey = key;
+  const seen = new Set<ts.Symbol>();
+  for (let next = pending.pop(); next; next = pending.pop())
+    for (const symbol of next.table.values()) {
+      if (seen.has(symbol)) continue;
+      seen.add(symbol);
+      const bound = symbol as { parent?: ts.Symbol | undefined };
+      if (bound.parent && bound.parent.flags & ts.SymbolFlags.Transient)
+        bound.parent = next.owner;
+      // Only namespaces' exports hold namespaces, whose members can conflict.
+      if (symbol.exports)
+        pending.push({ table: symbol.exports, owner: symbol });
+    }
 }
 /** The value a session keeps the cached library files with, if one does. */
 let keptHandle: { [Symbol.dispose](): void } | undefined;
@@ -70,14 +81,11 @@ let keptHandle: { [Symbol.dispose](): void } | undefined;
  * The cached library files as a value a session keeps between its runs. The
  * session disposes it once it no longer keeps it (the session is dropped, a
  * run does not complete or does not keep it again), and that forgets them
- * unless they were parsed again since. Undefined, and the files forgotten,
- * when a checker attached its own symbols to them (`checkerAttached`).
+ * unless they were parsed again since.
  */
 export function keptLibraryFiles(): { [Symbol.dispose](): void } | undefined {
-  if (!libCache.size || checkerAttached()) {
-    releaseLibraryFiles();
-    return undefined;
-  }
+  if (!libCache.size) return undefined;
+  detachLibraryFiles();
   const handle = keptHandle ?? {
     [Symbol.dispose]: () => {
       if (keptHandle === handle) releaseLibraryFiles();
@@ -85,31 +93,6 @@ export function keptLibraryFiles(): { [Symbol.dispose](): void } | undefined {
   };
   keptHandle = handle;
   return handle;
-}
-/**
- * Whether a library symbol's parent is a symbol a checker made. When two
- * declarations of a namespace's member conflict (`WebAssembly` in both the
- * dom and the webworker libraries), the compiler makes the merged namespace
- * the parent of the library's own member, and through the merged symbol's
- * type the library file holds that checker and its whole program.
- */
-function checkerAttached(): boolean {
-  const pending: ts.SymbolTable[] = [];
-  for (const file of libCache.values()) {
-    const locals = (file as { locals?: ts.SymbolTable } | null)?.locals;
-    if (locals) pending.push(locals);
-  }
-  const seen = new Set<ts.Symbol>();
-  for (let table = pending.pop(); table; table = pending.pop())
-    for (const symbol of table.values()) {
-      if (seen.has(symbol)) continue;
-      seen.add(symbol);
-      const parent = (symbol as { parent?: ts.Symbol }).parent;
-      if (parent && parent.flags & ts.SymbolFlags.Transient) return true;
-      if (symbol.exports) pending.push(symbol.exports);
-      if (symbol.members) pending.push(symbol.members);
-    }
-  return false;
 }
 
 export const toVirtual = (path: string) => "/" + path;
