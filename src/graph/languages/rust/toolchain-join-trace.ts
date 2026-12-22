@@ -148,14 +148,15 @@ export interface TraceRecorder {
   readonly scip: ScipOccurrences;
   readonly texts: ReadonlyMap<string, FileText>;
   readonly symbols: ReadonlyMap<string, readonly ByteSymbol[]>;
-  readonly ambiguous: ReadonlySet<string>;
+  /** Whether a `name version` key in a file can name several packages. */
+  readonly ambiguous: (path: string, key: string) => boolean;
 }
 
 export function createTraceRecorder(
   scip: ScipOccurrences,
   texts: ReadonlyMap<string, FileText>,
   symbols: ReadonlyMap<string, readonly ByteSymbol[]>,
-  ambiguous: ReadonlySet<string>,
+  ambiguous: TraceRecorder["ambiguous"],
 ): TraceRecorder {
   return {
     traces: new Map(),
@@ -180,7 +181,7 @@ function entryOf(
   // A crate root (`crate::`, `self::` at the root) always exists.
   if (category(p) === "crate-root") return null;
   // Which package an ambiguous key names cannot be told: unseen.
-  if (rec.ambiguous.has(`${p.crate} ${p.version}`)) return { k: "generated" };
+  if (rec.ambiguous(path, `${p.crate} ${p.version}`)) return { k: "generated" };
   if (!checkoutCrates.has(`${p.crate} ${p.version}`))
     return { k: "library", crate: p.crate };
   const def = defs.get(o.key);

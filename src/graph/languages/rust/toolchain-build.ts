@@ -10,6 +10,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { readToml, table } from "./toml.js";
+import { markedVersion, sharedKeys } from "./toolchain-cargo.js";
 import type { CargoRunFacts, RunOptions } from "./toolchain-cargo-run.js";
 import { cancelled, type RustInstallation } from "./toolchain-install.js";
 import {
@@ -24,6 +25,8 @@ export interface BuiltProject {
   file: ProjectFile;
   /** The cfgs each package of the project was built with. */
   packages: PackageBuilds[];
+  /** The packages an index made from the file still names alike. */
+  ambiguousCrates: string[];
 }
 
 /**
@@ -129,6 +132,7 @@ export async function builtProject(
       sysroot: run.sysroot,
       cargo: install.cargo,
     }),
+    ambiguousCrates: sharedKeys(metadata, markedVersion),
     packages: packageBuilds(
       workspace,
       [...cfg, "rust_analyzer"],
