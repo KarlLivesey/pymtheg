@@ -20,6 +20,7 @@ await build({
   stdin: {
     contents: `export { API } from "typescript-native/sync";
 export { createFileSystem } from "typescript-native/fs";
+export { SyntaxKind } from "typescript-native/ast";
 export const version = ${JSON.stringify(version)};`,
     resolveDir: ".",
   },

@@ -133,6 +133,7 @@ function sectionResult(
       anyFailed: false,
       unread: new Set(),
       failedNames: new Map(),
+      namesOnly: false,
       failedMerges: new Map(),
     },
     libraryReader([], [], new Set(), new Set(), new Map()),

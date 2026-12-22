@@ -36,6 +36,8 @@ export class CompilerEnded extends Error {
   constructor(
     /** Ended by the run's owner (a cancel): nothing may be started again. */
     readonly cancelled: boolean,
+    /** It answered what cannot be read, and may still run. */
+    readonly garbled = false,
   ) {
     super("The TypeScript compiler process ended before it answered");
   }
@@ -54,6 +56,11 @@ export interface CompilerProcess {
   fileSystem(
     files: Iterable<readonly [path: string, text: string]>,
   ): ReturnType<typeof FileSystem.createFileSystem>;
+  /** The names of its syntax kinds, by number. */
+  readonly kinds: Readonly<Record<number, string>>;
+  /** The folder it knows its library by, and that library's texts. */
+  readonly libraryFolder: string;
+  libraryText(name: string): string | undefined;
   /** How the process ended, once it has: keeps this process waiting. */
   ended(): Promise<Ending>;
   /** Ends the process and whatever it started. */
@@ -104,12 +111,16 @@ exec "$@"`;
 interface Installed {
   readonly executable: string;
   readonly client: Client;
-  /** The library's declarations, by the path the compiler asks for. */
-  readonly library: readonly (readonly [string, string])[];
+  readonly libraryFolder: string;
+  /** The library's declarations, by name. */
+  readonly library: ReadonlyMap<string, string>;
 }
 /** What scripts/native-client.mjs bundles. */
 type Client = Pick<typeof Sync, "API"> &
-  Pick<typeof FileSystem, "createFileSystem"> & { readonly version: string };
+  Pick<typeof FileSystem, "createFileSystem"> & {
+    readonly version: string;
+    readonly SyntaxKind: Readonly<Record<number, string>>;
+  };
 
 let installed: Installed | null | undefined;
 /** The client and the program for this platform, or null without them. */
@@ -130,13 +141,13 @@ function findInstalled(): Installed | null {
         process.platform === "win32" ? "tsc.exe" : "tsc",
       ),
       client,
-      library: readdirSync(beside)
-        .filter((name) => name.endsWith(".d.ts"))
-        .sort()
-        .map((name) => [
-          join(beside, name),
-          readFileSync(join(beside, name), "utf8"),
-        ]),
+      libraryFolder: beside.replaceAll("\\", "/"),
+      library: new Map(
+        readdirSync(beside)
+          .filter((name) => name.endsWith(".d.ts"))
+          .sort()
+          .map((name) => [name, readFileSync(join(beside, name), "utf8")]),
+      ),
     };
   } catch {
     // Not installed (an optional dependency), or none for this platform.
@@ -150,11 +161,13 @@ type Started = {
   release: () => void;
 };
 
-/** On Linux and macOS: supervised, in a process group of its own. */
+/** On Linux and macOS: supervised, in a process group of its own. `made` is
+ * told of the process before anything waits for it. */
 function startSupervised(
   executable: string,
   env: NodeJS.ProcessEnv,
   budgetMb: number,
+  made: (child: ChildProcess) => void,
 ): Started | undefined {
   const child = spawn(
     "/bin/sh",
@@ -170,6 +183,7 @@ function startSupervised(
   );
   // A program that cannot start says so later; without a listener it throws.
   child.on("error", () => {});
+  made(child);
   type Piped = {
     _handle?: { fd: number; setBlocking?: (on: boolean) => void };
     unref(): void;
@@ -197,6 +211,7 @@ const WINDOWS_TRIES = 3000;
 function startOnWindows(
   executable: string,
   env: NodeJS.ProcessEnv,
+  made: (child: ChildProcess) => void,
 ): Started | undefined {
   const pipe = `\\\\.\\pipe\\pymtheg-compiler-${process.pid}-${randomBytes(16).toString("hex")}`;
   const child = spawn(executable, [...ARGUMENTS, "--pipe", pipe], {
@@ -205,6 +220,7 @@ function startOnWindows(
     env,
   });
   child.on("error", () => {});
+  made(child);
   if (child.pid === undefined) return undefined;
   const pause = new Int32Array(new SharedArrayBuffer(4));
   for (let left = WINDOWS_TRIES; left > 0; left--)
@@ -232,7 +248,7 @@ export function startCompiler(
   if (memoryMb < LEAST_MB) return undefined;
   installed ??= findInstalled();
   if (!installed) return undefined;
-  const { executable, client, library } = installed;
+  const { executable, client, library, libraryFolder } = installed;
   // Nothing of the user's environment reaches it. Two threads and a late
   // collection cost the least processor time measured.
   const env = {
@@ -241,14 +257,19 @@ export function startCompiler(
     GOMAXPROCS: "2",
     ...(process.platform === "win32" && { SystemRoot: process.env.SystemRoot }),
   };
+  /** Its place among the run's process groups, taken as it is made. */
+  const taken: { slot: number | "full" } = { slot: -1 };
+  const made = ({ pid }: ChildProcess) => {
+    if (pid !== undefined) taken.slot = recordChildGroup(pid);
+  };
   const started =
     process.platform === "win32"
-      ? startOnWindows(executable, env)
-      : startSupervised(executable, env, memoryMb);
+      ? startOnWindows(executable, env, made)
+      : startSupervised(executable, env, memoryMb, made);
   if (!started) return undefined;
   const { child, pipes, release } = started;
   const pid = child.pid!;
-  const slot = recordChildGroup(pid);
+  const { slot } = taken;
   let closed = false;
   const ending = new Promise<Ending>((resolve) =>
     child.once("exit", (code, signal) => resolve({ code, signal })),
@@ -265,9 +286,12 @@ export function startCompiler(
     return undefined;
   }
   child.unref();
-  const lost = () =>
+  const lost = (garbled: boolean) =>
     // The owner empties the slot of each group it kills.
-    new CompilerEnded(!closed && slot >= 0 && !isChildGroupRecorded(slot, pid));
+    new CompilerEnded(
+      !closed && slot >= 0 && !isChildGroupRecorded(slot, pid),
+      garbled,
+    );
   const api = new client.API({
     transport: compilerTransport(pipes, lost, close),
   });
@@ -282,7 +306,16 @@ export function startCompiler(
   return {
     pid,
     api,
-    fileSystem: (files) => client.createFileSystem([...files, ...library]),
+    fileSystem: (files) =>
+      client.createFileSystem([
+        ...files,
+        ...[...library].map(
+          ([name, text]) => [`${libraryFolder}/${name}`, text] as const,
+        ),
+      ]),
+    kinds: client.SyntaxKind,
+    libraryFolder,
+    libraryText: (name) => library.get(name),
     ended: () => {
       child.ref();
       return ending;
@@ -322,10 +355,13 @@ export async function inParts<Item, Result>(
         done.answered.push({ items: part, result: work(compiler, part) });
       } catch (error) {
         if (!(error instanceof CompilerEnded) || error.cancelled) throw error;
+        // One that answers what cannot be read still runs: ended here, its
+        // signal is ours.
+        if (error.garbled) compiler.close();
         const { signal } = await compiler.ended();
         compiler.close();
         compiler = undefined;
-        if (signal) throw error;
+        if (signal && !error.garbled) throw error;
         const half = Math.ceil(part.length / 2);
         if (part.length === 1) done.failed.push(part[0]!);
         else waiting.push(part.slice(half), part.slice(0, half));

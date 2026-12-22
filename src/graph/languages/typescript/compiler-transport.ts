@@ -42,17 +42,23 @@ function binary(bytes: Uint8Array): Uint8Array[] {
 
 /**
  * A transport over `pipes`. `lost` makes the error every request throws once
- * the pipes fail: the process has ended, or what it sent cannot be read.
+ * the pipes fail: the process has ended, or (`garbled`) it sent what cannot
+ * be read, and may still run.
  */
 export function compilerTransport(
   pipes: { read: number; write: number },
-  lost: () => Error,
+  lost: (garbled: boolean) => Error,
   close: () => void,
 ): SyncTransport {
   const ahead = Buffer.allocUnsafeSlow(READ_AHEAD);
   let at = 0;
   let end = 0;
   let usable = true;
+  let garbled = false;
+  const unreadable = (what: string) => {
+    garbled = true;
+    return Error(`The compiler process sent ${what}`);
+  };
 
   const receive = (into: Uint8Array): number => {
     const count = whenReady(() => readSync(pipes.read, into));
@@ -82,7 +88,7 @@ export function compilerTransport(
     if (kind === BIN_8) return take(take(1)[0]!);
     if (kind === BIN_16) return take(take(2).readUInt16BE(0));
     if (kind === BIN_32) return take(take(4).readUInt32BE(0));
-    throw Error("The compiler process sent something else than an answer");
+    throw unreadable("no length");
   };
   const send = (method: string, payload: Uint8Array) => {
     const message = Buffer.concat([
@@ -95,23 +101,23 @@ export function compilerTransport(
   };
 
   const request = (method: string, payload: Uint8Array): Buffer => {
-    if (!usable) throw lost();
+    if (!usable) throw lost(garbled);
     let kind: number | undefined;
     let name: string;
     let answer: Buffer;
     try {
       send(method, payload);
-      if (take(1)[0] !== ARRAY_OF_3) throw Error("Not a message");
+      if (take(1)[0] !== ARRAY_OF_3) throw unreadable("no message");
       kind = take(1)[0];
       name = takeBinary().toString();
       answer = takeBinary();
       // Nothing is asked of us (no callback is registered), so any other
       // message means the two sides are out of step.
       if ((kind !== ANSWER && kind !== FAILED) || name !== method)
-        throw Error("Not an answer to the request");
+        throw unreadable("no answer to the request");
     } catch {
       usable = false;
-      throw lost();
+      throw lost(garbled);
     }
     if (kind === FAILED) throw Error(answer.toString());
     transport.lastBytesSent = payload.length;
