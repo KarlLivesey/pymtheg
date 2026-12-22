@@ -179,12 +179,52 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
             .replace("Answer = Old", "Answer = New"),
         ),
     ],
+    // Imports the file's declarations do not read, or read under another
+    // name for the same package: only its own directory is decided again,
+    // though `sq.Result` reaches a value other packages select from.
+    [
+      "an import no declaration reads is added",
+      () =>
+        edit(
+          "sf/b.go",
+          'import "example.com/m/sq"\n',
+          'import (\n\t"example.com/m/lib"\n\t"example.com/m/sq"\n\t"strings"\n)\n\nfunc Text() { strings.ToUpper(""); q.B.Len() }\n',
+        ),
+    ],
+    [
+      "an import and its uses are renamed",
+      () =>
+        write(
+          "sf/b.go",
+          files["sf/b.go"]
+            .replace('"example.com/m/sq"', 'r "example.com/m/sq"')
+            .replace("sq.Result", "r.Result"),
+        ),
+    ],
+    [
+      "only the import is renamed",
+      () => edit("sf/b.go", '"example.com/m/sq"', 'r "example.com/m/sq"'),
+    ],
+    [
+      "an import takes a predeclared type's name",
+      () =>
+        edit(
+          "dot/dot.go",
+          "package dot\n",
+          'package dot\n\nimport int "strings"\n',
+        ),
+    ],
     [
       "go.mod's module path changes",
       () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),
     ],
     ["go.work appears", () => write("go.work", "go 1.22\n\nuse .\n")],
   ];
+  /** Changed names, and files decided again, of the narrow import edits. */
+  const ownDirectory = new Map([
+    ["an import no declaration reads is added", [1, 3]],
+    ["an import and its uses are renamed", [1, 3]],
+  ]);
   try {
     const registry = await discoverLanguages();
     const session = indexSession({ registry });
@@ -225,6 +265,15 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
           ],
           [true, true],
           JSON.stringify(graphWork.counts),
+        );
+      if (ownDirectory.has(name))
+        assert.deepEqual(
+          [
+            graphWork.counts["go.incrementalNames"],
+            graphWork.counts["analyze.go.decisionFiles"],
+          ],
+          ownDirectory.get(name),
+          `${name}: ${JSON.stringify(graphWork.counts)}`,
         );
       const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));
       const path = join(base, `cold-${step}.sqlite`);
@@ -320,6 +369,29 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     await carrier.step("an import of a directory with no Go file");
     carrier.put("b/b.go", broken);
     await carrier.step("that directory gains a failed file");
+    // `c.U`'s method set is not known (a method on an alias of a pointer),
+    // so once `c` imports `to` it may hold `to`'s unexported method: `a.T`,
+    // in a file that names neither edit, no longer provably implements.
+    const reach = project("reach");
+    const unknown =
+      "package c\n\ntype V struct{}\n\ntype A = *V\n\nfunc (A) N() {}\n\ntype U struct{}\n";
+    reach.put(
+      "a/a.go",
+      'package a\n\nimport (\n\t"example.com/m/c"\n\t"example.com/m/to"\n)\n\ntype T struct {\n\tto.S\n\tc.U\n}\n',
+    );
+    reach.put(
+      "to/to.go",
+      "package to\n\ntype I interface{ m() }\n\ntype S struct{}\n\nfunc (S) m() {}\n",
+    );
+    reach.put("c/c.go", unknown);
+    await reach.step("a package that does not reach the interface's");
+    reach.put(
+      "c/c.go",
+      `${unknown.replace("package c\n", 'package c\n\nimport "example.com/m/to"\n')}\nfunc F() { _ = to.S{} }\n`,
+    );
+    await reach.step("it imports that package");
+    reach.put("c/c.go", unknown);
+    await reach.step("that import is removed again");
     // A run that fails between the notes build and the resolution build
     // takes what the notes build made with it: the next run, in another
     // store of the same project (the same key), makes its own and is
