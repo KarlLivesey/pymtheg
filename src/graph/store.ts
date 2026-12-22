@@ -229,30 +229,8 @@ export function replaceContextsUnhooked(
   files: readonly ContextFile[],
 ): void {
   store.readCheckpoint?.();
-  // This writer stores JSON.stringify(file) verbatim. Compare one stored
-  // body at a time without decoding and cloning every context again.
-  const changed = new Map(
-    files.map((file) => [file.path, JSON.stringify(file)]),
-  );
-  if (changed.size !== files.length) throw Error("Duplicate context file");
-  const removed: string[] = [];
-  const rows = store.db.prepare("SELECT path,body FROM graph_contexts");
-  for (const row of rows.iterate()) {
-    const path = row.path as string;
-    const body = changed.get(path);
-    if (body === undefined) removed.push(path);
-    else if (body === row.body) changed.delete(path);
-  }
-  if (!changed.size && !removed.length) return;
-  removed.sort(compare);
-  storeHooks.transaction(store, () => {
-    const remove = store.db.prepare("DELETE FROM graph_contexts WHERE path=?");
-    const insert = store.db.prepare(
-      "INSERT INTO graph_contexts VALUES (?,?) ON CONFLICT(path) DO UPDATE SET body=excluded.body",
-    );
-    for (const path of removed) remove.run(path);
-    for (const [path, body] of changed) insert.run(path, body);
-  });
+  const write = fileRows.contextWrites(store.db, files);
+  if (write) storeHooks.transaction(store, write);
 }
 export function isParseFailure(store: SqliteGraphStore, path: string): boolean {
   store.readCheckpoint?.();

@@ -4,9 +4,9 @@
 // stopped, so the next one parses only what changed.
 import type { GraphFile } from "../types.js";
 import { firstKey } from "./keys.js";
-import { insertSymbols, resultRow } from "./rows.js";
+import { insertSymbols, resultRow, writeFile } from "./rows.js";
 import { indexParsed } from "./schema.js";
-import { statement, write, writeFile, type NumberedStore } from "./store.js";
+import { statement, write, type NumberedStore } from "./store.js";
 import { textOf } from "./text.js";
 
 /** What a file was parsed from. */

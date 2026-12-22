@@ -2,11 +2,11 @@
 // The tables of a graph stored by number (keys.ts). Each fact is stored
 // once: a row's file, module and origin follow from its key, its status from
 // its file, and only `data` and `facts` are JSON.
-import type { DatabaseSync } from "node:sqlite";
+import type { DatabaseSync, StatementSync } from "node:sqlite";
 import { sqliteFailure } from "../../storage/sqlite-errors.js";
 import { STRUCTURE } from "../store-rollup.js";
 import { problemStatus } from "../store-schema.js";
-import { fileOfKey } from "./keys.js";
+import { fileOfKey, firstKey } from "./keys.js";
 
 /** The schema version a graph stored by number records. */
 export const NUMBERED_SCHEMA = "7";
@@ -16,8 +16,10 @@ export const linkStates = ["unresolved", "library", "resolved"] as const;
 /** The rollup's class for a complete set of several targets. */
 const ALL_OF = linkStates.length;
 
-/** `public` is the id's 32 bytes; `identity` is null where it is the name. */
-const symbolColumns = `(id INTEGER PRIMARY KEY,public BLOB NOT NULL,name TEXT NOT NULL,identity TEXT,kind INTEGER NOT NULL,start INTEGER NOT NULL,stop INTEGER NOT NULL,ordinal INTEGER NOT NULL,key TEXT NOT NULL,data TEXT)`;
+/** `public` is the id's 32 bytes; `identity` is null where it is the name.
+ * `place` is the symbol's place in its analysis: an edit moves a symbol, but
+ * leaves it the number that links name it by. */
+const symbolColumns = `(id INTEGER PRIMARY KEY,public BLOB NOT NULL,name TEXT NOT NULL,identity TEXT,kind INTEGER NOT NULL,start INTEGER NOT NULL,stop INTEGER NOT NULL,ordinal INTEGER NOT NULL,key TEXT NOT NULL,data TEXT,place INTEGER NOT NULL)`;
 /** A file's result without its symbols and links: what queries over many
  * files read, then the columns that can be long. `facts` is written as its
  * language hands it over, in text or bytes. */
@@ -25,12 +27,13 @@ const resultHead = `id INTEGER PRIMARY KEY,status TEXT NOT NULL,failure TEXT`;
 const resultBody = `diagnostics TEXT NOT NULL,facts`;
 
 /** What both stages of a first index share: the files, their text, the words
- * (kinds and modules) that rows hold by number, and the context files as the
- * store in use keeps them. */
+ * (kinds and modules) that rows hold by number, and the context files and the
+ * rows of the completion record as the store in use keeps them. */
 const sharedTables = `CREATE TABLE word(id INTEGER PRIMARY KEY,text TEXT NOT NULL UNIQUE);
   CREATE TABLE file(id INTEGER PRIMARY KEY AUTOINCREMENT,path TEXT NOT NULL UNIQUE,module INTEGER NOT NULL,hash TEXT NOT NULL,version TEXT NOT NULL);
   CREATE TABLE source(id INTEGER PRIMARY KEY,text TEXT NOT NULL);
-  CREATE TABLE graph_contexts(path TEXT PRIMARY KEY,body TEXT NOT NULL);`;
+  CREATE TABLE graph_contexts(path TEXT PRIMARY KEY,body TEXT NOT NULL);
+  CREATE TABLE graph_command_rows(kind TEXT NOT NULL,path TEXT NOT NULL,record TEXT NOT NULL,PRIMARY KEY(kind,path)) WITHOUT ROWID;`;
 /** The parsed files of an index that has not finished: what its analysis
  * reads and what answers meanwhile. */
 const parsedTables = `CREATE TABLE parsed_file(${resultHead},${resultBody},links TEXT NOT NULL);
@@ -98,17 +101,45 @@ const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX file_pair_dst ON file_pair(dst);`;
 
 /** The links from each file to each other, by kind and class (what
- * store-rollup.ts keeps for the graph it describes). */
-const pairs = `INSERT INTO file_pair
-    SELECT ${fileOfKey("l.id")},${fileOfKey("l.target")},l.kind,CASE WHEN l.target IS NULL AND l.state=2 THEN 1 ELSE l.state END,count(*)
-    FROM link l JOIN word w ON w.id=l.kind
-    WHERE w.text<>'${STRUCTURE}' AND NOT (l.target IS NULL AND l.state=2 AND EXISTS(SELECT 1 FROM candidate WHERE link=l.id))
-    GROUP BY 1,2,3,4;
-  INSERT INTO file_pair
-    SELECT ${fileOfKey("c.link")},${fileOfKey("c.symbol")},l.kind,${ALL_OF},count(DISTINCT c.link)
-    FROM candidate c JOIN link l ON l.id=c.link JOIN word w ON w.id=l.kind
-    WHERE w.text<>'${STRUCTURE}' GROUP BY 1,2,3;
+ * store-rollup.ts keeps for the graph it describes), of the links and set
+ * members selected. */
+const pairsOf = (links: string, members: string) => `
+  SELECT ${fileOfKey("l.id")} AS src,${fileOfKey("l.target")} AS dst,l.kind,CASE WHEN l.target IS NULL AND l.state=2 THEN 1 ELSE l.state END AS state,count(*) AS links
+    FROM link l CROSS JOIN word w ON w.id=l.kind
+    WHERE ${links} AND w.text<>'${STRUCTURE}' AND NOT (l.target IS NULL AND l.state=2 AND EXISTS(SELECT 1 FROM candidate WHERE link=l.id))
+    GROUP BY 1,2,3,4
+  UNION ALL SELECT ${fileOfKey("c.link")},${fileOfKey("c.symbol")},l.kind,${ALL_OF},count(DISTINCT c.link)
+    FROM candidate c CROSS JOIN link l ON l.id=c.link CROSS JOIN word w ON w.id=l.kind
+    WHERE ${members} AND w.text<>'${STRUCTURE}' GROUP BY 1,2,3`;
+const pairs = `INSERT INTO file_pair ${pairsOf("1", "1")};
   CREATE INDEX file_pair_src ON file_pair(src);`;
+const pairsOfFile = pairsOf("l.id>=?1 AND l.id<?2", "c.link>=?1 AND c.link<?2");
+/** Makes a file's pairs what its links say, writing only those that differ. */
+export function refreshPairs(
+  sql: (text: string) => StatementSync,
+  file: number,
+): void {
+  const pair = ({ dst, kind, state, links }: Record<string, unknown>) =>
+    [dst, kind, state, links].join();
+  const wanted = new Map(
+    sql(pairsOfFile)
+      .all(firstKey(file), firstKey(file + 1))
+      .map((row) => [pair(row), row]),
+  );
+  for (const row of sql(
+    "SELECT rowid AS id,dst,kind,state,links FROM file_pair WHERE src=?",
+  ).all(file))
+    if (!wanted.delete(pair(row)))
+      sql("DELETE FROM file_pair WHERE rowid=?").run(row.id!);
+  for (const { dst, kind, state, links } of wanted.values())
+    sql("INSERT INTO file_pair VALUES (?,?,?,?,?)").run(
+      file,
+      dst!,
+      kind!,
+      state!,
+      links!,
+    );
+}
 /** Declarations' notes by any part of their text. The text itself stays in
  * the symbol's data. */
 const notes = `CREATE VIRTUAL TABLE note USING fts5(doc,tokenize='trigram',content='',contentless_delete=1);

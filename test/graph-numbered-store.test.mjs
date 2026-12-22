@@ -19,6 +19,7 @@ import * as analysed from "../dist/graph/numbered/analysed.js";
 import * as contexts from "../dist/graph/numbered/contexts.js";
 import * as decisions from "../dist/graph/numbered/decisions.js";
 import { newFileNumber, symbolKey } from "../dist/graph/numbered/keys.js";
+import * as edited from "../dist/graph/numbered/edits.js";
 import * as parsed from "../dist/graph/numbered/parsed.js";
 import * as reads from "../dist/graph/numbered/reads.js";
 import * as run from "../dist/graph/numbered/run.js";
@@ -28,9 +29,15 @@ import {
   folderChildren,
   folderLinkCounts,
 } from "../dist/graph/store-folders.js";
+import { readCompletedAnalysis } from "../dist/graph/store-run-state.js";
 import { refreshRollup } from "../dist/graph/store-rollup.js";
 import { graphStorage } from "../dist/graph/store.js";
-import { compareReads, recordedFiles } from "../scripts/reindex/numbered.ts";
+import {
+  compareReads,
+  numberedDifferences,
+  recordedFiles,
+  writeNumbered,
+} from "../scripts/reindex/numbered.ts";
 
 const SOURCES = {
   "go.mod": "module example.com/m\n\ngo 1.22\n",
@@ -51,9 +58,9 @@ const SOURCES = {
 };
 
 /** The one list of questions, put to a graph of each layout. */
-const assertSameReads = (stored, numberedGraph) =>
+const assertSameReads = (stored, numberedGraph, units) =>
   assert.deepEqual(
-    compareReads(stored, numberedGraph).filter(
+    compareReads(stored, numberedGraph, { units }).filter(
       ({ different }) => different.length,
     ),
     [],
@@ -81,7 +88,6 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   refreshRollup(current.db);
   graphStorage(current).close();
   const stored = openGraphReads(inUse);
-  t.after(() => stored.close());
   const files = recordedFiles(stored);
   const recorded = join(root, "recorded.json");
   writeFileSync(recorded, JSON.stringify(files));
@@ -159,7 +165,13 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const unanalysed = openGraphReads(join(root, "syntax.sqlite"));
   const early = openGraphReads(graph);
   assert.equal(early.atSyntaxLevel(), true);
-  assertSameReads(unanalysed, early);
+  const units = stored.reads.links().flatMap((link) => link.libraries ?? []);
+  assert.ok(units.length);
+  assertSameReads(
+    unanalysed,
+    early,
+    units.map(({ unit }) => unit),
+  );
   unanalysed.close();
   early.close();
   for (const { file, parseFailed } of files.slice(1))
@@ -188,8 +200,6 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   numbered.commitWrites(store);
 
   // Decided links are not shown before the finish, those to a library too.
-  const units = stored.reads.links().flatMap((link) => link.libraries ?? []);
-  assert.ok(units.length);
   for (const { unit, ecosystem } of units) {
     assert.equal(reads.libraryUseCount(reader, unit), 0);
     assert.equal(reads.hasLibraryUnit(reader, unit, ecosystem), false);
@@ -247,7 +257,122 @@ test("a first index by number survives a second run, a kill and a restart", asyn
 
   // Every read, of the finished graph.
   const finished = openGraphReads(graph);
-  t.after(() => finished.close());
   assert.equal(finished.atSyntaxLevel(), false);
   assertSameReads(stored, finished);
+  const [half] = finished.reads
+    .findSymbols()
+    .filter(({ name }) => !name.isWellFormed());
+  if (half)
+    assert.deepEqual([...finished.reads.nameTiers(half.name, 5, "")][0], [
+      half.id,
+    ]);
+  finished.close();
+  stored.close();
+
+  // The project changes: a declaration before others and a note, a file
+  // removed, one renamed with its use, one added and one that breaks.
+  const edits = {
+    "a/a.go": SOURCES["a/a.go"]
+      .replace("type Shape", "func First() {}\n\n// Shape is new.\ntype Shape")
+      .replace("// Shape has an area.\n", ""),
+    "b/b.go": undefined,
+    "web/one.ts": undefined,
+    "web/uno.ts": SOURCES["web/one.ts"],
+    "web/two.ts": SOURCES["web/two.ts"].replace("./one", "./uno"),
+    "c/c.go": SOURCES["b/b.go"].replaceAll("b", "c"),
+    "src/lib.rs": "pub fn {{{\n",
+  };
+  for (const [path, text] of Object.entries(edits)) {
+    mkdirSync(dirname(join(root, path)), { recursive: true });
+    if (text === undefined) rmSync(join(root, path));
+    else writeFileSync(join(root, path), text);
+  }
+  const later = openSqliteGraphStore(inUse);
+  await indexProject(root, await discoverLanguages(), graphStorage(later));
+  const laterContexts = graphStorage(later).contexts();
+  graphStorage(later).close();
+  const expected = openGraphReads(inUse);
+  const now = recordedFiles(expected);
+
+  const open = () => numbered.openNumberedStore(graph, projectId);
+  let editing = open();
+  const value = (sql) => Object.values(editing.db.prepare(sql).get() ?? {})[0];
+  const mark = () =>
+    value("SELECT value FROM graph_meta WHERE key='index-run'");
+  editing.db.exec("INSERT INTO graph_meta VALUES ('command-complete','x')");
+  const seen = run.runSequence(editing);
+  // The files changed after the run read them: a graph that was complete is
+  // left as it was, and no run is left to take over from.
+  assert.equal(
+    run.claimEdits(editing, seen, () => false),
+    false,
+  );
+  assert.throws(() => edited.removeFile(editing, "b/b.go"), {
+    message: /project changed after/,
+  });
+  assert.equal(mark(), undefined);
+  assert.ok(reads.hasFile(editing, "b/b.go"));
+  // Nor does a run get the graph that read it before that claim.
+  assert.throws(() => run.claimEdits(editing, seen), {
+    name: "GraphIndexTakenOver",
+  });
+
+  const applyEdits = () => {
+    contexts.writeContexts(editing, laterContexts);
+    const { file: uno } = now.find(({ file }) => file.path === "web/uno.ts");
+    if (reads.hasFile(editing, "web/one.ts"))
+      edited.renameFile(editing, "web/one.ts", uno);
+    for (const { path } of reads.fileSummaries(editing))
+      if (!now.some(({ file }) => file.path === path))
+        edited.removeFile(editing, path);
+    for (const { file, parseFailed } of now)
+      edited.replaceFile(editing, file, parseFailed);
+    // Links to what is gone are open before anything is decided again.
+    const dangling = `SELECT count(*) FROM link WHERE target NOT IN (SELECT id FROM symbol)`;
+    assert.equal(value(dangling), 0);
+    for (const { file, decided, added } of now)
+      decisions.writeDecisions(editing, file.path, decided, added);
+  };
+  const numbersOf = () =>
+    ["Shape", "one", "Cat"].map((name) =>
+      value(`SELECT min(id) FROM symbol WHERE name='${name}'`),
+    );
+  const numbers = numbersOf();
+  assert.equal(run.claimEdits(editing, run.runSequence(editing)), false);
+  // A write that failed after one that was kept leaves the mark, also when
+  // that one only took the last context file away.
+  contexts.writeContexts(editing, []);
+  numbered.commitWrites(editing);
+  assert.throws(() => edited.replaceFile(editing, { path: "/" }));
+  assert.ok(mark());
+  applyEdits();
+  numbered.commitWrites(editing);
+  // Stopped before its finish, it leaves its mark: the next run writes every
+  // file again, and finds every row as it is to be.
+  numbered.closeNumberedStore(editing);
+  editing = open();
+  // Also when that run stops at its first write.
+  for (let stopped = 0; stopped < 2; stopped++) {
+    assert.ok(mark());
+    assert.equal(run.claimEdits(editing, run.runSequence(editing)), true);
+    if (!stopped)
+      assert.throws(() => edited.replaceFile(editing, { path: "/" }));
+  }
+  const rowsWritten = () => value("SELECT total_changes()");
+  const written = rowsWritten();
+  applyEdits();
+  assert.equal(rowsWritten(), written);
+  run.finishEdits(editing, new Map([["go", "all"]]));
+  assert.equal(mark(), undefined);
+  assert.equal(readCompletedAnalysis(editing.db).get("go"), "all");
+  assert.deepEqual(numbersOf(), numbers);
+  numbered.closeNumberedStore(editing);
+
+  const fresh = join(root, "fresh.sqlite");
+  writeNumbered(expected, fresh);
+  assert.deepEqual(numberedDifferences(graph, fresh), []);
+  const after = openGraphReads(graph);
+  assertSameReads(expected, after);
+  after.close();
+  expected.close();
 });
