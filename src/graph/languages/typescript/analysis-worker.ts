@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One child process of a parallel TypeScript analysis (analysis-parallel.ts,
-// started by analysis-children.ts). It builds the same project model from
+// started by child-worker.ts). It builds the same project model from
 // the same snapshot, analyses each group the coordinator hands it as the
 // serial loop would, and sends what the group delivered, retracted and
 // loaded, with what it added to the failures and dependency inputs. The

@@ -20,6 +20,7 @@ import type {
   AnalyzedFile,
   GraphFile,
   LinkResolution,
+  SourceSize,
 } from "./types.js";
 
 export interface ParseStaging {
@@ -32,7 +33,7 @@ export function openStaging(): ParseStaging {
   db.exec("PRAGMA journal_mode=OFF");
   db.exec("PRAGMA synchronous=OFF");
   db.exec(
-    "CREATE TABLE graph_pending(path TEXT PRIMARY KEY,module TEXT NOT NULL,body TEXT NOT NULL)",
+    "CREATE TABLE graph_pending(path TEXT PRIMARY KEY,module TEXT NOT NULL,characters INTEGER NOT NULL,body TEXT NOT NULL)",
   );
   db.exec("CREATE INDEX graph_pending_module ON graph_pending(module)");
   db.exec("CREATE TABLE graph_results(path TEXT NOT NULL,body TEXT NOT NULL)");
@@ -50,8 +51,8 @@ export function closeStaging(staging: ParseStaging): void {
 /** Stages a parsed record; each path is staged once. */
 export function holdParsed(staging: ParseStaging, file: GraphFile): void {
   staging.db
-    .prepare("INSERT INTO graph_pending VALUES (?,?,?)")
-    .run(file.path, file.module, JSON.stringify(file));
+    .prepare("INSERT INTO graph_pending VALUES (?,?,?,?)")
+    .run(file.path, file.module, file.text.length, JSON.stringify(file));
 }
 
 /** The staged paths, in staging order. */
@@ -94,6 +95,19 @@ export function heldModulePaths(
     .prepare("SELECT path FROM graph_pending WHERE module=? ORDER BY rowid")
     .all(module)
     .map((row) => row.path as string);
+}
+
+/** One module's staged files and the length of their texts, none read. */
+export function heldModuleSize(
+  staging: ParseStaging,
+  module: string,
+): SourceSize {
+  const { files, characters } = staging.db
+    .prepare(
+      "SELECT count(*) AS files,total(characters) AS characters FROM graph_pending WHERE module=?",
+    )
+    .get(module)!;
+  return { files: files as number, characters: characters as number };
 }
 
 /** The staged records at these paths, decoded afresh, in staging order. */

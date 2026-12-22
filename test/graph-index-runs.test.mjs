@@ -22,6 +22,7 @@ import { captureInventory } from "../dist/graph/command-snapshot.js";
 import { projectSourceFilter } from "../dist/graph/commands-settings.js";
 import { fixedSource } from "../dist/graph/live-inventory.js";
 import { graphWork } from "../dist/graph/work.js";
+import { liveChildGroups } from "../dist/backends/child-groups.js";
 
 const production = await discoverLanguages();
 
@@ -159,13 +160,51 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       join(root, "g.go"),
       "package fixture\n\nfunc Greet() {}\n\nfunc Hi() { Greet() }\n",
     );
+    // The outlines are read in worker processes, as a large project's are
+    // (in this one where fewer than two fit), one file not valid code.
+    const large = { files: 500, characters: 4_000_000 };
+    const typescript = production.modules.find((m) => m.id === "typescript");
+    const names = Array.from({ length: 24 }, (_, i) => `many${10 + i}`);
+    const sources = names.map((name, i) => ({
+      path: `many/f${10 + i}.ts`,
+      text: i === 4 ? "export function (" : `export const ${name} = Date();\n`,
+    }));
+    mkdirSync(join(root, "many"));
+    for (const { path, text } of sources) writeFileSync(join(root, path), text);
+    const together = typescript.outlineMany(sources, large);
+    if (together) {
+      // Each as an outline in this thread gives it, in the order given.
+      const outcomes = [];
+      for await (const outcome of together) outcomes.push(outcome.result);
+      const alone = sources.map((source) => typescript.outline(source));
+      assert.deepEqual(outcomes, await Promise.all(alone));
+      assert.equal(outcomes[4], undefined);
+    }
     // Go's and TypeScript's analyses are both held.
     const analysing = gate();
     const goAnalysing = gate();
-    const first = executeGraph(
-      { command: "index", root },
-      { registry: pausing([goAnalysing, analysing], ["go", "typescript"]) },
+    const gated = pausing([goAnalysing, analysing], ["go", "typescript"]);
+    // The workers end as the tenth file is read, once one of them has
+    // answered: of two workers' eight files in flight, at most eight more
+    // are handed out for answers already on their way.
+    function* endingWorkers(files) {
+      let read = 0;
+      for (const file of files) {
+        if (++read === 10)
+          for (const pid of liveChildGroups()) process.kill(pid, "SIGKILL");
+        yield file;
+      }
+    }
+    const registry = languageRegistry(
+      gated.modules.map((module) => ({
+        ...module,
+        ...(module.outlineMany && {
+          outlineMany: (files, _size, signal) =>
+            module.outlineMany(endingWorkers(files), large, signal),
+        }),
+      })),
     );
+    const first = executeGraph({ command: "index", root }, { registry });
     await goAnalysing.reached;
     // A parsed file's own links are published with it, unresolved: a
     // caller meanwhile is a possible one, never a definite one.
@@ -205,6 +244,21 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       outlined.data.matches.map((symbol) => [symbol.name, symbol.status]),
       [["hello", "partial"]],
     );
+    // A worker answered one of the first two files; every file not handed to
+    // a worker before they ended (hello's too) is outlined in this process.
+    const published = async (name) =>
+      (
+        await executeGraph({
+          command: "search",
+          args: [name],
+          root,
+          noSync: true,
+        })
+      ).data.matches.map((symbol) => [symbol.name, symbol.status]);
+    const [one, two] = [await published(names[0]), await published(names[1])];
+    assert.ok(one.length + two.length >= 1);
+    for (const name of names.slice(18))
+      assert.deepEqual(await published(name), [[name, "partial"]]);
     // The outline's call sites too: b.ts's call of hello is a possible
     // caller, never a definite one.
     const outlinedCallers = await executeGraph({
