@@ -228,6 +228,21 @@ export function fileStatKey(path: string): string | undefined {
   );
 }
 
+/**
+ * A writer's page cache, connection-local and allocated as pages are touched:
+ * at most 1/64 of available system/container memory, with a 64 MiB ceiling.
+ * Explicit SQLite defaults and the standard cache on readers are kept.
+ */
+export function growPageCache(db: DatabaseSync): void {
+  const memory = Math.min(totalmem(), process.constrainedMemory() || Infinity);
+  const cacheKiB = Math.min(64 * 1024, Math.floor(memory / (64 * 1024)));
+  if (
+    cacheKiB > 2000 &&
+    db.prepare("PRAGMA cache_size").get()?.cache_size === -2000
+  )
+    db.exec(`PRAGMA cache_size=-${cacheKiB}`);
+}
+
 /** Opens the graph store at `path` (see `SqliteGraphStore`). */
 export function openSqliteGraphStore(
   path: string,
@@ -286,19 +301,7 @@ export function openSqliteGraphStore(
       return store;
     }
     store.path = path;
-    // Connection-local and allocated as pages are touched. Use at most
-    // 1/64 of available system/container memory, with a 64 MiB ceiling.
-    // Keep explicit SQLite defaults and the standard cache on readers.
-    const memory = Math.min(
-      totalmem(),
-      process.constrainedMemory() || Infinity,
-    );
-    const cacheKiB = Math.min(64 * 1024, Math.floor(memory / (64 * 1024)));
-    if (
-      cacheKiB > 2000 &&
-      db.prepare("PRAGMA cache_size").get()?.cache_size === -2000
-    )
-      db.exec(`PRAGMA cache_size=-${cacheKiB}`);
+    growPageCache(db);
     db.exec("PRAGMA foreign_keys=ON");
     // No turnstile for a database in memory or named by a URI: only one
     // connection writes it, and the name is no path beside it.
@@ -334,7 +337,12 @@ export function openSqliteGraphStore(
     throw graphDamageError(error, path) ?? error;
   }
 }
-export function openTurnstile(store: SqliteGraphStore): DatabaseSync | null {
+/** What taking turns to write needs of a store. */
+export type WriteTurns = Pick<
+  SqliteGraphStore,
+  "writeAheadLog" | "turnstile" | "turnstileFile" | "turnstileDepth"
+>;
+export function openTurnstile(store: WriteTurns): DatabaseSync | null {
   if (store.turnstileFile === undefined) return null;
   if (store.turnstile === undefined)
     try {
@@ -348,7 +356,7 @@ export function openTurnstile(store: SqliteGraphStore): DatabaseSync | null {
     }
   return store.turnstile;
 }
-export function enterTurnstile(store: SqliteGraphStore): boolean {
+export function enterTurnstile(store: WriteTurns): boolean {
   // Only a connection that writes through the write-ahead log can batch,
   // so only it takes turns: with a rollback journal every write commits
   // alone, as before C-37, and taking the turnstile would only add a lock
@@ -365,7 +373,7 @@ export function enterTurnstile(store: SqliteGraphStore): boolean {
   store.turnstileDepth++;
   return true;
 }
-export function leaveTurnstile(store: SqliteGraphStore): void {
+export function leaveTurnstile(store: WriteTurns): void {
   if (--store.turnstileDepth === 0) store.turnstile!.exec("ROLLBACK");
 }
 /**
