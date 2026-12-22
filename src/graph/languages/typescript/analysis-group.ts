@@ -17,12 +17,10 @@ import {
   type ProjectModel,
 } from "./project.js";
 import type { Renamed } from "./rename.js";
-import { taintFinished } from "./taint.js";
 import { neutralizeAssumed } from "./untrusted.js";
 import {
   COMPILER_FAILURE,
   compilerFailure,
-  exhaustedSessions,
   groupName,
   MODULE_VERSION,
   statistics,
@@ -258,14 +256,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       normal.drops ||
       normal.rebuilds ||
       normal.renewals ||
-      [...unseen].some((asked) => !quiet(asked)) ||
-      // The failed-file walk charges every node of the program (C-52):
-      // after an edit of the syntax, whether it stays within its budget
-      // is known only from this program's own walk, which must have run.
-      (unseen.size > 0 &&
-        !scope.sameSyntax() &&
-        !taintFinished(normal.checker)) ||
-      exhaustedSessions.has(normal)
+      [...unseen].some((asked) => !quiet(asked))
     ) {
       scope.broken = true;
       return;

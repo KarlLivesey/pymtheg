@@ -97,34 +97,20 @@ export const PROGRAM_READERS: Record<
     feeds: "unbuilt-entry provenance, library units",
     surface: ["shallow", "call-module", "import-type", "path", "types"],
   },
-  "failed-file-walk": {
+  "failed-files": {
     where:
-      "taint-walk.ts computeTaint; taint.ts and taint-state.ts checker state; extract-causes.ts judges; judge-model.ts program budgets; analysis-extract.ts groupExtractor failed-file summary",
+      "extract-causes.ts dependences; analysis-extract.ts groupExtractor failed names",
     reads:
-      "every valid file's declarations and what they refer to, toward failed files, and the program's unseen paths",
-    feeds:
-      "invalid-code and taint reasons, with a bounded sample for unknown dependence",
+      "the declarations a link's names and receiver lead to, up to a binding of a failed file, and the global names the failed files declare",
+    feeds: "invalid-code reasons and their causes",
     declines:
-      "a loading program reads a nonquiet failure, reaches a taint limit, or reads a failed file and the edit changes syntax; also the edited file uses the structural judge or a dependence graph",
+      "a loading program reads a nonquiet failure (a quiet one is bound by no name and declares no global, so no link rests on it), or the edited file newly names a failed file",
   },
   "instantiation-bound": {
     where: "checker-bound.ts boundFor",
     reads: "the per-call instantiation bound a test sets for a checker",
-    feeds:
-      "where warm-up and failed-file walk calls stop (warm-up and failed-file-walk cover the outcomes)",
+    feeds: "where warm-up calls stop (warm-up covers the outcomes)",
     outside: "a number per checker; it reads no file",
-  },
-  "taint-observation": {
-    where: "taint.ts taintOf diagnostics",
-    reads: "the program's captured files for size and failure counts",
-    feeds: "the taint walk's diagnostic log",
-    outside: "observation only; no graph decision reads the log",
-  },
-  "default-lib": {
-    where: "judge-core.ts globalInterface",
-    reads: "the compiler's default library files",
-    feeds: "container element types in the failed-file judge",
-    outside: "default library files only",
   },
   "warm-up": {
     where: "analysis-session.ts warmProgram",

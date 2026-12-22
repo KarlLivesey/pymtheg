@@ -15,7 +15,7 @@ const compilerVersion = (
 
 // The leading number is a readable label; bumping it is no longer required:
 // the module version carries a hash of its source (../module-version.ts).
-export const MODULE_VERSION = `${moduleVersion("typescript", "100")}+typescript-${compilerVersion}`;
+export const MODULE_VERSION = `${moduleVersion("typescript", "101")}+typescript-${compilerVersion}`;
 
 export const denoConfigNames = ["deno.json", "deno.jsonc"] as const;
 const denoConfigVariants = ["deno.*.json", "deno.*.jsonc"] as const;

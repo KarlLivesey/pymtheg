@@ -429,7 +429,7 @@ export function nameLookups(state: ExtractionState) {
       !holder.initializer &&
       !reassigned(element, symbol)
     )
-      return { symbol: member, name, memberCall: true };
+      return { symbol: member, name, memberCall: true, owner: holder };
     return undefined;
   }
   /** Whether the function holding a parameter binding assigns to it. */
