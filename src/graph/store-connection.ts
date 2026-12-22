@@ -24,11 +24,12 @@ import {
 import {
   countStatements,
   createGraphSchema,
-  dropDeferredIndexes,
+  dropDeferred,
   fileStatusIndex,
   forgetStatements,
   readGraphProject,
   restoreLinkIndexes,
+  restoreTriggers,
   schemaCurrent,
 } from "./store-schema.js";
 import { storeHooks, storeSettings } from "./store-hooks.js";
@@ -546,13 +547,18 @@ export function transactionUnhooked(
         .run();
       // A cold index into an empty store builds the deferred indexes once
       // (the links' after its early rows, the rest as it finishes), instead
-      // of row by row. A run taken over may have stopped before it built the
-      // links', which this run's writes look up.
+      // of row by row, and goes without the deferred triggers. A run taken
+      // over may have stopped before it built the links', which this run's
+      // writes look up, or restored the triggers, which they rely on.
       run.linkIndexesDeferred =
         !run.takeOver &&
         !store.db.prepare("SELECT 1 FROM graph_files LIMIT 1").get();
-      if (run.linkIndexesDeferred) dropDeferredIndexes(store.db);
-      else if (run.takeOver) restoreLinkIndexes(store.db);
+      run.triggersDeferred = run.linkIndexesDeferred;
+      if (run.triggersDeferred) dropDeferred(store.db);
+      else if (run.takeOver) {
+        restoreLinkIndexes(store.db);
+        restoreTriggers(store.db);
+      }
       const claimVersion = storeHooks.commandDataVersion(store);
       store.db.exec("COMMIT");
       count("index.claimCommits");
