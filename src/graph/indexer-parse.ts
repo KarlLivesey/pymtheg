@@ -117,8 +117,9 @@ export async function parseChanged(
     const sources = jobs
       .filter((job) => job.module === module && !job.result)
       .map(({ path, source }) => ({ path, text: source.text }));
-    if (module.parseMany && sources.length >= PARSE_MANY_FILES)
-      batches.set(module, module.parseMany(sources)[Symbol.asyncIterator]());
+    const batch =
+      sources.length >= PARSE_MANY_FILES && module.parseMany?.(sources);
+    if (batch) batches.set(module, batch[Symbol.asyncIterator]());
   }
   try {
     for (const { path, module, source, result: decided } of jobs) {

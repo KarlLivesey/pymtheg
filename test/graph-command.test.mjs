@@ -212,7 +212,6 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     for (const [language, phase] of [
       ["go", "check-links"],
       ["rust", "check-links"],
-      ["go", "resolve-links"],
       ["typescript", "resolve-links"],
     ]) {
       const checking = progress.filter(

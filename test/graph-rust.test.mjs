@@ -18,6 +18,7 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import rust from "../dist/graph/languages/rust/index.js";
+import { parseInWorkers } from "../dist/graph/parse-pool.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const fixtureRoot = new URL("./fixtures/graph-rust/", import.meta.url);
@@ -224,8 +225,8 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
         before.get(s.file + ":" + s.identity + ":" + s.ordinal),
       );
   });
-  // Enough changed files for the batch parse on worker threads: its graph
-  // is the one a parse in this thread gives, row for row.
+  // The graph of a batch parsed on worker threads is the one a parse in this
+  // thread, as so little text gets, gives, row for row.
   const many = [
     ...(await fixtures()).map((file) =>
       file.path === "app/src/lib.rs"
@@ -238,17 +239,42 @@ test("Rust sample: module layouts, private sibling calls, imports, distinct impl
     })),
     {
       path: "app/src/many/mod.rs",
-      text: Array.from({ length: 70 }, (_, i) => `pub mod m${i};\n`).join(""),
+      text:
+        "use other::test;\nmacro_rules! body { () => { helper(); } }\nmod tests;\n" +
+        Array.from({ length: 70 }, (_, i) => `pub mod m${i};\n`).join(""),
+    },
+    {
+      path: "app/src/many/tests.rs",
+      text: "fn helper() {}\n#[test] fn t() { body!(); }\n",
     },
   ];
   const rows = (store) =>
     JSON.stringify([graphStore.findSymbols(store), graphStore.links(store)]);
-  let batched;
-  await project(many, async (store) => (batched = rows(store)));
+  let here;
+  await project(many, async (store) => {
+    here = rows(store);
+    // A call in a macro body has the conditions the analysis gives its
+    // invocation: the parent's import replaces the standard `test`.
+    assert.deepEqual(
+      calls(store, "helper").map((l) => l.data.conditions),
+      [[]],
+    );
+  });
   await project(
     many,
-    async (store) => assert.equal(rows(store), batched),
-    languageRegistry([{ ...rust, parseMany: undefined }]),
+    async (store) => assert.equal(rows(store), here),
+    languageRegistry([
+      {
+        ...rust,
+        parseMany: (sources, signal) =>
+          parseInWorkers(
+            new URL("../dist/graph/languages/rust/parse.js", import.meta.url),
+            "parseRust",
+            sources,
+            { signal, threads: 2 },
+          ),
+      },
+    ]),
   );
 });
 

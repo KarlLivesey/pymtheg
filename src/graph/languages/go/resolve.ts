@@ -97,18 +97,6 @@ export const lookupProbe: {
 /** Retained answers, not a lookup budget: an evicted selection is recomputed. */
 const SELECTION_CACHE_CAPACITY = 65_536;
 
-export function resolveGo(
-  moduleId: string,
-  context: ResolutionContext,
-  source?: DependencySource,
-  linkProgress?: ProjectAnalysisContext["linkProgress"],
-): ResolutionResult {
-  return runGoResolver(
-    createGoResolver(moduleId, context, false, source),
-    linkProgress,
-  );
-}
-
 /**
  * One Go module's resolution: the indexed facts, the lookup memos and the
  * hop budget (`HopBudget`, resolve-memo.ts). The run over every link is

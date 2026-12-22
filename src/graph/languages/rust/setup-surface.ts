@@ -269,7 +269,7 @@ function differences(
 }
 
 /**
- * The test suite's and the fuzzer's check of a kept setup (resolve-twice.ts):
+ * The test suite's and the fuzzer's check of a kept setup (analyze-and-resolve.ts):
  * the restored state, with what it reported again, against a fresh setup
  * from the same arguments. The run's inputs, its dependency reader and the
  * caches built lazily from the resolver are not setup's kept state.

@@ -82,7 +82,8 @@ export function retryMacroScope(
   }
 }
 
-export function retryAndReport(st: RustResolver) {
+/** The library lookups the decision loop left, then the macro-scope retries. */
+export function retryLibrarySites(st: RustResolver): void {
   const scopeRetries: MacroRetry[] = [];
 
   const auditedSites: { link: GraphLink; reads: ScopeRead[] }[] = [];
@@ -96,6 +97,7 @@ export function retryAndReport(st: RustResolver) {
     trace,
     selected,
     associatedFallback = false,
+    resolveOnly = false,
   } of st.librarySites) {
     if (st.libraryAudit) st.libraryRefusals = [];
     const captured: {
@@ -107,7 +109,7 @@ export function retryAndReport(st: RustResolver) {
     const library = captured.result;
     // The crate is proven but its source is not downloaded: that is why
     // the link names no item.
-    if (library && st.libraryUndownloaded)
+    if (library && st.libraryUndownloaded && !resolveOnly)
       st.uncertain?.(link, [], "dependency-not-downloaded");
     const checkoutChanges = retryBits(st, trace);
     const libraryChanges = retryBits(st, captured.trace);
@@ -116,8 +118,13 @@ export function retryAndReport(st: RustResolver) {
     // checkout candidates prevented that lookup.
     const fallbackHidLibrary = associatedFallback && !libraryEligible;
     if (library) {
-      if (!st.uncertain) st.resolutions.push({ linkId: link.id, library });
-      if (library.symbol) st.missing?.delete(link.id);
+      if (st.derived || !st.uncertain)
+        st.resolutions.push({ linkId: link.id, library });
+      if (
+        library.symbol &&
+        !(resolveOnly && st.missing?.get(link.id)?.reason !== undefined)
+      )
+        st.missing?.delete(link.id);
     } else if (
       !st.scopeAudit &&
       // A library lookup can meet macro scopes that the checkout lookup
@@ -175,9 +182,10 @@ export function retryAndReport(st: RustResolver) {
       if (reads === 3) st.unprovedImports.delete(key);
     for (const retry of scopeRetries) retryMacroScope(st, retry);
   }
+}
 
-  // Collect reasons after the existing decision passes. The additional
-  // library lookups can share their caches without steering a scope retry.
+/** Why each link the loop found nothing for stays open. */
+export function reportMissing(st: RustResolver): void {
   if (st.missing && st.uncertain) {
     for (const { link, facts, eligible, reason } of st.missing.values()) {
       if (reason) {
@@ -204,13 +212,6 @@ export function retryAndReport(st: RustResolver) {
         );
     }
   }
-
-  if (st.decide) {
-    st.decide.decisionCuts = st.cycleCuts - st.decisionCuts;
-    st.decide.runCuts = st.cycleCuts + st.isolatedCuts;
-  }
-
-  return st.resolutions;
 }
 
 export function missingReason(
