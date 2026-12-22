@@ -1861,6 +1861,10 @@ test("a planning record shows its requirement links to code and their state afte
     await writeFile(recordFile("R1"), good);
     await designFilesAfter(undone, "loaded");
     assert.equal((await ok("overview")).errors.design, undefined);
+    // Also when no load here saw the edit: a screen may have read it.
+    const unseen = planningEvents.length;
+    await writeFile(recordFile("R1"), good);
+    await designFilesAfter(unseen, "loaded");
     await writeFile(recordFile("R1"), original);
     await storeHolds(async () => (await storedTitle("R1")) === "Totals");
     // A record deleted outside Studio, as a checkout deletes it (its file

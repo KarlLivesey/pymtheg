@@ -6,9 +6,10 @@
  * for Studio's own writes, so the store change the load makes is announced
  * by the planning refresh. A folder the load refuses (a file that does not
  * parse, say) changes no store: the screens are told anyway (`announce`,
- * "refused"), and their own checked reads report why; the first load that
- * succeeds after one is announced too ("loaded"), changed store or not, so
- * an undone edit clears the error. Notices during a load ask for one more
+ * "refused"), and their own checked reads report why; a load that succeeds
+ * and changes no store is announced too ("loaded"), so an undone edit clears
+ * the error of a screen that read before it was undone, also when no load
+ * here saw the edit. Notices during a load ask for one more
  * load after it, so a burst of edits costs at most two loads. A load
  * waiting for the design lock (another process writing) is abandoned when
  * Studio closes. Where the folder cannot be watched, reads still load it
@@ -284,6 +285,7 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   const settle = design.planning
     ? holdPlanningForLoad(design.planning)
     : () => Promise.resolve();
+  const stored = design.planning?.seen;
   let outcome: DesignOutcome = "loaded",
     ended = true;
   try {
@@ -306,7 +308,9 @@ async function load(design: DesignWatch, whole: boolean): Promise<boolean> {
   if (design.closed || !ended) return ended;
   const before = design.outcome;
   design.outcome = outcome;
-  if (outcome === "refused" || before === "refused")
+  // The store change was announced as the hold on the planning watch ended.
+  const told = design.planning?.seen !== stored;
+  if (outcome === "refused" || before === "refused" || !told)
     await design.announce(outcome);
   return true;
 }
