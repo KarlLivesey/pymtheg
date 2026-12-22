@@ -87,12 +87,12 @@ export function setupSurface<T extends { kind: string; data?: unknown }>(
 
 /**
  * The run's arguments for one replay: callbacks as no-ops, the decision
- * scope copied, a dependency reader of its own (nothing a replay caches is
- * shared), and with `surface` no file-local link anywhere, neither in the
+ * scope copied, a dependency reader and crates of its own (nothing a replay
+ * caches is shared), and with `surface` no file-local link anywhere, neither in the
  * links nor in the file records, and each symbol as setupSurface gives it.
  */
 function replay(args: Args, surface: boolean): Args {
-  const ctx = args[0];
+  const { crates: _shared, ...ctx } = args[0];
   const keep = (link: { kind: string }) =>
     !surface || !FILE_LOCAL_LINKS.has(link.kind);
   return args.map((arg, i) =>

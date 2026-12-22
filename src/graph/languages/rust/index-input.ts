@@ -2,7 +2,7 @@
 // The Rust phases' inputs: the analysis pass's starting facts, the resolve
 // phase's records, and the link data both read.
 import type { ContextFile, FactsText, GraphFile, Json } from "../../types.js";
-import { crates } from "./cargo.js";
+import { crates, type Crate } from "./cargo.js";
 import type {
   DependencyReader,
   DependencySources,
@@ -29,6 +29,11 @@ export type RustAnalysisInput = {
    * file). Opened from `dependencySources` when absent.
    */
   dependencyReader?: DependencyReader;
+  /**
+   * The checkout's crates (`cratesOf`), worked out once for the passes of
+   * one call: they depend only on the Cargo files and the file paths.
+   */
+  crates?: readonly Crate[];
   /**
    * C-43: the toolchain route is on and answered. Links carrying `tc` (a
    * checkout symbol id from the strict join) are decided here.
@@ -59,6 +64,8 @@ export type RustAnalysisInput = {
    * never sent.
    */
   keptSetup?: KeptSetup;
+  /** With `keptSetup`: its key for this run (index-phases.ts `setupKeyOf`). */
+  setupKey?: string;
 };
 
 /** A resolver setup kept for later runs, with what it was made from. */
@@ -144,17 +151,18 @@ export const OPEN_DATA = [
 export const cargoInputs = (files: readonly ContextFile[]) =>
   files.map(({ path, status, text }) => ({ path, status, text }));
 
-type Crates = ReadonlyMap<string, ReturnType<typeof crates>[number]>;
+type Crates = ReadonlyMap<string, Crate>;
+/** The checkout's crates, from its Cargo files and the paths of its files. */
+export const cratesOf = (
+  contextFiles: Parameters<typeof crates>[0],
+  files: readonly Pick<GraphFile, "path">[],
+): readonly Crate[] => crates(contextFiles, new Set(files.map((f) => f.path)));
+export const rootsOf = (list: readonly Crate[]): Crates =>
+  new Map(list.map((c) => [c.root, c]));
 export const crateRoots = (
   contextFiles: Parameters<typeof crates>[0],
   files: readonly Pick<GraphFile, "path">[],
-): Crates =>
-  new Map(
-    crates(contextFiles, new Set(files.map((f) => f.path))).map((c) => [
-      c.root,
-      c,
-    ]),
-  );
+): Crates => rootsOf(cratesOf(contextFiles, files));
 
 /** Link data an earlier analysis or toolchain run added, decided again. */
 const EARLIER_LINK_FACTS = new Set([
