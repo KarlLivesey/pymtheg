@@ -2,7 +2,11 @@
 /** Saving checkpoints and reading their documents and indexes. */
 import { beginImmediate } from "../storage/write-lock.js";
 import { randomUUID } from "node:crypto";
-import type { DatabaseSync as Database, SQLOutputValue } from "node:sqlite";
+import type {
+  DatabaseSync as Database,
+  SQLOutputValue,
+  StatementSync,
+} from "node:sqlite";
 import { hash } from "../shared/identity.js";
 import { originalMatch } from "../shared/document-search.js";
 import { textPage } from "../shared/text-pages.js";
@@ -22,6 +26,7 @@ import {
   putBlob,
   readBlobRow,
 } from "./store-blobs.js";
+import { snapshotDocumentWriter } from "./store-document-lists.js";
 import { StaleRevision, sourceRegistryPath } from "./import-merge.js";
 import { architectureLimits } from "./limits.js";
 import {
@@ -200,10 +205,12 @@ function writeCheckpoint(
       throw new StaleRevision(
         "The current architecture changed since this operation began. This operation did not replace the saved version. Refresh the current revision before retrying.",
       );
+    let previousSnapshot: string | null = null;
     if (typeof active === "string") {
       const current = db
         .prepare("SELECT snapshot FROM checkpoints WHERE id=?")
         .get(active)?.snapshot;
+      if (typeof current === "string") previousSnapshot = current;
       if (typeof current === "string" && current !== snapshotId) {
         const previous = db
           .prepare("SELECT path,hash FROM documents WHERE revision=?")
@@ -268,9 +275,7 @@ function writeCheckpoint(
         source,
         projectionMarker,
       );
-      const put = db.prepare("INSERT INTO documents VALUES(?,?,?)");
-      for (const document of documents)
-        put.run(snapshotId, document.path, hashes.get(document.path)!);
+      snapshotDocumentWriter(db, previousSnapshot)(snapshotId, saved.documents);
     }
     db.prepare("INSERT INTO checkpoints VALUES(?,?,?,?,?)").run(
       id,
@@ -417,6 +422,20 @@ export function keepIndex(
   return view;
 }
 
+// Reading a revision whole runs these once per document, and SQLite takes
+// longer to prepare one than to run it.
+const documentReads = new WeakMap<Database, Map<string, StatementSync>>();
+function documentRead(db: Database, sql: string) {
+  let kept = documentReads.get(db);
+  if (!kept) {
+    kept = new Map<string, StatementSync>();
+    documentReads.set(db, kept);
+  }
+  let statement = kept.get(sql);
+  if (!statement) kept.set(sql, (statement = db.prepare(sql)));
+  return statement;
+}
+
 export function readDocument(
   db: Database,
   version: number,
@@ -438,9 +457,10 @@ export function findDocument(
 ): ArchitectureDocument | undefined {
   const snapshot = snapshotId(db, version, revision);
   if (!snapshot) throw Error("Unknown architecture revision");
-  const row = db
-    .prepare(`${documentSelect(version)} WHERE revision=? AND path=?`)
-    .get(snapshot, path);
+  const row = documentRead(
+    db,
+    `${documentSelect(version)} WHERE revision=? AND path=?`,
+  ).get(snapshot, path);
   return row && checkedDocument(db, version, row);
 }
 
@@ -475,9 +495,10 @@ export function checkDocumentUtf8(
 ): void {
   const snapshot = version === 1 ? null : snapshotId(db, version, revision);
   const row = snapshot
-    ? db
-        .prepare("SELECT path,hash FROM documents WHERE revision=? AND path=?")
-        .get(snapshot, path)
+    ? documentRead(
+        db,
+        "SELECT path,hash FROM documents WHERE revision=? AND path=?",
+      ).get(snapshot, path)
     : undefined;
   const digest = row && chunkedBlobDigest(db, version, String(row.hash));
   if (
