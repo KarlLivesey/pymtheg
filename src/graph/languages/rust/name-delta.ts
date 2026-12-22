@@ -163,22 +163,20 @@ function wordFilter(text: string): WordFilter {
   let bits = 1024;
   while (bits < text.length / 4) bits *= 2;
   const filter = new Uint8Array(bits / 8);
-  let hash = HASH_START;
-  let inWord = false;
-  for (let i = 0; i <= text.length; i++) {
-    // Past the end: NaN, which no word holds. Any other character ends a
-    // word too: a name beside a letter outside ASCII is then taken as held,
-    // and the text read.
-    const code = text.charCodeAt(i);
-    if (code < 128 && WORD[code]) {
+  const { length } = text;
+  for (let i = 0; i < length; ) {
+    let code = text.charCodeAt(i++);
+    if (code > 127 || !WORD[code]) continue;
+    // Any other character ends a word, a letter outside ASCII too: a name
+    // beside one is then taken as held, and the text read.
+    let hash = HASH_START;
+    while (code < 128 && WORD[code]) {
       hash = hashNext(hash, code);
-      inWord = true;
-    } else if (inWord) {
-      const bit = bitOf(hash, bits);
-      filter[bit >> 3]! |= 1 << (bit & 7);
-      hash = HASH_START;
-      inWord = false;
+      if (i === length) break;
+      code = text.charCodeAt(i++);
     }
+    const bit = bitOf(hash, bits);
+    filter[bit >> 3]! |= 1 << (bit & 7);
   }
   return filter;
 }
