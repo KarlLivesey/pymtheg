@@ -4,6 +4,7 @@
 import { compare } from "./identity.js";
 import { filesAt, summaries } from "./indexer-common.js";
 import {
+  heldAsObjects,
   heldModulePaths,
   heldRecordsAt,
   stagedResultPages,
@@ -55,6 +56,9 @@ export async function analysisInput(
   return {
     paths,
     held,
+    ...(paths.length === held.size && heldAsObjects(staging, module)
+      ? { atHand: true as const }
+      : {}),
     read: async (wanted) => {
       const fromStore = wanted.filter((path) => !held.has(path));
       const records: GraphFile[] = [

@@ -321,13 +321,19 @@ export interface ToolchainRequest {
 }
 /**
  * A module's analysis input read by path (`readsAnalysisInput`): each
- * record as `files` would hold it, decoded afresh on every read.
+ * record as `files` would hold it. A module must not change them: one this
+ * run parsed is the object the run goes on to store.
  */
 export interface AnalysisInput {
   /** Every input path, in path order. */
   readonly paths: readonly string[];
   /** The records at these paths that are input, in path order. */
   readonly read: (paths: readonly string[]) => Promise<GraphFile[]>;
+  /**
+   * Every record is an object this thread holds: `read` gives them all as
+   * they are, where sending them to a worker would copy each one.
+   */
+  readonly atHand?: true;
   /**
    * The same records' path, module and result, the result as its stored
    * JSON text: nothing is decoded, so a module can hand it to a worker as
@@ -570,15 +576,12 @@ export interface LanguageModule {
   reportsAnalysisPath?: true;
   /**
    * C-55: in an index session, the indexer keeps this module's decoded
-   * inputs (analysis records, resolver projection and symbols) between
-   * runs and re-reads only the files written since. The module must not
+   * analysis records between runs and re-reads only the files written since. The module must not
    * change its inputs in place: they may be handed to the next run. The
    * test suite freezes them, so a module that does fails there. Each input
    * comes in the order the same read gives without a session.
    */
   keepsInput?: true;
-  /** For scoped resolution only, the file-level parsed link kinds read across files. */
-  scopedFileLinkKinds?: readonly string[];
   /** This resolver uses symbol and link facts without reading file records. */
   resolutionNeedsFiles?: false;
   /**

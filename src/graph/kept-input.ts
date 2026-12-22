@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
 /**
  * C-55: a module's decoded inputs kept between the runs of an index session.
- * The indexer keeps, per stored path, what the
- * store's reads returned: the analysis records (`filesAt`), the resolver
- * projection (`resolutionFiles`) and the symbols. A later run re-reads only
+ * The indexer keeps, per stored path, the analysis record the store's read
+ * (`filesAt`) returned. A later run re-reads only
  * the paths written since (the store's record of `replaceFile` calls;
  * removals need none, as inputs are assembled only for paths stored now)
  * and assembles each input in the store's own order.
@@ -16,7 +15,7 @@
  * edit that rewrites many files.
  */
 import { compare } from "./identity.js";
-import type { GraphFile, GraphSymbol, ResolutionFile } from "./types.js";
+import type { GraphFile } from "./types.js";
 import { count } from "./work.js";
 import { storedSize } from "./stored-size.js";
 
@@ -32,13 +31,6 @@ export interface KeptInput {
   readonly records: ReadonlyMap<string, GraphFile> | undefined;
   /** Paths written after the records were read (in that run). */
   readonly recordsStale: ReadonlySet<string>;
-  /** Resolver projection rows by path, for the module's link kinds. */
-  readonly projection: ReadonlyMap<string, ResolutionFile> | undefined;
-  readonly projectionKinds: string;
-  /** Every path's symbols. */
-  readonly symbols: ReadonlyMap<string, readonly GraphSymbol[]> | undefined;
-  /** Paths written after the resolver input was read (in that run). */
-  readonly resolverStale: ReadonlySet<string>;
   /** Bytes of stored JSON the kept values were decoded from (estimated). */
   readonly bytes: number;
 }
@@ -62,33 +54,12 @@ export function deepFreeze<T>(value: T): T {
 const size = (value: object) =>
   storedSize(value) ?? Buffer.byteLength(JSON.stringify(value));
 /**
- * SQLite's `ORDER BY path` order: UTF-8 bytes, which is code-point order.
- * It differs from JavaScript's UTF-16 order (`compare`) only between a path
- * character above U+FFFF (a surrogate pair) and one in U+E000..U+FFFF.
- */
-export function storeOrder(a: string, b: string): number {
-  const unit = (code: number) =>
-    code >= 0xe000 ? code - 0x800 : code >= 0xd800 ? code + 0x2000 : code;
-  const length = Math.min(a.length, b.length);
-  for (let index = 0; index < length; index++) {
-    const x = a.charCodeAt(index);
-    const y = b.charCodeAt(index);
-    if (x !== y) return unit(x) - unit(y);
-  }
-  return a.length - b.length;
-}
-
-/**
  * A module's inputs for one run: built from what was kept plus fresh reads
  * of the paths it cannot trust, with what to keep at the end of the run.
  */
 export interface KeptInputs {
   records?: Map<string, GraphFile>;
   recordsMark?: number;
-  projection?: Map<string, ResolutionFile>;
-  projectionKinds: string;
-  symbols?: Map<string, readonly GraphSymbol[]>;
-  resolverMark?: number;
   readonly bytes: Map<string, number>;
   readonly previous: KeptInput | undefined;
   /** Paths written in this run before a read (from the run's start). */
@@ -102,7 +73,6 @@ export function startKeptInputs(
   limitBytes = keptInputBytes,
 ): KeptInputs {
   return {
-    projectionKinds: "",
     bytes: new Map(),
     previous,
     writtenThisRun,
@@ -146,113 +116,6 @@ export async function analysisInput(
   return [...records.values()].sort((a, b) => compare(a.path, b.path));
 }
 
-/** The resolver projection (by path) and every symbol (by id). */
-export async function resolverInput(
-  inputs: KeptInputs,
-  kinds: readonly string[] | undefined,
-  reads: {
-    allPaths: () => Promise<string[]>;
-    projection?: (paths: readonly string[]) => Promise<ResolutionFile[]>;
-    symbols: (paths: readonly string[]) => Promise<Map<string, GraphSymbol[]>>;
-  },
-  mark: number,
-): Promise<{ projection?: ResolutionFile[]; symbols: GraphSymbol[] }> {
-  const previous = inputs.previous;
-  const kindsKey = JSON.stringify(kinds ?? null);
-  const stale = new Set([
-    ...(previous?.resolverStale ?? []),
-    ...inputs.writtenThisRun(),
-  ]);
-  const paths = await reads.allPaths();
-  const keep = (path: string) => !stale.has(path);
-  // Symbols: every stored path's.
-  const oldSymbols = previous?.symbols;
-  const symbolReads = paths.filter(
-    (path) => !oldSymbols?.has(path) || !keep(path),
-  );
-  const freshSymbols = await reads.symbols(symbolReads);
-  const symbols = new Map<string, readonly GraphSymbol[]>();
-  let reusedSymbols = 0;
-  for (const path of paths) {
-    const fresh = freshSymbols.get(path);
-    if (fresh) {
-      symbols.set(path, guard(fresh));
-      inputs.bytes.set(`s:${path}`, size(fresh));
-    } else {
-      const kept = oldSymbols!.get(path)!;
-      symbols.set(path, kept);
-      reusedSymbols += kept.length;
-      inputs.bytes.set(`s:${path}`, previousBytes(inputs, `s:${path}`, kept));
-    }
-  }
-  count("kept.input.symbolsReused", reusedSymbols);
-  inputs.symbols = symbols;
-  let projection: ResolutionFile[] | undefined;
-  if (kinds && reads.projection) {
-    const oldProjection =
-      previous?.projectionKinds === kindsKey ? previous.projection : undefined;
-    const projectionReads = paths.filter(
-      (path) => !oldProjection?.has(path) || !keep(path),
-    );
-    const fresh = new Map(
-      (await reads.projection(projectionReads)).map((row) => [row.path, row]),
-    );
-    const rows = new Map<string, ResolutionFile>();
-    for (const path of paths) {
-      const row = fresh.get(path);
-      if (row) {
-        rows.set(path, guard(row));
-        inputs.bytes.set(`p:${path}`, size(row));
-      } else if (oldProjection?.has(path)) {
-        rows.set(path, oldProjection.get(path)!);
-        inputs.bytes.set(
-          `p:${path}`,
-          previousBytes(inputs, `p:${path}`, oldProjection.get(path)!),
-        );
-      }
-    }
-    count("kept.input.projectionReused", rows.size - fresh.size);
-    inputs.projection = rows;
-    inputs.projectionKinds = kindsKey;
-    // In the order the store's projection query gives (SQL `ORDER BY
-    // path`), not `allPaths`' order, so a module sees what it would see
-    // without a session.
-    projection = [...rows.values()].sort((a, b) => storeOrder(a.path, b.path));
-  }
-  inputs.resolverMark = mark;
-  return {
-    ...(projection ? { projection } : {}),
-    symbols: [...symbols.values()].flat().sort((a, b) => compare(a.id, b.id)),
-  };
-}
-
-/**
- * Every stored file's record, for a resolver given no scope: this run's
- * analysis records where nothing has written them since they were read,
- * fresh reads for the rest (other modules' files, and files written
- * since), in the order `files()` returns them.
- */
-export async function allRecords(
-  inputs: KeptInputs,
-  paths: readonly string[],
-  read: (paths: readonly string[]) => Promise<GraphFile[]>,
-  writtenSince: (mark: number) => Set<string>,
-): Promise<GraphFile[]> {
-  const records = inputs.records;
-  const stale =
-    inputs.recordsMark === undefined
-      ? new Set<string>()
-      : writtenSince(inputs.recordsMark);
-  const usable = (path: string) =>
-    records?.has(path) === true && !stale.has(path);
-  const fresh = await read(paths.filter((path) => !usable(path)));
-  count("kept.input.resolverRecordsReused", paths.filter(usable).length);
-  return [
-    ...paths.filter(usable).map((path) => records!.get(path)!),
-    ...fresh.map((file) => guard(file)),
-  ].sort((a, b) => compare(a.path, b.path));
-}
-
 function previousBytes(inputs: KeptInputs, key: string, value: object): number {
   return previousSizes.get(inputs.previous!)?.get(key) ?? size(value);
 }
@@ -274,13 +137,6 @@ export function keptResult(
       inputs.recordsMark === undefined
         ? new Set()
         : writtenSince(inputs.recordsMark),
-    projection: inputs.projection,
-    projectionKinds: inputs.projectionKinds,
-    symbols: inputs.symbols,
-    resolverStale:
-      inputs.resolverMark === undefined
-        ? new Set()
-        : writtenSince(inputs.resolverMark),
     bytes: total,
   };
   previousSizes.set(kept, new Map(inputs.bytes));
