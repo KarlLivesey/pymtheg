@@ -617,11 +617,13 @@ export interface LanguageModule {
    * outcome per source in the order given, reading `sources` as it goes.
    * Undefined when they are not worth spreading over workers here. When the
    * workers fail it ends early, leaving the sources it did not hand them.
+   * `runState` is the run's, for what its analysis can use of the parses.
    */
   outlineMany?: (
     sources: Iterable<SourceInput>,
     size: SourceSize,
     signal?: AbortSignal,
+    runState?: Map<string, unknown>,
   ) => AsyncIterable<SourceOutcome<Outline | undefined>> | undefined;
   /** Explicit whole-program phase. May construct a compiler program from the supplied snapshot. */
   analyze?: (

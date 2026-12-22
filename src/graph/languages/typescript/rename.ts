@@ -65,6 +65,16 @@ export interface Renamed {
   error?: string;
 }
 
+/**
+ * What a JS file's text alone decides about its names, whatever fresh names
+ * replace them: the occurrences that are renamed or recorded (every one but
+ * a plain `real`), read as an ES module or as a script.
+ */
+export interface ModuleNames {
+  esm: boolean;
+  occurrences: Occurrence[];
+}
+
 const isJs = (path: string) => /\.(c|m)?jsx?$/.test(path);
 const LETTERS = "fghjkqvwxzbcdpuyamnorstlei";
 
@@ -103,34 +113,54 @@ export function freshNames(texts: readonly string[]): FreshNames {
 export const mayMention = (path: string, text: string) =>
   isJs(path) && /require|module|exports|\\u/.test(text);
 
-/** Classifies every occurrence of the three names in one JS file. */
-export function classify(
-  path: string,
-  text: string,
-  options: { esm?: boolean } = {},
-): Occurrence[] {
-  const file = parsedWithinLimit(
+const parseJs = (path: string, text: string) =>
+  parsedWithinLimit(
     path,
     text,
     ts.ScriptTarget.Latest,
     true,
     path.endsWith(".jsx") ? ts.ScriptKind.JSX : ts.ScriptKind.JS,
   );
-  const esm =
-    options.esm ??
-    (path.endsWith(".mjs") ||
-      (!path.endsWith(".cjs") &&
-        file.statements.some(
-          (statement) =>
-            ts.isImportDeclaration(statement) ||
-            ts.isExportDeclaration(statement) ||
-            ts.isExportAssignment(statement) ||
-            (ts.canHaveModifiers(statement) &&
-              !!ts
-                .getModifiers(statement)
-                ?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)),
-        )));
+/** Whether a JS file is an ES module by its name or its own statements. */
+const isEsModule = (path: string, file: ts.SourceFile) =>
+  path.endsWith(".mjs") ||
+  (!path.endsWith(".cjs") &&
+    file.statements.some(
+      (statement) =>
+        ts.isImportDeclaration(statement) ||
+        ts.isExportDeclaration(statement) ||
+        ts.isExportAssignment(statement) ||
+        (ts.canHaveModifiers(statement) &&
+          !!ts
+            .getModifiers(statement)
+            ?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)),
+    ));
 
+/** Classifies every occurrence of the three names in one JS file. */
+export function classify(
+  path: string,
+  text: string,
+  options: { esm?: boolean } = {},
+): Occurrence[] {
+  const file = parseJs(path, text);
+  return classifyIn(file, options.esm ?? isEsModule(path, file));
+}
+
+/** The `ModuleNames` of a JS file parsed with parent nodes. */
+export function moduleNames(
+  path: string,
+  file: ts.SourceFile,
+  esm = isEsModule(path, file),
+): ModuleNames {
+  return {
+    esm,
+    occurrences: classifyIn(file, esm).filter(
+      ({ classification, assumed }) => classification !== "real" || assumed,
+    ),
+  };
+}
+
+function classifyIn(file: ts.SourceFile, esm: boolean): Occurrence[] {
   const scope = createScope(file, esm);
   const { isStrict, resolve, varScopeOf } = scope;
   const { directEvals, withs, reassigned, names } = scanModuleNames(scope);
@@ -284,19 +314,24 @@ export function classify(
 /**
  * Renames one JS file's locally bound and uncertain occurrences. Escaped
  * spellings (`require`) cannot be replaced at the same length: such a file
- * fails with a diagnostic instead of being misread.
+ * fails with a diagnostic instead of being misread. `known` spares the
+ * parse, unless it was read as the other kind of module than `esm` says.
  */
 export function renameShadowed(
   path: string,
   text: string,
   names: FreshNames,
-  options: { esm?: boolean } = {},
+  options: { esm?: boolean; known?: ModuleNames | undefined } = {},
 ): Renamed {
   const empty = { renamed: [], uncertain: [], reasons: {}, assumed: [] };
   if (!mayMention(path, text)) return { text, ...empty };
   let occurrences: Occurrence[];
   try {
-    occurrences = classify(path, text, options);
+    const { esm, known } = options;
+    ({ occurrences } =
+      known && (esm ?? known.esm) === known.esm
+        ? known
+        : moduleNames(path, parseJs(path, text), esm));
   } catch (error) {
     return {
       text,
