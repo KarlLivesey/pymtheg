@@ -14,7 +14,13 @@ import type {
 } from "../../types.js";
 import { type Desc, type FileFact, KNOWN_GOARCH, KNOWN_GOOS } from "./model.js";
 import type { Binding, Declared, ReturnedValue } from "./extract-bindings.js";
-import { fieldOf, fieldsOf, named, range } from "./extract-syntax.js";
+import {
+  fieldOf,
+  fieldsOf,
+  named,
+  parameterGroups,
+  range,
+} from "./extract-syntax.js";
 import { walk } from "./extract.js";
 import {
   functionTerm,
@@ -287,18 +293,15 @@ export function declareParameters(
     walk(ex, list);
     return;
   }
-  for (const parameter of named(list)) {
-    const type = fieldOf(parameter, "type");
+  for (const { names, type, variadic } of parameterGroups(list)) {
     if (type) walk(ex, type);
     if (!bind) continue;
     const value: Desc = type ? typedValue(ex.scopes, type) : { k: "local" };
-    const variadic = parameter.type === "variadic_parameter_declaration";
-    for (const name of fieldsOf(parameter, "name"))
-      if (name)
-        declare(ex, name.text, variadic ? { k: "cont", e: value } : value, {
-          at: name,
-          parameter: true,
-        });
+    for (const name of names)
+      declare(ex, name.text, variadic ? { k: "cont", e: value } : value, {
+        at: name,
+        parameter: true,
+      });
   }
 }
 

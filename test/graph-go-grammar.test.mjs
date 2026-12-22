@@ -141,12 +141,41 @@ test("a generic method is not an implementer; a generic type's plain method is",
   assert.equal(call(links, file, "m.Map").target, `${file}:method:Mapper.Map`);
 });
 
-test("empty statements before or between statements on one line are read", async () => {
-  const { report, links } = await project({
+test("empty statements on one line and long lists of names are read", async () => {
+  const names = "fixed/names/names.go";
+  const { report, symbols, links } = await project({
     ...read("fixed/emptyblock"),
     ...read("fixed/emptybody"),
     ...read("fixed/emptyfunclit"),
+    [names]: `package names
+
+const Low, High = 1, 2
+
+type T struct{}
+
+func (T) M() {}
+
+type F func(a, b, c, d, e, f, g, h, i, j, k T)
+
+func Eleven(a, b, c, d, e, f, g, h, i, j, k T) { a.M() }
+`,
   });
+  assert.deepEqual(symbolsOf(symbols, names), [
+    "const:High",
+    "const:Low",
+    "function:Eleven",
+    "method:(T).M",
+    "struct:T",
+    "type:F",
+  ]);
+  // Every name is a parameter of type T, none a type of its own.
+  assert.equal(call(links, names, "a.M").target, `${names}:method:(T).M`);
+  assert.deepEqual(
+    links
+      .filter((link) => link.file === names && link.kind === "references")
+      .map((link) => link.at),
+    ["T", "T"],
+  );
   assert.deepEqual(report.failed, []);
   for (const name of ["emptyblock", "emptybody", "emptyfunclit"])
     assert.equal(

@@ -85,11 +85,54 @@ export const fieldOf = (
   const child = node && field(node, name);
   return child ? unparen(child) : null;
 };
-/** Every field child of a name, without redundant parentheses. */
+/**
+ * Every field child of a name, without redundant parentheses. The commas
+ * between some of them (`const A, B`, `case T, U`) fill the field too in the
+ * grammar; they are left out.
+ */
 export const fieldsOf = (node: Node | null | undefined, name: string): Node[] =>
   (node?.fieldChildren ?? [])
-    .filter((child) => child.field === name)
+    .filter((child) => child.field === name && child.isNamed)
     .map(unparen);
+
+/** Parameters or results written with one type: its names, none if unnamed. */
+export interface ParameterGroup {
+  names: Node[];
+  type: Node | null;
+  variadic: boolean;
+}
+
+/**
+ * What a parameter list declares. Go names every entry of a list or none, so
+ * next to a named entry a lone word is a name as well, of the type that
+ * follows. The grammar says so for up to nine names before a type; of a
+ * longer run it reads the first ones as types.
+ */
+export function parameterGroups(list: Node | null): ParameterGroup[] {
+  const groups = named(list).map(
+    (entry): ParameterGroup => ({
+      names: fieldsOf(entry, "name"),
+      type: fieldOf(entry, "type"),
+      variadic: entry.type === "variadic_parameter_declaration",
+    }),
+  );
+  for (let index = groups.length - 1; index > 0; index--) {
+    const word = groups[index - 1]!;
+    const next = groups[index]!;
+    if (
+      next.names.length &&
+      !next.variadic &&
+      !word.names.length &&
+      !word.variadic &&
+      word.type?.type === "type_identifier"
+    )
+      groups.splice(index - 1, 2, {
+        ...next,
+        names: [word.type, ...next.names],
+      });
+  }
+  return groups;
+}
 /**
  * An array length written as an integer literal, as a decimal string; null for
  * any other constant expression (not evaluated, so never compared equal).

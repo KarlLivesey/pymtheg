@@ -111,7 +111,7 @@ export interface PredeclaredUse {
  * The Go module's version: stored records and kept values carry it. The
  * leading number is a readable label; bumping it is no longer required.
  */
-export const GO_MODULE_VERSION = moduleVersion("go", "39");
+export const GO_MODULE_VERSION = moduleVersion("go", "40");
 
 export const PREDECLARED_TYPES = new Set([
   "any",

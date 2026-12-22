@@ -238,9 +238,7 @@ function walkNode(ex: GoExtractor, node: Node): void {
         for (const child of named(node)) {
           if (child.type !== "type_case" && child.type !== "default_case")
             continue;
-          const types = fieldsOf(child, "type").filter(
-            (item): item is Node => !!item && item.isNamed,
-          );
+          const types = fieldsOf(child, "type");
           scoped(ex, () => {
             for (const type of types) walk(ex, type);
             const single =
@@ -324,12 +322,8 @@ function walkNode(ex: GoExtractor, node: Node): void {
     case "return_statement":
       ex.returns?.push(returnedValues(ex, node));
       return walkChildren(ex, node);
-    case "parameter_declaration":
-    case "variadic_parameter_declaration": {
-      const type = fieldOf(node, "type");
-      if (type) walk(ex, type);
-      return;
-    }
+    case "parameter_list":
+      return declareParameters(ex, node, false);
     case "field_declaration": {
       const type = fieldOf(node, "type");
       if (type) walk(ex, type);

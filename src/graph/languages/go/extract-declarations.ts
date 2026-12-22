@@ -17,7 +17,14 @@ import {
   returnedClosures,
 } from "./extract-bindings.js";
 import { describe } from "./extract-describe.js";
-import { fieldOf, fieldsOf, named, range, unparen } from "./extract-syntax.js";
+import {
+  fieldOf,
+  fieldsOf,
+  named,
+  parameterGroups,
+  range,
+  unparen,
+} from "./extract-syntax.js";
 import { lookupLocal, typedValue } from "./extract-types.js";
 import {
   addLink,
@@ -217,7 +224,7 @@ function functionBody(
   // A named result can be assigned after `return` gave it a value (`defer`).
   const names =
     result?.type === "parameter_list"
-      ? named(result).flatMap((item) => fieldsOf(item, "name"))
+      ? parameterGroups(result).flatMap((group) => group.names)
       : [];
   const closures = returnedClosures(ex.returns).filter((index) => {
     const bound = names[index] && lookupLocal(ex.scopes, names[index].text);
