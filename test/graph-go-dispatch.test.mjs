@@ -4,6 +4,7 @@
 // and whether the set is open (outside types may add members).
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { call, project } from "./fixtures/graph-go/harness.mjs";
 
 const MOD = "module example.com/m\n\ngo 1.22\n";
@@ -97,8 +98,21 @@ test("a name-only set holds every project method of the name, in any package and
 });
 
 test("an unexported interface method keeps its declaring package", async () => {
+  const each = (make) => Array.from({ length: 50 }, (_, index) => make(index));
+  resetGraphWork();
   const { links } = await project({
     "go.mod": MOD,
+    // As generated code has them: many unexported names, many plain types.
+    "gen/gen.go": lines(
+      "package gen",
+      'import "io"',
+      "type Outside struct{ io.Reader }",
+      ...each((n) => `type is${n} interface{ is${n}() }`),
+    ),
+    "plain/plain.go": lines(
+      "package plain",
+      ...each((n) => `type Plain${n} struct{ F${n} int }`),
+    ),
     "p/p.go": lines(
       "package p",
       "type I interface{ hidden() }",
@@ -129,6 +143,9 @@ test("an unexported interface method keeps its declaring package", async () => {
   assert.ok(impl.includes("Wrong->Local"), impl.join());
   assert.ok(!impl.includes("Right->Local"), impl.join());
   assert.ok(!impl.includes("Promoted->Local"), impl.join());
+  // 310 when written; every name asked of every type is 5,814.
+  const asked = graphWork.counts["go.carriersAsked"];
+  assert.ok(asked > 0 && asked < 1000, String(asked));
 });
 
 test("an interface call links to the method whatever implements it; a local type embedding its methods implements it", async () => {
