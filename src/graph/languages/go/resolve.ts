@@ -16,6 +16,11 @@ import {
   readLayout,
 } from "./gomod.js";
 import type { Formula } from "./constraints.js";
+import {
+  isOpenReason,
+  unresolvedReason,
+  type UnresolvedReason,
+} from "./unresolved-reason.js";
 import type { PackageName } from "./dependency-names.js";
 import type { DependencyReader, DependencySource } from "./dependency-table.js";
 import {
@@ -131,8 +136,10 @@ export interface GoResolver extends HopBudget {
   readonly invalid: Map<string, string[]>;
   /** Members selected on a library-typed value whose owner is unproven (C-14). */
   readonly libraryMembers: Set<string>;
-  /** Calls through a parameter, result or receiver left without a target. */
-  readonly locals: Set<string>;
+  /** Calls without a target or another note, and why (unresolved-reason.ts). */
+  readonly unresolved: Map<string, UnresolvedReason>;
+  /** Calls of a func literal their target function returned. */
+  readonly closures: Set<string>;
   /** Links the toolchain route decided (W3-L), for the link notes. */
   readonly toolchain: Map<string, ToolchainNote>;
   /** Failed files by directory (a file that cannot be read is not valid code). */
@@ -233,7 +240,8 @@ export function createGoResolver(
     wouldBe: new Map(),
     invalid: new Map(),
     libraryMembers: new Set(),
-    locals: new Set(),
+    unresolved: new Map(),
+    closures: new Set(),
     toolchain: new Map(),
     failedFiles: new Map(),
     layout,
@@ -363,6 +371,7 @@ export function runGoResolver(
     const decided = toolchainDecide(r.toolchainRoute, link, decision);
     if (decided) {
       decision = decided;
+      r.closures.delete(link.id);
       r.toolchain.set(link.id, {
         upgrade: decided.toolchain!,
         from: decided.from!,
@@ -489,11 +498,12 @@ export function runGoResolver(
       if (member === "not-downloaded")
         r.open.set(link.id, ["dependency-not-downloaded"]);
       else r.libraryMembers.add(link.id);
-    else if (
-      !distinct.length &&
-      (link.data as { localParameter?: unknown } | undefined)?.localParameter
-    )
-      r.locals.add(link.id);
+    else if (link.kind === "calls") {
+      const reason = unresolvedReason(r, link);
+      if (reason === "library-member-unproven") r.libraryMembers.add(link.id);
+      else if (isOpenReason(reason)) r.open.set(link.id, [reason]);
+      else r.unresolved.set(link.id, reason);
+    }
   }
   report?.(checked);
   return { resolutions, links: added };

@@ -13,7 +13,7 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { type Desc, type FileFact, KNOWN_GOARCH, KNOWN_GOOS } from "./model.js";
-import type { Binding, Declared } from "./extract-bindings.js";
+import type { Binding, Declared, ReturnedValue } from "./extract-bindings.js";
 import { fieldOf, fieldsOf, named, range } from "./extract-syntax.js";
 import { walk } from "./extract.js";
 import {
@@ -68,6 +68,11 @@ export interface GoExtractor {
   owner: string;
   /** Calls through a local binding, decided once every write is seen. */
   readonly localCalls: { link: LinkDraft; binding: Binding }[];
+  /**
+   * What each `return` of the function or method being walked gives, by
+   * position; undefined inside a func literal and outside functions.
+   */
+  returns: ReturnedValue[][] | undefined;
   // Type declarations (extract-type-declarations.ts).
   readonly localIdentities: Set<string>;
   readonly localStructs: Map<string, number>;
@@ -111,6 +116,7 @@ export function createGoExtractor(path: string, text: string): GoExtractor {
     byKey: new Map(),
     owner: "file",
     localCalls: [],
+    returns: undefined,
     localIdentities: new Set(),
     localStructs: new Map(),
     fieldStructs: new Map(),

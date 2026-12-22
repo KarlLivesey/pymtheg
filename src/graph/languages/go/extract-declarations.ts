@@ -10,10 +10,15 @@ import {
 } from "../../syntax-tree.js";
 import type { Json } from "../../types.js";
 import type { Desc, ImportFact } from "./model.js";
-import { finalize, localCallee } from "./extract-bindings.js";
+import {
+  type Binding,
+  finalize,
+  localCallee,
+  returnedClosures,
+} from "./extract-bindings.js";
 import { describe } from "./extract-describe.js";
 import { fieldOf, fieldsOf, named, range, unparen } from "./extract-syntax.js";
-import { typedValue } from "./extract-types.js";
+import { lookupLocal, typedValue } from "./extract-types.js";
 import {
   addLink,
   addSymbol,
@@ -200,6 +205,31 @@ function recordBody(ex: GoExtractor, key: string, node: Node): void {
   ex.bodies[key] = bodyFacts(node);
 }
 
+/** Walks a body; the declaration's data says which results are its closures. */
+function functionBody(
+  ex: GoExtractor,
+  key: string,
+  result: Node | null,
+  body: Node,
+): void {
+  ex.returns = [];
+  walkChildren(ex, body);
+  // A named result can be assigned after `return` gave it a value (`defer`).
+  const names =
+    result?.type === "parameter_list"
+      ? named(result).flatMap((item) => fieldsOf(item, "name"))
+      : [];
+  const closures = returnedClosures(ex.returns).filter((index) => {
+    const bound = names[index] && lookupLocal(ex.scopes, names[index].text);
+    const binding = bound?.k === "ref" ? (bound.b as Binding) : undefined;
+    return !binding?.writes.length && !binding?.opaque;
+  });
+  ex.returns = undefined;
+  const symbol = ex.byKey.get(key)!;
+  if (closures.length)
+    symbol.data = { ...(symbol.data as { [key: string]: Json }), closures };
+}
+
 function functionDeclaration(ex: GoExtractor, node: Node): void {
   const name = fieldOf(node, "name");
   if (!name) return within(ex, "file", () => walk(ex, node));
@@ -222,7 +252,7 @@ function functionDeclaration(ex: GoExtractor, node: Node): void {
         declareParameters(ex, result);
         const body = fieldOf(node, "body");
         // A body-level := can write a parameter or named result.
-        if (body && !ex.declarationsOnly) walkChildren(ex, body);
+        if (body && !ex.declarationsOnly) functionBody(ex, key, result, body);
       },
       scope,
     ),
@@ -286,7 +316,7 @@ function methodDeclaration(ex: GoExtractor, node: Node): void {
         declareParameters(ex, parameters);
         declareParameters(ex, result);
         const body = fieldOf(node, "body");
-        if (body && !ex.declarationsOnly) walkChildren(ex, body);
+        if (body && !ex.declarationsOnly) functionBody(ex, key, result, body);
       },
       scope,
     ),

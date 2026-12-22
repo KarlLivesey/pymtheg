@@ -397,7 +397,8 @@ async function analyze(
           "cause" in data ||
           "tc" in data ||
           "toolchain" in data ||
-          "uncertainty" in data
+          "uncertainty" in data ||
+          "closure" in data
         )
       )
         return link;
@@ -411,6 +412,7 @@ async function analyze(
         tc: _tc,
         toolchain: _toolchain,
         uncertainty: _uncertainty,
+        closure: _closure,
         ...rest
       } = data;
       void _overflow;
@@ -422,6 +424,7 @@ async function analyze(
       void _tc;
       void _toolchain;
       void _uncertainty;
+      void _closure;
       return { ...link, data: rest };
     });
     // A previous run's toolchain record is recomputed too.
@@ -497,7 +500,7 @@ async function analyze(
     result.links = result.links.map((link, index) => {
       const note = group.get(index);
       if (!note) return link;
-      if (note.local) count("analyze.go.localParameterCalls");
+      if (note.unresolved === "local") count("analyze.go.localParameterCalls");
       return {
         ...link,
         data: {
@@ -511,9 +514,10 @@ async function analyze(
           ...(note.invalid
             ? { reason: "invalid-code", cause: { files: note.invalid } }
             : {}),
-          // A call through a parameter, result or receiver: its value comes
-          // from the caller.
-          ...(note.local ? { reason: "local" } : {}),
+          // Why a call with none of these has no target.
+          ...(note.unresolved ? { reason: note.unresolved } : {}),
+          // The target returned the func literal that is called.
+          ...(note.closure ? { closure: true } : {}),
           ...(note.open
             ? {
                 open: {

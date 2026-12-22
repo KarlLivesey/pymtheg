@@ -54,10 +54,12 @@ export function writeAnalysedFile(
   });
 }
 
-/** Builds what decisions find their targets through, once every file is written. */
+/** Builds what decisions find their targets through, once every file is
+ * written; from here on this connection reads the analysed files. */
 export function finishAnalysedFiles(store: NumberedStore): void {
   write(store, () => {
     indexSymbolIds(store.db);
     return 0;
   });
+  store.readsAnalysed = true;
 }

@@ -19,9 +19,10 @@ export function fileFacts(
 ): { symbols: GraphSymbol[]; links: GraphLink[] } {
   const symbols = fileSymbols(projectId, file);
   const keys = new Map(symbols.map((symbol) => [symbol.key, symbol.id]));
+  const linkId = parsedLinkIds(projectId, file.module, file.path);
   const links: GraphLink[] = file.result.links.map((link, index) => ({
     ...link,
-    id: parsedLinkId(projectId, file.module, file.path, index),
+    id: linkId(index),
     file: file.path,
     module: file.module,
     origin: "parse" as const,
@@ -142,13 +143,15 @@ function checkJson(value: unknown): void {
       checkJson((value as Record<string, unknown>)[key]);
 }
 
-/** A parsed link's id, by its place in its file's parse result. */
-export const parsedLinkId = (
+/** The ids of a file's parsed links, by their place in its parse result. */
+export function parsedLinkIds(
   project: string,
   module: string,
   file: string,
-  position: number,
-): string => `link:${digest(["v1", project, module, file, position])}`;
+): (position: number) => string {
+  const parts = JSON.stringify(["v1", project, module, file]).slice(0, -1);
+  return (position) => `link:${contentHash(`${parts},${position}]`)}`;
+}
 /** Locale-independent UTF-16 lexicographic order. */
 export const compare = (a: string, b: string): number =>
   a < b ? -1 : a > b ? 1 : 0;

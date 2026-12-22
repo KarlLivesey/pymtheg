@@ -18,7 +18,7 @@
  * `JSON.stringify(plan, null, 2)`, so it is rebuilt byte for byte; any other
  * text is kept verbatim under `documents/`. The planning store is a local
  * copy of this folder. */
-import { mkdir, rename, unlink, writeFile } from "node:fs/promises";
+import { mkdirSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { dirname, join, sep } from "node:path";
 import { hash } from "../shared/identity.js";
@@ -698,10 +698,26 @@ export const designTextHash = (files: Iterable<readonly [string, string]>) =>
 /** The design folder's files, or null when there is none. Symbolic links are refused. */
 export const readDesignText = readFolderText;
 
-/** Files written at once: enough to overlap the file system's round trips
- * (a plan of thousands of records is thousands of files), few enough to
- * leave the thread pool to other work. */
-const writesAtOnce = 16;
+/** Files written, or checked, before the thread's other work has a turn: a
+ * few milliseconds. The calls are synchronous: a plan of thousands of
+ * records is thousands of files, and a small file's write costs a third of
+ * the processor time without a thread-pool round trip per call. */
+const filesPerTurn = 32;
+
+/** Runs `each` for every one of `paths`, in order, letting this thread's
+ * other work run every `filesPerTurn`; false once `each` gives false. */
+export async function eachFile(
+  paths: Iterable<string>,
+  each: (path: string) => boolean | void,
+): Promise<boolean> {
+  let done = 0;
+  for (const path of paths) {
+    if (each(path) === false) return false;
+    if (++done % filesPerTurn === 0)
+      await new Promise((resolve) => setImmediate(resolve));
+  }
+  return true;
+}
 
 /** Writes the files of `next` (path → digest) whose digest differs from
  * `current` (the folder's, path → digest), each atomically with its text
@@ -739,7 +755,7 @@ export async function writeDesignChanges(
   /** Each removed file again as the caller checked it, just before it is
    * removed; false (changed since) stops the write with `ChangedOutside`
    * before anything is written. */
-  removable?: (path: string) => Promise<boolean>,
+  removable?: (path: string) => boolean,
 ): Promise<string[]> {
   const top = join(root, designFolder);
   // Two keys naming one file ("a/b.md", "a//b.md") would leave only the
@@ -761,35 +777,20 @@ export async function writeDesignChanges(
   // Removed first, each checked again just before (a deletion is the one
   // change that cannot keep an edit made meanwhile). A removed key spelling
   // a file about to be written ("a//b.md" beside "a/b.md") is not deleted.
-  for (const path of removed) {
-    if (targets.has(join(top, path))) continue;
-    if (removable && !(await removable(path))) throw new ChangedOutside();
-    await unlink(join(top, path));
-  }
-  // Each directory made once, then each file staged and renamed into
-  // place, a few at a time. A failure stops further writes and is thrown
-  // once the writes already started have ended.
+  await eachFile(removed, (path) => {
+    if (targets.has(join(top, path))) return;
+    if (removable && !removable(path)) throw new ChangedOutside();
+    unlinkSync(join(top, path));
+  });
+  // Each directory made once, then each file staged and renamed into place.
   for (const directory of new Set(written.map((p) => dirname(join(top, p)))))
-    await mkdir(directory, { recursive: true });
-  let at = 0;
-  let failed = null as { error: unknown } | null;
-  const writer = async () => {
-    while (!failed && at < written.length) {
-      const path = written[at++]!,
-        file = join(top, path),
-        staged = join(dirname(file), `.${randomUUID()}.tmp`);
-      try {
-        await writeFile(staged, textOf(path), { flag: "wx" });
-        await rename(staged, file);
-      } catch (error) {
-        failed ??= { error };
-      }
-    }
-  };
-  await Promise.all(
-    Array.from({ length: Math.min(writesAtOnce, written.length) }, writer),
-  );
-  if (failed) throw failed.error;
+    mkdirSync(directory, { recursive: true });
+  await eachFile(written, (path) => {
+    const file = join(top, path),
+      staged = join(dirname(file), `.${randomUUID()}.tmp`);
+    writeFileSync(staged, textOf(path), { flag: "wx" });
+    renameSync(staged, file);
+  });
   return [...written];
 }
 
