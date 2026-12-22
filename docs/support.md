@@ -382,7 +382,7 @@ the fields it reads; any other field stays in the document, unread.
 
 `pymtheg graph`, the MCP tools `code_graph` and `graph_result`, requirement
 links and Studio's Code graph screen read one store,
-`.pymtheg/rebuildable/code-graph.sqlite`. Releases up to 0.8 kept it in
+`.pymtheg/rebuildable/code-graph.sqlite`. Earlier releases kept it in
 `graph.sqlite` beside it: that file is not read, and is removed once the new
 index has completed. Until a project's first index finishes, answers come from
 each file's syntax alone and say so (`syntaxOnly`): no link has a target yet.
