@@ -21,6 +21,7 @@ import type {
   ParseResult,
   SymbolDraft,
 } from "../../types.js";
+import { conditionsIn, groupEnd, macroBuilds } from "./macro-builds.js";
 import { compact } from "./parse-syntax.js";
 import { parseSymbol, type ParsedSymbol, type ScipDocument } from "./scip.js";
 import { category, GRAPH_KINDS } from "./toolchain-join-symbols.js";
@@ -91,37 +92,6 @@ const KIND_OF: Readonly<Record<number, string>> = {
   80: "method", // StaticMethod
   82: "static",
 };
-
-const TOKEN =
-  /\/\/[^\n]*|\/\*|\*\/|r(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"|'(?:\\(?:u\{[^}]*\}|x..|.)|[^\\'])'|[([{]|[)\]}]/g;
-/** Where the first bracketed group at or after an offset ends. */
-function groupEnd(text: string, from: number): number {
-  const token = new RegExp(TOKEN);
-  token.lastIndex = from;
-  let depth = 0;
-  let comment = 0;
-  for (let m = token.exec(text); m; m = token.exec(text)) {
-    const [found] = m;
-    if (found === "/*") comment++;
-    else if (found === "*/") comment = Math.max(0, comment - 1);
-    if (comment) {
-      // Quotes and brackets in a comment open nothing.
-      if (found !== "/*") token.lastIndex = m.index + (found === "*/" ? 2 : 1);
-    } else if (/^[([{]$/.test(found)) depth++;
-    else if (/^[)\]}]$/.test(found) && --depth === 0) return token.lastIndex;
-  }
-  return from;
-}
-
-/** The conditions written in a text, each as the parser writes one, with their places. */
-const conditionsIn = (text: string) =>
-  [...text.matchAll(/\bcfg\s*(?=\()/g)].map((m) => {
-    const start = m.index + m[0].length;
-    return {
-      at: m.index,
-      condition: compact(text.slice(start + 1, groupEnd(text, start) - 1)),
-    };
-  });
 
 /** A call among a file's items, with what it is written in. */
 interface Call {
@@ -245,6 +215,92 @@ function moduleOf(document: ScipDocument): string[] | undefined {
   return undefined;
 }
 
+/**
+ * Whether a second version of a call's item can be written: another item of
+ * its name where it stands (or on its type), a `use` that can bring one, or
+ * another macro call there that holds the name. Without one, code that is
+ * built where this item is not would not compile, so no answer is wrong.
+ */
+function otherVersions(
+  files: readonly Source[],
+  calls: ReadonlyMap<string, readonly Call[]>,
+) {
+  const word = (text: string, name: string) =>
+    new RegExp(`(?<!\\w)${name}(?!\\w)`).test(text);
+  const declared = new Map<string, { path: string; scope: string }[]>();
+  const uses = new Map<
+    string,
+    { scope: string; name: string; glob: string }[]
+  >();
+  for (const { path, result } of files) {
+    for (const { key, kind, name, identity } of result.symbols) {
+      if (key === "file" || kind === "impl") continue;
+      const same = declared.get(name) ?? [];
+      declared.set(name, same);
+      same.push({ path, scope: identity.slice(0, -name.length - 2) });
+    }
+    const own: { scope: string; name: string; glob: string }[] = [];
+    for (const link of result.links) {
+      if (link.kind !== "imports") continue;
+      const { alias, glob, scope } = fields(link);
+      const written = link.targetName.split("::");
+      own.push({
+        scope: typeof scope === "string" ? scope : "",
+        name: typeof alias === "string" && alias ? alias : written.at(-1)!,
+        glob: glob || written.at(-1) === "*" ? written[0]! : "",
+      });
+    }
+    if (own.length) uses.set(path, own);
+  }
+  const every = [...calls].flatMap(([path, own]) =>
+    own.map((call) => ({ path, call })),
+  );
+  return (path: string, call: Call, item: ParsedSymbol, identity: string) => {
+    const name = item.last;
+    const others = every.filter(
+      (each) => each.call !== call && each.call.words.has(name),
+    );
+    const modules = item.kinds.findIndex((kind) => kind !== "namespace");
+    if (item.path.length - modules > 1) {
+      // A member: of the same type, wherever its impl is.
+      const type = item.path[
+        item.path[modules] === "impl" ? modules + 1 : modules
+      ]!.replace(/<.*/s, "")
+        .split("::")
+        .at(-1)!;
+      return (
+        (declared.get(name) ?? []).some(({ scope }) => word(scope, type)) ||
+        others.some(
+          ({ call: { words, owner } }) =>
+            words.has(type) || word(owner.identity, type),
+        )
+      );
+    }
+    const scope = identity.slice(0, -name.length - 2);
+    const elsewhere = declared.has(name) || others.length > 0;
+    return (
+      (declared.get(name) ?? []).some(
+        (each) => each.path === path && each.scope === scope,
+      ) ||
+      others.some(
+        (each) =>
+          each.path === path &&
+          each.call.owner.kind === "module" &&
+          (each.call.data.scope ?? "") === (call.data.scope ?? ""),
+      ) ||
+      (uses.get(path) ?? []).some(
+        (use) =>
+          use.scope === scope &&
+          (use.glob
+            ? // What a dependency's module holds is not read here.
+              elsewhere ||
+              !(/^(crate|self|super)$/.test(use.glob) || declared.has(use.glob))
+            : use.name === name),
+      )
+    );
+  };
+}
+
 /** The items of an index that are written in the files' macro calls. */
 export function macroItems(
   documents: readonly ScipDocument[],
@@ -262,16 +318,8 @@ export function macroItems(
     for (const { symbol, roles } of occurrences)
       if (roles & 1)
         definitions.set(symbol, (definitions.get(symbol) ?? 0) + 1);
-  // What a macro of the checkout may make of a build condition, by name.
-  const bodies = new Map<string, string[]>();
-  for (const { text, result } of files)
-    for (const { kind, name, range } of result.symbols)
-      if (kind === "macro") {
-        const body = bodies.get(name) ?? [];
-        const own = conditionsIn(text.slice(range.start, range.end));
-        body.push(...own.map(({ condition }) => condition));
-        bodies.set(name, body);
-      }
+  const buildsOf = macroBuilds(files);
+  let versions: ReturnType<typeof otherVersions> | undefined;
   const sources = new Map(files.map((file) => [file.path, file]));
   const read = new Set<string>();
   for (const document of documents) {
@@ -311,13 +359,14 @@ export function macroItems(
         continue;
       const identity = identityOf(item, module, call);
       if (identity === undefined) continue;
+      const macro = buildsOf(call.name);
       const conditions = [
         ...new Set([
           // An attribute stands before what it is for: not on a field.
           ...call.conditions
             .filter(({ at }) => call.start + at < start)
             .map(({ condition }) => condition),
-          ...(bodies.get(call.name) ?? []),
+          ...macro.conditions,
         ]),
       ];
       const { scope = "", attributeContext } = call.data;
@@ -335,7 +384,17 @@ export function macroItems(
             conditions: call.data.conditions ?? [],
             ...(attributeContext === undefined ? {} : { attributeContext }),
             macroCall: call.name,
+            codeRange: { start: call.start, end: call.end },
             ...(conditions.length ? { macroConditions: conditions } : {}),
+            ...(macro.unread &&
+            (versions ??= otherVersions(files, calls))(
+              document.path,
+              call,
+              item,
+              identity,
+            )
+              ? { macroUnread: true }
+              : {}),
           },
         },
       });

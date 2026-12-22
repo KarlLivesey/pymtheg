@@ -6,6 +6,7 @@
 import { possibleCallsOf } from "./command-possible.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { Located } from "./command-locations.js";
+import { codeLines, codeRange } from "./symbol-code.js";
 import type { GraphSymbol } from "./types.js";
 import { callRoute, ROUTE_SEARCH_BOUND } from "./command-queries-path.js";
 import {
@@ -29,6 +30,16 @@ export interface ExploreInput {
   totalAtLeast: number;
   nearMatches?: unknown[];
 }
+
+/** The line an offset is in, of a text split into its lines. */
+const lineIn = (lines: readonly string[]) => (offset: number) => {
+  let line = 0;
+  for (let left = offset; line < lines.length - 1; line++) {
+    left -= lines[line]!.length + 1;
+    if (left < 0) break;
+  }
+  return line + 1;
+};
 
 export function exploreQuery(
   store: SqliteGraphStore,
@@ -58,11 +69,16 @@ export function exploreQuery(
     // From the declaration's doc comment, when its module recorded one.
     const docLines = (symbol.data as { docLines?: unknown } | undefined)
       ?.docLines;
+    const code = text && codeLines(symbol, lineIn(text), EXPLORE_SOURCE_LINES);
+    // The range of anything else ends on its last line.
+    const called = !!code && codeRange(symbol) !== symbol.range;
+    const top = called ? code.first : symbol.line;
+    const endLine = called ? code.last : symbol.endLine;
     const first =
       typeof docLines === "number" && docLines > 0
-        ? Math.max(1, symbol.line - docLines)
-        : symbol.line;
-    const last = Math.min(symbol.endLine, first + EXPLORE_SOURCE_LINES - 1);
+        ? Math.max(1, top - docLines)
+        : top;
+    const last = Math.min(endLine, first + EXPLORE_SOURCE_LINES - 1);
     const callers = graphStore.callLinks(
       store,
       symbol.id,
@@ -86,7 +102,7 @@ export function exploreQuery(
             lines: text
               .slice(first - 1, last)
               .map((line) => line.replace(/\r$/, "")),
-            truncated: last < symbol.endLine,
+            truncated: last < endLine,
           }
         : null,
       callers: view.links(callers.slice(0, limit)),

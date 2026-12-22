@@ -4,6 +4,7 @@ import { existsSync } from "node:fs";
 import type { GraphRequest, GraphResponse } from "../graph/commands.js";
 import { graphLocations, locate } from "../graph/command-locations.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
+import { codeRange } from "../graph/symbol-code.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { storagePath } from "../storage/local.js";
 import {
@@ -221,8 +222,9 @@ export function graphView(
   const textFingerprint = (symbol: GraphSymbol) => {
     if (lastText?.symbol === symbol) return lastText.fingerprint;
     const text = source(symbol.file)?.text ?? "";
+    const code = codeRange(symbol);
     const fingerprint = fingerprintText(
-      text.slice(symbol.range.start, symbol.range.end),
+      text.slice(code.start, code.end),
       attachedAttributes(text, symbol, symbolsIn(symbol.file)),
     );
     lastText = { symbol, fingerprint };
@@ -268,11 +270,10 @@ export function graphView(
     inFile: (path) => [...symbolsIn(path)],
     named: (identity) => graphStore.namedSymbols(store, identity, 10001),
     fileHash: (path) => source(path)?.hash,
-    text: (symbol) =>
-      (source(symbol.file)?.text ?? "").slice(
-        symbol.range.start,
-        symbol.range.end,
-      ),
+    text: (symbol) => {
+      const { start, end } = codeRange(symbol);
+      return (source(symbol.file)?.text ?? "").slice(start, end);
+    },
     fileStatus: (path) => {
       if (failedByPath.has(path))
         return { status: "failed", reason: failedByPath.get(path)! };

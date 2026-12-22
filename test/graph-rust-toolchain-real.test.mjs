@@ -7,6 +7,12 @@ import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
+import { graphView } from "../dist/architecture/code-links-graph.js";
+import {
+  close,
+  findSymbols,
+  openSqliteGraphStore,
+} from "../dist/graph/store.js";
 import {
   index,
   ownCargoHome,
@@ -56,7 +62,10 @@ test(
           'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
         "app/src/lib.rs":
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
-          "mod configured;\nmod made;\n",
+          'mod configured;\nmod made;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n',
+        "app/src/fast.rs":
+          "pub fn uses() {\n    crate::picked();\n    crate::single();\n}\n",
+        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\n`,
         // Items a macro makes of names written in its call.
         "app/src/made.rs": [
           "macro_rules! handler { ($name:ident, $kind:ident) => { pub fn $name() {} pub struct $kind; }; }",
@@ -96,6 +105,22 @@ test(
       assert.deepEqual(treeContents(project), before);
       assert.equal(existsSync(join(root, "elsewhere")), false);
       assert.equal(dump.state.disagreements, 0);
+      // With every feature on, a file reads the other of two calls of one
+      // name than the one that is kept: no answer, not the kept one.
+      const every = await index(project, root, {
+        environment,
+        rustAllFeatures: true,
+      });
+      const inFast = every.links.filter(
+        (l) => l.file === "app/src/fast.rs" && l.kind === "calls",
+      );
+      assert.deepEqual(
+        inFast.map((l) => [l.targetName, l.targetSymbol?.identity]).sort(),
+        [
+          ["crate::picked", undefined],
+          ["crate::single", "single"],
+        ],
+      );
       // The shipped environment is the code's own; what the build script's
       // cfg switches off has no answer.
       const configured = (name) => {
@@ -204,13 +229,13 @@ const SEL_CRATE = {
   "double/Cargo.toml":
     '[package]\nname = "double"\nversion = "0.1.0"\nedition = "2021"\n[features]\nmock = []\n',
   "double/src/lib.rs":
-    '#[cfg(feature = "mock")]\npub fn serve() {}\n#[cfg(not(feature = "mock"))]\npub fn serve() {}\nmacro_rules! mocked { ($i:item) => { #[cfg(feature = "mock")] $i }; }\nmacro_rules! plain { ($i:item) => { #[cfg(not(feature = "mock"))] $i }; }\nmocked! { pub fn made() {} }\nplain! { pub fn made() {} }\nmacro_rules! same { ($i:item) => { $i }; }\nsame! { pub struct Part { #[cfg(feature = "mock")] pub mock: u8 } }\n',
+    '#[cfg(feature = "mock")]\npub fn serve() {}\n#[cfg(not(feature = "mock"))]\npub fn serve() {}\nmacro_rules! mocked { ($i:item) => { #[cfg(feature = "mock")] $i }; }\nmacro_rules! plain { ($i:item) => { #[cfg(not(feature = "mock"))] $i }; }\nmocked! { pub fn made() {} }\nplain! { pub fn made() {} }\nmacro_rules! same { ($i:item) => { $i }; }\nsame! { pub struct Part { #[cfg(feature = "mock")] pub mock: u8 } }\nmacro_rules! testing { ($i:item) => { #[cfg(test)] $i }; }\nmacro_rules! nested { ($n:ident) => { testing! { pub fn $n() {} } }; }\nnested!(within);\n#[cfg(not(test))]\nsame! { pub fn within() {} }\n',
   // A build script that prints a cfg for one of the two builds only.
   "shared/build.rs":
     'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(scripted)");\n    if std::env::var_os("CARGO_FEATURE_SCRIPTS").is_some() {\n        println!("cargo:rustc-cfg=scripted");\n    }\n}\n',
   "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
   "host/src/lib.rs":
-    "pub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n    double::made();\n    core::mem::size_of::<double::Part>();\n    outer::shared::plain();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
+    "outer::for_tests! { pub fn foreign() {} }\n#[cfg(not(test))]\nouter::as_is! { pub fn foreign() {} }\nouter::as_is! { pub fn alone() {} }\npub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n    double::made();\n    core::mem::size_of::<double::Part>();\n    double::within();\n    foreign();\n    alone();\n    outer::shared::plain();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
   // A test beside the program's own module.
   "host/src/sub/mod.rs": "pub fn uses() {\n    double::serve();\n}\n",
   "host/src/sub/check.rs": "fn uses() {}\n",
@@ -377,7 +402,8 @@ const ROOTS = {
 const REGISTRY = {
   "outer/Cargo.toml":
     '[package]\nname = "outer"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { version = "0.1", features = ["own"] }\n',
-  "outer/src/lib.rs": "pub use shared;\n",
+  "outer/src/lib.rs":
+    "pub use shared;\n#[macro_export]\nmacro_rules! for_tests { ($i:item) => { #[cfg(test)] $i }; }\n#[macro_export]\nmacro_rules! as_is { ($i:item) => { $i }; }\n",
   "outer/.cargo-checksum.json": '{"files":{}}',
   "shared/Cargo.toml":
     '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nown = []\n',
@@ -464,6 +490,14 @@ test(
       ]);
       // A macro of the project can choose between two as well.
       assert.deepEqual(outcomes("host/src/lib.rs", "double::made"), [differs]);
+      // So can one that another calls, or one of a dependency, which is not
+      // read: an answer stands when no second version is written.
+      for (const [name, want] of [
+        ["double::within", differs],
+        ["foreign", differs],
+        ["alone", "toolchain"],
+      ])
+        assert.deepEqual(outcomes("host/src/lib.rs", name), [want], name);
       // A condition on a field is none on its type.
       const part = dump.links.find((l) => l.targetName === "double::Part");
       assert.equal(part?.targetSymbol?.identity, "Part");
@@ -491,7 +525,27 @@ test(
         SEL_CRATE["src/extra.rs"] +
           "\npub fn extra_two() -> u32 {\n    crate::plain()\n}\n",
       );
+      // A requirement on a macro call's item sees a change in the call.
+      const partCode = () => {
+        const store = openSqliteGraphStore(join(root, "warm.sqlite"), "tc");
+        try {
+          const [symbol] = findSymbols(store, { name: "Part" });
+          const view = graphView(store, []);
+          return [view.fingerprint(symbol).body, view.text(symbol)];
+        } finally {
+          close(store);
+        }
+      };
+      const before = partCode();
+      const double = join(project, "double/src/lib.rs");
+      writeFileSync(
+        double,
+        readFileSync(double, "utf8").replace("pub mock: u8", "pub mock: u16"),
+      );
       const warm = await index(project, root, options);
+      const after = partCode();
+      assert.notEqual(after[0], before[0]);
+      assert.match(after[1], /^same! \{ pub struct Part \{.* u16 \} \}$/);
       const cold = await index(project, root, {
         environment,
         store: "cold.sqlite",
@@ -504,7 +558,7 @@ test(
         ...options,
         toolchains: null,
       });
-      assert.deepEqual([items(cold), items(without)], [2, 0]);
+      assert.deepEqual([items(cold), items(without)], [5, 0]);
       const roots = join(root, "roots");
       writeProject(roots, {
         ...ROOTS,

@@ -2,6 +2,7 @@
 /** Whitespace-normalised source fingerprints of linked symbols, including the
  * attributes and directives attached above them. */
 import { createHash } from "node:crypto";
+import { codeRange } from "../graph/symbol-code.js";
 import type { GraphSymbol } from "../graph/types.js";
 import type { CodeFingerprint } from "./code-links-types.js";
 
@@ -196,16 +197,18 @@ export function attachedAttributes(
   symbol: GraphSymbol,
   fileSymbols: readonly GraphSymbol[],
 ): string {
-  const start = symbol.range.start;
+  const own = codeRange(symbol);
+  const start = own.start;
   if (symbol.module !== "go" && symbol.module !== "rust") return "";
   // Previous item boundary: the latest end of a symbol before this one, or the
   // start of the innermost symbol containing it.
   let from = 0;
   for (const s of fileSymbols) {
     if (s.id === symbol.id) continue;
-    if (s.range.end <= start) from = Math.max(from, s.range.end);
-    else if (s.range.start < start && s.range.end >= symbol.range.end)
-      from = Math.max(from, s.range.start);
+    const range = codeRange(s);
+    if (range.end <= start) from = Math.max(from, range.end);
+    else if (range.start < start && range.end >= own.end)
+      from = Math.max(from, range.start);
   }
   if (symbol.module === "go") return goDirectives(text, start, from).join("\n");
   // A container's own header (e.g. `impl X {`) starts at `from`; scanning from

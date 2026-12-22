@@ -21,6 +21,8 @@ export type SymbolFact = {
   conditions: string[];
   /** Those written in the macro call that declares it, or in that macro. */
   macroConditions: string[];
+  /** Not all of those are known, and another version may be written. */
+  macroUnread: boolean;
   opaque: boolean;
   /** The attribute macros over the item, as written. */
   opaqueAttributes: string[];
@@ -140,6 +142,7 @@ function symbolFacts(
           ...(macroCallOf(symbol) ? ["?macro-call"] : []),
         ],
         macroConditions: ((data.macroConditions ?? []) as string[]).map(String),
+        macroUnread: !!data.macroUnread,
         opaque: !!data.underOpaqueAttribute,
         opaqueAttributes: ((data.opaqueAttributes ?? []) as string[]).map(
           String,
