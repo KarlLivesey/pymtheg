@@ -111,7 +111,7 @@ const MERGED_ENUM = {
   "a.ts": 'enum E { A = E["B"] }\n',
   "b.ts": "enum E { B = 1 }\n",
   "c.ts":
-    '/// <reference path="a.ts" />\n/// <reference path="b.ts" />\nconst v = { x: E.A }; // trips\nfunction onlyInC() {}\n',
+    '/// <reference path="a.ts" />\n/// <reference path="b.ts" />\nconst v = { x: E.A };\nv.x.toFixed(); // trips\nfunction onlyInC() {}\n',
   "d.ts":
     '/// <reference path="c.ts" />\nfunction helper() {}\nhelper(); // unrelated-call\n',
   "e.ts": '/// <reference path="c.ts" />\nonlyInC(); // declared-in-failed\n',
