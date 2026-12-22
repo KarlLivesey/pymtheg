@@ -16,7 +16,6 @@ import { meta, payloads } from "./parse-meta.js";
 import {
   compact,
   field,
-  genericShadow,
   kinds,
   lexicalItemContainer,
   neutralMacro,
@@ -37,7 +36,7 @@ export function createVisitor(cx: ParseContext) {
   const { attributesOn, conditionsOn, effectiveAttributes, procMacro } =
     cx.attributes;
   const { link, imports, setActiveConditions } = cx.linker;
-  const { genericBindings } = cx.memo;
+  const { genericBindings, genericShadow } = cx.memo;
   const { localData, typeParameterData } = cx.locals;
   const { tokenCall, callLinks } = createCallLinks(cx);
   function visit(

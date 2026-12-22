@@ -12,14 +12,13 @@ import {
   arity,
   compact,
   field,
-  genericShadow,
   receiverInfo,
 } from "./parse-syntax.js";
 
 export function createCallLinks(cx: ParseContext) {
   const { text, bindings, receiverData, chainData } = cx;
   const { link } = cx.linker;
-  const { argumentSyntax, genericBindings } = cx.memo;
+  const { argumentSyntax, genericBindings, genericShadow } = cx.memo;
   const { localData } = cx.locals;
   /**
    * A call written in a macro invocation's argument tokens. The link data

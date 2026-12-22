@@ -13,7 +13,6 @@ import {
   arity,
   compact,
   field,
-  genericShadow,
   receiverInfo,
 } from "./parse-syntax.js";
 
@@ -49,7 +48,7 @@ export function createReceiverRecipes(
   memo: SyntaxMemo,
   lexicalScopes: Map<number, string>,
 ) {
-  const { argumentSyntax, genericBindings, macroAround } = memo;
+  const { argumentSyntax, genericBindings, genericShadow, macroAround } = memo;
   /**
    * C-10: a receiver expression as a small typed recipe that the resolver
    * evaluates against declarations. Only syntax whose type follows from

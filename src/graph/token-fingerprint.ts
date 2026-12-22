@@ -13,7 +13,7 @@
  * the compiler tree's node kinds and leaf values instead (see its
  * token-stream.ts), so semicolons, trailing commas and quote style, which
  * the compiler tree does not hold, do not count either. */
-import { createHash } from "node:crypto";
+import { hash } from "node:crypto";
 import type { Node } from "web-tree-sitter";
 import type { SymbolDraft } from "./types.js";
 
@@ -52,8 +52,7 @@ export function treeSitterTokens(root: Node, text: string): TokenStream {
   }
 }
 
-const digest = (hash: ReturnType<typeof createHash>) =>
-  hash.digest("hex").slice(0, 32);
+const digest = (tokens: string) => hash("sha256", tokens, "hex").slice(0, 32);
 
 /** Adds `tokenHash` to each symbol whose data is absent or a plain object:
  * the stream entries inside its range, split at the first `{` entry. */
@@ -62,6 +61,11 @@ export function addTokenHashes(
   symbols: SymbolDraft[],
 ): void {
   const { starts, ends, values } = stream;
+  // Every value followed by "\0"; entry `i` begins at `offsets[i]`. A run of
+  // entries is then one slice, however many symbols nest around it.
+  const text = values.join("\0") + "\0";
+  const offsets = [0];
+  for (const value of values) offsets.push(offsets.at(-1)! + value.length + 1);
   for (const symbol of symbols) {
     const data = symbol.data;
     if (
@@ -77,18 +81,29 @@ export function addTokenHashes(
       if (starts[mid]! < symbol.range.start) low = mid + 1;
       else high = mid;
     }
-    const signature = createHash("sha256");
-    let body: ReturnType<typeof createHash> | null = null;
-    for (let i = low; i < starts.length; i++) {
-      if (starts[i]! >= symbol.range.end) break;
-      if (ends[i]! > symbol.range.end) continue;
-      const value = values[i]!;
-      if (!body && value === "{") body = createHash("sha256");
-      (body ?? signature).update(value).update("\0");
+    // `tokens` holds the entries kept so far, `from` starts the next run.
+    let tokens = "",
+      signature: string | undefined,
+      from = low,
+      i = low;
+    for (; i < starts.length && starts[i]! < symbol.range.end; i++) {
+      const outside = ends[i]! > symbol.range.end;
+      const opens = signature === undefined && !outside && values[i] === "{";
+      if (!outside && !opens) continue;
+      tokens += text.slice(offsets[from], offsets[i]);
+      from = outside ? i + 1 : i;
+      if (opens) {
+        signature = tokens;
+        tokens = "";
+      }
     }
+    tokens += text.slice(offsets[from], offsets[i]);
     symbol.data = {
       ...(data ?? {}),
-      tokenHash: [digest(signature), body ? digest(body) : ""],
+      tokenHash:
+        signature === undefined
+          ? [digest(tokens), ""]
+          : [digest(signature), digest(tokens)],
     };
   }
 }

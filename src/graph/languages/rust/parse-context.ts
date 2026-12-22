@@ -52,7 +52,7 @@ export function createParseContext(
     contexts,
     memo,
     bindings,
-    linker: createLinker(result, contexts),
+    linker: createLinker(result, contexts, memo),
     locals: createLocalReferences(attributes, bindings, memo.macroAround),
     ...createReceiverRecipes(bindings, memo, lexicalScopes),
     blockNumbers: new Map<string, number>(),

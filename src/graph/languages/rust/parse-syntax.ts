@@ -180,20 +180,6 @@ export function libraryNamePath(n: Node | null): string {
     ? compact(n.text)
     : "";
 }
-export function genericShadow(n: Node, name: string): boolean {
-  let parent: Node | null = n;
-  while (parent) {
-    const parameters = field(parent, "type_parameters");
-    if (
-      parameters?.namedChildren.some(
-        (p) => compact(field(p, "name")?.text ?? p.text) === compact(name),
-      )
-    )
-      return true;
-    parent = parentOf(parent);
-  }
-  return false;
-}
 export function arity(list: Node | null) {
   let minimum = 0,
     maximum = 0,

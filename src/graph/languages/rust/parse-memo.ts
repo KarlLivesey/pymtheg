@@ -57,6 +57,31 @@ export function createSyntaxMemo() {
     argumentSyntaxCache.set(type.id, value);
     return value;
   }
+  // The generic parameters, lifetimes included, in scope at each node asked
+  // about and at its ancestors: a node without its own shares its parent's.
+  const genericNamesCache = new Map<number, ReadonlySet<string>>();
+  function genericNames(n: Node): ReadonlySet<string> {
+    const waiting: Node[] = [];
+    let names: ReadonlySet<string> | undefined;
+    for (let at: Node | null = n; at && !names; at = parentOf(at)) {
+      names = genericNamesCache.get(at.id);
+      if (!names) waiting.push(at);
+    }
+    names ??= new Set();
+    for (const at of waiting.reverse()) {
+      const own = field(at, "type_parameters")?.namedChildren;
+      if (own?.length)
+        names = new Set([
+          ...names,
+          ...own.map((p) => compact(field(p, "name")?.text ?? p.text)),
+        ]);
+      genericNamesCache.set(at.id, names);
+    }
+    return names;
+  }
+  /** Whether a generic parameter in scope at `n` has the name `name`. */
+  const genericShadow = (n: Node, name: string): boolean =>
+    genericNames(n).has(compact(name));
   const genericBindingsCache = new Map<number, string>();
   function genericBindings(n: Node): string {
     const cached = genericBindingsCache.get(n.id);
@@ -97,5 +122,5 @@ export function createSyntaxMemo() {
     }
     return false;
   }
-  return { argumentSyntax, genericBindings, macroAround };
+  return { argumentSyntax, genericBindings, genericShadow, macroAround };
 }
