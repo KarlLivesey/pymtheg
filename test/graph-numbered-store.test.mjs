@@ -10,11 +10,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import {
-  discoverLanguages,
-  indexProject,
-  openSqliteGraphStore,
-} from "../dist/graph/index.js";
+import { discoverLanguages, indexProject } from "../dist/graph/index.js";
 import * as analysed from "../dist/graph/numbered/analysed.js";
 import * as contexts from "../dist/graph/numbered/contexts.js";
 import * as decisions from "../dist/graph/numbered/decisions.js";
@@ -33,7 +29,11 @@ import {
 } from "../dist/graph/store-folders.js";
 import { readCompletedAnalysis } from "../dist/graph/store-run-state.js";
 import { refreshRollup } from "../dist/graph/store-rollup.js";
-import { graphCommandState, graphStorage } from "../dist/graph/store.js";
+import { graphCommandState } from "../dist/graph/store.js";
+import {
+  graphStorage,
+  openSqliteGraphStore,
+} from "../dist/graph/store-today.js";
 import {
   compareReads,
   numberedDifferences,

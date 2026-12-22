@@ -41,6 +41,7 @@ import { indexCounts } from "./store-storage.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
+import { removeGraphBefore } from "../storage/graph.js";
 import * as graphStore from "./store.js";
 
 export interface CommandIndexInput {
@@ -91,8 +92,7 @@ export interface CommandIndexResult {
  * claim, a commit of its own just before its first rows (C-62), so a
  * run that changes nothing writes nothing (C-6, C-22). A run that ends without completing
  * removes it below. The store refuses a completion if another index
- * run has begun writing since this one began; the data version, read
- * when the run has finished, covers writes after it.
+ * run has begun writing since this one began.
  */
 export async function runCommandIndex(
   input: CommandIndexInput,
@@ -259,7 +259,6 @@ export async function runCommandIndex(
     });
     const report = indexed;
     signal.throwIfAborted();
-    const dataVersion = graphStore.commandDataVersion(currentStore);
     let reportedToolchain: ToolchainState | undefined;
     if (toolchainOn) {
       reportedToolchain = toolchainState(toolchains, indexed.toolchains, () =>
@@ -310,21 +309,18 @@ export async function runCommandIndex(
           inventory,
           metadata,
         );
-        const written = graphStore.completeGraphCommandState(
-          currentStore,
-          {
-            schema: checkpointSchema,
-            projectId: currentStore.projectId,
-            configuration: input.configuration,
-            settings: input.checkpointSettings,
-            inventory,
-            ...metadata,
-            fingerprint,
-            ...(reportedToolchain ? { toolchain: reportedToolchain } : {}),
-          },
-          dataVersion,
-        );
+        const written = graphStore.completeGraphCommandState(currentStore, {
+          schema: checkpointSchema,
+          projectId: currentStore.projectId,
+          configuration: input.configuration,
+          settings: input.checkpointSettings,
+          inventory,
+          ...metadata,
+          fingerprint,
+          ...(reportedToolchain ? { toolchain: reportedToolchain } : {}),
+        });
         if (written) {
+          removeGraphBefore(root);
           // The stored text was encoded from the values just fingerprinted,
           // with no other code run in between: that is its check.
           const kept = graphStore.graphCommandState(currentStore);

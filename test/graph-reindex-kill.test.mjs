@@ -20,15 +20,11 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
-import { rollupRows } from "../dist/graph/store-dump.js";
-import { currentRollup } from "../dist/graph/store-folders.js";
-import { endIndexes, firstRunIndexes } from "../dist/graph/store-link-ends.js";
-import { deferredObjects } from "../dist/graph/store-schema.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const child = new URL("graph-reindex-kill-child.mjs", import.meta.url).pathname;
 const registry = await discoverLanguages();
-const graph = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
+const graph = (root) => join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 const write = (root, files) => {
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -59,40 +55,11 @@ function schemaObjects(path) {
   }
 }
 
-/** Reads a store. */
-function reading(path, read) {
-  const store = openSqliteGraphStore(path, undefined, { readOnly: true });
-  try {
-    return read(store);
-  } finally {
-    graphStore.close(store);
-  }
-}
-const totals = (path) => reading(path, rollupRows);
-
-/** How a store finds a symbol's links: the plans of what `read` asks it. */
-const plans = (path, read) =>
-  reading(path, (store) => {
-    const { db } = store;
-    const prepare = db.prepare;
-    const asked = [];
-    db.prepare = function (sql) {
-      asked.push(sql);
-      return prepare.call(this, sql);
-    };
-    read(store);
-    db.prepare = prepare;
-    return asked
-      .flatMap((sql) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all())
-      .map(({ detail }) => detail)
-      .join();
-  });
-
 /**
  * Indexes `files`, applies `edit`, and kills the re-index after its first,
  * middle, second-to-last and last write, each on a fresh copy, then checks
  * one normal re-index against a cold index. With `firstIndex`, a first index
- * is killed too, once it has published its first file.
+ * is killed too, at four of its commits.
  */
 async function killPoints(files, edit, { firstIndex = false } = {}) {
   const base = mkdtempSync(join(tmpdir(), "c22-kill-"));
@@ -115,46 +82,40 @@ async function killPoints(files, edit, { firstIndex = false } = {}) {
       graphStore.close(coldStore);
     }
     const cold = storeRows(coldPath);
-    // A cold index builds the indexes it deferred before it finishes.
-    const emptyPath = join(base, "empty.sqlite");
-    graphStore.close(openSqliteGraphStore(emptyPath, project));
-    assert.deepEqual(schemaObjects(coldPath), schemaObjects(emptyPath));
     if (firstIndex) {
-      const root = join(base, "first");
-      write(root, { ...files, ...edit });
-      mkdirSync(dirname(graph(root)), { recursive: true });
-      cpSync(emptyPath, graph(root));
-      // Its contexts, then one file, each committed on its own.
-      const killed = await killAt(root, 2, 1);
-      assert.equal(killed.signal, "SIGKILL", killed.out);
-      assert.equal(storeRows(graph(root)).files.length, 1);
-      // Killed before it built the indexes and triggers its early rows go
-      // without.
-      const names = schemaObjects(graph(root)).map(({ name }) => name);
-      assert.deepEqual(
-        names.filter((name) => deferredObjects.includes(name)),
-        [],
-      );
-      // Its source and target indexes are the small ones until it finishes,
-      // and a link is found by either end through them.
-      for (const [i, find] of [
-        graphStore.outgoing,
-        graphStore.incoming,
-      ].entries()) {
-        const byEnd = (store) => find(store, "", "calls");
-        assert.ok(plans(graph(root), byEnd).includes(firstRunIndexes[i]));
-        assert.ok(plans(coldPath, byEnd).includes(`${endIndexes[i]} `));
+      // Each write commits on its own, so that there are kills at every stage.
+      const fresh = (name) => {
+        const root = join(base, name);
+        write(root, { ...files, ...edit });
+        mkdirSync(dirname(graph(root)), { recursive: true });
+        graphStore.close(openSqliteGraphStore(graph(root), project));
+        return root;
+      };
+      const whole = await killAt(fresh("first-whole"), 0, 1);
+      const commits = Number(/^not killed (\d+)/.exec(whole.out)?.[1]);
+      for (const n of [1, 3, commits >> 1, commits - 1]) {
+        const root = fresh(`first-${n}`);
+        const killed = await killAt(root, n, 1);
+        assert.equal(killed.signal, "SIGKILL", killed.out);
+        // Before its finish it answers from syntax, and says so.
+        const asked = {
+          command: "symbol",
+          args: ["hello"],
+          noSync: true,
+          root,
+        };
+        const syntax = await executeGraph(asked);
+        assert.equal(syntax.sync.complete, false);
+        assert.equal(
+          syntax.syntaxOnly,
+          (n > 1 && n < commits - 1) || undefined,
+        );
+        const repaired = await executeGraph({ command: "index", root });
+        assert.equal(repaired.sync.complete, true);
+        assert.equal(repaired.syntaxOnly, undefined);
+        assert.deepEqual(compareRows(storeRows(graph(root)), cold), []);
+        assert.deepEqual(schemaObjects(graph(root)), schemaObjects(coldPath));
       }
-      // Nor has it the triggers its rows go without, so its rollup is not
-      // current; the run that repairs it restores both.
-      assert.equal(reading(graph(root), currentRollup), undefined);
-      assert.ok(totals(graph(root)).waiting > 0);
-      const repaired = await executeGraph({ command: "index", root });
-      assert.equal(repaired.sync.complete, true);
-      assert.deepEqual(compareRows(storeRows(graph(root)), cold), []);
-      assert.deepEqual(schemaObjects(graph(root)), schemaObjects(emptyPath));
-      assert.deepEqual(totals(graph(root)), totals(coldPath));
-      assert.equal(totals(coldPath).waiting, 0);
     }
     // How many writes the re-index makes when nothing kills it.
     const whole = join(base, "whole");

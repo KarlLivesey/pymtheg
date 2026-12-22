@@ -14,7 +14,12 @@ import {
   leaveTurnstile,
   type WriteTurns,
 } from "../store-connection.js";
-import { GraphIndexStale, GraphIndexTakenOver } from "../store-errors.js";
+import {
+  graphDamageError,
+  GraphIndexStale,
+  GraphIndexTakenOver,
+  GraphIndexUnborn,
+} from "../store-errors.js";
 import { storeSettings } from "../store-hooks.js";
 import {
   advanceSequence,
@@ -30,6 +35,7 @@ import {
   refreshPairs,
 } from "./schema.js";
 import { idBytes } from "./keys.js";
+import { stopPoints } from "./stop-points.js";
 import { textColumn } from "./text.js";
 
 export interface NumberedStore extends WriteTurns {
@@ -121,11 +127,7 @@ export function openNumberedStore(
       // A run stopped between its finish and this.
       givePagesBack(db);
     }
-    const meta = (key: string) =>
-      db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
-    if (meta("schema") !== NUMBERED_SCHEMA)
-      throw Error("Unsupported graph schema; rebuild the index");
-    const stored = meta("project") as string;
+    const stored = readGraphProject(db);
     if (projectId !== undefined && projectId !== stored)
       throw Error("Graph belongs to a different project");
     return {
@@ -164,10 +166,20 @@ export function openNumberedStore(
     };
   } catch (error) {
     db.close();
-    throw error;
+    throw graphDamageError(error, path) ?? error;
   }
 }
 
+/** The project a graph belongs to, once its schema is known to be this one. */
+export function readGraphProject(db: DatabaseSync): string {
+  if (!db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get())
+    throw new GraphIndexUnborn();
+  const meta = (key: string) =>
+    db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
+  if (!isCreated(db) || meta("schema") !== NUMBERED_SCHEMA)
+    throw Error("Unsupported graph schema; rebuild the index");
+  return meta("project") as string;
+}
 const isCreated = (db: DatabaseSync) =>
   !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='graph_meta'").get();
 function createOnce(db: DatabaseSync, projectId: string | undefined): void {
@@ -226,6 +238,7 @@ export function write(store: NumberedStore, action: () => number): void {
       if (store.claim) firstWrite(store, store.claim);
     }
     store.openRows! += action();
+    stopPoints.reached?.("wrote", store);
   } catch (error) {
     undoWrites(store);
     releaseClaim(store);
@@ -238,10 +251,12 @@ export function write(store: NumberedStore, action: () => number): void {
 function firstWrite(store: NumberedStore, claim: Claim): void {
   const { verify } = store;
   store.verify = undefined;
+  stopPoints.reached?.("capture", store);
   if (verify && !verify()) {
     if (claim.guarded) throw new GraphIndexStale();
     store.captureStale = true;
   }
+  stopPoints.reached?.("captured", store);
   statement(
     store,
     "DELETE FROM graph_meta WHERE key='analysis-complete'",
@@ -295,6 +310,7 @@ export function commitWrites(store: NumberedStore): void {
       refreshPairs((sql) => statement(store, sql), file);
     store.changedFiles?.clear();
     store.db.exec("COMMIT");
+    stopPoints.reached?.("committed", store);
     // The graph is no longer as the claim found it, however few rows changed.
     store.claim = undefined;
     store.openRows = undefined;

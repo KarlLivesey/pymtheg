@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Pymtheg adapter: runs the released package (`pymtheg init`, then
-// `pymtheg graph index --json`) and reads `.pymtheg/rebuildable/graph.sqlite`
+// `pymtheg graph index --json`) and reads `.pymtheg/rebuildable/code-graph.sqlite`
 // through the graph store, read-only (library targets are external).
 //
 // Certainty wording kept from Pymtheg:
@@ -69,7 +69,7 @@ export function writtenName(raw: string | null | undefined) {
 }
 
 export const dbPath = (repoDir: string) =>
-  join(repoDir, ".pymtheg", "rebuildable", "graph.sqlite");
+  join(repoDir, ".pymtheg", "rebuildable", "code-graph.sqlite");
 
 /** Container of a Pymtheg symbol from its recorded data or identity. */
 export function containerOf(symbol: GraphSymbol) {

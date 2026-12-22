@@ -77,9 +77,11 @@ export function exploreText(
   explore: unknown,
   inputs: unknown,
   partial?: { indexedFiles: number; totalFiles: number },
+  syntaxOnly?: string,
 ): string {
   const data = record(explore);
   const out: string[] = [];
+  if (syntaxOnly) out.push(syntaxOnly);
   if (partial)
     out.push(
       `Partial: ${partial.indexedFiles} of ${partial.totalFiles} files indexed, and no index has completed yet. Symbols, callers and callees in files not yet indexed or resolved are missing from this answer, not absent; counts below cover the indexed files only.`,

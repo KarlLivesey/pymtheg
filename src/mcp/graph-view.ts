@@ -233,7 +233,12 @@ export function createGraphView(response: GraphResponse): GraphView {
     }
     for (const route of list(explore.routes).map(record))
       exploreLinks.push(...list(route.links));
-    view.explore = exploreText(data.explore, data.inputs, response.partial);
+    view.explore = exploreText(
+      data.explore,
+      data.inputs,
+      response.partial,
+      syntaxOnly(response),
+    );
     view.details.set("explore", view.explore);
   }
   for (const l of exploreLinks) {
@@ -463,6 +468,7 @@ export function createGraphView(response: GraphResponse): GraphView {
         : {}),
     },
     ...(response.partial ? { partial: response.partial } : {}),
+    ...(response.syntaxOnly ? { syntaxOnly: true } : {}),
     counts: response.counts,
     failedFileCount: response.failedFiles.length,
     staleFileCount: response.staleFiles.length,
@@ -483,6 +489,9 @@ export function createGraphView(response: GraphResponse): GraphView {
   };
   return view;
 }
+/** What an answer from a first index that has not finished says of itself. */
+const syntaxOnly = (response: GraphResponse): string | undefined =>
+  response.warnings.find(({ code }) => code === "syntax-only")?.message;
 /** What the reader should do about this answer; none for a complete one. */
 function nextSteps(response: GraphResponse): string[] {
   const steps = [];
@@ -490,6 +499,7 @@ function nextSteps(response: GraphResponse): string[] {
     steps.push(
       "Repair the named failed files: answers touching them are incomplete.",
     );
+  if (response.syntaxOnly) steps.push(syntaxOnly(response)!);
   if (response.partial)
     steps.push(
       `Partial: ${response.partial.indexedFiles} of ${response.partial.totalFiles} files indexed, and no index has completed. Ask again once code_graph status reports the index complete (summary.sync.autoSync gives the reason when none can run); until then a missing symbol, caller or link is not absent.`,

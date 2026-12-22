@@ -363,7 +363,11 @@ function commandTree(files) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
-  return { base, root, graph: join(root, ".pymtheg/rebuildable/graph.sqlite") };
+  return {
+    base,
+    root,
+    graph: join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
+  };
 }
 const installedFiles = {
   "package.json": JSON.stringify({
@@ -417,8 +421,7 @@ test("a no-edit index writes nothing and answers beside another writer", async (
     const writer = openSqliteGraphStore(tree.graph);
     try {
       writer.db.exec("BEGIN IMMEDIATE");
-      for (const { path } of graphStore.fileInventory(writer))
-        graphStore.removeFile(writer, path);
+      writer.db.exec("DELETE FROM link");
       assert.equal(graphStore.counts(writer).links, 0);
       const beside = await executeGraph({ command: "index", root: tree.root });
       assert.equal(beside.sync.complete, true);

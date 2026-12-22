@@ -831,7 +831,7 @@ results when the stored Rust toolchain rows are known stale. `status` never
 indexes. Locations describe indexed
 snapshots, using 1-based lines and UTF-16 columns; offsets are in section `detail`. Reuse a
 symbol's `ref` unchanged in later queries and in `requirement_links`. Refs
-survive ordinary reindexing, but deleting/replacing graph.sqlite can reset its
+survive ordinary reindexing, but deleting/replacing code-graph.sqlite can reset its
 namespace; retain file/qualifiedName/kind for human recovery, not automatic relinking.
 
 Graph results carry `summary` (core status/exitCode, sync completion, project

@@ -16,6 +16,8 @@ type FolderRead<T> = T & { snapshot: string | null };
 
 interface Status {
   indexExists: boolean;
+  /** The first index has not finished: no link has a target yet. */
+  syntaxOnly?: boolean;
   autoSync?: AutoSyncStatus;
   firstProblem?: string;
   counts?: {

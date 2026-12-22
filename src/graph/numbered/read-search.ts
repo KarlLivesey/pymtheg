@@ -212,9 +212,7 @@ export const matchingNotes = (
 /** The totals per file and pair of files that folder levels are read from.
  * Which tables they are is asked anew for each level: one may be read before
  * a first index finishes and the next one after. */
-export const currentRollup = (
-  store: NumberedStore,
-): FolderRollup | undefined => ({
+export const currentRollup = (store: NumberedStore): FolderRollup => ({
   db: store.db,
   hold: () => holdState(store),
   get files() {

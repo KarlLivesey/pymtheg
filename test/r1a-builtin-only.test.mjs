@@ -342,7 +342,7 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
     newer.close();
     await mkdir(join(project, ".pymtheg/rebuildable"));
     await writeFile(
-      join(project, ".pymtheg/rebuildable/graph.sqlite"),
+      join(project, ".pymtheg/rebuildable/code-graph.sqlite"),
       "not SQLite",
     );
     // A design folder a command would refuse to load is reported too.

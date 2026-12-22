@@ -28,11 +28,13 @@ import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { writeAheadLogSafe } from "../dist/storage/local.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
-import { storedRows } from "../dist/graph/store-dump.js";
+import { chooseJournal } from "../dist/graph/store-connection.js";
+import { storeRows } from "../scripts/reindex/dump.ts";
 
 const child = new URL("graph-kill-child.mjs", import.meta.url).pathname;
 const wal = writeAheadLogSafe(tmpdir());
-const graphPath = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
+const graphPath = (root) =>
+  join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 const run = (root, command = "status") =>
   executeGraph(
     { command, root },
@@ -56,8 +58,11 @@ function reading(root, read) {
     graphStore.close(store);
   }
 }
-/** Every row of every table, in a total order. */
-const rows = (root) => reading(root, storedRows);
+/** Everything the graph holds, and its completion. */
+const rows = (root) => ({
+  ...storeRows(graphPath(root)),
+  completion: reading(root, graphStore.graphCommandState),
+});
 const projectId = (root) => reading(root, (store) => store.projectId);
 /** A clean index of the same files under the same project identity. */
 async function cleanRows(files, id) {
@@ -184,7 +189,7 @@ test("while a writer holds the write lock, readers keep reading and a second ind
     assert.equal((await run(root, "index")).sync.complete, true);
     const store = openSqliteGraphStore(graphPath(root));
     try {
-      graphStore.removeFile(store, "absent.x");
+      chooseJournal(store);
       const holder = spawn(
         process.execPath,
         [

@@ -10,6 +10,7 @@ import { contentHash, fileFacts } from "../dist/graph/identity.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import * as graphStore from "../dist/graph/store.js";
+import { writeRun } from "./graph-write-run.mjs";
 
 function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
   const store = openSqliteGraphStore(":memory:", "review-test");
@@ -44,10 +45,10 @@ function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
     data: e.data ?? { reason: "fixture-unresolved" },
   }));
   try {
-    graphStore.replaceFile(store, file);
     const facts = fileFacts(store.projectId, file);
-    graphStore.resolveLinks(
+    writeRun(
       store,
+      file,
       edges.flatMap((e, i) =>
         e.to
           ? [{ linkId: facts.links[i].id, targetId: ids[e.to] }]

@@ -278,6 +278,16 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       files: [],
     });
   }
+  if (store && files.length && graphStore.atSyntaxLevel(store)) {
+    response.syntaxOnly = true;
+    response.warnings.push({
+      code: "syntax-only",
+      incomplete: true,
+      message:
+        "The first index has not finished. This is read from each file's syntax alone: no link has a target yet, so callers, callees and references are at most possible ones.",
+      files: [],
+    });
+  }
   if (store && !trusted)
     response.warnings.push({
       code: "index-incomplete",

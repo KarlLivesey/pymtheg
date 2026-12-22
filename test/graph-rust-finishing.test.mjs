@@ -57,7 +57,7 @@ async function graph(t, files) {
   assert.deepEqual(response.sync.report.analysisErrors, []);
   assert.deepEqual(response.sync.report.resolutionErrors, []);
   const store = openSqliteGraphStore(
-    join(root, ".pymtheg", "rebuildable", "graph.sqlite"),
+    join(root, ".pymtheg", "rebuildable", "code-graph.sqlite"),
     undefined,
     { readOnly: true },
   );
@@ -278,7 +278,7 @@ for (const [phase, signal] of [
     );
 
     // Use the same project identity so the query can compare IDs as stored.
-    const database = ".pymtheg/rebuildable/graph.sqlite";
+    const database = ".pymtheg/rebuildable/code-graph.sqlite";
     const recovered = openSqliteGraphStore(join(root, database), undefined, {
       readOnly: true,
     });

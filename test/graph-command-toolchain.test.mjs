@@ -97,7 +97,7 @@ const run = (root, command, args = [], extra = {}) =>
 /** Every stored link, readable (the graph, not the answer). */
 function stored(root) {
   const store = openSqliteGraphStore(
-    join(root, ".pymtheg", "rebuildable", "graph.sqlite"),
+    join(root, ".pymtheg", "rebuildable", "code-graph.sqlite"),
     undefined,
     { readOnly: true },
   );

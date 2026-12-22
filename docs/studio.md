@@ -345,9 +345,8 @@ When tracing links or following a call path, select a declaration and choose
 **Show in file** to see it among its neighbours. Back returns to the trace.
 When Studio detects a new index, it refreshes the open graph, search results
 and selected source. To update the index yourself, run `pymtheg graph index`.
-Folder levels read a rollup Studio rebuilds beside the graph
-(`.pymtheg/rebuildable/code-graph-rollup.sqlite`) the first time the graph is
-opened after an index; every view reads a bounded page of it or of the graph.
+Until a project's first index finishes, the screen shows files and declarations
+from their syntax, says so, and draws no links. Every view reads a bounded page.
 
 ## Scenarios and reproducibility
 

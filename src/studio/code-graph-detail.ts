@@ -9,23 +9,8 @@ import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { checkedPath } from "../graph/store-folders.js";
-import {
-  folderSearch,
-  matchingFiles,
-  matchingNotes,
-  nameTiers,
-  type FileFilter,
-  type SearchPath,
-} from "../graph/store-search.js";
-import {
-  adjacentProblems,
-  declarationLabels,
-  fileNote,
-  fileState,
-  linkFan,
-  type FanCount,
-  type NodeRef,
-} from "../graph/store-view.js";
+import type { FileFilter, SearchPath } from "../graph/store-search.js";
+import type { FanCount, NodeRef } from "../graph/store-view.js";
 import {
   fileSource,
   type GraphSource,
@@ -133,7 +118,7 @@ export function nodeDetail(
       };
     const file = fileSource(store, symbol.file, cache);
     const line = declarationLine(file, symbol.range.start);
-    const fan = linkFan(store, node);
+    const fan = graphStore.linkFan(store, node);
     return {
       node,
       exists: true,
@@ -153,9 +138,9 @@ export function nodeDetail(
     };
   }
   const path = checkedPath(node.path);
-  const file = fileState(store, path);
+  const file = graphStore.fileState(store, path);
   const module = file?.module ?? null;
-  const fan = linkFan(store, node);
+  const fan = graphStore.linkFan(store, node);
   return {
     node,
     exists: !!file,
@@ -173,7 +158,7 @@ export function nodeDetail(
     ...((file?.status === "failed" || file?.status === "partial") &&
       problemNeighbours(store, path)),
     line: null,
-    note: fileNote(store, path),
+    note: graphStore.fileNote(store, path),
     fan,
     ...linkHints(store, node, module, fan, (offset) =>
       declarationLine(fileSource(store, path, cache), offset),
@@ -260,7 +245,7 @@ export function searchNodes(
     scope === "this-file"
       ? { file: path }
       : scope === "this-folder"
-        ? folderSearch(store, path)
+        ? graphStore.folderSearch(store, path)
         : path;
   const names = matchingNames(store, text, within);
   if (scope === "names") return [...names.values()];
@@ -279,12 +264,17 @@ function matchingNames(
   const found = new Map<string, SearchHit>();
   // Look one ID ahead in each tier. Keep that ID out of the detail query
   // so it cannot displace a visible result when SQLite orders by ID.
-  for (const tier of nameTiers(store, text, SEARCH_LIMIT + 1, path)) {
+  for (const tier of graphStore.nameTiers(
+    store,
+    text,
+    SEARCH_LIMIT + 1,
+    path,
+  )) {
     const ids = tier.slice(0, SEARCH_LIMIT).filter((id) => !found.has(id));
     const more =
       tier.length > SEARCH_LIMIT || found.size + ids.length > SEARCH_LIMIT;
     if (ids.length && found.size < SEARCH_LIMIT)
-      for (const { id, ...label } of declarationLabels(store, ids)) {
+      for (const { id, ...label } of graphStore.declarationLabels(store, ids)) {
         if (found.size >= SEARCH_LIMIT) break;
         found.set(id, { node: { type: "symbol", id }, ...label });
       }
@@ -298,7 +288,7 @@ function matchingNames(
 
 /** The problems before and after the current one, past any search cutoff. */
 function problemNeighbours(store: SqliteGraphStore, path: string) {
-  const { previous, next } = adjacentProblems(store, path);
+  const { previous, next } = graphStore.adjacentProblems(store, path);
   return {
     ...(previous !== null && { previousProblem: previous }),
     ...(next !== null && { nextProblem: next }),
@@ -311,7 +301,7 @@ function fileHits(
   limit: number,
   filter?: FileFilter,
 ) {
-  const files = matchingFiles(store, text, limit + 1, filter);
+  const files = graphStore.matchingFiles(store, text, limit + 1, filter);
   const exactPath = filter?.problems === "messages" ? undefined : text;
   // Keep the extra row out of length ranking. An exact path always
   // competes, even when it was found beyond the scanned page.
@@ -347,7 +337,7 @@ function noteHits(
 ) {
   const shown = names ? [...names.keys()] : [];
   const limit = SEARCH_LIMIT / 2;
-  const rows = matchingNotes(store, text, limit + 1, shown, path);
+  const rows = graphStore.matchingNotes(store, text, limit + 1, shown, path);
   const hits = rows.slice(0, limit).map(
     (row): SearchHit => ({
       node: { type: "symbol", id: row.id },

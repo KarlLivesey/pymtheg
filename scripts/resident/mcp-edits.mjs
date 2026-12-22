@@ -99,7 +99,7 @@ try {
 } finally {
   await graphJobs.close(jobs);
 }
-const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 const rows = storeRows(graph);
 const coldPath = join(scratch, "mcp-work", `${name}.cold.sqlite`);
 const cold = openSqliteGraphStore(coldPath, rows.project[0]);
