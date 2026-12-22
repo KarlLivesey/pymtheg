@@ -30,9 +30,14 @@ import type {
   SourceSize,
 } from "./types.js";
 import { count } from "./work.js";
+import { GRAPH_HEAP_MB } from "./worker-heap.js";
 
-/** Records and results are held as objects up to this many bytes in all. */
-const HELD_BYTES = 256 * 1024 * 1024;
+/**
+ * Records and results are held as objects up to this many bytes in all: a
+ * sixteenth of the heap, so 512 MiB, or less on a machine with less memory.
+ * That holds a project with 230,000 links whole.
+ */
+const HELD_BYTES = (GRAPH_HEAP_MB / 16) * 1024 * 1024;
 
 /** One table's rows held as objects, by row id: their `body` is null. */
 type HeldRows<T> = Map<number, { value: T; bytes: number }>;

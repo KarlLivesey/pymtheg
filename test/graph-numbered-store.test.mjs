@@ -34,6 +34,7 @@ import {
   graphStorage,
   openSqliteGraphStore,
 } from "../dist/graph/store-today.js";
+import { graphWork } from "../dist/graph/work.js";
 import {
   compareReads,
   numberedDifferences,
@@ -376,12 +377,23 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const registry = await discoverLanguages();
   const own = join(root, "own.sqlite");
   let direct = numbered.openNumberedStore(own, projectId);
-  const index = (changes) =>
-    indexProject(root, registry, { ...numberedStorage(direct), ...changes });
+  const work = (name) => graphWork.counts[name] ?? 0;
+  const asText = work("index.stagedAsText");
+  const index = (changes, options) =>
+    indexProject(
+      root,
+      registry,
+      { ...numberedStorage(direct), ...changes },
+      { signal: new AbortController().signal, ...options },
+    );
   const stop = () => {
     throw Error("stopped");
   };
   await assert.rejects(index({ finishFiles: stop }), /stopped/);
+  // It handed every file on as it was parsed; the next run stages them all as
+  // text, as a project past the limit does, and has the same graph.
+  assert.equal(work("index.stagedAsText"), asText);
+  assert.ok(work("analyze.rust.atHand") > 0);
   numbered.closeNumberedStore(direct);
   direct = numbered.openNumberedStore(own, projectId);
   const changesOf = ({ db }) =>
@@ -405,7 +417,8 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   direct.db.exec(
     `CREATE TEMP TRIGGER kept BEFORE INSERT ON main.parsed_file BEGIN SELECT RAISE(FAIL,'parsed again'); END`,
   );
-  const first = await index();
+  const first = await index({}, { heldFactsBytes: 0 });
+  assert.ok(work("index.stagedAsText") - asText > now.length);
   assert.deepEqual(first.analysisErrors, []);
   assert.deepEqual(first.resolutionErrors, []);
   assert.equal(first.indexed, now.length);

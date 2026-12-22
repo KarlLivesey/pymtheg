@@ -124,6 +124,8 @@ export interface IndexOptions {
   onFileCompared?: (path: string) => void;
   /** C-55: above this many bytes of stored JSON no input is kept (tests). */
   keptInputBytes?: number;
+  /** Above this size parsed facts are staged as text (tests). */
+  heldFactsBytes?: number;
   /** C-45: each module's kept state, when the index runs in a session. */
   kept?: (module: LanguageModule) => KeptState | undefined;
   /**
@@ -140,7 +142,7 @@ export async function indexProject(
   store: GraphStorage,
   options: IndexOptions = {},
 ): Promise<IndexReport> {
-  const staging = openStaging();
+  const staging = openStaging(options.heldFactsBytes);
   try {
     return await indexStaged(root, registry, store, options, staging);
   } finally {

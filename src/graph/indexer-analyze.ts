@@ -431,6 +431,7 @@ export async function analyzeModule(
                   paths: reader.paths,
                   read: reader.read,
                   readFacts: reader.readFacts,
+                  ...(reader.atHand ? { atHand: true as const } : {}),
                   ...(since ? { since } : {}),
                 },
               }
