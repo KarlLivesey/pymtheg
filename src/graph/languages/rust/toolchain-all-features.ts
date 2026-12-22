@@ -82,14 +82,25 @@ function fillMissingSites(
   extra: JoinOutcome,
   missing: ReadonlyMap<string, readonly number[]>,
   configuration: string,
+  links: ReadonlyMap<string, GraphFile["result"]["links"]>,
 ) {
   for (const [file, indices] of missing) {
     if (extra.duplicateDocuments.has(file)) continue;
+    const off = extra.switchedOff.get(file) ?? [];
     for (const index of indices) {
+      // This pass has the code off too: it knows no better than the first.
+      const { start, end } = links.get(file)![index]!.range;
+      if (off.some(([from, to]) => from <= start && end <= to)) continue;
       const trace = extra.traces.get(file)?.get(index);
       if (!trace) continue;
       const target = extra.answers.get(file)?.get(index);
       const library = extra.libraryAnswers.get(file)?.get(index);
+      if (target || library) {
+        // An answer the default pass read from switched-off code goes.
+        joined.answers.get(file)?.delete(index);
+        joined.localAnswers.get(file)?.delete(index);
+        joined.libraryAnswers.get(file)?.delete(index);
+      }
       if (target) {
         group(joined.answers, file, () => new Map()).set(index, target);
         if (extra.localAnswers.get(file)?.has(index))
@@ -112,8 +123,12 @@ function fillMissingSites(
 }
 
 /** The `degraded` report entries of a pass. */
-export const degraded = (run: AnalyzerRun) =>
-  run.scriptGaps.map((gap) => `build script of ${gap.package} did not finish`);
+export const degraded = (run: AnalyzerRun) => [
+  ...run.scriptGaps.map(
+    (gap) => `build script of ${gap.package} did not finish`,
+  ),
+  ...Object.entries(run.withheld).map(([file, why]) => `${file}: ${why}`),
+];
 
 /**
  * Runs the second pass for `files` (those the default pass did not index)
@@ -139,6 +154,8 @@ export async function allFeaturesPass(
   },
   joined: JoinOutcome,
   configurations: Map<string, string>,
+  /** Takes how Cargo builds each package with every feature on. */
+  noteBuilds: (builds: AnalyzerRun["builds"]) => void,
 ): Promise<Record<string, Json>> {
   const { files } = args;
   const entry: Record<string, Json> = { files: files.length };
@@ -147,7 +164,12 @@ export async function allFeaturesPass(
     run = await runAnalyzer(
       args.root,
       args.install,
-      args.rust.map((f) => ({ path: f.path, text: f.text, hash: f.hash })),
+      args.rust.map(({ path, text, hash, result }) => ({
+        path,
+        text,
+        hash,
+        result,
+      })),
       args.contexts,
       args.workDir,
       args.base,
@@ -180,7 +202,7 @@ export async function allFeaturesPass(
     ...entry,
     configuration,
     cached: run.cached,
-    ...(run.scriptGaps.length ? { degraded: degraded(run) } : {}),
+    ...(degraded(run).length ? { degraded: degraded(run) } : {}),
   };
   if (partial.length)
     return {
@@ -206,10 +228,21 @@ export async function allFeaturesPass(
     if (answered.has(file)) joined.localAnswers.set(file, set);
   for (const [file, group] of pass.joined.traces)
     if (answered.has(file)) joined.traces.set(file, group);
+  for (const file of answered) {
+    const off = pass.joined.switchedOff.get(file);
+    if (off) joined.switchedOff.set(file, off);
+  }
   // A receiver's trace is its enclosing function's, kept by function id.
   for (const [id, trace] of pass.joined.functionTraces)
     if (!joined.functionTraces.has(id)) joined.functionTraces.set(id, trace);
-  fillMissingSites(joined, pass.joined, args.missingSites, configuration);
+  fillMissingSites(
+    joined,
+    pass.joined,
+    args.missingSites,
+    configuration,
+    new Map(args.rust.map((file) => [file.path, file.result.links])),
+  );
+  noteBuilds(run.builds);
   return {
     ...common,
     state: "used",

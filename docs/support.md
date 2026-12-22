@@ -630,12 +630,13 @@ every feature on for those files. That pass can also fill gaps where the
 default index had no occurrence at a name in an indexed file. Each link
 records the configuration that supplied its answer. Running it runs the project's build
 scripts and proc macros, as a build would; there is no sandbox. It runs in a
-throwaway copy outside the project. Bounds: `cargo metadata` and `cargo tree`
+throwaway copy outside the project, from a project file Pymtheg writes there;
+a `rust-project.json` in the repository is not used. Bounds: `cargo metadata` and `cargo tree`
 ten minutes, `rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
 `toolchain.rust.state` is `used`, `partial` (a build script or proc macro did
 not finish; no answer is used), `unavailable` with the reason (no root
-`Cargo.toml`, `rust-project.json`, several build targets, missing tools or
-`rust-src`, a failed run) or `stale` (inputs changed; the next explicit index
+`Cargo.toml`, several build targets, missing tools or `rust-src`, a failed
+run) or `stale` (inputs changed; the next explicit index
 refreshes it). The result is cached in your cache folder and keyed by the
 tools, configuration and project inputs. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust

@@ -48,6 +48,47 @@ function dnf(s: string, negate = false): Clause[] {
     conjunction ? [new Map<string, boolean>()] : [],
   );
 }
+/**
+ * Whether these flags (as `rustc --print cfg` writes them) meet a condition;
+ * undefined when that depends on a part that was not read.
+ */
+export function holds(
+  condition: string,
+  flags: ReadonlySet<string>,
+  /** Flags the build may or may not have. */
+  unknown: (flag: string) => boolean = () => false,
+): boolean | undefined {
+  const m = /^(all|any|not)\((.*)\)$/s.exec(condition.trim());
+  if (!m) {
+    const flag = condition.trim();
+    if (flag === "true" || flag === "false") return flag === "true";
+    if (flag.includes("?") || flag.includes("\\") || /=r#*"/.test(flag))
+      return undefined;
+    return unknown(flag) ? undefined : flags.has(flag);
+  }
+  const answers = split(m[2]!).map((part) => holds(part, flags, unknown));
+  if (m[1] === "not")
+    return answers.length !== 1 || answers[0] === undefined
+      ? undefined
+      : !answers[0];
+  const decides = m[1] === "any";
+  if (answers.includes(decides)) return decides;
+  return answers.includes(undefined) ? undefined : !decides;
+}
+/** Whether a build, with `test` on or off, meets all of these conditions. */
+export function valueOf(
+  conditions: readonly string[],
+  flags: ReadonlySet<string>,
+  test: boolean,
+  unknown: (flag: string) => boolean,
+): boolean | undefined {
+  const build = new Set(flags);
+  if (test) build.add("test");
+  else build.delete("test");
+  const answers = conditions.map((each) => holds(each, build, unknown));
+  if (answers.includes(false)) return false;
+  return answers.includes(undefined) ? undefined : true;
+}
 export function implies(caller: readonly string[], condition: string): boolean {
   if (condition.includes("?")) return false;
   // A conjunction implies each of its own conjuncts, regardless of the

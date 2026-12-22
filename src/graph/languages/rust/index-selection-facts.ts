@@ -47,6 +47,12 @@ export type SelectedImport = {
 };
 
 export interface SelectionFacts {
+  /**
+   * An item under an attribute macro counts as selected: its macro may read
+   * conditions. Not so for which declaration a name means: whatever the
+   * macro makes of one stands for that one.
+   */
+  opaqueSelects: boolean;
   /** Each symbol's module-chain conditions (`test` included). */
   moduleChain: ReadonlyMap<string, string[]>;
   identityOf: Map<string, string>;
@@ -342,6 +348,7 @@ export function selectionFacts(
   moduleChain: ReadonlyMap<string, string[]>,
 ): SelectionFacts {
   const selection: SelectionFacts = {
+    opaqueSelects: true,
     moduleChain,
     identityOf: new Map(),
     placeOf: new Map(),
