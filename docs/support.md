@@ -547,7 +547,8 @@ may be UTF-8 or UTF-16 with a byte-order mark.
   or `declarationDir` inside the checkout. In composite projects, `rootDir`
   defaults to the directory containing the project config.
   An unbuilt workspace package can be mapped through its compiler
-  output settings (`ts-unbuilt-entry-is-compiler-emit` in `data.assumes`).
+  output settings. Every answer that can come through it, library targets
+  included, has `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`.
 - **Library targets:** web and JavaScript declarations, installed package
   declarations (pnpm, npm and Yarn `node_modules` layouts) with the package
   version, Deno import maps and npm aliases. A global declared by several

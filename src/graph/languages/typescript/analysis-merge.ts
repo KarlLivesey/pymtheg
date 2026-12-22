@@ -10,7 +10,7 @@ import type {
 import type { TargetFact } from "./extract.js";
 import { libraryKey } from "./library.js";
 import { assume, failed } from "./analysis-results.js";
-import { unbuiltAssumptions } from "./analysis-workspace.js";
+import { unbuiltEntryAssumption } from "./entry-build.js";
 
 /**
  * Merges one file's results from equally ranked configs, independent of
@@ -210,20 +210,14 @@ export function mergeTied(
         (data) => (Array.isArray(data.assumes) ? data.assumes : []) as string[],
       ),
     );
+    // Two programs read the entry the answer came through differently.
+    const entries = new Map(
+      datas
+        .filter((data) => data.unbuiltEntry)
+        .map((data) => [JSON.stringify(data.unbuiltEntry), data.unbuiltEntry]),
+    );
     const assumptions = merged.assumes as string[] | undefined;
-    if (assumptions?.some((name) => unbuiltAssumptions.has(name))) {
-      const entries = new Map(
-        datas
-          .filter((data) =>
-            (data.assumes as string[] | undefined)?.some((name) =>
-              unbuiltAssumptions.has(name),
-            ),
-          )
-          .map((data) => [
-            JSON.stringify(data.unbuiltEntry),
-            data.unbuiltEntry,
-          ]),
-      );
+    if (assumptions?.includes(unbuiltEntryAssumption) && entries.size) {
       if (entries.size === 1)
         merged.unbuiltEntry = entries.values().next().value!;
       else {
@@ -233,7 +227,7 @@ export function mergeTied(
         delete merged.mergedGlobal;
         merged.reason = "ambiguous-project";
         merged.assumes = assumptions.filter(
-          (name) => !unbuiltAssumptions.has(name),
+          (name) => name !== unbuiltEntryAssumption,
         );
       }
     }

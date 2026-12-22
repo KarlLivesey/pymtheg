@@ -1,16 +1,8 @@
 // SPDX-License-Identifier: MIT
-// The analysis's result shapes and link rewrites: failures, assumptions,
-// the neutral-program comparison and the failed-file digest.
+// The analysis's result shapes: failures, assumptions and the failed-file
+// digest.
 import { contentHash } from "../../identity.js";
-import type {
-  Diagnostic,
-  Json,
-  LibraryTarget,
-  LinkDraft,
-  ParseResult,
-} from "../../types.js";
-import type { TargetFact } from "./extract.js";
-import { libraryKey } from "./library.js";
+import type { Diagnostic, Json, ParseResult } from "../../types.js";
 import { MODULE_VERSION } from "./analysis-common.js";
 
 /**
@@ -26,64 +18,6 @@ export function assume(data: { [key: string]: Json }, ...names: string[]) {
     ...names,
   ]);
   if (all.size) data.assumes = [...all].sort();
-}
-
-/** A link's comparable outcome: its target set and reason. */
-export const outcomeOf = (link: LinkDraft): string => {
-  const data = (link.data ?? {}) as {
-    targets?: TargetFact[];
-    libraryFacts?: LibraryTarget[];
-    reason?: string;
-  };
-  const targets = (data.targets ?? [])
-    .map((target) => `${target.file}\0${target.key}`)
-    .sort();
-  return JSON.stringify([
-    targets,
-    data.libraryFacts?.map(libraryKey).sort(),
-    data.reason ?? null,
-  ]);
-};
-export const siteOf = (link: LinkDraft) =>
-  `${link.kind}\0${link.range.start}\0${link.range.end}`;
-
-/**
- * Indexes of the links in `normal` whose outcome is not reproduced at the
- * same site in the neutral analysis (or there is none). Structural
- * `contains` links come from the parse alone and are not compared.
- */
-export function differing(
-  normal: ParseResult,
-  neutral: ParseResult,
-): Set<number> {
-  const outcomes = new Map<string, Set<string>>();
-  if (neutral.status !== "failed")
-    for (const link of neutral.links) {
-      const site = siteOf(link);
-      const known = outcomes.get(site) ?? new Set<string>();
-      known.add(outcomeOf(link));
-      outcomes.set(site, known);
-    }
-  const marks = new Set<number>();
-  normal.links.forEach((link, index) => {
-    if (link.kind === "contains") return;
-    if (!outcomes.get(siteOf(link))?.has(outcomeOf(link))) marks.add(index);
-  });
-  return marks;
-}
-
-/** Flags the links that rest on the bundler assumption. */
-export function labelled(
-  result: ParseResult,
-  assumed: ReadonlySet<number>,
-): ParseResult {
-  const links = result.links.map((link, index) => {
-    if (!assumed.has(index)) return link;
-    const data = { ...((link.data ?? {}) as { [key: string]: Json }) };
-    assume(data, "bundler-require");
-    return { ...link, data };
-  });
-  return { ...result, links };
 }
 
 /**

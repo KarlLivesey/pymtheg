@@ -3,6 +3,7 @@ import ts from "typescript";
 import { globalTypeAvailability } from "./global-types.js";
 import type { LibraryTarget, LinkDraft, SymbolDraft } from "../../types.js";
 import { fromVirtual } from "./project.js";
+import type { AssumedReach } from "./assumption-reach.js";
 import type { entryProvenance, UnbuiltEntry } from "./workspace-entries.js";
 import { libraryReader } from "./library.js";
 import { propertyWrite, staticName } from "./object-producers.js";
@@ -50,6 +51,8 @@ export interface RenameContext {
   ) => string | undefined;
   workspaceBoundaryKnown: (from: string) => boolean;
   unbuilt?: ReturnType<typeof entryProvenance>;
+  /** What the program's assumptions reach (assumption-reach.ts). */
+  assumed: readonly AssumedReach[];
   /** Nodes whose checker lookups overflowed before. */
   skip: ReadonlySet<string>;
   /**

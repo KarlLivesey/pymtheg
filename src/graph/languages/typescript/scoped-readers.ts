@@ -36,14 +36,13 @@ export const PROGRAM_READERS: Record<
     declines:
       "another file in a loading program walked receivers into the edited file (its recorded receiverReads name it, or it has no record) and the edited file changes tokens, or a walk of the scoped analysis reaches its step budget; after an edit its dependents are extracted with, the walkers of what they read are too, and every walker in a loading program when its writes, imports or exports changed (scannedSurface)",
   },
-  "assumed-workspace-entry": {
-    where:
-      "analysis-workspace.ts assumedDependents and declaringFiles; analysis-group.ts analyzeGroup differential",
+  "assumed-imports": {
+    where: "assumption-reach.ts reachOf",
     reads:
-      "the reverse import and reference graph and declarations made visible only by an assumed workspace entry",
-    feeds: "the files checked without the assumed entry",
+      "why the program includes each file, the import and reference graph, and what the files only an assumed import brings in declare beyond themselves",
+    feeds: "the assumption labels of the files that reach an assumed import",
     declines:
-      "a loading program uses an assumed workspace entry, the edited file changes tokens, and the program without the route loads other files or sees another checker surface or module kind for it; walks in that program count as the file's receiver walks (receiverReads)",
+      "what a loading program's assumptions reach changes, or files that see the edited one are extracted again in a program with an assumption",
   },
   "object-producers": {
     where:
@@ -135,13 +134,11 @@ export const PROGRAM_READERS: Record<
       "a program reached a compiler limit (a stored result it cannot stand on)",
   },
   renames: {
-    where:
-      "analysis-group.ts analyzeGroup, the free require/module renames; analysis-scoped.ts scopedAnalysis, the neutral program's surface check",
+    where: "assumption-reach.ts assumedReaches, the free require/module names",
     reads: "each file's free require and module names",
-    feeds:
-      "the neutral program for the bundler assumption (the scoped files run that differential themselves)",
+    feeds: "the bundler assumption's labels",
     declines:
-      "the edited file is renamed for the compiler, or it changes tokens and, in a loading program with renamed files, the program with them neutralised (alone, or also without an assumed workspace entry) loads other files or sees another checker surface or module kind for it",
+      "the edited file is renamed for the compiler, or what the assumption reaches changes",
   },
   "fresh-names": {
     where: "extract-context.ts namedPrograms and extractionState",

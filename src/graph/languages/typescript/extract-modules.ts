@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import type { Json } from "../../types.js";
+import { assumptionReader } from "./assumption-reach.js";
+import { assume } from "./analysis-results.js";
 import { fromVirtual, matchesPathAlias, relativeSpecifier } from "./project.js";
 import { packageUnit } from "./library.js";
 import { MODULE_KEY } from "./symbols.js";
@@ -47,6 +49,7 @@ export function moduleLinks(state: ExtractionState) {
     range,
   } = state;
 
+  const restsOn = assumptionReader(state);
   function link(
     sourceKey: string,
     kind: string,
@@ -176,6 +179,14 @@ export function moduleLinks(state: ExtractionState) {
           : undefined);
       if (entry) facts.unbuiltEntry = { ...entry };
     }
+    // Without an answer, only a value the compiler takes from the loader
+    // rests on one.
+    if (
+      reason
+        ? reason === "untyped-require"
+        : found.targets.length || found.libraryFacts?.length
+    )
+      assume(facts, ...restsOn(kind, at, found));
     if (found.competingTypes) facts.competingTypes = [...found.competingTypes];
     links.push({
       sourceKey,

@@ -265,8 +265,45 @@ test("a physical workspace link follows Astro's declaration-only subpath layout"
   );
   await write(
     "checkout-helpers/src/path.ts",
-    'export function prependForwardSlash(path: string) { return "/" + path; }',
+    'export function prependForwardSlash(path: string) { return "/" + path; } declare global { interface Shared { go(): void } }',
   );
+  // Installed packages that use the name of the entry's global type: `own` for
+  // a type of its own, `half` for a value only, `through` by `globalThis` too.
+  // `script` adds to the global, which reaches every file of its program.
+  for (const [name, text] of [
+    [
+      "own",
+      "interface Shared { mine: string } export declare const own: Shared;",
+    ],
+    ["half", "declare const Shared: Shared; export { Shared as half };"],
+    [
+      "through",
+      "interface Shared { mine: string } export declare const through: globalThis.Shared;",
+    ],
+    ["script", "interface Shared { merged(): void }"],
+  ]) {
+    await write(
+      `node_modules/${name}/package.json`,
+      `{"name":"${name}","version":"1.0.0","types":"index.d.ts"}`,
+    );
+    await write(`node_modules/${name}/index.d.ts`, text);
+  }
+  const config = (...files) =>
+    JSON.stringify({ compilerOptions: { module: "NodeNext" }, files });
+  await write(
+    "tsconfig.json",
+    config("main.ts", "own.ts", "half.ts", "through.ts"),
+  );
+  await write("merged/tsconfig.json", config("main.ts", "apart.ts"));
+  await write("own.ts", 'import { own } from "own"; own.mine.trim();');
+  await write("half.ts", 'import { half } from "half"; half.go();');
+  await write("through.ts", 'import { through } from "through"; through.go();');
+  await write("merged/package.json", '{"type":"module"}');
+  await write(
+    "merged/main.ts",
+    '/// <reference types="script" />\nimport "@astrojs/internal-helpers/path";',
+  );
+  await write("merged/apart.ts", "export const list = [1]; list.map(String);");
   await mkdir(join(root, "node_modules/@astrojs"), { recursive: true });
   await symlink(
     "../../checkout-helpers",
@@ -295,6 +332,22 @@ test("a physical workspace link follows Astro's declaration-only subpath layout"
         link.data.assumes,
         assumed ? ["ts-unbuilt-entry-is-compiler-emit"] : undefined,
       );
+      for (const [file, name, reaches] of [
+        ["own.ts", "own.mine.trim", false],
+        ["half.ts", "half.go", true],
+        ["through.ts", "through.go", true],
+        ["merged/apart.ts", "list.map", true],
+      ]) {
+        const found = call(file, name);
+        assert.notEqual(found.resolution, "unresolved", name);
+        assert.deepEqual(
+          found.data.assumes,
+          assumed && reaches
+            ? ["ts-unbuilt-entry-is-compiler-emit"]
+            : undefined,
+          name,
+        );
+      }
     });
   check(false);
   // Without a plain tsc build, the declared entry is assumed compiler emit.

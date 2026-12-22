@@ -46,9 +46,6 @@ export const statistics = {
   programs: 0,
   extracted: 0,
   reused: 0,
-  /** Neutral programs built for the differential analysis (untrusted.ts). */
-  neutralPrograms: 0,
-  neutralExtracted: 0,
   /** Re-indexes that extracted only the edited file (C-38). */
   scoped: 0,
   /** Programs built to compare an edited file's checker surface (C-38). */
