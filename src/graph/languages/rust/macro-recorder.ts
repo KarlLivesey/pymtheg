@@ -61,6 +61,8 @@ interface TokenTree {
   ident: number[];
   /** Per mark: span, character, spacing. */
   punct: number[];
+  /** Per literal: span, text, kind, suffix. */
+  literal: number[];
   text: string[];
 }
 const SPAN = 5;
@@ -87,6 +89,11 @@ interface Enclosure {
   path: string[];
   /** The path's first token. */
   span: Span;
+  /**
+   * For a condition, the first token of what it is written on, past other
+   * attributes: moved onto something else, it is another condition.
+   */
+  on?: string;
 }
 
 /**
@@ -133,6 +140,14 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
     /** The tokens just read: `#` or `#!`, a name, or a name and `!`. */
     last?: "#" | "name" | "call" | undefined;
     name?: number;
+    /** Conditions whose item has not started yet. */
+    waiting?: Enclosure[];
+  };
+  /** A token that is no part of an attribute starts what is conditional. */
+  const starts = (state: State, kind: number, id: number, what: string) => {
+    for (const condition of state.waiting ?? [])
+      condition.on = `${kind} ${spanAt(id).join()} ${what}`;
+    delete state.waiting;
   };
   const walk = (group: number, state: State) => {
     const [first, last] = inside(group);
@@ -140,6 +155,8 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
       const [kind, i] = token(at);
       if (kind === NAME) {
         over[i] = state.over;
+        const text = tree.text[tree.ident[i * 3 + 1]!]!;
+        starts(state, kind, tree.ident[i * 3]!, text);
         // `macro_rules! name { ... }` stays a call.
         if (state.last !== "call") {
           state.last = "name";
@@ -147,17 +164,24 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
         }
       } else if (kind === MARK) {
         const mark = tree.punct[i * 3 + 1];
+        if (mark !== HASH && (mark !== BANG || state.last !== "#"))
+          starts(state, kind, tree.punct[i * 3]!, `${mark}`);
         if (mark === HASH) state.last = "#";
         else if (mark === BANG && state.last === "name") state.last = "call";
         else if (mark !== BANG || state.last !== "#") state.last = undefined;
-      } else if (kind !== GROUP) state.last = undefined;
-      else if (tree.subtree[i * GROUP_SIZE + 2] === NO_DELIMITER)
+      } else if (kind !== GROUP) {
+        starts(state, kind, tree.literal[i * 4]!, "");
+        state.last = undefined;
+      } else if (tree.subtree[i * GROUP_SIZE + 2] === NO_DELIMITER)
         walk(i, state);
       else {
         let within = state.over;
         if (state.last === "#") {
-          within = [...within, { kind: "attribute", ...pathOf(i) }];
+          const attribute: Enclosure = { kind: "attribute", ...pathOf(i) };
+          within = [...within, attribute];
           state.over = within;
+          if (isCondition(attribute.path))
+            (state.waiting ??= []).push(attribute);
         } else if (state.last === "call") {
           const name = state.name! * 3;
           within = [
@@ -169,6 +193,10 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
             },
           ];
         }
+        if (state.last !== "#") {
+          const open = i * GROUP_SIZE;
+          starts(state, kind, tree.subtree[open]!, `${tree.subtree[open + 2]}`);
+        }
         state.last = undefined;
         walk(i, { over: within });
       }
@@ -178,8 +206,8 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
   return over;
 }
 
-const keyOf = ({ kind, path, span }: Enclosure) =>
-  `${kind} ${path.join("::")} ${span.join()}`;
+const keyOf = ({ kind, path, span, on = "" }: Enclosure) =>
+  `${kind} ${path.join("::")} ${span.join()} ${on}`;
 
 /**
  * Whether an attribute is the language's own and leaves its item in place.
