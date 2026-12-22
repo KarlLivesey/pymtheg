@@ -536,6 +536,7 @@ const rust: LanguageModule = {
           if (answer.keptSetupReused) count("analyze.rust.keptSetupReused");
           if (answer.checkSetupReused) count("analyze.rust.checkSetupReused");
           count("analyze.rust.scopedFiles", answer.scope.length);
+          count("analyze.rust.nameTextsRead", answer.nameTextsRead);
           if (answer.isomorphic) count("analyze.rust.isomorphicScopes");
           carryReads(kept, answer.dependencyReads);
           return {
@@ -559,6 +560,7 @@ const rust: LanguageModule = {
         if (output.scoped) {
           if (output.checkSetupReused) count("analyze.rust.checkSetupReused");
           count("analyze.rust.scopedFiles", output.scope.length);
+          count("analyze.rust.nameTextsRead", output.nameTextsRead);
           if (output.isomorphic) count("analyze.rust.isomorphicScopes");
           carryReads(kept, output.dependencyReads);
           return {
