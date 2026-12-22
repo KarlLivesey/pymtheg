@@ -48,6 +48,9 @@ export type IndexRun =
       claimSequence?: number | undefined;
       /** Its claim dropped the links' indexes, and they are not built yet. */
       linkIndexesDeferred?: boolean;
+      /** Its claim dropped the full source and target indexes, and they are
+       * not built yet (store-link-ends.ts). */
+      endIndexesDeferred?: boolean;
       /** Its claim dropped the deferred triggers, until it finishes. */
       triggersDeferred?: boolean;
       /** C-62 (R3): the completion's sequence value in the baseline. */

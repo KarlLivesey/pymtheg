@@ -8,6 +8,7 @@ import {
   ROUTE_SEARCH_BOUND,
   type RouteSearch,
 } from "../graph/command-queries-path.js";
+import { linkEnd } from "../graph/store-link-ends.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import type { GraphLink } from "../graph/types.js";
@@ -134,11 +135,11 @@ export function focusView(
   const links =
     direction === "out"
       ? `SELECT l.target AS other,l.kind AS kind,'resolved' AS class FROM graph_links l
-         WHERE l.source=:id AND l.target IS NOT NULL AND l.kind<>'${STRUCTURE}'
+         WHERE ${linkEnd("l.source", ":id")} AND l.target IS NOT NULL AND l.kind<>'${STRUCTURE}'
          UNION ALL SELECT c.symbol,l.kind,'all-of' FROM graph_links l
-         JOIN graph_candidates c ON c.link=l.id WHERE l.source=:id AND l.kind<>'${STRUCTURE}'`
+         JOIN graph_candidates c ON c.link=l.id WHERE ${linkEnd("l.source", ":id")} AND l.kind<>'${STRUCTURE}'`
       : `SELECT l.source AS other,l.kind AS kind,'resolved' AS class FROM graph_links l
-         WHERE l.target=:id AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'
+         WHERE ${linkEnd("l.target", ":id")} AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'
          UNION ALL SELECT l.source,l.kind,'all-of' FROM graph_candidates c
          JOIN graph_links l ON l.id=c.link
          WHERE c.symbol=:id AND l.source IS NOT NULL AND l.kind<>'${STRUCTURE}'`;
