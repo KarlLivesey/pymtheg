@@ -383,6 +383,11 @@ test("a file typed by a failed file: what the compiler chose with it fails, what
         "type Kind<T> = [T] extends [string] ? A : B;",
         "declare const kind: Kind<Base>;",
         "kind.m(); // computed",
+        "declare function get<T>(): Promise<Kind<T>>;",
+        "get<Base>().then((x) => x.m()); // awaited",
+        // Every overload gives the builder, so its members stand.
+        "class Builder<T> { on(x: string): Builder<string>; on(x: T): Builder<T>; on(): any {} }",
+        "new Builder<number>().on(b).on(b); // builder",
         "class Box<T> { a!: A; t!: T; }",
         "declare const box: Box<Base>;",
         "box.a.m(); // beside",
@@ -407,11 +412,21 @@ test("a file typed by a failed file: what the compiler chose with it fails, what
       flagged(graph, at("// callback", "lm"), "use.ts#Local.lm", "local");
       for (const marker of ["// callback", "// declared", "// inferred"])
         failedLink(at(marker, "m"), bad, marker);
-      for (const marker of ["picked", "parameter", "computed", "base"])
+      for (const marker of [
+        "picked",
+        "parameter",
+        "computed",
+        "awaited",
+        "base",
+      ])
         failedLink(at(`// ${marker}`, "m"), bad, marker);
       failedLink(at("// reduced", "lm"), bad, "reduced");
       flagged(graph, at("// filtered", "lm"), "use.ts#Local.lm", "filtered");
       flagged(graph, at("// beside", "m"), "use.ts#A.m", "beside");
+      const [built] = graph
+        .links("use.ts", "on", "calls")
+        .filter((link) => link.resolution !== "resolved");
+      assert.equal(built, undefined, "builder");
       flagged(graph, at("// own", "own"), "use.ts#Two.own", "own");
       flagged(graph, at("// below", "mine"), "use.ts#Three.mine", "below");
     },

@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Where the compiler's own answer rests on a file that failed to parse. The
-// compiler gives an unread import an error type, which behaves as `any`: it
-// says so itself wherever a member is then unknown. It gives an answer that
-// may be wrong in three places only, and those are looked for here:
+// compiler gives an unread import an error type, which behaves as `any`: a
+// member of it has no answer. An answer it chose with one may be wrong, so
+// three such choices are looked for, through the names that lead to them:
 // - an overload picked with an error type among its arguments or parameters;
 // - a conditional type computed from an error type;
 // - a member inherited beside a base class or interface that was not read.
-// Everything else the compiler answers stands.
+// Its other answers stand, flagged `no-unseen-declarations`. Not looked for:
+// narrowing by an unread guard or constant, and arithmetic on an error type,
+// which the compiler calls `number` where it may be `bigint`.
 import ts from "typescript";
 import {
   failedBinding,
@@ -34,7 +36,8 @@ export function failedDependence(files: FailedFiles) {
   const sources: Answers = new Map();
   /** By the class or interface asked about: see `chosen`. */
   const choices = new Map<ts.Symbol | undefined, Answers>();
-  const computedTypes = new Map<ts.Node, boolean>();
+  /** Written types that compute a conditional type. */
+  const computed: Answers = new Map();
 
   /** The first dependence `test` finds on what decides the type of `start`. */
   function search(
@@ -147,19 +150,20 @@ export function failedDependence(files: FailedFiles) {
 
   // ----- an answer the compiler chose with an error type -----
   /** Whether a written type computes a conditional type, through aliases. */
-  function computes(node: ts.Node): boolean {
-    const known = computedTypes.get(node);
-    if (known !== undefined) return known;
-    computedTypes.set(node, false);
-    const alias =
-      ts.isTypeReferenceNode(node) && aliasDeclaration(node.typeName);
-    const found =
-      ts.isConditionalTypeNode(node) ||
-      !!(alias && computes(alias.type)) ||
-      !!ts.forEachChild(node, (child) => computes(child) || undefined);
-    computedTypes.set(node, found);
-    return found;
-  }
+  const computes = (written: ts.Node): boolean =>
+    !!search(
+      written,
+      computed,
+      (node) =>
+        ts.isConditionalTypeNode(node) ? { files: [], via: "" } : undefined,
+      (node) => {
+        const parts: ts.Node[] = [];
+        ts.forEachChild(node, (child) => void parts.push(child));
+        const alias =
+          ts.isTypeReferenceNode(node) && aliasDeclaration(node.typeName);
+        return alias ? [alias.type, ...parts] : parts;
+      },
+    );
   function aliasDeclaration(name: ts.Node) {
     let symbol = checker.getSymbolAtLocation(name);
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
@@ -206,7 +210,11 @@ export function failedDependence(files: FailedFiles) {
       const declaration = checker.getResolvedSignature(node)?.declaration;
       const written = declaration && writtenType(declaration);
       return written && undecided(written, asked)
-        ? sourceAmong([calleeOf(node), ...argumentsOf(node)])
+        ? sourceAmong([
+            calleeOf(node),
+            ...(node.typeArguments ?? []),
+            ...argumentsOf(node),
+          ])
         : undefined;
     }
     if (
