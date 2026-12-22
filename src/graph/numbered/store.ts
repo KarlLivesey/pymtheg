@@ -16,17 +16,18 @@ import {
   leaveTurnstile,
   type WriteTurns,
 } from "../store-connection.js";
-import { GraphIndexTakenOver } from "../store-errors.js";
+import { GraphIndexStale, GraphIndexTakenOver } from "../store-errors.js";
 import { storeSettings } from "../store-hooks.js";
-import { indexRunMark } from "../store-run-state.js";
-import type { ContextFile, GraphFile } from "../types.js";
+import { advanceSequence, indexRunMark } from "../store-run-state.js";
+import type { ContextFile } from "../types.js";
 import {
   byPublicId,
   createTables,
   givePagesBack,
   NUMBERED_SCHEMA,
+  refreshPairs,
 } from "./schema.js";
-import { idBytes, newFileNumber } from "./keys.js";
+import { idBytes } from "./keys.js";
 import { textColumn } from "./text.js";
 
 export interface NumberedStore extends WriteTurns {
@@ -34,6 +35,16 @@ export interface NumberedStore extends WriteTurns {
   readonly projectId: string;
   /** The mark of this connection's index run, while it has one. */
   run: string | undefined;
+  /** The run's claim, until its first rows are committed (run.ts). */
+  claim: Claim | undefined;
+  /** What the run read is no longer what is on disk: it writes its rows, and
+   * publishes no completion. */
+  captureStale: boolean;
+  /** The files whose links the open transaction of an edit changed; undefined
+   * in a first index, which counts its links as it finishes. */
+  changedFiles: Set<number> | undefined;
+  /** An edit removed a link to a library that nothing else may use. */
+  librariesFreed: boolean;
   /** Rows written in the open transaction; undefined when none is open. */
   openRows: number | undefined;
   /** Each statement, prepared once. */
@@ -51,6 +62,13 @@ export interface NumberedStore extends WriteTurns {
   readCheckpoint: (() => void) | undefined;
   /** Decoded context files by stored body (see `contexts`). */
   readonly decodedContexts: Map<string, ContextFile>;
+}
+
+export interface Claim {
+  /** It removed a published completion, which a stale capture must not cost. */
+  readonly guarded: boolean;
+  /** Whether what the run read is still what is on disk; asked once. */
+  verify: (() => boolean) | undefined;
 }
 
 /** Opens the graph at `path`, creating it for a writer when it is new. */
@@ -85,6 +103,10 @@ export function openNumberedStore(
       db,
       projectId: stored,
       run: undefined,
+      claim: undefined,
+      captureStale: false,
+      changedFiles: undefined,
+      librariesFreed: false,
       openRows: undefined,
       statements: new Map(),
       numbers: { word: new Map(), library: new Map(), symbol: new Map() },
@@ -160,13 +182,47 @@ export function write(store: NumberedStore, action: () => number): void {
       beginWrites(store);
       if (store.run === undefined || indexRunMark(store.db) !== store.run)
         throw new GraphIndexTakenOver();
+      if (store.claim) firstWrite(store, store.claim);
     }
     store.openRows! += action();
   } catch (error) {
     undoWrites(store);
+    releaseClaim(store);
     throw error;
   }
   if (store.openRows! >= storeSettings.writeBatchRows) commitWrites(store);
+}
+/** Under the lock of a run's first rows: checks what it read, and takes back
+ * what the last run says of its analysis. */
+function firstWrite(store: NumberedStore, claim: Claim): void {
+  const { verify } = claim;
+  claim.verify = undefined;
+  if (verify && !verify()) {
+    if (claim.guarded) throw new GraphIndexStale();
+    store.captureStale = true;
+  }
+  statement(
+    store,
+    "DELETE FROM graph_meta WHERE key='analysis-complete'",
+  ).run();
+}
+/** Gives the store back when a run's first rows were not written: the graph
+ * is as it was, without the completion the claim removed. */
+function releaseClaim(store: NumberedStore): void {
+  if (!store.claim || store.run === undefined) return;
+  store.claim = undefined;
+  try {
+    beginWrites(store);
+    if (indexRunMark(store.db) === store.run) {
+      statement(store, "DELETE FROM graph_meta WHERE key='index-run'").run();
+      advanceSequence(store.db);
+    }
+    commitWrites(store);
+  } catch {
+    // The failure that led here is reported.
+    undoWrites(store);
+  }
+  store.run = undefined;
 }
 /** Takes the write lock, in turn: a waiting writer goes before the next
  * transaction of the one it waits for. */
@@ -182,7 +238,11 @@ export function beginWrites(store: NumberedStore): void {
 export function commitWrites(store: NumberedStore): void {
   if (store.openRows === undefined) return;
   try {
+    for (const file of store.changedFiles ?? [])
+      refreshPairs((sql) => statement(store, sql), file);
+    store.changedFiles?.clear();
     store.db.exec("COMMIT");
+    if (store.openRows) store.claim = undefined;
     store.openRows = undefined;
   } catch (error) {
     undoWrites(store);
@@ -193,6 +253,7 @@ export function undoWrites(store: NumberedStore): void {
   if (store.openRows === undefined) return;
   store.openRows = undefined;
   store.readsAnalysed = false;
+  store.changedFiles?.clear();
   // Some of these may have been given in the transaction.
   for (const known of Object.values(store.numbers)) known.clear();
   store.words.clear();
@@ -250,38 +311,4 @@ export function fileNumber(
     textColumn(path),
   );
   return row && Number(row.id);
-}
-/** The file's number, with its text and what it was read as stored under it.
- * Text already there is not written again. */
-export function writeFile(store: NumberedStore, file: GraphFile): number {
-  const path = textColumn(file.path);
-  const text = textColumn(file.text);
-  const version = textColumn(file.version);
-  const { hash } = file;
-  const module = wordNumber(store, file.module);
-  const known = statement(store, "SELECT id,hash FROM file WHERE path=?").get(
-    path,
-  );
-  if (!known) {
-    const id = newFileNumber(
-      Number(
-        statement(
-          store,
-          "INSERT INTO file(path,module,hash,version) VALUES (?,?,?,?)",
-        ).run(path, module, hash, version).lastInsertRowid,
-      ),
-    );
-    statement(store, "INSERT INTO source VALUES (?,?)").run(id, text);
-    return id;
-  }
-  const id = Number(known.id);
-  statement(store, "UPDATE file SET module=?,hash=?,version=? WHERE id=?").run(
-    module,
-    hash,
-    version,
-    id,
-  );
-  if (known.hash !== hash)
-    statement(store, "UPDATE source SET text=? WHERE id=?").run(text, id);
-  return id;
 }

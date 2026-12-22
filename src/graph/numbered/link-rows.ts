@@ -62,7 +62,7 @@ export const analysedSymbols = (
   new Map(
     statement(
       store,
-      `SELECT id,key,name,identity,kind,start,stop,data FROM ${rows.symbol} WHERE id>=? AND id<? ORDER BY id`,
+      `SELECT id,key,name,identity,kind,start,stop,data FROM ${rows.symbol} WHERE id>=? AND id<? ORDER BY place`,
     )
       .all(...fileKeys(file))
       .map((row) => [

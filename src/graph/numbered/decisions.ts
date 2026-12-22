@@ -3,7 +3,13 @@
 // and writes a row for each further target and each library target.
 import type { GraphLibrary, GraphLink, Json } from "../types.js";
 import { addedLinkKey, firstKey, idBytes, parsedLinkKey } from "./keys.js";
-import { jsonColumn, linkRow } from "./rows.js";
+import {
+  freeKeys,
+  insertRows,
+  jsonColumn,
+  linkRow,
+  updateRow,
+} from "./rows.js";
 import { linkStates } from "./schema.js";
 import {
   fileNumber,
@@ -32,10 +38,23 @@ export interface DecidedLink extends Targets {
   data?: Json | undefined;
 }
 
+/** What a link's rows hold of its decision. */
+interface Decision {
+  target: number | null;
+  state: number;
+  /** The set members and library targets, by number, in order. */
+  members: string;
+  libraries: string;
+  /** The decided data, where it is not the analysed; null for none. */
+  data?: string | null;
+}
+const OPEN: Decision = { target: null, state: 0, members: "", libraries: "" };
+
 /**
- * Writes the decisions for one file's parsed links and the links its analysis
- * added, in place of those written before. A link without a decision is open, with its
- * data as analysed.
+ * Makes one file's links what was decided for it: `decided` for its parsed
+ * links and `added` for those its analysis added. A parsed link without a
+ * decision is open, with its data as analysed. Only what differs from the
+ * decisions stored is written.
  */
 export function writeDecisions(
   store: NumberedStore,
@@ -47,73 +66,188 @@ export function writeDecisions(
     const file = fileNumber(store, path);
     if (file === undefined)
       throw Error("Decisions for a file not in the graph");
-    clearDecisions(store, file);
-    const update = statement(
-      store,
-      "UPDATE link SET target=?,state=? WHERE id=?",
-    );
-    for (const link of decided) {
-      const key = parsedLinkKey(file, link.position);
-      if (Object.hasOwn(link, "data"))
-        statement(store, "INSERT INTO link_data VALUES (?,?)").run(
-          key,
-          jsonColumn(link.data),
-        );
-      if (link.resolution === "unresolved") continue;
-      update.run(target(store, link), state(link), key);
-      insertTargets(store, key, link);
-    }
-    for (const [position, link] of added.entries()) {
-      const key = addedLinkKey(file, position);
-      const source =
-        link.sourceId === null ? null : symbolNumber(store, link.sourceId);
-      statement(store, "INSERT INTO link VALUES (?,?,?,?,?,?,?,?,?,?)").run(
-        ...linkRow(
-          store,
-          key,
-          link,
-          { source, target: target(store, link), state: state(link) },
-          idBytes(link.id),
-        ),
+    const stored = storedDecisions(store, file);
+    let written = 0;
+    const decide = (key: number, wanted: Decision) => {
+      written += Number(
+        writeDecision(store, key, stored.get(key) ?? OPEN, wanted),
       );
-      insertTargets(store, key, link);
+      stored.delete(key);
+    };
+    for (const link of decided) {
+      const wanted = decisionOf(store, link);
+      if (Object.hasOwn(link, "data")) wanted.data = jsonColumn(link.data);
+      decide(parsedLinkKey(file, link.position), wanted);
     }
-    return decided.length + added.length;
+    written += writeAdded(store, file, added, stored);
+    for (const key of [...stored.keys()]) decide(key, OPEN);
+    if (written) store.changedFiles?.add(file);
+    return written;
   });
 }
-const state = (link: Targets) => linkStates.indexOf(link.resolution);
-const target = (store: NumberedStore, link: Targets) =>
-  link.targetId === null ? null : symbolNumber(store, link.targetId);
 
-function clearDecisions(store: NumberedStore, file: number): void {
-  const rows = [firstKey(file), firstKey(file + 1)];
-  for (const table of ["link_data", "candidate", "library_use"])
-    statement(store, `DELETE FROM ${table} WHERE link>=? AND link<?`).run(
-      ...rows,
-    );
-  statement(store, "DELETE FROM link WHERE id>=? AND id<?").run(
-    addedLinkKey(file, 0),
-    rows[1]!,
+const list = (numbers: Iterable<number>) =>
+  [...new Set(numbers)].sort((a, b) => a - b).join();
+const decisionOf = (store: NumberedStore, link: Targets): Decision => ({
+  target: link.targetId === null ? null : symbolNumber(store, link.targetId),
+  state: linkStates.indexOf(link.resolution),
+  members: list(link.candidates.map(({ id }) => symbolNumber(store, id))),
+  libraries: list(
+    (link.libraries ?? []).map((library) => libraryNumber(store, library)),
+  ),
+});
+/** The decisions a file's links hold, but for the open ones. */
+function storedDecisions(
+  store: NumberedStore,
+  file: number,
+): Map<number, Decision> {
+  const among = (column: string, table: string) =>
+    `(SELECT group_concat(${column},',' ORDER BY ${column}) FROM ${table} WHERE link=l.id)`;
+  return new Map(
+    statement(
+      store,
+      `SELECT l.id,l.target,l.state,${among("symbol", "candidate")} AS members,${among("library", "library_use")} AS libraries,
+         d.link IS NOT NULL AS own,d.data
+       FROM link l LEFT JOIN link_data d ON d.link=l.id WHERE l.id>=? AND l.id<? AND (l.state<>0 OR d.link IS NOT NULL)`,
+    )
+      .all(firstKey(file), firstKey(file + 1))
+      .map((row) => [
+        Number(row.id),
+        {
+          target: row.target as number | null,
+          state: Number(row.state),
+          members: (row.members ?? "") as string,
+          libraries: (row.libraries ?? "") as string,
+          ...(row.own ? { data: row.data as string | null } : {}),
+        },
+      ]),
   );
-  statement(
+}
+/** Writes what differs between two decisions of a link. */
+function writeDecision(
+  store: NumberedStore,
+  key: number,
+  stored: Decision,
+  wanted: Decision,
+): boolean {
+  let changed = updateRow(
     store,
-    "UPDATE link SET target=NULL,state=0 WHERE id>=? AND id<? AND state<>0",
-  ).run(...rows);
+    "link",
+    ["target", "state"],
+    { ...stored, id: key },
+    [wanted.target, wanted.state],
+  );
+  const replace = (table: string, before: string, after: string) => {
+    if (before === after) return;
+    changed = true;
+    if (before) statement(store, `DELETE FROM ${table} WHERE link=?`).run(key);
+    for (const number of after ? after.split(",") : [])
+      statement(store, `INSERT INTO ${table} VALUES (?,?)`).run(
+        key,
+        Number(number),
+      );
+  };
+  replace("candidate", stored.members, wanted.members);
+  replace("library_use", stored.libraries, wanted.libraries);
+  store.librariesFreed ||=
+    !!stored.libraries && stored.libraries !== wanted.libraries;
+  if (stored.data !== wanted.data) {
+    changed = true;
+    if (wanted.data === undefined)
+      statement(store, "DELETE FROM link_data WHERE link=?").run(key);
+    else
+      statement(store, "INSERT OR REPLACE INTO link_data VALUES (?,?)").run(
+        key,
+        wanted.data,
+      );
+  }
+  return changed;
+}
+/** Removes links with what was decided for them. */
+export function removeLinks(
+  store: NumberedStore,
+  keys: Iterable<number>,
+): void {
+  for (const key of keys) {
+    openLink(store, key);
+    statement(store, "DELETE FROM link WHERE id=?").run(key);
+  }
+}
+/** Removes what was decided for a link but its target and class. */
+export function openLink(store: NumberedStore, key: number): void {
+  for (const table of ["candidate", "link_data", "library_use"]) {
+    const { changes } = statement(
+      store,
+      `DELETE FROM ${table} WHERE link=?`,
+    ).run(key);
+    store.librariesFreed ||= table === "library_use" && !!changes;
+  }
 }
 
-/** The members of a set of several targets, and the library targets. */
-function insertTargets(store: NumberedStore, key: number, link: Targets): void {
-  for (const { id } of link.candidates)
-    statement(store, "INSERT INTO candidate VALUES (?,?)").run(
-      key,
-      symbolNumber(store, id),
+/** Makes a file's added links these. One already stored keeps its number. */
+function writeAdded(
+  store: NumberedStore,
+  file: number,
+  added: readonly GraphLink[],
+  decisions: Map<number, Decision>,
+): number {
+  const stored = new Map(
+    statement(store, "SELECT * FROM link WHERE id>=? AND id<?")
+      .all(addedLinkKey(file, 0), firstKey(file + 1))
+      .map((row) => [hexOf(row.public), row]),
+  );
+  const wanted = new Set(added.map((link) => hexOf(idBytes(link.id))));
+  const removed = [...stored].filter(([id]) => !wanted.has(id));
+  for (const [id, row] of removed) {
+    decisions.delete(Number(row.id));
+    removeLinks(store, [Number(row.id)]);
+    stored.delete(id);
+  }
+  const free = freeKeys(
+    addedLinkKey(file, 0),
+    Array.from(stored.values(), (row) => Number(row.id)),
+  );
+  let written = removed.length;
+  for (const link of added) {
+    const id = idBytes(link.id);
+    const row = stored.get(hexOf(id));
+    const key = row ? Number(row.id) : free();
+    const decision = decisionOf(store, link);
+    const source =
+      link.sourceId === null ? null : symbolNumber(store, link.sourceId);
+    if (!row) {
+      addedLinkKey(file, key - addedLinkKey(file, 0));
+      const { target, state } = decision;
+      insertRows(store, "link", 10, [
+        linkRow(store, key, link, { source, target, state }, id),
+      ]);
+      writeDecision(
+        store,
+        key,
+        { ...decision, members: "", libraries: "" },
+        decision,
+      );
+      written++;
+      continue;
+    }
+    const values = linkRow(store, key, link, { ...OPEN, source }, id);
+    const columns = ["source", "kind", "start", "stop", "name", "data"];
+    const moved = updateRow(
+      store,
+      "link",
+      columns,
+      row,
+      [1, 3, 5, 6, 7, 8].map((at) => values[at]!),
     );
-  for (const library of link.libraries ?? [])
-    statement(store, "INSERT INTO library_use VALUES (?,?)").run(
-      key,
-      libraryNumber(store, library),
-    );
+    const before = decisions.get(key) ?? OPEN;
+    decisions.delete(key);
+    if (writeDecision(store, key, before, decision) || moved) written++;
+  }
+  return written;
 }
+const hexOf = (bytes: unknown) =>
+  Buffer.from(bytes as Uint8Array).toString("hex");
+
 /** A library target's row. Its id leaves out what proves it and what states
  * its version, so targets that differ in those have rows of their own. */
 function libraryNumber(store: NumberedStore, library: GraphLibrary): number {
