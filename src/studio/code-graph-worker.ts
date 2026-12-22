@@ -1,23 +1,14 @@
 // SPDX-License-Identifier: MIT
 // The worker that answers Studio's code graph reads, so none blocks Studio's
 // server thread. It keeps one read-only connection to the project's graph
-// store, the folder rollup beside it (rebuilt when the graph changed), and
-// the answers it gave for the store's current data version.
+// store and the answers it gave for the store's current data version.
 import "../shared/quiet-warnings.js";
 import { parentPort, threadId, workerData } from "node:worker_threads";
 import { openGraph } from "../architecture/code-links-graph.js";
 import * as graphStore from "../graph/store.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { fileView, type FileView, type SourceCache } from "./code-graph.js";
-import { dirname, join } from "node:path";
 import { FOLDER_PAGE_SIZE, matchesFilePage } from "../shared/graph-pages.js";
-import { storagePath } from "../storage/local.js";
-import {
-  currentRollup,
-  openRollup,
-  refreshRollup,
-  type FolderRollup,
-} from "../graph/store-folders.js";
 import {
   folderLinks,
   type FolderLinks,
@@ -47,9 +38,6 @@ interface WorkerState {
   answers: Map<string, Answer>;
   locations: FocusLocations;
   source: SourceCache;
-  /** The folder rollup, opened on first use, and its parts checked for this data version. */
-  rollup: FolderRollup | null;
-  fresh: Set<"files" | "pairs">;
 }
 const ANSWERS = 64;
 const state: WorkerState = {
@@ -59,32 +47,7 @@ const state: WorkerState = {
   answers: new Map(),
   locations: new Map(),
   source: {},
-  rollup: null,
-  fresh: new Set(),
 };
-
-/**
- * The folder rollup: the graph's own when an index has kept it current, or
- * else one built beside the graph (a store indexed before the rollup).
- */
-function rollup(
-  state: WorkerState,
-  store: SqliteGraphStore,
-  part: "files" | "pairs",
-): FolderRollup {
-  const current = currentRollup(store);
-  if (current) return current;
-  const graph = storagePath(state.root, "graph");
-  state.rollup ??= openRollup(
-    graph,
-    join(dirname(graph), "code-graph-rollup.sqlite"),
-  );
-  if (!state.fresh.has(part)) {
-    refreshRollup(state.rollup, part, store.readCheckpoint);
-    state.fresh.add(part);
-  }
-  return state.rollup;
-}
 
 function read(
   state: WorkerState,
@@ -95,7 +58,11 @@ function read(
     case "status":
       // Planning views only need to know whether the graph opened.
       if (request.existsOnly) return { indexExists: true };
-      return { indexExists: true, ...graphStore.countsWithFirstProblem(store) };
+      return {
+        indexExists: true,
+        syntaxOnly: graphStore.atSyntaxLevel(store),
+        ...graphStore.countsWithFirstProblem(store),
+      };
     case "file":
       return fileView(
         store,
@@ -148,9 +115,8 @@ function answer(
   if (!store) return { indexExists: false };
   const current = () => answerForVersion(state, store, request);
   return graphStore.withReadCheckpoint(store, check, () => {
-    // Status uses one statement. Folder rollups can use another connection
-    // and check the version again after reading.
-    if (request.op === "status" || "dir" in request) return current();
+    // A folder's two answers check the version again after reading.
+    if ("dir" in request) return current();
     // Keep edges with their endpoints, offsets with their source and search
     // hits with their declarations, even when a re-index commits mid-read.
     return graphStore.readCommandSnapshot(store, current);
@@ -191,7 +157,7 @@ function folderAnswer(
   let page = cached;
   if (!page) {
     const { page: pageNumber = requested, ...folder } = folderNodes(
-      rollup(state, store, "files"),
+      graphStore.currentRollup(store),
       dir,
       offset,
       anchor,
@@ -203,14 +169,14 @@ function folderAnswer(
     links =
       page.links ??
       folderLinks(
-        rollup(state, store, "pairs"),
+        graphStore.currentRollup(store),
         page.folder,
         store.readCheckpoint,
       );
   const value =
     links ?? (anchor ? { ...page.folder, page: page.page } : page.folder);
-  // Rollups can live on a separate connection. Never keep a page or
-  // attach links to it if a graph write overlapped the read.
+  // Never keep a page or attach links to it if a graph write overlapped
+  // the read.
   if (graphStore.commandDataVersion(store) !== version)
     return { ...value, snapshot: null };
   if (links) page.links = links;
@@ -229,7 +195,6 @@ function answerForVersion(
     state.answers.clear();
     state.locations.clear();
     state.source = {};
-    state.fresh.clear();
   }
   if ("dir" in request) return folderAnswer(state, store, request, version);
   const key = JSON.stringify(request);

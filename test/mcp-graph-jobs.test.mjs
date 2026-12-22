@@ -40,7 +40,7 @@ const worker = new URL(
   "./fixtures/mcp-graph/session-worker.mjs",
   import.meta.url,
 );
-const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
+const graphAt = (root) => join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 function tree(files) {
   const base = mkdtempSync(join(tmpdir(), "c48-mcp-"));
   const root = join(base, "tree");

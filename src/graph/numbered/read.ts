@@ -7,6 +7,7 @@ import type { GraphLibrary, GraphSymbol, Json, ParseStatus } from "../types.js";
 import { byPublicId } from "./schema.js";
 import { fileOfKey, firstKey, idBytes } from "./keys.js";
 import { isFinished } from "./run.js";
+import { stopPoints } from "./stop-points.js";
 import { statement, type NumberedStore } from "./store.js";
 import { textOf } from "./text.js";
 
@@ -85,6 +86,7 @@ export function* readEach<T>(
  * someone else's there is nothing to hold.
  */
 export function holdState(store: NumberedStore): () => void {
+  stopPoints.reached?.("read", store);
   store.readCheckpoint?.();
   if (!store.readers) {
     if (store.db.isTransaction) return () => {};

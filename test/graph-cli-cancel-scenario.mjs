@@ -170,7 +170,7 @@ if (scenario === "stuck") {
 /** The stored symbols and links of `at`, independent of ids. */
 function rows(at) {
   const store = openSqliteGraphStore(
-    join(at, ".pymtheg/rebuildable/graph.sqlite"),
+    join(at, ".pymtheg/rebuildable/code-graph.sqlite"),
   );
   try {
     const symbols = graphStore.findSymbols(store);

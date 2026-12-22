@@ -382,8 +382,11 @@ the fields it reads; any other field stays in the document, unread.
 
 `pymtheg graph`, the MCP tools `code_graph` and `graph_result`, requirement
 links and Studio's Code graph screen read one store,
-`.pymtheg/rebuildable/graph.sqlite`. A 0.1.0 graph is upgraded when next
-written; any other unreadable graph is refused with a rebuild message. Nothing
+`.pymtheg/rebuildable/code-graph.sqlite`. Earlier releases kept it in
+`graph.sqlite` beside it: that file is not read, and is removed once the new
+index has completed. Until a project's first index finishes, answers come from
+each file's syntax alone and say so (`syntaxOnly`): no link has a target yet.
+An unreadable graph is refused with a rebuild message. Nothing
 runs project code. Nothing runs a language toolchain unless the checkout is
 trusted (see [Toolchain routes](#toolchain-routes)). The `.codegraph/` folder is
 never read or written.
@@ -391,7 +394,7 @@ never read or written.
 `pymtheg doctor` checks an existing graph's schema and project identity. It
 skips a missing index or one still being created. If the graph is damaged and
 `pymtheg graph index` cannot rebuild it, stop all Pymtheg processes for the
-project, move `graph.sqlite` and any `-wal`, `-shm` and `-journal` files for it
+project, move `code-graph.sqlite` and any `-wal`, `-shm` and `-journal` files for it
 to a backup folder, then index again. Check saved code links afterwards because
 replacing the graph can change symbol references.
 

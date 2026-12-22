@@ -13,7 +13,7 @@ import {
 import typescript from "../dist/graph/languages/typescript/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import type { IndexReport } from "../dist/graph/indexer.js";
-import type { SqliteGraphStore } from "../dist/graph/store-connection.js";
+import type { SqliteGraphStore } from "../dist/graph/store.js";
 import type { GraphLink, GraphSymbol } from "../dist/graph/types.js";
 
 /** The indexed project a test is handed. */

@@ -6,9 +6,9 @@
 //   before-post       as the worker posts its result, after its last
 //                     checkpoint (Sol review)
 //   after-metadata    at the command's metadata read after the run's finish
-//                     (contextInventory; the indexer's own report reads
-//                     counts, before an earlier checkpoint), so only the
-//                     checkpoint ahead of the completion write remains
+//                     (the indexer's own report reads before an earlier
+//                     checkpoint), so only the checkpoint ahead of the
+//                     completion write remains
 //   after-claim       right after the run's claim commits (before its first
 //                     rows), until the file PYM_TEST_STOP_GO exists; this
 //                     point is not cancelled, the run then goes on
@@ -23,9 +23,14 @@
 // store read stops until that file exists (the test sends SIGINT first).
 import { existsSync } from "node:fs";
 import { isMainThread, parentPort, workerData } from "node:worker_threads";
-import { storeHooks } from "../../../dist/graph/index.js";
+import { stopPoints } from "../../../dist/graph/index.js";
 
-const proto = storeHooks;
+/** Calls `action` at every `point` of the store's work. */
+const at = (point, action) => {
+  stopPoints.reached = (reached, store) => {
+    if (reached === point) action(store);
+  };
+};
 const point = process.env.PYM_TEST_STOP_POINT;
 if (!isMainThread && point && workerData?.request && workerData?.control) {
   const control = new Int32Array(workerData.control);
@@ -40,14 +45,12 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
     }
   };
   if (point === "after-claim") {
-    const claimed = proto.claimCommitted;
-    proto.claimCommitted = function (...args) {
-      claimed(...args);
+    at("claimed", () => {
       process.stderr.write(`stop point ${point}\n`);
       const pause = new Int32Array(new SharedArrayBuffer(4));
       while (!existsSync(process.env.PYM_TEST_STOP_GO))
         Atomics.wait(pause, 0, 0, 5);
-    };
+    });
   } else if (point === "before-post") {
     const postMessage = parentPort.postMessage.bind(parentPort);
     parentPort.postMessage = (message, ...rest) => {
@@ -55,28 +58,16 @@ if (!isMainThread && point && workerData?.request && workerData?.control) {
       return postMessage(message, ...rest);
     };
   } else if (point === "after-completion") {
-    const complete = proto.completeGraphCommandState;
-    proto.completeGraphCommandState = function (...args) {
-      const written = complete(...args);
-      stop();
-      return written;
-    };
+    at("published", stop);
   } else if (point === "after-metadata") {
-    let finished = false;
-    const finish = proto.finishIndexRun;
-    proto.finishIndexRun = function (...args) {
-      finished = true;
-      return finish(...args);
-    };
-    const inventory = proto.contextInventory;
     let stopped = false;
-    proto.contextInventory = function (...args) {
-      if (finished && !stopped) {
-        stopped = true;
-        stop();
-      }
-      return inventory(...args);
-    };
+    at("read", () => {
+      // The command reads its metadata before the run too: only after it.
+      const { stack } = new Error();
+      if (stopped || !/readMetadata[^]*runCommandIndex/.test(stack)) return;
+      stopped = true;
+      stop();
+    });
   }
 }
 // In the main thread, with PYM_TEST_SAY_DRAIN: when the CLI begins to drain
@@ -143,16 +134,14 @@ if (isMainThread && gate) {
 }
 const go = process.env.PYM_TEST_INPLACE_GO;
 if (isMainThread && go) {
-  const hasFile = proto.hasFile;
   let stopped = false;
   const pause = new Int32Array(new SharedArrayBuffer(4));
-  proto.hasFile = function (...args) {
+  at("read", () => {
     if (!stopped) {
       stopped = true;
       process.stderr.write("stop point in-place\n");
       // Polled: the test creates the file after it has sent the signal.
       while (!existsSync(go)) Atomics.wait(pause, 0, 0, 5);
     }
-    return hasFile(...args);
-  };
+  });
 }

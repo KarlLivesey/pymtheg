@@ -5,9 +5,13 @@ export const layout = {
   settings: ".pymtheg/settings.json",
   planning: ".pymtheg/shared/architecture.sqlite",
   drafts: ".pymtheg/shared/drafts.sqlite",
-  graph: ".pymtheg/rebuildable/graph.sqlite",
-  /** Which process keeps the graph current (graph/sync-lease.ts). */
-  graphSync: ".pymtheg/rebuildable/graph-sync.lease",
+  graph: ".pymtheg/rebuildable/code-graph.sqlite",
+  /** Where releases before the numbered layout kept the graph: never read,
+   * and removed once, when a new index first completes (storage/graph.ts). */
+  graphBefore: ".pymtheg/rebuildable/graph.sqlite",
+  /** Which process keeps this graph current (graph/sync-lease.ts). Named with
+   * it: a release that keeps the graph before current holds a lease of its own. */
+  graphSync: ".pymtheg/rebuildable/code-graph-sync.lease",
   /** The files auto-sync read, by stat key, for a warm start (graph/known-files.ts). */
   knownFiles: ".pymtheg/rebuildable/known-files.json",
   /** Auto-sync's notice count, read by its sync process: one file per owner,

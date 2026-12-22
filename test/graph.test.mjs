@@ -23,6 +23,7 @@ import {
 } from "../dist/graph/index.js";
 import toy from "../dist/graph/languages/toy/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import { writeRun } from "./graph-write-run.mjs";
 
 async function sandbox(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-test-"));
@@ -236,9 +237,10 @@ test("resolution failures stay unresolved and retry without reparsing; foreign/d
     const links = graphStore.links(store);
     assert.throws(
       () =>
-        graphStore.resolveLinks(store, [
-          { linkId: links[0].id, targetId: "invented" },
-        ]),
+        graphStore.graphStorage(store).replaceAnalysis("toy", {
+          resolutions: [{ linkId: links[0].id, targetId: "invented" }],
+          links: [],
+        }),
       /Invalid/,
     );
     assert.deepEqual(
@@ -276,12 +278,12 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
     const symbols = graphStore.findSymbols(store);
     const file = graphStore.getFile(store, "x.toy");
     assert.throws(
-      () => graphStore.replaceFile(store, { ...file, path: "../escape" }),
+      () => writeRun(store, { ...file, path: "../escape" }),
       /relative/,
     );
     assert.throws(
       () =>
-        graphStore.replaceFile(store, {
+        writeRun(store, {
           ...file,
           result: {
             ...file.result,
@@ -500,19 +502,19 @@ test("stable IDs exclude position and local keys; include project, path, kind an
       version: "1",
       result: toy.parse({ path: "x.toy", text }),
     };
-    graphStore.replaceFile(store, file);
+    writeRun(store, file);
     const id = byName(store, "x").id;
     const revised = structuredClone(file);
     revised.result.symbols[1].key = "new-local-key";
     revised.result.symbols[1].range.end--;
     revised.result.symbols[1].range.start++;
-    graphStore.replaceFile(store, revised);
+    writeRun(store, revised);
     assert.equal(byName(store, "x").id, id);
     const replica = openSqliteGraphStore(":memory:", store.projectId);
     const other = openSqliteGraphStore(":memory:");
     try {
-      graphStore.replaceFile(replica, file);
-      graphStore.replaceFile(other, file);
+      writeRun(replica, file);
+      writeRun(other, file);
       assert.equal(byName(replica, "x").id, id);
       assert.notEqual(byName(other, "x").id, id);
     } finally {
@@ -524,7 +526,7 @@ test("stable IDs exclude position and local keys; include project, path, kind an
       if (attribute === "path") changed.path = "renamed.toy";
       else if (attribute === "start") changed.result.symbols[1].range.start++;
       else changed.result.symbols[1][attribute] += "changed";
-      graphStore.replaceFile(store, changed);
+      writeRun(store, changed);
       const symbol = graphStore
         .findSymbols(store, { file: changed.path })
         .find((item) => item.key === "def:0");

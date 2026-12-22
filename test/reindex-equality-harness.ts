@@ -22,7 +22,7 @@ import {
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphStore from "../dist/graph/store.js";
-import type { SqliteGraphStore } from "../dist/graph/store-connection.js";
+import type { SqliteGraphStore } from "../dist/graph/store.js";
 
 /** What a step's edit may do to the tree, by relative path. */
 export interface Tree {

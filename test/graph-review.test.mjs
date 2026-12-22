@@ -17,6 +17,7 @@ import {
 } from "../dist/graph/index.js";
 import toy from "../dist/graph/languages/toy/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import { writeRun } from "./graph-write-run.mjs";
 
 async function sandbox(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-review-"));
@@ -108,7 +109,7 @@ test("A1: edits above a symbol preserve IDs; repeated identities use source-orde
         ],
       },
     };
-    graphStore.replaceFile(store, file);
+    writeRun(store, file);
     const methods = new Map(
       graphStore
         .findSymbols(store, { kind: "method" })
@@ -119,7 +120,7 @@ test("A1: edits above a symbol preserve IDs; repeated identities use source-orde
     file.hash = contentHash(file.text);
     file.result.symbols[0].range = { start: 4, end: 7 };
     file.result.symbols[1].range = { start: 0, end: 3 };
-    graphStore.replaceFile(store, file);
+    writeRun(store, file);
     for (const symbol of graphStore.findSymbols(store, { kind: "method" }))
       assert.equal(symbol.id, methods.get(symbol.identity));
   });

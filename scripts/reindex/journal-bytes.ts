@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const [dist, root] = process.argv.slice(2);
-const graph = join(root!, ".pymtheg/rebuildable/graph.sqlite");
+const graph = join(root!, ".pymtheg/rebuildable/code-graph.sqlite");
 const index = () =>
   spawnSync(
     process.execPath,

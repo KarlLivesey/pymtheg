@@ -275,7 +275,9 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
           ownDirectory.get(name),
           `${name}: ${JSON.stringify(graphWork.counts)}`,
         );
-      const rows = storeRows(join(root, ".pymtheg/rebuildable/graph.sqlite"));
+      const rows = storeRows(
+        join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
+      );
       const path = join(base, `cold-${step}.sqlite`);
       const cold = openSqliteGraphStore(path, rows.project[0]);
       try {
@@ -308,7 +310,9 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
           true,
           what,
         );
-        const rows = storeRows(join(at, ".pymtheg/rebuildable/graph.sqlite"));
+        const rows = storeRows(
+          join(at, ".pymtheg/rebuildable/code-graph.sqlite"),
+        );
         const path = join(base, `${name}-cold.sqlite`);
         rmSync(path, { force: true });
         const cold = openSqliteGraphStore(path, rows.project[0]);

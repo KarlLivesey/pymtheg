@@ -2,11 +2,8 @@
 // Child process for test/graph-index-ownership.test.mjs (C-62): runs a graph
 // run on <root> and stops itself (SIGSTOP) at <gate>, after telling the
 // parent over IPC; the parent continues it with SIGCONT, or kills it.
-//   after-walk      the first store call after the indexer's directory walk
-//                   (before its baseline on a build that reads the baseline
-//                   after the walk; after it here)
-//   after-parse     the parse write's first store call, before the run's
-//                   first commit (its claim)
+//   after-walk      the first store read after the indexer's directory walk
+//   after-parse     before the run's first commit (its claim)
 //   after-claim     just after the run's claim has committed, before the
 //                   transaction of its capture check (no lock held)
 //   before-capture  inside that transaction, before the capture check
@@ -34,7 +31,6 @@ import {
   indexProject,
   indexSession,
   openSqliteGraphStore,
-  storeHooks,
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
 import { waitForWriteLocks } from "../dist/storage/write-lock.js";
@@ -42,7 +38,7 @@ import { waitForWriteLocks } from "../dist/storage/write-lock.js";
 const [root, how, gate] = process.argv.slice(2);
 // Loaded before any gate: loading the modules reads directories too.
 const languages = await discoverLanguages();
-const proto = storeHooks;
+const { stopPoints } = graphStore;
 let held = false;
 // In a session, only the second run is gated.
 let armed = how !== "session";
@@ -55,12 +51,9 @@ const hold = () => {
   writeSync(process.channel.fd, JSON.stringify({ stopped: gate }) + "\n");
   process.kill(process.pid, "SIGSTOP");
 };
-const before = (name, when = () => true) => {
-  const original = proto[name];
-  if (!original) return;
-  proto[name] = function (...args) {
-    if (when()) hold();
-    return original(...args);
+const at = (point, when = () => true) => {
+  stopPoints.reached = (reached) => {
+    if (reached === point && when()) hold();
   };
 };
 if (gate === "after-walk") {
@@ -72,25 +65,15 @@ if (gate === "after-walk") {
     return readdir(...args);
   };
   syncBuiltinESMExports();
-  // The first of these after the walk: the baseline where a build reads it
-  // after the walk, else the indexer's read right after the walk.
-  for (const name of ["beginIndexRun", "completedAnalysis"])
-    before(name, () => walked);
-} else if (gate === "after-parse") before("replaceContexts");
-else if (gate === "after-claim") before("claimCommitted");
-else if (gate === "before-capture" || gate === "after-capture") {
-  const original = proto.verifyIndexCapture;
-  proto.verifyIndexCapture = function (store, verify) {
-    return original(store, () => {
-      if (gate === "before-capture") hold();
-      const current = verify();
-      if (current && gate === "after-capture") hold();
-      return current;
-    });
-  };
-} else if (gate === "before-finish") before("finishIndexRun");
-else if (gate === "before-invalidate") before("invalidateGraphCommandState");
-else if (gate === "before-publish") before("completeGraphCommandState");
+  // The indexer reads what is stored right after the walk.
+  at("read", () => walked);
+} else if (gate === "after-parse") at("claim");
+else if (gate === "after-claim") at("claimed");
+else if (gate === "before-capture") at("capture");
+else if (gate === "after-capture") at("captured");
+else if (gate === "before-finish") at("finish");
+else if (gate === "before-invalidate") at("withdraw");
+else if (gate === "before-publish") at("publish");
 else if (gate === "lock-wait") {
   const sleep = new Int32Array(new SharedArrayBuffer(4));
   let told = false;
@@ -110,14 +93,14 @@ else if (gate === "lock-wait") {
 // just before its finish, so the command finds it stale and invalidates.
 if (process.env.PYM_TEST_EDIT_AT_FINISH) {
   const { path, text } = JSON.parse(process.env.PYM_TEST_EDIT_AT_FINISH);
-  const finish = proto.finishIndexRun;
+  const { reached } = stopPoints;
   let edited = false;
-  proto.finishIndexRun = function (...args) {
-    if (!edited) {
+  stopPoints.reached = (point, store) => {
+    if (point === "finish" && !edited) {
       edited = true;
       fs.writeFileSync(`${root}/${path}`, text);
     }
-    return finish(...args);
+    reached?.(point, store);
   };
 }
 let reply;
@@ -147,7 +130,7 @@ try {
     reply = { complete: answer.sync.complete };
   } else {
     const store = openSqliteGraphStore(
-      `${root}/.pymtheg/rebuildable/graph.sqlite`,
+      `${root}/.pymtheg/rebuildable/code-graph.sqlite`,
     );
     try {
       await indexProject(root, languages, graphStore.graphStorage(store));

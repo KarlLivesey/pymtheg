@@ -2,13 +2,37 @@
 // Compares everything two graph stores hold, record by record (C-22): an
 // incremental store with a cold index of the same tree, or two builds'
 // cold indexes. Both must share the project id (symbol and link ids hash
-// it). The store itself says what it holds (src/graph/store-dump.ts).
+// it).
 //   node scripts/reindex/dump.ts <graph.db> <other graph.db>   (compare)
 import { DatabaseSync } from "node:sqlite";
-import { close, openSqliteGraphStore } from "../../dist/graph/store.js";
-import { graphRows, type GraphRows } from "../../dist/graph/store-dump.js";
 
-export type StoreRows = GraphRows;
+/** What names a link whatever its file's number is, `l` with its file `f`. */
+const LINK =
+  "f.path,CASE WHEN l.public IS NULL THEN l.id&16777215 END,l.public";
+const LINK_FILE = "LEFT JOIN @.file f ON f.id=l.id>>24";
+/** Every row of a graph by number, naming by path and public id what it
+ * holds by number; one that names nothing shows as null. */
+export const GRAPH_ROWS = {
+  files: `f.path,m.text,f.hash,f.version,t.text,r.status,r.failure,r.parse_failed,r.symbols,r.diagnostics,r.facts
+    FROM @.file f LEFT JOIN @.word m ON m.id=f.module LEFT JOIN @.source t ON t.id=f.id LEFT JOIN @.result r ON r.id=f.id`,
+  symbols: `f.path,s.public,s.name,s.identity,k.text,s.start,s.stop,s.ordinal,s.key,s.data,s.place,n.rowid IS NULL
+    FROM @.symbol s LEFT JOIN @.file f ON f.id=s.id>>24 LEFT JOIN @.word k ON k.id=s.kind LEFT JOIN @.note n ON n.rowid=s.id`,
+  links: `${LINK},s.public,l.source IS NULL,t.public,l.target IS NULL,k.text,l.state,l.start,l.stop,l.name,l.data,d.link IS NULL,d.data
+    FROM @.link l ${LINK_FILE} LEFT JOIN @.symbol s ON s.id=l.source LEFT JOIN @.symbol t ON t.id=l.target
+    LEFT JOIN @.word k ON k.id=l.kind LEFT JOIN @.link_data d ON d.link=l.id`,
+  members: `${LINK},s.public FROM @.candidate c LEFT JOIN @.link l ON l.id=c.link ${LINK_FILE} LEFT JOIN @.symbol s ON s.id=c.symbol`,
+  uses: `${LINK},y.public,y.evidence,y.version_source FROM @.library_use u LEFT JOIN @.link l ON l.id=u.link ${LINK_FILE} LEFT JOIN @.library y ON y.id=u.library`,
+  libraries:
+    "public,ecosystem,unit,symbol,version,version_source,evidence FROM @.library",
+  pairs: `a.path,b.path,p.dst IS NULL,k.text,p.state,p.links
+    FROM @.file_pair p LEFT JOIN @.file a ON a.id=p.src LEFT JOIN @.file b ON b.id=p.dst LEFT JOIN @.word k ON k.id=p.kind`,
+  notes: "s.public FROM @.note n LEFT JOIN @.symbol s ON s.id=n.rowid",
+  decided:
+    "f.path FROM @.link_data d LEFT JOIN @.link l ON l.id=d.link LEFT JOIN @.file f ON f.id=l.id>>24",
+  texts: "f.path FROM @.source t LEFT JOIN @.file f ON f.id=t.id",
+  contexts: "path,body FROM @.graph_contexts",
+};
+export type StoreRows = Record<keyof typeof GRAPH_ROWS | "project", string[]>;
 
 /** Set a temporary store's SQLite page cache without changing its graph schema or indexing path. */
 export function setPageCache(path: string, pages: number) {
@@ -22,16 +46,44 @@ export function setPageCache(path: string, pages: number) {
   }
 }
 
-/** Everything the graph at `path` holds, as sorted texts. */
+/**
+ * Everything the graph at `path` holds, as sorted texts of one row each.
+ * Without `versions`, the version of the module that made a file's record
+ * reads "*": it differs between builds, and the record can repeat it.
+ */
 export function storeRows(
   path: string,
-  options?: { versions?: boolean },
+  { versions = true }: { versions?: boolean } = {},
 ): StoreRows {
-  const store = openSqliteGraphStore(path, undefined, { readOnly: true });
+  const db = new DatabaseSync(path, { readOnly: true });
   try {
-    return graphRows(store, options);
+    db.exec("BEGIN");
+    const text = (value: unknown) =>
+      value instanceof Uint8Array ? Buffer.from(value).toString("hex") : value;
+    const project = db
+      .prepare("SELECT value FROM graph_meta WHERE key='project'")
+      .get()!.value as string;
+    const rows = { project: [project] } as StoreRows;
+    for (const [table, from] of Object.entries(GRAPH_ROWS)) {
+      const select = db.prepare(`SELECT ${from.replaceAll("@", "main")}`);
+      select.setReturnArrays(true);
+      rows[table as keyof typeof GRAPH_ROWS] = Array.from(
+        select.iterate() as unknown as Iterable<unknown[]>,
+        (row) => {
+          const version = table === "files" && !versions && (row[3] as string);
+          return JSON.stringify(
+            row.map((value) =>
+              version && typeof value === "string"
+                ? value.split(version).join("*")
+                : text(value),
+            ),
+          );
+        },
+      ).sort();
+    }
+    return rows;
   } finally {
-    close(store);
+    db.close();
   }
 }
 

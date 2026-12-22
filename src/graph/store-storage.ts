@@ -47,7 +47,7 @@ import {
   symbolsOfFiles,
   unresolved,
   writeMark,
-} from "./store.js";
+} from "./store-today.js";
 import type { GraphStorage } from "./types.js";
 
 /**

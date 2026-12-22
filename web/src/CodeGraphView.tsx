@@ -263,7 +263,10 @@ export function CodeGraphView({
             <p className="muted">
               {short(status.counts.files)} files ·{" "}
               {short(status.counts.symbols)} declarations ·{" "}
-              {short(status.counts.links)} links (from the last index)
+              {short(status.counts.links)} links{" "}
+              {status.syntaxOnly
+                ? "(from syntax only: the first index has not finished, so links have no targets yet)"
+                : "(from the last index)"}
               {firstProblem && (
                 <>
                   {" "}

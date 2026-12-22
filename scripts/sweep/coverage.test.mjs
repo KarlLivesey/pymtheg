@@ -589,7 +589,7 @@ test("stored resolution classes, library included, agree with the CLI's counts o
     });
     // The 0.1.0 CLI reports no library count.
     assert.deepEqual(linkShares({ links: 4, ambiguous: 1, unresolved: 1 }).resolved, 2);
-    const store = openSqliteGraphStore(join(root, ".pymtheg/rebuildable/graph.sqlite"), undefined, { readOnly: true });
+    const store = openSqliteGraphStore(join(root, ".pymtheg/rebuildable/code-graph.sqlite"), undefined, { readOnly: true });
     const grouped = new Map();
     for (const link of links(store)) {
       const key = `${link.kind}:${link.resolution}`;
@@ -631,7 +631,7 @@ test("a resumed toolchain export scores the warm state even when its record only
   try {
     const storage = join(scratch, "checkout/.pymtheg/rebuildable");
     mkdirSync(storage, { recursive: true });
-    close(openSqliteGraphStore(join(storage, "graph.sqlite")));
+    close(openSqliteGraphStore(join(storage, "code-graph.sqlite")));
     const counts = { links: 0, resolved: 0, ambiguous: 0, unresolved: 0, library: 0 };
     const record = { id: "fixture/warm", language: "rust", commit: "0", outcome: "finished", toolchain: { state: "used" } };
     for (const state of ["stale", "absent"]) {

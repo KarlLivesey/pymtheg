@@ -77,7 +77,7 @@ test("initialization and all project stores use only .pymtheg", () =>
       // the files it read only once it has, its notice count and its sync
       // process's groups once it has synced, the import locations once a
       // folder outside the project is imported, and the kept runs once a
-      // check has run.
+      // check has run. Only an earlier release made the graph before.
       if (
         ![
           "graphSync",
@@ -86,6 +86,7 @@ test("initialization and all project stores use only .pymtheg", () =>
           "graphSyncGroups",
           "importLocations",
           "verification",
+          "graphBefore",
         ].includes(item)
       )
         await readFile(storagePath(root, item));
