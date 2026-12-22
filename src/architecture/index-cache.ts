@@ -54,6 +54,13 @@ export function textHash(cache: IndexCache | undefined, text: string) {
   return digest;
 }
 
+/** Drops what a piece of work that stopped before its end used, keeping what
+ * the one before it kept. Nothing after `settleIndexCache`. */
+export function dropUnsettled(cache: IndexCache) {
+  cache.used = new Map();
+  cache.hashes = new Map();
+}
+
 /** Ends a piece of work: what it did not use is dropped. */
 export function settleIndexCache(cache: IndexCache) {
   cache.previous = cache.used;

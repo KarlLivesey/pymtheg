@@ -16,6 +16,7 @@ import {
   type ArchitectureStore,
 } from "../architecture/store.js";
 import { headingRegistryPath } from "../architecture/headings.js";
+import { dropUnsettled } from "../architecture/index-cache.js";
 import { StudioError } from "./errors.js";
 
 /** The documents at `paths`, in their order, with `edited` in place of the
@@ -81,19 +82,24 @@ export function prepareDesignSave(
     [...current, ...next].some((d) => /\.(md|rst)$/i.test(d.path));
   if (textsChecked) checkStoredDocuments(store, head);
   if (signal.aborted) throw Error("Architecture import cancelled");
-  const prepared = prepareStoreHeadings(
-    store,
-    others(current),
-    others(next),
-    new Set(linked),
-    textsChecked,
-  );
-  const registry = prepared.find((d) => d.path === headingRegistryPath);
-  const documents = [
-    ...next.filter((d) => d.path !== headingRegistryPath),
-    ...(registry ? [registry] : []),
-  ];
-  const save = prepareSave(store, head, documents, textsChecked);
-  if (save.nameProblem) throw new StudioError(400, save.nameProblem);
-  return { documents, save };
+  try {
+    const prepared = prepareStoreHeadings(
+      store,
+      others(current),
+      others(next),
+      new Set(linked),
+      textsChecked,
+    );
+    const registry = prepared.find((d) => d.path === headingRegistryPath);
+    const documents = [
+      ...next.filter((d) => d.path !== headingRegistryPath),
+      ...(registry ? [registry] : []),
+    ];
+    const save = prepareSave(store, head, documents, textsChecked);
+    if (save.nameProblem) throw new StudioError(400, save.nameProblem);
+    return { documents, save };
+  } finally {
+    // A save refused before its index was built keeps nothing of its draft.
+    dropUnsettled(store.residentCache);
+  }
 }

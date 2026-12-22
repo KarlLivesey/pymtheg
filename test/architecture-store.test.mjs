@@ -1623,6 +1623,21 @@ test("Studio versions: names, comparison, stale naming, legacy archives and size
         StatementSync.prototype.get = get;
       }
       assert.equal(reads, 0);
+      // Refused saves (too much heading metadata) keep nothing of their
+      // drafts, and what was kept for the head stays.
+      const { residentCache } = await app.architecture.architectureStore;
+      const cached = () => [
+        [...residentCache.previous.keys()],
+        residentCache.used.size,
+        residentCache.hashes.size,
+      ];
+      const beforeRefusals = cached();
+      for (const mark of ["\u0001", "\u0002"])
+        await assert.rejects(
+          put("notes/edited.md", `# ${mark.repeat(1_500_000)}\n`),
+          /Heading identity history exceeds/,
+        );
+      assert.deepEqual(cached(), beforeRefusals);
       const db = new DatabaseSync(database(root));
       const kept = "(SELECT hash FROM documents WHERE path='notes/kept.md')";
       const { text } = db
