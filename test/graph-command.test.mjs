@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  appendFile,
   mkdtemp,
   cp,
   rm,
@@ -17,6 +18,14 @@ import { spawnSync } from "node:child_process";
 import { executeGraph } from "../dist/graph/commands.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { formatGraph } from "../dist/cli/graph.js";
+import {
+  discoverLanguages,
+  indexProject,
+  languageRegistry,
+  openSqliteGraphStore,
+} from "../dist/graph/index.js";
+import * as graphStore from "../dist/graph/store.js";
+import { storeRows } from "../scripts/reindex/dump.ts";
 
 async function project(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-graph-command-"));
@@ -28,6 +37,128 @@ async function project(run) {
     await run(root);
   } finally {
     await rm(scratch, { recursive: true, force: true });
+  }
+}
+/**
+ * Rust's and TypeScript's analyses run at the same time where memory holds
+ * both (indexer-overlap.ts): the rows, errors and progress are those of one
+ * after the other, on a first index, after an edit in each language, and
+ * when one language fails.
+ */
+async function overlapping(source) {
+  const base = await mkdtemp(join(tmpdir(), "pymtheg-graph-overlap-"));
+  const root = join(base, "project");
+  await cp(source, root, {
+    recursive: true,
+    filter: (path) => !path.includes(".pymtheg"),
+  });
+  const { modules } = await discoverLanguages();
+  const withRust = (analyze) =>
+    languageRegistry(
+      modules.map((module) =>
+        module.id === "rust"
+          ? { ...module, analyze: (context) => analyze(module, context) }
+          : module,
+      ),
+    );
+  const { signal } = new AbortController();
+  /** Indexes into the named store with that much memory; rows and errors. */
+  const indexed = async (name, gib, registry) => {
+    process.env.PYMTHEG_TEST_OVERLAP_GIB = gib;
+    resetGraphWork();
+    const path = join(base, `${name}-${gib}.sqlite`);
+    const store = openSqliteGraphStore(path, "overlap");
+    try {
+      const { analysisErrors, resolutionErrors, analysisPaths } =
+        await indexProject(root, registry, graphStore.graphStorage(store), {
+          signal,
+        });
+      const together = graphWork.counts["index.overlap.modules"] ?? 0;
+      return {
+        together,
+        result: {
+          rows: storeRows(path),
+          analysisErrors,
+          resolutionErrors,
+          analysisPaths,
+        },
+      };
+    } finally {
+      graphStore.close(store);
+    }
+  };
+  const same = async (name, registry, first) => {
+    const alone = await indexed(name, "15", registry);
+    const beside = await indexed(name, "64", registry);
+    assert.deepEqual([alone.together, beside.together], [0, first ? 2 : 0]);
+    // A container's limit counts, however much the host has free.
+    if (first)
+      assert.equal((await indexed(name, "64:15", registry)).together, 0);
+    assert.deepEqual(beside.result, alone.result);
+    return beside.result;
+  };
+  try {
+    const production = languageRegistry(modules);
+    await same("edited", production, true);
+    for (const [path, text] of [
+      ["src/lib.rs", "pub fn added_rust() {}\n"],
+      ["ts/code.ts", "export function addedTs() {}\n"],
+      ["go/code.go", "\nfunc AddedGo() {}\n"],
+    ]) {
+      await appendFile(join(root, path), text);
+      await same("edited", production, false);
+    }
+    const failed = await same(
+      "failed",
+      withRust(async () => {
+        throw Error("no Rust today");
+      }),
+      true,
+    );
+    assert.deepEqual(failed.analysisErrors, [
+      { module: "rust", message: "no Rust today" },
+    ]);
+    assert.ok(failed.rows.graph_symbols.some((row) => /addedTs/.test(row)));
+    // Rust's analysis is held until TypeScript's has ended: progress then
+    // names Rust's again, and the thread still awaits a module's promise.
+    process.env.PYMTHEG_TEST_OVERLAP_GIB = "64";
+    const progress = [];
+    const calls = [];
+    let release;
+    const typescriptEnded = new Promise((resolve) => (release = resolve));
+    const complete = await executeGraph(
+      { command: "index", root },
+      {
+        signal,
+        registry: withRust(async (module, context) => {
+          await typescriptEnded;
+          return module.analyze(context);
+        }),
+        onModuleCall: (inside) => calls.push(inside),
+        progress: (event) => {
+          progress.push({ ...event, call: calls.length });
+          const { phase, module, done, total } = event;
+          if (phase !== "analyze" || module !== "typescript" || done < total)
+            return;
+          setImmediate(release);
+        },
+      },
+    );
+    assert.equal(complete.sync.complete, true);
+    const ended = progress.findLastIndex(
+      ({ phase, module }) => phase === "analyze" && module === "typescript",
+    );
+    const { call, ...next } = progress[ended + 1];
+    assert.deepEqual(next, {
+      phase: "analyze",
+      module: "rust",
+      done: 0,
+      total: 1,
+    });
+    assert.equal(calls[call - 1], "awaiting");
+  } finally {
+    delete process.env.PYMTHEG_TEST_OVERLAP_GIB;
+    await rm(base, { recursive: true, force: true });
   }
 }
 const cli = (root, ...args) => {
@@ -104,6 +235,7 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
     assert.ok(
       progress.some((p) => p.phase === "complete" && p.done === p.total),
     );
+    await overlapping(root);
     const run = (command, ...args) => executeGraph({ command, args, root });
     const status = await run("status");
     broken(status);

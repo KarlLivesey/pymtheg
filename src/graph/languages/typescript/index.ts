@@ -44,6 +44,7 @@ export function typescriptModule(
     lightAnalysisInput: true,
     // A full analysis hands each project's results over as it finishes.
     emitsAnalysisResults: true,
+    analyzesApart: true,
     resolutionNeedsFiles: false,
     // Its resolver reads only the symbols its links' target facts name.
     resolutionSymbolFiles: targetFiles,

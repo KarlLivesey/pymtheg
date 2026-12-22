@@ -4,6 +4,7 @@
 // symbols, source and links from syntax, unresolved (a caller then is a
 // possible one, never a definite one). Analysis writes each file again, whole
 // (C-53 holds the rest).
+import { setImmediate } from "node:timers/promises";
 import { placeholder } from "./indexer-common.js";
 import {
   heldModuleSize,
@@ -29,6 +30,8 @@ export async function publishEarly(
   staging: ParseStaging,
   modules: readonly LanguageModule[],
   signal: AbortSignal | undefined,
+  /** An analysis runs meanwhile: this thread serves it between files. */
+  beside = false,
 ): Promise<void> {
   const publish = async (
     file: GraphFile,
@@ -56,9 +59,11 @@ export async function publishEarly(
       for await (const [file, outline] of outlined(staging, module, signal))
         await publish(file, "partial", outline);
     else
-      for (const file of heldRecords(staging, { only: module.id }))
+      for (const file of heldRecords(staging, { only: module.id })) {
         if (file.result.status !== "failed")
           await publish(file, file.result.status, file.result);
+        if (beside) await setImmediate();
+      }
 }
 
 /**

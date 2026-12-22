@@ -26,6 +26,12 @@ import {
   releaseHeld,
   type ParseStaging,
 } from "./indexer-staging.js";
+import {
+  closeOverlap,
+  finishAnalysis,
+  openOverlap,
+  startAnalyses,
+} from "./indexer-overlap.js";
 import { resolveModule } from "./indexer-resolve.js";
 import type { LanguageRegistry } from "./registry.js";
 import { count, stage } from "./work.js";
@@ -358,52 +364,11 @@ async function indexStaged(
   // C-37: a run's file writes commit in bounded batches where the store can.
   const batched = <T>(action: () => Promise<T>): Promise<T> =>
     store.writeBatch ? store.writeBatch(action) : action();
-  await stage("store.writeParsed", () =>
-    batched(async () => {
-      await store.replaceContexts([
-        ...contexts,
-        ...[...dependencies.values()].flat(),
-      ]);
-      for (const file of heldRecords(staging, { except: deferring })) {
-        previousFiles.delete(file.path);
-        await writeParsed(file);
-      }
-      releaseHeld(staging, { except: deferring });
-      // A run holding files that its parse write used to write marks the
-      // store here, as that write did: from now on any other run finds it
-      // unfinished and takes over, so this run cannot later write analysis
-      // of a tree that another run has already found current. This holds for
-      // a module reusing its analysis too (C-27, C-36): without the claim, a
-      // run that begins during that analysis finds no write since its start,
-      // answers without writing, and this run then writes its analysis of
-      // the older text (C-38A; the Go race test). A run stopped in such an
-      // analysis therefore leaves its unfinished mark over the previous
-      // complete rows.
-      if (holdsAny(staging)) await store.claimIndexRun?.();
-      if (!indexedBefore && oldFiles.length === 0)
-        await publishEarly(
-          store,
-          staging,
-          registry.modules.filter((module) => deferring.has(module.id)),
-          options.signal,
-        );
-      await stage("store.linkIndexes", () => store.buildLinkIndexes?.());
-    }),
-  );
-  // Written: release every captured text (C-2). Only the context files and
-  // which captures failed are needed from here on.
   const unreadable = new Set(
     [...captures.values()]
       .filter((file) => file.status === "failed")
       .map((file) => file.path),
   );
-  captures.clear();
-  for (const file of oldFiles)
-    if (!claims.has(file.path)) {
-      await store.removeFile(file.path);
-      changed.add(file.path);
-      report.removed++;
-    }
   const resolutionScopes = new Map<string, ReadonlySet<string>>();
   const handedResolutions = new Map<string, ResolutionResult>();
   // Each module's values for this run alone (ProjectAnalysisContext.runState).
@@ -433,8 +398,61 @@ async function indexStaged(
     writeParsed,
     batched,
   };
-  for (const module of registry.modules)
-    if (module.analyze) await analyzeModule(analysis, module);
+  const analysing = registry.modules.filter((module) => module.analyze);
+  const overlap = openOverlap(analysis, analysing);
+  try {
+    await stage("store.writeParsed", () =>
+      batched(async () => {
+        await store.replaceContexts([
+          ...contexts,
+          ...[...dependencies.values()].flat(),
+        ]);
+        for (const file of heldRecords(staging, { except: deferring })) {
+          previousFiles.delete(file.path);
+          await writeParsed(file);
+        }
+        releaseHeld(staging, { except: deferring });
+        // A run holding files that its parse write used to write marks the
+        // store here, as that write did: from now on any other run finds it
+        // unfinished and takes over, so this run cannot later write analysis
+        // of a tree that another run has already found current. This holds for
+        // a module reusing its analysis too (C-27, C-36): without the claim, a
+        // run that begins during that analysis finds no write since its start,
+        // answers without writing, and this run then writes its analysis of
+        // the older text (C-38A; the Go race test). A run stopped in such an
+        // analysis therefore leaves its unfinished mark over the previous
+        // complete rows.
+        if (holdsAny(staging)) await store.claimIndexRun?.();
+        if (!indexedBefore && oldFiles.length === 0) {
+          // A module that has parsed has its input: it analyses meanwhile. The
+          // others share this thread and the processors with their outlines.
+          if (overlap) startAnalyses(overlap, (module) => !!module.parse);
+          await publishEarly(
+            store,
+            staging,
+            registry.modules.filter((module) => deferring.has(module.id)),
+            options.signal,
+            !!overlap,
+          );
+        }
+        await stage("store.linkIndexes", () => store.buildLinkIndexes?.());
+      }),
+    );
+    // Written: release every captured text (C-2). Only the context files and
+    // which captures failed (`unreadable`) are needed from here on.
+    captures.clear();
+    for (const file of oldFiles)
+      if (!claims.has(file.path)) {
+        await store.removeFile(file.path);
+        changed.add(file.path);
+        report.removed++;
+      }
+    for (const module of analysing)
+      if (overlap?.modules.has(module)) await finishAnalysis(overlap, module);
+      else await analyzeModule(analysis, module);
+  } finally {
+    if (overlap) await closeOverlap(overlap);
+  }
   if (dependencies.size)
     await store.replaceContexts([
       ...contexts,
