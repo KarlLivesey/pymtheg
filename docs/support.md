@@ -657,7 +657,8 @@ or the network.
 them to Go, Rust and TypeScript/JavaScript graph symbols. A link stores the
 symbol's path, qualified name, kind and a fingerprint of its code (with Rust
 attributes and Go directives above it; not doc comments; formatting and
-comments do not count). States: `ok`, `changed`, `moved` (only when identical
+comments do not count). For a Rust item written in a macro call that is the
+whole call; a change in the macro's definition is not seen. States: `ok`, `changed`, `moved` (only when identical
 text appears at a single new path), `missing` (with suggestions, never applied)
 and `unverifiable` (failed file named). `link check` exits 1 on `missing`,
 `changed`, `unverifiable` and `moved` (unless `--allow-moved`). Also built:
