@@ -294,11 +294,16 @@ export async function recordedExpansions(
       files: {},
       unavailable: `the proc-macro server speaks version ${other.protocol}, and version ${MACRO_PROTOCOL} is read`,
     };
-  const runs = entries.filter((entry): entry is Run => "dir" in entry && "kept" in entry);
+  const runs = entries.filter(
+    (entry): entry is Run => "dir" in entry && "kept" in entry,
+  );
   const failed = entries.filter((entry) => "failed" in entry);
   const places = placeNames(
     [
-      ...runs.map(({ dir, kept, lost }) => ({ dir, names: [...kept, ...lost] })),
+      ...runs.map(({ dir, kept, lost }) => ({
+        dir,
+        names: [...kept, ...lost],
+      })),
       ...failed.map(({ dir = project, names = [] }) => ({ dir, names })),
     ],
     project,
@@ -309,7 +314,9 @@ export async function recordedExpansions(
     ...(failed.length
       ? {
           failed: failed.map(({ failed: what, names = [] }) => {
-            const name = names.find((each) => places.offset(each) !== undefined);
+            const name = names.find(
+              (each) => places.offset(each) !== undefined,
+            );
             return name
               ? {
                   what,
