@@ -161,7 +161,7 @@ export function resolutionFiles(
         Buffer.byteLength(facts ?? "");
       count("store.resolutionFileProjectionRows");
       count("store.resolutionFileProjectionBytes", bytes);
-      const projected: ResolutionFile = {
+      return {
         path: row.path as string,
         module: row.module as string,
         result: {
@@ -177,8 +177,6 @@ export function resolutionFiles(
               }),
         },
       };
-      recordStoredSize(projected, bytes);
-      return projected;
     });
 }
 /** Path, module and status of every stored file, without decoding records. */
@@ -249,15 +247,12 @@ export function symbolsOfFiles(
     "SELECT body FROM graph_symbols WHERE file=? ORDER BY id",
   );
   return new Map(
-    [...new Set(paths)].map((path) => {
-      let bytes = 0;
-      const symbols = select.all(path).map((row) => {
-        bytes += Buffer.byteLength(row.body as string);
-        return JSON.parse(row.body as string) as GraphSymbol;
-      });
-      recordStoredSize(symbols, bytes);
-      return [path, symbols];
-    }),
+    [...new Set(paths)].map((path) => [
+      path,
+      select
+        .all(path)
+        .map((row) => JSON.parse(row.body as string) as GraphSymbol),
+    ]),
   );
 }
 /** Whether any indexed file lies under `folder` (a project-relative path). */

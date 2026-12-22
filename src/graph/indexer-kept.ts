@@ -63,10 +63,8 @@ export function keptAccess(
       !state ||
       runMark === undefined ||
       !store.pathsWrittenSince ||
-      !store.symbolsOfFiles ||
       !store.filesAt ||
-      !store.fileSummaries ||
-      !store.resolutionFiles
+      !store.fileSummaries
     )
       return undefined;
     let inputs = keptInputs.get(module.id);
