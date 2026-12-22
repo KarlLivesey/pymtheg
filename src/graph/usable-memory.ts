@@ -20,20 +20,36 @@ function groupLimits(): MemoryReadings["limits"] {
       const folder = join("/sys/fs/cgroup", group);
       const read = (name: string) => {
         try {
-          return Number(readFileSync(join(folder, name), "utf8"));
+          return readFileSync(join(folder, name), "utf8");
         } catch {
-          return NaN;
+          return "";
         }
       };
-      const used = read("memory.current");
+      // Cached files the kernel drops when it needs the room are not in use.
+      const cached = /^inactive_file (\d+)$/m.exec(read("memory.stat"))?.[1];
+      const used = Number(read("memory.current")) - Number(cached ?? 0);
       for (const name of ["memory.max", "memory.high"])
-        found.push({ limit: read(name), used });
+        found.push({ limit: Number(read(name)), used });
       if (group === "/") break;
     }
   } catch {
     // No control groups here.
   }
-  return found;
+  return found.filter(isLimit);
+}
+const isLimit = ({ limit }: { limit: number }) =>
+  limit > 0 && limit < totalmem();
+
+function readings(): MemoryReadings {
+  const groups = groupLimits();
+  return {
+    // Node counts cached files as used: asked only where no limit was read.
+    free: groups.length ? [freemem()] : [freemem(), process.availableMemory()],
+    limits: [
+      { limit: process.constrainedMemory(), used: process.memoryUsage.rss() },
+      ...groups,
+    ],
+  };
 }
 
 /**
@@ -42,16 +58,10 @@ function groupLimits(): MemoryReadings["limits"] {
  * limit that is missing, zero or no smaller than the machine is none.
  */
 export function usableMemory(
-  { free, limits }: MemoryReadings = {
-    free: [freemem(), process.availableMemory()],
-    limits: [
-      { limit: process.constrainedMemory(), used: process.memoryUsage.rss() },
-      ...groupLimits(),
-    ],
-  },
+  { free, limits }: MemoryReadings = readings(),
 ): number {
   const left = limits
-    .filter(({ limit }) => limit > 0 && limit < totalmem())
+    .filter(isLimit)
     .map(({ limit, used }) => limit - (used || 0));
   return Math.max(0, Math.min(...free, ...left));
 }
