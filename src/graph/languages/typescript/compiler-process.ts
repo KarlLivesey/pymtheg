@@ -258,15 +258,22 @@ export function startCompiler(
     ...(process.platform === "win32" && { SystemRoot: process.env.SystemRoot }),
   };
   /** Its place among the run's process groups, taken as it is made. */
-  const taken: { slot: number | "full" } = { slot: -1 };
+  const taken: { slot: number | "full"; pid?: number } = { slot: -1 };
   const made = ({ pid }: ChildProcess) => {
-    if (pid !== undefined) taken.slot = recordChildGroup(pid);
+    if (pid !== undefined)
+      Object.assign(taken, { pid, slot: recordChildGroup(pid) });
   };
   const started =
     process.platform === "win32"
       ? startOnWindows(executable, env, made)
       : startSupervised(executable, env, memoryMb, made);
-  if (!started) return undefined;
+  if (!started) {
+    if (taken.pid !== undefined) {
+      killGroup(taken.pid);
+      if (taken.slot !== "full") forgetChildGroup(taken.slot, taken.pid);
+    }
+    return undefined;
+  }
   const { child, pipes, release } = started;
   const pid = child.pid!;
   const { slot } = taken;
