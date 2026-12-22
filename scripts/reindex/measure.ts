@@ -75,7 +75,7 @@ const cli = (...rest: string[]) =>
     stdio: ["ignore", "ignore", "inherit"],
   });
 cli("init", ".", "--name", name, "--format", "json");
-const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 const results: Record<string, IndexResult> = {};
 function index(step: string) {
   const file = join(out, `${name}.${step}.json`);

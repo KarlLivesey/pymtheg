@@ -2,7 +2,8 @@
 // Installer smoke run for the platform it runs on (CI: macOS and Windows):
 // builds two standalone bundles of this tree for this platform, serves them
 // as a local file:// release, and runs install.sh (install.ps1 on Windows)
-// through a fresh install, --version, init, a reinstall that reuses the
+// through a fresh install, --version, init, an index beside an earlier
+// release's graph that a program has open, a reinstall that reuses the
 // release, an upgrade while a process runs the old version, uninstall
 // refused while it runs and then --force, and two installs at once.
 //
@@ -25,6 +26,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -209,6 +211,34 @@ for (const path of [docs, ".pymtheg/project.json", ".pymtheg/design"])
 const refreshed = refresh(copy);
 assert.equal(refreshed.source.id, originalId);
 assert.equal(refreshed.unchanged, true);
+
+step("index beside a program that has an earlier release's graph open");
+const code = join(work, "code");
+const stored = join(code, ".pymtheg", "rebuildable");
+const earlier = join(stored, "graph.sqlite");
+mkdirSync(stored, { recursive: true });
+assert.equal(sync(launcher(base, "init", code, "--source-only")).status, 0);
+const source = join(code, "a.ts");
+writeFileSync(source, "export function one() {}\none();\n");
+const program = new DatabaseSync(earlier);
+program.exec("CREATE TABLE graph_meta(key TEXT)");
+// Two at once: each finishes, or gives way to the other and then finds it.
+const index = () =>
+  ended(started(launcher(base, "graph", "index", "--root", code)));
+assert.deepEqual(await Promise.all([index(), index()]), [0, 0]);
+r = sync(
+  launcher(base, "graph", "callers", "one", "--root", code, "--no-sync"),
+);
+assert.equal(r.status, 0, "the index has no complete answer");
+// Windows removes no file a program has open: a later index does.
+assert.equal(existsSync(earlier), windows);
+program.close();
+writeFileSync(source, "export function one() {}\none();\none();\n");
+assert.equal(await index(), 0);
+assert.deepEqual(
+  readdirSync(stored).filter((name) => name.startsWith("graph.sqlite")),
+  [],
+);
 
 step("reinstall of the same release reuses it");
 r = sync(installer({ ...base, PYMTHEG_VERSION: `v${A}` }));

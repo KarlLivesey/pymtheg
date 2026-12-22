@@ -1,28 +1,16 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { DatabaseSync } from "node:sqlite";
-import { cp, mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import {
-  indexProject,
-  languageRegistry,
-  openSqliteGraphStore,
-} from "../dist/graph/index.js";
+import { languageRegistry } from "../dist/graph/index.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import toy from "../dist/graph/languages/toy/index.js";
-import * as graphStore from "../dist/graph/store.js";
-import { storedRows } from "../dist/graph/store-dump.js";
-import { GRAPH_SCHEMA } from "../dist/graph/store-schema.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 const fixture = new URL("./fixtures/graph-library-targets/", import.meta.url);
-const schema3 = new URL(
-  "./fixtures/graph-command/main-schema-3.sql",
-  import.meta.url,
-);
 const registry = languageRegistry([toy]);
 async function project(run) {
   const scratch = await mkdtemp(join(tmpdir(), "pymtheg-library-targets-"));
@@ -188,49 +176,5 @@ test("CLI and MCP show library targets as outside the project and answer uses", 
       graph(root, "uses", "zod", "string", "extra"),
       /graph uses UNIT \[SYMBOL\]/,
     );
-  });
-});
-
-test("a 0.1.0 (schema 3) graph needs a writable open, which migrates it in place", async () => {
-  await project(async (root, scratch) => {
-    await writeFile(join(root, "a.toy"), "def main\ncall helper\n");
-    await mkdir(join(root, "lib"));
-    const database = join(scratch, "g.sqlite");
-    let store = openSqliteGraphStore(database, "p");
-    await indexProject(root, registry, graphStore.graphStorage(store));
-    const before = graphStore.links(store);
-    graphStore.close(store);
-    // The same tree's graph, as that release stored it.
-    await rm(database);
-    const raw = new DatabaseSync(database);
-    raw.exec(await readFile(schema3, "utf8"));
-    raw.close();
-    // Its sets of possible targets would read as resolved: no read-only open.
-    assert.throws(
-      () => openSqliteGraphStore(database, undefined, { readOnly: true }),
-      /rebuild the index/,
-    );
-    store = openSqliteGraphStore(database, "p");
-    assert.deepEqual(graphStore.links(store), before);
-    await writeFile(
-      join(root, "a.toy"),
-      "use npm:zod\ndef main\ncall zod.parse\n",
-    );
-    await indexProject(root, registry, graphStore.graphStorage(store));
-    assert.deepEqual(
-      graphStore
-        .libraryUses(store, "zod", "parse", 10)
-        .map((link) => link.resolution),
-      ["library"],
-    );
-    graphStore.close(store);
-    // Migrated to the current schema, which a read-only open takes.
-    const check = openSqliteGraphStore(database, "p", { readOnly: true });
-    assert.ok(
-      storedRows(check).graph_meta.includes(
-        JSON.stringify(["schema", GRAPH_SCHEMA]),
-      ),
-    );
-    graphStore.close(check);
   });
 });

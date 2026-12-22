@@ -3,8 +3,8 @@
 // index of <root> into <graph.sqlite> with the options `graph index` uses
 // and records, after a full garbage collection, the live heap and RSS at
 // every phase boundary: each module's analysis input, its returned results
-// (with their count and serialized size), every 2,000 file writes, and
-// before and after each resolution write. Needs --expose-gc. Counts and
+// (with their count and serialized size), every 2,000 writes, and at the
+// claim, finish and completion of the run. Needs --expose-gc. Counts and
 // sizes are deterministic; heap figures are as V8 reports them.
 // M0: a cold pass, then a warm pass over the same store (after appending a
 // newline to <root>/<path> with --edit <path>); each sample's point names
@@ -28,7 +28,7 @@ const {
   indexProject,
   languageRegistry,
   openSqliteGraphStore,
-  storeHooks,
+  stopPoints,
 } = await load("graph/index.js");
 const started = performance.now();
 const samples = [];
@@ -104,20 +104,10 @@ const modules = registry.modules.map((module) => ({
       }
     : {}),
 }));
-const proto = storeHooks;
 let writes = 0;
-const replaceFile = proto.replaceFile;
-proto.replaceFile = function (...args) {
-  const result = replaceFile(...args);
-  if (++writes % 2000 === 0) sample("file writes", { writes });
-  return result;
-};
-const replaceAnalysis = proto.replaceAnalysis;
-proto.replaceAnalysis = function (store, module, ...rest) {
-  sample(`${module} resolution write begins`);
-  const result = replaceAnalysis(store, module, ...rest);
-  sample(`${module} resolution write ended`);
-  return result;
+stopPoints.reached = (point) => {
+  if (point === "wrote" && ++writes % 2000 === 0) sample("writes", { writes });
+  if (["claimed", "finish", "published"].includes(point)) sample(point);
 };
 const store = openSqliteGraphStore(graph, "c40-probe");
 try {

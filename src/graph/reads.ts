@@ -12,7 +12,7 @@ import * as folders from "./store-folders.js";
 import * as runs from "./store-runs.js";
 import * as search from "./store-search.js";
 import * as view from "./store-view.js";
-import * as store from "./store.js";
+import * as store from "./store-today.js";
 
 type Reads = typeof numbered;
 /** What a read takes after its store. */
@@ -46,6 +46,7 @@ const stored: ReadsOf<store.SqliteGraphStore> = {
   ...search,
   ...folders,
   ...runs,
+  currentRollup: (graph) => folders.currentRollup(graph)!,
 };
 const names = Object.keys(numbered) as (keyof Reads)[];
 const bind = <Store>(reads: ReadsOf<Store>, graph: Store): GraphReads =>

@@ -10,7 +10,6 @@ import {
 } from "../graph/command-queries-path.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
-import { linkedDeclarations } from "../graph/store-view.js";
 import type { GraphLink } from "../graph/types.js";
 import { lineOf } from "../shared/lines.js";
 import {
@@ -138,7 +137,7 @@ export function focusView(
   for (let hop = 1; hop <= depth && frontier.length; hop++) {
     const reached: string[] = [];
     for (const from of frontier) {
-      for (const linked of linkedDeclarations(
+      for (const linked of graphStore.linkedDeclarations(
         store,
         from,
         direction,

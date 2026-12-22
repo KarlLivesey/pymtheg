@@ -25,7 +25,6 @@ import {
   restoreDeferred,
   restoreEndIndexes,
   restoreLinkIndexes,
-  schemaCurrent,
 } from "./store-schema.js";
 import { deepFreeze } from "./kept-input.js";
 import {
@@ -181,14 +180,10 @@ export function lastRustToolchainState(
 }
 /**
  * C-33: the completion record and the analysis completion record, read
- * in one snapshot without writing. Null when a writable connection would
- * first change the file (an older schema, or a missing table, index,
- * column or trigger) or the read fails, for example on a lock.
+ * in one snapshot without writing. Null when the read fails, for example on
+ * a lock.
  */
-export function verifiedCommandState(
-  store: Records,
-  current = () => schemaCurrent(store.db),
-): {
+export function verifiedCommandState(store: Records): {
   state: unknown;
   revision: number;
   analysis: ReadonlyMap<string, string>;
@@ -197,7 +192,6 @@ export function verifiedCommandState(
   try {
     store.db.exec("BEGIN");
     try {
-      if (!current()) return null;
       return {
         state: graphCommandState(store),
         revision: indexRevision(store),

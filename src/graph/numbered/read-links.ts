@@ -515,7 +515,7 @@ export const countsWithFirstProblem = (store: NumberedStore) =>
       : "(SELECT coalesce(sum(json_array_length(links)),0) FROM parsed_file)";
     const row = statement(
       store,
-      `SELECT (SELECT count(*) FROM file) AS files,(SELECT count(*) FROM ${rows.symbol}) AS symbols,
+      `SELECT (SELECT count(*) FROM ${rows.analysed ? "file" : "parsed_file"}) AS files,(SELECT count(*) FROM ${rows.symbol}) AS symbols,
          ${rows.analysed ? "(SELECT count(*) FROM link)" : open} AS links,${open} AS unresolved,
          ${rows.analysed ? "(SELECT count(*) FROM link WHERE state<2 AND state=1)" : "0"} AS library,
          count(*) FILTER (WHERE status='failed') AS failed,count(*) FILTER (WHERE status='partial') AS partial,

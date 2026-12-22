@@ -15,6 +15,7 @@ import {
   writeCompletion,
 } from "../store-runs.js";
 import { chooseJournal } from "../store-connection.js";
+import { stopPoints } from "./stop-points.js";
 import { hasRustToolchainLinks } from "./read-links.js";
 import { holdState } from "./read.js";
 import {
@@ -30,6 +31,7 @@ import { inOneWrite, type NumberedStore } from "./store.js";
 /** Begins a run, which writes nothing yet. It takes over at once from a run
  * that did not finish, and then returns true: every file is to be written. */
 export function beginIndexRun(store: NumberedStore): boolean {
+  stopPoints.reached?.("begin", store);
   const letGo = holdState(store);
   try {
     store.indexRun = {
@@ -48,14 +50,24 @@ export function beginIndexRun(store: NumberedStore): boolean {
   if (store.indexRun.takeOver) claimIndexRun(store);
   return store.indexRun.takeOver;
 }
+/** Sets what the run checks under the lock of its first rows: that what it
+ * read is still what is on disk. */
+export function verifyIndexCapture(
+  store: NumberedStore,
+  verify: () => boolean,
+): void {
+  store.verify = verify;
+}
 /** Takes the store for the run, unless it has it. */
 export function claimIndexRun(store: NumberedStore): void {
   const run = store.indexRun;
   if (run.state === "idle")
     throw Error("A graph by number is written in an index run");
   if (store.run !== undefined) return;
+  stopPoints.reached?.("claim", store);
   if (run.first) claimFirstIndex(store, run.sequence);
   else claimEdits(store, run.sequence);
+  stopPoints.reached?.("claimed", store);
 }
 /** Whether the run writes a whole graph and has not written all its files. */
 export const awaitsFiles = ({ indexRun, readsAnalysed }: NumberedStore) =>
@@ -70,6 +82,7 @@ export function finishIndexRun(
 ): void {
   const run = store.indexRun;
   if (run.state === "idle") return;
+  stopPoints.reached?.("finish", store);
   try {
     // An empty project has a finished graph too.
     if (incomplete || run.first) claimIndexRun(store);
@@ -93,12 +106,14 @@ export function finishIndexRun(
  * Publishes the completion of the last finished run, and says whether the
  * graph has it now. It is refused when the run's files changed after it read
  * them, and when anyone wrote the graph after it. The same record published
- * again writes nothing.
+ * again writes nothing. `alongside` writes what goes with a new one.
  */
 export function completeGraphCommandState(
   store: NumberedStore,
   state: unknown,
+  alongside?: () => void,
 ): boolean {
+  stopPoints.reached?.("publish", store);
   store.publishedSequence = undefined;
   const run = store.lastRun;
   if (!run || run.stale) return false;
@@ -115,18 +130,30 @@ export function completeGraphCommandState(
       published = inOneWrite(store, () => {
         if (!current()) return false;
         store.publishedSequence = writeCompletion(store, encoded, state);
+        alongside?.();
         run.sequence = runSequence(store);
         return true;
       });
     });
   }
   if (published) keepDecoded(encoded, decoded);
+  stopPoints.reached?.("published", store);
   return published;
 }
 /** Removes the completion the last run found. One that took the store has
  * removed it, and a later one is another run's. */
 export function invalidateGraphCommandState(store: NumberedStore): void {
+  stopPoints.reached?.("withdraw", store);
   const run = store.lastRun;
   if (run?.claimed || !hasCompletion(store)) return;
   inOneWrite(store, () => withdrawCompletion(store, run?.observedCompletion));
+}
+/** Runs several reads on one state of the graph. */
+export function readCommandSnapshot<T>(store: NumberedStore, read: () => T): T {
+  const letGo = holdState(store);
+  try {
+    return read();
+  } finally {
+    letGo();
+  }
 }

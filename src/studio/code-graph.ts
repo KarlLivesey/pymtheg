@@ -8,16 +8,10 @@ import { extendLineStarts, lineOf } from "../shared/lines.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
 import { checkedPath } from "../graph/store-folders.js";
-import {
-  fileDeclarations,
-  filesLinkingTo,
-  fileState,
-  linksFromFile,
-  linksIntoFile,
-  openLinksOfFile,
-  type EdgeClass,
-  type FileDeclaration,
-  type OpenClass,
+import type {
+  EdgeClass,
+  FileDeclaration,
+  OpenClass,
 } from "../graph/store-view.js";
 
 /** Links whose target cannot be known, or that only reach a library outside
@@ -86,7 +80,7 @@ const FOLDED_KINDS = new Set(["field", "property", "parameter", "variant"]);
 const FILE_LIMIT = 24;
 
 function openCounts(
-  links: ReturnType<typeof openLinksOfFile>,
+  links: ReturnType<typeof graphStore.openLinksOfFile>,
   node: (id: string | null) => string,
 ): OpenCount[] {
   const counts = new Map<string, OpenCount>();
@@ -251,9 +245,10 @@ export function fileView(
   anchor = "",
 ): FileView {
   checkedPath(path);
-  const file = fileState(store, path);
+  const file = graphStore.fileState(store, path);
   const starts = sourceLines(fileSource(store, path, cache));
-  const declarations = fileDeclarations(store, path)
+  const declarations = graphStore
+    .fileDeclarations(store, path)
     .map(
       ({ doc, ...d }): Declaration => ({
         ...d,
@@ -288,7 +283,7 @@ export function fileView(
     return [from, to] as const;
   };
   // A target in another file is counted per file, not per declaration.
-  for (const link of linksFromFile(store, path)) {
+  for (const link of graphStore.linksFromFile(store, path)) {
     const from = local(link.source);
     const [a, b] =
       link.file === path
@@ -298,8 +293,8 @@ export function fileView(
   }
   // Links into this file: the files with the most are read one by one; any
   // number of others are counted together, per declaration.
-  const { busiest, total } = filesLinkingTo(store, path, FILE_LIMIT);
-  for (const link of linksIntoFile(store, path, busiest)) {
+  const { busiest, total } = graphStore.filesLinkingTo(store, path, FILE_LIMIT);
+  for (const link of graphStore.linksIntoFile(store, path, busiest)) {
     const to = local(link.target);
     const [a, b] =
       link.file === null
@@ -332,6 +327,6 @@ export function fileView(
       total - busiest.filter((f) => shownFiles.has("file:" + f)).length,
     ),
     edges: [...edges.values()],
-    open: openCounts(openLinksOfFile(store, path), local),
+    open: openCounts(graphStore.openLinksOfFile(store, path), local),
   };
 }

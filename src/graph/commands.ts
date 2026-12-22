@@ -151,6 +151,9 @@ export interface GraphResponse {
    * still running, or none ran): how many of the current source files the
    * store holds. What the answer lacks may be in the others. */
   partial?: { indexedFiles: number; totalFiles: number };
+  /** The first index has not finished: symbols and links come from each
+   * file's syntax, and no link has a target yet. */
+  syntaxOnly?: true;
   /** `incomplete`: the answer may be incomplete or wrong because of what
    * the warning names (a link check does not pass while one is present);
    * without it the warning only informs. */

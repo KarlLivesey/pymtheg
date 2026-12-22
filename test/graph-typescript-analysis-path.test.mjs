@@ -77,7 +77,7 @@ test("the index report names the TypeScript analysis path", async () => {
     );
     await index();
     const store = openSqliteGraphStore(
-      join(root, ".pymtheg/rebuildable/graph.sqlite"),
+      join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
     );
     try {
       assert.deepEqual(
@@ -192,7 +192,7 @@ test("the index report names the TypeScript analysis path", async () => {
     );
     // The call to f in app/use.ts: resolved into lib/edit.ts, as cold.
     const graph = openSqliteGraphStore(
-      join(budgeted, ".pymtheg/rebuildable/graph.sqlite"),
+      join(budgeted, ".pymtheg/rebuildable/code-graph.sqlite"),
       undefined,
       { readOnly: true },
     );
@@ -286,7 +286,7 @@ test("the real CLI reports each TypeScript path, and none for Go, in JSON and te
       async (write, root) => {
         await write("a.ts", a.replace("  return", "  void 1;\n  return"));
         const store = openSqliteGraphStore(
-          join(root, ".pymtheg/rebuildable/graph.sqlite"),
+          join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
         );
         try {
           graphStore.beginIndexRun(store);

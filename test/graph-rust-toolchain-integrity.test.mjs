@@ -187,7 +187,7 @@ test(
       assert.equal(cold.toolchain.rust.state, "used");
       assert.equal(cold.toolchain.rust.cached, false);
       assert.match(cold.toolchain.rust.cacheIdentity, /^[a-f0-9]{64}$/);
-      const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+      const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
       const graphBefore = digest(readFileSync(graph));
       const warm = await index();
       assert.equal(warm.status, "ok");

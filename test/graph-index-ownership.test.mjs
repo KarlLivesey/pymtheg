@@ -32,7 +32,7 @@ const child = new URL("graph-index-ownership-child.mjs", import.meta.url)
   .pathname;
 const proc = existsSync("/proc/self/status");
 const production = await discoverLanguages();
-const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
+const graphAt = (root) => join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 
 /** The tree, with an export to remove, a file to add and a body edit. The
  * ownership checks are the indexer's, the same for every language, so one

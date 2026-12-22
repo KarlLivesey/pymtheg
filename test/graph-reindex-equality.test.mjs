@@ -6,10 +6,11 @@
 import assert from "node:assert/strict";
 import {
   chmodSync,
-  mkdtempSync,
-  readdirSync,
-  readFileSync,
+  existsSync,
   mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -19,6 +20,7 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
+import { storagePath } from "../dist/storage/local.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphStore from "../dist/graph/store.js";
 
@@ -363,7 +365,11 @@ function commandTree(files) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), text);
   }
-  return { base, root, graph: join(root, ".pymtheg/rebuildable/graph.sqlite") };
+  return {
+    base,
+    root,
+    graph: join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
+  };
 }
 const installedFiles = {
   "package.json": JSON.stringify({
@@ -406,8 +412,12 @@ async function differencesFromCold({ base, root, graph }) {
 test("a no-edit index writes nothing and answers beside another writer", async () => {
   const tree = commandTree(installedFiles);
   try {
+    // The graph an earlier release left goes with the first completed index.
+    const earlier = storagePath(tree.root, "graphBefore", true);
+    writeFileSync(earlier, "left by an earlier release");
     const first = await executeGraph({ command: "index", root: tree.root });
     assert.equal(first.sync.complete, true);
+    assert.equal(existsSync(earlier), false);
     const before = readFileSync(tree.graph);
     const unchanged = await executeGraph({ command: "index", root: tree.root });
     assert.equal(unchanged.sync.complete, true);
@@ -417,8 +427,7 @@ test("a no-edit index writes nothing and answers beside another writer", async (
     const writer = openSqliteGraphStore(tree.graph);
     try {
       writer.db.exec("BEGIN IMMEDIATE");
-      for (const { path } of graphStore.fileInventory(writer))
-        graphStore.removeFile(writer, path);
+      writer.db.exec("DELETE FROM link");
       assert.equal(graphStore.counts(writer).links, 0);
       const beside = await executeGraph({ command: "index", root: tree.root });
       assert.equal(beside.sync.complete, true);
@@ -443,7 +452,10 @@ test("a no-edit index writes nothing and answers beside another writer", async (
     const restored = await executeGraph({ command: "sync", root: tree.root });
     assert.equal(restored.sync.complete, true);
     assert.equal(restored.sync.report, null);
+    // One that such a release, still in use, has made since is its own.
+    writeFileSync(earlier, "made again");
     const restamped = await executeGraph({ command: "index", root: tree.root });
+    assert.equal(readFileSync(earlier, "utf8"), "made again");
     assert.deepEqual(restamped.sync.report?.analysisPaths, [
       { module: "typescript", path: "reused" },
     ]);

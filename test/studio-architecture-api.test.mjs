@@ -2696,14 +2696,18 @@ test("a planning record shows its requirement links to code and their state afte
       );
       const claimed = graphStore.indexRevision(store);
       graphStore.close(store);
-      const claimEvents = () => announced.filter((e) => e.revision === claimed);
-      await until(() => claimEvents().length === 1);
+      // Its end is told too, at a revision of its own: it publishes nothing.
+      const runEvents = () => announced.filter((e) => e.revision >= claimed);
+      await until(() => runEvents().length === 1);
       await writeFile(go, "");
       await exited;
-      await until(() => claimEvents().length === 2);
+      await until(() => runEvents().length === 2);
       assert.deepEqual(
-        claimEvents().map((e) => e.unfinished),
-        [true, false],
+        runEvents().map((e) => [e.revision - claimed, e.unfinished]),
+        [
+          [0, true],
+          [1, false],
+        ],
       );
     } finally {
       listening.abort();

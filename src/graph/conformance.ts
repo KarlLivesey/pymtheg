@@ -239,8 +239,10 @@ export async function checkLanguageConformance(
     );
     assert.deepEqual(graphStore.findSymbols(store), symbols);
     assert.deepEqual(graphStore.links(store), links);
-    for (const file of graphStore.files(store))
-      graphStore.replaceFile(store, file);
+    const storage = graphStore.graphStorage(store);
+    await storage.beginIndexRun!();
+    for (const file of graphStore.files(store)) await storage.replaceFile(file);
+    await storage.finishIndexRun!();
     await indexProject(root, registry, graphStore.graphStorage(store));
     assert.deepEqual(
       graphStore.findSymbols(store),

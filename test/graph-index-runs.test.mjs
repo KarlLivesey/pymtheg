@@ -137,7 +137,7 @@ test("graph index launched twice at once from the command path: one run is taken
     // The next command reports a complete graph equal to a cold index.
     const next = await executeGraph({ command: "index", root });
     assert.equal(next.sync.complete, true);
-    const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+    const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
     assert.deepEqual(
       compareRows(
         storeRows(graph),
@@ -382,7 +382,7 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
     // row changed through it would keep its old hash in the next
     // fingerprint.
     const reader = graphStore.openSqliteGraphStore(
-      join(root, ".pymtheg/rebuildable/graph.sqlite"),
+      join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
     );
     try {
       const record = graphStore.graphCommandState(reader);
@@ -399,7 +399,7 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       { registry: pausing([held]) },
     );
     await held.reached;
-    const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+    const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
     assert.equal(
       (await executeGraph({ command: "status", root })).sync.complete,
       false,

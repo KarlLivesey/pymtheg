@@ -320,7 +320,7 @@ test("Go: re-indexes see edits across saves with the same size and time, renames
       ],
       { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
     );
-  const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+  const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
   let step = 0;
   const compare = async (indexed) => {
     const answer = await executeGraph({ command: "index", root });

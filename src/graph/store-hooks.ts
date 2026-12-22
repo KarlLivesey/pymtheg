@@ -23,7 +23,7 @@ import {
   replaceAnalysisUnhooked,
   replaceContextsUnhooked,
   replaceFileUnhooked,
-} from "./store.js";
+} from "./store-today.js";
 
 /**
  * The graph store's hook points: every call of these store operations,

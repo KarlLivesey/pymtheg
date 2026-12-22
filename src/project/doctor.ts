@@ -29,7 +29,7 @@ import { discoverLanguages } from "../graph/registry.js";
 import { indexProject } from "../graph/indexer.js";
 import { openSqliteGraphStore } from "../graph/store.js";
 import { graphDamageError } from "../graph/store-errors.js";
-import { readGraphProject } from "../graph/store-schema.js";
+import { readGraphProject } from "../graph/numbered/store.js";
 import * as graphStore from "../graph/store.js";
 export type Check = {
   name: string;

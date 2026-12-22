@@ -36,7 +36,7 @@ async function project() {
       executeGraph({ command, args, root }, { registry }),
     read(run) {
       const store = openSqliteGraphStore(
-        join(root, ".pymtheg/rebuildable/graph.sqlite"),
+        join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
         undefined,
         { readOnly: true },
       );
