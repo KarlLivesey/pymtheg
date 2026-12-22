@@ -43,7 +43,7 @@ if (!syntax.bindSourceFile)
   throw Error("The pinned TypeScript compiler no longer exposes its binder");
 
 /**
- * The values a bound node declares for the names written inside it, each
+ * The values a bound node declares, by the binder's escaped name, each
  * with what a scan reads of its declaration: whether it is constant, and
  * the only one.
  */
@@ -59,8 +59,10 @@ function declaredValues(node: ts.Node): Map<string, string> {
   if (
     (ts.isFunctionExpression(node) || ts.isClassExpression(node)) &&
     node.name
-  )
-    if (!found.has(node.name.text)) found.set(node.name.text, "own name");
+  ) {
+    const own = node.name.escapedText as string;
+    if (!found.has(own)) found.set(own, "own name");
+  }
   return found;
 }
 
@@ -281,6 +283,13 @@ function surfaceParts(
   // The scans resolve the names they read. A name means the same in both
   // texts when the scopes around it declare the same values.
   syntax.bindSourceFile!(source, {});
+  // Read once a node: every reference below asks each scope around it.
+  const declared = new Map<ts.Node, ReadonlyMap<string, string>>();
+  const valuesOf = (node: ts.Node) => {
+    const values = declared.get(node) ?? declaredValues(node);
+    declared.set(node, values);
+    return values;
+  };
   // Inside function bodies: what the whole-program scans read
   // (object-producers.ts, extract.ts, global-types.ts) without the checker.
   const visit = (node: ts.Node): void => {
@@ -355,7 +364,7 @@ function surfaceParts(
     ) {
       const kinds: (number | string)[] = [];
       for (let at = node.parent; at; at = at.parent)
-        kinds.push(at.kind, declaredValues(at).get(node.text) ?? "");
+        kinds.push(at.kind, valuesOf(at).get(node.escapedText as string) ?? "");
       const named = (node.parent as ts.NamedDeclaration).name === node;
       add("node-name", `${node.text} ${named} ${kinds.join(",")}`);
     }
@@ -366,7 +375,7 @@ function surfaceParts(
     const values =
       callable && !(node as { body?: ts.Node }).body
         ? undefined
-        : [...declaredValues(node)];
+        : [...valuesOf(node)];
     const scope = values && (callable || values.length > 0);
     if (scope)
       add(

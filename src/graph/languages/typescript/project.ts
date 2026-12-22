@@ -20,6 +20,7 @@ import {
   freshNames,
   renameShadowed,
   type FreshNames,
+  type ModuleNames,
   type Renamed,
 } from "./rename.js";
 import {
@@ -205,6 +206,8 @@ export interface ProjectModel {
   fresh: FreshNames;
   /** Files whose names cannot be renamed in place, with the cause. */
   renameErrors: Map<string, string>;
+  /** The inferred projects of the files no config includes (`ModelShare`). */
+  inferred: ModelShare["inferred"];
   /** Files the compiler's parser could not parse, with the cause. */
   parseFailures: Map<string, string>;
   /**
@@ -288,11 +291,14 @@ export interface HostVariant {
   plainWorkspaceEntries?: boolean;
 }
 
-/** The renames of one project model, handed to another model of the same files. */
-export interface ProjectRenames {
+/** What one project model worked out from every file's text, handed to
+ * another model of the same files. */
+export interface ModelShare {
   fresh: FreshNames;
   renames: Map<string, Renamed>;
   renameErrors: Map<string, string>;
+  /** The inferred projects of the files no config includes. */
+  inferred: ReturnType<typeof inferredComponents>;
 }
 
 /**
@@ -308,10 +314,10 @@ export function projectModel(
   /** The program budget (MAX_PROGRAM_SOURCE; tests pass a small one). */
   budgetCharacters: number = MAX_PROGRAM_SOURCE,
   /**
-   * The renames a model of these same files already made (a parallel
-   * analysis worker gets its coordinator's), used instead of renaming again.
+   * What a model of these same files already worked out (a parallel analysis
+   * worker gets its coordinator's), used instead of reading every text again.
    */
-  renamed?: ProjectRenames,
+  shared?: ModelShare,
   /**
    * Record a memo for the next model of these files (`ModelMemo`), reusing
    * the entries of `previous` where their inputs are the same.
@@ -322,6 +328,8 @@ export function projectModel(
    * model records its own for the next (`KeptParses`).
    */
   scopedParses?: { kept: KeptParses | undefined },
+  /** JS files' module names already read from these same texts, by path. */
+  names?: ReadonlyMap<string, ModuleNames>,
 ): ProjectModel {
   const renamesMemo = new Map<string, RenameEntry>();
   const scansMemo = new Map<string, ScanEntry>();
@@ -389,9 +397,9 @@ export function projectModel(
   // JS files reach the compiler with locally bound require/module/exports
   // renamed (same length), so it never misreads them as CommonJS. Fresh names
   // are chosen once for the whole program, from every captured text.
-  const fresh = renamed?.fresh ?? freshNames(files.map((file) => file.text));
-  const renames = new Map(renamed?.renames);
-  const renameErrors = new Map(renamed?.renameErrors);
+  const fresh = shared?.fresh ?? freshNames(files.map((file) => file.text));
+  const renames = new Map(shared?.renames);
+  const renameErrors = new Map(shared?.renameErrors);
   const typeOf = (path: string) => {
     const manifest = manifests
       .filter((m) => underDirectory(path, posix.dirname(m.path)))
@@ -406,7 +414,7 @@ export function projectModel(
   const previous =
     memo?.previous?.fresh === freshKey ? memo.previous : undefined;
   for (const file of files) {
-    if (renamed) {
+    if (shared) {
       // A file with no rename kept its text.
       addVirtualFile(fs, file.path, renames.get(file.path)?.text ?? file.text);
       continue;
@@ -429,7 +437,11 @@ export function projectModel(
           reasons: {},
           assumed: [],
         })
-      : renameShadowed(file.path, file.text, fresh, esm ? { esm } : {});
+      : renameShadowed(file.path, file.text, fresh, {
+          ...(esm ? { esm } : {}),
+          known: names?.get(file.path),
+        });
+    if (!hit && names?.has(file.path)) statistics.outlinedNames++;
     if (memo) {
       memoKeys.set(file.path, key);
       const keeps =
@@ -550,13 +562,16 @@ export function projectModel(
     scansMemo.set(entry.path, entry);
     return entry.scan;
   };
-  for (const { directory, paths } of inferredComponents(
-    loose,
-    packageDirectories,
-    scanOf,
-    forced(INFERRED),
-    access,
-  )) {
+  const inferred =
+    shared?.inferred ??
+    inferredComponents(
+      loose,
+      packageDirectories,
+      scanOf,
+      forced(INFERRED),
+      access,
+    );
+  for (const { directory, paths } of inferred) {
     const group: ProjectGroup = {
       config: null,
       directory,
@@ -722,6 +737,7 @@ export function projectModel(
     renames,
     fresh,
     renameErrors,
+    inferred,
     parseFailures,
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),

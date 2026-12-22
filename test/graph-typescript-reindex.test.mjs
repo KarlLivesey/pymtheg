@@ -6,6 +6,7 @@
 // typescript-reindex-harness.ts.
 import { test } from "node:test";
 import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
+import { NODE_NAMES } from "../dist/graph/languages/typescript/extract-context.js";
 import {
   equalAfterEdits,
   shapeTest,
@@ -176,9 +177,22 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
   // a function called where it is written narrows after it.
   const seen =
     "class A {\n  a() {}\n}\nclass B {\n  b() {}\n}\nexport class Box {\n  item;\n  constructor(x: A, y: B) {\n    const v = { x, y };\n    this.item = v.x;\n  }\n  size(): number {\n    return 1;\n  }\n}\ndeclare const either: A | B;\n((): void => {\n  if (either instanceof B) throw 0;\n})();\nexport const one = either;\n";
-  // `process` is the local one in the first branch, Node's in the second.
-  const shadow = (first, second) =>
-    `declare const shim: { cwd(): string };\ndeclare function register(x: unknown): void;\nexport function setup(mock: boolean): void {\n  if (mock) {\n    const process = shim;\n    register(${first});\n  } else {\n    register(${second});\n  }\n}\n`;
+  // Each name is the local one in the first branch, Node's in the second.
+  const shadow = (name, first, second) =>
+    `declare const shim: { cwd(): string };\ndeclare function register(x: unknown): void;\nexport function setup(mock: boolean): void {\n  if (mock) {\n    const ${name} = shim;\n    register(${first});\n  } else {\n    register(${second});\n  }\n}\n`;
+  const shadowed = [...NODE_NAMES, "require"].flatMap((name) =>
+    [`() => ${name}`, name].flatMap((form) => [
+      {
+        name: `a local ${form}`,
+        edit: { "src/shadow.ts": shadow(name, form, "0") },
+      },
+      {
+        name: `${form} moved out of the scope that declares it`,
+        edit: { "src/shadow.ts": shadow(name, "0", form) },
+        scoped: false,
+      },
+    ]),
+  );
   await equalAfterEdits(
     {
       "tsconfig.json": JSON.stringify({
@@ -206,7 +220,7 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
       // Whether `process` is free decides Node's library targets.
       "src/node.ts": node,
       "src/seen.ts": seen,
-      "src/shadow.ts": shadow("() => process.cwd()", "0"),
+      "src/shadow.ts": shadow("process", "0", "0"),
       "src/json.ts": 'export const value = JSON.parse("{}");\n',
       "src/sees.ts":
         'import { Box, one } from "./seen";\ndeclare const box: Box;\nbox.item.a();\none.a();\nbox.size();\n',
@@ -250,25 +264,7 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         scoped: true,
         extracted: 3,
       },
-      {
-        name: "a reference moved out of the scope that declares its name",
-        edit: { "src/shadow.ts": shadow("0", "() => process.cwd()") },
-        scoped: false,
-      },
-      {
-        name: "the same reference moved back",
-        edit: { "src/shadow.ts": shadow("process", "0") },
-        scoped: false,
-      },
-      {
-        name: "the reference moved with no function",
-        edit: { "src/shadow.ts": shadow("0", "process") },
-        scoped: false,
-      },
-      {
-        name: "the reference local again",
-        edit: { "src/shadow.ts": shadow("process", "0") },
-      },
+      ...shadowed,
       {
         name: "what a UMD global's re-export names",
         edit: {

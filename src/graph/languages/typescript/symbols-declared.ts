@@ -17,6 +17,7 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { syntaxFailure, syntaxSource } from "./project-syntax.js";
+import { mayMention, moduleNames, type ModuleNames } from "./rename.js";
 import {
   anchorOf,
   identityOf,
@@ -144,11 +145,37 @@ export function declaredSymbols(file: ts.SourceFile): Outline {
 /** The symbols and call sites of a source text parsed alone (no program,
  * no checker), under the file name analysis gives it, which its identity is
  * read from. None for a file with a syntax error: its analysis stores it
- * failed. Also loaded by parse-pool.ts workers (`outlineMany`). */
-export function outlineSource({
-  path,
-  text,
-}: SourceInput): Outline | undefined {
+ * failed. */
+export const outlineSource = (source: SourceInput): Outline | undefined =>
+  outlined(source);
+
+/** A file's outline and, for a JS file whose text mentions them, its module
+ * names (`ModuleNames`), which the project model otherwise parses it for. */
+export interface OutlineWithNames {
+  path: string;
+  outline: Outline | undefined;
+  names?: ModuleNames;
+}
+/** Both from one parse: what parse-pool.ts workers run (`outlineMany`). */
+export function outlineWithNames(input: SourceInput): OutlineWithNames {
+  const { path, text } = input;
+  let names: ModuleNames | undefined;
+  const outline = outlined(input, (source) => {
+    if (!mayMention(path, text)) return;
+    try {
+      names = moduleNames(path, source);
+    } catch {
+      // The model reads this file itself, and records why it fails.
+    }
+  });
+  return { path, outline, ...(names && { names }) };
+}
+
+function outlined(
+  { path, text }: SourceInput,
+  /** Given the file's parse, whether or not it has a syntax error. */
+  parsed?: (source: ts.SourceFile) => void,
+): Outline | undefined {
   let source: ts.SourceFile;
   try {
     source = syntaxSource(path, text);
@@ -157,6 +184,7 @@ export function outlineSource({
     if (error instanceof NestingLimit) return undefined;
     throw error;
   }
+  parsed?.(source);
   // Without a byte-order mark the syntax check reads this same parse.
   const bom = text.startsWith("\uFEFF");
   if (syntaxFailure(path, text, [], bom ? undefined : source)) return undefined;
