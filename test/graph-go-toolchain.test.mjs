@@ -224,6 +224,20 @@ test(
       assert.deepEqual(note(dump.report, "merged").disagreements, []);
       // A method on a generic function's result, and on a generic method's
       // result: unresolved source-only, definite with the toolchain.
+      // A checked library callee replaces methods guessed by name, and a
+      // constraint's method is the interface's.
+      for (const [at, reason, owner] of [
+        ["buffer.Load().Write", "receiver-type-unknown", "Buffer.Write"],
+        ["v.String", "type-parameter", "Stringer.String"],
+      ]) {
+        const { target, data, candidates } = link(off, "app/app.go", at);
+        assert.equal(target, null);
+        assert.equal(data.open?.reason ?? data.reason, reason, at);
+        assert.equal(candidates.length > 1, !!data.open, at);
+        const checked = link(dump, "app/app.go", at);
+        assert.equal(checked.libraries[0].symbol, owner);
+        assert.deepEqual(checked.candidates, []);
+      }
       for (const at of ["store.First(files).Write", "b.Get().Write"]) {
         assert.equal(link(off, "app/app.go", at).target, null, at);
         const up = link(dump, "app/app.go", at);

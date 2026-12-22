@@ -192,7 +192,8 @@ test("project types embedding a standard-library type follow Go's depth rule", a
     outcome(at(links, file, "w.Header().Set")),
     std("net/http", "Header.Set"),
   );
-  assert.equal(outcome(at(links, file, "c.Close")), "unresolved");
+  const unproven = "unresolved library-member-unproven";
+  assert.equal(outcome(at(links, file, "c.Close")), unproven);
   assert.equal(outcome(at(links, file, "g.Lock")), std("sync", "Mutex.Lock"));
   assert.match(outcome(at(links, file, "o.Lock")), /^checkout /);
   assert.equal(
@@ -205,7 +206,7 @@ test("project types embedding a standard-library type follow Go's depth rule", a
     std("sync", "RWMutex.RLock"),
   );
   // Locker.Lock and Mutex.Lock both at depth 1: not resolved.
-  assert.equal(outcome(at(links, file, "tw.Lock")), "unresolved");
+  assert.equal(outcome(at(links, file, "tw.Lock")), unproven);
 });
 
 test("names that are not the standard library are never taken for it", async () => {

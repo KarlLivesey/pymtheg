@@ -10,12 +10,12 @@ import {
 } from "./decision.js";
 import {
   exported,
-  externalValue,
   isTypeSymbol,
   staticDesc,
   type TypeValue,
 } from "./resolver-types.js";
 import { denote } from "./resolve-denote.js";
+import { receiverType } from "./resolve-library.js";
 import { byName } from "./resolve-reach.js";
 import {
   importTargets,
@@ -24,7 +24,7 @@ import {
   scopeLookup,
 } from "./resolve-scope.js";
 import { selectName } from "./resolve-select.js";
-import { sameType, typeFromRef, valueType } from "./resolve-typeof.js";
+import { typeFromRef } from "./resolve-typeof.js";
 import type { GoResolver } from "./resolve.js";
 
 // ---- link decisions ----------------------------------------------------
@@ -153,23 +153,29 @@ export function resolveExpression(
     // A callee not described is a conversion when what is written in it
     // names a type: `(*T)(x)`, `(*p.T)(nil)` call T as `T(x)` does.
     const written = denote(r, desc.m[0]!, link.file, 0);
-    if (written.e === "syms" && written.syms.every(isTypeSymbol))
+    if (
+      desc.m[0]!.k === "localtype" ||
+      (written.e === "syms" && written.syms.every(isTypeSymbol))
+    )
       return resolveExpression(r, desc.m[0]!, link);
+    // `f(x)(y)`: the callee is a call's result, held in no variable.
+    if (desc.m[0]!.k === "call" && desc.p === undefined)
+      return returnedClosure(r, desc.m[0], link, false);
     return UNRESOLVED;
   }
   if (desc.k === "sel") {
     const base = denote(r, staticDesc(desc.x), link.file, 0);
     if (base.e === "unknown" && base.cause) return failed(base.cause);
-    let type: TypeValue | undefined;
-    if (base.e === "value") type = base.type;
-    else if (base.e === "external") type = externalValue(base);
-    else if (base.e === "syms" && !base.syms.every(isTypeSymbol))
-      type = sameType(
-        r,
-        base.syms.map((symbol) => valueType(r, symbol, 1)),
-      );
+    const type = receiverType(r, base);
     if (type) return member(r, type, desc.n, link);
   }
+  if (desc.k === "localtype" && desc.sym !== undefined) {
+    // A type declared in a function: its uses are in the same file.
+    const type = r.localTypes.get(`${link.file}\u0000${desc.sym}`);
+    return type ? definite(r, [type]) : UNRESOLVED;
+  }
+  if (desc.k === "call" && link.kind === "calls")
+    return returnedClosure(r, desc, link, true);
   const entity = denote(r, desc, link.file, 0);
   if (entity.e === "unknown" && entity.cause) return failed(entity.cause);
   if (entity.e !== "syms") return UNRESOLVED;
@@ -180,6 +186,35 @@ export function resolveExpression(
   return desc.k === "var" && desc.alts && decision.ids.length
     ? { ...decision, all: true }
     : decision;
+}
+
+/**
+ * A call of a function's result (`stop := start(); stop()`), when the
+ * function gives a func literal of its own there at every `return`: the code
+ * that runs is written in that function, as for a call through a local that
+ * holds a literal (`localBinding`). `held`: the result is in a variable
+ * nothing assigns again, but a pointer method of its type could.
+ */
+function returnedClosure(
+  r: GoResolver,
+  desc: Desc & { k: "call" },
+  link: GraphLink,
+  held: boolean,
+): Decision {
+  // A declared function, by name: not what another value or closure returns.
+  const { f, i } = desc;
+  if (f.k !== "name" && f.k !== "sel" && f.k !== "inst") return UNRESOLVED;
+  const makers = resolveExpression(r, f, link);
+  if (!makers.definite || !makers.ids.length) return UNRESOLVED;
+  for (const id of makers.ids) {
+    const data = r.symbolsById.get(id)?.data as
+      | { closures?: number[]; results?: Desc[] }
+      | undefined;
+    if (!data?.closures?.includes(i)) return UNRESOLVED;
+    if (held && data.results?.[i]?.k !== "func") return UNRESOLVED;
+  }
+  r.closures.add(link.id);
+  return makers;
 }
 
 /**

@@ -50,7 +50,13 @@ const outcome = (link) =>
       ? { checkout: link.target }
       : link.candidates.length
         ? { candidates: link.candidates }
-        : { unresolved: link.data?.reason ?? link.data?.uncertainty ?? null };
+        : {
+            unresolved:
+              link.data?.reason ??
+              link.data?.uncertainty ??
+              link.data?.open?.reason ??
+              null,
+          };
 
 const MOD = lines(
   "module example.com/m",
@@ -123,7 +129,9 @@ test("builtins no declaration shadows are library targets; shadowed ones are not
     checkout: "b/b.go:function:min",
   });
   assert.deepEqual(outcome(at(links, "b/b.go", "max")), builtin("max"));
-  assert.deepEqual(outcome(at(links, "c/c.go", "max")), { unresolved: null });
+  assert.deepEqual(outcome(at(links, "c/c.go", "max")), {
+    unresolved: "several-possible-targets",
+  });
 });
 
 test("package-qualified selectors name the import's unit and the selected symbol", async () => {
@@ -346,12 +354,14 @@ test("a qualifier that is a local, a vendored package, cgo or a GOPATH-style imp
   assert.deepEqual(outcome(at(links, "q/q.go", "http.Get")), {
     checkout: "q/q.go:method:(client).Get",
   });
-  assert.deepEqual(outcome(at(links, "q/q.go", "dep.F")), { unresolved: null });
+  assert.deepEqual(outcome(at(links, "q/q.go", "dep.F")), {
+    unresolved: "import-unresolved",
+  });
   assert.deepEqual(outcome(at(links, "q/q.go", "C.free")), {
-    unresolved: null,
+    unresolved: "import-unresolved",
   });
   assert.deepEqual(outcome(at(links, "testdata/src/b/b.go", "a.A")), {
-    unresolved: null,
+    unresolved: "import-unresolved",
   });
   for (const path of ["C", "github.com/v/dep"])
     assert.equal(
@@ -460,10 +470,9 @@ test("two imports that could bind one qualifier leave it unresolved; a dot impor
   });
   // Both may declare `errors`, and only one does: unresolved, with why.
   const both = at(links, "d/d.go", "errors.New");
-  assert.deepEqual(outcome(both), { unresolved: null });
   assert.deepEqual(both.data.open, { reason: "qualifier-package-unproven" });
   assert.deepEqual(outcome(at(links, "d/d.go", "ToUpper")), {
-    unresolved: null,
+    unresolved: "library-member-unproven",
   });
 });
 
@@ -491,8 +500,12 @@ test("a replace to any filesystem path is never a library", async () => {
       "func use() { mod.F(); up.G() }",
     ),
   });
-  assert.deepEqual(outcome(at(links, "a/a.go", "mod.F")), { unresolved: null });
-  assert.deepEqual(outcome(at(links, "a/a.go", "up.G")), { unresolved: null });
+  assert.deepEqual(outcome(at(links, "a/a.go", "mod.F")), {
+    unresolved: "import-unresolved",
+  });
+  assert.deepEqual(outcome(at(links, "a/a.go", "up.G")), {
+    unresolved: "import-unresolved",
+  });
   for (const path of ["github.com/abs/mod", "github.com/up/mod"])
     assert.equal(
       links.find((link) => link.kind === "imports" && link.data?.path === path)

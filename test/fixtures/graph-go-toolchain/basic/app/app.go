@@ -1,7 +1,13 @@
 // Package app calls through interfaces, generics and promotion.
 package app
 
-import "example.com/tc/store"
+import (
+	"bytes"
+	"fmt"
+	"sync/atomic"
+
+	"example.com/tc/store"
+)
 
 // Save dispatches through store.Writer.
 func Save(w store.Writer) { w.Write(nil) }
@@ -22,3 +28,9 @@ func Use() {
 	var l store.Logger
 	l.Write("x")
 }
+
+// Fill's receiver has a library type that only the type checker sees; by name
+// alone it could be either of the store's Write methods.
+func Fill(buffer *atomic.Pointer[bytes.Buffer]) { buffer.Load().Write(nil) }
+
+func Text[T fmt.Stringer](v T) string { return v.String() }

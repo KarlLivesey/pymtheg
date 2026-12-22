@@ -52,7 +52,7 @@
 //	U  file identEnd kind class defFile defOff pkg name member        identifier use (not local, not universe)
 //	   member (C-14): "=" not a selection; Owner.Name a field or concrete method
 //	   with its declaring named type (C-17: a standard-library interface's
-//	   method too, and error.Error); "?" no named owner, or another interface method
+//	   method too, and error.Error); "?" no named owner
 //	M  file pathEnd dir                      import of a package whose directory is in the project
 //	FP sha256                                with -fingerprint only: every input of the facts (see fingerprint)
 //	D  file funEnd ext defFile:defOff,...    interface call: main-module methods reached ("?": incomplete, a generic
@@ -1439,8 +1439,8 @@ func memberOf(info *types.Info, e ast.Expr, obj types.Object) string {
 	if !ok {
 		return "?"
 	}
-	// C-17: a method of the predeclared error interface, and a method of a
-	// standard-library interface, name the interface that declares them.
+	// A method of the predeclared error interface, or of any other interface,
+	// names the interface that declares it.
 	if named.Obj().Pkg() == nil {
 		if named.Obj().Name() == "error" && obj.Pkg() == nil {
 			return "error." + obj.Name()
@@ -1449,11 +1449,6 @@ func memberOf(info *types.Info, e ast.Expr, obj types.Object) string {
 	}
 	if named.Obj().Pkg() != obj.Pkg() {
 		return "?"
-	}
-	if types.IsInterface(named) {
-		if f, _ := pos(named.Obj().Pos()); class(f) != "std" {
-			return "?"
-		}
 	}
 	return named.Origin().Obj().Name() + "." + obj.Name()
 }
