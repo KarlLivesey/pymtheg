@@ -135,11 +135,12 @@ interface Running {
   /** Its memory, as it last said. */
   rss: number;
 }
-/** The groups' indexes, those with the most source first. */
-function largestFirst(
+/** The groups not yet handed out: `take` gives the index of the next one, in
+ * the model's order or, asked for the largest, of the one with most source. */
+function groupQueue(
   groups: readonly ProjectGroup[],
   files: RunInputs["files"],
-): number[] {
+): { left: number; take: (largest: boolean) => number } {
   const lengths = new Map(files.map((file) => [file.path, file.text.length]));
   const sizes = groups.map((group) =>
     group.roots.reduce(
@@ -147,7 +148,22 @@ function largestFirst(
       0,
     ),
   );
-  return groups.map((_, at) => at).sort((a, b) => sizes[b]! - sizes[a]!);
+  const inOrder = groups.map((_, at) => at);
+  const bySize = [...inOrder].sort((a, b) => sizes[b]! - sizes[a]!);
+  const taken = new Set<number>();
+  const next = { order: 0, size: 0 };
+  const queue = {
+    left: groups.length,
+    take(largest: boolean) {
+      let index: number;
+      do index = largest ? bySize[next.size++]! : inOrder[next.order++]!;
+      while (taken.has(index));
+      taken.add(index);
+      queue.left--;
+      return index;
+    },
+  };
+  return queue;
 }
 /** Room for every event of one group within its order key. */
 const EVENTS_PER_GROUP = 2 ** 21;
@@ -247,13 +263,10 @@ export async function runAnalysisInWorkers(
         ? ANALYSIS_HEAP_MB
         : Math.max(least, Math.floor(budget / workers / MIB)),
   );
-  /** The next group to hand out, and how many workers may take groups: a
-   * worker whose place is not below it is told to stop. */
-  let nextGroup = 0;
+  /** The groups to hand out, and how many workers may take them: a worker
+   * whose place is not below it is told to stop. */
+  const queue = groupQueue(groups, inputs.files);
   let allowed = Infinity;
-  /** The groups, by index, in the order they are handed out: the most source
-   * first, so the longest does not start last and run on alone. */
-  const handOut = largestFirst(groups, inputs.files);
   /** Groups whose worker ended on them, to retry alone. */
   const retry: number[] = [];
   /** Groups whose results have arrived. */
@@ -366,7 +379,7 @@ export async function runAnalysisInWorkers(
       // A group message queued before a cancellation starts no worker.
       !signal?.aborted &&
       children.length < allowed &&
-      nextGroup + starting < groups.length &&
+      starting < queue.left &&
       fits()
     )
       spawn();
@@ -383,9 +396,15 @@ export async function runAnalysisInWorkers(
       !failed &&
       !signal?.aborted &&
       worker.id < allowed &&
-      nextGroup < groups.length
+      queue.left
     )
-      worker.group = handOut[nextGroup++]!;
+      // The largest first, so the longest does not start last and run on
+      // alone: only while the running workers' caps together fit the
+      // budget, as the largest then run at once. A worker's first group is
+      // the next in order, so its cost is soon seen (`fits`).
+      worker.group = queue.take(
+        !unmeasured.has(worker) && running.size * cap * MIB <= budget,
+      );
     else return worker.child.send({ kind: "stop" });
     worker.child.send({ kind: "group", index: worker.group });
   };
@@ -580,7 +599,7 @@ export async function runAnalysisInWorkers(
   const proceed = () => {
     if (failed) return;
     if (signal?.aborted) return settle.resolve();
-    if (nextGroup < groups.length) return spawn({ id: 0 });
+    if (queue.left) return spawn({ id: 0 });
     while (retry.length && arrived.has(retry[0]!)) retry.shift();
     if (retry.length) return spawn({ only: retry.shift()! });
     settle.resolve();
