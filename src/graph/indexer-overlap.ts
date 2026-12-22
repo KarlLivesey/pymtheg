@@ -7,6 +7,7 @@
 import { analyzeModule, type AnalysisRun } from "./indexer-analyze.js";
 import { heldModuleSize } from "./indexer-staging.js";
 import type { LanguageModule } from "./types.js";
+import { usableMemory } from "./usable-memory.js";
 import { count } from "./work.js";
 import { GRAPH_HEAP_MB } from "./worker-heap.js";
 
@@ -15,14 +16,21 @@ const MIN_FILES = 250;
 const HEAP_BYTES = GRAPH_HEAP_MB * 1024 * 1024;
 
 /**
- * What this machine has, or, in tests only, that many GiB, with no floor on
- * the files: a small project then overlaps, or not, on any machine.
+ * What this process may use, or, in tests only, that of a machine with so
+ * many GiB free, and under a limit if one follows (`64:15`), with no floor
+ * on the files: a small project then overlaps, or not, on any machine.
  */
 function limits(): { minFiles: number; available: number } {
   const test = process.env.PYMTHEG_TEST_OVERLAP_GIB;
-  return process.env.PYMTHEG_TEST === "1" && test
-    ? { minFiles: 1, available: Number(test) * 1024 ** 3 }
-    : { minFiles: MIN_FILES, available: process.availableMemory() };
+  if (process.env.PYMTHEG_TEST !== "1" || !test)
+    return { minFiles: MIN_FILES, available: usableMemory() };
+  const [free = 0, limit = 0] = test
+    .split(":")
+    .map((gib) => Number(gib) * 1024 ** 3);
+  return {
+    minFiles: 1,
+    available: usableMemory({ free: [free], limits: [{ limit, used: 0 }] }),
+  };
 }
 
 /** The analyses of one run that overlap, and those started. */

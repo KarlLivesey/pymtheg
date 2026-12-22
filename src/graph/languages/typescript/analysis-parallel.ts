@@ -15,8 +15,9 @@
 // What a worker learns about the snapshot that the finished results record
 // (files that failed with syntax errors, installed declarations it read) is
 // merged before the results are finished.
-import { cpus, freemem } from "node:os";
+import { cpus } from "node:os";
 import { startChildWorker, type ChildWorker } from "../../child-worker.js";
+import { usableMemory } from "../../usable-memory.js";
 import { GRAPH_HEAP_MB as ANALYSIS_HEAP_MB } from "../../worker-heap.js";
 import type { AnalyzedFile, ContextFile } from "../../types.js";
 import {
@@ -71,9 +72,9 @@ export function analysisWorkers(
   return Math.max(1, Math.min(byCpu, groups, byWork));
 }
 const FILES_PER_WORKER = 250;
-/** Half of the memory free now, `reserved` for other analyses left out. */
+/** Half of the memory usable now, `reserved` for other analyses left out. */
 const memoryBudget = (reserved: number) =>
-  Math.max(0, freemem() - reserved) / 2;
+  Math.max(0, usableMemory() - reserved) / 2;
 /**
  * Tests only, each with two workers: a project group that runs out of
  * memory in a worker capped at the least heap a worker may have

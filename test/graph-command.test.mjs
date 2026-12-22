@@ -91,6 +91,9 @@ async function overlapping(source) {
     const alone = await indexed(name, "15", registry);
     const beside = await indexed(name, "64", registry);
     assert.deepEqual([alone.together, beside.together], [0, first ? 2 : 0]);
+    // A container's limit counts, however much the host has free.
+    if (first)
+      assert.equal((await indexed(name, "64:15", registry)).together, 0);
     assert.deepEqual(beside.result, alone.result);
     return beside.result;
   };
