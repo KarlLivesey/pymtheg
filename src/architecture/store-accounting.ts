@@ -6,6 +6,7 @@ import type { DatabaseSync as Database } from "node:sqlite";
 import { beginImmediate } from "../storage/write-lock.js";
 import { hash } from "../shared/identity.js";
 import type { ArchitectureDocument } from "./model.js";
+import { listedDocuments } from "./store-document-lists.js";
 import { blobBytes, blobCost, chunkedStorage } from "./store-blobs.js";
 
 /** Growth budget on the file system that actually holds the store. Leave
@@ -83,13 +84,26 @@ function countedTables(
           ],
         ] as const)
       : []),
-    ...(version >= 10
+    ...(listedDocuments(version)
       ? ([
           [
-            "documents",
+            "document_list_rows",
             (r: string) =>
-              `length(CAST(${r}.path AS BLOB))+length(${r}.hash)+length(${r}.revision)`,
+              `length(CAST(${r}.path AS BLOB))+coalesce(length(${r}.hash),0)+8`,
           ],
+          ["document_lists", (r: string) => `length(${r}.revision)+16`],
+        ] as const)
+      : version >= 10
+        ? ([
+            [
+              "documents",
+              (r: string) =>
+                `length(CAST(${r}.path AS BLOB))+length(${r}.hash)+length(${r}.revision)`,
+            ],
+          ] as const)
+        : []),
+    ...(version >= 10
+      ? ([
           [
             "plan_record_history",
             (r: string) =>

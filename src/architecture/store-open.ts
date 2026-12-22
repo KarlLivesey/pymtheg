@@ -23,6 +23,7 @@ import {
   storageDirectory,
 } from "../storage/local.js";
 import { initializeRecordedHistory } from "../storage/recorded-history.js";
+import { migrateDocumentLists } from "./store-document-lists.js";
 import { legacyAcknowledgement } from "./store-reviews.js";
 
 /** A read-only open of a closed WAL-format backup reads a private copy. */
@@ -139,7 +140,7 @@ export async function snapshotChanged(source: SnapshotSource | undefined) {
 
 /** The planning store layout this version writes. A store with a higher
  * version comes from a newer Pymtheg and is never read or written. */
-export const storageVersion = 10;
+export const storageVersion = 11;
 /** Registers the store's SQL functions and returns the supported storage version. */
 export function storedVersionOnOpen(db: Database) {
   db.function("pym_lower", { deterministic: true }, (value) =>
@@ -179,10 +180,7 @@ export function migrateSchema(db: Database, version: number | bigint) {
       db.exec(
         "INSERT OR IGNORE INTO blobs SELECT hash,text FROM documents; ALTER TABLE documents RENAME TO legacy_documents; CREATE TABLE documents (revision TEXT NOT NULL,path TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(revision,path)); INSERT INTO documents SELECT revision,path,hash FROM legacy_documents; DROP TABLE legacy_documents;",
       );
-    } else
-      db.exec(
-        "CREATE TABLE IF NOT EXISTS documents (revision TEXT NOT NULL,path TEXT NOT NULL,hash TEXT NOT NULL,PRIMARY KEY(revision,path));",
-      );
+    }
     db.exec(
       "CREATE TABLE IF NOT EXISTS authoring_draft (key TEXT PRIMARY KEY,version INTEGER NOT NULL,json TEXT); CREATE TABLE IF NOT EXISTS checkpoints (id TEXT PRIMARY KEY,snapshot TEXT NOT NULL REFERENCES revisions(id),label TEXT NOT NULL,created TEXT NOT NULL,source TEXT NOT NULL);",
     );
@@ -243,6 +241,8 @@ export function migrateSchema(db: Database, version: number | bigint) {
     // `recorded_change_parts`, made with the history tables above).
     // Version 10 allows compressed text in blobs, chunks and receipts.
     // Plain text remains valid, so opening a store never rewrites its history.
+    // Version 11: snapshots share document lists (store-document-lists.ts).
+    migrateDocumentLists(db);
     // A store already at this version has nothing to write: setting the version
     // again would make every open commit a changed header with a full sync.
     if (Number(version) !== storageVersion)

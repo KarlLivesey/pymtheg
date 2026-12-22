@@ -299,6 +299,11 @@ resolved.
   first save of a large design) is stored in parts, so a save never holds it
   whole. Older stores migrate on their first write; earlier releases refuse a
   v9 store.
+- **Storage format v11.** A revision stores the documents it changed against a
+  list it shares with other revisions, so history grows with the edit and not
+  with the number of documents. Older stores migrate, with all their history,
+  on their first write; earlier releases refuse a v11 store. Reading an older
+  store leaves it as it is.
 
 ## Document import
 
