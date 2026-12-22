@@ -136,14 +136,15 @@ is still unclear.
 
 ## Roles and models
 
-- The lead agent writes, builds and verifies each change directly
-  (11 December 2026). Split substantial work into independently mergeable
+- Up to three Claude Opus 5.6 workers build and verify changes, one worker per
+  pull request (22 December 2026). The lead agent briefs them, triages review
+  findings and merges. Split substantial work into independently mergeable
   pieces that finish in minutes. A pull request taking more than an hour
   is too large.
-- Delegate only independent review to Claude Opus 5.5 on the Claude provider
-  with `effort: "high"`. Verify the provider, model and effort at launch.
-  Review the exact pull request head again after a push. Reviewers work
-  read-only and do not start further agents.
+- GPT-6.3 Astra on the Codex provider reviews every pull request with
+  `reasoningEffort: "high"` (22 December 2026). Verify the provider, model and
+  effort at launch. Review the exact pull request head again after a push.
+  Reviewers work read-only. Workers and reviewers do not start further agents.
 - During active work, give Karl a short progress update about every five
   seconds: what is running, what changed, or what is blocked. Anything only
   Karl can resolve goes first, in plain words, until it is resolved. Report
