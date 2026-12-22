@@ -226,8 +226,8 @@ export function decideToolchain(
   };
   const off = switchedOffCode(toolchain.switchedOff, byPath, moduleOf);
   const modules = new Map(updated.map((f) => [f.path, moduleOf(f.path)]));
-  const builds = openBuilds(toolchain.builds);
-  const allFeatures = openBuilds(toolchain.allFeaturesBuilds);
+  const builds = openBuilds(toolchain.builds, byPath);
+  const allFeatures = openBuilds(toolchain.allFeaturesBuilds, byPath);
   const buildDiffers = (
     file: string,
     link: AnalyzedFile["result"]["links"][number],

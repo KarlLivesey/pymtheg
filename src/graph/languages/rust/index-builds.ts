@@ -11,6 +11,7 @@ import type { AnalyzedFile, Json } from "../../types.js";
 import { valueOf } from "./cfg.js";
 import { inScopeChain, type SelectionFacts } from "./index-selection-facts.js";
 import { importSelects, type Entry } from "./index-selection.js";
+import { moduleFiles } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 
 type Link = AnalyzedFile["result"]["links"][number];
@@ -22,7 +23,15 @@ interface Build {
 }
 
 export interface Builds {
-  packages: readonly { folder: string; indexed: Build; builds: Build[] }[];
+  packages: readonly {
+    folder: string;
+    indexed: Build;
+    builds: Build[];
+    /** One more for code that can be in the shipped program. */
+    shipped: Build[];
+  }[];
+  /** Files only tests, benches and examples have. */
+  dev: ReadonlySet<string>;
 }
 
 const build = (
@@ -34,11 +43,17 @@ const build = (
 };
 export const openBuilds = (
   packages: readonly PackageBuilds[] = [],
+  sources: ReadonlyMap<string, Pick<AnalyzedFile, "result">>,
 ): Builds => ({
-  packages: packages.map(({ folder, flags, units, unsure }) => ({
+  dev: moduleFiles(
+    packages.flatMap((pkg) => pkg.dev),
+    sources,
+  ),
+  packages: packages.map(({ folder, flags, units, shipped, unsure }) => ({
     folder,
     indexed: build(flags),
     builds: units?.map((each) => build(each, unsure)) ?? [build(flags)],
+    shipped: shipped?.map((each) => build(each, unsure)) ?? [],
   })),
 });
 
@@ -46,7 +61,7 @@ const nothing: Build = {
   flags: new Set(),
   unknown: (flag) => flag !== "test",
 };
-const UNKNOWN = { indexed: nothing, builds: [nothing] };
+const UNKNOWN = { indexed: nothing, builds: [nothing], shipped: [] };
 
 /** The package a file belongs to: the deepest folder that holds it. */
 function packageOf({ packages }: Builds, file: string) {
@@ -65,6 +80,12 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
   const home = packageOf(all, file);
   const value = (each: readonly string[], build: Build, test: boolean) =>
     valueOf(each, build.flags, test, build.unknown);
+  // Never built without dev-dependencies.
+  const tests =
+    all.dev.has(file) ||
+    (home ?? UNKNOWN).builds.every(
+      (each) => value(conditions, each, false) === false,
+    );
   return (written: readonly string[], where: string): boolean => {
     const there = packageOf(all, where);
     // What the place itself needs holds wherever the place is.
@@ -73,10 +94,10 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
         ? written.filter((each) => !conditions.includes(each))
         : written;
     if (!theirs.length) return false;
-    const { indexed, builds } = there ?? UNKNOWN;
+    const { indexed, builds, shipped } = there ?? UNKNOWN;
     // What rust-analyzer read: every feature some unit has, and `test`.
     const seen = new Set([value(theirs, indexed, true)]);
-    for (const build of builds)
+    for (const build of tests ? builds : [...builds, ...shipped])
       for (const test of [false, true]) {
         if (test && there !== home) continue;
         if (there === home && value(conditions, build, test) === false)

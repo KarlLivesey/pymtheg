@@ -89,6 +89,13 @@ export async function cargoBuildTarget(
   return { targets, buildFor };
 }
 
+/** The feature lists Cargo builds each `name version` with. */
+export interface UnitFeatures {
+  all: ReadonlyMap<string, string[][]>;
+  /** Without what only dev-dependencies ask for. */
+  shipped: ReadonlyMap<string, string[][]>;
+}
+
 /** What the run's `cargo metadata` gave, and why the index is partial so far. */
 export interface CargoRunFacts {
   partial: string[];
@@ -101,8 +108,7 @@ export interface CargoRunFacts {
   cfg?: string[];
   /** What `cargo metadata` said, when it could be read. */
   metadata?: Metadata;
-  /** The feature lists Cargo builds each `name version` with. */
-  unitFeatures: ReadonlyMap<string, string[][]>;
+  unitFeatures: UnitFeatures;
   /** Package folders resolved outside the run, the checkout and the crate cache. */
   resolvedFolders: Set<string>;
   /** Every package's folders, by package name. */
@@ -178,7 +184,7 @@ export async function cargoRunFacts(
   let cfgFlags: string[] = [];
   let cfg: string[] | undefined;
   let known: Metadata | undefined;
-  let unitFeatures: CargoRunFacts["unitFeatures"] = new Map();
+  let unitFeatures: UnitFeatures = { all: new Map(), shipped: new Map() };
   const registryPackages = new Set<string>();
   const resolvedFolders = new Set<string>();
   const packageDirs = new Map<string, string[]>();
@@ -230,12 +236,9 @@ export async function cargoRunFacts(
       // A dev-dependency's features are not in the program Cargo ships: the
       // tree without those edges is one more build of what it lists.
       const shipped = await treeOf("normal,build");
-      unitFeatures = treeFeatures(
-        [tree, shipped]
-          .filter((run) => run.kind === "exited" && run.code === 0)
-          .map((run) => run.stdout)
-          .join("\n"),
-      );
+      const features = (run: typeof tree) =>
+        treeFeatures(run.kind === "exited" && run.code === 0 ? run.stdout : "");
+      unitFeatures = { all: features(tree), shipped: features(shipped) };
       units = expectedUnits(
         metadata,
         tree.kind === "exited" && tree.code === 0

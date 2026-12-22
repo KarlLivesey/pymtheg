@@ -10,6 +10,7 @@
 import { dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
 import type { Metadata, MetadataTarget } from "./toolchain-cargo.js";
+import type { UnitFeatures } from "./toolchain-cargo-run.js";
 
 /** What `cargo check` made for one package. */
 export interface BuildOutput {
@@ -142,6 +143,8 @@ export interface PackageBuilds {
   flags: string[];
   /** One list per unit, when Cargo builds it with more than one. */
   units?: string[][];
+  /** Those only the shipped program has, without dev-dependencies. */
+  shipped?: string[][];
   /**
    * Then what its build script prints, by which unit is not told: any of
    * its units may be without it.
@@ -150,6 +153,8 @@ export interface PackageBuilds {
   /** Roots of targets that need a feature that is off, and of the others. */
   off: string[];
   on: string[];
+  /** Roots of tests, benches and examples: built with dev-dependencies. */
+  dev: string[];
 }
 
 /** A package's own cfgs: its features and what its build script set. */
@@ -162,8 +167,7 @@ const ownFlags = (features: readonly string[] = [], built?: BuildOutput) => [
 export function packageBuilds(
   { metadata, outputs }: BuiltWorkspace,
   common: readonly string[],
-  /** The feature lists Cargo builds each `name version` with. */
-  unitFeatures: ReadonlyMap<string, readonly string[][]>,
+  unitFeatures: UnitFeatures,
 ): PackageBuilds[] {
   const nodes = new Map(metadata.resolve?.nodes.map((node) => [node.id, node]));
   return metadata.packages
@@ -174,7 +178,11 @@ export function packageBuilds(
         ...common,
         ...ownFlags(some, outputs.get(pkg.id)),
       ];
-      const units = unitFeatures.get(`${pkg.name} ${pkg.version}`) ?? [];
+      const key = `${pkg.name} ${pkg.version}`;
+      const units = unitFeatures.all.get(key) ?? [];
+      const shipped = (unitFeatures.shipped.get(key) ?? []).filter(
+        (each) => !units.some((other) => other.join() === each.join()),
+      );
       const roots = (on: boolean) =>
         pkg.targets
           .filter(
@@ -187,14 +195,20 @@ export function packageBuilds(
       return {
         folder: dirname(pkg.manifest_path ?? ""),
         flags: flags(features),
-        ...(units.length > 1
+        ...(units.length && units.length + shipped.length > 1
           ? {
               units: units.map(flags),
+              shipped: shipped.map(flags),
               unsure: outputs.get(pkg.id)?.cfgs ?? [],
             }
           : {}),
         off: roots(false),
         on: roots(true),
+        dev: pkg.targets
+          .filter(({ kind }) =>
+            kind.some((each) => ["test", "bench", "example"].includes(each)),
+          )
+          .map((target) => target.src_path),
       };
     });
 }

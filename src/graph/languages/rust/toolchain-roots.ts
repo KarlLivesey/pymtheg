@@ -252,6 +252,7 @@ export function joinRoots(
       (part.builds ?? []).map((pkg) => ({
         ...pkg,
         folder: posix.join(part.dir, pkg.folder).replace(/^\.$/, ""),
+        dev: pkg.dev.map((path) => posix.join(part.dir, path)),
       })),
     ),
     note: {

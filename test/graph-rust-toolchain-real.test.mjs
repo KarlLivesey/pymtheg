@@ -16,8 +16,8 @@ import {
   writeProject,
 } from "./rust-toolchain-harness.ts";
 
-// Each test has its own project, tools and Cargo cache, passed to the index
-// it runs (nothing is set for the whole process), so the tests run at once.
+// One after the other: two indexes in one process share what the last one
+// derived from Cargo, so each would sometimes read the other's.
 const cases = [];
 const test = (...args) => cases.push(args);
 
@@ -157,7 +157,8 @@ const SEL_CRATE = {
     'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(scripted)");\n    if std::env::var_os("CARGO_FEATURE_SCRIPTS").is_some() {\n        println!("cargo:rustc-cfg=scripted");\n    }\n}\n',
   "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
   "host/src/lib.rs":
-    "pub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n}\n",
+    "pub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
+  "host/tests/whole.rs": "fn uses() {\n    double::serve();\n}\n",
   "shared/Cargo.toml":
     '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nscripts = []\n',
   "shared/src/lib.rs":
@@ -361,8 +362,16 @@ test(
       assert.deepEqual(outcomes("src/bin/needs.rs", "sel::make"), [
         "withheld:switched-off",
       ]);
-      for (const name of ["shared::pick", "shared::printed", "double::serve"])
+      for (const name of ["shared::pick", "shared::printed"])
         assert.deepEqual(outcomes("host/src/lib.rs", name), [differs], name);
+      // Tests are only ever built with what their dev-dependencies ask for.
+      assert.deepEqual(outcomes("host/src/lib.rs", "double::serve"), [
+        differs,
+        "toolchain",
+      ]);
+      assert.deepEqual(outcomes("host/tests/whole.rs", "double::serve"), [
+        "toolchain",
+      ]);
       assert.deepEqual(outcomes("host/src/lib.rs", "shared::plain"), [
         "toolchain",
       ]);
@@ -384,6 +393,6 @@ test(
   },
 );
 
-describe("real Rust toolchain", { concurrency: true }, () => {
+describe("real Rust toolchain", { concurrency: false }, () => {
   for (const args of cases) nodeTest(...args);
 });

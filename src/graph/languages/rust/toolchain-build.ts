@@ -138,6 +138,7 @@ export async function builtProject(
       folder: within(pkg.folder),
       off: pkg.off.map(within),
       on: pkg.on.map(within),
+      dev: pkg.dev.map(within),
     })),
   };
 }

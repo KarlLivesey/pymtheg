@@ -46,9 +46,9 @@ const endOf = (file: FileText): [line: number, column: number] => [
 ];
 
 /** The files these crate roots reach through their `mod` declarations. */
-function moduleFiles(
+export function moduleFiles(
   roots: readonly string[],
-  sources: ReadonlyMap<string, ConditionalSource>,
+  sources: ReadonlyMap<string, Pick<ConditionalSource, "result">>,
 ): Set<string> {
   const found = new Set<string>();
   const open = [...roots];
