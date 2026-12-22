@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { freemem, totalmem } from "node:os";
 import { dirname, join } from "node:path";
 
 interface MemoryReadings {
-  /** What the host has free, and what Node says is available. */
+  /** What the host can give: each reading of it. */
   readonly free: readonly number[];
   /** Each memory limit on this process, and what is used under it. */
   readonly limits: readonly { limit: number; used: number }[];
@@ -40,11 +41,44 @@ function groupLimits(): MemoryReadings["limits"] {
 const isLimit = ({ limit }: { limit: number }) =>
   limit > 0 && limit < totalmem();
 
+/**
+ * What macOS can give without compressing or swapping what a program holds:
+ * free pages, pages that only repeat a file on the disk, and pages their
+ * owner marked as droppable. macOS leaves hardly a page free, whatever it
+ * could give. Node's own figure is the free pages alone (up to 24.15 and in
+ * 25), or counts all inactive pages, programs' own data among them: 1.6 GB
+ * on a Mac of 7 GB with 3.4 GB swapped out. None once macOS itself says it
+ * is short of memory. Where this cannot be read, what is free.
+ */
+export function macMemory(run: (command: string) => string): number {
+  const statistics = run("/usr/bin/vm_stat");
+  const pages = (name: string) =>
+    Number(new RegExp(`^${name}:\\s+(\\d+)`, "m").exec(statistics)?.[1]);
+  const given =
+    Number(/page size of (\d+) bytes/.exec(statistics)?.[1]) *
+    (pages("Pages free") +
+      pages("File-backed pages") +
+      pages("Pages purgeable"));
+  if (!(given > 0)) return freemem();
+  // 1 is normal; 2 and 4 are its warning and critical levels.
+  const level = run("/usr/sbin/sysctl -n kern.memorystatus_vm_pressure_level");
+  return Number(level) > 1 ? 0 : given;
+}
+const output = (command: string) => {
+  const [program, ...args] = command.split(" ");
+  return spawnSync(program!, args, { encoding: "utf8" }).stdout ?? "";
+};
+
 function readings(): MemoryReadings {
   const groups = groupLimits();
   return {
     // Node counts cached files as used: asked only where no limit was read.
-    free: groups.length ? [freemem()] : [freemem(), process.availableMemory()],
+    free:
+      process.platform === "darwin"
+        ? [macMemory(output)]
+        : groups.length
+          ? [freemem()]
+          : [freemem(), process.availableMemory()],
     limits: [
       { limit: process.constrainedMemory(), used: process.memoryUsage.rss() },
       ...groups,
@@ -54,8 +88,9 @@ function readings(): MemoryReadings {
 
 /**
  * The memory, in bytes, this process may still use: the least of what the
- * host has free, what Node says is available and what each limit leaves. A
- * limit that is missing, zero or no smaller than the machine is none.
+ * host can give, what Node says is available (but see `macMemory`) and what
+ * each limit leaves. A limit that is missing, zero or no smaller than the
+ * machine is none. It is all there is: who starts workers leaves half.
  */
 export function usableMemory(
   { free, limits }: MemoryReadings = readings(),

@@ -10,6 +10,7 @@ on:
       - install.sh
       - install.ps1
       - scripts/release/**
+      - src/graph/usable-memory.ts
       - src/cli/upgrade.ts
       - src/cli/version-in-use.ts
       - .github/workflows/installers.yml
