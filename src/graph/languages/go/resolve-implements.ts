@@ -7,7 +7,11 @@ import { type FileFact, GO_MODULE_VERSION, TYPE_KINDS } from "./model.js";
 import type { InterfaceMethod, View } from "./resolver-types.js";
 import { hasMethod, interfaceMethods } from "./resolve-identity.js";
 import { compareText, push2 } from "./resolve-index.js";
-import { embedsExternal } from "./resolve-reach.js";
+import {
+  embedsExternal,
+  type MethodNames,
+  methodNames,
+} from "./resolve-reach.js";
 import {
   hiddenAnswers,
   importGraph,
@@ -17,7 +21,6 @@ import {
   previousFor,
 } from "./resolve-implements-reuse.js";
 import { directoryOf } from "./gomod.js";
-import { pkgOf } from "./resolve-scope.js";
 import { viewOf } from "./resolve-select.js";
 import type { GoResolver } from "./resolve.js";
 
@@ -347,9 +350,8 @@ function makeDecisions(
     iface: GraphSymbol;
     methods: Map<string, InterfaceMethod>;
   }[] = [];
-  const types: { type: GraphSymbol; receiverNames?: ReadonlySet<string> }[] =
-    [];
-  const noMethods = new Set<string>();
+  const types: { type: GraphSymbol; methodNames?: ReadonlySet<string> }[] = [];
+  const known = new Map<string, MethodNames | undefined>();
   for (const symbol of r.symbolsById.values()) {
     if (!TYPE_KINDS.has(symbol.kind)) continue;
     // A failure on one declaration (pathological input) leaves it out: an
@@ -378,23 +380,15 @@ function makeDecisions(
       symbol.kind !== "alias" ||
       (symbol.data as { shape?: string } | undefined)?.shape
     ) {
-      const pkg = pkgOf(r, symbol);
-      // A defined type with nothing embedded, fully known: its method set
-      // is the methods declared on it (a defined type over another type
-      // gains that type's fields, not its methods; anything it promotes
-      // shows as embedded).
-      const flat =
-        symbol.kind !== "alias" &&
-        !view.unknown &&
-        !view.uncertain &&
-        view.embedded.length === 0;
-      const receiverNames = flat
-        ? ((pkg && r.memberMethodNames.get(`${pkg.key}\u0000${symbol.name}`)) ??
-          noMethods)
-        : undefined;
+      let methods: MethodNames | undefined;
+      try {
+        methods = methodNames(r, symbol, known);
+      } catch {
+        methods = undefined;
+      }
       types.push({
         type: symbol,
-        ...(receiverNames ? { receiverNames } : {}),
+        ...(methods ? { methodNames: methods.names } : {}),
       });
     }
   }
@@ -405,16 +399,14 @@ function makeDecisions(
       push2(byName, name, index);
   });
   let skipped = 0;
-  for (const { type, receiverNames } of types) {
-    // A type with nothing embedded (`receiverNames`, its declared methods)
-    // cannot promote any method: a required name it does not declare
-    // refutes the pair at that method's check, whatever comes before it,
-    // so only interfaces whose every name it declares are checked. The name
-    // index includes all build variants and aliases of the receiver, so
+  for (const { type, methodNames: names } of types) {
+    // A required name that a fully known type neither declares nor can
+    // promote refutes the pair at that method's check, whatever comes
+    // before it, so only interfaces whose every name it has are checked.
+    // The names include all build variants and aliases of the receiver, so
     // presence alone still requires the normal selector and signature
     // checks below.
-    const candidates =
-      receiverNames && namedBy(byName, interfaces, receiverNames);
+    const candidates = names && namedBy(byName, interfaces, names);
     skipped += candidates ? interfaces.length - candidates.length : 0;
     for (const index of candidates ?? interfaces.keys()) {
       const { iface, methods } = interfaces[index]!;

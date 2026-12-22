@@ -197,6 +197,11 @@ export interface GoResolver extends HopBudget {
   reachSets: Map<string, Set<string>>;
   views: FileMemo<Kept<View>>;
   hiddenMemo: FileMemo<boolean>;
+  /** Types that may carry unexported methods out of the project (`hiddenCarrier`). */
+  carriers: {
+    all?: { type: GraphSymbol; only: string | undefined }[];
+    byPackage: Map<string, GraphSymbol[]>;
+  };
   externalMemo: FileMemo<boolean>;
   selections: FileMemo<Selection>;
   decisionFile?: string;
@@ -267,6 +272,7 @@ export function createGoResolver(
     reachSets: new Map(),
     views: createFileMemo(),
     hiddenMemo: createFileMemo(),
+    carriers: { byPackage: new Map() },
     externalMemo: createFileMemo(),
     inProgress: new Set(),
     cutoffs: 0,
