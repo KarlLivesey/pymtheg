@@ -15,14 +15,11 @@ export const rollupData = `CREATE TABLE IF NOT EXISTS graph_rollup_files(path TE
   CREATE TABLE IF NOT EXISTS graph_rollup_pairs(src TEXT NOT NULL,dst TEXT,kind TEXT NOT NULL,class TEXT NOT NULL,n INTEGER NOT NULL);
   CREATE INDEX IF NOT EXISTS graph_rollup_pairs_src ON graph_rollup_pairs(src);
   CREATE INDEX IF NOT EXISTS graph_rollup_pairs_dst ON graph_rollup_pairs(dst);`;
-/** The rollup in the graph: its tables, and the files waiting to be rolled up. */
 /**
  * A trigger's statements take the conflict policy of the statement that
  * fired it, so they insert only what is absent rather than rely on OR IGNORE.
  */
-export const rollupTables = `${rollupData}
-  CREATE TABLE IF NOT EXISTS graph_rollup_dirty(path TEXT PRIMARY KEY) WITHOUT ROWID;
-  CREATE TRIGGER IF NOT EXISTS graph_rollup_file_added AFTER INSERT ON graph_files BEGIN
+const triggers = `CREATE TRIGGER IF NOT EXISTS graph_rollup_file_added AFTER INSERT ON graph_files BEGIN
     INSERT INTO graph_rollup_dirty SELECT NEW.path WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=NEW.path); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_file_removed AFTER DELETE ON graph_files BEGIN
     INSERT INTO graph_rollup_dirty SELECT OLD.path WHERE NOT EXISTS (SELECT 1 FROM graph_rollup_dirty WHERE path=OLD.path); END;
@@ -40,6 +37,18 @@ export const rollupTables = `${rollupData}
     INSERT INTO graph_rollup_dirty SELECT l.file FROM graph_links l WHERE l.id=NEW.link AND NOT EXISTS (SELECT 1 FROM graph_rollup_dirty d WHERE d.path=l.file); END;
   CREATE TRIGGER IF NOT EXISTS graph_rollup_member_removed AFTER DELETE ON graph_candidates BEGIN
     INSERT INTO graph_rollup_dirty SELECT l.file FROM graph_links l WHERE l.id=OLD.link AND NOT EXISTS (SELECT 1 FROM graph_rollup_dirty d WHERE d.path=l.file); END;`;
+/** The triggers that note which files' rows changed, one statement each. */
+export const rollupTriggers = triggers.split(/(?<=END;)\s*/).filter(Boolean);
+/** The rollup in the graph: its tables, and the files waiting to be rolled up. */
+export const rollupTables = `${rollupData}
+  CREATE TABLE IF NOT EXISTS graph_rollup_dirty(path TEXT PRIMARY KEY) WITHOUT ROWID;
+  ${triggers}`;
+/** Notes every stored file as waiting to be rolled up. */
+export const markRollup =
+  "INSERT OR IGNORE INTO graph_rollup_dirty SELECT path FROM graph_files;";
+/** Keeps the rollup not current while no trigger notes files: "" is no path. */
+export const unmarkedRollup =
+  "INSERT OR IGNORE INTO graph_rollup_dirty VALUES ('');";
 
 /**
  * The statements that recompute the rollup rows of the files `scope` selects

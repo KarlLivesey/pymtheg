@@ -3,7 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { GraphIndexStale } from "./store-errors.js";
 import { beginImmediate } from "../storage/write-lock.js";
 import { count } from "./work.js";
-import { restoreDeferredIndexes } from "./store-schema.js";
+import { restoreDeferred } from "./store-schema.js";
 
 /**
  * A connection's index run (C-22): its identifier, the store's data
@@ -48,6 +48,8 @@ export type IndexRun =
       claimSequence?: number | undefined;
       /** Its claim dropped the links' indexes, and they are not built yet. */
       linkIndexesDeferred?: boolean;
+      /** Its claim dropped the deferred triggers, until it finishes. */
+      triggersDeferred?: boolean;
       /** C-62 (R3): the completion's sequence value in the baseline. */
       observedCompletion: string | null;
       /**
@@ -137,7 +139,7 @@ export function releaseClaim(db: DatabaseSync, run: IndexRun): void {
   try {
     beginImmediate(db);
     if (indexRunMark(db) === run.id) {
-      restoreDeferredIndexes(db);
+      restoreDeferred(db);
       db.prepare("DELETE FROM graph_meta WHERE key='index-run'").run();
       advanceSequence(db);
       db.exec("COMMIT");
