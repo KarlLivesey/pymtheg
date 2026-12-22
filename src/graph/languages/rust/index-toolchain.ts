@@ -109,10 +109,11 @@ export function decideToolchain(
       };
     }
     // Sol review of 3d7fe37e, item 2: a site inside an item under an
-    // attribute macro the route cannot see through takes no answer.
+    // attribute macro takes no answer, unless the recorded expansion shows
+    // that the macro kept the written name.
     if (
       rest.libraryAttributeStart === undefined &&
-      insideOpaque(checkout, file, l.range)
+      insideOpaque(checkout, file, l.range, tcTrace)
     ) {
       bump("library:withheld:opaque-expansion");
       return {
@@ -218,11 +219,12 @@ export function decideToolchain(
       // attribute macro the route cannot see through (`#[asm_cfg(…)]`
       // replaces cortex-m's body on the host). rust-analyzer reports the
       // written tokens, which is no evidence that they survive the
-      // expansion: withheld.
+      // expansion: withheld, unless the recorded expansion shows that every
+      // such macro gave the written name back once.
       // The attribute's own name is resolved before any expansion.
       if (
         rest.libraryAttributeStart === undefined &&
-        insideOpaque(checkout, f.path, l.range)
+        insideOpaque(checkout, f.path, l.range, tcTrace)
       )
         return kept("withheld:opaque-expansion");
       const reasons = uncertaintyReasons(rest.uncertainty);

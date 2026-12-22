@@ -47,6 +47,26 @@ test(
       `use proc_macro::TokenStream;
 #[proc_macro_attribute]
 pub fn opaque(_: TokenStream, item: TokenStream) -> TokenStream { item }
+#[proc_macro_attribute]
+pub fn emptied(_: TokenStream, item: TokenStream) -> TokenStream {
+    let mut kept: Vec<_> = item.into_iter().collect();
+    kept.pop();
+    kept.into_iter().chain("{}".parse::<TokenStream>().unwrap()).collect()
+}
+#[proc_macro_attribute]
+pub fn copied(_: TokenStream, item: TokenStream) -> TokenStream {
+    let within = |name: &str, first: &str| {
+        let body = first.parse::<TokenStream>().unwrap().into_iter().chain(item.clone());
+        let body = proc_macro::Group::new(proc_macro::Delimiter::Brace, body.collect());
+        format!("mod {name}").parse::<TokenStream>().unwrap().into_iter()
+            .chain([proc_macro::TokenTree::Group(body)])
+    };
+    within("one", "use super::helper;").chain(within("two", "use super::other as helper;")).collect()
+}
+#[proc_macro_attribute]
+pub fn reparsed(_: TokenStream, item: TokenStream) -> TokenStream {
+    item.to_string().parse().unwrap()
+}
 `,
     );
     const file = "src/lib.rs";
@@ -59,6 +79,20 @@ pub fn visible<T, const N: usize>(item: T) -> T {
 
 #[identity_macro::opaque]
 pub fn hidden(value: u32) -> u32 { value }
+pub fn helper() {}
+pub fn other() {}
+#[identity_macro::opaque]
+#[identity_macro::opaque]
+pub fn kept() { helper(); /* a kept call */ }
+#[identity_macro::emptied]
+pub fn emptied() { helper(); }
+#[identity_macro::opaque]
+#[identity_macro::emptied]
+pub fn emptied_later() { helper(); }
+#[identity_macro::copied]
+pub fn copied() { helper(); }
+#[identity_macro::reparsed]
+pub fn reparsed() { helper(); }
 `;
     write(file, source);
     await initializeWorkspace(root, undefined, { trust: "trusted" });
@@ -128,8 +162,18 @@ pub fn hidden(value: u32) -> u32 { value }
     const opaque = used.find(
       (l) => l.file === file && l.targetName === "value" && l.kind === "values",
     );
-    assert.equal(opaque.data.toolchainOutcome, "withheld:opaque-expansion");
-    assert.equal(opaque.data.toolchain, undefined);
+    // An attribute macro that gives a written name back once keeps its
+    // answer; one that drops, copies or rebuilds the name does not.
+    assert.equal(opaque.data.toolchain?.origin, "toolchain");
+    const calls = used.filter(
+      (l) => l.file === file && l.targetName === "helper" && l.kind === "calls",
+    );
+    assert.deepEqual(
+      calls
+        .sort((a, b) => a.range.start - b.range.start)
+        .map((l) => l.data.toolchainOutcome ?? l.data.toolchain?.origin),
+      ["toolchain", ...Array(4).fill("withheld:opaque-expansion")],
+    );
     const launches = [];
     const spawning = channel("child_process");
     const onSpawn = (e) => launches.push(e);

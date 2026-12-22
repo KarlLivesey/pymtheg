@@ -13,6 +13,7 @@ import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
+import type { Expansions, KeptNames } from "./toolchain-expansions.js";
 import { joinScip } from "./toolchain-join.js";
 import type { ScipDocument } from "./scip.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
@@ -24,6 +25,7 @@ export interface RootPart {
   withheld: Record<string, string>;
   partial: string[];
   facts: CargoFacts;
+  expansions: Expansions;
   standardImpls: ReadonlyMap<string, string>;
   /** The key the freshness check computes for this root (resolved, or the base key when not cached). */
   key: string;
@@ -195,11 +197,15 @@ export function joinRoots(
   // Each document once, under its checkout path; documents outside the
   // checkout (a path dependency beside it) are left out.
   const documents = new Map<string, ScipDocument>();
+  // What macros kept is known for the run whose document answers.
+  const expansions: Record<string, readonly KeptNames[]> = {};
   for (const part of parts)
     for (const doc of part.documents) {
       const path = posix.normalize(posix.join(part.dir, doc.path));
       if (path.startsWith("..") || documents.has(path)) continue;
       documents.set(path, { ...doc, path });
+      const kept = part.expansions.files[doc.path];
+      if (kept) expansions[path] = kept;
     }
   const union = (pick: (facts: CargoFacts) => readonly string[]) => [
     ...new Set(parts.flatMap((part) => pick(part.facts))),
@@ -226,7 +232,7 @@ export function joinRoots(
         result: file.result,
         symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
       })),
-    { ...facts, standardImpls: parts[0]!.standardImpls },
+    { ...facts, standardImpls: parts[0]!.standardImpls, expansions },
   );
   const keys: [string, string][] = roots.map((dir) => {
     const part = parts.find((p) => p.covers.includes(dir));
