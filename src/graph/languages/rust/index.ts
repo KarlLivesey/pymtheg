@@ -15,6 +15,7 @@ import type { Json } from "../../types.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
 import { parseInThreads } from "../../parse-pool.js";
+import { synchronousStretch } from "../../sections.js";
 import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
 import { carryResident, dropResident, residentScoped } from "./resident.js";
@@ -356,6 +357,7 @@ const rust: LanguageModule = {
     linkProgress,
     emit,
     kept,
+    reservedMemory,
   }) {
     // A caller with records at hand (not the indexer) passes them as `files`.
     if (!(input ? input.paths.length : given.length)) return [];
@@ -596,21 +598,43 @@ const rust: LanguageModule = {
     await dropResident(kept, projectId);
     // What this run took is let go: the full pass starts from a collected heap.
     kept?.release();
-    const output = signal
-      ? await runRustPhase(
-          { phase: "analyze", context, ...(emit ? { pagedFiles: true } : {}) },
-          signal,
-          paged ? factPages(input) : undefined,
-          {
-            linkProgress,
-            onFiles: emit
-              ? (page) => {
-                  for (const file of page as AnalyzedFile[]) emit(file);
-                }
-              : undefined,
-          },
-        )
-      : rustPhases.analyze(context, linkProgress);
+    signal?.throwIfAborted();
+    // Facts this thread holds are analysed where they are, unless another
+    // language's analysis needs the thread meanwhile. A cancel then ends the
+    // whole graph worker, as it does in Go's analysis (sections.ts).
+    const here = paged && input.atHand && reservedMemory === undefined;
+    if (here) {
+      count("analyze.rust.atHand");
+      const records = await input.read(input.paths);
+      context = {
+        ...context,
+        files: records.map(({ path, module, result }) => ({
+          path,
+          module,
+          result,
+        })),
+      };
+    }
+    const output =
+      signal && !here
+        ? await runRustPhase(
+            {
+              phase: "analyze",
+              context,
+              ...(emit ? { pagedFiles: true } : {}),
+            },
+            signal,
+            paged ? factPages(input) : undefined,
+            {
+              linkProgress,
+              onFiles: emit
+                ? (page) => {
+                    for (const file of page as AnalyzedFile[]) emit(file);
+                  }
+                : undefined,
+            },
+          )
+        : synchronousStretch(() => rustPhases.analyze(context, linkProgress));
     count("analyze.rust.lookupCuts", output.cuts);
     keepReads(kept, output);
     if (toolchain && output.toolchain)

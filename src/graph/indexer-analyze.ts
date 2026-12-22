@@ -431,6 +431,7 @@ export async function analyzeModule(
                   paths: reader.paths,
                   read: reader.read,
                   readFacts: reader.readFacts,
+                  ...(reader.atHand ? { atHand: true as const } : {}),
                   ...(since ? { since } : {}),
                 },
               }
@@ -591,7 +592,12 @@ export async function analyzeModule(
     run.dependencies.set(module.id, checkedInputs.current);
   if (scope) run.resolutionScopes.set(module.id, scope);
   if (resolution) run.handedResolutions.set(module.id, resolution);
-  const pendingPaths = new Set(heldPaths);
+  const differs = (file: GraphFile, result: ParseResult) => {
+    const next = resultText(result);
+    return previousResultHashes === undefined
+      ? resultText(file.result) !== next
+      : previousResultHashes.get(file.path) !== contentHash(next);
+  };
   await stage(`analyze.${module.id}.write`, () =>
     run.batched(async () => {
       // Each held file is written once: with its analysed result when the
@@ -614,18 +620,12 @@ export async function analyzeModule(
               ? { path: answered.path, result: placeholderFailure }
               : answered;
           const file = records.get(item.path)!;
-          const held = pendingPaths.has(file.path);
-          const next = resultText(item.result);
-          const differs =
-            previousResultHashes === undefined
-              ? resultText(file.result) !== next
-              : previousResultHashes.get(item.path) !== contentHash(next);
-          if (held || differs) {
-            if ((scope && held) || differs)
-              count(`analyze.${module.id}.filesChanged`);
+          // A held file is written whatever its result: nothing to compare.
+          if (held.has(file.path) || differs(file, item.result)) {
+            count(`analyze.${module.id}.filesChanged`);
             // A held file's parse failure is cacheable exactly when its
             // parse write would have recorded it.
-            const parseFailure = held
+            const parseFailure = held.has(file.path)
               ? run.cacheableFailures.has(file.path)
               : (await store.isParseFailure?.(file.path)) === true;
             await store.replaceFile(
