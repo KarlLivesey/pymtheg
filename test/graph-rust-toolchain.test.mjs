@@ -372,7 +372,7 @@ test("gates: a source-only target the toolchain disagrees with is kept and count
  * The gate project with `t.go` answered by `answer` and `dep` locked at 1.2.3,
  * in a folder of the checkout when `folder` names one.
  */
-async function libraryCase(root, answer, folder = "", overrides) {
+async function libraryCase(root, answer, folder = "") {
   const project = join(root, "project");
   writeProject(join(project, folder), {
     ...GATES,
@@ -380,7 +380,7 @@ async function libraryCase(root, answer, folder = "", overrides) {
       'version = 4\n\n[[package]]\nname = "gates"\nversion = "0.1.0"\n\n[[package]]\nname = "dep"\nversion = "1.2.3"\n',
   });
   const scip = join(root, "answer.scip");
-  writeFileSync(scip, gateScip([answer], overrides));
+  writeFileSync(scip, gateScip([answer]));
   const tools = fakeToolchain(join(root, "tools"), {
     scip,
     metadata: metadata(),
@@ -477,17 +477,9 @@ test("D24: an unresolved link answered with a standard-library item becomes a li
     assert.equal(unanswered.resolution, "unresolved");
   });
   await scratch(async (root) => {
-    const { dump, caller: dependency } = await libraryCase(
+    const { caller: dependency } = await libraryCase(
       root,
       "rust-analyzer cargo dep 1.2.3 inner/impl#[Thing]go().",
-      "",
-      { run: `rust-analyzer cargo dep 1.2.3 ${"long".repeat(300)}/run().` },
-    );
-    // An answer the graph cannot hold costs its own link only.
-    const refused = dump.links.find((l) => l.targetName === "o.run");
-    assert.deepEqual(
-      [refused.resolution, refused.data.toolchainOutcome],
-      ["unresolved", "library:not-applied"],
     );
     assert.equal(
       dependency.resolution,

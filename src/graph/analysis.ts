@@ -71,17 +71,10 @@ export function applyDecision(
       decision.libraries !== undefined
     )
       throw Error("A library target excludes other targets");
-    try {
-      next.libraries = [
-        libraryTarget(decision.library, true, decider.versionSource),
-      ];
-      next.resolution = "library";
-    } catch (error) {
-      // What a language's own tool said is input, not a module's mistake: it
-      // costs its own link, which records that it was not applied.
-      if (decision.library?.evidence !== "toolchain-declaring-path")
-        throw error;
-    }
+    next.libraries = [
+      libraryTarget(decision.library, true, decider.versionSource),
+    ];
+    next.resolution = "library";
   } else if (decision.candidateIds !== undefined) {
     // Every member of a resolved set is a target: library members need
     // definite evidence, as a single library target does.
