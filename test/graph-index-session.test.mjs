@@ -39,6 +39,7 @@ import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork } from "../dist/graph/work.js";
 import { liveChildGroups } from "../dist/backends/child-groups.js";
+import { keptInputBytes } from "../dist/graph/kept-input.js";
 import { readBody, writeBody } from "../dist/graph/session-saved-body.js";
 import { parseRust } from "../dist/graph/languages/rust/parse.js";
 import { labelPositions } from "../dist/graph/languages/rust/positions.js";
@@ -432,6 +433,13 @@ test("seeded edits through one production session each equal a cold index", asyn
     await until(() => liveChildGroups().length === 0);
     // Above its bound the session keeps nothing, and the edit equals cold.
     const bounded = indexSession({ programBytes: 1 });
+    // Its bound on decoded inputs (Go's) is the program's where that is more
+    // than their own, so a larger project keeps them too.
+    assert.equal(bounded.keptInputBytes, keptInputBytes);
+    assert.equal(
+      indexSession({ programBytes: keptInputBytes + 1 }).keptInputBytes,
+      keptInputBytes + 1,
+    );
     const over = () => graphWork.counts["analyze.rust.residentOverBound"] ?? 0;
     assert.equal((await indexOffline(bounded)).sync.complete, true);
     const before = over();
