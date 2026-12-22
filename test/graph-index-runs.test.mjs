@@ -22,6 +22,8 @@ import { captureInventory } from "../dist/graph/command-snapshot.js";
 import { projectSourceFilter } from "../dist/graph/commands-settings.js";
 import { fixedSource } from "../dist/graph/live-inventory.js";
 import { graphWork } from "../dist/graph/work.js";
+import { statistics } from "../dist/graph/languages/typescript/index.js";
+import { projectModel } from "../dist/graph/languages/typescript/project.js";
 import { liveChildGroups } from "../dist/backends/child-groups.js";
 
 const production = await discoverLanguages();
@@ -169,9 +171,24 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       path: `many/f${10 + i}.ts`,
       text: i === 4 ? "export function (" : `export const ${name} = Date();\n`,
     }));
+    // JavaScript whose module names the outlines' parse decides for the
+    // analysis: its own, uncertain, a bundler's, and in invalid code.
+    const scripts = [
+      "function f(module, exports) { return module(exports); }\n",
+      "eval(input); require('./f10');\n",
+      "import './f10';\nif (module.hot) require('./f11');\n",
+      "const require = 1; function (\n",
+    ].map((text, i) => ({ path: `many/s${i}.js`, text }));
+    sources.push(...scripts);
     mkdirSync(join(root, "many"));
     for (const { path, text } of sources) writeFileSync(join(root, path), text);
-    const together = typescript.outlineMany(sources, large);
+    const runState = new Map();
+    const together = typescript.outlineMany(
+      sources,
+      large,
+      undefined,
+      runState,
+    );
     if (together) {
       // Each as an outline in this thread gives it, in the order given.
       const outcomes = [];
@@ -179,6 +196,26 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       const alone = sources.map((source) => typescript.outline(source));
       assert.deepEqual(outcomes, await Promise.all(alone));
       assert.equal(outcomes[4], undefined);
+      // A model given them reads none of these scripts and has the same names.
+      const [kept] = runState.values();
+      assert.deepEqual(
+        [...kept.keys()],
+        scripts.map(({ path }) => path),
+      );
+      const before = statistics.outlinedNames;
+      const model = (names) => {
+        const { renames, renameErrors } = projectModel(
+          sources.map((source) => ({ ...source, hash: source.text })),
+          [],
+          ...Array(5),
+          names,
+        );
+        return { renames, renameErrors };
+      };
+      const given = model(kept);
+      assert.equal(statistics.outlinedNames - before, scripts.length);
+      assert.equal(given.renames.size, scripts.length);
+      assert.deepEqual(given, model());
     }
     // Go's and TypeScript's analyses are both held.
     const analysing = gate();
@@ -199,8 +236,8 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       gated.modules.map((module) => ({
         ...module,
         ...(module.outlineMany && {
-          outlineMany: (files, _size, signal) =>
-            module.outlineMany(endingWorkers(files), large, signal),
+          outlineMany: (files, _size, signal, runState) =>
+            module.outlineMany(endingWorkers(files), large, signal, runState),
         }),
       })),
     );

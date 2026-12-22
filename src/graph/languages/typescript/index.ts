@@ -7,12 +7,14 @@
  * compiler.
  */
 import { parseInWorkers, processesFor } from "../../parse-pool.js";
-import type { LanguageModule } from "../../types.js";
+import type { LanguageModule, Outline, SourceOutcome } from "../../types.js";
 import type { TypeScriptModuleOptions } from "./analysis-common.js";
 import claims from "./claims.js";
-import { MODULE_VERSION, statistics } from "./module-claims.js";
+import { MODULE_VERSION, OUTLINED_NAMES, statistics } from "./module-claims.js";
 import { targetFiles } from "./link-targets.js";
 import { followedConfigs } from "./project-follow.js";
+import type { ModuleNames } from "./rename.js";
+import type { OutlineWithNames } from "./symbols-declared.js";
 
 export {
   COMPILER_FAILURE,
@@ -69,15 +71,19 @@ export function typescriptModule(
       (await import("./symbols-declared.js")).outlineSource(source),
     // Parsing every file for them in one thread held a large project's
     // analysis back for as long; the files are independent.
-    outlineMany: (sources, size, signal) => {
+    // Each worker reads a JS file's module names from the same parse.
+    outlineMany: (sources, size, signal, runState) => {
       const processes = processesFor(size);
       return (
         processes &&
-        parseInWorkers(
-          new URL("./symbols-declared.js", import.meta.url),
-          "outlineSource",
-          sources,
-          { signal, processes },
+        outlinesOf(
+          parseInWorkers<OutlineWithNames>(
+            new URL("./symbols-declared.js", import.meta.url),
+            "outlineWithNames",
+            sources,
+            { signal, processes },
+          ),
+          runState,
         )
       );
     },
@@ -86,6 +92,23 @@ export function typescriptModule(
         ? (await analysis()).resolve(context, linkProgress)
         : [],
   };
+}
+/** The outlines alone, their files' module names kept in `runState`. */
+async function* outlinesOf(
+  outcomes: AsyncIterable<SourceOutcome<OutlineWithNames>>,
+  runState: Map<string, unknown> | undefined,
+): AsyncGenerator<SourceOutcome<Outline | undefined>> {
+  const kept = new Map<string, ModuleNames>();
+  runState?.set(OUTLINED_NAMES, kept);
+  for await (const outcome of outcomes) {
+    if (!("result" in outcome)) {
+      yield outcome;
+      continue;
+    }
+    const { path, outline, names } = outcome.result;
+    if (names) kept.set(path, names);
+    yield { result: outline };
+  }
 }
 const analysisOf = async (hooks: TypeScriptModuleOptions) =>
   (await import("./module.js")).typescriptAnalysis(hooks);
