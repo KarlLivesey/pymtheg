@@ -46,6 +46,8 @@ export type IndexRun =
       claimed?: { protected: boolean } | undefined;
       /** C-62: the `index-sequence` value its claim set. */
       claimSequence?: number | undefined;
+      /** Its claim dropped the links' indexes, and they are not built yet. */
+      linkIndexesDeferred?: boolean;
       /** C-62 (R3): the completion's sequence value in the baseline. */
       observedCompletion: string | null;
       /**

@@ -279,13 +279,15 @@ export function replaceFile(
   store: SqliteGraphStore,
   file: GraphFile,
   parseFailure = false,
+  early = false,
 ): void {
-  storeHooks.replaceFile(store, file, parseFailure);
+  storeHooks.replaceFile(store, file, parseFailure, early);
 }
 export function replaceFileUnhooked(
   store: SqliteGraphStore,
   file: GraphFile,
   parseFailure = false,
+  early = false,
 ): void {
   store.pathWrites.push(file.path);
   let facts: ReturnType<typeof fileFacts>;
@@ -300,8 +302,14 @@ export function replaceFileUnhooked(
   count("store.filesWritten");
   count("store.symbolRowsWritten", facts.symbols.length);
   storeHooks.transaction(store, () => {
-    writeFileRows(file, facts, parseFailure, sql, (link) =>
-      storeHooks.insertLink(store, link, sql),
+    writeFileRows(
+      early
+        ? { ...file, result: { ...file.result, symbols: [], links: [] } }
+        : file,
+      facts,
+      parseFailure,
+      sql,
+      (link) => storeHooks.insertLink(store, link, sql),
     );
   });
 }

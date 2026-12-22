@@ -387,6 +387,7 @@ async function indexStaged(
           registry.modules.filter((module) => deferring.has(module.id)),
           options.signal,
         );
+      await stage("store.linkIndexes", () => store.buildLinkIndexes?.());
     }),
   );
   // Written: release every captured text (C-2). Only the context files and

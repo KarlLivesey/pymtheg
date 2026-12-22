@@ -114,6 +114,8 @@ export function writeFileRows(
   sql: Sql,
   insertLink: (link: GraphLink) => void,
 ): void {
+  // A new file has no symbols or links, and nothing refers to its symbols.
+  const known = !!sql("SELECT 1 FROM graph_files WHERE path=?").get(file.path);
   sql(
     "INSERT INTO graph_files VALUES (?,?,?) ON CONFLICT(path) DO UPDATE SET body=excluded.body,status=excluded.status",
   ).run(file.path, JSON.stringify(file), file.result.status);
@@ -129,9 +131,12 @@ export function writeFileRows(
   // A symbol stored as it is now (a first index publishes a file's parsed
   // symbols before its analysis writes them again) is not written again.
   const stored = new Map(
-    sql("SELECT id,name,kind,body FROM graph_symbols WHERE file=?")
-      .all(file.path)
-      .map((row) => [row.id as string, row]),
+    (known
+      ? sql("SELECT id,name,kind,body FROM graph_symbols WHERE file=?").all(
+          file.path,
+        )
+      : []
+    ).map((row) => [row.id as string, row]),
   );
   const insert = sql(
     "INSERT INTO graph_symbols VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET name=excluded.name,kind=excluded.kind,body=excluded.body",
@@ -147,6 +152,10 @@ export function writeFileRows(
       continue;
     }
     insert.run(symbol.id, file.path, symbol.name, symbol.kind, body);
+  }
+  if (!known) {
+    for (const link of facts.links) insertLink(link);
+    return;
   }
   // New sources now exist. Move links off old sources before their deletion.
   replaceParsedLinks(file.path, facts.links, sql, insertLink);
