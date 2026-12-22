@@ -22,6 +22,7 @@ import {
   type InactiveRanges,
 } from "./toolchain-inactive.js";
 import { writeProjectFile, type BuiltProject } from "./toolchain-build.js";
+import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { Expansions, FailedMacro } from "./toolchain-expansions.js";
 import { inactiveRanges, procMacroFailures } from "./toolchain-macros.js";
 
@@ -34,6 +35,8 @@ export interface AnalyzerIndex {
   withheld: Record<string, string>;
   inactive: InactiveRanges;
   expansions: Expansions;
+  /** How Cargo builds each package; unknown without the run's own build. */
+  builds?: PackageBuilds[];
   /** An observation only. */
   elapsedMs: number;
 }
@@ -169,6 +172,7 @@ export async function analyzerIndex(
       failures: { files: new Map(), complete: true },
       withheld: inTests,
       inactive: inactiveCode(sources, built!.packages),
+      builds: built!.packages,
       elapsedMs: performance.now() - started,
     };
   }
@@ -210,6 +214,7 @@ export async function analyzerIndex(
   const elapsedMs = performance.now() - started;
   return {
     ...read,
+    ...(built ? { builds: built.packages } : {}),
     failures,
     withheld,
     inactive,

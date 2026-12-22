@@ -19,6 +19,7 @@ import type { CargoFacts } from "./toolchain-cargo.js";
 import { folderListing } from "./toolchain-prepare.js";
 import type { Expansions } from "./toolchain-expansions.js";
 import type { InactiveRanges } from "./toolchain-inactive.js";
+import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 
 /** The SCIP index is read whole; a larger one is reported. */
@@ -149,6 +150,7 @@ interface CacheRecord {
   scriptGaps?: ScriptGap[];
   inactive?: InactiveRanges;
   expansions?: Expansions;
+  builds?: PackageBuilds[];
   target: string;
   cfgFlags?: string[];
   inputs?: ResolvedInputs;

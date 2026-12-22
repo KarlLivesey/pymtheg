@@ -243,6 +243,21 @@ export function treePackages(output: string): Set<string> {
   return out;
 }
 
+/** The different feature lists `cargo tree` (`{p}|{f}`) has per `name version`. */
+export function treeFeatures(output: string): Map<string, string[][]> {
+  const lists = new Map<string, Map<string, string[]>>();
+  for (const line of output.split("\n")) {
+    const match = /^(\S+) v(\S+)[^|]*\|([^ ]*)/.exec(line.trim());
+    if (!match) continue;
+    const key = `${match[1]} ${match[2]}`;
+    const features = match[3]!.split(",").filter(Boolean).sort();
+    let known = lists.get(key);
+    if (!known) lists.set(key, (known = new Map<string, string[]>()));
+    known.set(features.join(), features);
+  }
+  return new Map([...lists].map(([key, known]) => [key, [...known.values()]]));
+}
+
 /** What `cargo metadata` says about the packages, for the gates and partial detection. */
 export function cargoFacts(metadata: Metadata, project: string): CargoFacts {
   const members = new Set(metadata.workspace_members);

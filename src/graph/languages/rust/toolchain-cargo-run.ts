@@ -14,6 +14,7 @@ import {
   cargoFacts,
   expectedUnits,
   selectedBinary,
+  treeFeatures,
   treePackages,
   type CargoFacts,
   type Metadata,
@@ -99,6 +100,8 @@ export interface CargoRunFacts {
   cfg?: string[];
   /** What `cargo metadata` said, when it could be read. */
   metadata?: Metadata;
+  /** The feature lists Cargo builds each `name version` with. */
+  unitFeatures: ReadonlyMap<string, string[][]>;
   /** Package folders resolved outside the run, the checkout and the crate cache. */
   resolvedFolders: Set<string>;
   /** Every package's folders, by package name. */
@@ -174,6 +177,7 @@ export async function cargoRunFacts(
   let cfgFlags: string[] = [];
   let cfg: string[] | undefined;
   let known: Metadata | undefined;
+  let unitFeatures: CargoRunFacts["unitFeatures"] = new Map();
   const registryPackages = new Set<string>();
   const resolvedFolders = new Set<string>();
   const packageDirs = new Map<string, string[]>();
@@ -211,13 +215,15 @@ export async function cargoRunFacts(
           "--prefix",
           "none",
           "--format",
-          "{p}",
+          "{p}|{f}",
           "--charset",
           "ascii",
         ],
         options(),
       );
       cancelled(tree);
+      if (tree.kind === "exited" && tree.code === 0)
+        unitFeatures = treeFeatures(tree.stdout);
       units = expectedUnits(
         metadata,
         tree.kind === "exited" && tree.code === 0
@@ -327,6 +333,7 @@ export async function cargoRunFacts(
     cfgFlags,
     ...(cfg ? { cfg } : {}),
     ...(known ? { metadata: known } : {}),
+    unitFeatures,
     resolvedFolders,
     packageDirs,
     registryPackages: [...registryPackages].sort(),

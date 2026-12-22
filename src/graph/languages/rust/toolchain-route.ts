@@ -39,6 +39,7 @@ import {
   featureGates,
 } from "./toolchain-feature-gates.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
+import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
   cargoHomeFor,
   installation,
@@ -49,6 +50,7 @@ import {
   runAnalyzer,
   sweepStaleRuns,
   verifiedStandardImpls,
+  type AnalyzerRun,
   type RunControls,
 } from "./toolchain.js";
 
@@ -74,6 +76,9 @@ export interface RouteAnswers {
   switchedOff: JoinOutcome["switchedOff"];
   rustAnalyzer: string;
   configuration: string;
+  /** How Cargo builds each package, in the default and that other pass. */
+  builds?: PackageBuilds[];
+  allFeaturesBuilds?: PackageBuilds[];
   /** Files answered by the all-features pass, with its configuration. */
   configurations?: ReadonlyMap<string, string>;
   /** With the pass off: files a non-default feature compiles, with the gate. */
@@ -326,6 +331,7 @@ async function route(
       partial,
       facts: run.facts,
       expansions: run.expansions,
+      ...(run.builds ? { builds: run.builds } : {}),
       standardImpls: standardImpls.methods,
       // As the freshness check resolves it: an uncached run by its base key.
       key: run.cached || run.cacheIdentity ? run.key : base.key,
@@ -357,6 +363,7 @@ async function route(
   // when the project opts in (`graph.rustAllFeatures`; it costs a second
   // rust-analyzer run); otherwise its links say which feature and setting.
   const configurations = new Map<string, string>();
+  let allFeaturesBuilds: AnalyzerRun["builds"];
   const unindexed = rust.filter(
     (file) =>
       file.result.status !== "failed" &&
@@ -393,6 +400,7 @@ async function route(
           },
           joined,
           configurations,
+          (builds) => (allFeaturesBuilds = builds),
         )
       : undefined;
   // A cached default pass alone cannot satisfy an all-features request.
@@ -432,14 +440,18 @@ async function route(
   // A partial index answers no link: a missing build script output or
   // dependency can make rust-analyzer name another item of the same name.
   if (partial.length) return undefined;
-  return routeAnswers(
-    joined,
-    () => lockedIn(contextFiles, "Cargo.lock"),
-    install.analyzerVersion,
-    configuration,
-    configurations,
-    allFeatures ? new Map() : gates,
-  );
+  return {
+    ...routeAnswers(
+      joined,
+      () => lockedIn(contextFiles, "Cargo.lock"),
+      install.analyzerVersion,
+      configuration,
+      configurations,
+      allFeatures ? new Map() : gates,
+    ),
+    ...(run.builds ? { builds: run.builds } : {}),
+    ...(allFeaturesBuilds ? { allFeaturesBuilds } : {}),
+  };
 }
 
 const probeOf = (install: RustProbe): RustProbe => ({
@@ -671,7 +683,13 @@ async function rootlessRoute(
   const rust = files.filter(
     (file) => file.module === "rust" && file.path.endsWith(".rs"),
   );
-  const { answers, note } = joinRoots(projectId, roots, parts, failed, rust);
+  const { answers, builds, note } = joinRoots(
+    projectId,
+    roots,
+    parts,
+    failed,
+    rust,
+  );
   if (check && (note as { key: string }).key !== check.key) {
     stale(request, "Rust toolchain inputs changed");
     return undefined;
@@ -685,7 +703,7 @@ async function rootlessRoute(
     routeMs: Math.round(performance.now() - started),
     slowest: times.sort((a, b) => b.ms - a.ms).slice(0, 5) as unknown as Json,
   });
-  return routeAnswers(
+  const rootless = routeAnswers(
     answers,
     (path) => {
       const dir = roots
@@ -696,6 +714,7 @@ async function rootlessRoute(
     parts[0]!.analyzerVersion,
     (note as { configuration: string }).configuration,
   );
+  return { ...rootless, builds };
 }
 
 /**

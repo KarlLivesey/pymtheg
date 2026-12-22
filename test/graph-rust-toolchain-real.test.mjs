@@ -141,7 +141,19 @@ test(
 
 const SEL_CRATE = {
   "Cargo.toml":
-    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\n[workspace]\nmembers = ["broken"]\n',
+    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "host", "shared"]\nresolver = "2"\n',
+  // Built without its feature, the program is not the one Cargo runs.
+  "src/bin/needs.rs": "fn main() {\n    sel::make();\n}\n",
+  // One crate, built with another feature for the build script.
+  "host/Cargo.toml":
+    '[package]\nname = "host"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { path = "../shared" }\n[build-dependencies]\nshared = { path = "../shared", features = ["scripts"] }\n',
+  "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
+  "host/src/lib.rs":
+    "pub fn run() {\n    shared::pick();\n    shared::plain();\n}\n",
+  "shared/Cargo.toml":
+    '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nscripts = []\n',
+  "shared/src/lib.rs":
+    '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\npub fn plain() {}\n',
   // A build script that fails: only its own package goes without answers.
   "broken/Cargo.toml":
     '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -243,6 +255,28 @@ const SEL_CRATE = {
     "",
     "mod extra;",
     "",
+    "// One version per state of a feature a program needs",
+    '#[cfg(feature = "extra")]',
+    "pub fn make() {}",
+    '#[cfg(not(feature = "extra"))]',
+    "pub fn make() {}",
+    "// A stand-in for tests",
+    '#[cfg(any(test, feature = "mock"))]',
+    "pub fn service() {}",
+    '#[cfg(not(any(test, feature = "mock")))]',
+    "pub fn service() {}",
+    "#[cfg(not(test))]",
+    "pub fn run() {",
+    "    service();",
+    "}",
+    "pub fn always() {",
+    "    service();",
+    "}",
+    "#[cfg(test)]",
+    "fn tested() {",
+    "    service();",
+    "}",
+    "",
   ].join("\n"),
   "src/mdb.rs":
     "pub struct MockDb;\n\nimpl MockDb {\n    pub fn get_db() -> u32 {\n        1\n    }\n}\n",
@@ -284,7 +318,6 @@ test(
         ["Backend::b_new", "impl FastB::b_new"],
         ["b.b_run", "impl FastB::b_run"],
         ["h.inner.b_run", "impl FastB::b_run"],
-        ["Db::get_db", "impl MockDb::get_db"],
         ["mk().run_t", "impl FastT::run_t"],
       ]) {
         const links = all(name);
@@ -299,6 +332,31 @@ test(
             );
       }
       assert.deepEqual(wrong, []);
+      // What only some builds of a place have is no answer for it: a mock
+      // for code that also runs outside tests, the version without a feature
+      // for a program that needs it, a build script's version for the rest.
+      const outcomes = (file, name) =>
+        dump.links
+          .filter(
+            (l) =>
+              l.kind === "calls" && l.file === file && l.targetName === name,
+          )
+          .sort((a, b) => a.range.start - b.range.start)
+          .map((l) => l.data.toolchainOutcome ?? l.data.toolchain?.origin);
+      const differs = "withheld:differs-by-build";
+      assert.deepEqual(outcomes("src/lib.rs", "Db::get_db"), [differs]);
+      assert.deepEqual(outcomes("src/lib.rs", "service"), [
+        differs,
+        differs,
+        "toolchain",
+      ]);
+      assert.deepEqual(outcomes("src/bin/needs.rs", "sel::make"), [
+        "withheld:switched-off",
+      ]);
+      assert.deepEqual(outcomes("host/src/lib.rs", "shared::pick"), [differs]);
+      assert.deepEqual(outcomes("host/src/lib.rs", "shared::plain"), [
+        "toolchain",
+      ]);
       for (const l of all("Plain::p_go"))
         assert.equal(l.resolution, "resolved");
       writeFileSync(

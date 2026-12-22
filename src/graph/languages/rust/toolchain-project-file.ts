@@ -137,9 +137,14 @@ export function projectFile(
 type Package = Metadata["packages"][number];
 
 /** The cfgs one package of the project was built with. */
-export interface PackageFlags {
+export interface PackageBuilds {
   folder: string;
-  flags: ReadonlySet<string>;
+  flags: string[];
+  /** One list per unit, when Cargo builds it with more than one. */
+  units?: string[][];
+  /** Roots of targets that need a feature that is off, and of the others. */
+  off: string[];
+  on: string[];
 }
 
 /** A package's own cfgs: its features and what its build script set. */
@@ -149,20 +154,39 @@ const ownFlags = (features: readonly string[] = [], built?: BuildOutput) => [
 ];
 
 /** The cfgs of every package that is source here, not a registry's. */
-export function packageFlags(
+export function packageBuilds(
   { metadata, outputs }: BuiltWorkspace,
   common: readonly string[],
-): PackageFlags[] {
+  /** The feature lists Cargo builds each `name version` with. */
+  unitFeatures: ReadonlyMap<string, readonly string[][]>,
+): PackageBuilds[] {
   const nodes = new Map(metadata.resolve?.nodes.map((node) => [node.id, node]));
   return metadata.packages
     .filter((pkg) => pkg.source == null)
-    .map((pkg) => ({
-      folder: dirname(pkg.manifest_path ?? ""),
-      flags: new Set([
+    .map((pkg) => {
+      const features = nodes.get(pkg.id)?.features ?? [];
+      const flags = (some: readonly string[]) => [
         ...common,
-        ...ownFlags(nodes.get(pkg.id)?.features, outputs.get(pkg.id)),
-      ]),
-    }));
+        ...ownFlags(some, outputs.get(pkg.id)),
+      ];
+      const units = unitFeatures.get(`${pkg.name} ${pkg.version}`) ?? [];
+      const roots = (on: boolean) =>
+        pkg.targets
+          .filter(
+            (target) =>
+              (target["required-features"] ?? []).every((each) =>
+                features.includes(each),
+              ) === on,
+          )
+          .map((target) => target.src_path);
+      return {
+        folder: dirname(pkg.manifest_path ?? ""),
+        flags: flags(features),
+        ...(units.length > 1 ? { units: units.map(flags) } : {}),
+        off: roots(false),
+        on: roots(true),
+      };
+    });
 }
 
 /** The environment Cargo compiles a package's crates with. */

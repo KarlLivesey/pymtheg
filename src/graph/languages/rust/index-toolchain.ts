@@ -17,6 +17,7 @@ import {
 } from "./index-input.js";
 import { lastSegment, selectionFacts } from "./index-selection-facts.js";
 import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
+import { differsByBuild, openBuilds } from "./index-builds.js";
 import {
   isSwitchedOff,
   standsSwitchedOff,
@@ -156,6 +157,16 @@ export function decideToolchain(
         data: { ...rest, toolchainOutcome: "library:withheld:switched-off" },
       };
     }
+    if (buildDiffers(file, l, rest, tcTrace, undefined)) {
+      bump("library:withheld:differs-by-build");
+      return {
+        ...l,
+        data: {
+          ...rest,
+          toolchainOutcome: "library:withheld:differs-by-build",
+        },
+      };
+    }
     // D17 clarified: a library answer is definite for the configuration it
     // records, like a checkout answer. The selection label says whether the
     // route saw a build-condition selection on the way to the site (a crate
@@ -206,13 +217,38 @@ export function decideToolchain(
     moduleChain,
   );
   const fileOf = new Map(updated.map((f, i) => [f.path, i]));
-  const off = switchedOffCode(toolchain.switchedOff, byPath, (path) => {
+  const moduleOf = (path: string) => {
     const at = byPath
-      .get(path)!
-      .result.symbols.findIndex(({ key }) => key === "file");
-    const symbol = facts[fileOf.get(path)!]?.symbols[at];
+      .get(path)
+      ?.result.symbols.findIndex(({ key }) => key === "file");
+    const symbol = facts[fileOf.get(path)!]?.symbols[at ?? -1];
     return (symbol && moduleChain.get(symbol.id)) ?? [];
-  });
+  };
+  const off = switchedOffCode(toolchain.switchedOff, byPath, moduleOf);
+  const modules = new Map(updated.map((f) => [f.path, moduleOf(f.path)]));
+  const builds = openBuilds(toolchain.builds);
+  const allFeatures = openBuilds(toolchain.allFeaturesBuilds);
+  const buildDiffers = (
+    file: string,
+    link: AnalyzedFile["result"]["links"][number],
+    rest: Record<string, Json>,
+    trace: Json | undefined,
+    target: string | undefined,
+  ) =>
+    differsByBuild(
+      checkout,
+      ((trace as { configuration?: string } | undefined)?.configuration ??
+        toolchain.configurations?.[file])
+        ? allFeatures
+        : builds,
+      toolchain.functionTraces,
+      file,
+      link,
+      rest,
+      modules.get(file) ?? [],
+      trace,
+      target,
+    );
   updated.forEach((f, i) => {
     const a = byPath.get(f.path);
     if (!a) return;
@@ -299,6 +335,12 @@ export function decideToolchain(
         )
       )
         return kept("withheld:switched-off");
+      // One the source alone settles holds in every build.
+      if (
+        r?.targetId !== target &&
+        buildDiffers(f.path, l, rest, tcTrace, target)
+      )
+        return kept("withheld:differs-by-build");
       const reasons = uncertaintyReasons(rest.uncertainty);
       // The selection label (no gate): what build conditions the trace met.
       const selection = beyondTest(rest.conditions as Json[] | undefined)

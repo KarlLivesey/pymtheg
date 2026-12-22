@@ -688,15 +688,23 @@ test("a module behind a non-default feature: off by default its links name the f
   await scratch(async (root) => {
     const project = join(root, "project");
     const extra = "use crate::a;\n\npub fn extra() {\n    a::helper();\n}\n";
+    // Off in both passes: neither may take the other platform's twin.
+    const platforms =
+      "#[cfg(unix)]\nfn twin() {}\n#[cfg(windows)]\nfn twin() {}\n#[cfg(windows)]\nfn caller() { twin(); }\n";
+    const inP = [
+      [...at(platforms, "fn twin", "twin"), sym("p/twin()."), true],
+      [...at(platforms, "twin(); }", "twin"), sym("p/twin()."), false],
+    ];
     writeProject(project, {
       ...GATES,
-      "src/lib.rs": `${GATES["src/lib.rs"]}#[cfg(feature = "x")]\npub mod x;\n`,
+      "src/lib.rs": `${GATES["src/lib.rs"]}#[cfg(feature = "x")]\npub mod x;\nmod p;\n`,
       "src/x.rs": extra,
+      "src/p.rs": platforms,
     });
     const scip = join(root, "answer.scip");
     const scipAll = join(root, "all.scip");
     // The default pass indexes lib.rs but omits the first t.go() site.
-    writeFileSync(scip, gateScip([]));
+    writeFileSync(scip, gateScip([], { docs: { "src/p.rs": inP } }));
     writeFileSync(
       scipAll,
       gateScip(undefined, {
@@ -705,6 +713,7 @@ test("a module behind a non-default feature: off by default its links name the f
           "src/x.rs": [
             [...at(extra, "a::helper()", "helper"), sym("a/helper()."), false],
           ],
+          "src/p.rs": inP,
         },
       }),
     );
@@ -712,6 +721,13 @@ test("a module behind a non-default feature: off by default its links name the f
       scip,
       scipAll,
       metadata: metadata(),
+      diagnostics:
+        [3, 5]
+          .map(
+            (line) =>
+              `at crate gates, file @ROOT@/src/p.rs: WeakWarning Ra("inactive-code", WeakWarning) from LineCol { line: ${line - 1}, col: 0 } to LineCol { line: ${line}, col: 24 }: code is inactive due to #[cfg] directives: windows is disabled\n`,
+          )
+          .join("") + "diagnostic scan complete\n",
     });
     // Off by default: the default pass alone, and the link says why.
     const off = await index(project, root, {
@@ -755,6 +771,11 @@ test("a module behind a non-default feature: off by default its links name the f
     );
     assert.match(inX.data.toolchain.configuration, /, all features,/);
     assert.equal(inX.data.featureGate, undefined);
+    const [inCaller] = dump.links.filter(
+      (l) => l.file === "src/p.rs" && l.kind === "calls",
+    );
+    assert.equal(inCaller.targetId, null);
+    assert.equal(inCaller.data.toolchainOutcome, "withheld:switched-off");
     const [inLib] = dump.links.filter(
       (l) => l.file === "src/lib.rs" && l.targetName === "a::helper",
     );

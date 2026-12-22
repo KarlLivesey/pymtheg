@@ -5,11 +5,16 @@
  * those the parser recorded on every item and link; the flags are those the
  * code's package was indexed with.
  */
+import { posix } from "node:path";
 import type { ParseResult } from "../../types.js";
 import { holds } from "./cfg.js";
 import type { ScipDocument } from "./scip.js";
-import type { PackageFlags } from "./toolchain-project-file.js";
-import { openFileText, textByte } from "./toolchain-join-text.js";
+import type { PackageBuilds } from "./toolchain-project-file.js";
+import {
+  openFileText,
+  textByte,
+  type FileText,
+} from "./toolchain-join-text.js";
 
 /**
  * Per file, [startLine, startCol, endLine, endCol] (0-based, UTF-8 columns,
@@ -24,8 +29,8 @@ export interface ConditionalSource {
 }
 
 /** The package a file belongs to: the deepest folder that holds it. */
-function flagsOf(packages: readonly PackageFlags[], path: string) {
-  let best: PackageFlags | undefined;
+function flagsOf(packages: readonly PackageBuilds[], path: string) {
+  let best: PackageBuilds | undefined;
   for (const pkg of packages)
     if (
       (pkg.folder === "" || path.startsWith(`${pkg.folder}/`)) &&
@@ -35,16 +40,63 @@ function flagsOf(packages: readonly PackageFlags[], path: string) {
   return best?.flags;
 }
 
+const endOf = (file: FileText): [line: number, column: number] => [
+  file.lines.length - 1,
+  file.length - file.lines.at(-1)!,
+];
+
+/** The files these crate roots reach through their `mod` declarations. */
+function moduleFiles(
+  roots: readonly string[],
+  sources: ReadonlyMap<string, ConditionalSource>,
+): Set<string> {
+  const found = new Set<string>();
+  const open = [...roots];
+  for (let path = open.pop(); path !== undefined; path = open.pop()) {
+    if (found.has(path) || !sources.has(path)) continue;
+    found.add(path);
+    const beside = posix.dirname(path);
+    const own =
+      roots.includes(path) || posix.basename(path) === "mod.rs"
+        ? beside
+        : path.replace(/\.rs$/, "");
+    for (const { kind, name, data } of sources.get(path)!.result?.symbols ??
+      []) {
+      const module = (data ?? {}) as Record<string, unknown>;
+      if (kind !== "module" || module.inline || module.unit) continue;
+      const scope = (
+        typeof module.moduleScope === "string" ? module.moduleScope : ""
+      ).split("::");
+      const child = posix.join(own, ...scope, name);
+      open.push(`${child}.rs`, `${child}/mod.rs`);
+      if (typeof module.path === "string" && module.path)
+        open.push(posix.join(beside, module.path));
+    }
+  }
+  return found;
+}
+
 /**
- * The inactive code of these files. A package's tests are indexed beside its
+ * The inactive code of these files. A target that needs a feature which is
+ * off is not built: all of its code is inactive. A package's tests are indexed beside its
  * other code, so what only the `test` flag decides is active either way.
  */
 export function inactiveCode(
   sources: readonly ConditionalSource[],
-  packages: readonly PackageFlags[],
+  packages: readonly PackageBuilds[],
 ): InactiveRanges {
   const inactive: InactiveRanges = {};
+  const byPath = new Map(sources.map((source) => [source.path, source]));
+  const roots = (which: "on" | "off") => packages.flatMap((pkg) => pkg[which]);
+  const built = roots("off").length
+    ? moduleFiles(roots("on"), byPath)
+    : new Set<string>();
+  const unbuilt = moduleFiles(roots("off"), byPath);
   for (const { path, text, result } of sources) {
+    if (unbuilt.has(path) && !built.has(path)) {
+      inactive[path] = [[0, 0, ...endOf(openFileText(text))]];
+      continue;
+    }
     const contexts = (
       result?.data as
         | { attributeContexts?: { sourceConditions?: string[] }[] }
@@ -88,7 +140,7 @@ export function inactiveCode(
 /** Whether a byte of a file is in code only its package's tests have. */
 export function testOnly(
   sources: readonly ConditionalSource[],
-  packages: readonly PackageFlags[],
+  packages: readonly PackageBuilds[],
   path: string,
   at: number,
 ): boolean {

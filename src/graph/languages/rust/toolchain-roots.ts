@@ -15,6 +15,7 @@ import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import type { Expansions, KeptNames } from "./toolchain-expansions.js";
 import { joinScip } from "./toolchain-join.js";
+import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScipDocument } from "./scip.js";
 import type { CargoFacts } from "./toolchain-cargo.js";
 import { readToml, table } from "./toml.js";
@@ -26,6 +27,7 @@ export interface RootPart {
   partial: string[];
   facts: CargoFacts;
   expansions: Expansions;
+  builds?: PackageBuilds[];
   standardImpls: ReadonlyMap<string, string>;
   /** The key the freshness check computes for this root (resolved, or the base key when not cached). */
   key: string;
@@ -157,6 +159,7 @@ const rootOf = (roots: readonly string[], path: string) =>
     .sort((a, b) => b.length - a.length)[0];
 
 export interface RootlessOutcome {
+  builds: PackageBuilds[];
   answers: ReturnType<typeof joinScip>;
   note: Json;
 }
@@ -245,6 +248,12 @@ export function joinRoots(
   const first = parts[0]!;
   return {
     answers,
+    builds: parts.flatMap((part) =>
+      (part.builds ?? []).map((pkg) => ({
+        ...pkg,
+        folder: posix.join(part.dir, pkg.folder).replace(/^\.$/, ""),
+      })),
+    ),
     note: {
       status: "available",
       rustAnalyzer: first.rustAnalyzer,

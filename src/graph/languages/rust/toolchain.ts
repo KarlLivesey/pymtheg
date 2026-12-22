@@ -81,6 +81,7 @@ import {
 } from "./toolchain-cargo-run.js";
 import { builtProject } from "./toolchain-build.js";
 import type { ConditionalSource } from "./toolchain-inactive.js";
+import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
   recordedExpansions,
   recordingSysroot,
@@ -145,6 +146,8 @@ export interface AnalyzerRun {
   scriptGaps: ScriptGap[];
   /** The names each attribute macro's expansion kept (toolchain-expansions). */
   expansions: Expansions;
+  /** How Cargo builds each package, when the run built them itself. */
+  builds?: PackageBuilds[];
   /** The build target the run used: the host, or `[build] target`. */
   target: string;
   /**
@@ -252,6 +255,7 @@ export async function runAnalyzer(
           withheld: record.withheld ?? {},
           scriptGaps: record.scriptGaps ?? [],
           expansions: record.expansions ?? { files: {} },
+          ...(record.builds ? { builds: record.builds } : {}),
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -548,6 +552,7 @@ export async function runAnalyzer(
     if ("unavailable" in indexed) return indexed;
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const { withheld, expansions } = indexed;
+    const builds = indexed.builds ? { builds: indexed.builds } : {};
     // Sixth review D: decoded before anything is cached; an index that
     // cannot be read is reported and never kept.
     let documents: ScipDocument[];
@@ -678,6 +683,7 @@ export async function runAnalyzer(
           ...(scriptGaps.length ? { scriptGaps } : {}),
           inactive,
           expansions,
+          ...builds,
           target: buildFor,
           cfgFlags,
           inputs,
@@ -694,6 +700,7 @@ export async function runAnalyzer(
       withheld,
       scriptGaps,
       expansions,
+      ...builds,
       target: buildFor,
       cfgFlags,
       facts,

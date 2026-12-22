@@ -82,10 +82,15 @@ function fillMissingSites(
   extra: JoinOutcome,
   missing: ReadonlyMap<string, readonly number[]>,
   configuration: string,
+  links: ReadonlyMap<string, GraphFile["result"]["links"]>,
 ) {
   for (const [file, indices] of missing) {
     if (extra.duplicateDocuments.has(file)) continue;
+    const off = extra.switchedOff.get(file) ?? [];
     for (const index of indices) {
+      // This pass has the code off too: it knows no better than the first.
+      const { start, end } = links.get(file)![index]!.range;
+      if (off.some(([from, to]) => from <= start && end <= to)) continue;
       const trace = extra.traces.get(file)?.get(index);
       if (!trace) continue;
       const target = extra.answers.get(file)?.get(index);
@@ -149,6 +154,8 @@ export async function allFeaturesPass(
   },
   joined: JoinOutcome,
   configurations: Map<string, string>,
+  /** Takes how Cargo builds each package with every feature on. */
+  noteBuilds: (builds: AnalyzerRun["builds"]) => void,
 ): Promise<Record<string, Json>> {
   const { files } = args;
   const entry: Record<string, Json> = { files: files.length };
@@ -228,7 +235,14 @@ export async function allFeaturesPass(
   // A receiver's trace is its enclosing function's, kept by function id.
   for (const [id, trace] of pass.joined.functionTraces)
     if (!joined.functionTraces.has(id)) joined.functionTraces.set(id, trace);
-  fillMissingSites(joined, pass.joined, args.missingSites, configuration);
+  fillMissingSites(
+    joined,
+    pass.joined,
+    args.missingSites,
+    configuration,
+    new Map(args.rust.map((file) => [file.path, file.result.links])),
+  );
+  noteBuilds(run.builds);
   return {
     ...common,
     state: "used",

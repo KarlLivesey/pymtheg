@@ -14,16 +14,16 @@ import type { CargoRunFacts, RunOptions } from "./toolchain-cargo-run.js";
 import { cancelled, type RustInstallation } from "./toolchain-install.js";
 import {
   buildOutputs,
-  packageFlags,
+  packageBuilds,
   projectFile,
-  type PackageFlags,
+  type PackageBuilds,
   type ProjectFile,
 } from "./toolchain-project-file.js";
 
 export interface BuiltProject {
   file: ProjectFile;
   /** The cfgs each package of the project was built with. */
-  packages: PackageFlags[];
+  packages: PackageBuilds[];
 }
 
 /**
@@ -116,6 +116,8 @@ export async function builtProject(
     !/^\{"reason":"build-finished"/m.test(check.stdout)
   )
     return undefined;
+  const within = (path: string) =>
+    relative(run.project, path).split(sep).join("/");
   const workspace = {
     metadata,
     outputs: buildOutputs(check.stdout),
@@ -127,9 +129,15 @@ export async function builtProject(
       sysroot: run.sysroot,
       cargo: install.cargo,
     }),
-    packages: packageFlags(workspace, [...cfg, "rust_analyzer"]).map((pkg) => ({
+    packages: packageBuilds(
+      workspace,
+      [...cfg, "rust_analyzer"],
+      run.cargoRun.unitFeatures,
+    ).map((pkg) => ({
       ...pkg,
-      folder: relative(run.project, pkg.folder).split(sep).join("/"),
+      folder: within(pkg.folder),
+      off: pkg.off.map(within),
+      on: pkg.on.map(within),
     })),
   };
 }
