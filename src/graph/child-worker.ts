@@ -15,8 +15,9 @@ import {
 } from "../backends/child-groups.js";
 
 export interface ChildWorker {
-  /** Sends a message, unless the child has gone (its exit answers). */
-  send(message: unknown): void;
+  /** Sends a message, unless the child has gone (its exit answers); `sent`
+   * is called once it is written, and may not be if the child ends first. */
+  send(message: unknown, sent?: () => void): void;
   /** Kills the child's process group. */
   kill(): void;
 }
@@ -72,9 +73,9 @@ export function startChildWorker(
   });
   return {
     // Nothing is handed to a child that has exited: it would never answer.
-    send: (message) => {
+    send: (message, sent) => {
       if (child.connected && child.exitCode === null && !child.signalCode)
-        child.send(message as never);
+        child.send(message as never, sent && (() => sent()));
     },
     kill,
   };
