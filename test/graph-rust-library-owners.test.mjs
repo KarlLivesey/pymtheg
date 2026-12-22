@@ -127,7 +127,10 @@ mod unread { elsewhere!(W); }
         "convert/impl#[Celsius][Debug]fmt().",
         "<convert::Celsius as Debug>::fmt",
       ],
-      ["convert/num/impl#[u16][`From<u8>`]from().", "<convert::num::u16 as From>::from"],
+      [
+        "convert/num/impl#[u16][`From<u8>`]from().",
+        "<convert::num::u16 as From>::from",
+      ],
       // The file where Rust looks for a module some macro declares.
       ["hidden/impl#[W][Tr]tr().", "<hidden::W as Tr>::tr"],
       // Which of the two is not said, or a macro may have written it.

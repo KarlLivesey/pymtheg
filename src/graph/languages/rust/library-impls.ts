@@ -34,6 +34,8 @@ export type LibraryImpls = {
   sysroot: string;
   /** Scanned files by absolute path; null when one could not be read. */
   files: Map<string, ScannedFile | null>;
+  /** Library roots by crate and version; null when the source is unknown. */
+  roots: Map<string, string | null>;
   /** Answers by SCIP symbol; null for none. */
   owners: Map<string, string | null>;
 };
@@ -41,7 +43,13 @@ export type LibraryImpls = {
 export const openLibraryImpls = (
   reader: DependencyReader,
   sysroot: string,
-): LibraryImpls => ({ reader, sysroot, files: new Map(), owners: new Map() });
+): LibraryImpls => ({
+  reader,
+  sysroot,
+  files: new Map(),
+  roots: new Map(),
+  owners: new Map(),
+});
 
 /** A module's contents in one cfg alternative, and the file they are in. */
 type Place = {
@@ -150,10 +158,7 @@ function placesOf(
 }
 
 const head = (path: string) =>
-  path
-    .replace(/<.*$/s, "")
-    .replace(/^.*::/s, "")
-    .replace(/^r#/, "");
+  path.replace(/<.*$/s, "").replace(/^.*::/s, "").replace(/^r#/, "");
 
 /**
  * The library path of a trait impl's item whose self type SCIP writes as a
@@ -185,7 +190,10 @@ function readOwner(from: LibraryImpls, p: ParsedSymbol): string | undefined {
   )
     return undefined;
   const modules = p.path.slice(0, at);
-  const root = crateRoot(from, p);
+  const crate = `${p.crate} ${p.version}`;
+  let root = from.roots.get(crate);
+  if (root === undefined)
+    from.roots.set(crate, (root = crateRoot(from, p) ?? null));
   const places = root && placesOf(from, root, modules);
   if (!places) return undefined;
   const has = (list: string[] | null, name: string) =>
@@ -205,8 +213,7 @@ function readOwner(from: LibraryImpls, p: ParsedSymbol): string | undefined {
     generic.length < ofTrait.length ||
     places.some(({ module }) =>
       module.derives.some(
-        (derive) =>
-          derive.type === head(self) && derive.trait === head(trait),
+        (derive) => derive.type === head(self) && derive.trait === head(trait),
       ),
     )
   )

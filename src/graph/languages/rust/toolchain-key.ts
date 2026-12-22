@@ -8,10 +8,7 @@ import { createHash } from "node:crypto";
 import { readdir, stat } from "node:fs/promises";
 import { join, posix, relative } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
-import {
-  ANALYZER_CONFIG,
-  type RustInstallation,
-} from "./toolchain-install.js";
+import { ANALYZER_CONFIG, type RustInstallation } from "./toolchain-install.js";
 import { readCacheFile } from "./toolchain-cache.js";
 import type { PreparedRun } from "./toolchain-prepare.js";
 import { skipped } from "./toolchain-run-folder.js";

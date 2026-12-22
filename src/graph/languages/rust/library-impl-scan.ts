@@ -46,8 +46,10 @@ export type ScannedFile = {
   macros: Map<string, MacroText[]>;
 };
 
+// Every character past ASCII counts as a letter: outside comments and
+// literals Rust allows it in names only.
 const TOKEN =
-  /\s+|\/\/[^\n]*|(\/\*)|(?:b|c)?r(#*)"|(?:b|c)?"(?:[^"\\]|\\[^])*"|b?'(?:[^'\\\n]|\\[^][^'\n]*)'|('[\p{ID_Start}_][\p{ID_Continue}_]*)|(?:r#)?([\p{ID_Start}_][\p{ID_Continue}_]*)|\d[\p{ID_Continue}_]*|=>|->|[^]/uy;
+  /[ \t\r\n]+|\/\/[^\n]*|(\/\*)|[bc]?r(#*)"|[bc]?"(?:[^"\\]|\\[^])*"|b?'(?:[^'\\\n]|[\ud800-\udbff][\udc00-\udfff]|\\[^][^'\n]*)'|('[A-Za-z_\x80-\uffff][\w\x80-\uffff]*)|(?:r#)?([A-Za-z_\x80-\uffff][\w\x80-\uffff]*)|\d\w*|=>|->|[^]/y;
 
 /** The file's tokens; comments, lifetimes and literals' text are left out. */
 function tokens(text: string): string[] | undefined {
@@ -56,8 +58,10 @@ function tokens(text: string): string[] | undefined {
   while (TOKEN.lastIndex < text.length) {
     const start = TOKEN.lastIndex;
     const m = TOKEN.exec(text)!;
-    const first = m[0][0]!;
-    if (m[1]) {
+    const first = m[0].charCodeAt(0);
+    if (first <= 32 || (first === 47 && m[0].startsWith("//"))) continue;
+    if (m[4]) out.push(m[4]);
+    else if (m[1]) {
       // Block comments nest.
       let depth = 1;
       const edge = /\/\*|\*\//g;
@@ -74,15 +78,14 @@ function tokens(text: string): string[] | undefined {
       TOKEN.lastIndex = end + 1 + m[2].length;
       out.push(text.slice(start, TOKEN.lastIndex));
     } else if (m[3]) out.push("'");
-    else if (m[4]) out.push(m[4]);
-    else if (!/\s/.test(first) && !m[0].startsWith("//")) out.push(m[0]);
+    else out.push(m[0]);
   }
   return out;
 }
 
 const CLOSE: Record<string, string> = { "(": ")", "[": "]", "{": "}" };
 const isWord = (token: string | undefined) =>
-  !!token && /^[\p{ID_Start}_]/u.test(token) && !/["']/.test(token);
+  !!token && /^[A-Za-z_\x80-\uffff][\w\x80-\uffff]*$/.test(token);
 
 /** Each opening bracket's closing one; undefined when they do not pair. */
 function pairs(list: readonly string[]): Map<number, number> | undefined {
@@ -293,7 +296,8 @@ function attributePaths(
   // The first argument of `cfg_attr` is its condition.
   for (let i = end + 1, first = name === "cfg_attr"; i < close; i++) {
     let next = i;
-    while (next < close && list[next] !== ",") next = (pair.get(next) ?? next) + 1;
+    while (next < close && list[next] !== ",")
+      next = (pair.get(next) ?? next) + 1;
     if (first) first = false;
     else if (name === "derive")
       out.push({ name: list.slice(i, next).join(""), at: i, derive: true });
