@@ -6,26 +6,28 @@ This release makes indexing after a TypeScript edit much faster, cuts the cost o
 
 Upgrading from 0.8.19 does not change your planning database. Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project.
 
+**If you trust a Rust project that has its own `rust-project.json`:** Pymtheg no longer reads that file or `.rust-project.json`, and uses the project's Cargo files instead. Until now a `rust-project.json` at the root turned rust-analyzer off. From this release, indexing such a trusted project runs its build scripts and macros, as in any other trusted Rust project (#2553).
+
 ### Faster code graph
 
-- Indexing again after editing one TypeScript file takes much less processor time: less than half on hono and mermaid and about 30% less on tRPC in our tests. Projects made up of large JavaScript bundles gain little (#2557).
-- In trusted Go projects, the step that uses the Go toolchain takes 51% to 70% less processor time (#2547).
+- Indexing again after editing one TypeScript file takes much less processor time: less than half on hono and mermaid and about 30% less on tRPC in our tests. Projects made up of large JavaScript bundles gain little. In exchange, a few calls no longer have a target when they go through a type that the compiler worked out by merging several others; the reason is `receiver-unverified` (#2557).
+- In trusted Go projects, the step that uses the Go toolchain took 51% to 70% less processor time in our tests (#2547).
 - Go projects with many platform-specific files, such as a vendored `golang.org/x/sys`, no longer slow down out of proportion. Very large ones can still take many minutes (#2552).
 - A TypeScript file that does not parse no longer slows down the whole index (#2548).
-- Indexing a trusted Rust project starts rust-analyzer once instead of twice. In our tests it took 1% to 37% less processor time, depending on the project, and up to about 30% more memory (#2553).
+- Indexing a trusted Rust project on Linux or macOS usually starts rust-analyzer once instead of twice. In our tests it took 1% to 37% less processor time, depending on the project, and up to about 30% more memory. On Windows, and with older Cargo versions, rust-analyzer still starts twice (#2553).
 
 ### More links
 
 - Trusted Rust projects now have links inside code under an attribute macro, such as an async `main` or an async test. In our tests, links with a known target rose from 72% to 89% on actix-web and from 63% to 72% on axum. This does not work on Windows yet (#2546).
-- Go calls of a function that another function returned, such as `stop := start(); stop()`, now have a target, and so do conversions to a type declared inside a function (#2555).
+- In Go, calling a function that another function returned, as in `stop := start(); stop()`, now has a target when `start` always returns a function written inside it. Conversions to a type declared inside a function have one too (#2555).
 - Every Go call without a target now says why (#2555).
-- A TypeScript file that does not parse now withholds only the links that depend on it (#2548).
+- A TypeScript file that does not parse now withholds only the links that depend on it. The reasons `taint-budget-exhausted` and `judge-budget-exhausted` no longer occur (#2548).
 - In trusted Rust projects, code that is switched off by a feature or a platform keeps the links that would be the same with it switched on (#2553).
 
 ### Fixes
 
 - In trusted Rust projects, ordinary code is no longer linked to a version of an item that only tests, a build script or another feature use. Where Pymtheg cannot tell which version applies, the link is left out and says so, so some links that were right are gone too (#2553).
-- A Rust macro that fails only in a file's test code no longer costs the whole project its rust-analyzer links (#2553).
+- A Rust macro that fails only in a file's test code no longer costs the whole project its rust-analyzer links, on Linux and macOS (#2553).
 - When the Go type checker had proven a call into a library, other methods of the same name in your project could be shown instead. The proven one is now shown (#2555).
 
 ### Plans
