@@ -393,7 +393,13 @@ test("a first index by number survives a second run, a kill and a restart", asyn
     open.close();
     return { files, unresolved: unresolved > 0, syntax };
   };
-  const syntaxOnly = { files: now.length, unresolved: true, syntax: true };
+  // A file that does not parse waits for the analysis, which says why.
+  const parsing = now.filter(({ file }) => file.result.status !== "failed");
+  const syntaxOnly = {
+    files: parsing.length,
+    unresolved: true,
+    syntax: true,
+  };
   assert.deepEqual(answers(), syntaxOnly);
   // The next run keeps the early files and is told of no file before its own.
   direct.db.exec(
