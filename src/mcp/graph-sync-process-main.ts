@@ -29,6 +29,8 @@ serveGraphRequests({
   // tenth of memory. Above it nothing is kept and each sync runs as before.
   // Its resolver setup, then its caches (stored links, labels), count beside
   // the facts; what does not fit is dropped and the program kept.
+  // A module's decoded inputs (Go's) have the same bound where it is above
+  // their own (session.ts), and rest at about twice their stored JSON.
   // This process ends when idle, and its memory with it.
   programBytes: Math.floor(totalmem() / 64),
   port: {
