@@ -10,6 +10,7 @@ import { guard } from "../../kept-input.js";
 import type { DependencySource } from "./dependency-table.js";
 import type { OpenReason } from "./decision.js";
 import { createGoResolver, runGoResolver } from "./resolve.js";
+import type { UnresolvedReason } from "./unresolved-reason.js";
 import type { ToolchainNote } from "./toolchain-route.js";
 
 /** A link whose possible targets exceed the cap for its kind of decision. */
@@ -33,8 +34,10 @@ export interface LinkNote {
    * member's declaring owner is not provable from the checkout (C-14).
    */
   library?: "library-member-unproven";
-  /** Unresolved: a call through a parameter, result or receiver (`local`). */
-  local?: true;
+  /** Unresolved, with none of the notes above: why the call has no target. */
+  unresolved?: UnresolvedReason;
+  /** The call runs a func literal that its target function returned. */
+  closure?: true;
   /** Decided by the toolchain route (see Decision.toolchain). */
   toolchain?: ToolchainNote;
 }
@@ -182,7 +185,9 @@ export function linkNotes(
   for (const [linkId, files] of resolver.invalid) note(linkId).invalid = files;
   for (const linkId of resolver.libraryMembers)
     note(linkId).library = "library-member-unproven";
-  for (const linkId of resolver.locals) note(linkId).local = true;
+  for (const [linkId, reason] of resolver.unresolved)
+    note(linkId).unresolved = reason;
+  for (const linkId of resolver.closures) note(linkId).closure = true;
   for (const [linkId, decided] of resolver.toolchain)
     note(linkId).toolchain = decided;
   return output;

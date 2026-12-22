@@ -49,8 +49,8 @@ export interface ToolchainFact {
   /**
    * A standard-library or dependency object as go/types selected it: the
    * declaring package's path, the symbol (`Name`, or `Owner.Name` for a
-   * field or concrete method with its declaring named type; absent when the
-   * owner is not a named type of that package, or for an interface method),
+   * field or method with its declaring named type; absent when the owner is
+   * not a named type of that package),
    * and whether the package is in GOROOT (`std`) or a dependency (`dep`).
    */
   l?: [string, string | null, "std" | "dep"];

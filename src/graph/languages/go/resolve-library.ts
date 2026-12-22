@@ -16,6 +16,7 @@ import {
   type PackageName,
 } from "./dependency-names.js";
 import {
+  type Entity,
   exported,
   externalValue,
   type FileInfo,
@@ -315,6 +316,18 @@ export function libraryOf(
   return libraryTarget(r, bound.origin, bound.path, name, "import-binding");
 }
 
+/** The type of the value that `x` in `x.name` denotes; undefined when it is none. */
+export function receiverType(r: GoResolver, x: Entity): TypeValue | undefined {
+  if (x.e === "value") return x.type;
+  if (x.e === "external") return externalValue(x);
+  if (x.e === "syms" && !x.syms.every(isTypeSymbol))
+    return sameType(
+      r,
+      x.syms.map((symbol) => valueType(r, symbol, 1)),
+    );
+  return undefined;
+}
+
 /**
  * A member selected on a value whose type is outside the checkout and
  * comes from a library package (`buf.Write` on a `bytes.Buffer`, a field
@@ -331,15 +344,7 @@ export function libraryMember(
   if (desc?.k !== "sel") return false;
   const info = r.files.get(link.file);
   if (!info) return false;
-  const base = denote(r, staticDesc(desc.x), link.file, 0);
-  let type: TypeValue | undefined;
-  if (base.e === "value") type = base.type;
-  else if (base.e === "external") type = externalValue(base);
-  else if (base.e === "syms" && !base.syms.every(isTypeSymbol))
-    type = sameType(
-      r,
-      base.syms.map((symbol) => valueType(r, symbol, 1)),
-    );
+  const type = receiverType(r, denote(r, staticDesc(desc.x), link.file, 0));
   if (type?.kind !== "external") return false;
   const name = type.name.replace(/(\(\))+$/, "");
   const dot = name.lastIndexOf(".");
@@ -365,8 +370,8 @@ export function libraryMember(
  * The toolchain route's library target (W3-L facts, C-14): a builtin, or
  * the standard-library or dependency object go/types selected. A member
  * gets `declaring-owner` with the declaring named type go/types reports
- * (after promotion); an interface method (dispatch) or a member without a
- * named owner gets none.
+ * (after promotion), for an interface's method the interface that declares
+ * it; a member without a named owner gets none.
  */
 export function toolchainLibrary(
   r: GoResolver,
@@ -398,14 +403,7 @@ export function toolchainLibrary(
           "declared-builtin",
         )
       : undefined;
-  // A method of a standard-library interface is its static callee (C-17):
-  // the interface that declares it. Other interfaces' methods are dispatch.
-  if (
-    !fact.l ||
-    (fact.c === "iface" && fact.l[2] !== "std") ||
-    fact.c === "typeparam"
-  )
-    return undefined;
+  if (!fact.l) return undefined;
   const [unit, symbol, cls] = fact.l;
   if (!symbol || !unit) return undefined;
   const info = r.files.get(link.file);

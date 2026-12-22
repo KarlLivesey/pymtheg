@@ -14,7 +14,11 @@ import {
   PREDECLARED_VALUES,
 } from "./model.js";
 import { position } from "./failure.js";
-import { type Binding, rootKind } from "./extract-bindings.js";
+import {
+  type Binding,
+  type ReturnedValue,
+  rootKind,
+} from "./extract-bindings.js";
 import {
   addLink,
   declare,
@@ -304,14 +308,22 @@ function walkNode(ex: GoExtractor, node: Node): void {
     case "struct_type":
       // An anonymous struct type (literal, field or variable type).
       return localStruct(ex, node);
-    case "func_literal":
+    case "func_literal": {
+      // Its `return` statements are not the enclosing function's.
+      const returns = ex.returns;
+      ex.returns = undefined;
       scoped(ex, () => {
         declareParameters(ex, fieldOf(node, "parameters"));
         declareParameters(ex, fieldOf(node, "result"));
         const body = fieldOf(node, "body");
         if (body) walkChildren(ex, body);
       });
+      ex.returns = returns;
       return;
+    }
+    case "return_statement":
+      ex.returns?.push(returnedValues(ex, node));
+      return walkChildren(ex, node);
     case "parameter_declaration":
     case "variadic_parameter_declaration": {
       const type = fieldOf(node, "type");
@@ -448,6 +460,18 @@ function walkCall(ex: GoExtractor, node: Node): void {
   }
   if (typeArguments) walk(ex, typeArguments);
   if (args) walk(ex, args);
+}
+
+function returnedValues(ex: GoExtractor, node: Node): ReturnedValue[] {
+  return named(named(node)[0]).map((item): ReturnedValue => {
+    const value = unparen(item);
+    if (value.type === "func_literal") return "literal";
+    const bound = lookupLocal(ex.scopes, value.text);
+    if (value.type === "nil") return bound ? "other" : "nil";
+    return value.type === "identifier" && bound?.k === "ref"
+      ? (bound.b as Binding)
+      : "other";
+  });
 }
 
 /** The unbound predeclared type name under one or more `*` of a callee, `(*byte)`. */
