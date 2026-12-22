@@ -106,18 +106,6 @@ export const PROGRAM_READERS: Record<
     declines:
       "a loading program reads a nonquiet failure (a quiet one is bound by no name and declares no global, so no link rests on it), or the edited file newly names a failed file",
   },
-  "instantiation-bound": {
-    where: "checker-bound.ts boundFor",
-    reads: "the per-call instantiation bound a test sets for a checker",
-    feeds: "where warm-up calls stop (warm-up covers the outcomes)",
-    outside: "a number per checker; it reads no file",
-  },
-  "warm-up": {
-    where: "analysis-session.ts warmProgram",
-    reads: "every file through the checker, in program order",
-    feeds: "the checker's caches (the order W2-D fixes)",
-    surface: ["inferred"],
-  },
   "own-file": {
     where:
       "analysis-session.ts failNonReturning; analysis-group.ts analyzeGroup, the syntactic diagnostics pass",

@@ -94,10 +94,6 @@ export function extractFile(
     visit,
   } = ex;
 
-  // Ask for declaration types in source order first, so each inference step
-  // builds on an already computed one instead of recursing through the chain.
-  // The whole program is warmed in program order before extraction (index.ts).
-
   if (
     !globals.hasNode &&
     !globals.expectsNode &&

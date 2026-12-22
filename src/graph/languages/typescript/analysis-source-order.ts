@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { statistics } from "./analysis-common.js";
-import { flowLimit } from "./checker-bound.js";
+import { flowLimit } from "./flow-limit.js";
 import { isFunctionLike, unwrap } from "./symbols-syntax.js";
 
 /** The checker joins immediately invoked functions to the outer flow. */
@@ -21,14 +21,13 @@ function repeatedInvocations(source: ts.SourceFile): boolean {
 export type SourceOrderCheck = (
   checker: ts.TypeChecker,
   source: ts.SourceFile,
-  phase: "warm" | "extract",
 ) => boolean;
 
 /**
- * Let the checker cache JavaScript flow types in source order before
- * extraction asks out of order. With repeated top-level IIFEs, even
- * warming declarations can retrace the whole preceding flow, so check
- * those roots before their first warm-up query.
+ * A JavaScript bundle of immediately invoked functions is one long flow to
+ * the checker, which walks it again for each question extraction asks out of
+ * order. Checking such a file first, top to bottom, fills the checker's flow
+ * caches in one pass.
  *
  * On a throw or TS2563, the checker may have disabled flow analysis for
  * every later question. Return false to discard it and disable optional
@@ -36,13 +35,11 @@ export type SourceOrderCheck = (
  */
 export function sourceOrderCheck(): SourceOrderCheck {
   let enabled = flowLimit.watched;
-  const early = new WeakMap<ts.TypeChecker, WeakSet<ts.SourceFile>>();
-  return (checker, source, phase) => {
+  return (checker, source) => {
     if (
       !enabled ||
       !(source.flags & ts.NodeFlags.JavaScriptFile) ||
-      early.get(checker)?.has(source) ||
-      (phase === "warm" && !repeatedInvocations(source))
+      !repeatedInvocations(source)
     )
       return true;
     const reports = flowLimit.reports;
@@ -52,14 +49,7 @@ export function sourceOrderCheck(): SourceOrderCheck {
           getDiagnostics(file: ts.SourceFile): readonly ts.Diagnostic[];
         }
       ).getDiagnostics(source);
-      if (flowLimit.reports === reports) {
-        if (phase === "warm") {
-          let checked = early.get(checker);
-          if (!checked) early.set(checker, (checked = new WeakSet()));
-          checked.add(source);
-        }
-        return true;
-      }
+      if (flowLimit.reports === reports) return true;
     } catch {
       // A failed optional check leaves the same need for a fresh checker.
     }

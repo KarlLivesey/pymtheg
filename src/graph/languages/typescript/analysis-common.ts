@@ -36,8 +36,6 @@ export interface TypeScriptModuleOptions {
   programCharacters?: number;
   /** Called before every checker call the module makes; may throw. */
   checkerFault?: (method: string, node: ts.Node | undefined) => void;
-  /** Instantiations per warm-up query (QUERY_INSTANTIATIONS otherwise). */
-  checkerInstantiations?: number;
   /** Called before each file's syntax-phase check; may throw. */
   syntaxFault?: (path: string) => void;
   /**
