@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // Temporary: see .github/workflows/mac-memory.yml. One build (argument 1): what it reads, a small index, an edit under auto-sync.
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -23,7 +24,6 @@ const mb = (n) => Math.round(n / 2 ** 20);
 const { usableMemory } = await load("graph/usable-memory.js"), { processesFor } = await load("graph/parse-pool.js"), { analysisWorkers } = await load("graph/languages/typescript/analysis-parallel.js");
 const t = performance.now(), usable = usableMemory(), ms = performance.now() - t;
 console.log(`${name}: total ${mb(totalmem())} MB, free ${mb(freemem())}, usable ${mb(usable)} (read in ${ms.toFixed(1)} ms); parse processes for 640 files ${processesFor({ files: 640, characters })?.count ?? 0}, for 4,000 ${processesFor({ files: 4000, characters: 4e7 })?.count ?? 0}; analysis workers at most ${analysisWorkers(8, 640)}`);
-const started = performance.now(), u = process.resourceUsage();
 const r = spawnSync(process.execPath, [resolve(build, "scripts/reindex/cold-once.ts"), dist, root, root + ".sqlite", "same", metrics], { encoding: "utf8" });
 if (r.status) console.log(r.stderr.slice(-600));
 const { counts, wallMs } = JSON.parse(readFileSync(metrics, "utf8"));
