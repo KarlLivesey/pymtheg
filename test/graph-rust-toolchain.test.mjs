@@ -149,7 +149,8 @@ test("gates: a checkout answer at the link's own name site upgrades an unresolve
 });
 
 /** Code under conditions the gate project's configuration does not meet. */
-const OFF = `pub fn helper() {}
+const OFF = `use far::*;
+pub fn helper() {}
 #[cfg(unix)]
 fn twin() {}
 #[cfg(windows)]
@@ -168,6 +169,8 @@ impl Named for helper { fn helper() {} fn f() { helper(); } }
 pub fn made() {}
 #[cfg(feature = "extra")]
 fn uses_made() { made(); }
+#[cfg(feature = "extra")]
+mod globs { use far::*; fn f() { made(); } fn g() { elsewhere(); } }
 `;
 
 test("gates: in code its configuration switches off, an answer stands only when it would be the same with the code on", async () => {
@@ -181,16 +184,19 @@ test("gates: in code its configuration switches off, an answer stands only when 
     });
     const scip = join(root, "answer.scip");
     const outer = sym("off/helper().");
-    const calls = [...OFF.matchAll(/(helper|twin|made)\(\);/g)].map((m) => {
-      const before = OFF.slice(0, m.index).split("\n");
-      const column = before.at(-1).length;
-      return [
-        before.length - 1,
-        column,
-        column + m[1].length,
-        m[1] === "helper" ? outer : sym(`off/${m[1]}().`),
-      ];
-    });
+    const calls = [...OFF.matchAll(/(helper|twin|made|elsewhere)\(\);/g)].map(
+      (m) => {
+        const before = OFF.slice(0, m.index).split("\n");
+        const column = before.at(-1).length;
+        return [
+          before.length - 1,
+          column,
+          column + m[1].length,
+          { helper: outer, elsewhere: sym("caller().") }[m[1]] ??
+            sym(`off/${m[1]}().`),
+        ];
+      },
+    );
     writeFileSync(
       scip,
       gateScip(undefined, {
@@ -263,6 +269,13 @@ test("gates: in code its configuration switches off, an answer stands only when 
           // An attribute macro over the item is no condition.
           [
             OFF.indexOf("pub fn made"),
+            `${dump.state.configuration}, which switches this code off`,
+          ],
+          // A glob there may bind a name found outside, unless the same glob
+          // is what bound it there.
+          [null, "withheld:switched-off"],
+          [
+            GATES["src/lib.rs"].indexOf("pub fn caller"),
             `${dump.state.configuration}, which switches this code off`,
           ],
         ],

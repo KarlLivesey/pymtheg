@@ -20,6 +20,14 @@ type Result = AnalyzedFile["result"];
 type Link = Result["links"][number];
 type Range = readonly [start: number, end: number];
 
+interface ScopedImport {
+  scope: string;
+  name: string;
+  glob: boolean;
+  path: string;
+  range: Range;
+}
+
 /** What a file's switched-off code declares, and where. */
 interface SwitchedOffFile {
   ranges: readonly Range[];
@@ -33,7 +41,9 @@ interface SwitchedOffFile {
     /** A bare name can mean it: not an impl, a variant or a member. */
     binds: boolean;
   }[];
-  imports: { scope: string; name: string; glob: boolean; range: Range }[];
+  imports: ScopedImport[];
+  /** What the code around it binds by name, and its globs. */
+  outside: { names: { scope: string; name: string }[]; globs: ScopedImport[] };
   /** Scopes where a macro may add items, unless the scope itself is on. */
   macroScopes: string[];
 }
@@ -42,6 +52,10 @@ export type SwitchedOffCode = ReadonlyMap<string, SwitchedOffFile>;
 
 const inside = (ranges: readonly Range[], { start, end }: Link["range"]) =>
   ranges.some(([from, to]) => from <= start && end <= to);
+/** Whether a bare name can mean it: not an impl, a variant or a member. */
+const bindsName = (kind: string, identity: string) =>
+  !["impl", "variant", "method"].includes(kind) &&
+  !/(^|::)impl\b/.test(identity);
 const scopeOf = (data: unknown) => {
   const scope = (data as { scope?: unknown } | undefined)?.scope;
   return typeof scope === "string" ? scope : "";
@@ -62,6 +76,7 @@ export function switchedOffCode(
       module: moduleOf(path),
       items: [],
       imports: [],
+      outside: { names: [], globs: [] },
       macroScopes: [],
     };
     const on = new Set([""]);
@@ -73,22 +88,27 @@ export function switchedOffCode(
           name,
           range: [range.start, range.end],
           kind,
-          binds:
-            !["impl", "variant", "method"].includes(kind) &&
-            !/(^|::)impl\b/.test(identity),
+          binds: bindsName(kind, identity),
         });
-      else on.add(scope ? `${scope}::${name}` : name);
+      else {
+        on.add(scope ? `${scope}::${name}` : name);
+        if (bindsName(kind, identity)) file.outside.names.push({ scope, name });
+      }
     }
     for (const { kind, targetName, range, data } of result.links) {
-      if (kind !== "imports" || !inside(ranges, range)) continue;
+      if (kind !== "imports") continue;
       const { alias, glob } = (data ?? {}) as Record<string, Json>;
-      file.imports.push({
+      const use = {
         scope: scopeOf(data),
         name:
           typeof alias === "string" && alias ? alias : lastSegment(targetName),
         glob: !!glob || targetName.endsWith("*"),
-        range: [range.start, range.end],
-      });
+        path: targetName,
+        range: [range.start, range.end] as const,
+      };
+      if (inside(ranges, range)) file.imports.push(use);
+      else if (use.glob) file.outside.globs.push(use);
+      else file.outside.names.push(use);
     }
     const { opaqueItemScopes = [], standardMacroScopes = [] } = (result.data ??
       {}) as {
@@ -181,6 +201,14 @@ export function standsSwitchedOff(
     return !around.some(({ kind }) => kind !== "function" && kind !== "method");
   const scope = scopeOf(rest);
   const visible = (place: string) => inScopeChain(place, scope);
+  // The same glob is written around the code too and nothing there comes
+  // before it: whatever it binds the name to is what was found.
+  const repeats = ({ path }: ScopedImport) =>
+    !/^(self|super)\b/.test(path) &&
+    off.outside.globs.some((use) => use.path === path && visible(use.scope)) &&
+    !off.outside.names.some(
+      (item) => item.name === first && visible(item.scope),
+    );
   return !(
     off.items.some(
       (item) =>
@@ -191,7 +219,7 @@ export function standsSwitchedOff(
     ) ||
     off.imports.some(
       (use) =>
-        (use.glob || use.name === first) &&
+        (use.glob ? !repeats(use) : use.name === first) &&
         visible(use.scope) &&
         !(use.range[0] === start && use.range[1] === end),
     ) ||
