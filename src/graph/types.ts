@@ -800,6 +800,11 @@ export interface GraphStorage {
    */
   claimIndexRun?(): StorageResult<void>;
   /**
+   * Builds the link indexes a first index left out while it wrote its early
+   * rows; does nothing when this run left none out.
+   */
+  buildLinkIndexes?(): StorageResult<void>;
+  /**
    * C-62: a synchronous check the run's first write after this call makes
    * under its write lock, before it publishes anything: false means the
    * capture is stale, and the run writes nothing.
@@ -824,8 +829,17 @@ export interface GraphStorage {
    */
   writeBatch?<T>(action: () => Promise<T>): Promise<T>;
   failedFiles?(): StorageResult<FailedFile[]>;
-  /** parseFailure distinguishes cacheable parser failures from retryable project failures. */
-  replaceFile(file: GraphFile, parseFailure?: boolean): StorageResult<void>;
+  /**
+   * parseFailure distinguishes cacheable parser failures from retryable
+   * project failures. `early`: the run writes this file again once it is
+   * analysed, so its record may leave out the symbols and links that its
+   * own rows hold.
+   */
+  replaceFile(
+    file: GraphFile,
+    parseFailure?: boolean,
+    early?: boolean,
+  ): StorageResult<void>;
   removeFile(path: string): StorageResult<void>;
   findSymbols(query?: SymbolQuery): StorageResult<GraphSymbol[]>;
   symbolReferences?(ids: ReadonlySet<string>): StorageResult<SymbolReference[]>;

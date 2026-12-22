@@ -104,19 +104,38 @@ const deferredIndexes = [
   "graph_symbol_kind_file",
   "graph_symbol_kind",
 ];
-const deferredIndexDefinitions = deferredIndexes.map(
-  (name) =>
-    new RegExp(`CREATE INDEX IF NOT EXISTS ${name} ON [^;]*;`).exec(
-      graphTables,
-    )![0],
-);
+/**
+ * The links' file and module indexes. A cold index's early rows are all of
+ * new files, whose writes look up no link. These two are dropped with the
+ * ones above and built once the early rows are written, before analysis,
+ * whose writes find a file's links through them. The source, target and
+ * resolution indexes stay: an early answer finds a symbol's calls and
+ * callers through them.
+ */
+const deferredLinkIndexes = ["graph_link_file", "graph_link_module"];
+const allDeferredIndexes = [...deferredIndexes, ...deferredLinkIndexes];
+const indexDefinitions = (names: readonly string[]) =>
+  names
+    .map(
+      (name) =>
+        new RegExp(`CREATE INDEX IF NOT EXISTS ${name} ON [^;]*;`).exec(
+          graphTables,
+        )![0],
+    )
+    .join("\n");
+const deferredDefinitions = indexDefinitions(allDeferredIndexes);
+const deferredLinkDefinitions = indexDefinitions(deferredLinkIndexes);
 /** Drops the deferred indexes, inside a cold run's claim transaction. */
 export function dropDeferredIndexes(db: DatabaseSync): void {
-  db.exec(deferredIndexes.map((name) => `DROP INDEX ${name};`).join("\n"));
+  db.exec(allDeferredIndexes.map((name) => `DROP INDEX ${name};`).join("\n"));
 }
 /** Builds the deferred indexes that are missing (none, if all are there). */
 export function restoreDeferredIndexes(db: DatabaseSync): void {
-  db.exec(deferredIndexDefinitions.join("\n"));
+  db.exec(deferredDefinitions);
+}
+/** Builds the links' deferred indexes that are missing. */
+export function restoreLinkIndexes(db: DatabaseSync): void {
+  db.exec(deferredLinkDefinitions);
 }
 
 /**
@@ -380,7 +399,8 @@ export function schemaCurrent(db: DatabaseSync): boolean {
     return (
       schema === GRAPH_SCHEMA &&
       graphObjects.every(
-        (name) => names.has(name) || (marked && deferredIndexes.includes(name)),
+        (name) =>
+          names.has(name) || (marked && allDeferredIndexes.includes(name)),
       ) &&
       names.has("graph_index_dirty_graph_files_INSERT") &&
       names.has("graph_rollup_member_removed") &&

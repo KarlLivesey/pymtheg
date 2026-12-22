@@ -36,16 +36,20 @@ export async function publishEarly(
     { symbols, links }: Outline,
   ) => {
     const { diagnostics, data } = file.result;
-    await store.replaceFile({
-      ...file,
-      result: {
-        status,
-        diagnostics,
-        ...(data !== undefined ? { data } : {}),
-        symbols,
-        links,
+    await store.replaceFile(
+      {
+        ...file,
+        result: {
+          status,
+          diagnostics,
+          ...(data !== undefined ? { data } : {}),
+          symbols,
+          links,
+        },
       },
-    });
+      false,
+      true,
+    );
   };
   for (const module of modules)
     if (module.outline)
