@@ -5,6 +5,7 @@
 // counted, never listed; a file's level reads only that file's own links.
 import { FILE_PAGE_SIZE } from "../shared/graph-pages.js";
 import { extendLineStarts, lineOf } from "../shared/lines.js";
+import { linkEnd } from "../graph/store-link-ends.js";
 import { fileSummaryIndex } from "../graph/store-schema.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
@@ -383,7 +384,7 @@ export function fileView(
   }
   // Links into this file: the files with the most are read one by one; any
   // number of others are counted together, per declaration, in SQL.
-  const incoming = `FROM graph_symbols t JOIN graph_links l ON l.target=t.id
+  const incoming = `FROM graph_symbols t JOIN graph_links l ON ${linkEnd("l.target", "t.id")}
     WHERE t.file=:path AND l.file<>:path AND l.kind<>'${STRUCTURE}'`;
   const incomingAllOf = `FROM graph_symbols t JOIN graph_candidates c ON c.symbol=t.id
     JOIN graph_links l ON l.id=c.link
