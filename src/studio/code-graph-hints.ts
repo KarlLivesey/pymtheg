@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One actionable example from the selected node's outgoing links.
+import { linkEnd } from "../graph/store-link-ends.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import { STRUCTURE } from "./code-graph.js";
 import type { FanCount, NodeRef } from "./code-graph-detail.js";
@@ -32,13 +33,13 @@ function missingCrateSource(store: SqliteGraphStore, node: NodeRef) {
               json_extract(l.body,'$.targetName') AS name,
               json_extract(l.body,'$.range.start') AS start, t.unit AS crate
        FROM graph_links l JOIN graph_library_targets t ON t.link=l.id
-       WHERE l.${node.type === "symbol" ? "source" : "file"}=?
+       WHERE ${node.type === "symbol" ? linkEnd("l.source", "?") : "l.file=?"}
        AND +l.resolution='library' AND l.kind<>'${STRUCTURE}'
        AND json_extract(l.body,'$.data.uncertainty')='dependency-not-downloaded'
        AND t.role='target' AND t.ecosystem='cargo' AND t.symbol IS NULL
        ORDER BY start,l.id LIMIT 1`,
     )
-    .get(node.type === "symbol" ? node.id : node.path);
+    .get(...(node.type === "symbol" ? [node.id, node.id] : [node.path]));
 }
 
 function unresolvedExample(
@@ -64,12 +65,12 @@ function unresolvedExample(
               json_extract(body,'$.targetName') AS name,
               json_extract(body,'$.range.start') AS start,
               json_extract(body,'${reason}') AS hint
-       FROM graph_links WHERE ${node.type === "symbol" ? "source" : "file"}=?
+       FROM graph_links WHERE ${node.type === "symbol" ? linkEnd("source", "?") : "file=?"}
        AND +resolution='unresolved' AND kind<>'${STRUCTURE}'
        AND ${match}
        ORDER BY ${go ? "" : "(hint='missing-global-types') DESC,"}start,id LIMIT 1`,
     )
-    .get(node.type === "symbol" ? node.id : node.path);
+    .get(...(node.type === "symbol" ? [node.id, node.id] : [node.path]));
 }
 
 export function linkHints(

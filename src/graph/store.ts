@@ -28,7 +28,8 @@ import {
   type Sql,
 } from "./store-link-writes.js";
 import * as linkRows from "./store-links.js";
-import { readCommandSnapshot } from "./store-runs.js";
+import { linkEnd } from "./store-link-ends.js";
+import { buildEndIndexes, readCommandSnapshot } from "./store-runs.js";
 import * as symbolRows from "./store-symbols.js";
 import type {
   ContextFile,
@@ -310,6 +311,7 @@ export function replaceFileUnhooked(
       parseFailure,
       sql,
       (link) => storeHooks.insertLink(store, link, sql),
+      () => buildEndIndexes(store),
     );
   });
 }
@@ -398,8 +400,8 @@ export function outgoing(
   store.readCheckpoint?.();
   return selectLinks(
     store,
-    `l.source=?${kind === undefined ? "" : " AND l.kind=?"}`,
-    kind === undefined ? [id] : [id, kind],
+    `${linkEnd("l.source", "?")}${kind === undefined ? "" : " AND l.kind=?"}`,
+    kind === undefined ? [id, id] : [id, id, kind],
   );
 }
 export function incoming(
@@ -411,8 +413,8 @@ export function incoming(
   const filter = kind === undefined ? "" : " AND kind=?";
   return selectLinks(
     store,
-    `l.id IN (SELECT id FROM graph_links WHERE target=?${filter} UNION SELECT link FROM graph_candidates WHERE symbol=?${filter})`,
-    kind === undefined ? [id, id] : [id, kind, id, kind],
+    `l.id IN (SELECT id FROM graph_links WHERE ${linkEnd("target", "?")}${filter} UNION SELECT link FROM graph_candidates WHERE symbol=?${filter})`,
+    kind === undefined ? [id, id, id] : [id, id, kind, id, kind],
   );
 }
 export function unresolved(store: SqliteGraphStore): GraphLink[] {
@@ -858,24 +860,24 @@ export function callLinksUnhooked(
           PARTITION BY coalesce(l.target,c.symbol) ORDER BY ${sourceOrder}
         ) AS position
         FROM graph_links l LEFT JOIN graph_candidates c ON c.link=l.id AND l.target IS NULL
-        WHERE l.source=? AND l.kind='calls' AND (l.target IS NOT NULL OR c.symbol IS NOT NULL)
+        WHERE ${linkEnd("l.source", "?")} AND l.kind='calls' AND (l.target IS NOT NULL OR c.symbol IS NOT NULL)
       ) WHERE position=1)`,
-      [id],
+      [id, id],
       limit,
       sourceOrder,
     );
   return direction === "outgoing"
     ? selectLinks(
         store,
-        "l.source=? AND l.kind='calls'",
-        [id],
+        `${linkEnd("l.source", "?")} AND l.kind='calls'`,
+        [id, id],
         limit,
         sourceOrder,
       )
     : selectLinks(
         store,
-        "l.id IN (SELECT id FROM graph_links WHERE target=? AND kind='calls' UNION SELECT link FROM graph_candidates WHERE symbol=? AND kind='calls')",
-        [id, id],
+        `l.id IN (SELECT id FROM graph_links WHERE ${linkEnd("target", "?")} AND kind='calls' UNION SELECT link FROM graph_candidates WHERE symbol=? AND kind='calls')`,
+        [id, id, id],
         limit,
         sourceOrder,
       );
@@ -896,8 +898,8 @@ export function incomingLinks(
   const values = [id, ...(kinds ?? [])];
   return selectLinks(
     store,
-    `l.id IN (SELECT id FROM graph_links WHERE target=?${filter} UNION SELECT link FROM graph_candidates WHERE symbol=?${filter})`,
-    [...values, ...values],
+    `l.id IN (SELECT id FROM graph_links WHERE ${linkEnd("target", "?")}${filter} UNION SELECT link FROM graph_candidates WHERE symbol=?${filter})`,
+    [id, ...values, ...values],
     limit,
     sourceOrder,
   );

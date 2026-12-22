@@ -20,6 +20,7 @@ import {
 } from "./store-run-state.js";
 import {
   restoreDeferred,
+  restoreEndIndexes,
   restoreLinkIndexes,
   schemaCurrent,
 } from "./store-schema.js";
@@ -337,6 +338,17 @@ export function buildLinkIndexes(store: SqliteGraphStore): void {
   if (run.state !== "written" || !run.linkIndexesDeferred) return;
   storeHooks.transaction(store, () => restoreLinkIndexes(store.db));
   run.linkIndexesDeferred = false;
+}
+/**
+ * Builds the links' full source and target indexes, inside a write, if this
+ * run's claim dropped them: SQLite finds the links of a deleted symbol
+ * through them, and would read every link for each without.
+ */
+export function buildEndIndexes(store: SqliteGraphStore): void {
+  const run = store.indexRun;
+  if (run.state !== "written" || !run.endIndexesDeferred) return;
+  restoreEndIndexes(store.db);
+  run.endIndexesDeferred = false;
 }
 /**
  * C-45: the completion record as the current run's baseline snapshot read

@@ -28,6 +28,7 @@ import {
   fileStatusIndex,
   forgetStatements,
   readGraphProject,
+  restoreEndIndexes,
   restoreLinkIndexes,
   restoreTriggers,
   schemaCurrent,
@@ -554,9 +555,11 @@ export function transactionUnhooked(
         !run.takeOver &&
         !store.db.prepare("SELECT 1 FROM graph_files LIMIT 1").get();
       run.triggersDeferred = run.linkIndexesDeferred;
+      run.endIndexesDeferred = run.linkIndexesDeferred;
       if (run.triggersDeferred) dropDeferred(store.db);
       else if (run.takeOver) {
         restoreLinkIndexes(store.db);
+        restoreEndIndexes(store.db);
         restoreTriggers(store.db);
       }
       const claimVersion = storeHooks.commandDataVersion(store);
