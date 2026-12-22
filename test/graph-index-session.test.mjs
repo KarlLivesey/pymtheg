@@ -158,6 +158,11 @@ test("seeded edits through one production session each equal a cold index", asyn
     "src/n.rs": "pub fn n() -> u32 {\n    4\n}\n",
   });
   try {
+    // A fixed project id: the kept facts hold digests of ids made from it,
+    // and with about one random id in 250 such a digest shares a word
+    // filter's bit with a changed name, so nameTexts counts a file more.
+    mkdirSync(dirname(graphAt(root)), { recursive: true });
+    graphStore.close(openSqliteGraphStore(graphAt(root), "session-edits"));
     // A session that may keep a program, as the sync child process's: the
     // Rust analysis keeps its process and every file's facts (resident.ts).
     const session = indexSession({ programBytes: 1024 * 1024 });
