@@ -877,7 +877,7 @@ through `pc-tools headless`; no GUI correctness assertion uses elapsed time.
 ## History space
 
 Back up the project before upgrading. The first writable open upgrades the
-planning database to format 10. Older Pymtheg versions cannot open it.
+planning database to format 11. Older Pymtheg versions cannot open it.
 
 In Architecture, choose **More → History space** to see retained bytes, both
 limits, reusable database space and available disk space. If a document save
