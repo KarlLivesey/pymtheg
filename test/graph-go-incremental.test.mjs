@@ -392,6 +392,34 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     await reach.step("it imports that package");
     reach.put("c/c.go", unknown);
     await reach.step("that import is removed again");
+    // A method written on an alias is the aliased type's: a type elsewhere
+    // that embeds that type, naming neither, gains or loses an interface.
+    const aliased = project("aliased");
+    const param = "package model\n\ntype Param struct{}\n";
+    const client = (version, receiver, type) =>
+      `package service\n\nimport "example.com/m/${version}"\n\ntype Client struct{}\n\ntype Older = Client\n\ntype Legacy = Older\n\nfunc (${receiver}) Send(p ${type}) {}\n`;
+    aliased.put(
+      "v1/param.go",
+      `${param}\ntype Other struct{}\n\ntype Sender interface{ Send(Param) }\n`,
+    );
+    aliased.put("v2/param.go", param);
+    // The package's first file, which holds its package symbol, is another.
+    aliased.put("service/a.go", "package service\n");
+    aliased.put(
+      "adapter/a.go",
+      'package adapter\n\nimport "example.com/m/service"\n\ntype Wrapper struct{ service.Client }\n\ntype Pointer struct{ *service.Client }\n',
+    );
+    for (const [version, receiver, type, what] of [
+      ["v1", "Legacy", "model.Param", "a method on an alias"],
+      ["v2", "Legacy", "model.Param", "its parameter's import changes"],
+      ["v1", "Legacy", "model.Param", "that import is back"],
+      ["v1", "Legacy", "model.Other", "only its signature changes"],
+      ["v1", "*Legacy", "model.Param", "a pointer receiver"],
+      ["v2", "*Legacy", "model.Param", "and its parameter's import"],
+    ]) {
+      aliased.put("service/client.go", client(version, receiver, type));
+      await aliased.step(what);
+    }
     // A run that fails between the notes build and the resolution build
     // takes what the notes build made with it: the next run, in another
     // store of the same project (the same key), makes its own and is

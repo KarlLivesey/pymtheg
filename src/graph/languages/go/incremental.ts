@@ -16,7 +16,8 @@ import {
   importSides,
   type ImportSides,
 } from "./incremental-imports.js";
-import type { FileFact } from "./model.js";
+import { type FileFact, TYPE_KINDS } from "./model.js";
+import { receiverBase } from "./resolve-index.js";
 
 type Surface = { global: string; functions: string };
 type GoData = { go?: FileFact; surface?: Surface; toolchain?: unknown };
@@ -257,6 +258,25 @@ const ownerOf = (symbol: SymbolDraft): string | undefined => {
   return typeof owner === "string" ? owner : undefined;
 };
 
+/**
+ * The type a method written on `receiver` belongs to, as the resolver
+ * follows aliases (`receiverBase`), over one side of the edit.
+ */
+function receiverBases(files: readonly GraphFile[]) {
+  const types = new Map<string, SymbolDraft[]>();
+  for (const file of files)
+    for (const symbol of file.result.symbols) {
+      if (!TYPE_KINDS.has(symbol.kind)) continue;
+      const key = `${directoryOf(file.path)}\u0000${symbol.name}`;
+      types.set(key, [...(types.get(key) ?? []), symbol]);
+    }
+  return (directory: string, receiver: string) =>
+    receiverBase(
+      (name) => types.get(`${directory}\u0000${name}`) ?? [],
+      receiver,
+    );
+}
+
 /** Matches any of the names as a whole Go identifier. */
 function spelling(names: ReadonlySet<string>): RegExp {
   const alternatives = [...names].map((name) =>
@@ -353,7 +373,11 @@ export function affectedFiles(
   // owner type gives: the owner's name joins, so every declaration that
   // reads the type (and with it any value of the type) does.
   // Each declaration joins once, by itself: two members of one name (on
-  // two types of a package) both bring their own owner.
+  // two types of a package) both bring their own owner. A method written on
+  // an alias belongs to the aliased type, whose name joins too; where that
+  // cannot be followed, the full pass.
+  let bases: ReturnType<typeof receiverBases>[] | undefined;
+  let unfollowed = false;
   const changed: { symbol: SymbolDraft; directory: string }[] = [];
   const joined = new Set<SymbolDraft>();
   const join = (symbol: SymbolDraft, directory: string) => {
@@ -361,6 +385,17 @@ export function affectedFiles(
     changed.push({ symbol, directory });
     const owner = ownerOf(symbol);
     if (owner !== undefined) add(names, owner, directory);
+    const receiver = methodData(symbol)?.receiver;
+    if (receiver === undefined) return;
+    bases ??= [
+      receiverBases(files.map((file) => previousFiles.get(file.path) ?? file)),
+      receiverBases(files),
+    ];
+    for (const baseOf of bases) {
+      const base = baseOf(directory, receiver);
+      if (base === undefined) unfollowed = true;
+      else add(names, base, directory);
+    }
   };
   for (const path of edited)
     for (const file of [
@@ -387,6 +422,7 @@ export function affectedFiles(
       }
     }
   }
+  if (unfollowed) return;
   // A changed method changes its receiver's method set, and a changed
   // interface method its interface's. A method set is read without naming
   // the method when it is promoted through embedding (then the full pass),
