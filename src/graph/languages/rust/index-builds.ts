@@ -3,8 +3,8 @@
  * An answer names an item in the one configuration rust-analyzer indexed.
  * Cargo may build the same package more than once: with and without `test`,
  * and with other features for a build script than for the program. So an
- * answer stands only when the item, and the `use` that brought it, are there
- * in every build the place is in. A place in another package only ever meets
+ * answer stands only when the item, and the `use` that brought it, are in
+ * every build of the place what they are in the indexed one. A place in another package only ever meets
  * a package built without `test`.
  */
 import type { AnalyzedFile, Json } from "../../types.js";
@@ -26,22 +26,25 @@ interface Build {
 }
 
 export interface Builds {
-  packages: readonly { folder: string; builds: Build[] }[];
+  packages: readonly { folder: string; indexed: Build; builds: Build[] }[];
 }
 
+const known = (flags: readonly string[]): Build => ({
+  flags: new Set(flags),
+  known: true,
+});
 export const openBuilds = (
   packages: readonly PackageBuilds[] = [],
 ): Builds => ({
   packages: packages.map(({ folder, flags, units }) => ({
     folder,
-    builds: (units ?? [flags]).map((each) => ({
-      flags: new Set(each),
-      known: true,
-    })),
+    indexed: known(flags),
+    builds: (units ?? [flags]).map(known),
   })),
 });
 
-const UNKNOWN: Build[] = [{ flags: new Set(), known: false }];
+const nothing: Build = { flags: new Set(), known: false };
+const UNKNOWN = { indexed: nothing, builds: [nothing] };
 
 /** The package a file belongs to: the deepest folder that holds it. */
 function packageOf({ packages }: Builds, file: string) {
@@ -63,15 +66,17 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
   return (theirs: readonly string[], where: string): boolean => {
     if (!theirs.length) return false;
     const there = packageOf(all, where);
-    const seen = new Set<boolean | undefined>();
-    for (const build of there?.builds ?? UNKNOWN)
+    const { indexed, builds } = there ?? UNKNOWN;
+    // What rust-analyzer read: every feature some unit has, and `test`.
+    const seen = new Set([value(theirs, indexed, true)]);
+    for (const build of builds)
       for (const test of [false, true]) {
         if (test && there !== home) continue;
         if (there === home && value(conditions, build, test) === false)
           continue;
         seen.add(value(theirs, build, test));
       }
-    return seen.size > 1 || seen.has(false);
+    return seen.size > 1;
   };
 }
 
