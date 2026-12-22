@@ -10,7 +10,6 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileFacts } from "../dist/graph/identity.js";
 import {
   discoverLanguages,
   indexProject,
@@ -21,11 +20,17 @@ import * as contexts from "../dist/graph/numbered/contexts.js";
 import * as decisions from "../dist/graph/numbered/decisions.js";
 import { newFileNumber, symbolKey } from "../dist/graph/numbered/keys.js";
 import * as parsed from "../dist/graph/numbered/parsed.js";
+import * as reads from "../dist/graph/numbered/reads.js";
 import * as run from "../dist/graph/numbered/run.js";
 import * as numbered from "../dist/graph/numbered/store.js";
+import { openGraphReads } from "../dist/graph/reads.js";
+import {
+  folderChildren,
+  folderLinkCounts,
+} from "../dist/graph/store-folders.js";
+import { refreshRollup } from "../dist/graph/store-rollup.js";
 import { graphStorage } from "../dist/graph/store.js";
-import { compareRows } from "../scripts/reindex/dump.ts";
-import { comparableRows, numberedRows } from "../scripts/reindex/numbered.ts";
+import { compareReads, recordedFiles } from "../scripts/reindex/numbered.ts";
 
 const SOURCES = {
   "go.mod": "module example.com/m\n\ngo 1.22\n",
@@ -45,32 +50,14 @@ const SOURCES = {
     'import { one } from "./one";\nexport const two = () => one(one(0));\nMath.max(two(), 1);\nclass Cat { speak() {} }\nclass Dog { speak() {} }\nexport const speak = (pet: Cat | Dog) => pet.speak();\n',
 };
 
-/** The store's files with what was decided for each, as an index hands them over. */
-function recordedFiles(store) {
-  const storage = graphStorage(store);
-  const byFile = Map.groupBy(storage.links(), (link) => link.file);
-  return storage.files().map((file) => {
-    const links = byFile.get(file.path) ?? [];
-    const drafts = fileFacts(store.projectId, file).links;
-    const positions = new Map(drafts.map(({ id }, i) => [id, i]));
-    const decided = links
-      .filter((link) => link.origin === "parse")
-      .map((link) => {
-        const position = positions.get(link.id);
-        const changed =
-          JSON.stringify(link.data) !== JSON.stringify(drafts[position].data);
-        const { targetId, candidates, libraries, resolution, data } = link;
-        const targets = { targetId, candidates, libraries, resolution };
-        return { position, ...targets, ...(changed ? { data } : {}) };
-      });
-    return {
-      file,
-      decided,
-      added: links.filter((link) => link.origin === "analysis"),
-      parseFailed: storage.isParseFailure(file.path),
-    };
-  });
-}
+/** The one list of questions, put to a graph of each layout. */
+const assertSameReads = (stored, numberedGraph) =>
+  assert.deepEqual(
+    compareReads(stored, numberedGraph).filter(
+      ({ different }) => different.length,
+    ),
+    [],
+  );
 
 test("a first index by number survives a second run, a kill and a restart", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "pym-numbered-"));
@@ -82,10 +69,20 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const inUse = join(root, "in-use.sqlite");
   const current = openSqliteGraphStore(inUse);
   await indexProject(root, await discoverLanguages(), graphStorage(current));
-  const files = recordedFiles(current);
   const { projectId } = current;
   const contextFiles = graphStorage(current).contexts();
+  // A decision that changed a link's data: its file keeps the analysed data.
+  const { changes } = current.db
+    .prepare(
+      "UPDATE graph_links SET body=json_set(body,'$.data.uncertainty','decided') WHERE id=(SELECT min(id) FROM graph_links WHERE origin='parse')",
+    )
+    .run();
+  assert.equal(changes, 1);
+  refreshRollup(current.db);
   graphStorage(current).close();
+  const stored = openGraphReads(inUse);
+  t.after(() => stored.close());
+  const files = recordedFiles(stored);
   const recorded = join(root, "recorded.json");
   writeFileSync(recorded, JSON.stringify(files));
 
@@ -116,7 +113,7 @@ test("a first index by number survives a second run, a kill and a restart", asyn
     readOnly: true,
   });
   for (const { file } of files)
-    assert.deepEqual(parsed.parsedFile(reader, file.path), file);
+    assert.deepEqual(reads.getFile(reader, file.path), file);
   assert.equal(run.isFinished(reader), false);
   child.kill("SIGKILL");
   await once(child, "exit");
@@ -138,16 +135,33 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.deepEqual(
     files
       .map(({ file }) => file.path)
-      .filter((path) => !parsed.parsedFile(store, path)),
+      .filter((path) => !reads.getFile(store, path)),
     [changed],
   );
   // A parse too long for the finished graph to take over all its pages.
   const { file: last } = files.at(-1);
   const diagnostics = [{ message: "long ".repeat(100_000) }];
   const long = { ...last.result, diagnostics };
-  parsed.writeParsedFile(store, { ...last, result: long });
+  const parses = files.map(({ file }) =>
+    file === last ? { ...last, result: long } : file,
+  );
+  parsed.writeParsedFile(store, parses.at(-1));
   parsed.finishParsedFiles(store);
   contexts.writeContexts(store, contextFiles);
+  numbered.commitWrites(store);
+  // Until the finish, every read answers as the store in use does from files
+  // that nothing has analysed.
+  const syntax = openSqliteGraphStore(join(root, "syntax.sqlite"), projectId);
+  for (const file of parses) graphStorage(syntax).replaceFile(file);
+  graphStorage(syntax).replaceContexts(contextFiles);
+  refreshRollup(syntax.db);
+  graphStorage(syntax).close();
+  const unanalysed = openGraphReads(join(root, "syntax.sqlite"));
+  const early = openGraphReads(graph);
+  assert.equal(early.atSyntaxLevel(), true);
+  assertSameReads(unanalysed, early);
+  unanalysed.close();
+  early.close();
   for (const { file, parseFailed } of files.slice(1))
     analysed.writeAnalysedFile(store, file, parseFailed);
   // A write that fails is undone with those that share its transaction.
@@ -170,13 +184,30 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   decide((link) => ({ ...link, data: { uncertainty: "asked before" } }));
   assert.ok(changedData() > 0);
   decide((link) => link);
-  assert.equal(changedData(), 0);
+  assert.equal(changedData(), 1);
   numbered.commitWrites(store);
 
+  // Decided links are not shown before the finish, those to a library too.
+  const units = stored.reads.links().flatMap((link) => link.libraries ?? []);
+  assert.ok(units.length);
+  for (const { unit, ecosystem } of units) {
+    assert.equal(reads.libraryUseCount(reader, unit), 0);
+    assert.equal(reads.hasLibraryUnit(reader, unit, ecosystem), false);
+  }
   // A read begun before the finish goes on with the parsed files. Without a
   // write-ahead log the finish would wait for it.
-  if (store.writeAheadLog) reader.db.exec("BEGIN");
-  assert.ok(parsed.parsedFile(reader, changed));
+  const rollup = reads.currentRollup(reader);
+  const before = {
+    counts: [...folderLinkCounts(rollup, "")],
+    tiers: [...reads.nameTiers(reader, "a", 5, "")],
+  };
+  const counts = folderLinkCounts(rollup, "");
+  const tiers = reads.nameTiers(reader, "a", 5, "");
+  const begun = store.writeAheadLog && {
+    counts: [counts.next().value],
+    tiers: [tiers.next().value],
+  };
+  assert.ok(reads.getFile(reader, changed));
   // Stopped just before it gives the parsed files' pages back.
   const { exec } = store.db;
   store.db.exec = (sql) => {
@@ -185,10 +216,18 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   };
   assert.throws(() => run.finishFirstIndex(store), /stopped/);
   if (store.writeAheadLog) {
-    assert.ok(parsed.parsedFile(reader, changed));
-    reader.db.exec("COMMIT");
+    assert.ok(reads.getFile(reader, changed));
+    // They share the state they began in, whichever ends first.
+    begun.counts.push(...counts);
+    begun.tiers.push(...tiers);
+    assert.deepEqual(begun, before);
   }
   assert.equal(run.isFinished(reader), true);
+  // The same rollup reads the finished graph now.
+  assert.deepEqual(
+    folderChildren(rollup, "", 20, { offset: 0 }),
+    folderChildren(stored.reads.currentRollup(), "", 20, { offset: 0 }),
+  );
   numbered.closeNumberedStore(reader);
   assert.equal(run.claimFirstIndex(store), false);
   const sparePages = ({ db }) =>
@@ -206,8 +245,9 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   );
   assert.throws(() => newFileNumber(2 ** 29), /no number left/);
 
-  const rows = comparableRows(inUse);
-  for (const [table, lines] of Object.entries(rows))
-    assert.ok(lines.length, `the project has no ${table}`);
-  assert.deepEqual(compareRows(rows, numberedRows(graph)), []);
+  // Every read, of the finished graph.
+  const finished = openGraphReads(graph);
+  t.after(() => finished.close());
+  assert.equal(finished.atSyntaxLevel(), false);
+  assertSameReads(stored, finished);
 });

@@ -5,6 +5,7 @@
 import type { DatabaseSync } from "node:sqlite";
 import { sqliteFailure } from "../../storage/sqlite-errors.js";
 import { STRUCTURE } from "../store-rollup.js";
+import { problemStatus } from "../store-schema.js";
 import { fileOfKey } from "./keys.js";
 
 /** The schema version a graph stored by number records. */
@@ -93,6 +94,7 @@ const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX candidate_symbol ON candidate(symbol);
   CREATE INDEX library_unit ON library(unit,symbol);
   CREATE INDEX library_use_library ON library_use(library);
+  CREATE INDEX result_problem ON result(status) WHERE ${problemStatus};
   CREATE INDEX file_pair_dst ON file_pair(dst);`;
 
 /** The links from each file to each other, by kind and class (what
