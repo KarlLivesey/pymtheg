@@ -19,7 +19,10 @@ import * as graphStore from "../dist/graph/store.js";
 
 const source = `package p
 
-import "nosuch"
+import (
+	"example.org/lib"
+	"nosuch"
+)
 
 type Op func(int) int
 
@@ -263,6 +266,7 @@ func Convert[T ~int](n int, fs []func(), r router) T {
 	_ = (*T)(nil)
 	table[n]()
 	r.handlers[n]()
+	lib.Handlers[0]()
 	for _, each := range fs {
 		each()
 	}
@@ -279,7 +283,10 @@ function tree(text) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
     writeFileSync(join(root, path), body);
   };
-  write("go.mod", "module example.com/m\n\ngo 1.22\n");
+  write(
+    "go.mod",
+    "module example.com/m\n\ngo 1.22\n\nrequire example.org/lib v1.0.0\n",
+  );
   write("p/p.go", text);
   return { base, root, write };
 }
@@ -476,6 +483,7 @@ test("calls through one local func literal target the enclosing function; parame
         ["*T", "type-parameter"],
         ["celsius", "p.go:Convert.celsius"],
         ["each", "function-value"],
+        ["lib.Handlers[0]", "function-value"],
         ["nosuch.Do", "import-unresolved"],
         ["r.handlers[n]", "function-value"],
         ["T", "type-parameter"],

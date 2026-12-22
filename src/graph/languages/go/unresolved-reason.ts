@@ -4,7 +4,7 @@ import type { GraphLink } from "../../types.js";
 import type { OpenReason } from "./decision.js";
 import type { Desc } from "./model.js";
 import { denote, select } from "./resolve-denote.js";
-import { receiverType } from "./resolve-library.js";
+import { libraryImport, receiverType } from "./resolve-library.js";
 import { embedsExternal } from "./resolve-reach.js";
 import { lossy } from "./resolve-scope.js";
 import { selectName } from "./resolve-select.js";
@@ -79,8 +79,10 @@ function reasonOf(r: GoResolver, desc: Desc, from: string): UnresolvedReason {
       return notFound(r, from);
     }
     case "inst":
-      // An element that is called, or an instantiation of what `x` names.
-      return (desc.x.k === "name" || desc.x.k === "sel") &&
+      // An element that is called, whatever holds it, unless what is in the
+      // brackets may be a type: then an instantiation of what `x` names.
+      return desc.arg &&
+        !namesValue(r, desc.arg, from) &&
         !namesValue(r, desc.x, from)
         ? reasonOf(r, desc.x, from)
         : "function-value";
@@ -99,11 +101,7 @@ function reasonOf(r: GoResolver, desc: Desc, from: string): UnresolvedReason {
 }
 
 /** Whether a name or member was found, and is a variable, constant or field. */
-function namesValue(
-  r: GoResolver,
-  desc: Desc & { k: "name" | "sel" },
-  from: string,
-): boolean {
+function namesValue(r: GoResolver, desc: Desc, from: string): boolean {
   const found =
     desc.k === "sel"
       ? select(r, desc, from, 0, true)
@@ -128,8 +126,13 @@ function memberReason(
   from: string,
 ): UnresolvedReason {
   const entity = denote(r, staticDesc(base), from, 0);
-  if (entity.e === "pkg")
-    return entity.pkgs.length ? "declaration-not-found" : "import-unresolved";
+  if (entity.e === "pkg") {
+    if (entity.pkgs.length) return "declaration-not-found";
+    const info = r.files.get(from);
+    return info && base.k === "name" && libraryImport(r, base.n, info)
+      ? "library-member-unproven"
+      : "import-unresolved";
+  }
   const type = receiverType(r, entity);
   switch (type?.kind) {
     case "external":
