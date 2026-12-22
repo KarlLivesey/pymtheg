@@ -14,6 +14,8 @@ import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import toy from "../dist/graph/languages/toy/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import { storedRows } from "../dist/graph/store-dump.js";
+import { GRAPH_SCHEMA } from "../dist/graph/store-schema.js";
 import * as graphView from "../dist/mcp/graph-view.js";
 
 const fixture = new URL("./fixtures/graph-library-targets/", import.meta.url);
@@ -222,7 +224,13 @@ test("a 0.1.0 (schema 3) graph needs a writable open, which migrates it in place
       ["library"],
     );
     graphStore.close(store);
-    // Migrated: a read-only open takes it.
-    graphStore.close(openSqliteGraphStore(database, "p", { readOnly: true }));
+    // Migrated to the current schema, which a read-only open takes.
+    const check = openSqliteGraphStore(database, "p", { readOnly: true });
+    assert.ok(
+      storedRows(check).graph_meta.includes(
+        JSON.stringify(["schema", GRAPH_SCHEMA]),
+      ),
+    );
+    graphStore.close(check);
   });
 });

@@ -59,3 +59,36 @@ export function rollupRows({ db }: SqliteGraphStore) {
     waiting: texts(db, "graph_rollup_dirty").length,
   };
 }
+
+/** Counters of the runs that claimed a store, and no content: a repaired one
+ * has one more than a clean one. */
+const RUN_COUNTERS = new Set([
+  "index-generation",
+  "index-sequence",
+  "completion-sequence",
+]);
+
+/**
+ * Every row of every table but the run counters, by table, sorted: for
+ * telling whether a killed and repaired store holds just what a clean one
+ * does, its completion, notes and rollup marks included.
+ */
+export function storedRows({ db }: SqliteGraphStore): Record<string, string[]> {
+  const tables = db
+    .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+    .all() as { name: string }[];
+  return Object.fromEntries(
+    tables.map(({ name }) => [
+      name,
+      db
+        .prepare(`SELECT * FROM ${name}`)
+        .all()
+        .filter(
+          (row) =>
+            name !== "graph_meta" || !RUN_COUNTERS.has(row.key as string),
+        )
+        .map((row) => JSON.stringify(Object.values(row)))
+        .sort(),
+    ]),
+  );
+}

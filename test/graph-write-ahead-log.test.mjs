@@ -28,7 +28,7 @@ import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { writeAheadLogSafe } from "../dist/storage/local.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
-import { graphRows, rollupRows } from "../dist/graph/store-dump.js";
+import { storedRows } from "../dist/graph/store-dump.js";
 
 const child = new URL("graph-kill-child.mjs", import.meta.url).pathname;
 const wal = writeAheadLogSafe(tmpdir());
@@ -45,22 +45,20 @@ async function project(files = fixtureFiles()) {
     await writeFile(join(root, path), text);
   return root;
 }
-/** All a store holds: its rows, the totals per file and the completion. */
-function rows(root) {
+/** Reads a project's store. */
+function reading(root, read) {
   const store = openSqliteGraphStore(graphPath(root), undefined, {
     readOnly: true,
   });
   try {
-    return {
-      ...graphRows(store),
-      totals: rollupRows(store),
-      completion: graphStore.graphCommandState(store),
-    };
+    return read(store);
   } finally {
     graphStore.close(store);
   }
 }
-const projectId = (root) => rows(root).project[0];
+/** Every row of every table, in a total order. */
+const rows = (root) => reading(root, storedRows);
+const projectId = (root) => reading(root, (store) => store.projectId);
 /** A clean index of the same files under the same project identity. */
 async function cleanRows(files, id) {
   const root = await project(files);

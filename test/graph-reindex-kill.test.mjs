@@ -23,6 +23,7 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import { rollupRows } from "../dist/graph/store-dump.js";
 import { currentRollup } from "../dist/graph/store-folders.js";
 import { endIndexes, firstRunIndexes } from "../dist/graph/store-link-ends.js";
+import { deferredObjects } from "../dist/graph/store-schema.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const child = new URL("graph-reindex-kill-child.mjs", import.meta.url).pathname;
@@ -127,15 +128,20 @@ async function killPoints(files, edit, { firstIndex = false } = {}) {
       const killed = await killAt(root, 2, 1);
       assert.equal(killed.signal, "SIGKILL", killed.out);
       assert.equal(storeRows(graph(root)).files.length, 1);
+      // Killed before it built the indexes and triggers its early rows go
+      // without.
+      const names = schemaObjects(graph(root)).map(({ name }) => name);
+      assert.deepEqual(
+        names.filter((name) => deferredObjects.includes(name)),
+        [],
+      );
       // Its source and target indexes are the small ones until it finishes,
       // and a link is found by either end through them.
-      const names = schemaObjects(graph(root)).map(({ name }) => name);
       for (const [i, find] of [
         graphStore.outgoing,
         graphStore.incoming,
       ].entries()) {
         const byEnd = (store) => find(store, "", "calls");
-        assert.ok(!names.includes(endIndexes[i]));
         assert.ok(plans(graph(root), byEnd).includes(firstRunIndexes[i]));
         assert.ok(plans(coldPath, byEnd).includes(`${endIndexes[i]} `));
       }
