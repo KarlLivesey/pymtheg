@@ -54,7 +54,7 @@ const SourceFile = Object.getPrototypeOf(
   ts.createSourceFile("count.ts", "", ts.ScriptTarget.Latest),
 ).constructor;
 
-const graphAt = (root) => join(root, ".pymtheg/rebuildable/graph.sqlite");
+const graphAt = (root) => join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 function tree(files) {
   const base = mkdtempSync(join(tmpdir(), "c45-session-"));
   const root = join(base, "tree");

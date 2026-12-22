@@ -22,7 +22,7 @@ import * as graphStore from "../dist/graph/store.js";
 import type { IndexReport } from "../dist/graph/indexer.js";
 import type { LanguageModule } from "../dist/graph/types.js";
 import type { LanguageRegistry } from "../dist/graph/registry.js";
-import type { SqliteGraphStore } from "../dist/graph/store-connection.js";
+import type { SqliteGraphStore } from "../dist/graph/store.js";
 
 /** One round of edits (path → text) and what its re-index must show. */
 export interface EditStep {

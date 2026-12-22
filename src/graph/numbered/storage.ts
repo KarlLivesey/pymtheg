@@ -10,7 +10,7 @@ import {
 } from "../store-runs.js";
 import { cleanContext } from "../store-files.js";
 import { sameLinks } from "../store-link-writes.js";
-import { pathsWrittenSince, writeMark } from "../store.js";
+import { pathsWrittenSince, writeMark } from "../store-today.js";
 import type { GraphFile, GraphLink, GraphStorage } from "../types.js";
 import { count } from "../work.js";
 import { finishAnalysedFiles, writeAnalysedFile } from "./analysed.js";
@@ -22,6 +22,7 @@ import {
   beginIndexRun,
   claimIndexRun,
   finishIndexRun,
+  verifyIndexCapture,
 } from "./index-run.js";
 import { firstKey } from "./keys.js";
 import {
@@ -110,9 +111,7 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
     },
     indexedBefore: () => indexedBefore(store),
     completedAnalysis: () => completedAnalysis(store),
-    verifyIndexCapture: (verify) => {
-      store.verify = verify;
-    },
+    verifyIndexCapture: (verify) => verifyIndexCapture(store, verify),
     claimIndexRun: claim,
     writeBatch: async (action) => {
       if (batching) return await action();

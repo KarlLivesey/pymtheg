@@ -8,7 +8,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
-import { contentHash } from "../dist/graph/identity.js";
+import { contentHash, fileFacts } from "../dist/graph/identity.js";
 import * as graphStore from "../dist/graph/store.js";
 import * as pymtheg from "../scripts/compare/adapters/pymtheg.ts";
 import {
@@ -26,6 +26,7 @@ import {
   TOLERANCE,
 } from "../scripts/compare/lib/match.ts";
 import { loadRepos } from "../scripts/compare/run.ts";
+import { writeRun } from "./graph-write-run.mjs";
 
 const tmp = () => mkdtempSync(join(tmpdir(), "pym-compare-"));
 
@@ -73,7 +74,7 @@ function pymthegStore(dir) {
   });
   const db = join(dir, "graph.sqlite");
   const store = graphStore.openSqliteGraphStore(db, "compare");
-  graphStore.replaceFile(store, {
+  const file = {
     path: "shop.go",
     text: src,
     hash: contentHash(src),
@@ -116,12 +117,11 @@ function pymthegStore(dir) {
         call("x.Get", { open: { reason: "receiver-type-unknown" } }),
       ],
     },
-  });
-  const id = (key) =>
-    graphStore.findSymbols(store).find((symbol) => symbol.key === key).id;
-  const link = (name) =>
-    graphStore.links(store).find(({ targetName }) => targetName === name).id;
-  graphStore.resolveLinks(store, [
+  };
+  const { symbols, links } = fileFacts(store.projectId, file);
+  const id = (key) => symbols.find((symbol) => symbol.key === key).id;
+  const link = (name) => links.find((item) => item.targetName === name).id;
+  writeRun(store, file, [
     { linkId: link("s.Put"), targetId: id("put") },
     { linkId: link("x.Get"), candidateIds: [id("boxget"), id("cartget")] },
   ]);

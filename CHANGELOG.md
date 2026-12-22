@@ -1,10 +1,23 @@
 # Changes
 
+## 0.9.0
+
+The code graph is now kept in a new, much smaller file.
+
+After you upgrade, the first use of the code graph indexes your whole project again, which can take a while on a large one. Until that is done, answers come from the code's syntax only, and the command line, the MCP server and Studio say so. Your plans, designs and requirement links are kept in other files and do not change.
+
+- The graph takes three to five times less disk space. In our tests it went from 109 to 22 MB on a Go project, from 39 to 12 MB on a Rust one and from 9 to 2 MB on a small TypeScript one (#2560).
+- The old file, `.pymtheg/rebuildable/graph.sqlite`, is removed once the new index has completed (#2560).
+- References to code symbols that you or an agent saved from an earlier version, such as the `ref` of a symbol in an MCP answer, no longer work. Search for the symbol again to get a new one. Requirement links are not affected (#2560).
+- If an older Pymtheg is still running on the same project, for example an agent's MCP server that has not been restarted, both go on working. Each keeps its own graph (#2560).
+
+Indexing takes about as long as before.
+
 ## 0.8.21
 
 **Upgrade if you trust a project whose Rust code is in a subfolder.** When such a project had no `Cargo.toml` at its root and the subfolder had its own `Cargo.lock`, a call into a downloaded package that only rust-analyzer could resolve made the whole Rust index fail. Every Rust link was then left without a target, and `pymtheg graph index` ended with an error. This happened in 0.8.20 and in every earlier version we tried, back to 0.8.0 (#2564).
 
-Rust code is indexed again the first time you use the code graph after upgrading. Go and TypeScript code is not, if you upgrade from 0.8.20. Nothing else changes, and your planning database stays as it is.
+Rust code is indexed again the first time you use the code graph after upgrading. Go and TypeScript code is not, if you upgrade from 0.8.20 and its last index completed. Nothing else changes, and your planning database stays as it is.
 
 ## 0.8.20
 

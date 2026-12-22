@@ -17,7 +17,7 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
     .filter((item) => /^100(?:644|755) blob /.test(item)).map((item) => item.slice(item.indexOf("\t") + 1));
   // Only graphs this build can read (schema 5 or later): older ones held a
   // third link state and are exported by the release that wrote them.
-  const open = (path) => openSqliteGraphStore(join(path, "checkout/.pymtheg/rebuildable/graph.sqlite"), undefined, { readOnly: true });
+  const open = (path) => openSqliteGraphStore(join(path, "checkout/.pymtheg/rebuildable/code-graph.sqlite"), undefined, { readOnly: true });
   const store = open(attempt);
   let other;
   try {

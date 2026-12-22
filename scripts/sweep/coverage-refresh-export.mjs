@@ -31,7 +31,7 @@ function retain(list, rank, make, limit) {
 function scan(attempt, repo, mode) {
   const audit = mode.startsWith("source-only");
   // Refuses a store older than schema 5, which held a third link state.
-  const store = openSqliteGraphStore(join(attempt, "checkout/.pymtheg/rebuildable/graph.sqlite"), undefined, { readOnly: true });
+  const store = openSqliteGraphStore(join(attempt, "checkout/.pymtheg/rebuildable/code-graph.sqlite"), undefined, { readOnly: true });
   try {
     // D17 clarified: `seen` counts the Level 2 links a toolchain route
     // decided whose selection label is `seen` (checkout upgrades and

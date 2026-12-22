@@ -1,13 +1,8 @@
 // SPDX-License-Identifier: MIT
 // One actionable example from the selected node's outgoing links.
 import type { SqliteGraphStore } from "../graph/store.js";
-import {
-  missingCrateSource,
-  unresolvedExample,
-  type FanCount,
-  type LinkExample,
-  type NodeRef,
-} from "../graph/store-view.js";
+import * as graphStore from "../graph/store.js";
+import type { FanCount, LinkExample, NodeRef } from "../graph/store-view.js";
 
 interface ShownExample {
   name: string;
@@ -47,13 +42,13 @@ export function linkHints(
     };
   }
   if (module === "rust") {
-    const link = missingCrateSource(store, node);
+    const link = graphStore.missingCrateSource(store, node);
     return link
       ? { rustDependency: { ...example(link), crate: link.crate } }
       : {};
   }
   if (module !== "go" && module !== "typescript") return {};
-  const link = unresolvedExample(store, node, module);
+  const link = graphStore.unresolvedExample(store, node, module);
   if (!link) return {};
   const { reason } = link;
   switch (reason) {

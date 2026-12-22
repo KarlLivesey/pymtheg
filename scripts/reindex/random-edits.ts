@@ -204,7 +204,7 @@ const init = () =>
 const graph =
   temporary && !command
     ? join(base, "incremental.sqlite")
-    : join(root, ".pymtheg/rebuildable/graph.sqlite");
+    : join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 const directId = `random-${name}-${seedArg}`;
 const clearStore = (store: string) => {
   for (const suffix of ["", "-wal", "-shm"])

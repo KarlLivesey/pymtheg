@@ -9,33 +9,25 @@
 //   none      not killed: prints "not killed" when the index returns
 import { executeGraph } from "../dist/graph/commands.js";
 import { languageRegistry } from "../dist/graph/registry.js";
-import { storeHooks } from "../dist/graph/store.js";
+import { stopPoints } from "../dist/graph/store.js";
 import { fixtureModule } from "./graph-kill-fixture.ts";
 const [root, point] = process.argv.slice(2);
 const kill = () => process.kill(process.pid, "SIGKILL");
-const proto = storeHooks;
-const wrap = (name, after, when = () => true) => {
-  const original = proto[name];
-  proto[name] = function (...args) {
-    if (!after && when()) kill();
-    const result = original(...args);
-    if (after && when()) kill();
-    return result;
-  };
+const points = {
+  open: "begin",
+  file: "wrote",
+  resolved: "finish",
+  complete: "published",
 };
-let files = 0;
-// Opened and about to index: the data version is read before any write.
-if (point === "open") wrap("commandDataVersion", false);
-else if (point === "file") {
-  wrap("replaceFile", false, () => {
-    files++;
-    return false;
-  });
-  // A link row of the second file is written; its transaction is open.
-  wrap("insertLink", true, () => files === 2);
-} else if (point === "resolved") wrap("replaceAnalysis", true);
-else if (point === "complete") wrap("completeGraphCommandState", true);
-else if (point !== "none") throw Error("unknown kill point " + point);
+if (point !== "none") {
+  if (!points[point]) throw Error("unknown kill point " + point);
+  let files = 0;
+  stopPoints.reached = (reached) => {
+    if (reached !== points[point]) return;
+    // The second file is written; its transaction is open.
+    if (point !== "file" || ++files === 2) kill();
+  };
+}
 await executeGraph(
   { command: "index", root },
   { registry: languageRegistry([fixtureModule()]) },

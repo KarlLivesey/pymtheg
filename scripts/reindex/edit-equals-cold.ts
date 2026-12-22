@@ -86,7 +86,7 @@ if (process.argv.includes("--profile"))
     { stdio: ["ignore", "ignore", "inherit"] },
   );
 else node("index-once.ts", root, join(base, "edited.json"));
-const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 const cold = join(base, "cold.sqlite");
 node("cold-once.ts", root, cold, storeRows(graph).project[0]!);
 const differences = compareRows(storeRows(graph), storeRows(cold));

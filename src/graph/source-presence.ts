@@ -8,8 +8,12 @@ import { existsSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { needsContext } from "./command-snapshot.js";
-import { close, openSqliteGraphStore } from "./store-connection.js";
-import { contextInventory, hasFilesUnder } from "./store.js";
+import {
+  close,
+  contextInventory,
+  hasFilesUnder,
+  openSqliteGraphStore,
+} from "./store.js";
 import { claimLanguage, type LanguageClaims } from "./registry.js";
 import { walkEntry, type SourceFilter } from "./source-filter.js";
 

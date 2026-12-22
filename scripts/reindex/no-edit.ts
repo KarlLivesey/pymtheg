@@ -20,7 +20,7 @@ if (!out)
 const dist = resolve(distArg!);
 const here = new URL(".", import.meta.url).pathname;
 mkdirSync(work!, { recursive: true });
-const graph = join(root!, ".pymtheg/rebuildable/graph.sqlite");
+const graph = join(root!, ".pymtheg/rebuildable/code-graph.sqlite");
 if (!existsSync(join(root!, ".pymtheg")))
   execFileSync(
     process.execPath,

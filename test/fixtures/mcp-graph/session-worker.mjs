@@ -3,7 +3,7 @@
 //   gate: Int32Array over a SharedArrayBuffer: [paused, released, writes]
 //   mode: "production"   production modules, no pause
 //         "pause-store"  production modules; the worker stops inside its
-//                        first file write (the core section) until the
+//                        first write (the core section) until the
 //                        server's cancel flag is set (gate[2]: checkpoints
 //                        passed by then)
 //         "pause-module" the synthetic module; stops inside its first parse
@@ -14,7 +14,7 @@
 //         "write-limit"  production modules; stops for good at its
 //                        `writes`th committed write (gate[2])
 //         "pause-query"  the keeping module; a query stops inside its first
-//                        call-link read until released
+//                        read until released
 //         "await-module" the synthetic module; its analysis returns a promise
 //                        that settles only when the signal aborts
 //         "await-deaf"   the same, never settling
@@ -36,7 +36,7 @@
 import { parentPort, workerData } from "node:worker_threads";
 import { serveGraphRequests } from "../../../dist/mcp/graph-worker.js";
 import { synchronousStretch } from "../../../dist/graph/sections.js";
-import { languageRegistry, storeHooks } from "../../../dist/graph/index.js";
+import { languageRegistry, stopPoints } from "../../../dist/graph/index.js";
 import { module as synthetic } from "../graph-core/synthetic.mjs";
 import { keepingModule } from "./keeping-module.mjs";
 import { tableModule } from "../graph-session/table-module.mjs";
@@ -48,16 +48,20 @@ const stop = () => {
   Atomics.notify(gate, 0);
   while (Atomics.load(gate, 1) === 0) Atomics.wait(gate, 1, 0);
 };
-const proto = storeHooks;
+/** Calls `action` at every `point` of the store's work. */
+const at = (point, action) => {
+  stopPoints.reached = (reached, store) => {
+    if (reached === point) action(store);
+  };
+};
 let registry;
 if (workerData.mode === "pause-store") {
   // Stops inside its first file write and cannot go on until the server's
   // cancel flag is set, so the run cannot finish before the cancel; then
   // records the checkpoint count at that moment in gate[2].
   const control = new Int32Array(workerData.control);
-  const replaceFile = proto.replaceFile;
   let stopped = false;
-  proto.replaceFile = function (...args) {
+  at("wrote", () => {
     if (!stopped) {
       stopped = true;
       Atomics.store(gate, 0, 1);
@@ -65,31 +69,13 @@ if (workerData.mode === "pause-store") {
       while (Atomics.load(control, 0) === 0) Atomics.wait(control, 0, 0);
       Atomics.store(gate, 2, Atomics.load(control, 2));
     }
-    return replaceFile(...args);
-  };
+  });
 }
 if (workerData.mode === "write-limit") {
-  // Counts committed writes as the C-22 kill child does (outer calls only).
-  let writes = 0;
-  for (const name of [
-    "transaction",
-    "removeFile",
-    "invalidateGraphCommandState",
-  ]) {
-    const original = proto[name];
-    proto[name] = function (...args) {
-      const outer = !args[0].c48Writing;
-      args[0].c48Writing = true;
-      try {
-        return original(...args);
-      } finally {
-        if (outer) {
-          args[0].c48Writing = false;
-          if (++writes === Atomics.load(gate, 2)) stop();
-        }
-      }
-    };
-  }
+  let commits = 0;
+  at("committed", () => {
+    if (++commits === Atomics.load(gate, 2)) stop();
+  });
 }
 if (workerData.mode === "pause-module" || workerData.mode === "crash-module") {
   let stopped = false;
@@ -111,15 +97,13 @@ if (workerData.mode === "pause-module" || workerData.mode === "crash-module") {
 if (workerData.mode === "pause-query") {
   // The keeping module; a query stops inside its first call-link read.
   registry = languageRegistry([keepingModule]);
-  const callLinks = proto.callLinks;
   let stopped = false;
-  proto.callLinks = function (...args) {
-    if (!stopped) {
-      stopped = true;
-      stop();
-    }
-    return callLinks(...args);
-  };
+  at("read", (store) => {
+    // Set while a query is answered.
+    if (stopped || !store.readCheckpoint) return;
+    stopped = true;
+    stop();
+  });
 }
 if (workerData.mode === "await-module" || workerData.mode === "await-deaf") {
   // The synthetic module with an analysis that returns at once a promise
@@ -178,10 +162,9 @@ if (workerData.mode === "block-stretch") {
 }
 if (workerData.mode === "table-race") {
   registry = languageRegistry([tableModule]);
-  const beginIndexRun = proto.beginIndexRun;
   const child = new URL("../graph-session/index-child.mjs", import.meta.url)
     .pathname;
-  proto.beginIndexRun = function (...args) {
+  at("begin", () => {
     if (Atomics.load(gate, 2) === 1) {
       Atomics.store(gate, 2, 0);
       const other = spawnSync(process.execPath, [child, workerData.root], {
@@ -189,8 +172,7 @@ if (workerData.mode === "table-race") {
       });
       if (other.status !== 0) throw Error(other.stderr);
     }
-    return beginIndexRun(...args);
-  };
+  });
 }
 if (workerData.mode === "pause-memory") {
   registry = languageRegistry([synthetic]);
@@ -206,6 +188,5 @@ if (workerData.mode === "pause-memory") {
     post(message);
   };
 }
-if (workerData.mode === "keeping")
-  registry = languageRegistry([keepingModule]);
+if (workerData.mode === "keeping") registry = languageRegistry([keepingModule]);
 serveGraphRequests(registry ? { registry } : {});

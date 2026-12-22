@@ -20,7 +20,7 @@ import {
   writeFileSync,
   realpathSync,
 } from "node:fs";
-import { tmpdir } from "node:os";
+import { hostname, tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { DatabaseSync } from "node:sqlite";
@@ -412,7 +412,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       write(project, "a.ts", "export const a = 2;\n");
       noticeChange(tree, "a.ts");
       const lock = new DatabaseSync(
-        join(project, ".pymtheg/rebuildable/graph.sqlite-turnstile"),
+        join(project, ".pymtheg/rebuildable/code-graph.sqlite-turnstile"),
       );
       lock.exec("BEGIN IMMEDIATE");
       assert.equal(
@@ -490,7 +490,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
     let mixedJobs = graphJobs.createGraphJobs(mixed, {
       separateProcess: true,
     });
-    const mixedGraph = join(mixed, ".pymtheg/rebuildable/graph.sqlite");
+    const mixedGraph = join(mixed, ".pymtheg/rebuildable/code-graph.sqlite");
     const equalsCold = async (step) => {
       const stored = openSqliteGraphStore(mixedGraph, undefined, {
         readOnly: true,
@@ -779,6 +779,13 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     // Nothing a language module reads yet: the code is written once the
     // server runs (below).
     write(root, "README.md", "# A design, for now\n");
+    // A server of a release with a graph of its own keeps that one current:
+    // it holds its lease, and this server watches all the same.
+    write(
+      root,
+      ".pymtheg/rebuildable/graph-sync.lease",
+      JSON.stringify({ pid: process.pid, host: hostname() }) + "\n",
+    );
     const session = async () => {
       const opened = new Client({ name: "auto-sync", version: "1" });
       await opened.connect(
@@ -849,7 +856,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
           return sync.revision;
       }
     };
-    const graph = join(root, ".pymtheg/rebuildable/graph.sqlite");
+    const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
     // With nothing to index, auto-sync waits: it watches, and no daemon,
     // sync process or index is made.
     const daemons = () =>
@@ -1134,7 +1141,10 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     // afterwards serves the new folder. The first session's daemon holds
     // the sync lease at this path.
     const daemon = JSON.parse(
-      readFileSync(join(root, ".pymtheg/rebuildable/graph-sync.lease"), "utf8"),
+      readFileSync(
+        join(root, ".pymtheg/rebuildable/code-graph-sync.lease"),
+        "utf8",
+      ),
     ).pid;
     const aside = join(base, "aside");
     renameSync(root, aside);
