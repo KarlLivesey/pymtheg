@@ -40,10 +40,15 @@ export function treeSitterTokens(root: Node, text: string): TokenStream {
         extra.set(typeId, isExtra);
       }
       if (!isExtra && cursor.gotoFirstChild()) continue;
-      if (!isExtra && cursor.startIndex < cursor.endIndex) {
-        stream.starts.push(cursor.startIndex);
-        stream.ends.push(cursor.endIndex);
-        stream.values.push(text.slice(cursor.startIndex, cursor.endIndex));
+      if (!isExtra) {
+        // Each of these is a call into the parser: ask once.
+        const start = cursor.startIndex,
+          end = cursor.endIndex;
+        if (start < end) {
+          stream.starts.push(start);
+          stream.ends.push(end);
+          stream.values.push(text.slice(start, end));
+        }
       }
       while (!cursor.gotoNextSibling()) if (!cursor.gotoParent()) return stream;
     }
@@ -106,13 +111,4 @@ export function addTokenHashes(
           : [digest(signature), digest(tokens)],
     };
   }
-}
-
-/** Go and Rust: token hashes from the tree-sitter tree. */
-export function addTokenFingerprints(
-  root: Node,
-  text: string,
-  symbols: SymbolDraft[],
-): void {
-  if (symbols.length) addTokenHashes(treeSitterTokens(root, text), symbols);
 }

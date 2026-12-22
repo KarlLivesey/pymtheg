@@ -17,7 +17,7 @@ import { createParseContext } from "./parse-context.js";
 import { macroAttributes } from "./parse-macro-attributes.js";
 import { span } from "./parse-syntax.js";
 import { createVisitor } from "./parse-visit.js";
-import { syntaxTree } from "./syntax-tree.js";
+import { syntaxTokens, syntaxTree } from "./syntax-tree.js";
 
 export {
   attributeBindingShadows,
@@ -63,8 +63,11 @@ async function createHelper(): Promise<Helper> {
     // module independent of query files written for another grammar build.
     query: "(source_file) @file",
     mapDefinition: () => undefined,
-    secondPass: ({ tree, result }) =>
-      mapTree(syntaxTree(tree.rootNode, pending!.text), result),
+    secondPass: ({ tree, result }) => {
+      const root = syntaxTree(tree.rootNode, pending!.text);
+      mapTree(root, result);
+      return syntaxTokens(root);
+    },
   });
 }
 

@@ -87,6 +87,8 @@ function parser(): Promise<Helper> {
           surface: surface(result, extractor.fact),
           bodies: extractor.bodies,
         };
+        // A dependency's table (dependency-table.ts) reads no notes or hashes.
+        if (source.declarationsOnly) return null;
         // After the surface: a note never changes what other files resolve.
         addNotes(extractor.symbols, source.text, extractor.fact.packageRange);
       },

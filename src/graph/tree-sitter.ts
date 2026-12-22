@@ -15,7 +15,11 @@ import type {
   SourceRange,
   LinkDraft,
 } from "./types.js";
-import { addTokenFingerprints } from "./token-fingerprint.js";
+import {
+  addTokenHashes,
+  type TokenStream,
+  treeSitterTokens,
+} from "./token-fingerprint.js";
 const require = createRequire(import.meta.url);
 let initialized: Promise<void> | undefined;
 export interface TagReference {
@@ -38,8 +42,10 @@ export interface TagsOptions {
   /** Full tags.scm contents; paired @name / @definition.kind captures are mapped. */
   query: string;
   /** Runs synchronously while the whole tree and all reference captures are alive.
-   * Add language-specific links/scopes or replace/deduplicate symbols on result. */
-  secondPass?: (pass: TagsPass) => void;
+   * Add language-specific links/scopes or replace/deduplicate symbols on result.
+   * May return the file's tokens when it has read them already, or null when
+   * nothing reads this result's token hashes; otherwise the tree is walked. */
+  secondPass?: (pass: TagsPass) => TokenStream | null | void;
   /** Optional reference-to-link mapper; undefined retains exposure through secondPass. */
   mapReference?: (
     reference: TagReference,
@@ -142,8 +148,17 @@ export async function createTagsParser(
           const link = options.mapReference?.(reference, symbols);
           if (link) result.links.push(link);
         }
-        options.secondPass?.({ tree, matches, references, result });
-        addTokenFingerprints(tree.rootNode, text, result.symbols);
+        const tokens = options.secondPass?.({
+          tree,
+          matches,
+          references,
+          result,
+        });
+        if (result.symbols.length && tokens !== null)
+          addTokenHashes(
+            tokens ?? treeSitterTokens(tree.rootNode, text),
+            result.symbols,
+          );
         if (tree.rootNode.hasError && result.status === "clean") {
           result.status = "partial";
           result.diagnostics.push({

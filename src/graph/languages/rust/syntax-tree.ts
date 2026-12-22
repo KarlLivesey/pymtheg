@@ -4,6 +4,7 @@
 // same nodes the same questions many times, so the tree is read once, by a
 // cursor walk, into plain records with the same answers.
 import type { Node } from "web-tree-sitter";
+import type { TokenStream } from "../../token-fingerprint.js";
 
 /** One visible syntax node with the answers web-tree-sitter gives for it. */
 export type SyntaxNode = {
@@ -162,4 +163,25 @@ export function descendantsOfType(
       stack.push(node.children[i]!);
   }
   return found;
+}
+
+/**
+ * The file's tokens, as `treeSitterTokens` reads them from the parser's own
+ * tree: the leaves in source order without comments, the grammar's only
+ * extra nodes, and what is under them.
+ */
+export function syntaxTokens(root: SyntaxNode): TokenStream {
+  const tokens: TokenStream = { starts: [], ends: [], values: [] };
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node.type.endsWith("comment")) continue;
+    for (let i = node.children.length - 1; i >= 0; i--)
+      stack.push(node.children[i]!);
+    if (node.children.length || node.startIndex >= node.endIndex) continue;
+    tokens.starts.push(node.startIndex);
+    tokens.ends.push(node.endIndex);
+    tokens.values.push(node.text);
+  }
+  return tokens;
 }
