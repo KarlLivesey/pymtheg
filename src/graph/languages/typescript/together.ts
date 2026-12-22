@@ -56,7 +56,7 @@ export function together<T>(
   };
   const begin = (walk: Walk<unknown>, finish: Task["finish"]) =>
     ready.push({
-      walk: walk as Task["walk"],
+      walk,
       next: { value: undefined },
       finish,
     });

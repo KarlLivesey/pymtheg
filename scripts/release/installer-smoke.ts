@@ -31,6 +31,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
+import { setTimeout as pause } from "node:timers/promises";
 
 const root = resolve(import.meta.dirname, "../..");
 const windows = process.platform === "win32";
@@ -181,6 +182,36 @@ step("--version");
 r = sync(launcher(base, "--version"));
 assert.equal(r.status, 0);
 assert.match(r.out, new RegExp(A.replaceAll(".", "\\.")));
+
+step("the native TypeScript compiler answers, and ends with its process");
+const installedA = join(base.PYMTHEG_INSTALL_DIR, "versions", `v${A}`);
+const module = pathToFileURL(
+  join(installedA, "app/dist/graph/languages/typescript/compiler-process.js"),
+).href;
+r = run(join(installedA, windows ? "node/node.exe" : "node/bin/node"), [
+  "--input-type=module",
+  "-e",
+  `const { startCompiler } = await import(${JSON.stringify(module)});
+const { api, fileSystem, pid } = startCompiler();
+const { createdPrograms: [program] } = api.createSnapshot({
+  fileSystem: fileSystem([["/a.ts", "export const a = [1].map(String);"]]),
+  createPrograms: [{ rootFiles: ["/a.ts"], compilerOptions: { strict: true } }],
+}).operation;
+const { name } = program.getSourceFile("/a.ts").statements[0].declarationList.declarations[0];
+const { checker } = program.getProject();
+(await import("node:fs")).writeSync(1, checker.typeToString(checker.getTypeAtLocation(name)) + " " + pid);
+// Busy for ever, as far as anyone can tell, when its process is killed.
+if (process.platform !== "win32") process.kill(pid, "SIGSTOP");
+process.kill(process.pid, "SIGKILL");`,
+]);
+const [type, compiler] = r.out.split(" ");
+assert.equal(type, "string[]");
+for (let alive = true; alive; await pause(10))
+  try {
+    process.kill(Number(compiler), 0);
+  } catch {
+    alive = false;
+  }
 
 step("init in a temporary project");
 const project = join(work, "project");

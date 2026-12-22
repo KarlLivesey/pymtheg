@@ -268,10 +268,12 @@ export function startCompiler(
   const lost = () =>
     // The owner empties the slot of each group it kills.
     new CompilerEnded(!closed && slot >= 0 && !isChildGroupRecorded(slot, pid));
-  const transport = compilerTransport(pipes, lost, close);
+  const api = new client.API({
+    transport: compilerTransport(pipes, lost, close),
+  });
   try {
-    // A program this system will not run has ended by now.
-    transport.requestSync("echo", "ready");
+    // Any answer will do: a program this system will not run gives none.
+    api.getDefaultFormatCodeSettings();
   } catch (error) {
     close();
     if (error instanceof CompilerEnded && error.cancelled) throw error;
@@ -279,7 +281,7 @@ export function startCompiler(
   }
   return {
     pid,
-    api: new client.API({ transport }),
+    api,
     fileSystem: (files) => client.createFileSystem([...files, ...library]),
     ended: () => {
       child.ref();
