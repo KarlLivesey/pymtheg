@@ -28,7 +28,7 @@ import {
   writeFile,
 } from "./rows.js";
 import { fileNumber, statement, write, type NumberedStore } from "./store.js";
-import { textColumn, textOf } from "./text.js";
+import { textOf } from "./text.js";
 
 type Row = Record<string, unknown>;
 const symbolsOf = (store: NumberedStore, file: number): Row[] =>

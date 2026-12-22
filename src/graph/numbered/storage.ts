@@ -84,8 +84,7 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
     unresolved: () => stored([], () => reads.unresolved(store)),
     outgoing: (id, kind) => stored([], () => reads.outgoing(store, id, kind)),
     incoming: (id, kind) => stored([], () => reads.incoming(store, id, kind)),
-    moduleLinks: (module) =>
-      stored([], () => reads.moduleLinks(store, module)),
+    moduleLinks: (module) => stored([], () => reads.moduleLinks(store, module)),
     moduleInputLinks: (module) =>
       stored([], () => reads.moduleInputLinks(store, module)),
     moduleInputLinksAt: (module, paths) =>
@@ -166,8 +165,7 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
         removeFile(store, path);
       }),
     replaceAnalysis: (module, result, validated) => {
-      const current =
-        validated?.current ?? reads.analysisLinks(store, module);
+      const current = validated?.current ?? reads.analysisLinks(store, module);
       const desired =
         validated?.desired ??
         resolutionFacts(
@@ -183,7 +181,8 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
       const before = byFile(current);
       for (const path of new Set([...before.keys(), ...wanted.keys()])) {
         const [old, now] = [before.get(path) ?? [], wanted.get(path) ?? []];
-        if (!sameLinks(old, now)) write(() => decideFile(store, path, old, now));
+        if (!sameLinks(old, now))
+          write(() => decideFile(store, path, old, now));
       }
     },
     finishIndexRun: (incomplete, completed) =>
@@ -198,9 +197,7 @@ const hasParse = (store: NumberedStore, file: GraphFile): boolean =>
     store,
     `SELECT 1 FROM parsed_file p JOIN file f ON f.id=p.id JOIN word m ON m.id=f.module
      WHERE f.path=? AND f.hash=? AND f.version=? AND m.text=?`,
-  ).get(
-    ...[file.path, file.hash, file.version, file.module].map(textColumn),
-  );
+  ).get(...[file.path, file.hash, file.version, file.module].map(textColumn));
 
 function byFile(links: readonly GraphLink[]): Map<string, GraphLink[]> {
   const files = new Map<string, GraphLink[]>();
@@ -221,11 +218,7 @@ function decideFile(
   const file = fileNumber(store, path);
   const known = new Map(current.map((link) => [link.id, link]));
   const parsed = current.filter((link) => link.origin === "parse");
-  const linkId = parsedLinkIds(
-    store.projectId,
-    desired[0]?.module ?? "",
-    path,
-  );
+  const linkId = parsedLinkIds(store.projectId, desired[0]?.module ?? "", path);
   const positions = new Map(parsed.map((_, i) => [linkId(i), i]));
   /** The links whose data an earlier decision changed. */
   const changed = new Set(
