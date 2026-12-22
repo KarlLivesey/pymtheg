@@ -399,9 +399,9 @@ export function scopedCandidate(attempt: ScopedAttempt):
     outside,
     ...(walkers && { walkers }),
     ...(dependents && { dependents: true as const }),
-    // Only positions moved, or an edit no other file can read into. After
-    // the latter a loading program that asked for a failed file is still
-    // compared (`scopedAnalysis`), by the programs each failure records.
+    // Only positions moved, or no other file can read what changed. In the
+    // second case no loading program may have asked for a failed file, by the
+    // programs each failure records: its walk charges syntax (C-52, above).
     contained: () =>
       !dependents &&
       outside.length === 0 &&
