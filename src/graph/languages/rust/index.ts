@@ -53,7 +53,6 @@ import { moduleVersion } from "../module-version.js";
 
 export {
   analysisInput,
-  crateRoots,
   uncertaintyReasons,
   type ToolchainDecisions,
 } from "./index-input.js";

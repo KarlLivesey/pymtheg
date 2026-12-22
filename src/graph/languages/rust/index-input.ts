@@ -159,10 +159,6 @@ export const cratesOf = (
 ): readonly Crate[] => crates(contextFiles, new Set(files.map((f) => f.path)));
 export const rootsOf = (list: readonly Crate[]): Crates =>
   new Map(list.map((c) => [c.root, c]));
-export const crateRoots = (
-  contextFiles: Parameters<typeof crates>[0],
-  files: readonly Pick<GraphFile, "path">[],
-): Crates => rootsOf(cratesOf(contextFiles, files));
 
 /** Link data an earlier analysis or toolchain run added, decided again. */
 const EARLIER_LINK_FACTS = new Set([
