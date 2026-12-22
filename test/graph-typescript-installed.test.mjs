@@ -122,9 +122,15 @@ test("installed declarations prove a detached call, a mapped member and a factor
     "effect.cjs",
     'let runtime = require("detached-runtime");\n(runtime = {}, runtime.render)("svg");',
   );
+  // Installed without declarations: a cast alone gives its type.
+  await write(
+    "node_modules/untyped-kit/package.json",
+    manifest("untyped-kit", "1.0.0"),
+  );
+  await write("node_modules/untyped-kit/index.js", "module.exports = {};");
   await write(
     "mapped.ts",
-    'import { screen, screen2 } from "query-kit"; screen.find(); screen2.get(); screen2.debug();',
+    'import { screen, screen2, type Bound } from "query-kit"; import client from "untyped-kit"; screen.find(); screen2.get(); screen2.debug(); (client as Bound).find();',
   );
   await write(
     "factory.ts",
@@ -158,13 +164,14 @@ test("installed declarations prove a detached call, a mapped member and a factor
       "unresolved",
     );
     // A mapped member: the alias declaring the mapping, with the key.
-    assert.deepEqual(target(call("mapped.ts", "screen.find")), {
-      ecosystem: "npm",
-      unit: "query-kit",
-      symbol: "index.d.ts:Bound.find",
-      evidence: "declaring-owner",
-      ...version("query-kit"),
-    });
+    for (const name of ["screen.find", "(expression).find"])
+      assert.deepEqual(target(call("mapped.ts", name)), {
+        ecosystem: "npm",
+        unit: "query-kit",
+        symbol: "index.d.ts:Bound.find",
+        evidence: "declaring-owner",
+        ...version("query-kit"),
+      });
     // A literal reached through a conditional branch or an intersection.
     for (const [name, symbol] of [
       ["screen2.get", "index.d.ts:Screen.get"],

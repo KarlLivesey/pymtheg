@@ -9,6 +9,7 @@ import type {
   ParseResult,
 } from "../../types.js";
 import { recoverCompilerBaseline } from "./compiler-baseline.js";
+import { startCompiler } from "./compiler-process.js";
 import type { TargetFact } from "./extract.js";
 import { libraryReader } from "./library.js";
 import {
@@ -19,6 +20,7 @@ import {
 import { diagnosticSet } from "./syntax-retry.js";
 import {
   type AnalyzeContext,
+  ASKS_NATIVE,
   groupName,
   MODULE_VERSION,
   resultProgram,
@@ -119,10 +121,17 @@ export function runAnalysis(
   sink?: ResultSink,
 ): AnalyzedFile[] {
   const analysis = openAnalysis(inputs, model, scope, sink);
-  for (const group of model.groups) {
-    // A scoped analysis that broke is not used: its other groups need not run.
-    if (scope?.broken) break;
-    analyzeGroup(analysis.run, group);
+  const native = ASKS_NATIVE ? startCompiler() : undefined;
+  if (ASKS_NATIVE && !native)
+    throw Error("The native TypeScript compiler does not run here");
+  try {
+    for (const group of model.groups) {
+      // A scoped analysis that broke is not used: its other groups need not run.
+      if (scope?.broken) break;
+      analyzeGroup({ ...analysis.run, native }, group);
+    }
+  } finally {
+    native?.close();
   }
   return analysis.close();
 }

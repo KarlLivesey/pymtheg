@@ -110,6 +110,11 @@ for (const [name, what, check] of [
       assert.deepEqual([...new Set(facts.rounds)], [2]);
       assert.equal(facts.tooLittleMemory, true);
       assert.equal(facts.killed, "Error false");
+      assert.equal(facts.garbled, "unreadable true");
+      assert.equal(facts.compared, 0, facts.table);
+      // Lost: the member call and the name taken out of the object.
+      assert.match(facts.table, /calls of a member +│ 0 +│ 0 +│ 1 /);
+      assert.match(facts.table, /calls of a name +│ 4 +│ 0 +│ 1 /);
       assert.equal(facts.orphanEnded, true);
       assert.equal(facts.allEnded, true);
     },
