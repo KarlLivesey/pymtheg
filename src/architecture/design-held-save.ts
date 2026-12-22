@@ -249,9 +249,7 @@ async function fromManifest(
       const now = touched.get(path)!;
       changes.set(
         path,
-        now === null
-          ? null
-          : { digest: now, ...writtenStat(root, path, now) },
+        now === null ? null : { digest: now, ...writtenStat(root, path, now) },
       );
     });
     await holdFolderChanges(
