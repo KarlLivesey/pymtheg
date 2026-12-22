@@ -366,6 +366,27 @@ export function affectedFiles(
     edited.add(file.path);
   }
   if (!changedDirectories.size) return dirty;
+  // Names declared as aliases, before or after the edit. A changed one, in a
+  // package with a method written on an alias, may move methods from one type
+  // to another that nothing here names: the full pass.
+  const aliases: Changed = new Map();
+  const sources = [...files, ...previousFiles.values()];
+  for (const file of sources)
+    for (const symbol of file.result.symbols)
+      if (symbol.kind === "alias")
+        add(aliases, symbol.name, directoryOf(file.path));
+  const onAlias = (symbol: SymbolDraft, directory: string) =>
+    !!aliases.get(methodData(symbol)?.receiver ?? "")?.has(directory);
+  const moved = new Set(
+    [...aliases].flatMap(([name, directories]) =>
+      [...directories].filter((at) => names.get(name)?.has(at)),
+    ),
+  );
+  for (const file of moved.size ? sources : []) {
+    const at = directoryOf(file.path);
+    if (moved.has(at) && file.result.symbols.some((item) => onAlias(item, at)))
+      return;
+  }
   // A declaration whose facts mention a changed name (a signature, field,
   // variable or type that reads it) changes meaning with it: its own name
   // joins, since every file that reads it spells it. Repeat until no more.
@@ -386,7 +407,7 @@ export function affectedFiles(
     const owner = ownerOf(symbol);
     if (owner !== undefined) add(names, owner, directory);
     const receiver = methodData(symbol)?.receiver;
-    if (receiver === undefined) return;
+    if (receiver === undefined || !onAlias(symbol, directory)) return;
     bases ??= [
       receiverBases(files.map((file) => previousFiles.get(file.path) ?? file)),
       receiverBases(files),

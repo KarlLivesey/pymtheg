@@ -404,7 +404,7 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
     );
     aliased.put("v2/param.go", param);
     // The package's first file, which holds its package symbol, is another.
-    aliased.put("service/a.go", "package service\n");
+    aliased.put("service/a.go", "package service\n\ntype Backup struct{}\n");
     aliased.put(
       "adapter/a.go",
       'package adapter\n\nimport "example.com/m/service"\n\ntype Wrapper struct{ service.Client }\n\ntype Pointer struct{ *service.Client }\n',
@@ -418,6 +418,24 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       ["v2", "*Legacy", "model.Param", "and its parameter's import"],
     ]) {
       aliased.put("service/client.go", client(version, receiver, type));
+      await aliased.step(what);
+    }
+    // The alias, or one it is written through, names another type: the
+    // method moves though nothing says it changed.
+    const first = client("v1", "Legacy", "model.Param");
+    const through = first.replace("Older = Client", "Older = Backup");
+    const renamed = first
+      .replace("Legacy = Older", "Legacy = Backup")
+      .replace('import "', 'import alt "')
+      .replace("model.Param", "alt.Param");
+    for (const [text, what] of [
+      [first, "the alias's method before it moves"],
+      [renamed, "the alias moves as the method's import is renamed"],
+      [first, "both are back"],
+      [through, "an alias it is written through moves"],
+      [first, "that alias is back"],
+    ]) {
+      aliased.put("service/client.go", text);
       await aliased.step(what);
     }
     // A run that fails between the notes build and the resolution build
