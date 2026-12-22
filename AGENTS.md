@@ -35,9 +35,12 @@ is still unclear.
 
 - Read README.md, docs/support.md and the relevant internal notes before
   changing a semantic boundary.
-- Use CodeGraph first. If a checkout or worktree has no `.codegraph/` index,
-  build one with `codegraph init --yes` (it is git-ignored and stays local),
-  then query it with `codegraph explore` before grep or reading files.
+- Prioritise maintainability, clarity and sound defaults. Trace callers and
+  responsibilities in CodeGraph before choosing refactor boundaries.
+- Local CodeGraph indexes are approved for this project. In each checkout
+  or worktree, ensure `.codegraph/` is ignored locally. If the index is
+  missing, run `codegraph init --yes`. Query that checkout with
+  `codegraph explore` before grep or reading code.
 - Keep loops small: one observable hypothesis, a narrow change, a fast
   meaningful check and inspected output, in minutes. Never weaken an
   acceptance criterion to make a loop look successful.
@@ -85,10 +88,10 @@ is still unclear.
   fixture that proves the changed behaviour. Run independent checks in
   parallel. Five minutes is the ceiling for any test run. Shorten or split
   slower checks while preserving what they prove.
-- A new check is an assertion in an existing run, not a new test. Tests that
-  share a set-up (the same project, server or index) share one run. Never add
-  a test per review finding or a new test file per fix: show a fix with its
-  reproducer's before/after result.
+- Reuse existing assertions where possible. A new check is an assertion in
+  an existing run. Tests using the same project, server or index share one
+  run. Never add a test per review finding or a new test file per fix. Show
+  a fix with its reproducer's before/after result.
 - No seeded matrices or every-write kill loops.
 - A test that passes or fails without a code change is flaky and not useful,
   including one that fails only under load: make it deterministic or delete
@@ -112,9 +115,12 @@ is still unclear.
 - Work in a separate worktree (never under `/tmp`, which is memory) on one
   piece and commit work in progress at every stopping point.
 - Push each coherent, public-safe checkpoint as soon as it is committed.
-  Every pushed topic branch has a pull request: a draft while it is being
-  verified, ready when its relevant checks pass. Finish and merge the current
-  work pull request before opening the next one.
+  Open a draft pull request with the first push, including evidence-only
+  work. Mark it ready when relevant checks pass. Each builder waits for
+  the lead to merge their current PR before opening the next one.
+- After merges and checkpoint batches, reconcile remote branches with open
+  pull requests. Each active remote topic branch needs an open PR. Preserve
+  local worktrees and the exact published history when retiring branches.
 - Preserve published history with follow-up commits; merges are normal
   merges, never squashes.
 - Before pushing, merge current `main` when the branch is behind or
@@ -136,15 +142,17 @@ is still unclear.
 
 ## Roles and models
 
-- Up to three Claude Opus 5.6 workers build and verify changes, one worker per
-  pull request (22 December 2026). The lead agent briefs them, triages review
-  findings and merges. Split substantial work into independently mergeable
-  pieces that finish in minutes. A pull request taking more than an hour
-  is too large.
-- GPT-6.3 Astra on the Codex provider reviews every pull request with
-  `reasoningEffort: "high"` (22 December 2026). Verify the provider, model and
-  effort at launch. Review the exact pull request head again after a push.
-  Reviewers work read-only. Workers and reviewers do not start further agents.
+- Run three Claude Opus 5.6 builders in parallel on independent work, one
+  pull request per builder (22 December 2026). Each builds and verifies
+  their change. The lead briefs them, triages findings and merges. Aim for
+  independently mergeable pieces that finish in minutes. Split any PR that
+  would take over an hour.
+- Assign one independent, read-only GPT-6.3 Astra reviewer on Codex with
+  `reasoningEffort: "high"` to each item needing review (22 December 2026).
+  Run reviews in parallel. Three PRs ready for review get three separate
+  reviewers. Review every PR at its exact head and recheck after each push.
+- Verify the provider, model and effort at launch. Builders and reviewers
+  do not start further agents.
 - During active work, give Karl a short progress update about every five
   seconds: what is running, what changed, or what is blocked. Anything only
   Karl can resolve goes first, in plain words, until it is resolved. Report
