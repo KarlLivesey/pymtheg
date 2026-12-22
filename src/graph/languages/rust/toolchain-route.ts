@@ -39,7 +39,6 @@ import {
   featureGates,
 } from "./toolchain-feature-gates.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
-import { lockPath } from "./toolchain-key.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
   cargoHomeFor,
@@ -444,7 +443,8 @@ async function route(
   return {
     ...routeAnswers(
       joined,
-      () => lockedIn(contextFiles, lockPath(plan.manifest)),
+      contextFiles,
+      () => "Cargo.lock",
       install.analyzerVersion,
       configuration,
       configurations,
@@ -468,18 +468,15 @@ const probeOf = (install: RustProbe): RustProbe => ({
     : {}),
 });
 
-/** A lockfile's path in the checkout, and the packages it lists. */
-interface Lock {
-  path: string;
-  locked: ReadonlySet<string>;
-}
-
 /**
  * D24: a dependency's version is the lockfile's, recorded only when the
  * Cargo.lock (a clean context file) lists that package at exactly the
  * version rust-analyzer resolved; never a standard-library version.
  */
-function lockedIn(contextFiles: readonly ContextFile[], path: string): Lock {
+function lockedIn(
+  contextFiles: readonly ContextFile[],
+  path: string,
+): Set<string> {
   const lock = contextFiles.find(
     (file) => file.path === path && file.status === "clean",
   )?.text;
@@ -490,13 +487,14 @@ function lockedIn(contextFiles: readonly ContextFile[], path: string): Lock {
       const version = /^version = "([^"]+)"/m.exec(block)?.[1];
       if (name && version) locked.add(`${name} ${version}`);
     }
-  return { path, locked };
+  return locked;
 }
 
-/** The route's answers; `lockFor` gives the lock that versions a file's library answers. */
+/** The route's answers; `lockFor` names the lock that versions a file's library answers. */
 function routeAnswers(
   joined: JoinOutcome,
-  lockFor: (path: string) => Lock,
+  contextFiles: readonly ContextFile[],
+  lockFor: (path: string) => string,
   rustAnalyzer: string,
   configuration: string,
   /** Files answered by the all-features pass, with its configuration. */
@@ -506,7 +504,8 @@ function routeAnswers(
 ): RouteAnswers {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
-    const { path: versionSource, locked } = lockFor(path);
+    const lock = lockFor(path);
+    const locked = lockedIn(contextFiles, lock);
     const out = new Map<number, LibraryAnswer>();
     for (const [index, key] of group)
       out.set(index, {
@@ -515,7 +514,7 @@ function routeAnswers(
         symbol: key.symbol,
         ...(key.ecosystem === "cargo" &&
         locked.has(`${key.unit} ${key.scipVersion}`)
-          ? { version: key.scipVersion, versionSource }
+          ? { version: key.scipVersion, versionSource: lock }
           : {}),
       });
     libraryAnswers.set(path, out);
@@ -709,11 +708,12 @@ async function rootlessRoute(
   });
   const rootless = routeAnswers(
     answers,
+    contextFiles,
     (path) => {
       const dir = roots
         .filter((root) => path.startsWith(root + "/"))
         .sort((a, b) => b.length - a.length)[0];
-      return lockedIn(contextFiles, posix.join(dir ?? "", "Cargo.lock"));
+      return posix.join(dir ?? "", "Cargo.lock");
     },
     parts[0]!.analyzerVersion,
     (note as { configuration: string }).configuration,

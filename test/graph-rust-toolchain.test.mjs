@@ -368,10 +368,13 @@ test("gates: a source-only target the toolchain disagrees with is kept and count
 
 // ---------------------------------------------------------------- states
 
-/** The gate project with `t.go` answered by `answer` and `dep` locked at 1.2.3. */
-async function libraryCase(root, answer, overrides) {
+/**
+ * The gate project with `t.go` answered by `answer` and `dep` locked at 1.2.3,
+ * in a folder of the checkout when `folder` names one.
+ */
+async function libraryCase(root, answer, folder = "", overrides) {
   const project = join(root, "project");
-  writeProject(project, {
+  writeProject(join(project, folder), {
     ...GATES,
     "Cargo.lock":
       'version = 4\n\n[[package]]\nname = "gates"\nversion = "0.1.0"\n\n[[package]]\nname = "dep"\nversion = "1.2.3"\n',
@@ -399,9 +402,10 @@ async function libraryCase(root, answer, overrides) {
     toolchains: null,
   });
   sameRows(off, cold);
-  const [caller, gated] = goLinks(dump).sort(
-    (x, y) => x.range.start - y.range.start,
-  );
+  const [caller, gated] = goLinks(
+    dump,
+    folder ? `${folder}/src/lib.rs` : undefined,
+  ).sort((x, y) => x.range.start - y.range.start);
   return { dump, caller, gated, cold };
 }
 
@@ -476,6 +480,7 @@ test("D24: an unresolved link answered with a standard-library item becomes a li
     const { dump, caller: dependency } = await libraryCase(
       root,
       "rust-analyzer cargo dep 1.2.3 inner/impl#[Thing]go().",
+      "",
       { run: `rust-analyzer cargo dep 1.2.3 ${"long".repeat(300)}/run().` },
     );
     // An answer the graph cannot hold costs its own link only.
@@ -496,6 +501,19 @@ test("D24: an unresolved link answered with a standard-library item becomes a li
       dependency.data.toolchainLibrary.selectionReason,
       "dependency-on-trace",
     );
+    assert.equal(dependency.libraries[0].versionSource, "Cargo.lock");
+  });
+  // The lock that states the version is the one beside the code's own
+  // manifest: naming another refused every answer of the module.
+  await scratch(async (root) => {
+    const { caller: dependency } = await libraryCase(
+      root,
+      "rust-analyzer cargo dep 1.2.3 inner/impl#[Thing]go().",
+      "rust",
+    );
+    assert.equal(dependency.resolution, "library");
+    assert.equal(dependency.libraries[0].version, "1.2.3");
+    assert.equal(dependency.libraries[0].versionSource, "rust/Cargo.lock");
   });
 });
 

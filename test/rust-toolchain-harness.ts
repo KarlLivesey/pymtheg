@@ -495,10 +495,9 @@ export const note = (report: IndexReport, status: string) =>
     | undefined;
 /** What `index` gives back. */
 export type Dump = Awaited<ReturnType<typeof index>>;
-export const goLinks = (dump: Dump) =>
+export const goLinks = (dump: Dump, file = "src/lib.rs") =>
   dump.links.filter(
-    (l) =>
-      l.file === "src/lib.rs" && l.kind === "calls" && l.targetName === "t.go",
+    (l) => l.file === file && l.kind === "calls" && l.targetName === "t.go",
   );
 export const environment = (
   tools: { runs: string },
