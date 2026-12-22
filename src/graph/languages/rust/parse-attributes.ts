@@ -5,7 +5,7 @@
 import {
   previousNamedSibling,
   type SyntaxNode as Node,
-} from "./syntax-tree.js";
+} from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { implies, possible } from "./cfg.js";
 import {
@@ -59,12 +59,25 @@ export function createAttributeAnalysis(root: Node) {
     }
     return [];
   }
+  // Most of a file sits under the same few lists of gates, and answering
+  // for one expands its predicates.
+  const viableGates = new Map<string, boolean>();
+  function viable(gates: readonly string[]): boolean {
+    if (!gates.length) return true;
+    const key = gates.join("\n");
+    let answer = viableGates.get(key);
+    if (answer === undefined) {
+      answer = possible(gates);
+      viableGates.set(key, answer);
+    }
+    return answer;
+  }
   function applications(
     m: Meta,
     n: Node,
     guards = explicitConditionsOn(n),
   ): { meta: Meta; guards: string[] }[] {
-    if (!possible(guards)) return [];
+    if (!viable(guards)) return [];
     if (m.name === "cfg_attr") {
       if (!m.args) return [{ meta: m, guards }];
       const ps = payloads(m.args);
@@ -137,7 +150,10 @@ export function createAttributeAnalysis(root: Node) {
       if (c.type !== "inner_attribute_item") break;
       attrs.push(c);
     }
-    const result = [...new Map(attrs.map((a) => [a.id, a])).values()];
+    const result =
+      attrs.length < 2
+        ? attrs
+        : [...new Map(attrs.map((a) => [a.id, a])).values()];
     attributeCache.set(n.id, result);
     return result;
   }
@@ -226,7 +242,9 @@ export function createAttributeAnalysis(root: Node) {
     if (cached) return cached;
     const inherited = parentOf(n) ? explicitConditionsOn(parentOf(n)!) : [];
     const own = attributesOn(n).flatMap((a) => cfg(meta(a), n, false));
-    const result = [...new Set([...inherited, ...own])];
+    const result = own.length
+      ? [...new Set([...inherited, ...own])]
+      : inherited;
     explicitCache.set(n.id, result);
     return result;
   }
@@ -236,7 +254,7 @@ export function createAttributeAnalysis(root: Node) {
     return p ?? root;
   }
   function collectAttributeBindings(n: Node): void {
-    if (!possible(explicitConditionsOn(n))) return;
+    if (!viable(explicitConditionsOn(n))) return;
     const names: string[] = [];
     if (n.type === "use_declaration") {
       const argument = field(n, "argument");
@@ -417,5 +435,6 @@ export function createAttributeAnalysis(root: Node) {
     noImplicitPrelude,
     procMacro,
     shadowed,
+    viable,
   };
 }

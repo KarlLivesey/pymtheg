@@ -7,7 +7,7 @@ import {
   descendantsOfType,
   field,
   type SyntaxNode as Node,
-} from "./syntax-tree.js";
+} from "../../syntax-tree.js";
 
 import {
   FIRST_PIECE_ONLY,

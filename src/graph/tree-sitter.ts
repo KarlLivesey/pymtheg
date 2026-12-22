@@ -15,7 +15,7 @@ import type {
   SourceRange,
   LinkDraft,
 } from "./types.js";
-import { addTokenFingerprints } from "./token-fingerprint.js";
+import { addTokenHashes, type TokenStream } from "./token-fingerprint.js";
 const require = createRequire(import.meta.url);
 let initialized: Promise<void> | undefined;
 export interface TagReference {
@@ -35,11 +35,13 @@ export interface TagsPass {
 export interface TagsOptions {
   /** Absolute grammar WASM path; resolve from the language module's package. */
   wasmPath: string;
-  /** Full tags.scm contents; paired @name / @definition.kind captures are mapped. */
-  query: string;
+  /** Full tags.scm contents; paired @name / @definition.kind captures are mapped.
+   * Without one, `secondPass` maps the whole file itself. */
+  query?: string;
   /** Runs synchronously while the whole tree and all reference captures are alive.
-   * Add language-specific links/scopes or replace/deduplicate symbols on result. */
-  secondPass?: (pass: TagsPass) => void;
+   * Add language-specific links/scopes or replace/deduplicate symbols on result.
+   * Returns the file's tokens when its symbols are to carry token hashes. */
+  secondPass?: (pass: TagsPass) => TokenStream | void;
   /** Optional reference-to-link mapper; undefined retains exposure through secondPass. */
   mapReference?: (
     reference: TagReference,
@@ -61,10 +63,10 @@ export async function createTagsParser(
   await initialized;
   const language = await Language.load(options.wasmPath);
   const parser = new Parser();
-  let query: Query;
+  let query: Query | undefined;
   try {
     parser.setLanguage(language);
-    query = new Query(language, options.query);
+    if (options.query !== undefined) query = new Query(language, options.query);
   } catch (error) {
     parser.delete();
     throw error;
@@ -85,7 +87,7 @@ export async function createTagsParser(
       try {
         const symbols: SymbolDraft[] = [];
         const seen = new Set<string>();
-        const matches = query.matches(tree.rootNode);
+        const matches = query?.matches(tree.rootNode) ?? [];
         const references: TagReference[] = [];
         for (const match of matches) {
           const name = match.captures.find(
@@ -142,8 +144,13 @@ export async function createTagsParser(
           const link = options.mapReference?.(reference, symbols);
           if (link) result.links.push(link);
         }
-        options.secondPass?.({ tree, matches, references, result });
-        addTokenFingerprints(tree.rootNode, text, result.symbols);
+        const tokens = options.secondPass?.({
+          tree,
+          matches,
+          references,
+          result,
+        });
+        if (tokens) addTokenHashes(tokens, result.symbols);
         if (tree.rootNode.hasError && result.status === "clean") {
           result.status = "partial";
           result.diagnostics.push({
@@ -157,7 +164,7 @@ export async function createTagsParser(
     },
     dispose() {
       if (!disposed) {
-        query.delete();
+        query?.delete();
         parser.delete();
         disposed = true;
       }

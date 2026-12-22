@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Written types read as type terms (for identity at resolution) and as value
 // descriptions, by the scope lookup of the extractor's current position.
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import {
   type Desc,
   type InterfaceMethodTerm,

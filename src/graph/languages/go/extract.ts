@@ -5,7 +5,7 @@
 // extract-type-declarations.ts, and the file's top level (`extractGoFile`)
 // in extract-declarations.ts. Extraction is a pure function of one file's
 // syntax tree and source text: no project, disk or toolchain access.
-import type { Node } from "web-tree-sitter";
+import { field, type SyntaxNode as Node } from "../../syntax-tree.js";
 import type { Json } from "../../types.js";
 import {
   BUILTIN_FUNCTIONS,
@@ -63,43 +63,36 @@ function walkBinary(ex: GoExtractor, node: Node): void {
   // Walk its operands at one level, in the same order as walkChildren.
   // Read raw fields so parentheses and other operators keep their depth.
   const appendsString = (expression: Node): boolean => {
-    if (expression.childForFieldName("operator")?.type !== "+") return false;
-    const left = expression.childForFieldName("left");
+    if (field(expression, "operator")?.type !== "+") return false;
+    const left = field(expression, "left");
     if (
       left?.type !== "binary_expression" ||
-      left.childForFieldName("operator")?.type !== "+"
+      field(left, "operator")?.type !== "+"
     )
       return false;
-    const right = expression.childForFieldName("right")?.type;
+    const right = field(expression, "right")?.type;
     return (
       right === "interpreted_string_literal" || right === "raw_string_literal"
     );
   };
   if (!appendsString(node)) return walkChildren(ex, node);
 
-  const cursor = node.walk();
-  try {
-    // The left operand is the first child of a binary expression. Stop at
-    // the final uncollapsed node, then visit the remaining siblings as we
-    // ascend. The cursor avoids recursion along the spine.
-    let levels = 0;
-    while (appendsString(cursor.currentNode) && cursor.gotoFirstChild()) {
-      if (cursor.currentFieldName !== "left") {
-        cursor.gotoParent();
-        break;
-      }
-      levels++;
-    }
-    walkChildren(ex, cursor.currentNode);
-    for (; levels > 0; levels--) {
-      while (cursor.gotoNextSibling()) {
-        const child = cursor.currentNode;
-        if (child.isNamed) walk(ex, child);
-      }
-      cursor.gotoParent();
-    }
-  } finally {
-    cursor.delete();
+  // The left operand is the first child of a binary expression. Stop at the
+  // final uncollapsed node, then visit the remaining siblings on the way
+  // back up: a loop, so a long spine takes no recursion.
+  let spine = node;
+  for (
+    let left = spine.children[0];
+    appendsString(spine) && left?.field === "left";
+    left = left.children[0]
+  )
+    spine = left;
+  walkChildren(ex, spine);
+  while (spine !== node) {
+    const parent = spine.parent!;
+    for (const child of parent.children.slice(spine.index + 1))
+      if (child.isNamed) walk(ex, child);
+    spine = parent;
   }
 }
 
@@ -185,7 +178,7 @@ function walkNode(ex: GoExtractor, node: Node): void {
     case "unary_expression": {
       const operand = fieldOf(node, "operand");
       const name = operand ? unparen(operand) : undefined;
-      if (node.child(0)?.text === "&" && name && isName(name))
+      if (node.children[0]?.text === "&" && name && isName(name))
         write(ex, name.text, null);
       walkChildren(ex, node);
       return;
@@ -463,7 +456,7 @@ function predeclaredPointer(ex: GoExtractor, callee: Node): Node | undefined {
   let stars = 0;
   for (;;) {
     const operand =
-      current.type === "unary_expression" && current.child(0)?.text === "*"
+      current.type === "unary_expression" && current.children[0]?.text === "*"
         ? fieldOf(current, "operand")
         : undefined;
     if (!operand) break;

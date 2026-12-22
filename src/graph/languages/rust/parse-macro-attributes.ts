@@ -6,7 +6,7 @@ import {
   nextNamedSibling,
   previousNamedSibling,
   type SyntaxNode as Node,
-} from "./syntax-tree.js";
+} from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { macroInput, type MacroInput } from "./macro-rules.js";
 import { attributeRules } from "./parse-attribute-rules.js";

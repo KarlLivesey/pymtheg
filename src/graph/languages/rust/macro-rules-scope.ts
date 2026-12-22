@@ -5,7 +5,7 @@ import {
   descendantsOfType,
   field,
   type SyntaxNode as Node,
-} from "./syntax-tree.js";
+} from "../../syntax-tree.js";
 import { compact } from "./parse-syntax.js";
 import {
   inner,

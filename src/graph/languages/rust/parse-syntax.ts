@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Syntax queries over one Rust tree that need no per-parse state.
-import type { SyntaxNode as Node } from "./syntax-tree.js";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 
-import { field } from "./syntax-tree.js";
+import { field } from "../../syntax-tree.js";
 export { field };
 export const span = (n: Node) => ({ start: n.startIndex, end: n.endIndex });
 export const compact = (s: string) =>
@@ -179,20 +179,6 @@ export function libraryNamePath(n: Node | null): string {
   return /^[\p{ID_Start}_][\p{ID_Continue}_]*$/u.test(compact(n.text))
     ? compact(n.text)
     : "";
-}
-export function genericShadow(n: Node, name: string): boolean {
-  let parent: Node | null = n;
-  while (parent) {
-    const parameters = field(parent, "type_parameters");
-    if (
-      parameters?.namedChildren.some(
-        (p) => compact(field(p, "name")?.text ?? p.text) === compact(name),
-      )
-    )
-      return true;
-    parent = parentOf(parent);
-  }
-  return false;
 }
 export function arity(list: Node | null) {
   let minimum = 0,

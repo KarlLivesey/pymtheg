@@ -9,12 +9,11 @@
  * result is stored in the symbol's data as `tokenHash: [signature, body]`
  * (body "" when there is no `{`), which requirement links compare.
  *
- * Tree-sitter trees (Go, Rust) give their leaves. The TypeScript module gives
- * the compiler tree's node kinds and leaf values instead (see its
- * token-stream.ts), so semicolons, trailing commas and quote style, which
- * the compiler tree does not hold, do not count either. */
-import { createHash } from "node:crypto";
-import type { Node } from "web-tree-sitter";
+ * Tree-sitter trees (Go, Rust) give their leaves (`syntaxTokens`). The
+ * TypeScript module gives the compiler tree's node kinds and leaf values
+ * instead (see its token-stream.ts), so semicolons, trailing commas and quote
+ * style, which the compiler tree does not hold, do not count either. */
+import { hash } from "node:crypto";
 import type { SymbolDraft } from "./types.js";
 
 /** A symbol-independent stream of a file's tokens: entry `i` covers
@@ -26,34 +25,7 @@ export interface TokenStream {
   values: string[];
 }
 
-/** Tree-sitter leaves in source order, extra nodes and their subtrees skipped. */
-export function treeSitterTokens(root: Node, text: string): TokenStream {
-  const stream: TokenStream = { starts: [], ends: [], values: [] };
-  const extra = new Map<number, boolean>();
-  const cursor = root.walk();
-  try {
-    for (;;) {
-      const typeId = cursor.nodeTypeId;
-      let isExtra = extra.get(typeId);
-      if (isExtra === undefined) {
-        isExtra = cursor.currentNode.isExtra;
-        extra.set(typeId, isExtra);
-      }
-      if (!isExtra && cursor.gotoFirstChild()) continue;
-      if (!isExtra && cursor.startIndex < cursor.endIndex) {
-        stream.starts.push(cursor.startIndex);
-        stream.ends.push(cursor.endIndex);
-        stream.values.push(text.slice(cursor.startIndex, cursor.endIndex));
-      }
-      while (!cursor.gotoNextSibling()) if (!cursor.gotoParent()) return stream;
-    }
-  } finally {
-    cursor.delete();
-  }
-}
-
-const digest = (hash: ReturnType<typeof createHash>) =>
-  hash.digest("hex").slice(0, 32);
+const digest = (tokens: string) => hash("sha256", tokens, "hex").slice(0, 32);
 
 /** Adds `tokenHash` to each symbol whose data is absent or a plain object:
  * the stream entries inside its range, split at the first `{` entry. */
@@ -62,6 +34,11 @@ export function addTokenHashes(
   symbols: SymbolDraft[],
 ): void {
   const { starts, ends, values } = stream;
+  // Every value followed by "\0"; entry `i` begins at `offsets[i]`. A run of
+  // entries is then one slice, however many symbols nest around it.
+  const text = values.join("\0") + "\0";
+  const offsets = [0];
+  for (const value of values) offsets.push(offsets.at(-1)! + value.length + 1);
   for (const symbol of symbols) {
     const data = symbol.data;
     if (
@@ -77,27 +54,29 @@ export function addTokenHashes(
       if (starts[mid]! < symbol.range.start) low = mid + 1;
       else high = mid;
     }
-    const signature = createHash("sha256");
-    let body: ReturnType<typeof createHash> | null = null;
-    for (let i = low; i < starts.length; i++) {
-      if (starts[i]! >= symbol.range.end) break;
-      if (ends[i]! > symbol.range.end) continue;
-      const value = values[i]!;
-      if (!body && value === "{") body = createHash("sha256");
-      (body ?? signature).update(value).update("\0");
+    // `tokens` holds the entries kept so far, `from` starts the next run.
+    let tokens = "",
+      signature: string | undefined,
+      from = low,
+      i = low;
+    for (; i < starts.length && starts[i]! < symbol.range.end; i++) {
+      const outside = ends[i]! > symbol.range.end;
+      const opens = signature === undefined && !outside && values[i] === "{";
+      if (!outside && !opens) continue;
+      tokens += text.slice(offsets[from], offsets[i]);
+      from = outside ? i + 1 : i;
+      if (opens) {
+        signature = tokens;
+        tokens = "";
+      }
     }
+    tokens += text.slice(offsets[from], offsets[i]);
     symbol.data = {
       ...(data ?? {}),
-      tokenHash: [digest(signature), body ? digest(body) : ""],
+      tokenHash:
+        signature === undefined
+          ? [digest(tokens), ""]
+          : [digest(signature), digest(tokens)],
     };
   }
-}
-
-/** Go and Rust: token hashes from the tree-sitter tree. */
-export function addTokenFingerprints(
-  root: Node,
-  text: string,
-  symbols: SymbolDraft[],
-): void {
-  if (symbols.length) addTokenHashes(treeSitterTokens(root, text), symbols);
 }

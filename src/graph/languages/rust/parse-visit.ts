@@ -2,7 +2,7 @@
 // The scoped AST pass: one walk that records every declared item as a symbol
 // and every import, macro, call, value and type reference as a link, with the
 // lexical scope, owner, enclosing function and impl it is written in.
-import type { SyntaxNode as Node } from "./syntax-tree.js";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import {
   argumentCalls,
@@ -16,7 +16,6 @@ import { meta, payloads } from "./parse-meta.js";
 import {
   compact,
   field,
-  genericShadow,
   kinds,
   lexicalItemContainer,
   neutralMacro,
@@ -37,7 +36,7 @@ export function createVisitor(cx: ParseContext) {
   const { attributesOn, conditionsOn, effectiveAttributes, procMacro } =
     cx.attributes;
   const { link, imports, setActiveConditions } = cx.linker;
-  const { genericBindings } = cx.memo;
+  const { genericBindings, genericShadow } = cx.memo;
   const { localData, typeParameterData } = cx.locals;
   const { tokenCall, callLinks } = createCallLinks(cx);
   function visit(
