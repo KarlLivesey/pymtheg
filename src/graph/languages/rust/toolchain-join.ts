@@ -76,6 +76,12 @@ export interface JoinFacts {
   procMacroPackages: readonly string[];
   /** `name version` keys more than one package has (see CargoFacts). */
   ambiguousCrates?: readonly string[];
+  /**
+   * Files of runs without our project file, which marks no version, and the
+   * packages some run has from elsewhere: there such a key may name either
+   * that package or the checkout's own.
+   */
+  unmarked?: { files: ReadonlySet<string>; outside: ReadonlySet<string> };
   selected?: SelectedTarget;
   /** Exact impl monikers verified against the trusted compiler's sources. */
   standardImpls?: ReadonlyMap<string, string>;
@@ -205,9 +211,14 @@ export function joinScip(
   const procMacro = new Set(facts.procMacroPackages);
   // Sol review of 3d7fe37e, item 1: a `name version` more than one package
   // has (a checkout package and a registry one): SCIP names both alike.
-  const ambiguous = new Set(facts.ambiguousCrates ?? []);
+  const shared = new Set(facts.ambiguousCrates ?? []);
   const scip = indexOccurrences(documents, texts);
   const { defs, defCount, occurrences, checkoutCrates, fileCrate } = scip;
+  const ambiguous = (path: string, key: string) =>
+    shared.has(key) ||
+    (!!facts.unmarked?.files.has(path) &&
+      facts.unmarked.outside.has(key) &&
+      checkoutCrates.has(key));
   const { seen, duplicateDocuments } = scip;
   const symbols = symbolsByFile(files, texts);
   const tracer = createTraceRecorder(scip, texts, symbols, ambiguous);
@@ -367,7 +378,7 @@ export function joinScip(
           p.path[n - 2] !== "impl"
         )
           return "none:trait-declaration";
-        if (ambiguous.has(`${p.crate} ${p.version}`))
+        if (ambiguous(f.path, `${p.crate} ${p.version}`))
           return "none:ambiguous-package";
         if (!def) {
           if (checkoutCrates.has(`${p.crate} ${p.version}`))

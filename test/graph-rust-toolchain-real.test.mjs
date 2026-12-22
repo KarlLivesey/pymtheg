@@ -298,6 +298,26 @@ const SEL_CRATE = {
 };
 
 /**
+ * No manifest at the root: `a` has its own `shared` beside the registry's
+ * and a lockfile; `b` has the registry's, and a setting that keeps its run
+ * from our project file, so that rust-analyzer names both alike.
+ */
+const ROOTS = {
+  "a/Cargo.toml":
+    '[package]\nname = "a"\nversion = "0.1.0"\nedition = "2021"\n[workspace]\nmembers = ["shared"]\n[dependencies]\nshared = { path = "shared" }\n[dev-dependencies]\nouter = "0.1"\n',
+  "a/Cargo.lock":
+    'version = 4\n\n[[package]]\nname = "a"\nversion = "0.1.0"\ndependencies = [\n "outer",\n "shared 0.1.0",\n]\n\n[[package]]\nname = "outer"\nversion = "0.1.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\ndependencies = [\n "shared 0.1.0 (registry+https://github.com/rust-lang/crates.io-index)",\n]\n\n[[package]]\nname = "shared"\nversion = "0.1.0"\n\n[[package]]\nname = "shared"\nversion = "0.1.0"\nsource = "registry+https://github.com/rust-lang/crates.io-index"\n',
+  "a/src/lib.rs":
+    "pub fn run() {\n    shared::plain();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        outer::shared::plain();\n    }\n}\n",
+  "a/shared/Cargo.toml":
+    '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n',
+  "a/shared/src/lib.rs": "pub fn plain() {}\n",
+  "b/Cargo.toml":
+    '[package]\nname = "b"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = "0.1"\n',
+  "b/src/lib.rs": "pub fn run() {\n    shared::plain();\n}\n",
+};
+
+/**
  * Registry packages: one that brings a copy of the project's own `shared`,
  * with the same name and version and another feature.
  */
@@ -320,10 +340,8 @@ test(
     await scratch(async (root) => {
       const project = join(root, "sel");
       writeProject(join(root, "registry"), REGISTRY);
-      writeProject(project, {
-        ...SEL_CRATE,
-        ".cargo/config.toml": `[source.crates-io]\nreplace-with = "local"\n[source.local]\ndirectory = ${JSON.stringify(join(root, "registry"))}\n`,
-      });
+      const source = `[source.crates-io]\nreplace-with = "local"\n[source.local]\ndirectory = ${JSON.stringify(join(root, "registry"))}\n`;
+      writeProject(project, { ...SEL_CRATE, ".cargo/config.toml": source });
       const options = { environment, store: "warm.sqlite" };
       const dump = await index(project, root, options);
       if (
@@ -422,6 +440,35 @@ test(
       });
       assert.equal(warm.state.state, "used");
       sameRows(warm, cold);
+      const roots = join(root, "roots");
+      writeProject(roots, {
+        ...ROOTS,
+        "a/.cargo/config.toml": source,
+        "b/.cargo/config.toml": `${source}[env]\n"DATA.DIR" = { value = "data", relative = true }\n`,
+      });
+      const several = await index(roots, root, { environment });
+      const answer = (file, name) => {
+        const l = several.links.find(
+          (x) => x.file === file && x.targetName === name,
+        );
+        return [
+          l.targetSymbol?.file,
+          l.libraries?.map((x) => [x.unit, x.version, x.versionSource]),
+        ];
+      };
+      assert.deepEqual(answer("a/src/lib.rs", "shared::plain"), [
+        "a/shared/src/lib.rs",
+        undefined,
+      ]);
+      assert.deepEqual(answer("a/src/lib.rs", "outer::shared::plain"), [
+        undefined,
+        [["shared", "0.1.0", "a/Cargo.lock"]],
+      ]);
+      // Which of the two is not told here: no answer.
+      assert.deepEqual(answer("b/src/lib.rs", "shared::plain"), [
+        undefined,
+        undefined,
+      ]);
     });
   },
 );

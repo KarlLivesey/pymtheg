@@ -39,6 +39,7 @@ import {
   featureGates,
 } from "./toolchain-feature-gates.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
+import { lockPath } from "./toolchain-key.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
   cargoHomeFor,
@@ -443,7 +444,7 @@ async function route(
   return {
     ...routeAnswers(
       joined,
-      () => lockedIn(contextFiles, "Cargo.lock"),
+      () => lockedIn(contextFiles, lockPath(plan.manifest)),
       install.analyzerVersion,
       configuration,
       configurations,
@@ -467,15 +468,18 @@ const probeOf = (install: RustProbe): RustProbe => ({
     : {}),
 });
 
+/** A lockfile's path in the checkout, and the packages it lists. */
+interface Lock {
+  path: string;
+  locked: ReadonlySet<string>;
+}
+
 /**
  * D24: a dependency's version is the lockfile's, recorded only when the
  * Cargo.lock (a clean context file) lists that package at exactly the
  * version rust-analyzer resolved; never a standard-library version.
  */
-function lockedIn(
-  contextFiles: readonly ContextFile[],
-  path: string,
-): Set<string> {
+function lockedIn(contextFiles: readonly ContextFile[], path: string): Lock {
   const lock = contextFiles.find(
     (file) => file.path === path && file.status === "clean",
   )?.text;
@@ -486,13 +490,13 @@ function lockedIn(
       const version = /^version = "([^"]+)"/m.exec(block)?.[1];
       if (name && version) locked.add(`${name} ${version}`);
     }
-  return locked;
+  return { path, locked };
 }
 
 /** The route's answers; `lockFor` gives the lock that versions a file's library answers. */
 function routeAnswers(
   joined: JoinOutcome,
-  lockFor: (path: string) => Set<string>,
+  lockFor: (path: string) => Lock,
   rustAnalyzer: string,
   configuration: string,
   /** Files answered by the all-features pass, with its configuration. */
@@ -502,7 +506,7 @@ function routeAnswers(
 ): RouteAnswers {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
-    const locked = lockFor(path);
+    const { path: versionSource, locked } = lockFor(path);
     const out = new Map<number, LibraryAnswer>();
     for (const [index, key] of group)
       out.set(index, {
@@ -511,7 +515,7 @@ function routeAnswers(
         symbol: key.symbol,
         ...(key.ecosystem === "cargo" &&
         locked.has(`${key.unit} ${key.scipVersion}`)
-          ? { version: key.scipVersion, versionSource: "Cargo.lock" }
+          ? { version: key.scipVersion, versionSource }
           : {}),
       });
     libraryAnswers.set(path, out);

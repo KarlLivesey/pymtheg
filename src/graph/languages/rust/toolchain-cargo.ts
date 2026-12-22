@@ -25,6 +25,8 @@ export interface CargoFacts {
    * same name and version have different keys.
    */
   ambiguousCrates?: string[];
+  /** The `name version` keys of packages that are not source here. */
+  outsideCrates?: string[];
   selected?: SelectedTarget;
 }
 
@@ -305,6 +307,13 @@ export function cargoFacts(metadata: Metadata, project: string): CargoFacts {
     procMacroTargets: sorted(procMacroTargets),
     libraryRoots: sorted(libraryRoots),
     ambiguousCrates: sharedKeys(metadata, ({ version = "" }) => version),
+    outsideCrates: sorted(
+      new Set(
+        metadata.packages
+          .filter((pkg) => pkg.source != null)
+          .map((pkg) => `${pkg.name} ${pkg.version ?? ""}`),
+      ),
+    ),
   };
 }
 
