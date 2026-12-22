@@ -44,6 +44,31 @@ export interface AffectedRecords {
   edges: FrozenEdge[];
 }
 
+/** Both sides' affected records, and those of them in the documents whose
+ * affected records are not all the same on both sides. */
+export interface AffectedSides {
+  before: AffectedRecords;
+  after: AffectedRecords;
+  differing: { before: AffectedRecords; after: AffectedRecords };
+}
+
+/** The two lists hold the same values in the same order: the very strings
+ * and nested values (an unchanged document's records are copies of one
+ * kept result, index-cache.ts), so their digests are the same. */
+function same(a: readonly object[], b: readonly object[]) {
+  return (
+    a.length === b.length &&
+    a.every((was, i) => {
+      const now = b[i] as Record<string, unknown>;
+      const fields = Object.entries(was);
+      return (
+        fields.length === Object.keys(now).length &&
+        fields.every(([field, value]) => value === now[field])
+      );
+    })
+  );
+}
+
 /** `recordChanges` of `head` and `next`, whose documents differ in
  * `changed` (paths edited, added or removed) alone. */
 export function indexRecordChanges(
@@ -52,17 +77,12 @@ export function indexRecordChanges(
   changed: ReadonlySet<string>,
   affected = affectedRecords(head, next, changed),
 ): { changed: IndexRecords; gone: [string, string][] } {
+  // A record's key names its document, so documents whose records are the
+  // same on both sides change none: only the others' are digested.
+  const { before, after } = affected.differing;
   return recordChanges(
-    recordsOf(
-      head.view.documents,
-      affected.before.entities,
-      affected.before.edges,
-    ),
-    recordsOf(
-      next.view.documents,
-      affected.after.entities,
-      affected.after.edges,
-    ),
+    recordsOf(head.view.documents, before.entities, before.edges),
+    recordsOf(next.view.documents, after.entities, after.edges),
   );
 }
 
@@ -72,7 +92,7 @@ export function affectedRecords(
   head: RecordSide,
   next: RecordSide,
   changed: ReadonlySet<string>,
-): { before: AffectedRecords; after: AffectedRecords } {
+): AffectedSides {
   const units = new Map<string, [string, string]>();
   const touch = (document: string, id: string) =>
     units.set(JSON.stringify([document, id]), [document, id]);
@@ -113,15 +133,28 @@ export function affectedRecords(
     if (ids) ids.add(id);
     else byDocument.set(document, new Set([id]));
   }
-  const recordsOfUnits = ({ view }: RecordSide): AffectedRecords => {
-    const entities: FrozenEntity[] = [];
-    const edges: FrozenEdge[] = [];
-    for (const [document, ids] of byDocument) {
-      const held = view.inDocument(document, ids);
-      entities.push(...held.entities);
-      edges.push(...held.edges);
-    }
-    return { entities, edges };
+  const none = (): AffectedRecords => ({ entities: [], edges: [] });
+  const sides: AffectedSides = {
+    before: none(),
+    after: none(),
+    differing: { before: none(), after: none() },
   };
-  return { before: recordsOfUnits(head), after: recordsOfUnits(next) };
+  const add = (
+    to: AffectedRecords,
+    held: ReturnType<ArchitectureView["inDocument"]>,
+  ) => {
+    for (const e of held.entities) to.entities.push(e);
+    for (const e of held.edges) to.edges.push(e);
+  };
+  for (const [document, ids] of byDocument) {
+    const was = head.view.inDocument(document, ids),
+      now = next.view.inDocument(document, ids);
+    add(sides.before, was);
+    add(sides.after, now);
+    if (same(was.entities, now.entities) && same(was.edges, now.edges))
+      continue;
+    add(sides.differing.before, was);
+    add(sides.differing.after, now);
+  }
+  return sides;
 }

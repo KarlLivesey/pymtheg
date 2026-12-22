@@ -43,6 +43,7 @@ import {
 } from "./store.js";
 import { indexView } from "./view.js";
 import { headingRegistryPath } from "./headings.js";
+import { prepareHeadingIdentities } from "./heading-identities.js";
 import { nativeSql } from "./import-merge.js";
 import { planRowsFresh } from "./plan-rows.js";
 import { documentPlanItems, jsonDocument } from "./plan-text.js";
@@ -83,6 +84,9 @@ export function prepareSave(
   store: ArchitectureStore,
   head: string | null,
   documents: readonly ArchitectureDocument[],
+  /** The stored documents among `documents` are the head's and were just
+   * checked (`checkStoredDocuments`). */
+  textsChecked = false,
 ): PreparedSave {
   const before = head === null ? null : storeRecordSide(store, head);
   if (head !== null && !before)
@@ -115,6 +119,7 @@ export function prepareSave(
       ),
       next.map((d) => d.path),
     ),
+    { textsChecked },
   );
   const { view } = after;
   const index = after.resident.index;
@@ -182,6 +187,25 @@ export function prepareSave(
   };
 }
 
+/** `prepareHeadingIdentities` with the results `store` keeps per document,
+ * which `prepareSave` then indexes from. */
+export function prepareStoreHeadings(
+  store: ArchitectureStore,
+  current: readonly ArchitectureDocument[],
+  next: readonly ArchitectureDocument[],
+  linked: ReadonlySet<string>,
+  /** As `prepareSave`'s, of `current` too. */
+  textsChecked: boolean,
+): ArchitectureDocument[] {
+  const cache = store.residentCache;
+  cache.textsChecked = textsChecked;
+  try {
+    return prepareHeadingIdentities(current, next, cache, linked);
+  } finally {
+    cache.textsChecked = false;
+  }
+}
+
 /** The heading IDs of the revision `head` (its headings, and those its
  * heading registry names as move candidates) that a planning record of
  * `next` links to: what preparing heading identities asks of the plans
@@ -241,8 +265,9 @@ export function linkedHeadings(
   const read = new Set(kept);
   // As the heading prepare reads a plan.
   for (const d of next) {
-    // A page the rows read for it is not read again.
-    if (read.has(d)) continue;
+    // Only a JSON document can be a plan, and a page the rows read for it is
+    // not read again.
+    if (!jsonDocument(d.path) || read.has(d)) continue;
     // Read as the index reads a plan (invalid data it reports).
     for (const item of documentPlanItems(d.path, d.text))
       for (const link of item.links)
