@@ -407,12 +407,40 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const whole = openGraphReads(own);
   assert.equal(whole.atSyntaxLevel(), false);
   assertSameReads(expected, whole);
+  // Also in the order of their fields, which an index compares.
+  const addedLinks = ({ reads }) =>
+    reads
+      .links()
+      .filter(({ origin }) => origin === "analysis")
+      .map((link) => JSON.stringify(link));
+  assert.ok(addedLinks(expected).length);
+  assert.deepEqual(addedLinks(whole), addedLinks(expected));
   whole.close();
   expected.close();
 
   const completion = { inventory: [], files: [], contexts: [] };
   const complete = (store) =>
     indexRun.completeGraphCommandState(store, completion);
+  // One language fails: the graph is what there is, marked for the next run.
+  const partly = join(root, "partly.sqlite");
+  const some = numbered.openNumberedStore(partly, projectId);
+  const failing = registry.modules.map((module) =>
+    module.id === "go" ? { ...module, analyze: stop } : module,
+  );
+  const failed = await indexProject(
+    root,
+    { ...registry, modules: failing },
+    numberedStorage(some),
+  );
+  assert.equal(failed.analysisErrors.length, 1);
+  assert.equal(run.isFinished(some), true);
+  assert.equal(numberedStorage(some).unfinishedIndexRun(), true);
+  assert.equal(complete(some), false);
+  await indexProject(root, registry, numberedStorage(some));
+  assert.equal(numberedStorage(some).unfinishedIndexRun(), false);
+  numbered.closeNumberedStore(some);
+  assert.deepEqual(numberedDifferences(partly, own), []);
+
   assert.equal(complete(direct), true);
   assert.deepEqual(graphCommandState(direct), completion);
   // A run that finds nothing changed writes nothing, its completion included.

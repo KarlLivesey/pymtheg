@@ -44,6 +44,7 @@ export function beginIndexRun(store: NumberedStore): boolean {
   store.run = undefined;
   store.claim = undefined;
   store.verify = undefined;
+  store.captureStale = false;
   if (store.indexRun.takeOver) claimIndexRun(store);
   return store.indexRun.takeOver;
 }

@@ -92,7 +92,6 @@ function claim(
   if (!claimed) return false;
   store.run = run;
   store.claim = claimed;
-  store.captureStale = false;
   return true;
 }
 
