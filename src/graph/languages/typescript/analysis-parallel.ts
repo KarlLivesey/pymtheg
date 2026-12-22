@@ -39,16 +39,16 @@ import type {
   WorkerInput,
   WorkerMessage,
 } from "./analysis-worker.js";
-import type { ProjectModel } from "./project.js";
+import type { ProjectGroup, ProjectModel } from "./project.js";
 import type { SyntaxFailure } from "./project-syntax.js";
 
 const MIB = 1024 * 1024;
 /**
  * The most worker processes a parallel analysis may start: never more than
  * the CPUs or the groups. 1 runs the analysis in this thread, as before.
- * How many run is decided as they go (`runAnalysisInWorkers`): half of the
- * memory free at the start, over the largest heap a worker has reported,
- * so a laptop runs few and a server many, and neither swaps.
+ * How many run is decided as they go (`runAnalysisInWorkers`): as many as
+ * half of the memory free at the start holds, so a laptop runs few and a
+ * server many, and neither swaps.
  */
 export function analysisWorkers(
   groups: number,
@@ -111,6 +111,12 @@ const MIN_GROUPS = 4;
 const MIN_FILES = 500;
 /** Room above the largest measured heap for each worker. */
 const HEADROOM = 1.25;
+/**
+ * What a worker may hold beside its capped heap: code, stacks, young objects
+ * and native memory. Node processes that filled a heap of 512 to 4096 MiB
+ * held at most 100 MiB more.
+ */
+const OUTSIDE_HEAP_MB = 256;
 /** A worker process as the coordinator follows it. */
 interface Running {
   child: ChildWorker;
@@ -128,6 +134,20 @@ interface Running {
   ready: boolean;
   /** Its memory, as it last said. */
   rss: number;
+}
+/** The groups' indexes, those with the most source first. */
+function largestFirst(
+  groups: readonly ProjectGroup[],
+  files: RunInputs["files"],
+): number[] {
+  const lengths = new Map(files.map((file) => [file.path, file.text.length]));
+  const sizes = groups.map((group) =>
+    group.roots.reduce(
+      (sum, root) => sum + (lengths.get(root.slice(1)) ?? 0),
+      0,
+    ),
+  );
+  return groups.map((_, at) => at).sort((a, b) => sizes[b]! - sizes[a]!);
 }
 /** Room for every event of one group within its order key. */
 const EVENTS_PER_GROUP = 2 ** 21;
@@ -193,10 +213,11 @@ export async function runAnalysisInWorkers(
     files: inputs.files.map((file) => ({ ...file, result: undefined! })),
     contexts: [...contexts],
     root: dependencies?.paths.root,
-    renamed: {
+    shared: {
       fresh: model.fresh,
       renames: model.renames,
       renameErrors: model.renameErrors,
+      inferred: model.inferred,
     },
   };
   const test = testHooks();
@@ -229,7 +250,10 @@ export async function runAnalysisInWorkers(
   /** The next group to hand out, and how many workers may take groups: a
    * worker whose place is not below it is told to stop. */
   let nextGroup = 0;
-  let allowed = workers;
+  let allowed = Infinity;
+  /** The groups, by index, in the order they are handed out: the most source
+   * first, so the longest does not start last and run on alone. */
+  const handOut = largestFirst(groups, inputs.files);
   /** Groups whose worker ended on them, to retry alone. */
   const retry: number[] = [];
   /** Groups whose results have arrived. */
@@ -245,20 +269,18 @@ export async function runAnalysisInWorkers(
     return total;
   };
   /**
-   * Workers this analysis may run: the budget over each worker's need, the
-   * largest measured heap with headroom (until a group is measured, twice
-   * the model's heap).
+   * What a worker needs: the largest measured heap with headroom (until a
+   * group is measured, twice the model's heap; 0 before any model).
    */
-  const wanted = () => {
+  const need = () => {
     // What a worker costs, each: its heap, code and native memory too,
     // which a worker's own heap figure leaves out.
-    const perWorker = running.size ? inUse() / running.size : 0;
+    let said = 0;
+    for (const worker of running) if (worker.rss) said++;
+    const perWorker = said ? inUse() / said : 0;
     // Until a group is measured, at least twice the model's heap: a
     // worker's programs come on top of its model.
-    const need = Math.max(peak, perWorker, peak ? 0 : model0 * 2) * HEADROOM;
-    return need === 0
-      ? 1
-      : Math.max(1, Math.min(workers, Math.floor(budget / need)));
+    return Math.max(peak, perWorker, peak ? 0 : model0 * 2) * HEADROOM;
   };
 
   let settle: { resolve: () => void; reject: (error: Error) => void };
@@ -287,15 +309,18 @@ export async function runAnalysisInWorkers(
     );
     if (added.refreshed) dependencies.refreshed = true;
   };
-  /** Workers that have not yet built their model: their cost is not yet seen. */
+  /** Workers that have not yet built their model, and those that ended
+   * before they had: neither takes a place from another. */
   let starting = 0;
+  let lost = 0;
   /**
    * Workers that have not yet finished a group. A model is a fraction of
    * what a worker holds once its programs are built (microsoft/TypeScript:
-   * a 0.3 GiB model, a 4.9 GiB group), so a cost measured before every
-   * running worker has finished a group says too little to add workers on.
+   * a 0.3 GiB model, a 4.9 GiB group), so until then each counts as the
+   * most its heap's cap lets it hold.
    */
   const unmeasured = new Set<Running>();
+  const most = (limit: number) => (limit + OUTSIDE_HEAP_MB) * MIB;
   /** The worker asked to stop and not yet exited, if any. */
   let stopping: Running | undefined;
   /**
@@ -315,23 +340,34 @@ export async function runAnalysisInWorkers(
       }
   };
   /**
-   * Adds a worker while the measured costs fit the budget and groups
-   * remain, one at a time: never while a worker is still building its model
-   * or has not yet finished a group, so each addition rests on the costs of
-   * workers already running their programs (adding many at once on a
-   * model's cost alone ran 15 workers in 11 GiB against a 6 GiB budget).
-   * Called when a worker has built its model and after each group.
+   * Whether the budget holds one more worker: at the most it may hold,
+   * beside the most each unmeasured worker may and the need of the others.
+   * With every worker measured, the measured need alone decides, for one
+   * worker more (adding many at once on a model's cost ran 15 workers in
+   * 11 GiB against a 6 GiB budget).
+   */
+  const fits = () => {
+    const each = need();
+    const started = children.length - lost;
+    if (started >= workers || (started + 1) * each > budget) return false;
+    if (each && !unmeasured.size) return true;
+    let held = most(cap) + (running.size - unmeasured.size) * each;
+    for (const worker of unmeasured) held += most(worker.limit);
+    return held <= budget;
+  };
+  /**
+   * Adds workers while they fit the budget and there are more groups than
+   * workers about to take one. Called at the start, when a worker has built
+   * its model or ended, and after each group.
    */
   const grow = () => {
-    if (starting || unmeasured.size) return;
-    const target = wanted();
-    if (
+    while (
       !failed &&
       // A group message queued before a cancellation starts no worker.
       !signal?.aborted &&
-      children.length < target &&
       children.length < allowed &&
-      nextGroup < groups.length
+      nextGroup + starting < groups.length &&
+      fits()
     )
       spawn();
   };
@@ -349,7 +385,7 @@ export async function runAnalysisInWorkers(
       worker.id < allowed &&
       nextGroup < groups.length
     )
-      worker.group = nextGroup++;
+      worker.group = handOut[nextGroup++]!;
     else return worker.child.send({ kind: "stop" });
     worker.child.send({ kind: "group", index: worker.group });
   };
@@ -384,19 +420,40 @@ export async function runAnalysisInWorkers(
     running.add(worker);
     unmeasured.add(worker);
     starting++;
-    worker.child.send({
-      kind: "input",
-      input: {
-        ...workerInput,
-        ...(test.outOfMemoryGroup !== undefined && limit < ANALYSIS_HEAP_MB
-          ? { outOfMemoryGroup: test.outOfMemoryGroup }
-          : {}),
-        ...(test.hang ? { hang: test.hang } : {}),
-        ...(test.crash && (only === undefined || test.crash.alone)
-          ? { crashGroup: test.crash.group }
-          : {}),
-      },
-    } satisfies CoordinatorMessage);
+    unfed.push(worker);
+    if (!feeding) feed();
+  };
+  /**
+   * Sends the next worker its input, once the one before has read its own or
+   * ended: each message is a copy of the whole snapshot, so this process
+   * holds one at a time however many workers start at once.
+   */
+  const unfed: Running[] = [];
+  let feeding: Running | undefined;
+  const feed = () => {
+    const worker = (feeding =
+      failed || signal?.aborted ? undefined : unfed.shift());
+    if (!worker) return;
+    const { only, limit } = worker;
+    const fed = () => {
+      if (feeding === worker) feed();
+    };
+    worker.child.send(
+      {
+        kind: "input",
+        input: {
+          ...workerInput,
+          ...(test.outOfMemoryGroup !== undefined && limit < ANALYSIS_HEAP_MB
+            ? { outOfMemoryGroup: test.outOfMemoryGroup }
+            : {}),
+          ...(test.hang ? { hang: test.hang } : {}),
+          ...(test.crash && (only === undefined || test.crash.alone)
+            ? { crashGroup: test.crash.group }
+            : {}),
+        },
+      } satisfies CoordinatorMessage,
+      fed,
+    );
   };
   const receive = (worker: Running, message: WorkerMessage) => {
     try {
@@ -407,7 +464,6 @@ export async function runAnalysisInWorkers(
         worker.ready = true;
         starting--;
         assign(worker);
-        // Its cost is seen once it has finished a group (`grow`).
         grow();
         return;
       }
@@ -480,7 +536,13 @@ export async function runAnalysisInWorkers(
     running.delete(worker);
     unmeasured.delete(worker);
     if (stopping === worker) stopping = undefined;
-    if (!worker.ready) starting--;
+    if (!worker.ready) {
+      starting--;
+      lost++;
+      const at = unfed.indexOf(worker);
+      if (at >= 0) unfed.splice(at, 1);
+    }
+    if (feeding === worker) feed();
     if (failed || signal?.aborted) {
       if (running.size === 0) proceed();
       return;
@@ -525,7 +587,13 @@ export async function runAnalysisInWorkers(
   };
   signal?.addEventListener("abort", stop, { once: true });
   try {
-    spawn();
+    try {
+      spawn();
+      grow();
+    } catch (error) {
+      // One that could not start ends those started before it.
+      fail(error instanceof Error ? error : Error(String(error)));
+    }
     await finished;
   } finally {
     signal?.removeEventListener("abort", stop);
