@@ -199,8 +199,11 @@ const module = pathToFileURL(
 const node = shipped
   ? join(installedA, windows ? "node/node.exe" : "node/bin/node")
   : process.execPath;
+const { usableMemory } = (await import(
+  pathToFileURL(join(root, "dist/graph/usable-memory.js")).href
+)) as { usableMemory: () => number };
 console.log(
-  `memory: ${totalmem()} in all, ${freemem()} free, ${process.availableMemory()} available`,
+  `memory: ${totalmem()} in all, ${freemem()} free, ${usableMemory()} usable`,
 );
 r = run(node, [
   "--input-type=module",

@@ -11,7 +11,6 @@ import { appendFileSync, rmSync } from "node:fs";
 import { ownedFile, sweepOwnedFiles } from "./sync-owned-files.js";
 import { setTimeout as pause } from "node:timers/promises";
 import { agentLimits } from "./limits.js";
-import { freemem } from "node:os";
 import {
   autoSyncDisabled,
   autoSyncStatus,
@@ -39,6 +38,7 @@ import {
 import type { WorkerInventory } from "./graph-worker.js";
 import { projectSourceFilter } from "../graph/commands-settings.js";
 import { discoverLanguages } from "../graph/registry.js";
+import { usableMemory } from "../graph/usable-memory.js";
 import { findProjectRoot, storagePath } from "../storage/local.js";
 import * as graphJobs from "./graph-jobs.js";
 import {
@@ -231,7 +231,7 @@ export async function startProjectSync(
   const jobs = graphJobs.createGraphJobs(root, {
     separateProcess: true,
     retireAfter: (memory) =>
-      freemem() < Math.max(1024 * 1024 * 1024, memory.liveBytes),
+      usableMemory() < Math.max(1024 * 1024 * 1024, memory.liveBytes),
   });
   const autoSync = startAutoSync(root, {
     registry,
