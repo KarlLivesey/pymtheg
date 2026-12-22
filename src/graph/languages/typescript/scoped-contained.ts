@@ -93,8 +93,7 @@ export function containedEdit(
     if (!left.length) return a.getText(before) === b.getText(after);
     return left.every(
       (child, index) =>
-        (skip && child === a.body) ||
-        same(child, right[index]!, inside),
+        (skip && child === a.body) || same(child, right[index]!, inside),
     );
   };
   return (
