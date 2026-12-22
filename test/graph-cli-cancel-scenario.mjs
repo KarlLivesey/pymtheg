@@ -8,7 +8,7 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { existsSync } from "node:fs";
+import { existsSync, openSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runGraphInWorker } from "../dist/cli/graph-runner.js";
@@ -137,6 +137,42 @@ if (scenario === "compiler") {
       return types(compiler, ["/a.ts"]);
     }).catch((error) => `${error.name} ${error.cancelled}`),
   });
+
+  // An answer that cannot be read is told apart from an end.
+  const noise = join(scratch, "noise");
+  await writeFile(noise, "not a message");
+  const { compilerTransport } = await import(
+    "../dist/graph/languages/typescript/compiler-transport.js"
+  );
+  const garbled = compilerTransport(
+    { read: openSync(noise, "r"), write: openSync("/dev/null", "w") },
+    (unreadable) => Error(`unreadable ${unreadable}`),
+    () => {},
+  );
+  try {
+    garbled.requestSync("echo", "");
+  } catch (error) {
+    say({ garbled: error.message });
+  }
+
+  // The links a project gets from the native compiler's names: each as
+  // 5.9's checker gives it, or withheld where it rests on a type.
+  const names = join(scratch, "names");
+  await mkdir(names);
+  for (const [path, text] of Object.entries({
+    "tsconfig.json": '{"compilerOptions":{"strict":true}}',
+    "b.ts":
+      "export const b = (n: number) => n;\nexport class C { run() { return 1; } }\n",
+    "a.ts":
+      'import { b, C } from "./b";\nexport type T = C;\nconst { run } = new C();\nexport const one = () => b(1) + new C().run() + run();\nsetTimeout(b);\n',
+  }))
+    await writeFile(join(names, path), text);
+  const { status, stdout } = spawnSync(
+    process.execPath,
+    ["scripts/reindex/compilers.ts", names],
+    { encoding: "utf8" },
+  );
+  say({ compared: status, table: stdout });
 
   // Our own process killed from outside while the compiler answers.
   const parent = spawn(

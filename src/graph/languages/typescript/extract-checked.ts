@@ -322,6 +322,8 @@ export function checkedResolution(state: ExtractionState) {
         receiver &&
         found.name !== undefined &&
         !incompleteConfig &&
+        // From a module that did not resolve: no type to look in.
+        !ex.receiverReason(receiver) &&
         importer.mappedMemberTarget(
           checker.getTypeAtLocation(receiver),
           found.name,

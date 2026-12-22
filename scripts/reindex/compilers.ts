@@ -5,6 +5,7 @@
 // a table by kind of link, then the links with another target. Exits 1 when
 // there are any, or when a link is in one store alone and not `implements`.
 //   node scripts/reindex/compilers.ts <root> [--dist DIR] [--show N]
+//   node scripts/reindex/compilers.ts --stores <5.9.sqlite> <7.1.sqlite>
 import { spawnSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,10 +18,12 @@ const { values, positionals } = parseArgs({
   options: {
     dist: { type: "string", default: "dist" },
     show: { type: "string", default: "10" },
+    stores: { type: "boolean", default: false },
   },
 });
-const [root] = positionals;
-if (!root) throw Error("Use: compilers.ts ROOT [--dist DIR] [--show N]");
+const [root, other] = positionals;
+if (!root || values.stores !== (other !== undefined))
+  throw Error("Use: compilers.ts ROOT, or compilers.ts --stores A B");
 
 type Link = {
   kind: string;
@@ -94,8 +97,8 @@ try {
     if (status !== 0) throw Error(`The index with ${name} failed`);
     return links(store);
   };
-  const before = index("5.9", "");
-  const after = index("7.1", "7.1");
+  const before = other ? links(root) : index("5.9", "");
+  const after = other ? links(other) : index("7.1", "7.1");
   const columns = [
     "same target",
     "other target",

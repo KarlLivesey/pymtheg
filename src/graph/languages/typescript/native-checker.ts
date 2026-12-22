@@ -297,8 +297,10 @@ export function nativeChecker(
         askNames([source]);
         if (named.has(node)) return symbolOf(named.get(node));
       }
-      if (!isName && !ts.isStringLiteralLike(node) && !ts.isToken(node))
-        throw new TypeQuestion("The symbol of an expression");
+      if (ts.isSourceFile(node))
+        return symbolOf(checker.getSymbolOfSourceFile(pathOf(node)));
+      // No other expression has one, here as in 5.9.
+      if (!ts.isToken(node)) return undefined;
       const symbol = checker.getSymbolAtPosition(
         pathOf(source),
         node.getStart(source),
