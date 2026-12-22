@@ -93,15 +93,21 @@ const KIND_OF: Readonly<Record<number, string>> = {
   82: "static",
 };
 
+/** Comments and strings. */
+const UNCODED =
+  /\/\/[^\n]*|\/\*[\s\S]*?\*\/|r(#*)"[\s\S]*?"\1|"(?:\\[\s\S]|[^"\\])*"/g;
+
 /** A call among a file's items, with what it is written in. */
 interface Call {
   name: string;
+  /** The macro's own name, when a `use` gives it another here. */
+  macro: string;
   start: number;
   end: number;
   owner: SymbolDraft;
   /** Its own link's data: the conditions over the call. */
   data: Fields;
-  /** The words and the build conditions written in it. */
+  /** The names it can declare (none is written after `::` or `.`) and the build conditions written in it. */
   words: ReadonlySet<string>;
   conditions: ReturnType<typeof conditionsIn>;
 }
@@ -129,6 +135,11 @@ function itemCalls({ text, result }: Source): Call[] {
     ((data.opaqueItemAttributes ?? []) as Json[]).length > 0;
   const opaque = result.symbols.filter((symbol) => isOpaque(fields(symbol)));
   const calls: Call[] = [];
+  const renamed = new Map(
+    result.links
+      .filter(({ kind }) => kind === "imports")
+      .map((link) => [fields(link).alias, link.targetName.split("::").at(-1)!]),
+  );
   for (const link of result.links
     .filter(({ kind }) => kind === "macros")
     .sort((a, b) => a.range.start - b.range.start)) {
@@ -150,11 +161,14 @@ function itemCalls({ text, result }: Source): Call[] {
     const written = text.slice(start, end);
     calls.push({
       name,
+      macro: renamed.get(name) ?? name,
       start,
       end,
       owner,
       data,
-      words: new Set(written.match(/\w+/g)),
+      words: new Set(
+        written.replace(UNCODED, " ").match(/(?<!\w|::\s*|\.\s*)\w+/g),
+      ),
       conditions: conditionsIn(written),
     });
   }
@@ -224,6 +238,8 @@ function moduleOf(document: ScipDocument): string[] | undefined {
 function otherVersions(
   files: readonly Source[],
   calls: ReadonlyMap<string, readonly Call[]>,
+  /** The checkout's own crates, as paths name them. */
+  crates: ReadonlySet<string>,
 ) {
   const word = (text: string, name: string) =>
     new RegExp(`(?<!\\w)${name}(?!\\w)`).test(text);
@@ -294,7 +310,11 @@ function otherVersions(
           (use.glob
             ? // What a dependency's module holds is not read here.
               elsewhere ||
-              !(/^(crate|self|super)$/.test(use.glob) || declared.has(use.glob))
+              !(
+                /^(crate|self|super)$/.test(use.glob) ||
+                crates.has(use.glob) ||
+                declared.has(use.glob)
+              )
             : use.name === name),
       )
     );
@@ -314,10 +334,16 @@ export function macroItems(
   }
   if (!calls.size) return found;
   const definitions = new Map<string, number>();
-  for (const { occurrences } of documents)
+  const crates = new Set<string>();
+  for (const { occurrences } of documents) {
+    const own = occurrences.find(
+      ({ roles, symbol }) => roles & 1 && !symbol.startsWith("local "),
+    );
+    if (own) crates.add(parseSymbol(own.symbol).crate.replace(/-/g, "_"));
     for (const { symbol, roles } of occurrences)
       if (roles & 1)
         definitions.set(symbol, (definitions.get(symbol) ?? 0) + 1);
+  }
   const buildsOf = macroBuilds(files);
   let versions: ReturnType<typeof otherVersions> | undefined;
   const sources = new Map(files.map((file) => [file.path, file]));
@@ -359,7 +385,7 @@ export function macroItems(
         continue;
       const identity = identityOf(item, module, call);
       if (identity === undefined) continue;
-      const macro = buildsOf(call.name);
+      const macro = buildsOf(call.macro);
       const conditions = [
         ...new Set([
           // An attribute stands before what it is for: not on a field.
@@ -387,7 +413,7 @@ export function macroItems(
             codeRange: { start: call.start, end: call.end },
             ...(conditions.length ? { macroConditions: conditions } : {}),
             ...(macro.unread &&
-            (versions ??= otherVersions(files, calls))(
+            (versions ??= otherVersions(files, calls, crates))(
               document.path,
               call,
               item,
