@@ -67,6 +67,14 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   await indexProject(root, await discoverLanguages(), graphStorage(current));
   const { projectId } = current;
   const contextFiles = graphStorage(current).contexts();
+  // A decision that changed a link's data: its file keeps the analysed data.
+  const { changes } = current.db
+    .prepare(
+      "UPDATE graph_links SET body=json_set(body,'$.data.uncertainty','decided') WHERE id=(SELECT min(id) FROM graph_links WHERE origin='parse')",
+    )
+    .run();
+  assert.equal(changes, 1);
+  refreshRollup(current.db);
   graphStorage(current).close();
   const stored = openGraphReads(inUse);
   t.after(() => stored.close());
@@ -172,7 +180,7 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   decide((link) => ({ ...link, data: { uncertainty: "asked before" } }));
   assert.ok(changedData() > 0);
   decide((link) => link);
-  assert.equal(changedData(), 0);
+  assert.equal(changedData(), 1);
   numbered.commitWrites(store);
 
   // A read begun before the finish goes on with the parsed files. Without a
