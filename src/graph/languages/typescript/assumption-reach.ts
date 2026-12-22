@@ -105,8 +105,11 @@ function filesSeeing(
 ): Set<string> | undefined {
   const importers = new Map<string, string[]>();
   for (const [from, edges] of outgoing)
-    for (const { to } of edges)
-      importers.set(to, [...(importers.get(to) ?? []), from]);
+    for (const { to } of edges) {
+      const known = importers.get(to);
+      if (known) known.push(from);
+      else importers.set(to, [from]);
+    }
   const checker = program.getTypeChecker() as ts.TypeChecker & {
     resolveName(
       name: string,
@@ -376,9 +379,10 @@ export function assumptionReader(state: ExtractionState) {
  * an edit changed nothing about it. */
 export const reachText = (reaches: readonly AssumedReach[]): string =>
   JSON.stringify(
-    reaches.map(({ label, files, through }) => [
+    reaches.map(({ label, files, through, ordinary }) => [
       label,
       files && [...files].sort(),
       [...through].sort(),
+      [...ordinary].sort(),
     ]),
   );
