@@ -340,7 +340,7 @@ test("the first syntax error's position is tsc's: a byte-order mark is not a col
   });
 });
 
-test("a file typed by a failed file: one signature still decides a call; overloads and generic results do not", async () => {
+test("a file typed by a failed file: what the compiler chose with it fails, what it did not decide stands", async () => {
   await project(
     {
       "bad.ts": "export class Base { m() {} }\nconst x = (;\n",
@@ -365,6 +365,40 @@ test("a file typed by a failed file: one signature still decides a call; overloa
         "send(y => y.m()); // declared",
         "declare function identity<T>(this: void, value: T): T;",
         "identity(b).m(); // inferred",
+        "class A { m() {} }",
+        "class B { m() {} }",
+        // More than one overload is left, or a parameter was not read.
+        "declare function pick(x: string): A;",
+        "declare function pick(x: number): B;",
+        "const picked = [pick(b)];",
+        "for (const one of picked) one.m(); // picked",
+        "declare function take(x: Base): A;",
+        "declare function take(x: number): B;",
+        "take(1).m(); // parameter",
+        "declare const locals: Local[];",
+        "locals.reduce((x) => x, b).lm(); // reduced",
+        // One is left: `b` decides nothing.
+        "locals.filter((x) => b.has(x))[0].lm(); // filtered",
+        // Computed from an unread type; written beside one.
+        "type Kind<T> = [T] extends [string] ? A : B;",
+        "declare const kind: Kind<Base>;",
+        "kind.m(); // computed",
+        "declare function get<T>(): Promise<Kind<T>>;",
+        "get<Base>().then((x) => x.m()); // awaited",
+        // Every overload gives the builder, so its members stand.
+        "class Builder<T> { on(x: string): Builder<string>; on(x: T): Builder<T>; on(): any {} }",
+        "new Builder<number>().on(b).on(b); // builder",
+        "class Box<T> { a!: A; t!: T; }",
+        "declare const box: Box<Base>;",
+        "box.a.m(); // beside",
+        // `Two` may take `m` and `own` from the unread base; `Three` has its own.
+        "interface Two extends A, Base { own(): void; }",
+        "declare const two: Two;",
+        "two.m(); // base",
+        "two.own(); // own",
+        "class Three extends Base { mine() {} }",
+        "class Four extends Three {}",
+        "new Four().mine(); // below",
         "",
       ].join("\n"),
     },
@@ -378,6 +412,135 @@ test("a file typed by a failed file: one signature still decides a call; overloa
       flagged(graph, at("// callback", "lm"), "use.ts#Local.lm", "local");
       for (const marker of ["// callback", "// declared", "// inferred"])
         failedLink(at(marker, "m"), bad, marker);
+      for (const marker of [
+        "picked",
+        "parameter",
+        "computed",
+        "awaited",
+        "base",
+      ])
+        failedLink(at(`// ${marker}`, "m"), bad, marker);
+      failedLink(at("// reduced", "lm"), bad, "reduced");
+      flagged(graph, at("// filtered", "lm"), "use.ts#Local.lm", "filtered");
+      flagged(graph, at("// beside", "m"), "use.ts#A.m", "beside");
+      const [built] = graph
+        .links("use.ts", "on", "calls")
+        .filter((link) => link.resolution !== "resolved");
+      assert.equal(built, undefined, "builder");
+      flagged(graph, at("// own", "own"), "use.ts#Two.own", "own");
+      flagged(graph, at("// below", "mine"), "use.ts#Three.mine", "below");
+    },
+  );
+});
+
+test("what holds an unread type decides nothing, and a type a failed file also declares names no one member", async () => {
+  await project(
+    {
+      "data.ts": [
+        "export const id = 123;",
+        "export type Key = string;",
+        "export interface Data { key: number }",
+        "declare global {",
+        "  interface Router { run(): void }",
+        "  interface Own { twice(x: number): void }",
+        "}",
+        "const broken = ;",
+        "",
+      ].join("\n"),
+      "use.ts": [
+        'import { id, type Data, type Key } from "./data";',
+        "class A { run() {} }",
+        "class B { run() {} }",
+        // An argument holds an unread type, at any depth.
+        "declare function pick(o: { key: string }): A;",
+        "declare function pick(o: { key: number }): B;",
+        "pick({ key: id }).run(); // property",
+        "const options = { key: id };",
+        "pick(options).run(); // options",
+        "declare function get<T>(o: T): T extends { key: string } ? A : B;",
+        "get(options).run(); // conditional",
+        "declare function on(key: string, then: (v: { a: A }) => void): void;",
+        "declare function on(key: number, then: (v: { a: B }) => void): void;",
+        "on(id, ({ a }) => a.run()); // callback",
+        "declare function tag(s: TemplateStringsArray, v: string): A;",
+        "declare function tag(s: TemplateStringsArray, v: number): B;",
+        "tag`${id}`.run(); // tagged",
+        "let later;",
+        "later = pick(options);",
+        "later.run(); // later",
+        // The compiler reads it as another type, which a candidate refuses.
+        "declare function select(k: string): A;",
+        "declare function select(k: PropertyKey): B;",
+        "declare const key: keyof Data;",
+        "select(key).run(); // key",
+        "declare function choose(v: { key: number }): A;",
+        "declare function choose(v: object): B;",
+        "declare const copy: { [K in keyof Data]: Data[K] };",
+        "choose(copy).run(); // mapped",
+        "type Name = keyof Data & string;",
+        "declare function name(): Name;",
+        "declare function emit(v: 'key'): A;",
+        "declare function emit(v: string): B;",
+        "export const send = (event: Name) => emit(event).run(); // event",
+        "const named = name();",
+        "emit(named).run(); // named",
+        "emit(String(id)).run(); // plain",
+        "declare function check(p: (v?: Data) => v is Data): A;",
+        "declare function check(p: (v?: Data) => boolean): B;",
+        "const defined = (v?: Data) => v !== undefined;",
+        "check(defined).run(); // predicate",
+        // A candidate's constraint or parameter does.
+        "declare function keyed(v: { [K in keyof Data]: number }): A;",
+        "declare function keyed(v: object): B;",
+        'const supplied = { key: 1, extra: "text" };',
+        "keyed(supplied).run(); // keys",
+        "declare function bound<T extends Key>(o: T): A;",
+        "declare function bound(o: number): B;",
+        "bound(1).run(); // constraint",
+        "interface Param { key: Key }",
+        "declare function hold(o: Param): A;",
+        "declare function hold(o: { key: number }): B;",
+        "hold({ key: 1 }).run(); // parameter",
+        // Read types on both sides: the choice stands.
+        "pick({ key: 1 }).run(); // read",
+        "declare global {",
+        "  interface Base { run(): void }",
+        "  interface Router extends Base { own(): void }",
+        "  interface Own { twice(): void }",
+        "}",
+        "export function go(r: Router, o: Own) {",
+        "  r.run(); // inherited",
+        "  r.own(); // own",
+        "  o.twice(); // twice",
+        "}",
+        "",
+      ].join("\n"),
+    },
+    async (graph) => {
+      const at = (marker, name) =>
+        callOn(graph, "use.ts", `// ${marker}`, name);
+      for (const marker of [
+        "property",
+        "options",
+        "conditional",
+        "callback",
+        "tagged",
+        "later",
+        "key",
+        "mapped",
+        "event",
+        "named",
+        "predicate",
+        "keys",
+        "constraint",
+        "parameter",
+        "inherited",
+      ])
+        failedLink(at(marker, "run"), { file: "data.ts" }, marker);
+      failedLink(at("twice", "twice"), { file: "data.ts" }, "twice");
+      flagged(graph, at("read", "run"), "use.ts#B.run", "read");
+      flagged(graph, at("plain", "run"), "use.ts#B.run", "plain");
+      flagged(graph, at("own", "own"), "use.ts#global.Router.own", "own");
     },
   );
 });

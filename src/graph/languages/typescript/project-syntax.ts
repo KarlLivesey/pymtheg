@@ -9,6 +9,17 @@ export interface SyntaxFailure {
   diagnostics: Diagnostic[];
   /** Global names it declares: a script's top level and namespaces, `declare global`. */
   names: string[];
+  /** What it merges into declarations of other files (`mergedInto`). */
+  merges: Merge[];
+}
+
+/** A declaration that merges with one of the same name in another file. */
+export interface Merge {
+  name: string;
+  /** In the global scope; otherwise in a module it augments or declares. */
+  global: boolean;
+  /** Its members, or undefined when it can have others than those read. */
+  members?: string[];
 }
 
 /**
@@ -89,8 +100,86 @@ export function syntaxFailure(
   diagnostics.sort(
     (a, b) => a.range!.start - b.range!.start || a.range!.end - b.range!.end,
   );
-  return { diagnostics, names: globalNames(source, text) };
+  return {
+    diagnostics,
+    names: globalNames(source, text),
+    merges: mergedInto(source, text),
+  };
 }
+
+const isScript = (source: ts.SourceFile, text: string): boolean =>
+  !(source as ts.SourceFile & { externalModuleIndicator?: unknown })
+    .externalModuleIndicator &&
+  !/(^|[^.\w$])(module\.exports|exports\.[\w$]+)\s*=|(^|[^.\w$])require\s*\(/.test(
+    text,
+  );
+
+/**
+ * The interfaces, classes, enums and namespaces a file declares where
+ * another file's declaration of the same name merges with them: in the
+ * global scope, `declare global`, a module augmentation, an ambient module,
+ * and namespaces inside those (as far as the parser read it).
+ */
+function mergedInto(source: ts.SourceFile, text: string): Merge[] {
+  const found: Merge[] = [];
+  const { parseDiagnostics } = source as ts.SourceFile & {
+    parseDiagnostics?: readonly ts.Diagnostic[];
+  };
+  const membersOf = (
+    node: ts.Declaration,
+    list: readonly (ts.ClassElement | ts.TypeElement | ts.EnumMember)[],
+  ): string[] | undefined => {
+    const names = list.map(({ name }) =>
+      name && !ts.isComputedPropertyName(name) ? name.text : undefined,
+    );
+    const whole = !parseDiagnostics?.some(
+      ({ start = 0 }) => start >= node.pos && start <= node.end,
+    );
+    return whole && names.every((name) => name !== undefined)
+      ? names
+      : undefined;
+  };
+  const collect = (statements: readonly ts.Statement[], global: boolean) => {
+    for (const node of statements) {
+      if (
+        (ts.isInterfaceDeclaration(node) ||
+          ts.isClassDeclaration(node) ||
+          ts.isEnumDeclaration(node)) &&
+        node.name
+      ) {
+        const members = membersOf(node, node.members);
+        found.push({
+          name: node.name.text,
+          global,
+          ...(members && { members }),
+        });
+      } else if (ts.isModuleDeclaration(node)) inside(node, global);
+    }
+  };
+  const inside = (node: ts.ModuleDeclaration, global: boolean) => {
+    if (ts.isIdentifier(node.name) && !isGlobalBlock(node))
+      found.push({ name: node.name.text, global });
+    if (node.body && ts.isModuleDeclaration(node.body))
+      inside(node.body, global);
+    else if (node.body && ts.isModuleBlock(node.body))
+      collect(node.body.statements, global);
+  };
+  if (isScript(source, text))
+    for (const node of source.statements)
+      if (ts.isModuleDeclaration(node) && ts.isStringLiteral(node.name))
+        inside(node, false);
+      else collect([node], true);
+  else
+    for (const node of source.statements)
+      if (
+        ts.isModuleDeclaration(node) &&
+        (isGlobalBlock(node) || ts.isStringLiteral(node.name))
+      )
+        inside(node, isGlobalBlock(node));
+  return found;
+}
+const isGlobalBlock = (node: ts.ModuleDeclaration): boolean =>
+  (node.flags & ts.NodeFlags.GlobalAugmentation) !== 0;
 
 /**
  * The global names a file declares (as far as the parser read it): a
@@ -99,14 +188,7 @@ export function syntaxFailure(
  * file can reach them without importing it. Sorted.
  */
 function globalNames(source: ts.SourceFile, text: string): string[] {
-  const parsed = source as ts.SourceFile & {
-    externalModuleIndicator?: unknown;
-  };
-  const script =
-    !parsed.externalModuleIndicator &&
-    !/(^|[^.\w$])(module\.exports|exports\.[\w$]+)\s*=|(^|[^.\w$])require\s*\(/.test(
-      text,
-    );
+  const script = isScript(source, text);
   const names = new Set<string>();
   const bindingNames = (name: ts.BindingName): void => {
     if (ts.isIdentifier(name)) names.add(name.text);
@@ -146,10 +228,13 @@ function globalNames(source: ts.SourceFile, text: string): string[] {
 }
 
 /**
- * The global names a file without a syntax error declares, from its original
- * text (see `globalNames`); none when the parser cannot read it.
+ * What a file without a syntax error declares beyond itself, from its
+ * original text; nothing when the parser cannot read it.
  */
-export function declaredGlobalNames(path: string, text: string): string[] {
+export function declaredGlobals(
+  path: string,
+  text: string,
+): Pick<SyntaxFailure, "names" | "merges"> {
   const bom = text.startsWith("\uFEFF") ? 1 : 0;
   try {
     const source = parsedWithinLimit(
@@ -158,9 +243,12 @@ export function declaredGlobalNames(path: string, text: string): string[] {
       ts.ScriptTarget.Latest,
       true,
     );
-    return globalNames(source, text);
+    return {
+      names: globalNames(source, text),
+      merges: mergedInto(source, text),
+    };
   } catch {
-    return [];
+    return { names: [], merges: [] };
   }
 }
 

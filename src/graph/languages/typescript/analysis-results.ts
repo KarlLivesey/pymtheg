@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // The analysis's result shapes and link rewrites: failures, assumptions,
-// taint-budget limits, the neutral-program comparison and the failed-file
-// digest.
+// the neutral-program comparison and the failed-file digest.
 import { contentHash } from "../../identity.js";
 import type {
   Diagnostic,
@@ -12,7 +11,6 @@ import type {
 } from "../../types.js";
 import type { TargetFact } from "./extract.js";
 import { libraryKey } from "./library.js";
-import { UNKNOWN_CAUSE } from "./taint.js";
 import { MODULE_VERSION } from "./analysis-common.js";
 
 /**
@@ -72,66 +70,6 @@ export function differing(
     if (!outcomes.get(siteOf(link))?.has(outcomeOf(link))) marks.add(index);
   });
   return marks;
-}
-
-/**
- * A file extracted with a checker whose taint walk stopped at its budget
- * (taint.ts): which links depend on a failed file is unknown, so every link
- * that could have a target is unresolved with `taint-budget-exhausted` and
- * keeps no target or library fact. Structural `contains` links and links
- * already failed (`invalid-code`) are unchanged.
- */
-export function withoutTaint(result: ParseResult): ParseResult {
-  if (result.status === "failed") return result;
-  return {
-    ...result,
-    links: result.links.map((link) => {
-      const data = { ...((link.data ?? {}) as { [key: string]: Json }) };
-      if (link.kind === "contains" || data.reason === "invalid-code")
-        return link;
-      delete data.targets;
-      delete data.libraryFacts;
-      delete data.mergedGlobal;
-      data.reason = "taint-budget-exhausted";
-      return { ...link, data };
-    }),
-  };
-}
-
-/**
- * C-52: a link whose failed-file causes include a declaration the taint walk
- * could not read (UNKNOWN_CAUSE, taint.ts) is unknown when that is its only
- * cause: unresolved with `taint-budget-exhausted`, no target and no cause.
- * With real failed files among its causes it stays `invalid-code` with
- * those.
- */
-export function withoutUnknownCauses(result: ParseResult): ParseResult {
-  if (result.status === "failed") return result;
-  let changed = false;
-  const links = result.links.map((link) => {
-    const data = link.data as { [key: string]: Json } | undefined;
-    const cause = data?.cause as
-      | { file?: string; files?: string[]; via?: string }
-      | undefined;
-    if (!cause) return link;
-    const files = cause.files ?? (cause.file ? [cause.file] : []);
-    if (!files.includes(UNKNOWN_CAUSE)) return link;
-    changed = true;
-    const known = files.filter((file) => file !== UNKNOWN_CAUSE);
-    const next = { ...data };
-    if (!known.length) {
-      delete next.cause;
-      delete next.targets;
-      delete next.libraryFacts;
-      next.reason = "taint-budget-exhausted";
-    } else
-      next.cause = {
-        ...(known.length === 1 ? { file: known[0]! } : { files: known }),
-        ...(cause.via ? { via: cause.via } : {}),
-      };
-    return { ...link, data: next };
-  });
-  return changed ? { ...result, links } : result;
 }
 
 /** Flags the links that rest on the bundler assumption. */

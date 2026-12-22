@@ -6,7 +6,6 @@ import { packageUnit } from "./library.js";
 import { MODULE_KEY } from "./symbols.js";
 import {
   CAPTURED,
-  causesOf,
   type Extraction,
   type ExtractionState,
   insideWith,
@@ -53,7 +52,7 @@ export function moduleLinks(state: ExtractionState) {
       found = { targets: [], reason: "workspace-build-output-missing" };
     // An unresolved bare name that a failed file of this program declares:
     // that file is why there is no answer (a global, a `declare global`,
-    // a namespace). A member name through an untainted receiver never is.
+    // a namespace). A member name through a receiver never is.
     if (
       !found.targets.length &&
       !found.receiver &&
@@ -62,7 +61,7 @@ export function moduleLinks(state: ExtractionState) {
       ts.isIdentifier(at) &&
       !ex.receiverOf(at)
     ) {
-      const unread = causesOf(context.failedNames.get(at.text) ?? []);
+      const unread = context.failedNames.get(at.text);
       if (unread)
         found = invalid(unread, `name ${at.text} declared in the failed file`);
     }
@@ -88,7 +87,7 @@ export function moduleLinks(state: ExtractionState) {
             const file = fromVirtual(declaration.getSourceFile().fileName);
             return file !== undefined && captured.has(file);
           }) &&
-        causesOf(context.failedNames.get(name.text) ?? []);
+        context.failedNames.get(name.text);
       if (unread)
         found = invalid(
           unread,

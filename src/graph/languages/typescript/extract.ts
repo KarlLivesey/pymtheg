@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { runtimeHashbang } from "./global-types.js";
+import { isStackLimit } from "./nesting-limit.js";
 import { docBlockAbove, docAtStart } from "../../doc-comment.js";
 import type {
   Diagnostic,
@@ -20,7 +21,6 @@ import {
   extractionState,
   insideWith,
   invalid,
-  isLimit,
   NODE_NAMES,
   programNodeEvidence,
   REFERENCE_PATHS,
@@ -114,7 +114,7 @@ export function extractFile(
       try {
         return read();
       } catch (error) {
-        if (isLimit(error)) throw new CheckerLimit(key);
+        if (isStackLimit(error)) throw new CheckerLimit(key);
         throw error;
       }
     };
