@@ -15,12 +15,12 @@ Upgrading from 0.8.18 does not change your planning database. Your code is index
 
 - TypeScript projects with several `tsconfig.json` files use less processor time and memory, because the compiler's own library files are read once per process. Processor time fell by 18% on tRPC and 10% on hono (#2543).
 - Go and Rust projects use about 10% less processor time in our tests. A single very large Go file, of several megabytes, takes more memory to read (#2542).
-- Very large TypeScript and JavaScript repositories finish analysis sooner, because the workers start together. They use more memory while they run, still within half of what is free (#2538, #2541).
+- Very large TypeScript and JavaScript repositories finish analysis sooner, because the workers start together. They use more memory while they run. Pymtheg plans for half of the free memory, and a worker that has to retry a large project can use more (#2538, #2541).
 - Saving links takes less work, most of all in very large repositories (#2537).
 
 ### Faster edits
 
-- After an edit that only moves code, or many changes inside a TypeScript function whose return type is written, the next answer comes sooner. The gain is largest in repositories with several `tsconfig.json` files (#2535).
+- After an edit that only shifts code down or up, such as adding a comment or a blank line, or many changes inside a TypeScript function whose return type is written, the next answer comes sooner. The gain is largest in repositories with several `tsconfig.json` files (#2535).
 - `pymtheg graph index` no longer checks the whole project after every edit only because some JavaScript files contain TypeScript syntax (#2540).
 - Exporting, renaming or changing the type of something that other files use can still check the whole project.
 
