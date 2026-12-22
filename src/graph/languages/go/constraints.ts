@@ -236,15 +236,19 @@ const UNIX_GOOS = new Set([
   "solaris",
 ]);
 
-/** A backtracking search over the names not in `preset`. */
+/**
+ * A backtracking search over the names not in `preset`. Before each choice it
+ * settles every name the formulas already decide (`linux && amd64` with
+ * `!(freebsd && amd64)` leaves no choice for `freebsd`), so a type declared
+ * once per platform does not multiply the choices of all its files.
+ */
 function searchWith(
   formulas: Formula[],
   preset: Map<string, boolean>,
 ): boolean | undefined {
-  const all = [
-    ...formulas.reduce((out, f) => names(f, out), new Set<string>()),
-  ].filter((name) => !preset.has(name));
   const value = new Map<string, boolean>(preset);
+  // The names set since the start, in order: a failed choice is undone to its mark.
+  const assigned: string[] = [];
   // Three-valued: undefined while a name it needs is not assigned.
   const partial = (formula: Formula): boolean | undefined => {
     switch (formula.k) {
@@ -272,31 +276,71 @@ function searchWith(
       }
     }
   };
-  let steps = 0;
-  const search = (at: number): boolean | undefined => {
-    if (++steps > MAX_STEPS) return undefined;
-    let open = false;
-    for (const formula of formulas) {
-      const known = partial(formula);
-      if (known === false) return false;
-      if (known === undefined) open = true;
+  // Assign the names that must hold for `formula` to be `want`; false when it cannot be.
+  const settle = (formula: Formula, want: boolean): boolean => {
+    switch (formula.k) {
+      case "t":
+        return want;
+      case "v": {
+        const known = value.get(formula.n);
+        if (known !== undefined) return known === want;
+        value.set(formula.n, want);
+        assigned.push(formula.n);
+        return true;
+      }
+      case "not":
+        return settle(formula.x, !want);
+      case "and":
+      case "or": {
+        // A true "and" and a false "or" need both sides.
+        if ((formula.k === "and") === want)
+          return settle(formula.a, want) && settle(formula.b, want);
+        // Otherwise one side is enough: settled only once the other is ruled out.
+        const a = partial(formula.a);
+        if (a === want) return true;
+        const b = partial(formula.b);
+        if (b === want) return true;
+        if (a !== undefined) return settle(formula.b, want);
+        return b === undefined || settle(formula.a, want);
+      }
     }
+  };
+  const openName = (formula: Formula): string | undefined => {
+    switch (formula.k) {
+      case "t":
+        return undefined;
+      case "v":
+        return value.has(formula.n) ? undefined : formula.n;
+      case "not":
+        return openName(formula.x);
+      default:
+        return openName(formula.a) ?? openName(formula.b);
+    }
+  };
+  let steps = 0;
+  const search = (): boolean | undefined => {
+    if (++steps > MAX_STEPS) return undefined;
+    let before: number;
+    do {
+      before = assigned.length;
+      if (!formulas.every((formula) => settle(formula, true))) return false;
+    } while (assigned.length > before);
+    const open = formulas.find((formula) => partial(formula) === undefined);
     if (!open) return true;
-    const name = all[at]!;
+    const name = openName(open)!;
+    const mark = assigned.length;
     let unknown = false;
     for (const choice of [true, false]) {
       value.set(name, choice);
-      const found = search(at + 1);
-      if (found) {
-        value.delete(name);
-        return true;
-      }
+      assigned.push(name);
+      const found = search();
+      if (found) return true;
       if (found === undefined) unknown = true;
+      for (const undone of assigned.splice(mark)) value.delete(undone);
     }
-    value.delete(name);
     return unknown ? undefined : false;
   };
-  return search(0);
+  return search();
 }
 /** Above this many search steps `satisfiableAnyTags` is not computed (unknown). */
 const MAX_STEPS = 1 << 16;

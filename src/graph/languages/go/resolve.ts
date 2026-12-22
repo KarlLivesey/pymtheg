@@ -187,8 +187,13 @@ export interface GoResolver extends HopBudget {
   dependencies: DependencyReader;
   importMemo: Map<string, ImportTargets>;
   buildableMemo: Map<string, boolean>;
-  variantMemo: Map<string, GraphSymbol[] | undefined>;
+  /** Which of several variants a call can reach, by their constraints' numbers. */
+  variantMemo: Map<string, boolean[] | undefined>;
   constraints: Map<string, Formula | undefined>;
+  /** A number per distinct constraint, by file and by its text (`constraintId`). */
+  constraintIds: { byFile: Map<string, number>; byText: Map<string, number> };
+  /** Whether files build together, by their constraints' numbers. */
+  buildMemo: Map<string, boolean | undefined>;
   reachSets: Map<string, Set<string>>;
   views: FileMemo<Kept<View>>;
   hiddenMemo: FileMemo<boolean>;
@@ -257,6 +262,8 @@ export function createGoResolver(
     buildableMemo: new Map(),
     variantMemo: new Map(),
     constraints: new Map(),
+    constraintIds: { byFile: new Map(), byText: new Map() },
+    buildMemo: new Map(),
     reachSets: new Map(),
     views: createFileMemo(),
     hiddenMemo: createFileMemo(),

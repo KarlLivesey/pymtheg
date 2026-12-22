@@ -38,23 +38,27 @@ export function calledVariants(
     )
   )
     return syms;
-  const key = `${syms
-    .map((symbol) => symbol.id)
-    .join(",")}\u0000${JSON.stringify(constraintOf(r, from) ?? null)}`;
-  if (r.variantMemo.has(key)) return r.variantMemo.get(key);
-  const answer = computeCalledVariants(r, syms, from);
-  r.variantMemo.set(key, answer);
-  return answer;
+  // Many names are declared in the same set of platform files: one answer.
+  const key = [from, ...syms.map((symbol) => symbol.file)]
+    .map((path) => constraintId(r, path))
+    .join(",");
+  if (!r.variantMemo.has(key))
+    r.variantMemo.set(
+      key,
+      reachedVariants(
+        constraintOf(r, from),
+        syms.map((symbol) => constraintOf(r, symbol.file)),
+      ),
+    );
+  const reached = r.variantMemo.get(key);
+  return reached && syms.filter((_, index) => reached[index]);
 }
 
-export function computeCalledVariants(
-  r: GoResolver,
-
-  syms: GraphSymbol[],
-  from: string,
-): GraphSymbol[] | undefined {
-  const caller = constraintOf(r, from);
-  const declared = syms.map((symbol) => constraintOf(r, symbol.file));
+/** For each declaration's constraint, whether a build of `caller` has it alone. */
+function reachedVariants(
+  caller: Formula | undefined,
+  declared: (Formula | undefined)[],
+): boolean[] | undefined {
   if (!caller || declared.some((item) => !item)) return undefined;
   const not = (formula: Formula): Formula => ({ k: "not", x: formula });
   // Coverage counts ordinary builds of the caller only: a build that
@@ -66,17 +70,17 @@ export function computeCalledVariants(
     satisfiableOrdinary([caller, ...declared.map((item) => not(item!))]) ===
     false;
   if (!covered) return undefined;
-  const reached = syms.filter(
-    (_, index) =>
+  const reached = declared.map(
+    (own, index) =>
       satisfiableAnyTags([
         caller,
-        declared[index]!,
+        own!,
         ...declared
           .filter((_, other) => other !== index)
           .map((item) => not(item!)),
       ]) !== false,
   );
-  return reached.length ? reached : undefined;
+  return reached.includes(true) ? reached : undefined;
 }
 
 /** Each retained declaration must be the sole one in some ordinary build
@@ -121,6 +125,35 @@ export function constraintOf(r: GoResolver, path: string): Formula | undefined {
   return r.constraints.get(path);
 }
 
+/** The same number for files with the same constraint. */
+function constraintId(r: GoResolver, path: string): number {
+  const { byFile, byText } = r.constraintIds;
+  let id = byFile.get(path);
+  if (id === undefined) {
+    const text = JSON.stringify(constraintOf(r, path)) ?? "";
+    id = byText.get(text) ?? byText.size;
+    byText.set(text, id);
+    byFile.set(path, id);
+  }
+  return id;
+}
+
+/**
+ * Every member lookup asks these questions again, and their formulas can
+ * name every platform file of a package: an answer is found by the numbers
+ * of the constraints, without building the formula.
+ */
+function remembered(
+  r: GoResolver,
+  key: string,
+  compute: () => boolean | undefined,
+): boolean | undefined {
+  if (r.buildMemo.has(key)) return r.buildMemo.get(key);
+  const answer = compute();
+  r.buildMemo.set(key, answer);
+  return answer;
+}
+
 /**
  * Since Go 1.21 a toolchain builds a module only when it is at least the
  * module's `go` version, so every build of its files has the release tags
@@ -155,40 +188,45 @@ export function releaseFloor(
 }
 
 /**
- * Is a method declared in `path` part of the type declared in `type`'s
- * file (in the builds of `from`, when given)? Yes when that constraint
- * implies the method file's (the same file, an unconstrained one, the same
- * constraint); no when the files are never built together; otherwise not
- * known.
+ * Is a method declared in `path` part of this declaration of a type (in the
+ * builds of `from`, when given), `others` being the files of the type's
+ * other declarations? Yes when the declaration's constraint implies the
+ * method file's (the same file, an unconstrained one, the same constraint);
+ * no when the files are never built together; otherwise not known.
  */
 export function buildsWith(
   r: GoResolver,
 
   path: string,
-  type: string,
+  type: GraphSymbol,
+  others: string[],
   from?: string,
-  others: string[] = [],
 ): boolean | undefined {
-  if (path === type) return true;
+  if (path === type.file) return true;
   const method = constraintOf(r, path);
   if (method?.k === "t") return true;
-  let declared = constraintOf(r, type);
-  // In the builds of the referencing file only.
-  if (declared && from !== undefined) {
-    const context = constraintOf(r, from);
-    declared = context ? { k: "and", a: declared, b: context } : undefined;
-  }
-  // Without the files of the type's other declarations.
-  for (const other of others) {
-    if (!declared || other === type) continue;
-    const excluded = constraintOf(r, other);
-    declared = excluded
-      ? { k: "and", a: declared, b: { k: "not", x: excluded } }
-      : undefined;
-  }
-  if (!method || !declared) return undefined;
-  if (impliesAnyTags(declared, method) === true) return true;
-  return satisfiableAnyTags([declared, method]) === false ? false : undefined;
+  // `others` follows from the type, so it is not part of the key.
+  const reader = from === undefined ? "" : constraintId(r, from);
+  const key = `m\u0000${type.id}\u0000${constraintId(r, path)}\u0000${reader}`;
+  return remembered(r, key, () => {
+    let declared = constraintOf(r, type.file);
+    // In the builds of the referencing file only.
+    if (declared && from !== undefined) {
+      const context = constraintOf(r, from);
+      declared = context ? { k: "and", a: declared, b: context } : undefined;
+    }
+    // Without the files of the type's other declarations.
+    for (const other of others) {
+      if (!declared || other === type.file) continue;
+      const excluded = constraintOf(r, other);
+      declared = excluded
+        ? { k: "and", a: declared, b: { k: "not", x: excluded } }
+        : undefined;
+    }
+    if (!method || !declared) return undefined;
+    if (impliesAnyTags(declared, method) === true) return true;
+    return satisfiableAnyTags([declared, method]) === false ? false : undefined;
+  });
 }
 
 /** Is `path` in every build that includes `from`? */
@@ -198,9 +236,12 @@ export function includedWith(
   path: string,
 ): boolean {
   if (from === path) return true;
-  const x = constraintOf(r, from);
-  const y = constraintOf(r, path);
-  return !!x && !!y && impliesAnyTags(x, y) === true;
+  const key = `i\u0000${constraintId(r, from)}\u0000${constraintId(r, path)}`;
+  return !!remembered(r, key, () => {
+    const x = constraintOf(r, from);
+    const y = constraintOf(r, path);
+    return !!x && !!y && impliesAnyTags(x, y) === true;
+  });
 }
 
 /**
@@ -224,7 +265,10 @@ export function buildTogether(
   a: string,
   b: string,
 ): boolean | undefined {
-  const x = constraintOf(r, a);
-  const y = constraintOf(r, b);
-  return x && y ? satisfiableAnyTags([x, y]) : undefined;
+  const key = `t\u0000${constraintId(r, a)}\u0000${constraintId(r, b)}`;
+  return remembered(r, key, () => {
+    const x = constraintOf(r, a);
+    const y = constraintOf(r, b);
+    return x && y ? satisfiableAnyTags([x, y]) : undefined;
+  });
 }
