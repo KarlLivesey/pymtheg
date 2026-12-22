@@ -45,6 +45,8 @@ export const parsedLinkKey = (file: number, position: number): number =>
   keyAt(file, position, 0, ADDED);
 export const addedLinkKey = (file: number, position: number): number =>
   keyAt(file, position, ADDED, POSITIONS);
+/** Whether a link was added by an analysis: only those store a public id. */
+export const isAddedLink = (key: number): boolean => key % POSITIONS >= ADDED;
 
 /** The 32 bytes of a public id (`symbol:<hex>`, `link:<hex>`, `library:<hex>`). */
 export const idBytes = (id: string): Buffer =>

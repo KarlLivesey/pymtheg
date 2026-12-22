@@ -6,7 +6,7 @@ import { toolchainCounts } from "../store-links.js";
 import { problemStatus } from "../store-schema.js";
 import { queryLimit } from "../store-symbols.js";
 import type { GraphLink, GraphSymbol, Neighbourhood } from "../types.js";
-import { addedLinkKey, fileOfKey, firstKey } from "./keys.js";
+import { addedLinkKey, fileOfKey, firstKey, isAddedLink } from "./keys.js";
 import {
   byId,
   decidedById,
@@ -22,6 +22,7 @@ import {
   pathsOf,
   read,
   readEach,
+  rowArrays,
   selectSymbols,
   symbolAt,
   wordOf,
@@ -309,14 +310,18 @@ export const libraryUses = (
   read(store, (rows) => {
     queryLimit(limit);
     if (!rows.analysed) return [];
-    // The first by id: made for every use, as a parsed link stores none.
-    const keys = Array.from(
-      statement(
-        store,
-        `SELECT id,public FROM link WHERE id IN (SELECT u.link ${usesOf(symbol)})`,
-      ).iterate(...usesValues(unit, symbol)),
-      (row) => ({ id: linkId(store, rows, row), key: Number(row.id) }),
+    // The first by id, which needs the id of every use.
+    const stored = statement(store, "SELECT public FROM link WHERE id=?");
+    const keys = rowArrays(
+      store,
+      `SELECT DISTINCT u.link ${usesOf(symbol)}`,
+      usesValues(unit, symbol),
     )
+      .map(([link]) => {
+        const key = Number(link);
+        const added = isAddedLink(key) ? stored.get(key)!.public : null;
+        return { id: linkId(store, rows, { id: key, public: added }), key };
+      })
       .sort(byId)
       .slice(0, limit)
       .map(({ key }) => key);
