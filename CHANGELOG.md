@@ -2,28 +2,30 @@
 
 ## 0.8.18
 
-**Back up your project and upgrade every Pymtheg client that opens it.** The first save after upgrading moves the planning database to format 11 and keeps all your history. Older versions refuse to open the project afterwards. Opening it only to read changes nothing (#2523).
+**Back up your project and upgrade every Pymtheg client that opens it.** The first command that writes to a project, such as a save or `pymtheg history compact --apply`, moves its planning database to format 11 and keeps all your history. Older versions refuse to open the project afterwards. Commands that only read leave it as it is (#2523).
+
+Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project.
 
 This release makes history much smaller, and makes saves, first indexes and answers after an edit faster.
 
 ### Designs and history
 
-- A small edit now adds history for what changed, not for every document. In a design with 1,000 documents, a one-word edit adds about 2 KB instead of 158 KB (#2523).
+- A small edit now adds history for what changed, not for every document. In a design with 1,000 documents, a one-word edit adds about 2 to 4 KB of history instead of 158 KB. The database file keeps its size, and later saves reuse the space that is freed (#2523).
 - Saving a small document edit is about three times faster in designs with 1,000 documents or more (#2527).
 - Set history limits in familiar sizes, such as `"800 MB"` or `"1 GiB"` (#2519).
 - Pruning previews name the last revision that would be removed and the first that would stay (#2517).
 - When a save exceeds your history limit, the message shows by how much. In Studio you can review history space from there without losing your edit (#2515, #2518).
 - In Studio, choose **Paths only** to filter design documents by path (#2521).
-- `plan status` and `plan next` are faster on a large plan in the first commands after an update (#2532).
+- `plan status` and `plan next` are faster on a large plan whose stored rows are out of date, as after some updates (#2532).
 
 ### Code graph
 
-- A large repository with both Rust and TypeScript indexes them at the same time when memory allows, cutting the first index by about a third in our tests (#2534).
+- When a large repository has at least 250 files in each of two languages, such as Rust and TypeScript, and enough free memory, Pymtheg analyses them at the same time. That cut the first index by about a third in our tests (#2534).
 - First indexes also parse large TypeScript projects in parallel and save results with less work (#2526, #2531, #2536).
 - Very large generated Rust files no longer stall a first index (#2529).
-- After editing one Go file in a large project, adding a call or an import is answered several times sooner (#2530, #2533).
-- After editing one Rust file, answers arrive sooner, most of all from one-off commands (#2524, #2528).
-- Inside a container, indexing now respects the container's memory limit (#2534).
+- While an agent session is running, adding a call or an import to one Go file in a large project is answered several times sooner. The first edit in a session and one-off commands gain less or nothing, and some edits, such as renaming a method, still check the whole project (#2530, #2533).
+- Adding a call or a function to a Rust file is answered sooner, most of all from one-off commands (#2524, #2528).
+- Inside a Linux container, the number of indexing workers now follows the container's memory limit (#2534).
 
 ### Fixes
 
