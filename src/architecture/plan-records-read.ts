@@ -9,6 +9,7 @@
  * alone (`visible`): an imported record is scheduled under its own ID and
  * read where it is defined, never copied into the native plan. */
 import type { DatabaseSync as Database } from "node:sqlite";
+import { addToGroup } from "../shared/groups.js";
 import { nativePlanPath } from "./import-merge.js";
 import { nativeSql } from "./plan-pages.js";
 import { jsonReadable, planRowsFresh, readFresh } from "./plan-rows.js";
@@ -585,15 +586,14 @@ function fromItems(
       for (const target of new Set(
         item.links.filter((l) => l.kind === "satisfies").map((l) => l.target),
       ))
-        satisfied.set(target, [...(satisfied.get(target) ?? []), item.id]);
+        addToGroup(satisfied, target, item.id);
     return satisfied;
   };
   const byParent = () => {
     if (made) return made;
     made = new Map();
     for (const item of items)
-      if (item.parent)
-        made.set(item.parent, [...(made.get(item.parent) ?? []), item.id]);
+      if (item.parent) addToGroup(made, item.parent, item.id);
     return made;
   };
   const reader: PlanRecords = {
