@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // C-10 receiver recipes: a method call receiver with no written type as a
 // small typed expression the resolver evaluates against declarations.
-import type { SyntaxNode as Node } from "./syntax-tree.js";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import type { Bindings } from "./parse-bindings.js";
@@ -9,13 +9,7 @@ import type { SyntaxMemo } from "./parse-memo.js";
 import { inner, pieces } from "./macro-rules-tokens.js";
 import { bindingRecipe } from "./parse-recipe-bindings.js";
 import { standardMacroResult } from "./std-macro-table.js";
-import {
-  arity,
-  compact,
-  field,
-  genericShadow,
-  receiverInfo,
-} from "./parse-syntax.js";
+import { arity, compact, field, receiverInfo } from "./parse-syntax.js";
 
 type Recipe = Record<string, Json>;
 const gap = (w: string): Recipe => ({ k: "?", w });
@@ -49,7 +43,7 @@ export function createReceiverRecipes(
   memo: SyntaxMemo,
   lexicalScopes: Map<number, string>,
 ) {
-  const { argumentSyntax, genericBindings, macroAround } = memo;
+  const { argumentSyntax, genericBindings, genericShadow, macroAround } = memo;
   /**
    * C-10: a receiver expression as a small typed recipe that the resolver
    * evaluates against declarations. Only syntax whose type follows from

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: MIT
-// A parsed Rust file as plain data. Each web-tree-sitter node property is a
-// call into the parser's WebAssembly memory, and the Rust parse asks the
-// same nodes the same questions many times, so the tree is read once, by a
+// A parsed Go or Rust file as plain data. Each web-tree-sitter node property
+// is a call into the parser's WebAssembly memory, and a language module asks
+// the same nodes the same questions many times, so the tree is read once, by a
 // cursor walk, into plain records with the same answers.
 import type { Node } from "web-tree-sitter";
+import type { TokenStream } from "./token-fingerprint.js";
 
 /** One visible syntax node with the answers web-tree-sitter gives for it. */
 export type SyntaxNode = {
@@ -20,6 +21,9 @@ export type SyntaxNode = {
   parent: SyntaxNode | null;
   children: SyntaxNode[];
   namedChildren: SyntaxNode[];
+  /** The children that fill a field: few or none where `children` is long
+   * (a file's items, a block's statements). */
+  fieldChildren: readonly SyntaxNode[];
   /** The field of its parent this node fills, if any. */
   field: string | undefined;
   /** Its place in its parent's `children`. */
@@ -39,6 +43,8 @@ export function syntaxTree(
   const cursor = root.walk();
   try {
     let next = 0;
+    // What a node's type decides is asked of the parser once per type.
+    const types = new Map<number, { type: string; isNamed: boolean }>();
     const read = (
       parent: SyntaxNode | null,
       index: number,
@@ -46,20 +52,28 @@ export function syntaxTree(
     ): SyntaxNode => {
       const startIndex = cursor.startIndex,
         endIndex = cursor.endIndex,
-        isMissing = cursor.nodeIsMissing,
-        type = cursor.nodeType;
+        typeId = cursor.nodeTypeId,
+        // The parser inserts a missing node without any text.
+        isMissing = startIndex === endIndex && cursor.nodeIsMissing;
+      let known = types.get(typeId);
+      if (!known) {
+        known = { type: cursor.nodeType, isNamed: cursor.nodeIsNamed };
+        types.set(typeId, known);
+      }
+      const { type, isNamed } = known;
       return {
         id: next++,
         type,
         startIndex,
         endIndex,
         text: text.slice(startIndex, endIndex),
-        isNamed: cursor.nodeIsNamed,
+        isNamed,
         isMissing,
         hasError: isMissing || type === "ERROR",
         parent,
         children: [],
         namedChildren: [],
+        fieldChildren: NONE,
         field,
         index,
       };
@@ -103,17 +117,22 @@ export function syntaxTree(
   }
 }
 
+const NONE: readonly SyntaxNode[] = [];
+
 /** Fills what a node's children decide, once they are all read. */
 function finish(node: SyntaxNode): void {
+  let filled: SyntaxNode[] | undefined;
   for (const child of node.children) {
     if (child.isNamed) node.namedChildren.push(child);
+    if (child.field !== undefined) (filled ??= []).push(child);
     if (child.hasError) node.hasError = true;
   }
+  if (filled) node.fieldChildren = filled;
 }
 
 /** The first child filling field `name`, as `childForFieldName`. */
 export function field(n: SyntaxNode, name: string): SyntaxNode | null {
-  for (const child of n.children) if (child.field === name) return child;
+  for (const child of n.fieldChildren) if (child.field === name) return child;
   return null;
 }
 
@@ -153,4 +172,24 @@ export function descendantsOfType(
       stack.push(node.children[i]!);
   }
   return found;
+}
+
+/**
+ * The file's tokens: the leaves in source order without comments, the
+ * grammars' only extra nodes, and what is under them.
+ */
+export function syntaxTokens(root: SyntaxNode): TokenStream {
+  const tokens: TokenStream = { starts: [], ends: [], values: [] };
+  const stack = [root];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (node.type.endsWith("comment")) continue;
+    for (let i = node.children.length - 1; i >= 0; i--)
+      stack.push(node.children[i]!);
+    if (node.children.length || node.startIndex >= node.endIndex) continue;
+    tokens.starts.push(node.startIndex);
+    tokens.ends.push(node.endIndex);
+    tokens.values.push(node.text);
+  }
+  return tokens;
 }

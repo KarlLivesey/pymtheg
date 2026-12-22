@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: MIT
 // Lexical binding evidence inside one function: which local, parameter or
 // block item a name means at a node, and what written type it has.
-import { descendantsOfType, type SyntaxNode as Node } from "./syntax-tree.js";
+import {
+  descendantsOfType,
+  type SyntaxNode as Node,
+} from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
-import { implies, possible } from "./cfg.js";
+import { implies } from "./cfg.js";
 import { knownAttributeName } from "./parse-attribute-rules.js";
 import type { AttributeAnalysis } from "./parse-attributes.js";
 import { meta, type Meta } from "./parse-meta.js";
@@ -63,7 +66,8 @@ export function createBindings(
   argumentSyntax: (type: Node | null) => string,
   lexicalScopes: Map<number, string>,
 ): Bindings {
-  const { applications, attributesOn, conditionsOn, shadowed } = attributes;
+  const { applications, attributesOn, conditionsOn, shadowed, viable } =
+    attributes;
   const bindingAttributeOpaque = (m: Meta, n: Node): boolean =>
     applications(m, n).some(
       (a) =>
@@ -323,7 +327,7 @@ export function createBindings(
         item = list[lo - 1];
         while (
           item &&
-          !possible([...callerConditions, ...(item.conditions ?? [])])
+          !viable([...callerConditions, ...(item.conditions ?? [])])
         )
           item = list[--lo - 1];
       }

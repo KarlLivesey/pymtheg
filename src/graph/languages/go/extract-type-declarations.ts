@@ -2,7 +2,7 @@
 // Go type declarations as symbols: named and local types, struct fields,
 // interface elements, and anonymous structs with their file-unique identities.
 import { basename } from "node:path";
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import type { Json } from "../../types.js";
 import { UNKNOWN_TERM } from "./model.js";
 import {

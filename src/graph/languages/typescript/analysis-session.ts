@@ -14,7 +14,7 @@ import {
 } from "./judge.js";
 import {
   fromVirtual,
-  libraryFilesFor,
+  detachLibraryFiles,
   toVirtual,
   type ProjectGroup,
 } from "./project.js";
@@ -160,8 +160,6 @@ export function openSession(
    * on there: they count toward this program's cap too.
    */
   inherited: () => number = () => 0,
-  /** Programs of one key may share parsed library files (`libraryFilesFor`). */
-  libraryKey?: string,
 ): Session {
   let host = makeHost();
   /**
@@ -198,13 +196,11 @@ export function openSession(
     // symbol to 34.5 million declarations and the index out of the default
     // heap (C-52).
     if (built++ > 0) replaceHost();
-    // C-69: the cached library files carry the last checker's facts on
-    // their symbols, so reusing them kept every earlier program alive while
-    // this one was built. On Effect's installed checkout the 3.9 GiB tests
-    // program outlived its project and the next program exhausted the
-    // default heap. Each program parses its own library files instead,
-    // except consecutive programs of one key (the inferred projects).
-    libraryFilesFor(libraryKey);
+    // C-69: every program shares the parsed library files, which can hold
+    // the last checker. On Effect's installed checkout the 3.9 GiB tests
+    // program outlived its project that way, and the next program exhausted
+    // the default heap.
+    detachLibraryFiles();
     lastAsked = undefined;
     if (ownRealpath) host.realpath = ownRealpath;
     const program = ts.createProgram({

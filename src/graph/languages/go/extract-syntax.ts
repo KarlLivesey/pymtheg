@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Syntax-tree reading helpers and limits shared by the Go extractor's parts
 // (extract.ts and its extract-*.ts modules): pure functions of tree nodes.
-import type { Node } from "web-tree-sitter";
+import { field, type SyntaxNode as Node } from "../../syntax-tree.js";
 import type { SourceRange } from "../../types.js";
 import { type TypeTerm, UNKNOWN_TERM } from "./model.js";
 
@@ -65,7 +65,7 @@ export const unparen = (node: Node): Node => {
     )
       return current;
     const inner = current.namedChildren.filter(
-      (child): child is Node => !!child && child.type !== "comment",
+      (child) => child.type !== "comment",
     );
     if (inner.length !== 1) return current;
     current = inner[0]!;
@@ -74,7 +74,7 @@ export const unparen = (node: Node): Node => {
 export const named = (node: Node | null | undefined): Node[] =>
   node
     ? node.namedChildren
-        .filter((child): child is Node => !!child && child.type !== "comment")
+        .filter((child) => child.type !== "comment")
         .map(unparen)
     : [];
 /** A field child, without redundant parentheses. */
@@ -82,13 +82,13 @@ export const fieldOf = (
   node: Node | null | undefined,
   name: string,
 ): Node | null => {
-  const child = node?.childForFieldName(name);
+  const child = node && field(node, name);
   return child ? unparen(child) : null;
 };
 /** Every field child of a name, without redundant parentheses. */
 export const fieldsOf = (node: Node | null | undefined, name: string): Node[] =>
-  (node?.childrenForFieldName(name) ?? [])
-    .filter((child): child is Node => !!child)
+  (node?.fieldChildren ?? [])
+    .filter((child) => child.field === name)
     .map(unparen);
 /**
  * An array length written as an integer literal, as a decimal string; null for
@@ -139,8 +139,8 @@ export function channelTerm(
   const leaves: Node[] = [];
   const collect = (current: Node) => {
     if (current.type === "comment") return;
-    if (current.childCount === 0) leaves.push(current);
-    else for (const child of current.children) if (child) collect(child);
+    if (!current.children.length) leaves.push(current);
+    else for (const child of current.children) collect(child);
   };
   collect(node);
   const directions: ("b" | "s" | "r")[] = [];
@@ -167,7 +167,6 @@ export function channelTerm(
   while (queue.length && !found) {
     const current = queue.shift()!;
     for (const child of current.namedChildren) {
-      if (!child) continue;
       if (child.startIndex === start && child.endIndex === node.endIndex) {
         found = child;
         break;

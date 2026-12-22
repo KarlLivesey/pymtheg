@@ -17,7 +17,6 @@ import {
   type ProjectModel,
 } from "./project.js";
 import type { Renamed } from "./rename.js";
-import { libraryFilesKey } from "./project-parses.js";
 import { taintFinished } from "./taint.js";
 import { neutralizeAssumed } from "./untrusted.js";
 import {
@@ -85,9 +84,6 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
   const roots = () =>
     group.roots.filter((root) => !model.parseFailures.has(root.slice(1)));
   const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
-  // Consecutive programs with the same library options share the library
-  // files (the inferred projects all have one set).
-  const libraryKey = libraryFilesKey(group);
   let latestRequested: ReadonlySet<string> | undefined;
   /** Compiler failures of other projects that this program loads. */
   const inherited = () => {
@@ -142,7 +138,6 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     hooks,
     checkInOrder,
     inherited,
-    libraryKey,
   );
   if (model.dependencyLimit(group)) {
     for (const root of group.roots)
@@ -311,8 +306,6 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       undefined,
       hooks,
       checkInOrder,
-      undefined,
-      libraryKey,
     );
     const extract = (path: string) => {
       const renamed = model.renames.get(path);

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Token-tree reading shared by the macro_rules! facts: groups, paths,
 // nested invocations, and the item keywords and standard macros they test.
-import type { SyntaxNode as Node } from "./syntax-tree.js";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import { compact } from "./parse-syntax.js";
 import { standardMacrosShaped } from "./std-macro-table.js";
 

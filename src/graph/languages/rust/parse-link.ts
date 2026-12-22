@@ -2,13 +2,13 @@
 // Every link a Rust file emits goes through `link`: it classifies the
 // reference's namespace by syntax and attaches the active cfg gates and the
 // attribute context of the referencing node.
-import type { SyntaxNode as Node } from "./syntax-tree.js";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import type { Json, ParseResult } from "../../types.js";
 import type { AttributeContexts } from "./parse-attribute-context.js";
+import type { SyntaxMemo } from "./parse-memo.js";
 import {
   compact,
   field,
-  genericShadow,
   libraryNamePath,
   referencePosition,
   span,
@@ -18,7 +18,11 @@ import {
 export type Linker = ReturnType<typeof createLinker>;
 export type Link = Linker["link"];
 
-export function createLinker(result: ParseResult, contexts: AttributeContexts) {
+export function createLinker(
+  result: ParseResult,
+  contexts: AttributeContexts,
+  { genericShadow }: SyntaxMemo,
+) {
   const { attributeContext, presenceAttributes } = contexts;
   let activeConditions: string[] = [];
   const link = (
