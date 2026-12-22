@@ -555,9 +555,9 @@ may be UTF-8 or UTF-16 with a byte-order mark.
   `partial` files (`incomplete-config`). A file the compiler throws on, or one
   whose flow analysis could loop, fails alone. After 100 such files, or past
   50,000,000 characters of source in one project, further files fail with a
-  reason. Finding which links depend on failed files has fixed step budgets;
-  past them links are withheld (`taint-budget-exhausted`,
-  `judge-budget-exhausted`).
+  reason. A link through a type from a failed file stands unless the compiler
+  chose it with that type: an overload, a computed type, or a member
+  inherited beside an unread base is then `invalid-code`.
 - **Known limits:** JavaScript early errors the compiler does not report
   without `checkJs` leave a file clean; AMD `define(…)` is not modelled;
   module augmentation turns imports of the augmented module into candidate

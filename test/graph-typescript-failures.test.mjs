@@ -15,7 +15,6 @@ import {
 import typescript, {
   injectedExtractionFaults,
   statistics,
-  typescriptModule,
 } from "../dist/graph/languages/typescript/index.js";
 import * as graphStore from "../dist/graph/store.js";
 
@@ -226,10 +225,6 @@ test("an internal exception is the module's fault, transient, distinct from a sy
   }
 });
 
-// A program with a failed file computes which links depend on it (taint.ts),
-// walking every file. The walk has a step budget; when it is reached the
-// answer is unknown, so links must not resolve as if nothing depended on the
-// failed file. A link that binds the failed file directly still names it.
 const WITH_FAILED_FILE = {
   "broken.js": "export function value() {}\nconst = ;\n",
   "lib.ts": "export function helper() {}\n",
@@ -255,32 +250,13 @@ const brokenLinks = (result) =>
     return marker;
   });
 
-test("a program whose failed-file walk stays within its budget resolves as before", async () => {
+test("a link that binds a failed file names it, and the program's others resolve", async () => {
   const result = await indexFiles(WITH_FAILED_FILE);
   assert.deepEqual(Object.keys(failedReasons(result)), ["broken.js"]);
   const call = linkOn(result, "use.ts", "// call-helper", "helper");
   assert.equal(call.resolution, "resolved");
   assert.equal(call.target, "lib.ts#helper");
   assert.ok(call.assumes.includes("no-unseen-declarations"));
-  assert.equal(brokenLinks(result).length, 3);
-});
-
-test("a failed-file walk that reaches its budget leaves the program's links unresolved, and links into the failed file keep their cause", async () => {
-  const result = await indexFiles(WITH_FAILED_FILE, {
-    module: typescriptModule({ taintSteps: 1 }),
-  });
-  // No file fails for the budget: the caller is still read.
-  assert.deepEqual(Object.keys(failedReasons(result)), ["broken.js"]);
-  for (const [marker, text] of [
-    ["// call-helper", "helper"],
-    ["// import-helper", "helper"],
-  ]) {
-    const link = linkOn(result, "use.ts", marker, text);
-    assert.equal(link.resolution, "unresolved", marker);
-    assert.equal(link.reason, "taint-budget-exhausted", marker);
-    assert.equal(link.target, null, marker);
-  }
-  // Direct bindings of the failed file: failed with it as the cause.
   assert.equal(brokenLinks(result).length, 3);
 });
 
@@ -305,20 +281,20 @@ const depthLinks = (result) =>
     return [file, link.resolution, link.reason, link.cause];
   });
 
-test("a receiver that reaches a failed file at depth keeps that cause within the walk's budget", async () => {
+test("a receiver that reaches a failed file at depth keeps that cause", async () => {
   const result = await indexFiles(FAILED_AT_DEPTH);
   assert.deepEqual(depthLinks(result), [
     [
       "use.ts",
       "unresolved",
       "invalid-code",
-      { file: "broken.ts", via: "callee make; binding conf" },
+      { file: "broken.ts", via: "binding conf" },
     ],
     [
       "nested.ts",
       "unresolved",
       "invalid-code",
-      { file: "bad.ts", via: "receiver holder; binding thing" },
+      { file: "bad.ts", via: "binding thing" },
     ],
   ]);
 });

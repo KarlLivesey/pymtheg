@@ -1,7 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { isStackLimit } from "./nesting-limit.js";
 import ts from "typescript";
-import { CheckerInstantiationLimit } from "./checker-bound.js";
 import { globalTypeAvailability } from "./global-types.js";
 import type { LibraryTarget, LinkDraft, SymbolDraft } from "../../types.js";
 import { fromVirtual } from "./project.js";
@@ -59,15 +57,13 @@ export interface RenameContext {
    * unavailable (failed for another reason).
    */
   moduleKind: (path: string) => "module" | "script" | "invalid" | "unavailable";
-  /** Whether this program would include any failed file (taint is computed then). */
+  /** Whether this program would include any failed file. */
   anyFailed: boolean;
   /**
    * Identifier names that occur in the text of the program's failed files,
    * with those files: an unseen declaration can only introduce such a name.
    */
   failedNames: ReadonlyMap<string, readonly string[]>;
-  /** Sorted sample of unseen paths for a dependence a bound left unknown. */
-  failedFileSummary: readonly string[];
 }
 // program-reader: node-evidence (scoped-readers.ts PROGRAM_READERS)
 export const programNodeEvidence = new WeakMap<ts.Program, boolean>();
@@ -133,9 +129,6 @@ export interface Targets {
    */
   reason?: string;
 }
-// The session retries an instantiation stop at its failed-file walk site.
-export const isLimit = (error: unknown) =>
-  isStackLimit(error) && !(error instanceof CheckerInstantiationLimit);
 /** Thrown when the checker overflows: retry with `key` in RenameContext.skip. */
 export class CheckerLimit extends Error {
   constructor(readonly key: string) {
@@ -148,21 +141,15 @@ export const LIMIT = Object.freeze({ flags: 0 }) as unknown as ts.Symbol;
 export const CAPTURED = "\0captured";
 /** A `/// <reference path>` to a failed file is broken, not missing. */
 export const REFERENCE_PATHS = true;
-/** At least one failed file: an `invalid-code` link cannot exist without one. */
-export type Causes = readonly [string, ...string[]];
-export const causesOf = (files: Iterable<string>): Causes | undefined => {
-  const list = [...new Set(files)].sort();
-  return list.length ? (list as unknown as Causes) : undefined;
-};
 /** The one constructor of a failed link: no targets, the cause required. */
 export const invalid = (
-  cause: Causes,
+  files: readonly string[],
   via: string,
   receiver?: ts.Expression,
 ): Targets => ({
   targets: [],
   reason: "invalid-code",
-  cause: [...cause],
+  cause: [...new Set(files)].sort(),
   via,
   ...(receiver ? { receiver } : {}),
 });

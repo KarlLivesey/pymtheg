@@ -131,7 +131,6 @@ function sectionResult(
       moduleKind: () => "unavailable",
       anyFailed: false,
       failedNames: new Map(),
-      failedFileSummary: [],
     },
     libraryReader([], [], new Set(), new Set(), new Map()),
   );

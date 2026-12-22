@@ -1,26 +1,20 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import type { Json } from "../../types.js";
-import { JUDGE_BOUND_REASON, JudgeLimit } from "./judge.js";
+import { mayAccept } from "./overloads.js";
 import { NAMES } from "./rename.js";
 import { anchorOf, keyOf, returnedFunction, unwrap } from "./symbols.js";
 import { constantFunction } from "./symbols-syntax.js";
 import {
-  type Causes,
-  causesOf,
   type Extraction,
   type ExtractionState,
   insideWith,
   invalid,
   isEntityChain,
-  isLimit,
   LIMIT,
   type Lookup,
   type Targets,
 } from "./extract-context.js";
-
-/** O2 for call links: overloads whose parameter types depend on a failed file (mutation switch). */
-export const FAILED_PARAMETER_OVERLOADS = true;
 
 /** Call and binding links, with the overload a call selects. */
 export function callLinks(state: ExtractionState) {
@@ -106,46 +100,16 @@ export function callLinks(state: ExtractionState) {
       if (target) found = target;
     }
     // The callee decides a call; its arguments only pick between distinct
-    // overload targets. With two or more, a tainted argument fails the link.
+    // targets. With two or more, an argument or a parameter typed by a
+    // failed file fails the link.
     if (
+      context.anyFailed &&
       call &&
       found.targets.length + (found.libraryFacts?.length ?? 0) > 1 &&
       !found.reason
     ) {
-      const taint = ex.currentTaint();
-      const argument = ex.argumentCauses(taint, call, "overloaded");
-      if (argument) found = invalid(argument.causes, argument.via);
-      else if (FAILED_PARAMETER_OVERLOADS && taint.all.size) {
-        // O2: an overload whose parameter types depend on a failed file
-        // accepts anything there (the error type): selection is untrustworthy.
-        const signatures = (found.declarations ?? []).filter(
-          (declaration): declaration is ts.SignatureDeclaration =>
-            ts.isFunctionLike(declaration) &&
-            !(declaration as { body?: ts.Node }).body,
-        );
-        const judge = ex.judgeOf(taint);
-        let unknown = false;
-        let files: Causes | undefined;
-        try {
-          files = causesOf(
-            signatures.flatMap((signature) =>
-              judge.signatureDependsOnFailed(signature),
-            ),
-          );
-        } catch (error) {
-          // C-47: an overflow is not "depends on none": the dependence is unknown.
-          if (!(error instanceof JudgeLimit) && !isLimit(error)) throw error;
-          files = ex.unknownCauses;
-          unknown = true;
-        }
-        if (files)
-          found = invalid(
-            files,
-            unknown
-              ? `overloaded callee whose parameter types' dependence on the failed files is unknown: ${JUDGE_BOUND_REASON}`
-              : "overloaded callee whose parameter types depend on the failed file",
-          );
-      }
+      const failed = ex.amongTargets(call, found.declarations ?? []);
+      if (failed) found = invalid(failed.files, failed.via);
     }
     // A member merged from several declarations (interface merging, module
     // augmentation) of one receiver type: the checker's selected signature
@@ -295,39 +259,9 @@ export function callLinks(state: ExtractionState) {
     const others = symbol.declarations!.filter(
       (other) => other.parent !== declaration.parent,
     );
-    return others.some((other) => mayAccept(other, call))
+    return others.some((other) => mayAccept(checker, other, call))
       ? undefined
       : declaration;
-  }
-  /** Whether a declaration's signature could accept the call's arguments. */
-  function mayAccept(
-    declaration: ts.Declaration,
-    call: ts.CallExpression | ts.NewExpression,
-  ): boolean {
-    if (!ts.isFunctionLike(declaration) || declaration.typeParameters?.length)
-      return true;
-    const signature = checker.getSignatureFromDeclaration(declaration);
-    if (!signature || signature.typeParameters?.length) return true;
-    const parameters = declaration.parameters.filter(
-      (parameter) =>
-        !(ts.isIdentifier(parameter.name) && parameter.name.text === "this"),
-    );
-    if (parameters.some((parameter) => parameter.dotDotDotToken)) return true;
-    const args = call.arguments ?? [];
-    if (args.some(ts.isSpreadElement)) return true;
-    const required = parameters.filter(
-      (parameter) => !parameter.questionToken && !parameter.initializer,
-    ).length;
-    if (args.length < required || args.length > parameters.length) return false;
-    return args.every((argument, index) => {
-      const parameter = parameters[index]!;
-      const symbol = checker.getSymbolAtLocation(parameter.name);
-      if (!symbol || !ts.isIdentifier(parameter.name)) return true;
-      return checker.isTypeAssignableTo(
-        checker.getTypeAtLocation(argument),
-        checker.getTypeOfSymbolAtLocation(symbol, parameter),
-      );
-    });
   }
   function binding(
     owner: string,

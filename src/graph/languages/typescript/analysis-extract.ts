@@ -6,10 +6,6 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { validSourceRange } from "../../identity.js";
 import type { Diagnostic, GraphFile, Json, ParseResult } from "../../types.js";
-import {
-  CheckerInstantiationLimit,
-  type CheckerStopSite,
-} from "./checker-bound.js";
 import { CheckerLimit, extractFile, type RenameContext } from "./extract.js";
 import type { libraryReader } from "./library.js";
 import { producerStatistics } from "./object-producers.js";
@@ -23,19 +19,14 @@ import {
 import { receiverStatistics } from "./receiver-arms.js";
 import { collectReads } from "./receiver-arms-walk.js";
 import type { Renamed } from "./rename.js";
-import { CAUSE_CAP, markTaintExhausted, taintExhausted } from "./taint.js";
-import { rememberTaintStop, setTaintRetrySites } from "./taint-retry.js";
 import { entryProvenance } from "./workspace-entries.js";
 import {
   COMPILER_FAILURE,
   compilerFailure,
-  exhaustedSessions,
   injectedExtractionFaults,
   isCompilerAssertion,
   MAX_LIMIT_RETRIES,
   MAX_PROGRAM_REBUILDS,
-  noteExhausted,
-  sharedBudgetQueries,
   statistics,
 } from "./analysis-common.js";
 import {
@@ -43,8 +34,6 @@ import {
   internalErrorMessage,
   invalidKeys,
   operationalFailure,
-  withoutTaint,
-  withoutUnknownCauses,
 } from "./analysis-results.js";
 import { isNestingFailure, isStackLimit } from "./nesting-limit.js";
 import type { SourceOrderCheck } from "./analysis-source-order.js";
@@ -220,12 +209,9 @@ export function groupExtractor(env: GroupExtraction) {
   ):
     | { result: ParseResult }
     | { limit: string }
-    | { taintStop: CheckerStopSite | undefined }
     | { drop: string; blame: string | undefined }
     | { internal: string } => {
     forgetAsked();
-    if (exhaustedSessions.has(session)) markTaintExhausted(session.checker);
-    else setTaintRetrySites(session, session.checker);
     try {
       if (injectedExtractionFaults.has(path))
         throw new TypeError("injected internal fault (test)");
@@ -267,7 +253,6 @@ export function groupExtractor(env: GroupExtraction) {
           ),
         );
       const lookups = producerStatistics.lookups;
-      const budgetQueries = sharedBudgetQueries();
       const receiverCalls = receiverStatistics.calls;
       // The files this file's receiver walks read (receiver-arms-walk.ts).
       const { value: extracted, reads } = collectReads(() =>
@@ -295,7 +280,6 @@ export function groupExtractor(env: GroupExtraction) {
             moduleKind: (target) => moduleKind(session, target),
             anyFailed: unseen.size > 0,
             failedNames,
-            failedFileSummary,
           },
           libraries,
         ),
@@ -330,12 +314,11 @@ export function groupExtractor(env: GroupExtraction) {
           ),
         };
       statistics.extracted++;
-      // Record calls into caches and budgets shared across files.
+      // Record calls into caches shared across files.
       const objectProducers = producerStatistics.lookups !== lookups;
-      const sharedDependenceBudget = sharedBudgetQueries() !== budgetQueries;
       const receiverWalk = receiverStatistics.calls !== receiverCalls;
       const result =
-        objectProducers || sharedDependenceBudget || receiverWalk
+        objectProducers || receiverWalk
           ? {
               ...extracted,
               data: {
@@ -345,23 +328,11 @@ export function groupExtractor(env: GroupExtraction) {
                   receiverWalk: true,
                   receiverReads: readPaths(reads, path),
                 }),
-                ...(sharedDependenceBudget && {
-                  sharedDependenceBudget: true,
-                }),
               },
             }
           : extracted;
-      if (taintExhausted(session.checker)) {
-        // Later checkers of this session (rebuilt from this program,
-        // one file fewer at most) skip the walk: a rebuild per failing
-        // file would otherwise repeat it to the budget each time.
-        exhaustedSessions.add(session);
-        return { result: withoutTaint(result) };
-      }
-      return { result: withoutUnknownCauses(result) };
+      return { result };
     } catch (error) {
-      if (error instanceof CheckerInstantiationLimit)
-        return { taintStop: error.site };
       if (error instanceof CheckerLimit) return { limit: error.key };
       if (isCompilerAssertion(error))
         return { drop: compilerFailure(error), blame: askedFile() };
@@ -394,19 +365,6 @@ export function groupExtractor(env: GroupExtraction) {
         skip,
       );
       if ("result" in outcome) return outcome.result;
-      // A rebuild below inherits a walk that reached its budget.
-      noteExhausted(session);
-      if ("taintStop" in outcome) {
-        if (
-          attempt >= MAX_LIMIT_RETRIES ||
-          session.rebuilds >= MAX_PROGRAM_REBUILDS ||
-          !outcome.taintStop ||
-          !rememberTaintStop(session, outcome.taintStop)
-        )
-          exhaustedSessions.add(session);
-        session.rebuild();
-        continue;
-      }
       if ("limit" in outcome) {
         if (
           attempt < MAX_LIMIT_RETRIES &&
@@ -460,17 +418,14 @@ export function groupExtractor(env: GroupExtraction) {
     model.parseFailures.get(path)?.startsWith(COMPILER_FAILURE)
       ? model.globalNames(path)
       : []);
-  // program-reader: failed-file-walk (scoped-readers.ts PROGRAM_READERS)
-  const orderedUnseen = [...unseen].sort();
-  let failedFileSummary = orderedUnseen.slice(0, CAUSE_CAP);
-  for (const path of orderedUnseen)
+  // program-reader: failed-files (scoped-readers.ts PROGRAM_READERS)
+  for (const path of [...unseen].sort())
     for (const name of namesOf(path))
       failedNames.set(name, [...(failedNames.get(name) ?? []), path]);
   /** A file the compiler threw on while extracting: unseen from now on. */
   const markUnseen = (path: string) => {
     if (unseen.has(path)) return;
     unseen.add(path);
-    failedFileSummary = [...failedFileSummary, path].sort().slice(0, CAUSE_CAP);
     for (const name of namesOf(path))
       failedNames.set(name, [...(failedNames.get(name) ?? []), path].sort());
   };

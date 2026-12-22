@@ -17,7 +17,7 @@ import {
   type ProjectModel,
 } from "./project.js";
 import { neutralizeAssumed } from "./untrusted.js";
-import { compilerLimited, taintLimited } from "./stored-summary.js";
+import { compilerLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
   checkerSurface,
@@ -40,7 +40,6 @@ import {
   MODULE_VERSION,
   moduleKindOf,
   resultProgram,
-  sharedBudgetQueries,
   statistics,
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
@@ -139,7 +138,6 @@ export function recoveredBaseline(result: ParseResult): boolean {
     data.compilerBaseline !== undefined
   );
 }
-export { taintLimited };
 /**
  * Whether this file's receiver walks in `project` may have read a file of
  * `paths`: its recorded reads (receiver-arms-walk.ts) name one, or it walked
@@ -239,14 +237,6 @@ export function scopedCandidate(attempt: ScopedAttempt):
   const previous = previousFiles.get(path);
   if (!previous || !files.some((file) => file.path === path))
     return declined("no previous facts");
-  // Structural judgements and dependence graph queries each share
-  // memo entries and a program budget (C-47, C-52).
-  if (
-    JSON.stringify(previous.result.data)?.includes(
-      '"sharedDependenceBudget":true',
-    )
-  )
-    return declined("a shared dependence budget");
   // Another file may have failed for its own syntax errors (stored
   // as invalid code): the programs this analysis builds must then not
   // load it (checked there). Any other stored result it cannot stand on
@@ -301,12 +291,6 @@ export function scopedCandidate(attempt: ScopedAttempt):
   );
   if (failedInPrograms.some((file) => !quiet(file.path)))
     return declined("a loading program reads a failed file");
-  if (
-    taintLimited(previous.result) ||
-    (failedInPrograms.length > 0 &&
-      files.some((file) => inLoadingProgram(file) && taintLimited(file.result)))
-  )
-    return declined("a loading program reached a taint limit");
   const current = files.find((file) => file.path === path)!;
   // Each text parsed once for every surface below; past the nesting limit
   // before or after, the full analysis, where it fails at the limit.
@@ -347,11 +331,6 @@ export function scopedCandidate(attempt: ScopedAttempt):
       return declined("a dependent declares beyond itself");
     dependents = true;
   }
-  // C-52's walk charges syntax even for a quiet failure, so a body edit
-  // could exhaust a walk that an unedited file depended on: the scoped
-  // analysis requires the edited program's own walk to finish
-  // (analysis-group.ts), and any other loading program that asks for a
-  // failed file to have the same syntax (`scopedAnalysis`).
   // C-41 walks references in other files, even in statements the
   // syntactic surface omits. Another file's walk depends on the edited
   // file's tokens only if it read the edited file: its recorded reads
@@ -381,17 +360,15 @@ export function scopedCandidate(attempt: ScopedAttempt):
       receiverSurface(path, current.text, currentSource)
       ? readers
       : undefined;
-  // A walker whose extraction read the program's object producers or a
-  // shared dependence budget cannot be extracted alone (as the edited
-  // file cannot, above): decided from its stored result, before any run.
+  // A walker whose extraction read the program's object producers cannot
+  // be extracted alone (as the edited file cannot, above): decided from its
+  // stored result, before any run.
   if (
     walkers &&
     files.some((file) => {
       if (!walkers.has(file.path)) return false;
-      const data = JSON.stringify(file.result.data);
-      return (
-        data.includes('"objectProducers":true') ||
-        data.includes('"sharedDependenceBudget":true')
+      return JSON.stringify(file.result.data).includes(
+        '"objectProducers":true',
       );
     })
   )
@@ -411,26 +388,11 @@ export function scopedCandidate(attempt: ScopedAttempt):
           scannedSurface(path, current.text, currentSource),
       },
     }),
-    // Only positions moved, or no other file can read what changed. In the
-    // second case no loading program may have asked for a failed file, by the
-    // programs each failure records: its walk charges syntax (C-52, above).
+    // Only positions moved, or no other file can read what changed.
     contained: () =>
       !dependents &&
       outside.length === 0 &&
-      (sameSyntax() ||
-        (recorded.every(
-          (file) =>
-            // Its current record only awaits this analysis.
-            file.path === path ||
-            (file.result.status !== "failed" &&
-              !recoveredBaseline(file.result)) ||
-            (Array.isArray(
-              (file.result.data as { loadedBy?: unknown } | undefined)
-                ?.loadedBy,
-            ) &&
-              !inLoadingProgram(file)),
-        ) &&
-          containedEdit(previousSource, currentSource))),
+      (sameSyntax() || containedEdit(previousSource, currentSource)),
   };
 }
 /**
@@ -592,8 +554,7 @@ export function scopedAnalysis(
       const data = JSON.stringify(file.result.data) ?? "";
       if (
         also.has(file.path)
-          ? data.includes('"objectProducers":true') ||
-            data.includes('"sharedDependenceBudget":true')
+          ? data.includes('"objectProducers":true')
           : data.includes('"objectProducers":true') &&
             (
               (file.result.data as { loadedBy?: string[] } | undefined)
@@ -614,33 +575,22 @@ export function scopedAnalysis(
             names.has(project) &&
             (dependents.scanned || walkMayRead(file.result, project, seeing)),
         )
-      ) {
-        if (
-          JSON.stringify(file.result.data).includes(
-            '"sharedDependenceBudget":true',
-          )
-        )
-          return declined("receiver walk input");
+      )
         also.add(file.path);
-      }
   }
   const scope: Scope = {
     path,
     also,
     sessions: new Map(),
     broken: false,
-    sameSyntax,
   };
   // Failures the programs below find (a syntax error, a compiler
   // exception) other than a quiet failed file: then no scoped result.
   const failuresBefore = new Set(model.parseFailures.keys());
   const lookupsBefore = producerStatistics.lookups;
-  const queriesBefore = sharedBudgetQueries();
   const budgetCutsBefore = receiverStatistics.budgetCuts;
   const neutralBefore = statistics.neutralPrograms;
   const analysed = run(model, scope);
-  if (sharedBudgetQueries() !== queriesBefore)
-    return declined("a shared dependence budget");
   // The edited file's lookups would fill the memo other files'
   // lookups read in a full analysis, and their answers can depend on
   // what was cached before (object-producers.ts).
@@ -664,12 +614,7 @@ export function scopedAnalysis(
   for (const walker of also) {
     const again = analysedAt.get(walker);
     const before = storedAt.get(walker);
-    if (
-      !again ||
-      !before ||
-      !complete(again.result) ||
-      taintLimited(again.result)
-    )
+    if (!again || !before || !complete(again.result))
       return declined("a walker's analysis");
     const data = before.data as {
       loadedBy: string[];
@@ -708,8 +653,6 @@ export function scopedAnalysis(
       ))
   )
     return declined("shared receiver walks reached the step budget");
-  if (taintLimited(item.result))
-    return declined("edited file reached a taint limit");
   // A body edit can bind a failed file anew (`await import("./fixture")`),
   // which other files may then depend on: the edited file names no failed
   // file its stored result did not.
@@ -817,11 +760,7 @@ export function scopedAnalysis(
     if (outside.some((other) => now.getSourceFile(toVirtual(other))))
       return declined("a loading program loads a result it cannot stand on");
     const requested = model.requested(host);
-    if (
-      !source ||
-      [...requested].some((asked) => !quiet(asked)) ||
-      (requested.size > 0 && !sameSyntax())
-    )
+    if (!source || [...requested].some((asked) => !quiet(asked)))
       return declined("a loading program");
     const changed = surfaceChange(now, host, roots, group);
     if (changed) return declined(changed);

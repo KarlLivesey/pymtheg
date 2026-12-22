@@ -319,9 +319,8 @@ export function typescriptAnalysis(
       /**
        * A failed file (its own syntax errors) that declares no global name
        * and that stored links name only as the specifier of an import with
-       * no bindings (`import "./fixture"`). No declaration binds the failed
-       * file, but the walk still charges for the program's syntax (C-52).
-       * Scoped reuse also requires unchanged syntax and no taint limit.
+       * no bindings (`import "./fixture"`). No name binds the failed file, so
+       * no link rests on it (failed-dependence.ts).
        * Other failures in a loading program require the full analysis.
        */
       const quietFailures = new Map<string, boolean>();

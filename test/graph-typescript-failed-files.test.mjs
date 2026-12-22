@@ -340,7 +340,7 @@ test("the first syntax error's position is tsc's: a byte-order mark is not a col
   });
 });
 
-test("a file typed by a failed file: one signature still decides a call; overloads and generic results do not", async () => {
+test("a file typed by a failed file: what the compiler chose with it fails, what it did not decide stands", async () => {
   await project(
     {
       "bad.ts": "export class Base { m() {} }\nconst x = (;\n",
@@ -365,6 +365,35 @@ test("a file typed by a failed file: one signature still decides a call; overloa
         "send(y => y.m()); // declared",
         "declare function identity<T>(this: void, value: T): T;",
         "identity(b).m(); // inferred",
+        "class A { m() {} }",
+        "class B { m() {} }",
+        // More than one overload is left, or a parameter was not read.
+        "declare function pick(x: string): A;",
+        "declare function pick(x: number): B;",
+        "const picked = [pick(b)];",
+        "for (const one of picked) one.m(); // picked",
+        "declare function take(x: Base): A;",
+        "declare function take(x: number): B;",
+        "take(1).m(); // parameter",
+        "declare const locals: Local[];",
+        "locals.reduce((x) => x, b).lm(); // reduced",
+        // One is left: `b` decides nothing.
+        "locals.filter((x) => b.has(x))[0].lm(); // filtered",
+        // Computed from an unread type; written beside one.
+        "type Kind<T> = [T] extends [string] ? A : B;",
+        "declare const kind: Kind<Base>;",
+        "kind.m(); // computed",
+        "class Box<T> { a!: A; t!: T; }",
+        "declare const box: Box<Base>;",
+        "box.a.m(); // beside",
+        // `Two` may take `m` and `own` from the unread base; `Three` has its own.
+        "interface Two extends A, Base { own(): void; }",
+        "declare const two: Two;",
+        "two.m(); // base",
+        "two.own(); // own",
+        "class Three extends Base { mine() {} }",
+        "class Four extends Three {}",
+        "new Four().mine(); // below",
         "",
       ].join("\n"),
     },
@@ -378,6 +407,13 @@ test("a file typed by a failed file: one signature still decides a call; overloa
       flagged(graph, at("// callback", "lm"), "use.ts#Local.lm", "local");
       for (const marker of ["// callback", "// declared", "// inferred"])
         failedLink(at(marker, "m"), bad, marker);
+      for (const marker of ["picked", "parameter", "computed", "base"])
+        failedLink(at(`// ${marker}`, "m"), bad, marker);
+      failedLink(at("// reduced", "lm"), bad, "reduced");
+      flagged(graph, at("// filtered", "lm"), "use.ts#Local.lm", "filtered");
+      flagged(graph, at("// beside", "m"), "use.ts#A.m", "beside");
+      flagged(graph, at("// own", "own"), "use.ts#Two.own", "own");
+      flagged(graph, at("// below", "mine"), "use.ts#Three.mine", "below");
     },
   );
 });

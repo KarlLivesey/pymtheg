@@ -9,7 +9,7 @@ import {
   packageUnit,
   storableName,
 } from "./library.js";
-import { aliasChain } from "./taint.js";
+import { aliasChain } from "./alias-chain.js";
 import {
   rootDeclaration,
   bindingSpecifier,
