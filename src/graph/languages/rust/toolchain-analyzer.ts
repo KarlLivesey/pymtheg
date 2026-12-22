@@ -15,10 +15,16 @@ import type { RunOptions } from "./toolchain-cargo-run.js";
 import { cancelled, type Unavailable } from "./toolchain-install.js";
 import { selectedDocument } from "./toolchain-join.js";
 import {
-  inactiveRanges,
-  procMacroFailures,
+  inactiveCode,
+  markInactive,
+  testOnly,
+  type ConditionalSource,
   type InactiveRanges,
-} from "./toolchain-macros.js";
+} from "./toolchain-inactive.js";
+import { writeProjectFile, type BuiltProject } from "./toolchain-build.js";
+import type { PackageBuilds } from "./toolchain-project-file.js";
+import type { Expansions, FailedMacro } from "./toolchain-expansions.js";
+import { inactiveRanges, procMacroFailures } from "./toolchain-macros.js";
 
 /** The fresh index of a run, and why it is partial so far. */
 export interface AnalyzerIndex {
@@ -28,19 +34,42 @@ export interface AnalyzerIndex {
   failures: ReturnType<typeof procMacroFailures>;
   withheld: Record<string, string>;
   inactive: InactiveRanges;
+  expansions: Expansions;
+  /** How Cargo builds each package; unknown without the run's own build. */
+  builds?: PackageBuilds[];
   /** An observation only. */
   elapsedMs: number;
 }
 
+interface AnalyzerRequest {
+  run: string;
+  config: unknown;
+  target: string;
+  cwd: string;
+  units: ExpectedUnits | undefined;
+  partial: string[];
+  signal: AbortSignal | undefined;
+  built: BuiltProject | undefined;
+  /** rust-analyzer would read the Cargo project if it had no project file. */
+  readsCargo: boolean;
+  sources: readonly ConditionalSource[];
+  readExpansions: () => Promise<Expansions>;
+}
+
 /**
- * Runs `rust-analyzer scip` and `rust-analyzer diagnostics` in the run's
- * copy; why the index is partial is added to `partial`.
+ * Runs `rust-analyzer scip` in the run's copy; why the index is partial is
+ * added to `partial`. With the run's own build (`built`) that is all:
+ * inactive code follows from the cfgs it built with, and the macros that
+ * failed from the recorder. Otherwise, or without a record, `rust-analyzer
+ * diagnostics` says both.
  */
 export async function analyzerIndex(
   analyzer: string,
   options: RunOptions,
   limitMs: number | undefined,
-  {
+  request: AnalyzerRequest,
+): Promise<AnalyzerIndex | Unavailable> {
+  const {
     run,
     config,
     target,
@@ -48,18 +77,13 @@ export async function analyzerIndex(
     units,
     partial,
     signal,
-  }: {
-    run: string;
-    config: unknown;
-    target: string;
-    cwd: string;
-    units: ExpectedUnits | undefined;
-    partial: string[];
-    signal: AbortSignal | undefined;
-  },
-): Promise<AnalyzerIndex | Unavailable> {
+    built,
+    sources,
+    readExpansions,
+  } = request;
   await writeFile(join(run, "analyzer.json"), JSON.stringify(config));
   const output = join(run, "index.scip");
+  const remove = built && (await writeProjectFile(cwd, built.file));
   const started = performance.now();
   // The index and the diagnostics scan are two independent analyses of the
   // same copy: they run at once (Cargo's lock on the shared target folder
@@ -78,25 +102,40 @@ export async function analyzerIndex(
     options(limitMs),
   );
   const stopScan = new AbortController();
-  const scanOptions = options(limitMs);
-  const scan = runProcess(analyzer, ["diagnostics", "."], {
-    ...scanOptions,
-    signal: scanOptions.signal
-      ? AbortSignal.any([scanOptions.signal, stopScan.signal])
-      : stopScan.signal,
-  });
+  const startScan = () => {
+    const scanOptions = options(limitMs);
+    return runProcess(analyzer, ["diagnostics", "."], {
+      ...scanOptions,
+      signal: scanOptions.signal
+        ? AbortSignal.any([scanOptions.signal, stopScan.signal])
+        : stopScan.signal,
+    });
+  };
+  let scan = built ? undefined : startScan();
   const result = await index;
   if (result.kind !== "exited" || result.code !== 0) {
     stopScan.abort();
     await scan;
   }
   cancelled(result);
+  if (built && request.readsCargo && result.kind === "exited" && result.code) {
+    await remove?.();
+    return analyzerIndex(analyzer, options, limitMs, {
+      ...request,
+      built: undefined,
+    });
+  }
   if (result.kind !== "exited" || result.code !== 0)
     return {
       unavailable: `rust-analyzer ${result.kind === "exited" ? `exited ${result.code}` : result.kind}: ${result.stderr.trim().split("\n").slice(-3).join(" ")}`,
     };
+  const expansions = await readExpansions();
+  if (built && !provesMacros(built, expansions)) scan = startScan();
   // The build outputs are read once both analyses have finished building.
   const diagnostics = await scan;
+  // Nothing after the run reads the copy's project file; Cargo's own checks
+  // there refuse one.
+  await remove?.();
   let size: number;
   try {
     size = (await stat(output)).size;
@@ -114,6 +153,29 @@ export async function analyzerIndex(
     partial.push(
       ...missing.macros.map((name) => `proc macro ${name} was not built`),
     );
+  const read = { scip, scipHash: captured.hash, missing, expansions };
+  if (!diagnostics) {
+    // What a macro would have added to test code is called from test code: a
+    // failure there costs its own file. Any other can be called from any
+    // file, where rust-analyzer may then name another item of that name.
+    const { inTests, elsewhere: failed } = failedMacros(
+      expansions.failed ?? [],
+      ({ path, at }) =>
+        path !== undefined && testOnly(sources, built!.packages, path, at!),
+    );
+    if (failed.length)
+      partial.push(
+        `${failed.length} proc macro${failed.length === 1 ? "" : "s"} failed to expand: ${failed.slice(0, 3).join("; ")}`,
+      );
+    return {
+      ...read,
+      failures: { files: new Map(), complete: true },
+      withheld: inTests,
+      inactive: inactiveCode(sources, built!.packages),
+      builds: built!.packages,
+      elapsedMs: performance.now() - started,
+    };
+  }
   // Proc macros that failed to expand, per file.
   cancelled(diagnostics);
   const failures = procMacroFailures(diagnostics.stdout, cwd);
@@ -151,15 +213,37 @@ export async function analyzerIndex(
     );
   const elapsedMs = performance.now() - started;
   return {
-    scip,
-    scipHash: captured.hash,
-    missing,
+    ...read,
+    ...(built ? { builds: built.packages } : {}),
     failures,
     withheld,
     inactive,
     elapsedMs,
   };
 }
+
+/** Failures by file where only tests are, and every other one. */
+function failedMacros(
+  failed: readonly FailedMacro[],
+  onlyTests: (macro: FailedMacro) => boolean,
+) {
+  const inTests: Record<string, string> = {};
+  const elsewhere = new Set<string>();
+  for (const macro of failed)
+    if (onlyTests(macro))
+      inTests[macro.path!] ??= `proc macro failed to expand: ${macro.what}`;
+    else elsewhere.add(macro.what);
+  return { inTests, elsewhere: [...elsewhere].sort() };
+}
+
+/**
+ * Whether the record says of every macro if it failed. The server writes
+ * one as soon as it starts, so macros without any never reached it.
+ */
+const provesMacros = ({ file }: BuiltProject, expansions: Expansions) =>
+  !expansions.unavailable &&
+  (expansions.recorded ||
+    !file.crates.some((crate) => crate.proc_macro_dylib_path));
 
 /** The decoded index; for a selected manifest, its one verified document. */
 export function analyzerDocuments(
@@ -168,7 +252,7 @@ export function analyzerDocuments(
   manifest: string | undefined,
   inactive: InactiveRanges,
 ): ScipDocument[] {
-  const documents = withoutInactive(readScip(scip), inactive);
+  const documents = markInactive(readScip(scip), inactive);
   if (!manifest) return documents;
   const target = facts.selected;
   if (
@@ -178,27 +262,4 @@ export function analyzerDocuments(
     return [];
   const verified = selectedDocument(documents, target);
   return verified ? [verified] : [];
-}
-
-/** The index without occurrences in code rust-analyzer reported inactive. */
-function withoutInactive(
-  documents: ScipDocument[],
-  inactive: InactiveRanges,
-): ScipDocument[] {
-  const before = (a: number, b: number, c: number, d: number) =>
-    a < c || (a === c && b < d);
-  return documents.map((doc) => {
-    const ranges = inactive[doc.path];
-    if (!ranges) return doc;
-    return {
-      ...doc,
-      occurrences: doc.occurrences.filter(
-        ({ range: [line, col] }) =>
-          !ranges.some(
-            ([l0, c0, l1, c1]) =>
-              !before(line, col, l0, c0) && before(line, col, l1, c1),
-          ),
-      ),
-    };
-  });
 }

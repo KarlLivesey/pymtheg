@@ -26,7 +26,7 @@ import {
   statistics,
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
-import { flowLimit } from "./checker-bound.js";
+import { flowLimit } from "./flow-limit.js";
 import { sourceOrderCheck } from "./analysis-source-order.js";
 import { groupExtractor } from "./analysis-extract.js";
 import {
@@ -108,7 +108,6 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     model.parseFailures,
     captured,
     group.references,
-    model.hasWorkspacePackages,
     // Any syntactic diagnostic fails a file: also the compiler's
     // syntax-phase checks the parser does not make (TypeScript-only
     // syntax in a JS file, TS8xxx).
@@ -134,7 +133,6 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       return failedAny;
     },
     hooks,
-    checkInOrder,
     inherited,
   );
   if (model.dependencyLimit(group)) {
@@ -293,10 +291,8 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       failures,
       captured,
       group.references,
-      model.hasWorkspacePackages,
       undefined,
       hooks,
-      checkInOrder,
     );
     const extract = (path: string) => {
       const renamed = model.renames.get(path);

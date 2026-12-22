@@ -38,10 +38,20 @@ export interface KeptNames {
   /** Starts of the names every expansion gave back once, in order. */
   kept: number[];
 }
+/** A macro that gave no expansion, and a byte of its input when placed. */
+export interface FailedMacro {
+  what: string;
+  path?: string;
+  at?: number;
+}
 export interface Expansions {
   files: Record<string, KeptNames[]>;
   /** Why no expansion could be read. */
   unavailable?: string;
+  /** The project's macros that gave no expansion, with the server's answer. */
+  failed?: FailedMacro[];
+  /** The proc-macro server ran under the recorder. */
+  recorded?: true;
 }
 
 const SERVER = "rust-analyzer-proc-macro-srv";
@@ -90,7 +100,7 @@ export async function recordingSysroot(
   return { sysroot: own, log };
 }
 
-type Run = Extract<ExpansionRecord, { dir: string }>;
+type Run = Extract<ExpansionRecord, { kept: WrittenName[] }>;
 type Names = Map<number, string>;
 const latin = (text: string) => Buffer.from(text).toString("latin1");
 
@@ -111,27 +121,27 @@ function anchors(text: string, group: Names): number[] {
 }
 
 /**
- * The recorded expansions by file. A span names its file and anchor item by
+ * Where recorded names are written. A span names its file and anchor item by
  * numbers of that run, so they are found by what is written there: a file
  * is the only one of its package that holds every name recorded for it, and
  * an anchor the only offset at which its names stand in that file. Anything
  * that fits twice stays unplaced, and proves nothing.
  */
-export function placeExpansions(
-  runs: readonly Run[],
+function placeNames(
+  records: readonly { dir: string; names: readonly WrittenName[] }[],
   project: string,
   sources: readonly { path: string; text: string }[],
-): Record<string, KeptNames[]> {
+) {
   const files = new Map<
     number,
     { dirs: Set<string>; groups: Map<number, Names> }
   >();
-  for (const run of runs)
-    for (const [file, anchor, start, text] of [...run.kept, ...run.lost]) {
+  for (const { dir, names } of records)
+    for (const [file, anchor, start, text] of names) {
       let entry = files.get(file);
       if (!entry)
         files.set(file, (entry = { dirs: new Set(), groups: new Map() }));
-      entry.dirs.add(run.dir);
+      entry.dirs.add(dir);
       let group = entry.groups.get(anchor);
       if (!group) entry.groups.set(anchor, (group = new Map<number, string>()));
       group.set(start, latin(text));
@@ -170,15 +180,25 @@ export function placeExpansions(
     });
     if (fits.length === 1) placed.set(file, fits[0]!);
   }
-  const offset = ([file, anchor, start]: readonly [
-    number,
-    number,
-    number,
-    ...unknown[],
-  ]) => {
-    const base = placed.get(file)?.at.get(anchor);
-    return base === undefined ? undefined : base + start;
+  return {
+    pathOf: (file: number) => placed.get(file)?.path,
+    offset: ([file, anchor, start]: readonly [
+      number,
+      number,
+      number,
+      ...unknown[],
+    ]) => {
+      const base = placed.get(file)?.at.get(anchor);
+      return base === undefined ? undefined : base + start;
+    },
   };
+}
+
+/** The recorded expansions by file. */
+function placeExpansions(
+  runs: readonly Run[],
+  { pathOf, offset }: ReturnType<typeof placeNames>,
+): Record<string, KeptNames[]> {
   // A file is expanded once per crate that holds it, and a name can pass
   // through several macros: every one of them must have kept it.
   const lost = new Map<string, Set<number>>();
@@ -202,7 +222,7 @@ export function placeExpansions(
     for (const name of [...run.lost, ...unproven]) {
       const at = offset(name);
       if (at !== undefined)
-        byPath(lost, placed.get(name[0])!.path, () => new Set()).add(at);
+        byPath(lost, pathOf(name[0])!, () => new Set()).add(at);
     }
     // An attribute a macro added is written nowhere.
     const start =
@@ -210,7 +230,7 @@ export function placeExpansions(
         ? offset(run.attribute)
         : undefined;
     if (!run.attribute || start === undefined) continue;
-    const path = placed.get(run.attribute[0])!.path;
+    const path = pathOf(run.attribute[0])!;
     const kept = new Set(
       run.kept.flatMap((name: WrittenName) => {
         const at = name[0] === run.attribute![0] ? offset(name) : undefined;
@@ -274,11 +294,39 @@ export async function recordedExpansions(
       files: {},
       unavailable: `the proc-macro server speaks version ${other.protocol}, and version ${MACRO_PROTOCOL} is read`,
     };
+  const runs = entries.filter(
+    (entry): entry is Run => "dir" in entry && "kept" in entry,
+  );
+  const failed = entries.filter((entry) => "failed" in entry);
+  const places = placeNames(
+    [
+      ...runs.map(({ dir, kept, lost }) => ({
+        dir,
+        names: [...kept, ...lost],
+      })),
+      ...failed.map(({ dir = project, names = [] }) => ({ dir, names })),
+    ],
+    project,
+    sources,
+  );
   return {
-    files: placeExpansions(
-      entries.filter((entry): entry is Run => "dir" in entry),
-      project,
-      sources,
-    ),
+    recorded: true,
+    ...(failed.length
+      ? {
+          failed: failed.map(({ failed: what, names = [] }) => {
+            const name = names.find(
+              (each) => places.offset(each) !== undefined,
+            );
+            return name
+              ? {
+                  what,
+                  path: places.pathOf(name[0])!,
+                  at: places.offset(name)!,
+                }
+              : { what };
+          }),
+        }
+      : {}),
+    files: placeExpansions(runs, places),
   };
 }

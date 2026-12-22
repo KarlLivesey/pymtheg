@@ -43,7 +43,9 @@ import {
   openFileText,
   textByte,
   textLineAt,
+  textOffset,
   textSlice,
+  textUnit,
 } from "./toolchain-join-text.js";
 import type { KeptNames } from "./toolchain-expansions.js";
 import {
@@ -146,6 +148,8 @@ export interface JoinOutcome {
   counts: Record<string, number>;
   documents: number;
   duplicateDocuments: ReadonlySet<string>;
+  /** Per file, the code the configuration switches off, in text offsets. */
+  switchedOff: Map<string, [start: number, end: number][]>;
 }
 
 /** A library answer's key (D24), before the analysis gates and the version. */
@@ -245,14 +249,17 @@ export function joinScip(
         const at: Occurrence[] = [];
         for (let i = lo; i < list.length && list[i]!.s === s; i++)
           if (list[i]!.e === e) at.push(list[i]!);
-        if (!at.length) {
-          if (missingSites && !duplicateDocuments.has(f.path)) {
-            let missing = missingSites.get(f.path);
-            if (!missing) missingSites.set(f.path, (missing = []));
-            missing.push(index);
-          }
-          return "none:no-occurrence-at-site";
+        // A pass that has the code on knows better than one that has not.
+        if (
+          missingSites &&
+          !duplicateDocuments.has(f.path) &&
+          at.every((o) => o.inactive)
+        ) {
+          let missing = missingSites.get(f.path);
+          if (!missing) missingSites.set(f.path, (missing = []));
+          missing.push(index);
         }
+        if (!at.length) return "none:no-occurrence-at-site";
         if (new Set(at.map((o) => o.symbol)).size > 1)
           return "none:several-symbols-at-site";
         const best = at.find((o) => !o.def) ?? at[0]!;
@@ -441,6 +448,23 @@ export function joinScip(
     counts,
     documents: seen.size,
     duplicateDocuments,
+    switchedOff: new Map(
+      documents.flatMap(({ path, inactive }) => {
+        const t = texts.get(path);
+        if (!t || !inactive) return [];
+        const at = (line: number, column: number) =>
+          textUnit(t, textOffset(t, line, column));
+        return [
+          [
+            path,
+            inactive.map(([l0, c0, l1, c1]): [number, number] => [
+              at(l0, c0),
+              at(l1, c1),
+            ]),
+          ],
+        ];
+      }),
+    ),
     ...(reasons ? { reasons } : {}),
   };
 }

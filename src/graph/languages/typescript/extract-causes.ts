@@ -2,6 +2,7 @@
 import ts from "typescript";
 import { aliasChain } from "./alias-chain.js";
 import { failedDependence } from "./failed-dependence.js";
+import { mergedOverloads } from "./merged-overloads.js";
 import { bindingSpecifier } from "./symbols.js";
 import {
   CAPTURED,
@@ -24,6 +25,13 @@ const dependences = new WeakMap<
   ReturnType<typeof failedDependence>
 >();
 
+/** Which values rest on an overload chosen by an order nobody wrote. */
+// program-reader: merged-overloads (scoped-readers.ts PROGRAM_READERS)
+const unorderedReaders = new WeakMap<
+  ts.TypeChecker,
+  ReturnType<typeof mergedOverloads>
+>();
+
 /** Which failed files a usage depends on, and the reasons of its module. */
 export function failedFileCauses(state: ExtractionState) {
   const ex = state as Extraction;
@@ -44,6 +52,9 @@ export function failedFileCauses(state: ExtractionState) {
     });
     dependences.set(checker, known);
   }
+  let unordered = unorderedReaders.get(checker);
+  if (!unordered)
+    unorderedReaders.set(checker, (unordered = mergedOverloads(checker)));
   /** The module reason of a member's receiver root, if that root is an unresolved binding. */
   function receiverReason(receiver: ts.Expression): string | undefined {
     const root = ex.rootOf(receiver);
@@ -76,5 +87,11 @@ export function failedFileCauses(state: ExtractionState) {
     ).path!;
     return KIND_REASON[context.moduleKind(file)];
   }
-  return { ...known, receiverReason, bindingReason, bindingModuleReason };
+  return {
+    ...known,
+    unordered,
+    receiverReason,
+    bindingReason,
+    bindingModuleReason,
+  };
 }

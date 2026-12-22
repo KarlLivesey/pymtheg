@@ -3,7 +3,7 @@ import "./isolated-config.ts";
 // C-43: the Rust toolchain route with the real rust-analyzer, when it and
 // cargo are on PATH (skipped otherwise, and a no-op without rust-src).
 import assert from "node:assert/strict";
-import { cpSync, existsSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -16,8 +16,8 @@ import {
   writeProject,
 } from "./rust-toolchain-harness.ts";
 
-// Each test has its own project, tools and Cargo cache, passed to the index
-// it runs (nothing is set for the whole process), so the tests run at once.
+// One after the other: two indexes in one process share what the last one
+// derived from Cargo, so each would sometimes read the other's.
 const cases = [];
 const test = (...args) => cases.push(args);
 
@@ -43,6 +43,21 @@ test(
     await scratch(async (root) => {
       const project = join(root, "basic");
       cpSync(FIXTURE, project, { recursive: true });
+      // What the repository ships to steer the tools: a project file for
+      // rust-analyzer, and a Cargo configuration that builds elsewhere and
+      // names a folder its code reads.
+      writeProject(project, {
+        "rust-project.json": '{"crates": []}',
+        ".rust-project.json": '{"crates": []}',
+        ".cargo/config.toml": `[build]\nbuild-dir = ${JSON.stringify(join(root, "elsewhere"))}\n[env]\nSHARED = { value = "app/shared", relative = true }\n`,
+        "app/shared/given.rs":
+          "pub fn given() -> crate::shapes::Square { crate::shapes::Square::new(1.0) }\n",
+        "app/src/configured.rs":
+          'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
+        "app/src/lib.rs":
+          readFileSync(join(project, "app/src/lib.rs"), "utf8") +
+          "mod configured;\n",
+      });
       const before = treeContents(project);
       const dump = await index(project, root, { environment });
       if (
@@ -52,7 +67,24 @@ test(
         return; // no rust-src: nothing to check
       assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
       assert.deepEqual(treeContents(project), before);
+      assert.equal(existsSync(join(root, "elsewhere")), false);
       assert.equal(dump.state.disagreements, 0);
+      // The shipped environment is the code's own; what the build script's
+      // cfg switches off has no answer.
+      const configured = (name) => {
+        const l = dump.links.find(
+          (x) => x.file === "app/src/configured.rs" && x.targetName === name,
+        );
+        return [l?.targetSymbol?.identity, l?.data?.toolchain?.origin];
+      };
+      assert.deepEqual(configured("inner::given().side"), [
+        "impl Square::side",
+        "toolchain",
+      ]);
+      assert.deepEqual(configured("crate::util::helper"), [
+        "helper",
+        undefined,
+      ]);
       assert.ok(
         dump.links.some((l) => l.data?.toolchain?.from === "unresolved"),
       );
@@ -109,7 +141,37 @@ test(
 
 const SEL_CRATE = {
   "Cargo.toml":
-    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\n',
+    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "host", "shared", "double"]\nresolver = "2"\n',
+  // Built without its feature, the program is not the one Cargo runs.
+  "src/bin/needs.rs": "fn main() {\n    sel::make();\n}\n",
+  // One crate, built with another feature for the build script.
+  "host/Cargo.toml":
+    '[package]\nname = "host"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { path = "../shared" }\ndouble = { path = "../double" }\n[build-dependencies]\nshared = { path = "../shared", features = ["scripts"] }\n[dev-dependencies]\ndouble = { path = "../double", features = ["mock"] }\n[[test]]\nname = "beside"\npath = "src/sub/check.rs"\n',
+  // Another feature for the tests than for the program.
+  "double/Cargo.toml":
+    '[package]\nname = "double"\nversion = "0.1.0"\nedition = "2021"\n[features]\nmock = []\n',
+  "double/src/lib.rs":
+    '#[cfg(feature = "mock")]\npub fn serve() {}\n#[cfg(not(feature = "mock"))]\npub fn serve() {}\n',
+  // A build script that prints a cfg for one of the two builds only.
+  "shared/build.rs":
+    'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(scripted)");\n    if std::env::var_os("CARGO_FEATURE_SCRIPTS").is_some() {\n        println!("cargo:rustc-cfg=scripted");\n    }\n}\n',
+  "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
+  "host/src/lib.rs":
+    "pub mod sub;\npub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n}\n#[cfg(test)]\nmod tests {\n    fn uses() {\n        double::serve();\n    }\n}\n",
+  // A test beside the program's own module.
+  "host/src/sub/mod.rs": "pub fn uses() {\n    double::serve();\n}\n",
+  "host/src/sub/check.rs": "fn uses() {}\n",
+  "host/tests/whole.rs": "fn uses() {\n    double::serve();\n}\n",
+  "shared/Cargo.toml":
+    '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nscripts = []\n',
+  "shared/src/lib.rs":
+    '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\npub fn plain() {}\n#[cfg(scripted)]\npub fn printed() {}\n#[cfg(not(scripted))]\npub fn printed() {}\n',
+  // A build script that fails: only its own package goes without answers.
+  "broken/Cargo.toml":
+    '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\n',
+  "broken/build.rs": "fn main() { std::process::exit(1) }\n",
+  "broken/src/lib.rs":
+    "pub fn one() {}\npub fn two() { Iterator::for_each([1].iter(), |_| one()); }\n",
   "src/lib.rs": [
     "#![allow(dead_code, unused_imports)]",
     "",
@@ -205,6 +267,28 @@ const SEL_CRATE = {
     "",
     "mod extra;",
     "",
+    "// One version per state of a feature a program needs",
+    '#[cfg(feature = "extra")]',
+    "pub fn make() {}",
+    '#[cfg(not(feature = "extra"))]',
+    "pub fn make() {}",
+    "// A stand-in for tests",
+    '#[cfg(any(test, feature = "mock"))]',
+    "pub fn service() {}",
+    '#[cfg(not(any(test, feature = "mock")))]',
+    "pub fn service() {}",
+    "#[cfg(not(test))]",
+    "pub fn run() {",
+    "    service();",
+    "}",
+    "pub fn always() {",
+    "    service();",
+    "}",
+    "#[cfg(test)]",
+    "fn tested() {",
+    "    service();",
+    "}",
+    "",
   ].join("\n"),
   "src/mdb.rs":
     "pub struct MockDb;\n\nimpl MockDb {\n    pub fn get_db() -> u32 {\n        1\n    }\n}\n",
@@ -229,6 +313,14 @@ test(
       )
         return;
       assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
+      assert.deepEqual(dump.state.degraded, [
+        "build script of broken did not finish",
+      ]);
+      assert.ok(
+        !dump.links.some(
+          (l) => l.file === "broken/src/lib.rs" && l.data?.toolchain,
+        ),
+      );
       const all = (name) =>
         dump.links.filter(
           (l) => l.file === "src/lib.rs" && l.targetName === name,
@@ -238,7 +330,6 @@ test(
         ["Backend::b_new", "impl FastB::b_new"],
         ["b.b_run", "impl FastB::b_run"],
         ["h.inner.b_run", "impl FastB::b_run"],
-        ["Db::get_db", "impl MockDb::get_db"],
         ["mk().run_t", "impl FastT::run_t"],
       ]) {
         const links = all(name);
@@ -253,6 +344,43 @@ test(
             );
       }
       assert.deepEqual(wrong, []);
+      // What only some builds of a place have is no answer for it: a mock
+      // for code that also runs outside tests, the version without a feature
+      // for a program that needs it, a build script's version for the rest.
+      const outcomes = (file, name) =>
+        dump.links
+          .filter(
+            (l) =>
+              l.kind === "calls" && l.file === file && l.targetName === name,
+          )
+          .sort((a, b) => a.range.start - b.range.start)
+          .map((l) => l.data.toolchainOutcome ?? l.data.toolchain?.origin);
+      const differs = "withheld:differs-by-build";
+      assert.deepEqual(outcomes("src/lib.rs", "Db::get_db"), [differs]);
+      assert.deepEqual(outcomes("src/lib.rs", "service"), [
+        differs,
+        differs,
+        "toolchain",
+      ]);
+      assert.deepEqual(outcomes("src/bin/needs.rs", "sel::make"), [
+        "withheld:switched-off",
+      ]);
+      for (const name of ["shared::pick", "shared::printed"])
+        assert.deepEqual(outcomes("host/src/lib.rs", name), [differs], name);
+      // Tests are only ever built with what their dev-dependencies ask for.
+      assert.deepEqual(outcomes("host/src/lib.rs", "double::serve"), [
+        differs,
+        "toolchain",
+      ]);
+      assert.deepEqual(outcomes("host/src/sub/mod.rs", "double::serve"), [
+        differs,
+      ]);
+      assert.deepEqual(outcomes("host/tests/whole.rs", "double::serve"), [
+        "toolchain",
+      ]);
+      assert.deepEqual(outcomes("host/src/lib.rs", "shared::plain"), [
+        "toolchain",
+      ]);
       for (const l of all("Plain::p_go"))
         assert.equal(l.resolution, "resolved");
       writeFileSync(
@@ -271,6 +399,6 @@ test(
   },
 );
 
-describe("real Rust toolchain", { concurrency: true }, () => {
+describe("real Rust toolchain", { concurrency: false }, () => {
   for (const args of cases) nodeTest(...args);
 });

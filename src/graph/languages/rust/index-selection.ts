@@ -11,7 +11,7 @@ import {
 } from "./index-selection-facts.js";
 
 const STANDARD = new Set(["std", "core", "alloc"]);
-type Entry =
+export type Entry =
   | { k: "item"; id: string; written?: string }
   | { k: "generated" }
   | { k: "field"; owner: string; name: string }
@@ -31,7 +31,7 @@ const selectedItem = (
 ) => {
   const fact = selection.symbolFact.get(id);
   if (!fact) return true;
-  if (fact.opaque) return true;
+  if (fact.opaque && selection.opaqueSelects) return true;
   return unmet(
     [...fact.conditions, ...(selection.moduleChain.get(id) ?? [])],
     site,
@@ -87,12 +87,13 @@ const moduleOfIdentity = (identity: string) => {
  */
 const reaches = (x: SelectedImport, file: string, scope: string) =>
   x.reexport || (x.file === file && inScopeChain(x.scope, scope));
-const importSelects = (
+export const importSelects = (
   selection: SelectionFacts,
   entries: readonly Entry[],
-  site: readonly string[],
   file: string,
   scope: string,
+  /** Whether a `use` with these conditions, in that file, is selected. */
+  selects: (conditions: readonly string[], file: string) => boolean,
 ) =>
   entries.some((entry) => {
     if (entry.k !== "item" || entry.written === undefined) return false;
@@ -100,7 +101,7 @@ const importSelects = (
       (selection.selectedImportsByTarget.get(entry.id) ?? []).some(
         (x) =>
           x.name === entry.written &&
-          unmet(x.conditions, site) &&
+          selects(x.conditions, x.file) &&
           reaches(x, file, scope),
       )
     )
@@ -111,7 +112,7 @@ const importSelects = (
     const inline = moduleOfIdentity(fact.identity);
     const module = [fileModule(fact.file), inline].filter(Boolean).join("::");
     return (selection.selectedGlobsByModule.get(module) ?? []).some(
-      (x) => unmet(x.conditions, site) && reaches(x, file, scope),
+      (x) => selects(x.conditions, x.file) && reaches(x, file, scope),
     );
   });
 
@@ -190,6 +191,31 @@ export const importNamespaces = (
   return false;
 };
 
+/**
+ * Whether conditions the site does not have decide a path answer, whatever
+ * other crates are on its way.
+ */
+export const otherwiseSelected = (
+  selection: SelectionFacts,
+  file: string,
+  l: AnalyzedFile["result"]["links"][number],
+  rest: Record<string, Json>,
+  site: readonly string[],
+  entries: readonly Entry[],
+  target: string | undefined,
+  candidates: readonly string[],
+): boolean =>
+  pathSelection(
+    selection,
+    file,
+    l,
+    rest,
+    site,
+    entries.filter((entry) => entry.k !== "library"),
+    target,
+    candidates,
+  ) !== null;
+
 /** A path: each segment's binding, the `use` hops a segment may pass through, and any selected source-only candidate. */
 function pathSelection(
   selection: SelectionFacts,
@@ -227,7 +253,7 @@ function pathSelection(
       )
         return "selected-binding";
   }
-  if (importSelects(selection, entries, site, file, scope))
+  if (importSelects(selection, entries, file, scope, (cs) => unmet(cs, site)))
     return "selected-binding";
   if (candidates.some((c) => c !== target && selectedItem(selection, c, site)))
     return "selected-binding";
@@ -268,7 +294,7 @@ function receiverSelection(
   // An item on the trace reached through a selected `use`, wherever it
   // is (`crate::Engine::new().run()`; manager's review of 90c66e77,
   // item 5; Sol review of 3d7fe37e, item 7).
-  if (importSelects(selection, entries, site, file, scope))
+  if (importSelects(selection, entries, file, scope, (cs) => unmet(cs, site)))
     return "selected-receiver";
   for (const entry of entries) {
     if (entry.k !== "item") continue;

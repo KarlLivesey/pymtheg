@@ -21,6 +21,18 @@ export const clip = (text: string) => {
   return flat.length > 120 ? flat.slice(0, 117) + "..." : flat;
 };
 
+/**
+ * A link's targets ordered by their own names. The compiler lists a union's
+ * members in the order it first created them, which depends on what it was
+ * asked before; an edited file analysed alone must list them alike.
+ */
+function inOrder<T>(targets: readonly T[], name: (target: T) => string): T[] {
+  return targets
+    .map((target) => ({ target, name: name(target) }))
+    .sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))
+    .map(({ target }) => target);
+}
+
 /** Links for module specifiers and how each specifier resolves. */
 export function moduleLinks(state: ExtractionState) {
   const ex = state as Extraction;
@@ -127,13 +139,18 @@ export function moduleLinks(state: ExtractionState) {
         ...(found.via ? { via: found.via } : {}),
       };
     } else if (found.targets.length)
-      facts.targets = found.targets.map((target) => ({ ...target }));
+      facts.targets = inOrder(
+        found.targets,
+        ({ file, key }) => `${file}\0${key}`,
+      ).map((target) => ({ ...target }));
     if (found.libraryFacts?.length && !reason) {
       if (insideWith(at)) reason = "dynamic-scope";
       else {
-        facts.libraryFacts = found.libraryFacts.map((target) => ({
-          ...target,
-        }));
+        facts.libraryFacts = inOrder(
+          found.libraryFacts,
+          ({ ecosystem, unit, symbol = "", evidence }) =>
+            [ecosystem, unit, symbol, evidence].join("\0"),
+        ).map((target) => ({ ...target }));
         if (found.mergedGlobal) facts.mergedGlobal = true;
       }
     }

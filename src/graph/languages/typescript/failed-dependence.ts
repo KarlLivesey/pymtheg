@@ -26,6 +26,7 @@ import {
   heldBy,
   inputsOf,
   returnedExpressions,
+  searchInputs,
   writtenType,
 } from "./failed-inputs.js";
 import { fromVirtual } from "./project.js";
@@ -37,12 +38,6 @@ export interface Dependence {
   files: readonly string[];
   via: string;
 }
-
-/**
- * The nodes one search may read. Far above any declaration graph measured;
- * a search that reaches it counts as resting on the failed files.
- */
-const SEARCH_LIMIT = 200_000;
 
 /** A search's answers so far: null for a node that rests on no failed file. */
 type Answers = Map<ts.Node, Dependence | null>;
@@ -59,37 +54,16 @@ export function failedDependence(files: FailedFiles) {
   const computed: Answers = new Map();
 
   /** The first dependence `test` finds on what decides the type of `start`. */
-  function search(
+  const search = (
     start: ts.Node,
     answers: Answers,
     test: (node: ts.Node) => Dependence | undefined,
     inputs: (node: ts.Node) => readonly ts.Node[],
-  ): Dependence | undefined {
-    const from = new Map<ts.Node, ts.Node | undefined>([[start, undefined]]);
-    const pending = [start];
-    for (let node; (node = pending.pop()); ) {
-      if (from.size > SEARCH_LIMIT)
-        return {
-          files: [...files.unread].sort().slice(0, 8),
-          via: "more declarations than one search reads",
-        };
-      const known = answers.get(node);
-      if (known === null) continue;
-      const found = known ?? test(node);
-      if (found) {
-        for (let at: ts.Node | undefined = node; at; at = from.get(at))
-          answers.set(at, found);
-        return found;
-      }
-      for (const input of [...inputs(node)].reverse())
-        if (!from.has(input)) {
-          from.set(input, node);
-          pending.push(input);
-        }
-    }
-    for (const node of from.keys()) answers.set(node, null);
-    return undefined;
-  }
+  ): Dependence | undefined =>
+    searchInputs(start, answers, test, inputs, () => ({
+      files: [...files.unread].sort().slice(0, 8),
+      via: "more declarations than one search reads",
+    }));
 
   // ----- a binding of a failed file -----
   const dependence = (found: readonly string[], via: string) =>

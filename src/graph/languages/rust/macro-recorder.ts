@@ -13,7 +13,7 @@
  */
 import { spawn } from "node:child_process";
 import { appendFileSync } from "node:fs";
-import { sep } from "node:path";
+import { basename, relative, sep } from "node:path";
 import { attributeRules } from "./parse-attribute-rules.js";
 
 /** The message layout read here; any other version is passed through unread. */
@@ -38,6 +38,13 @@ export type ExpansionRecord =
   | { protocol: number }
   /** Nothing more is recorded: the record is incomplete. */
   | { over: string }
+  /** A macro that gave no expansion, or a library that could not be read. */
+  | {
+      failed: string;
+      /** Where it was called: the package's folder and names in its input. */
+      dir?: string;
+      names?: WrittenName[];
+    }
   | {
       /** The package's folder. */
       dir: string;
@@ -61,6 +68,8 @@ interface TokenTree {
   ident: number[];
   /** Per mark: span, character, spacing. */
   punct: number[];
+  /** Per literal: span, text, kind, suffix. */
+  literal: number[];
   text: string[];
 }
 const SPAN = 5;
@@ -87,6 +96,11 @@ interface Enclosure {
   path: string[];
   /** The path's first token. */
   span: Span;
+  /**
+   * For a condition, the first token of what it is written on, past other
+   * attributes: moved onto something else, it is another condition.
+   */
+  on?: string;
 }
 
 /**
@@ -133,6 +147,14 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
     /** The tokens just read: `#` or `#!`, a name, or a name and `!`. */
     last?: "#" | "name" | "call" | undefined;
     name?: number;
+    /** Conditions whose item has not started yet. */
+    waiting?: Enclosure[];
+  };
+  /** A token that is no part of an attribute starts what is conditional. */
+  const starts = (state: State, kind: number, id: number, what: string) => {
+    for (const condition of state.waiting ?? [])
+      condition.on = `${kind} ${spanAt(id).join()} ${what}`;
+    delete state.waiting;
   };
   const walk = (group: number, state: State) => {
     const [first, last] = inside(group);
@@ -140,6 +162,8 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
       const [kind, i] = token(at);
       if (kind === NAME) {
         over[i] = state.over;
+        const text = tree.text[tree.ident[i * 3 + 1]!]!;
+        starts(state, kind, tree.ident[i * 3]!, text);
         // `macro_rules! name { ... }` stays a call.
         if (state.last !== "call") {
           state.last = "name";
@@ -147,17 +171,24 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
         }
       } else if (kind === MARK) {
         const mark = tree.punct[i * 3 + 1];
+        if (mark !== HASH && (mark !== BANG || state.last !== "#"))
+          starts(state, kind, tree.punct[i * 3]!, `${mark}`);
         if (mark === HASH) state.last = "#";
         else if (mark === BANG && state.last === "name") state.last = "call";
         else if (mark !== BANG || state.last !== "#") state.last = undefined;
-      } else if (kind !== GROUP) state.last = undefined;
-      else if (tree.subtree[i * GROUP_SIZE + 2] === NO_DELIMITER)
+      } else if (kind !== GROUP) {
+        starts(state, kind, tree.literal[i * 4]!, "");
+        state.last = undefined;
+      } else if (tree.subtree[i * GROUP_SIZE + 2] === NO_DELIMITER)
         walk(i, state);
       else {
         let within = state.over;
         if (state.last === "#") {
-          within = [...within, { kind: "attribute", ...pathOf(i) }];
+          const attribute: Enclosure = { kind: "attribute", ...pathOf(i) };
+          within = [...within, attribute];
           state.over = within;
+          if (isCondition(attribute.path))
+            (state.waiting ??= []).push(attribute);
         } else if (state.last === "call") {
           const name = state.name! * 3;
           within = [
@@ -169,6 +200,10 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
             },
           ];
         }
+        if (state.last !== "#") {
+          const open = i * GROUP_SIZE;
+          starts(state, kind, tree.subtree[open]!, `${tree.subtree[open + 2]}`);
+        }
         state.last = undefined;
         walk(i, { over: within });
       }
@@ -178,8 +213,8 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
   return over;
 }
 
-const keyOf = ({ kind, path, span }: Enclosure) =>
-  `${kind} ${path.join("::")} ${span.join()}`;
+const keyOf = ({ kind, path, span, on = "" }: Enclosure) =>
+  `${kind} ${path.join("::")} ${span.join()} ${on}`;
 
 /**
  * Whether an attribute is the language's own and leaves its item in place.
@@ -314,6 +349,32 @@ function expansionRecord(
   };
 }
 
+/** The first names of a macro's input that a file holds as written. */
+function writtenNames(tree: TokenTree, spans: readonly number[]) {
+  const found: WrittenName[] = [];
+  for (const { span, text, shared } of names(tree, spans)) {
+    const [file, anchor, start, end, context] = span as Span;
+    if (
+      context >= FIRST_ROOT &&
+      !shared &&
+      end - start === Buffer.byteLength(text) &&
+      found.push([file, anchor, start, text]) >= 100
+    )
+      break;
+  }
+  return found;
+}
+
+/** What the server said instead of an expansion. */
+function refusal(line: string): string {
+  const { ExpandMacroExtended, Error: failure } = JSON.parse(line) as {
+    ExpandMacroExtended?: { Err?: unknown };
+    Error?: { message?: unknown };
+  };
+  const said = ExpandMacroExtended?.Err ?? failure?.message;
+  return typeof said === "string" ? said.slice(0, 300) : "no expansion";
+}
+
 /** Reads the exchange, one request and its answer at a time. */
 export function macroRecorder(
   project: string,
@@ -323,6 +384,14 @@ export function macroRecorder(
   /** Each macro's kind, by its library and name as the messages write them. */
   const kinds = new Map<string, string>();
   const requests: string[] = [];
+  const failed = new Set<string>();
+  const fail = (what: string, call?: { dir: string; names: WrittenName[] }) => {
+    const key = `${what} ${call?.names.join() ?? ""}`;
+    if (!failed.has(key)) record({ failed: what, ...call });
+    failed.add(key);
+  };
+  const inProject = (dir: string | undefined): dir is string =>
+    dir === project || !!dir?.startsWith(project + sep);
   const library = (line: string, field: string) => {
     const start = line.indexOf(`"${field}":"`) + field.length + 4;
     return line.slice(start, line.indexOf('"', start));
@@ -336,9 +405,10 @@ export function macroRecorder(
     } else if (!supported) return;
     else if (request.startsWith('{"ListMacros"')) {
       const listed = (
-        JSON.parse(line) as { ListMacros: { Ok?: [string, string][] } }
-      ).ListMacros.Ok;
+        JSON.parse(line) as { ListMacros?: { Ok?: [string, string][] } }
+      ).ListMacros?.Ok;
       const from = library(request, "dylib_path");
+      if (!listed) fail(`${basename(from)} could not be read`);
       for (const [name, kind] of listed ?? [])
         kinds.set(`${from}\0${name}`, kind);
     } else if (request.startsWith('{"ExpandMacro"')) {
@@ -348,6 +418,20 @@ export function macroRecorder(
         request.slice(request.lastIndexOf('"macro_name":"')),
         "macro_name",
       );
+      if (!line.startsWith('{"ExpandMacroExtended":{"Ok":')) {
+        const { env, macro_body, span_data_table } = (
+          JSON.parse(request) as {
+            ExpandMacro: Parameters<typeof expansionRecord>[0];
+          }
+        ).ExpandMacro;
+        const dir = env.find(([key]) => key === "CARGO_MANIFEST_DIR")?.[1];
+        if (inProject(dir))
+          fail(
+            `${name} in ${relative(project, dir) || "."}: ${refusal(line)}`,
+            { dir, names: writtenNames(macro_body, span_data_table) },
+          );
+        return;
+      }
       const kind = kinds.get(`${library(request, "lib")}\0${name}`);
       if (kind !== "Attr" && kind !== "Bang") return;
       const message = (
@@ -364,16 +448,15 @@ export function macroRecorder(
       ).ExpandMacroExtended?.Ok;
       const entry =
         expanded && expansionRecord(message, expanded, kind === "Attr");
-      if (
-        entry &&
-        "dir" in entry &&
-        (entry.dir === project || entry.dir.startsWith(project + sep))
-      )
-        record(entry);
+      if (entry && "dir" in entry && inProject(entry.dir)) record(entry);
     }
   };
   return {
     request: (line: string) => void requests.push(line),
+    /** The server ended: a request without an answer was not expanded. */
+    ended: () => {
+      if (requests.length) fail("the proc-macro server ended early");
+    },
     /** Called before the answer is passed on, so no record can be missed. */
     answer: (line: string) => {
       const request = requests.shift();
@@ -443,7 +526,10 @@ function main([server, log, project, ...args]: string[]) {
   child.stdout.pipe(process.stdout);
   child.stdin.on("error", () => {});
   child.on("error", () => process.exit(1));
-  child.on("close", (code) => process.exit(code ?? 1));
+  child.on("close", (code) => {
+    recorder.ended();
+    process.exit(code ?? 1);
+  });
 }
 
 if (process.argv[1] === import.meta.filename) main(process.argv.slice(2));

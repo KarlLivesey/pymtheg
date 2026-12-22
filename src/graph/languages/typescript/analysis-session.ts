@@ -4,8 +4,7 @@
 // a compiler exception to the file last asked about.
 import { isStackLimit } from "./nesting-limit.js";
 import ts from "typescript";
-import { boundedPhase, checkerCall, setCallBound } from "./checker-bound.js";
-import type { SourceOrderCheck } from "./analysis-source-order.js";
+import { declareNamedTypes } from "./declared-types.js";
 import { nonReturningFlow } from "./flow.js";
 import {
   fromVirtual,
@@ -53,8 +52,9 @@ function attributed(
                 : undefined;
             if (node) lastAsked = node;
             fault?.(key, node);
-            return checkerCall(checker, () =>
-              (value as (...inner: unknown[]) => unknown).apply(checker, args),
+            return (value as (...inner: unknown[]) => unknown).apply(
+              checker,
+              args,
             );
           }
         : value;
@@ -97,8 +97,8 @@ export interface Session {
   /** Parser and binder failures of this session's files. */
   readonly failures: Map<string, string>;
   rebuilds: number;
-  /** Build a fresh checker. True when this also enables full dependency warm-up. */
-  rebuild(): boolean;
+  /** Builds a fresh program and checker after an overflow. */
+  rebuild(): void;
   /**
    * A fresh program and checker with the same settings, after an optional
    * query left the checker in a state the extraction would not have
@@ -109,7 +109,7 @@ export interface Session {
   readonly renewals: number;
   /**
    * The compiler threw on this file: it fails with `message`, and the
-   * program is rebuilt without it, resuming the warm-up.
+   * program is rebuilt without it.
    */
   drop(path: string, message: string): void;
   /** Files this session has failed for compiler exceptions so far. */
@@ -122,10 +122,8 @@ export interface Session {
  * The binder writes into cached SourceFiles: after a binder overflow that
  * cache is corrupt, so the host (and its cache) is replaced. The binder runs
  * inside getTypeChecker(): a binder overflow is traced to the file(s) that
- * cause it, which then fail alone (like parser failures). Workspace programs
- * warm their owned files first and let the checker infer imported types on
- * demand. After a stack limit, retry with the full source-order warm-up
- * before skipping any lookup.
+ * cause it, which then fail alone (like parser failures). The checker infers
+ * each type when extraction first asks for it.
  */
 export function openSession(
   roots: () => string[],
@@ -134,7 +132,6 @@ export function openSession(
   failures: Map<string, string>,
   captured: ReadonlySet<string>,
   projectReferences: readonly ts.ProjectReference[] | undefined,
-  lazyDependencies: boolean,
   /**
    * Fails files with syntactic diagnostics the parser alone does not
    * report; true to rebuild. A file the compiler throws on goes to `fail`
@@ -147,7 +144,6 @@ export function openSession(
       ) => boolean)
     | undefined,
   hooks: TypeScriptModuleOptions,
-  checkInOrder: SourceOrderCheck,
   /**
    * Files this program loads from other projects that the compiler failed
    * on there: they count toward this program's cap too.
@@ -166,16 +162,6 @@ export function openSession(
     host = makeHost();
     ownRealpath = host.realpath?.bind(host);
   };
-  let fullWarmup = !lazyDependencies;
-  /** Captured files whose warm-up overflowed: never warmed again. */
-  const warmSkip = new Set<string>();
-  /**
-   * Files an earlier checker of this session warmed. A program rebuilt
-   * because the compiler threw on a file resumes the warm-up with the files
-   * not yet warmed: repeating it from the start would cost a whole warm-up
-   * per failing file. Any other rebuild warms from the start (cleared).
-   */
-  const warmed = new Set<string>();
   let lastProgram: ts.Program | undefined;
   /** Programs this session has built. */
   let built = 0;
@@ -204,8 +190,6 @@ export function openSession(
     });
     try {
       const checker = attributed(program.getTypeChecker(), hooks.checkerFault);
-      if (hooks.checkerInstantiations !== undefined)
-        setCallBound(checker, hooks.checkerInstantiations);
       return { program, checker };
     } catch (error) {
       lastProgram = program;
@@ -233,52 +217,8 @@ export function openSession(
     }
   };
   let renewals = 0;
-  /** A failed optional check needs a fresh checker, not a failed file. */
-  const warmProgram = (
-    program: ts.Program,
-    checker: ts.TypeChecker,
-  ):
-    | ({ path: string; blame: string | undefined } & Thrown)
-    | "renew"
-    | undefined => {
-    // program-reader: warm-up (scoped-readers.ts PROGRAM_READERS)
-    const owned = new Set(program.getRootFileNames());
-    for (const source of program.getSourceFiles()) {
-      const path = fromVirtual(source.fileName);
-      if (
-        path === undefined ||
-        !captured.has(path) ||
-        warmSkip.has(path) ||
-        warmed.has(path) ||
-        (!fullWarmup && !owned.has(source.fileName))
-      )
-        continue;
-      if (owned.has(source.fileName) && !checkInOrder(checker, source, "warm"))
-        return "renew";
-      const warm = (node: ts.Node): void => {
-        if (ts.isVariableDeclaration(node) || ts.isBindingElement(node))
-          checker.getTypeAtLocation(node.name);
-        else if (
-          (ts.isFunctionDeclaration(node) || ts.isMethodDeclaration(node)) &&
-          node.body
-        ) {
-          const signature = checker.getSignatureFromDeclaration(node);
-          if (signature) checker.getReturnTypeOfSignature(signature);
-        }
-        ts.forEachChild(node, warm);
-      };
-      lastAsked = undefined;
-      try {
-        // A query past its instantiation bound stops as a stack limit does:
-        // this file's warm-up is skipped (checker-bound.ts).
-        boundedPhase(checker, () => warm(source));
-      } catch (error) {
-        return { path, blame: askedFile(), ...thrown(error) };
-      }
-      warmed.add(path);
-    }
-    return undefined;
-  };
+  /** Off once the compiler threw at it: the program is then built without. */
+  let namesFirst = true;
   /** Files this session failed for compiler exceptions. */
   let compilerFailures = 0;
   /**
@@ -426,27 +366,14 @@ export function openSession(
     // A file whose flow analysis would not return (flow.ts) fails before
     // any checker query reaches it, and the program is built without it.
     if (failNonReturning(compiled.program)) return undefined;
-    const failedWarm = warmProgram(compiled.program, compiled.checker);
-    if (failedWarm === undefined) return compiled;
-    if (failedWarm === "renew") {
-      renewals++;
-      warmed.clear();
-      return undefined;
-    }
-    // The compiler threw while checking this file: the checker is
-    // untrustworthy; the file fails and the program is built without it.
-    if (!failedWarm.limit) {
-      const blamed = failedWarm.blame;
-      failCompiler(
-        blamed !== undefined && captured.has(blamed) ? blamed : failedWarm.path,
-        failedWarm.message,
-      );
-      return undefined;
-    }
-    if (fullWarmup) warmSkip.add(failedWarm.path);
-    fullWarmup = true;
-    warmed.clear();
-    return undefined;
+    if (namesFirst)
+      try {
+        declareNamedTypes(compiled.program, compiled.checker);
+      } catch {
+        namesFirst = false;
+        return undefined;
+      }
+    return compiled;
   };
   const build = (): { program: ts.Program; checker: ts.TypeChecker } => {
     for (;;) {
@@ -468,21 +395,16 @@ export function openSession(
     failures,
     rebuilds: 0,
     rebuild() {
-      const broadened = !fullWarmup;
-      fullWarmup = true;
       session.rebuilds++;
-      warmed.clear();
       // The old program is not needed while the next one is built.
       current = undefined;
       current = build();
-      return broadened;
     },
     get renewals() {
       return renewals;
     },
     renew() {
       renewals++;
-      warmed.clear();
       current = undefined;
       current = build();
     },

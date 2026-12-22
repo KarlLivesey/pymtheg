@@ -11,6 +11,46 @@ import {
 } from "./parameter-syntax.js";
 import { namesTypeParameter, signaturesCalled } from "./overloads.js";
 
+/**
+ * The nodes one search may read. Far above any declaration graph measured;
+ * a search that reaches it counts as having found something.
+ */
+const SEARCH_LIMIT = 200_000;
+
+/**
+ * The first answer `test` gives on the way from `start` through what `inputs`
+ * says each node is read from. `answers` keeps them: null for a node that
+ * leads to none.
+ */
+export function searchInputs<T>(
+  start: ts.Node,
+  answers: Map<ts.Node, T | null>,
+  test: (node: ts.Node) => T | undefined,
+  inputs: (node: ts.Node) => readonly ts.Node[],
+  exhausted: () => T,
+): T | undefined {
+  const from = new Map<ts.Node, ts.Node | undefined>([[start, undefined]]);
+  const pending = [start];
+  for (let node; (node = pending.pop()); ) {
+    if (from.size > SEARCH_LIMIT) return exhausted();
+    const known = answers.get(node);
+    if (known === null) continue;
+    const found = known ?? test(node);
+    if (found) {
+      for (let at: ts.Node | undefined = node; at; at = from.get(at))
+        answers.set(at, found);
+      return found;
+    }
+    for (const input of [...inputs(node)].reverse())
+      if (!from.has(input)) {
+        from.set(input, node);
+        pending.push(input);
+      }
+  }
+  for (const node of from.keys()) answers.set(node, null);
+  return undefined;
+}
+
 /** The type written on a declaration, in JavaScript also by JSDoc. */
 export function writtenType(node: ts.Node): ts.TypeNode | undefined {
   const { type } = node as { type?: ts.TypeNode };

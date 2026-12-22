@@ -109,4 +109,6 @@ export interface Occurrence {
   key: string;
   symbol: string;
   def: boolean;
+  /** In code the run's configuration switches off. */
+  inactive?: true;
 }

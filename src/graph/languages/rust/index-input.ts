@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Rust phases' inputs: the analysis pass's starting facts, the resolve
 // phase's records, and the link data both read.
+import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ContextFile, FactsText, GraphFile, Json } from "../../types.js";
 import { crates, type Crate } from "./cargo.js";
 import type {
@@ -43,6 +44,11 @@ export type RustAnalysisInput = {
     configuration: string;
     /** Design B: each enclosing function's trace (see toolchain-join.ts). */
     functionTraces?: Record<string, { entries: Json[]; at: number[] }>;
+    /** Per file, the code that configuration switches off, as offsets. */
+    switchedOff?: Record<string, [start: number, end: number][]>;
+    /** How Cargo builds each package, in the default and that other pass. */
+    builds?: PackageBuilds[];
+    allFeaturesBuilds?: PackageBuilds[];
     /** Files the all-features pass answered, with its configuration. */
     configurations?: Record<string, string>;
     /** With that pass off: files a non-default feature compiles, with the gate. */

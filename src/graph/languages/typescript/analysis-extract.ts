@@ -240,7 +240,7 @@ export function groupExtractor(env: GroupExtraction) {
         throw Error(failure ?? "The compiler did not load this source");
       }
       // The rebuilt program has its own source file: start again.
-      if (!env.checkInOrder(session.checker, source, "extract")) {
+      if (!env.checkInOrder(session.checker, source)) {
         session.renew();
         return extractOnce(session, path, data, diagnostics, renamed, skip);
       }
@@ -373,9 +373,10 @@ export function groupExtractor(env: GroupExtraction) {
           attempt < MAX_LIMIT_RETRIES &&
           session.rebuilds <= MAX_PROGRAM_REBUILDS
         ) {
-          // The checker's state is untrustworthy after an overflow:
-          // retry with dependencies warmed before omitting a lookup.
-          if (!session.rebuild()) skip.add(outcome.limit);
+          // The checker's state is untrustworthy after an overflow: retry
+          // on a fresh one, without the lookup that overflowed.
+          session.rebuild();
+          skip.add(outcome.limit);
           continue;
         }
         // Never leave an overflowed checker in use for the next file.

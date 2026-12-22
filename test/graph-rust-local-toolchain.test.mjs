@@ -91,6 +91,20 @@ pub fn conditional(_: TokenStream, item: TokenStream) -> TokenStream {
     let off = r##"#[cfg(not(feature = "runtime"))] {}"##;
     wrapped(item, "", r##"#[cfg(feature = "runtime")]"##, off)
 }
+// Puts the condition a body starts with over the whole body.
+#[proc_macro_attribute]
+pub fn widened(_: TokenStream, item: TokenStream) -> TokenStream {
+    let mut trees: Vec<_> = item.into_iter().collect();
+    let Some(proc_macro::TokenTree::Group(body)) = trees.pop() else { panic!() };
+    let mut inner: Vec<_> = body.stream().into_iter().collect();
+    let rest = inner.split_off(2);
+    let block = |inner: Vec<_>| proc_macro::TokenTree::Group(
+        proc_macro::Group::new(proc_macro::Delimiter::Brace, inner.into_iter().collect()));
+    inner.push(block(rest));
+    trees.into_iter().chain([block(inner)]).collect()
+}
+#[proc_macro_attribute]
+pub fn refusing(_: TokenStream, _: TokenStream) -> TokenStream { panic!("refused") }
 #[proc_macro_attribute]
 pub fn calling(_: TokenStream, item: TokenStream) -> TokenStream {
     wrapped(item, "", "crate::gated!", "")
@@ -146,8 +160,18 @@ pub fn adds_unseen() { helper(); }
 #[identity_macro::adds_opaque]
 #[cfg(not(feature = "runtime"))]
 pub fn adds_opaque() { helper(); }
+#[identity_macro::widened]
+pub fn widened() { #[cfg(feature = "runtime")] other(); helper(); }
+#[identity_macro::opaque]
+pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
+mod tested;
 `;
     write(file, source);
+    // A macro that fails where only tests are costs that file its answers.
+    write(
+      "src/tested.rs",
+      "#[cfg(test)]\nmod tests {\n    #[identity_macro::refusing]\n    fn refused() {}\n}\n",
+    );
     await initializeWorkspace(root, undefined, { trust: "trusted" });
     const settings = (rust) =>
       write(
@@ -188,6 +212,9 @@ pub fn adds_opaque() { helper(); }
       "used",
       JSON.stringify(cold.toolchain.rust),
     );
+    assert.deepEqual(cold.toolchain.rust.degraded, [
+      "src/tested.rs: proc macro failed to expand: refusing in .: refused",
+    ]);
     const used = rows();
     const shadows = used.filter(
       (l) => l.file === file && l.targetName === "saved" && l.kind === "values",
@@ -218,7 +245,7 @@ pub fn adds_opaque() { helper(); }
     // An attribute macro that gives a written name back once keeps its
     // answer; one that drops, copies or rebuilds the name does not, nor one
     // that puts it under a condition, in a macro call or under an attribute
-    // that does not keep it.
+    // that does not keep it, nor one that widens a condition over it.
     assert.equal(opaque.data.toolchain?.origin, "toolchain");
     const calls = used.filter(
       (l) => l.file === file && l.targetName === "helper" && l.kind === "calls",
@@ -227,7 +254,13 @@ pub fn adds_opaque() { helper(); }
       calls
         .sort((a, b) => a.range.start - b.range.start)
         .map((l) => l.data.toolchainOutcome ?? l.data.toolchain?.origin),
-      ["toolchain", ...Array(8).fill("withheld:opaque-expansion"), "toolchain"],
+      [
+        "toolchain",
+        ...Array(8).fill("withheld:opaque-expansion"),
+        "toolchain",
+        "withheld:opaque-expansion",
+        "toolchain",
+      ],
     );
     // A recording over its limit says so and proves nothing.
     const log = join(work, "expansions.jsonl");

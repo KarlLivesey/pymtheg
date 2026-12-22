@@ -274,11 +274,6 @@ export function prepareRun(
   workDir: string,
   manifest?: string,
 ): PreparedRun | Unavailable {
-  if (existsSync(join(root, "rust-project.json")))
-    return {
-      unavailable:
-        "the project has a rust-project.json, which rust-analyzer reads instead of Cargo.toml; the route supports Cargo projects only",
-    };
   if (manifest) {
     if (!install.cargoHome)
       return {

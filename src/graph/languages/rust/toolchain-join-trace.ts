@@ -66,7 +66,14 @@ export function indexOccurrences(
           if (!fileCrate.has(doc.path)) fileCrate.set(doc.path, q.crate);
         }
       }
-      list.push({ s, e, key, symbol: o.symbol, def });
+      list.push({
+        s,
+        e,
+        key,
+        symbol: o.symbol,
+        def,
+        ...(o.inactive ? { inactive: true as const } : {}),
+      });
     }
     list.sort((x, y) => x.s - y.s || x.e - y.e);
     occurrences.set(doc.path, list);
@@ -247,7 +254,7 @@ function functionTrace(
   for (const o of list) {
     if (o.s < fn.start) continue;
     if (o.s >= fn.end) break;
-    if (o.def) continue;
+    if (o.def || o.inactive) continue;
     if (seenKeys.has(o.key)) continue;
     seenKeys.add(o.key);
     const entry = entryOf(rec, o, path);
