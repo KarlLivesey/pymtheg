@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: MIT
 import type { GraphSymbol } from "../../types.js";
+import { count } from "../../work.js";
 import { importPathOf, moduleOf } from "./gomod.js";
 import { TYPE_KINDS } from "./model.js";
 import { type Decision, UNRESOLVED } from "./decision.js";
 import { exported, type Pkg } from "./resolver-types.js";
-import { interfaceMember } from "./resolve-identity.js";
+import { interfaceMember, interfaceMethods } from "./resolve-identity.js";
 import { lossy, pkgOf } from "./resolve-scope.js";
-import { embedded, selectName, viewOf } from "./resolve-select.js";
+import {
+  embedded,
+  MAX_EMBED_DEPTH,
+  MAX_EMBED_PATHS,
+  selectName,
+  viewOf,
+} from "./resolve-select.js";
 import { cut, memoGet, memoSet } from "./resolve-memo.js";
 import type { GoResolver } from "./resolve.js";
 
@@ -98,22 +105,64 @@ export function hiddenReachable(
 /**
  * The first carrier (see `hiddenReachable`) of package `pkgKey`'s
  * unexported method `name`, in symbol order, among `types` (default: every
- * symbol), or undefined.
+ * type that may carry a name of that package), or undefined.
  */
 export function hiddenCarrier(
   r: GoResolver,
   name: string,
   pkgKey: string,
-  types: Iterable<GraphSymbol> = r.symbolsById.values(),
+  types?: Iterable<GraphSymbol>,
 ): GraphSymbol | undefined {
-  for (const type of types) {
-    if (!TYPE_KINDS.has(type.kind) || !exported(type.name)) continue;
-    if ((type.data as { local?: boolean } | undefined)?.local) continue;
-    if (r.files.get(type.file)?.fact.test) continue;
-    if (!outsideReachable(r, pkgOf(r, type))) continue;
+  for (const type of types ?? possibleCarriers(r, pkgKey)) {
+    if (types && !mayCarry(r, type)) continue;
+    count("go.carriersAsked");
     if (carries(r, type, name, pkgKey)) return type;
   }
   return undefined;
+}
+
+/** An exported, package-level, non-test type of an outside-reachable package. */
+function mayCarry(r: GoResolver, type: GraphSymbol): boolean {
+  return (
+    TYPE_KINDS.has(type.kind) &&
+    exported(type.name) &&
+    !(type.data as { local?: boolean } | undefined)?.local &&
+    !r.files.get(type.file)?.fact.test &&
+    outsideReachable(r, pkgOf(r, type))
+  );
+}
+
+/**
+ * The types to ask for package `pkgKey`'s unexported names, in symbol order.
+ * Generated code can have thousands of such names and of types, and nearly
+ * every type has only the members declared on it: those are asked only for
+ * names of their own package.
+ */
+function possibleCarriers(r: GoResolver, pkgKey: string): GraphSymbol[] {
+  const known = r.carriers.byPackage.get(pkgKey);
+  if (known) return known;
+  r.carriers.all ??= [...r.symbolsById.values()]
+    .filter((type) => mayCarry(r, type))
+    .map((type) => ({ type, only: onlyPackage(r, type) }));
+  const types = r.carriers.all
+    .filter(({ only }) => only === undefined || only === pkgKey)
+    .map(({ type }) => type);
+  r.carriers.byPackage.set(pkgKey, types);
+  return types;
+}
+
+/** The type's package, when no member of the type can be of another one. */
+function onlyPackage(r: GoResolver, type: GraphSymbol): string | undefined {
+  // Another kind of type may take its underlying type's fields.
+  if (type.kind !== "struct" && type.kind !== "interface") return undefined;
+  const cutoffs = r.cutoffs;
+  let own: boolean;
+  try {
+    own = !viewOf(r, type).unknown && !embedded(r, type).length;
+  } catch {
+    return undefined; // Left to `carries`, which reports it where it is asked.
+  }
+  return own && r.cutoffs === cutoffs ? pkgOf(r, type)?.key : undefined;
 }
 
 /** The type's method set includes (or may include) package `pkgKey`'s unexported `name`. */
@@ -187,6 +236,52 @@ export function embedsExternal(
   }
   if (r.cutoffs === cutoffs) memoSet(r.externalMemo, type.id, result);
   return result;
+}
+
+/**
+ * Every method name a type can have, its own and those it can promote, or
+ * undefined where it may have others: anything not known, an alias, an
+ * embedded type with several declarations, or embedding past the selector's
+ * limits (`selectIn`), whose answer is then not "no such method".
+ */
+export function methodNames(
+  r: GoResolver,
+  type: GraphSymbol,
+  known: Map<string, MethodNames | undefined>,
+): MethodNames | undefined {
+  // Met again on its own route (an embedding cycle): not known.
+  if (known.has(type.id)) return known.get(type.id);
+  known.set(type.id, undefined);
+  const view = viewOf(r, type);
+  if (view.unknown || type.kind === "alias") return undefined;
+  const pkg = pkgOf(r, type);
+  const own = pkg && r.memberMethodNames.get(`${pkg.key}\u0000${type.name}`);
+  const names = new Set(own);
+  let depth = 0;
+  let paths = 1;
+  for (const iface of view.iface ?? []) {
+    const methods = interfaceMethods(r, iface);
+    if (!methods) return undefined;
+    for (const { name } of methods.values()) names.add(name);
+  }
+  for (const { value } of view.embedded) {
+    if (value.kind !== "project" || value.syms.length !== 1) return undefined;
+    const inner = methodNames(r, value.syms[0]!, known);
+    if (!inner) return undefined;
+    for (const name of inner.names) names.add(name);
+    depth = Math.max(depth, inner.depth + 1);
+    paths += inner.paths;
+  }
+  if (depth > MAX_EMBED_DEPTH || paths > MAX_EMBED_PATHS) return undefined;
+  const result = { names, depth, paths };
+  known.set(type.id, result);
+  return result;
+}
+export interface MethodNames {
+  names: ReadonlySet<string>;
+  /** Embedding levels below the type, and the embedded elements on them. */
+  depth: number;
+  paths: number;
 }
 
 /**

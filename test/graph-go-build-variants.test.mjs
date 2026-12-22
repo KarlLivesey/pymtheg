@@ -4,6 +4,7 @@
 // exactly one agreeing declaration; otherwise the variants are candidates.
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
 const MOD = "module example.com/m\n\ngo 1.22\n";
@@ -403,8 +404,39 @@ test("loaders declared for every port GOARCH cover an unconstrained caller; linu
       "	_ = spec.Maps",
       "}",
     );
+  // A type and a constant declared once per platform file, as system call
+  // packages do: neither the files nor their readers may multiply the search.
+  const few = "386 amd64 arm arm64 riscv64";
+  const platforms = Object.fromEntries(
+    Object.entries({
+      aix: "ppc ppc64",
+      darwin: "amd64 arm64",
+      dragonfly: "amd64",
+      freebsd: few,
+      linux: `${few} loong64 mips mips64 mips64le mipsle ppc ppc64 ppc64le s390x sparc64`,
+      netbsd: "386 amd64 arm arm64",
+      openbsd: `${few} mips64 ppc64`,
+      solaris: "amd64",
+      zos: "s390x",
+    })
+      .flatMap(([os, list]) => list.split(" ").map((arch) => [os, arch]))
+      .map(([os, arch]) => [
+        `sys/types_${os}_${arch}.go`,
+        lines(
+          `//go:build ${arch} && ${os}`,
+          "",
+          "package sys",
+          "const Nr = 1",
+          "type Stat struct{ Size int }",
+          "func (s *Stat) Dev() int { return s.Size + Nr }",
+          "func read(s *Stat) int { return s.Dev() }",
+        ),
+      ]),
+  );
+  resetGraphWork();
   const { links } = await project({
     "go.mod": MOD,
+    ...platforms,
     "ebpf/collection.go": lines(
       "package ebpf",
       "type CollectionSpec struct{ Maps map[string]int }",
@@ -423,6 +455,13 @@ test("loaders declared for every port GOARCH cover an unconstrained caller; linu
     "ebpf/collection.go:field:CollectionSpec.Maps",
   );
   assert.equal(at(links, "test/api_test.go", "spec.Maps").target, null);
+  const reader = "sys/types_linux_amd64.go";
+  assert.equal(at(links, reader, "s.Size").target, `${reader}:field:Stat.Size`);
+  const own = at(links, reader, "s.Dev");
+  assert.equal(own.target, `${reader}:method:(*Stat).Dev`);
+  // 59,855 when written; trying the tags in turn takes many millions.
+  const steps = graphWork.counts["go.buildTagSteps"];
+  assert.ok(steps > 0 && steps < 100_000, String(steps));
 });
 
 test("one definite answer only when the variants cover every build of the caller and agree", async () => {
