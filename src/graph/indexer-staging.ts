@@ -20,6 +20,7 @@
  * takes no part in the store's transactions, run claims or row counts.
  */
 import { DatabaseSync } from "node:sqlite";
+import { getHeapStatistics } from "node:v8";
 import { guard } from "./kept-input.js";
 import { jsonSize } from "./stored-size.js";
 import type {
@@ -30,14 +31,14 @@ import type {
   SourceSize,
 } from "./types.js";
 import { count } from "./work.js";
-import { GRAPH_HEAP_MB } from "./worker-heap.js";
 
 /**
  * Records and results are held as objects up to this many bytes in all: a
- * sixteenth of the heap, so 512 MiB, or less on a machine with less memory.
- * That holds a project with 230,000 links whole.
+ * sixteenth of the heap this thread runs in, so about 512 MiB, or less on a
+ * machine with less memory or where NODE_OPTIONS sets a smaller heap. That
+ * holds a project with 230,000 links whole.
  */
-const HELD_BYTES = (GRAPH_HEAP_MB / 16) * 1024 * 1024;
+const heldBytesLimit = () => getHeapStatistics().heap_size_limit / 16;
 
 /** One table's rows held as objects, by row id: their `body` is null. */
 type HeldRows<T> = Map<number, { value: T; bytes: number }>;
@@ -53,7 +54,7 @@ export interface ParseStaging {
 /** A staged row: its text, or null when the object itself is held. */
 type StagedRow = { row: number; body: string | null };
 
-export function openStaging(limitBytes = HELD_BYTES): ParseStaging {
+export function openStaging(limitBytes = heldBytesLimit()): ParseStaging {
   const db = new DatabaseSync("");
   // Nothing here outlives the run: no rollback journal, no sync.
   db.exec("PRAGMA journal_mode=OFF");
