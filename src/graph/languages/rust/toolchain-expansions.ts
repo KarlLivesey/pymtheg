@@ -206,7 +206,10 @@ export function placeExpansions(
       () => new Map<number, Set<number>>(),
     );
     const earlier = known.get(start);
-    known.set(start, earlier ? new Set([...earlier].filter((at) => kept.has(at))) : kept);
+    known.set(
+      start,
+      earlier ? new Set([...earlier].filter((at) => kept.has(at))) : kept,
+    );
   }
   return Object.fromEntries(
     [...attributes].sort().map(([path, list]) => [
