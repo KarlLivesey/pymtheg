@@ -115,8 +115,7 @@ export function computeView(
     all(name).filter((symbol) =>
       symbol.kind === "field"
         ? symbol.file === type.file
-        : !variants ||
-          buildsWith(r, symbol.file, type, others) !== false,
+        : !variants || buildsWith(r, symbol.file, type, others) !== false,
     );
   // The methods of this name that may or may not be part of this variant
   // in the referencing file's builds.

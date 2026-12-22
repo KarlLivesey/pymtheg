@@ -48,16 +48,21 @@ export function calledVariants(
       reachedVariants(
         constraintOf(r, from),
         syms.map((symbol) => constraintOf(r, symbol.file)),
+        syms.map((symbol) => includedWith(r, from, symbol.file)),
       ),
     );
   const reached = r.variantMemo.get(key);
   return reached && syms.filter((_, index) => reached[index]);
 }
 
-/** For each declaration's constraint, whether a build of `caller` has it alone. */
+/**
+ * For each declaration's constraint, whether a build of `caller` has it
+ * alone; `included`: whether every build of `caller` has it.
+ */
 function reachedVariants(
   caller: Formula | undefined,
   declared: (Formula | undefined)[],
+  included: boolean[],
 ): boolean[] | undefined {
   if (!caller || declared.some((item) => !item)) return undefined;
   const not = (formula: Formula): Formula => ({ k: "not", x: formula });
@@ -66,12 +71,16 @@ function reachedVariants(
   // set by hand, and has no declaration, does not compile there, so no
   // build has another answer (pebble's `manual.New` with `-tags=cgo` and
   // cgo disabled). Which declarations are reached counts every build.
+  const always = included.filter(Boolean).length;
   const covered =
+    always > 0 ||
     satisfiableOrdinary([caller, ...declared.map((item) => not(item!))]) ===
-    false;
+      false;
   if (!covered) return undefined;
+  // One that every build has leaves no build to the others alone.
   const reached = declared.map(
     (own, index) =>
+      (!always || (always === 1 && included[index]!)) &&
       satisfiableAnyTags([
         caller,
         own!,
