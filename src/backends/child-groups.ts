@@ -127,6 +127,14 @@ export function forgetChildGroup(slot: number, pid: number): void {
     writeMirror();
 }
 
+/**
+ * Whether the slot still holds the group: its owner empties the slot of each
+ * group it kills, so a child found dead with its slot empty was cancelled.
+ */
+export function isChildGroupRecorded(slot: number, pid: number): boolean {
+  return !!groups && slot >= 0 && Atomics.load(groups, slot) === pid;
+}
+
 /** The recorded groups still live in `buffer` (default: this thread's). */
 export function liveChildGroups(buffer?: SharedArrayBuffer): number[] {
   const view = buffer ? new Int32Array(buffer) : groups;

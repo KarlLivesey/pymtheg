@@ -96,9 +96,11 @@ export function runGraphInWorker(
       Atomics.notify(shared, CONTROL.cancel);
       if (Atomics.load(shared, CONTROL.section) === SECTION.module) {
         // Answered on the worker's exit, after its child processes are
-        // killed, so nothing it started outlives the answer.
+        // killed, so nothing it started outlives the answer. Killed now too:
+        // a worker reading a child's answer itself ends only once it has one.
         terminated = true;
         void worker.terminate();
+        killChildGroups(childGroups);
       } else {
         // As C-48's server does: the run's processes are killed at once,
         // and the worker is asked to abort. A module awaiting one of them
