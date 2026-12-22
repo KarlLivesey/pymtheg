@@ -88,14 +88,6 @@
     "web-tree-sitter": "0.27.2",
     "zod": "4.6.6"
   },
-  "optionalDependencies": {
-    "@typescript/typescript-darwin-arm64": "7.1.2",
-    "@typescript/typescript-darwin-x64": "7.1.2",
-    "@typescript/typescript-linux-arm64": "7.1.2",
-    "@typescript/typescript-linux-x64": "7.1.2",
-    "@typescript/typescript-win32-arm64": "7.1.2",
-    "@typescript/typescript-win32-x64": "7.1.2"
-  },
   "files": [
     "dist/",
     "src/graph/languages/go/toolchain/golinks.go",

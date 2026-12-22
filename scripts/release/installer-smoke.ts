@@ -27,7 +27,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { tmpdir } from "node:os";
+import { freemem, tmpdir, totalmem } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
@@ -185,10 +185,24 @@ assert.match(r.out, new RegExp(A.replaceAll(".", "\\.")));
 
 step("the native TypeScript compiler answers, and ends with its process");
 const installedA = join(base.PYMTHEG_INSTALL_DIR, "versions", `v${A}`);
+// The install's own once users get the program, until then this checkout's.
+const shipped = Object.hasOwn(
+  JSON.parse(original) as object,
+  "optionalDependencies",
+);
 const module = pathToFileURL(
-  join(installedA, "app/dist/graph/languages/typescript/compiler-process.js"),
+  join(
+    shipped ? join(installedA, "app") : root,
+    "dist/graph/languages/typescript/compiler-process.js",
+  ),
 ).href;
-r = run(join(installedA, windows ? "node/node.exe" : "node/bin/node"), [
+const node = shipped
+  ? join(installedA, windows ? "node/node.exe" : "node/bin/node")
+  : process.execPath;
+console.log(
+  `memory: ${totalmem()} in all, ${freemem()} free, ${process.availableMemory()} available`,
+);
+r = run(node, [
   "--input-type=module",
   "-e",
   `const { startCompiler } = await import(${JSON.stringify(module)});

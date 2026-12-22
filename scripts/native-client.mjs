@@ -2,16 +2,17 @@
 // Build step (after tsc): bundles the client of the native TypeScript
 // compiler into dist/typescript-native/api.js, with its licence beside it.
 // The compiler's own package is a development dependency only: installed for
-// users it would put a second `tsc` command among those of their project. What
-// they install is the program for their platform (optionalDependencies), which
-// has no command and must be of the same version as this client.
+// users it would put a second `tsc` command among those of their project. The
+// program for a platform has no command. Users get it once package.json lists
+// the programs in optionalDependencies, each of the same version as this
+// client: the bundles, the licence inventory and the installer check follow.
 import { build } from "esbuild";
 import { copyFileSync, mkdirSync, readFileSync } from "node:fs";
 
 const client = "node_modules/typescript-native";
 const out = "dist/typescript-native";
 const { version } = JSON.parse(readFileSync(`${client}/package.json`, "utf8"));
-const { optionalDependencies } = JSON.parse(readFileSync("package.json", "utf8"));
+const { optionalDependencies = {} } = JSON.parse(readFileSync("package.json", "utf8"));
 for (const [name, wanted] of Object.entries(optionalDependencies))
   if (wanted !== version) throw Error(`${name} is ${wanted}; its client is ${version}`);
 mkdirSync(out, { recursive: true });

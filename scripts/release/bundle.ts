@@ -17,9 +17,9 @@
 // Needs git and tar, and for the Windows target unzip, on PATH. On Windows
 // itself it uses the system's tar.exe (bsdtar), which also reads zip
 // archives, and npm.cmd. The app is
-// JavaScript and wasm grammars, but for the native TypeScript compiler, a
-// program per platform: its dependencies are installed from the lockfile once
-// for each target, as npm would there.
+// JavaScript and wasm grammars, but an optional dependency may be a program
+// per platform: the dependencies are installed from the lockfile once for each
+// target, as npm would there.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -135,11 +135,9 @@ try {
   mkdirSync(appSource);
   run(tar, ["-xzf", pack, "-C", appSource]);
   const app = join(appSource, "package");
-  const version = (
-    JSON.parse(readFileSync(join(app, "package.json"), "utf8")) as {
-      version: string;
-    }
-  ).version;
+  const { version, optionalDependencies = {} } = JSON.parse(
+    readFileSync(join(app, "package.json"), "utf8"),
+  ) as { version: string; optionalDependencies?: Record<string, string> };
   cpSync(join(root, "package-lock.json"), join(app, "package-lock.json"));
 
   // 2. Node's checksums, fresh from nodejs.org, then each target.
@@ -206,9 +204,13 @@ try {
       ],
       join(dir, "app"),
     );
-    const native = `node_modules/@typescript/typescript-${os}-${cpu}/lib`;
-    if (!existsSync(join(dir, "app", native)))
-      throw Error(`npm installed no native TypeScript compiler for ${target}`);
+    // npm leaves out an optional dependency without failing.
+    for (const name of Object.keys(optionalDependencies))
+      if (
+        name.endsWith(`-${os}-${cpu}`) &&
+        !existsSync(join(dir, "app/node_modules", name))
+      )
+        throw Error(`npm installed no ${name} for ${target}`);
 
     // Launcher, installer copy (for `pymtheg upgrade`) and notices.
     if (ext === "zip") {
