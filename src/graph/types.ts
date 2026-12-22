@@ -819,6 +819,11 @@ export interface GraphStorage {
    */
   buildLinkIndexes?(): StorageResult<void>;
   /**
+   * The run has written every file, analysed, and reads them from here on:
+   * a first index may have written them where nothing found them yet.
+   */
+  finishFiles?(): StorageResult<void>;
+  /**
    * C-62: a synchronous check the run's first write after this call makes
    * under its write lock, before it publishes anything: false means the
    * capture is stale, and the run writes nothing.
@@ -862,7 +867,8 @@ export interface GraphStorage {
   /** Includes links where the symbol is one of several targets. */
   incoming(id: string, kind?: string): StorageResult<GraphLink[]>;
   unresolved(): StorageResult<GraphLink[]>;
-  resolveLinks(resolutions: readonly LinkResolution[]): StorageResult<void>;
+  /** Optional: decides links of any module; no index run does. */
+  resolveLinks?(resolutions: readonly LinkResolution[]): StorageResult<void>;
   /**
    * Atomically replace this module's derived links and all its target
    * decisions. `validated`, when given, is what the store would derive from

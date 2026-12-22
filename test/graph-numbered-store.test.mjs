@@ -22,7 +22,9 @@ import { newFileNumber, symbolKey } from "../dist/graph/numbered/keys.js";
 import * as edited from "../dist/graph/numbered/edits.js";
 import * as parsed from "../dist/graph/numbered/parsed.js";
 import * as reads from "../dist/graph/numbered/reads.js";
+import * as indexRun from "../dist/graph/numbered/index-run.js";
 import * as run from "../dist/graph/numbered/run.js";
+import { numberedStorage } from "../dist/graph/numbered/storage.js";
 import * as numbered from "../dist/graph/numbered/store.js";
 import { openGraphReads } from "../dist/graph/reads.js";
 import {
@@ -31,7 +33,7 @@ import {
 } from "../dist/graph/store-folders.js";
 import { readCompletedAnalysis } from "../dist/graph/store-run-state.js";
 import { refreshRollup } from "../dist/graph/store-rollup.js";
-import { graphStorage } from "../dist/graph/store.js";
+import { graphCommandState, graphStorage } from "../dist/graph/store.js";
 import {
   compareReads,
   numberedDifferences,
@@ -303,10 +305,8 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const seen = run.runSequence(editing);
   // The files changed after the run read them: a graph that was complete is
   // left as it was, and no run is left to take over from.
-  assert.equal(
-    run.claimEdits(editing, seen, () => false),
-    false,
-  );
+  editing.verify = () => false;
+  assert.equal(run.claimEdits(editing, seen), false);
   assert.throws(() => edited.removeFile(editing, "b/b.go"), {
     message: /project changed after/,
   });
@@ -319,9 +319,6 @@ test("a first index by number survives a second run, a kill and a restart", asyn
 
   const applyEdits = () => {
     contexts.writeContexts(editing, laterContexts);
-    const { file: uno } = now.find(({ file }) => file.path === "web/uno.ts");
-    if (reads.hasFile(editing, "web/one.ts"))
-      edited.renameFile(editing, "web/one.ts", uno);
     for (const { path } of reads.fileSummaries(editing))
       if (!now.some(({ file }) => file.path === path))
         edited.removeFile(editing, path);
@@ -334,7 +331,7 @@ test("a first index by number survives a second run, a kill and a restart", asyn
       decisions.writeDecisions(editing, file.path, decided, added);
   };
   const numbersOf = () =>
-    ["Shape", "one", "Cat"].map((name) =>
+    ["Shape", "Cat"].map((name) =>
       value(`SELECT min(id) FROM symbol WHERE name='${name}'`),
     );
   const numbers = numbersOf();
@@ -374,5 +371,117 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const after = openGraphReads(graph);
   assertSameReads(expected, after);
   after.close();
+
+  // The indexer itself, first stopped with its early files written.
+  const registry = await discoverLanguages();
+  const own = join(root, "own.sqlite");
+  let direct = numbered.openNumberedStore(own, projectId);
+  const index = (changes) =>
+    indexProject(root, registry, { ...numberedStorage(direct), ...changes });
+  const stop = () => {
+    throw Error("stopped");
+  };
+  await assert.rejects(index({ finishFiles: stop }), /stopped/);
+  numbered.closeNumberedStore(direct);
+  direct = numbered.openNumberedStore(own, projectId);
+  const changesOf = ({ db }) =>
+    db.prepare("SELECT total_changes() AS n").get().n;
+  const answers = () => {
+    const open = openGraphReads(own);
+    const { files, unresolved } = open.reads.counts();
+    const syntax = open.atSyntaxLevel();
+    open.close();
+    return { files, unresolved: unresolved > 0, syntax };
+  };
+  const syntaxOnly = { files: now.length, unresolved: true, syntax: true };
+  assert.deepEqual(answers(), syntaxOnly);
+  // The next run keeps the early files and is told of no file before its own.
+  direct.db.exec(
+    `CREATE TEMP TRIGGER kept BEFORE INSERT ON main.parsed_file BEGIN SELECT RAISE(FAIL,'parsed again'); END`,
+  );
+  const first = await index();
+  assert.deepEqual(first.analysisErrors, []);
+  assert.deepEqual(first.resolutionErrors, []);
+  assert.equal(first.indexed, now.length);
+  assert.deepEqual(numberedDifferences(own, fresh), []);
+  const whole = openGraphReads(own);
+  assert.equal(whole.atSyntaxLevel(), false);
+  assertSameReads(expected, whole);
+  // Also in the order of their fields, which an index compares.
+  const addedLinks = ({ reads }) =>
+    reads
+      .links()
+      .filter(({ origin }) => origin === "analysis")
+      .map((link) => JSON.stringify(link));
+  assert.ok(addedLinks(expected).length);
+  assert.deepEqual(addedLinks(whole), addedLinks(expected));
+  whole.close();
   expected.close();
+
+  const completion = { inventory: [], files: [], contexts: [] };
+  const complete = (store) =>
+    indexRun.completeGraphCommandState(store, completion);
+  // One language fails: the graph is what there is, marked for the next run.
+  const partly = join(root, "partly.sqlite");
+  const some = numbered.openNumberedStore(partly, projectId);
+  const failing = registry.modules.map((module) =>
+    module.id === "go" ? { ...module, analyze: stop } : module,
+  );
+  const failed = await indexProject(
+    root,
+    { ...registry, modules: failing },
+    numberedStorage(some),
+  );
+  assert.equal(failed.analysisErrors.length, 1);
+  assert.equal(run.isFinished(some), true);
+  assert.equal(numberedStorage(some).unfinishedIndexRun(), true);
+  assert.equal(complete(some), false);
+  await indexProject(root, registry, numberedStorage(some));
+  assert.equal(numberedStorage(some).unfinishedIndexRun(), false);
+  numbered.closeNumberedStore(some);
+  assert.deepEqual(numberedDifferences(partly, own), []);
+
+  assert.equal(complete(direct), true);
+  assert.deepEqual(graphCommandState(direct), completion);
+  // A run that finds nothing changed writes nothing, its completion included.
+  const quiet = changesOf(direct);
+  assert.equal((await index()).unchanged, now.length);
+  assert.equal(complete(direct), true);
+  assert.equal(changesOf(direct), quiet);
+
+  // The first commit of an edit fails: the graph is given back unmarked.
+  rmSync(join(root, "c/c.go"));
+  const { exec: commitOrFail } = direct.db;
+  let commits = 0;
+  direct.db.exec = (sql) => {
+    if (sql === "COMMIT" && ++commits === 2) throw Error("disk full");
+    return commitOrFail.call(direct.db, sql);
+  };
+  await assert.rejects(index(), /disk full/);
+  delete direct.db.exec;
+  assert.equal(graphCommandState(direct), null);
+  assert.equal(numberedStorage(direct).unfinishedIndexRun(), false);
+
+  // The project as it was at first. Meanwhile another run takes the graph.
+  for (const [path, text] of Object.entries(SOURCES))
+    writeFileSync(join(root, path), text);
+  rmSync(join(root, "web/uno.ts"));
+  assert.equal((await index()).removed, 2);
+  const other = numbered.openNumberedStore(own, projectId);
+  assert.equal(indexRun.beginIndexRun(other), false);
+  indexRun.claimIndexRun(other);
+  assert.equal(complete(direct), false);
+  numbered.closeNumberedStore(other);
+  // Its mark makes the next run write every file again, to the same rows.
+  const taken = changesOf(direct);
+  assert.equal((await index()).indexed, Object.keys(SOURCES).length - 2);
+  assert.ok(changesOf(direct) - taken < 20);
+  numbered.closeNumberedStore(direct);
+  const again = openSqliteGraphStore(inUse);
+  await indexProject(root, registry, graphStorage(again));
+  graphStorage(again).close();
+  const [today, byNumber] = [inUse, own].map((path) => openGraphReads(path));
+  assertSameReads(today, byNumber);
+  today.close();
+  byNumber.close();
 });

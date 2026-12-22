@@ -28,7 +28,7 @@ import {
   writeFile,
 } from "./rows.js";
 import { fileNumber, statement, write, type NumberedStore } from "./store.js";
-import { textColumn, textOf } from "./text.js";
+import { textOf } from "./text.js";
 
 type Row = Record<string, unknown>;
 const symbolsOf = (store: NumberedStore, file: number): Row[] =>
@@ -46,29 +46,6 @@ export function replaceFile(
   write(store, () => {
     validateFile(file);
     return writeFacts(store, file, parseFailed);
-  });
-}
-
-/** Writes a file that was at `from`. It keeps its number and its symbols
- * theirs, but the ids of all it holds change with its path. */
-export function renameFile(
-  store: NumberedStore,
-  from: string,
-  file: GraphFile,
-  parseFailed = false,
-): void {
-  write(store, () => {
-    validateFile(file);
-    const known = fileNumber(store, from);
-    if (known === undefined) throw Error("Renamed a file not in the graph");
-    if (from !== file.path) {
-      removeRows(store, file.path);
-      statement(store, "UPDATE file SET path=? WHERE id=?").run(
-        textColumn(file.path),
-        known,
-      );
-    }
-    return writeFacts(store, file, parseFailed) + 1;
   });
 }
 

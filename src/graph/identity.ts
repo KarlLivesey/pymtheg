@@ -7,6 +7,7 @@ import type {
   GraphSymbol,
   LibraryEvidence,
   LibraryTarget,
+  ParseResult,
   SourceRange,
 } from "./types.js";
 /** SHA-256 in hex. The one-shot form gives the same digest for less work. */
@@ -151,6 +152,33 @@ export function parsedLinkIds(
 ): (position: number) => string {
   const parts = JSON.stringify(["v1", project, module, file]).slice(0, -1);
   return (position) => `link:${contentHash(`${parts},${position}]`)}`;
+}
+/** A file's result as text, its own fields in one order: equal results have
+ * equal texts, whichever module or store gave them. */
+export function resultText(result: ParseResult): string {
+  const { status, failureKind, diagnostics, symbols, links, data } = result;
+  const place = ({ start, end }: SourceRange) => ({ start, end });
+  return JSON.stringify({
+    status,
+    failureKind,
+    diagnostics,
+    symbols: symbols.map(({ key, name, kind, identity, range, data }) => ({
+      key,
+      name,
+      kind,
+      identity,
+      range: place(range),
+      data,
+    })),
+    links: links.map(({ sourceKey, kind, targetName, range, data }) => ({
+      sourceKey,
+      kind,
+      targetName,
+      range: place(range),
+      data,
+    })),
+    data,
+  });
 }
 /** Locale-independent UTF-16 lexicographic order. */
 export const compare = (a: string, b: string): number =>

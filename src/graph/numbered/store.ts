@@ -3,22 +3,24 @@
 // numbers it gives to files and words.
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync, StatementSync } from "node:sqlite";
-import {
-  closeWriteAheadLog,
-  isDatabaseFile,
-  openDatabase,
-  openWriteAheadLog,
-} from "../../storage/local.js";
+import { isDatabaseFile, openDatabase } from "../../storage/local.js";
 import { beginImmediate } from "../../storage/write-lock.js";
 import {
+  chooseJournal,
   enterTurnstile,
+  fileStatKey,
   growPageCache,
+  leaveJournal,
   leaveTurnstile,
   type WriteTurns,
 } from "../store-connection.js";
 import { GraphIndexStale, GraphIndexTakenOver } from "../store-errors.js";
 import { storeSettings } from "../store-hooks.js";
-import { advanceSequence, indexRunMark } from "../store-run-state.js";
+import {
+  advanceSequence,
+  indexRunMark,
+  type RunBaseline,
+} from "../store-run-state.js";
 import type { ContextFile } from "../types.js";
 import {
   byPublicId,
@@ -33,6 +35,19 @@ import { textColumn } from "./text.js";
 export interface NumberedStore extends WriteTurns {
   readonly db: DatabaseSync;
   readonly projectId: string;
+  /** The file this connection opened (as SqliteGraphStore.fileKey). */
+  readonly fileKey: string | undefined;
+  /** What this connection's index run found as it began (index-run.ts). */
+  indexRun: { state: "idle" } | PendingRun;
+  /** How its last finished run left the store (completion.ts). */
+  lastRun: LastRun | undefined;
+  /** The sequence value of the completion it last published or found. */
+  publishedSequence: string | undefined;
+  /** The paths it wrote, in order (as SqliteGraphStore.pathWrites). */
+  readonly pathWrites: string[];
+  /** Whether what the run read is still what is on disk: asked once, under
+   * the lock of the first rows its claim is followed by. */
+  verify: (() => boolean) | undefined;
   /** The mark of this connection's index run, while it has one. */
   run: string | undefined;
   /** The run's claim, until its first rows are committed (run.ts). */
@@ -69,8 +84,21 @@ export interface Claim {
   readonly guarded: boolean;
   /** The run before did not finish: the graph may hold rows of either state. */
   readonly unfinished: boolean;
-  /** Whether what the run read is still what is on disk; asked once. */
-  verify: (() => boolean) | undefined;
+}
+export interface PendingRun extends RunBaseline {
+  readonly state: "pending";
+  /** No index has finished: the run writes a whole graph. */
+  readonly first: boolean;
+  /** `runSequence` as the run began. */
+  readonly sequence: number;
+}
+export interface LastRun {
+  /** `runSequence` as it ended: the graph is the run's while it is this. */
+  sequence: number;
+  readonly claimed: boolean;
+  /** Its files changed after it read them. */
+  readonly stale: boolean;
+  readonly observedCompletion: string | null;
 }
 
 /** Opens the graph at `path`, creating it for a writer when it is new. */
@@ -80,16 +108,15 @@ export function openNumberedStore(
   options: { readOnly?: boolean } = {},
 ): NumberedStore {
   const readOnly = options.readOnly ?? false;
+  const before = fileStatKey(path);
   const db = openDatabase(path, { readOnly });
   try {
-    let writeAheadLog = false;
     if (!readOnly) {
       growPageCache(db);
       // Before the first page is written: the pages of a finished index's
       // parsed files can then be given back. On an existing store this would
       // wait for another writer.
       if (!isCreated(db)) db.exec("PRAGMA auto_vacuum=INCREMENTAL");
-      writeAheadLog = openWriteAheadLog(db, path);
       createOnce(db, projectId);
       // A run stopped between its finish and this.
       givePagesBack(db);
@@ -104,6 +131,15 @@ export function openNumberedStore(
     return {
       db,
       projectId: stored,
+      fileKey:
+        before !== undefined && fileStatKey(path) === before
+          ? before
+          : undefined,
+      indexRun: { state: "idle" },
+      lastRun: undefined,
+      publishedSequence: undefined,
+      pathWrites: [],
+      verify: undefined,
       run: undefined,
       claim: undefined,
       captureStale: false,
@@ -117,7 +153,10 @@ export function openNumberedStore(
       readers: 0,
       readCheckpoint: undefined,
       decodedContexts: new Map(),
-      writeAheadLog,
+      path: readOnly ? undefined : path,
+      sqliteVersion: undefined,
+      writeAheadLog: false,
+      writesWithoutLog: 0,
       turnstile: undefined,
       turnstileFile:
         !readOnly && isDatabaseFile(path) ? `${path}-turnstile` : undefined,
@@ -157,7 +196,7 @@ export function closeNumberedStore(store: NumberedStore): void {
   undoWrites(store);
   store.statements.clear();
   try {
-    if (store.writeAheadLog) closeWriteAheadLog(store.db);
+    leaveJournal(store);
   } finally {
     store.turnstile?.close();
     store.db.close();
@@ -197,8 +236,8 @@ export function write(store: NumberedStore, action: () => number): void {
 /** Under the lock of a run's first rows: checks what it read, and takes back
  * what the last run says of its analysis. */
 function firstWrite(store: NumberedStore, claim: Claim): void {
-  const { verify } = claim;
-  claim.verify = undefined;
+  const { verify } = store;
+  store.verify = undefined;
   if (verify && !verify()) {
     if (claim.guarded) throw new GraphIndexStale();
     store.captureStale = true;
@@ -215,21 +254,32 @@ function releaseClaim(store: NumberedStore): void {
   if (!store.claim || store.claim.unfinished) return;
   store.claim = undefined;
   try {
-    beginWrites(store);
-    if (indexRunMark(store.db) === store.run) {
+    inOneWrite(store, () => {
+      if (indexRunMark(store.db) !== store.run) return;
       statement(store, "DELETE FROM graph_meta WHERE key='index-run'").run();
       advanceSequence(store.db);
-    }
-    commitWrites(store);
+    });
   } catch {
     // The failure that led here is reported.
-    undoWrites(store);
   }
   store.run = undefined;
+}
+/** Runs a write of the run records in a transaction of its own. */
+export function inOneWrite<T>(store: NumberedStore, action: () => T): T {
+  beginWrites(store);
+  try {
+    const result = action();
+    commitWrites(store);
+    return result;
+  } catch (error) {
+    undoWrites(store);
+    throw error;
+  }
 }
 /** Takes the write lock, in turn: a waiting writer goes before the next
  * transaction of the one it waits for. */
 export function beginWrites(store: NumberedStore): void {
+  chooseJournal(store);
   const entered = enterTurnstile(store);
   try {
     beginImmediate(store.db);
@@ -250,6 +300,7 @@ export function commitWrites(store: NumberedStore): void {
     store.openRows = undefined;
   } catch (error) {
     undoWrites(store);
+    releaseClaim(store);
     throw error;
   }
 }

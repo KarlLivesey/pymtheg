@@ -154,8 +154,9 @@ export function linkId(
 }
 
 /**
- * The links as decided that `where` selects, by key. With `targets` hidden
- * each is presented open, as a resolver takes it: its data stays the decided.
+ * The links as decided that `where` selects, by key. Their fields are in the
+ * order a decision gives an added link: an index compares the two. With
+ * `targets` hidden each is presented open, as a resolver takes it: its data stays the decided.
  */
 export function* decidedLinks(
   store: NumberedStore,
@@ -205,8 +206,8 @@ export function* decidedLinks(
       origin: added === null ? "parse" : "analysis",
       sourceId: source && source.id,
       targetId: target && target.id,
-      sourceStatus: status,
       targetStatus: target && target.status,
+      sourceStatus: status,
       candidates: numbers(members)
         .map((member) => {
           const { id, status } = symbolOf(store, rows, member);

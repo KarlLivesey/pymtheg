@@ -50,7 +50,7 @@ export function finishParsedFiles(store: NumberedStore): void {
 /**
  * Goes through the files a stopped run left, by number: `keep` says whether
  * one is still what it was parsed from. The others are removed, so a changed
- * file is parsed again and a deleted one is gone.
+ * file is parsed again and a deleted one is gone. Those already analysed stay.
  */
 export function keepParsedFiles(
   store: NumberedStore,
@@ -60,7 +60,7 @@ export function keepParsedFiles(
     store,
     `SELECT f.id,f.path,f.hash,f.version,w.text AS module,p.id AS parsed
      FROM file f JOIN word w ON w.id=f.module LEFT JOIN parsed_file p ON p.id=f.id
-     WHERE f.id>? ORDER BY f.id LIMIT 500`,
+     WHERE f.id>? AND f.id NOT IN (SELECT id FROM result) ORDER BY f.id LIMIT 500`,
   );
   for (let after = 0; ; ) {
     const rows = page.all(after);

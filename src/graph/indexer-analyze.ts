@@ -9,7 +9,12 @@ import {
   dependencyRecords,
   verifiedOnlyByModule,
 } from "./dependency-inputs.js";
-import { compare, contentHash, validateResult } from "./identity.js";
+import {
+  compare,
+  contentHash,
+  resultText,
+  validateResult,
+} from "./identity.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   failure,
@@ -322,7 +327,7 @@ export async function analyzeModule(
     if (previousResultHashes) return;
     const hashes = new Map<string, string>();
     for (const [index, file] of files.entries()) {
-      hashes.set(file.path, contentHash(JSON.stringify(file.result)));
+      hashes.set(file.path, contentHash(resultText(file.result)));
       // The store or an edited-file snapshot can still hold this record.
       const source = {
         ...file,
@@ -610,10 +615,10 @@ export async function analyzeModule(
               : answered;
           const file = records.get(item.path)!;
           const held = pendingPaths.has(file.path);
-          const next = JSON.stringify(item.result);
+          const next = resultText(item.result);
           const differs =
             previousResultHashes === undefined
-              ? JSON.stringify(file.result) !== next
+              ? resultText(file.result) !== next
               : previousResultHashes.get(item.path) !== contentHash(next);
           if (held || differs) {
             if ((scope && held) || differs)
