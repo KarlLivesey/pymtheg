@@ -19,6 +19,7 @@ import type { callLinks } from "./extract-calls.js";
 import type { nodeVisitor } from "./extract-visit.js";
 import type { valueReferences } from "./extract-values.js";
 import type { objectImplements } from "./extract-implements.js";
+import type { FailedMerge } from "./failed-bindings.js";
 import type { NodeGlobals } from "./node-type-globals.js";
 
 /** Per-file context for module-system names (see rename.ts). */
@@ -59,11 +60,15 @@ export interface RenameContext {
   moduleKind: (path: string) => "module" | "script" | "invalid" | "unavailable";
   /** Whether this program would include any failed file. */
   anyFailed: boolean;
+  /** Those files. */
+  unread: ReadonlySet<string>;
   /**
    * Identifier names that occur in the text of the program's failed files,
    * with those files: an unseen declaration can only introduce such a name.
    */
   failedNames: ReadonlyMap<string, readonly string[]>;
+  /** By name, the declarations those files merge into other files'. */
+  failedMerges: ReadonlyMap<string, readonly FailedMerge[]>;
 }
 // program-reader: node-evidence (scoped-readers.ts PROGRAM_READERS)
 export const programNodeEvidence = new WeakMap<ts.Program, boolean>();
@@ -160,6 +165,8 @@ export interface Lookup {
   name?: string | undefined;
   reason?: string;
   receiver?: ts.Expression | undefined;
+  /** Without a receiver, the parameter a member is destructured from. */
+  owner?: ts.ParameterDeclaration;
   at?: ts.Node;
   construct?: boolean;
   memberCall?: boolean;

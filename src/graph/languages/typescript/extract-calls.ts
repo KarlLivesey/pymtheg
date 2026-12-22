@@ -81,10 +81,16 @@ export function callLinks(state: ExtractionState) {
         "call",
       );
       if (
-        !through.reason &&
-        through.targets.length + (through.libraryFacts?.length ?? 0)
+        through.reason === "invalid-code" ||
+        (!through.reason &&
+          through.targets.length + (through.libraryFacts?.length ?? 0))
       )
         found = through;
+    } else if (context.anyFailed && !found.reason) {
+      // Taken from a value of an unread type: the member it names is not
+      // known, and the local name alone would hide that.
+      const unread = ex.destructuredUnread(expression, symbol.symbol);
+      if (unread) found = invalid(unread.files, unread.via);
     }
     if (
       !ex.limited &&

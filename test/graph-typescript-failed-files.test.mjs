@@ -433,6 +433,85 @@ test("a file typed by a failed file: what the compiler chose with it fails, what
   );
 });
 
+test("what holds an unread type decides nothing, and a type a failed file also declares names no one member", async () => {
+  await project(
+    {
+      "data.ts": [
+        "export const id = 123;",
+        "export type Key = string;",
+        "declare global {",
+        "  interface Router { run(): void }",
+        "  interface Own { twice(x: number): void }",
+        "}",
+        "const broken = ;",
+        "",
+      ].join("\n"),
+      "use.ts": [
+        'import { id, type Key } from "./data";',
+        "class A { run() {} }",
+        "class B { run() {} }",
+        // An argument holds an unread type, at any depth.
+        "declare function pick(o: { key: string }): A;",
+        "declare function pick(o: { key: number }): B;",
+        "pick({ key: id }).run(); // property",
+        "const options = { key: id };",
+        "pick(options).run(); // options",
+        "declare function get<T>(o: T): T extends { key: string } ? A : B;",
+        "get(options).run(); // conditional",
+        "declare function on(key: string, then: (v: { a: A }) => void): void;",
+        "declare function on(key: number, then: (v: { a: B }) => void): void;",
+        "on(id, ({ a }) => a.run()); // callback",
+        "declare function tag(s: TemplateStringsArray, v: string): A;",
+        "declare function tag(s: TemplateStringsArray, v: number): B;",
+        "tag`${id}`.run(); // tagged",
+        "let later;",
+        "later = pick(options);",
+        "later.run(); // later",
+        // A candidate's constraint or parameter does.
+        "declare function bound<T extends Key>(o: T): A;",
+        "declare function bound(o: number): B;",
+        "bound(1).run(); // constraint",
+        "interface Param { key: Key }",
+        "declare function hold(o: Param): A;",
+        "declare function hold(o: { key: number }): B;",
+        "hold({ key: 1 }).run(); // parameter",
+        // Read types on both sides: the choice stands.
+        "pick({ key: 1 }).run(); // read",
+        "declare global {",
+        "  interface Base { run(): void }",
+        "  interface Router extends Base { own(): void }",
+        "  interface Own { twice(): void }",
+        "}",
+        "export function go(r: Router, o: Own) {",
+        "  r.run(); // inherited",
+        "  r.own(); // own",
+        "  o.twice(); // twice",
+        "}",
+        "",
+      ].join("\n"),
+    },
+    async (graph) => {
+      const at = (marker, name) =>
+        callOn(graph, "use.ts", `// ${marker}`, name);
+      for (const marker of [
+        "property",
+        "options",
+        "conditional",
+        "callback",
+        "tagged",
+        "later",
+        "constraint",
+        "parameter",
+        "inherited",
+      ])
+        failedLink(at(marker, "run"), { file: "data.ts" }, marker);
+      failedLink(at("twice", "twice"), { file: "data.ts" }, "twice");
+      flagged(graph, at("read", "run"), "use.ts#B.run", "read");
+      flagged(graph, at("own", "own"), "use.ts#global.Router.own", "own");
+    },
+  );
+});
+
 test("a config edit re-decides JavaScript syntax failures, and the update matches a cold index", async () => {
   const config = (experimentalDecorators) =>
     JSON.stringify({

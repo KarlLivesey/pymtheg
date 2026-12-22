@@ -174,8 +174,7 @@ export function targetResolution(state: ExtractionState) {
       return { targets: [], reason: "compiler-limit" };
     const found: Lookup =
       query && "flags" in query ? { symbol: query } : (query ?? {});
-    const bound =
-      context.anyFailed && found.symbol && ex.bindsFailed(found.symbol);
+    const bound = context.anyFailed && found.symbol && ex.named(found.symbol);
     if (bound) return invalid(bound.files, bound.via, found.receiver);
     let result = ex.resolveChecked(found, meaning);
     if (
@@ -231,16 +230,19 @@ export function targetResolution(state: ExtractionState) {
           lexicalLibrary: true,
         };
     }
-    if (!found.receiver) return result;
+    const from = found.receiver ?? found.owner;
     const failed =
       context.anyFailed &&
+      from &&
       ex.throughReceiver(
-        found.receiver,
+        from,
+        found.name,
         result.targets.length || result.libraryFacts?.length
           ? (found.symbol?.declarations ?? [])
           : undefined,
       );
     if (failed) return invalid(failed.files, failed.via, found.receiver);
+    if (!found.receiver) return result;
     if (
       !result.lexicalLibrary &&
       result.libraryFacts?.length &&

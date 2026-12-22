@@ -37,7 +37,9 @@ export function failedFileCauses(state: ExtractionState) {
       captured,
       resolveModule: (specifier) => ex.specifierResolution(specifier).path,
       invalid: (path) => context.moduleKind(path) === "invalid",
+      unread: context.unread,
       names: context.failedNames,
+      merges: context.failedMerges,
       bound: new Map(),
     });
     dependences.set(checker, known);

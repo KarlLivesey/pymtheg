@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Which signatures of a callee a call's arguments leave to choose from.
 import ts from "typescript";
+import { argumentParameters } from "./parameter-syntax.js";
 
 type CallLike =
   | ts.CallExpression
@@ -28,6 +29,8 @@ export function acceptingOverloads(
   checker: ts.TypeChecker,
   signatures: readonly ts.Signature[],
   call: CallLike,
+  /** An argument whose type says less than it seems: any overload takes it. */
+  open: (argument: ts.Expression) => boolean,
 ): readonly ts.Signature[] {
   if (signatures.length < 2 || ts.isTaggedTemplateExpression(call))
     return signatures;
@@ -35,7 +38,7 @@ export function acceptingOverloads(
     ({ declaration }) =>
       !declaration ||
       ts.isJSDocSignature(declaration) ||
-      (mayAccept(checker, declaration, call) &&
+      (mayAccept(checker, declaration, call, open) &&
         predicatesGiven(checker, declaration, call)),
   );
 }
@@ -68,31 +71,62 @@ function predicatesGiven(
   });
 }
 
-/** Whether a declaration's signature could accept the call's arguments. */
+/** Whether a written type names a type parameter, or `this`. */
+export const namesTypeParameter = (
+  checker: ts.TypeChecker,
+  node: ts.Node,
+): boolean =>
+  node.kind === ts.SyntaxKind.ThisType ||
+  (ts.isTypeReferenceNode(node) &&
+    !!(checker.getTypeAtLocation(node).flags & ts.TypeFlags.TypeParameter)) ||
+  !!ts.forEachChild(
+    node,
+    (child) => namesTypeParameter(checker, child) || undefined,
+  );
+
+/**
+ * Whether a declaration's signature could accept the call's arguments. With
+ * `open`, a generic one too is asked for their number, and for each argument
+ * whose parameter names no type parameter.
+ */
 export function mayAccept(
   checker: ts.TypeChecker,
   declaration: ts.Declaration,
   call: ts.CallExpression | ts.NewExpression,
+  open?: (argument: ts.Expression) => boolean,
 ): boolean {
-  if (!ts.isFunctionLike(declaration) || declaration.typeParameters?.length)
-    return true;
+  if (!ts.isFunctionLike(declaration)) return true;
   const signature = checker.getSignatureFromDeclaration(declaration);
-  if (!signature || signature.typeParameters?.length) return true;
-  const parameters = declaration.parameters.filter(
-    (parameter) =>
-      !(ts.isIdentifier(parameter.name) && parameter.name.text === "this"),
-  );
-  if (parameters.some((parameter) => parameter.dotDotDotToken)) return true;
+  if (
+    !open &&
+    (declaration.typeParameters?.length || signature?.typeParameters?.length)
+  )
+    return true;
+  if (!signature) return true;
+  const parameters = argumentParameters(declaration);
+  const rest = parameters.some((parameter) => parameter.dotDotDotToken);
+  if (rest && !open) return true;
   const args = call.arguments ?? [];
   if (args.some(ts.isSpreadElement)) return true;
   const required = parameters.filter(
-    (parameter) => !parameter.questionToken && !parameter.initializer,
+    (parameter) =>
+      !parameter.questionToken &&
+      !parameter.initializer &&
+      !parameter.dotDotDotToken,
   ).length;
-  if (args.length < required || args.length > parameters.length) return false;
+  if (args.length < required || (!rest && args.length > parameters.length))
+    return false;
   return args.every((argument, index) => {
-    const parameter = parameters[index]!;
+    const parameter = parameters[index];
+    if (!parameter || parameter.dotDotDotToken) return true;
     const symbol = checker.getSymbolAtLocation(parameter.name);
     if (!symbol || !ts.isIdentifier(parameter.name)) return true;
+    if (
+      open &&
+      ((parameter.type && namesTypeParameter(checker, parameter.type)) ||
+        open(argument))
+    )
+      return true;
     return checker.isTypeAssignableTo(
       checker.getTypeAtLocation(argument),
       checker.getTypeOfSymbolAtLocation(symbol, parameter),

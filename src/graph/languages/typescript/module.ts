@@ -317,7 +317,7 @@ export function typescriptAnalysis(
         return model;
       };
       /**
-       * A failed file (its own syntax errors) that declares no global name
+       * A failed file (its own syntax errors) that declares nothing beyond itself
        * and that stored links name only as the specifier of an import with
        * no bindings (`import "./fixture"`). No name binds the failed file, so
        * no link rests on it (failed-dependence.ts).
@@ -374,7 +374,11 @@ export function typescriptAnalysis(
             ? syntaxFailure(path, file.text)
             : undefined;
         const named = JSON.stringify(path);
-        const linked = failure && !failure.names.length && resultLinks(path);
+        const linked =
+          failure &&
+          !failure.names.length &&
+          !failure.merges.length &&
+          resultLinks(path);
         const answer =
           !!linked &&
           linked.every(

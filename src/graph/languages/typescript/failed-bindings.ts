@@ -4,8 +4,13 @@
 import ts from "typescript";
 import { aliasChain } from "./alias-chain.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
+import { dependentFiles } from "./analysis-workspace.js";
 import { fromVirtual, toVirtual } from "./project.js";
+import type { Merge } from "./project-syntax.js";
 import { bindingSpecifier } from "./symbols.js";
+
+/** A declaration of a failed file that merges into another file's. */
+export type FailedMerge = Merge & { file: string };
 
 /** What one program knows of its failed files. */
 export interface FailedFiles {
@@ -16,8 +21,12 @@ export interface FailedFiles {
     specifier: ts.StringLiteralLike,
   ) => string | undefined;
   readonly invalid: (path: string) => boolean;
+  /** The files this program would include and could not read. */
+  readonly unread: ReadonlySet<string>;
   /** Global names the failed files declare, with those files. */
   readonly names: ReadonlyMap<string, readonly string[]>;
+  /** By name, what the failed files merge into other files' declarations. */
+  readonly merges: ReadonlyMap<string, readonly FailedMerge[]>;
   /** Each symbol's own failed files, once asked. */
   readonly bound: Map<ts.Symbol, readonly string[]>;
 }
@@ -113,20 +122,66 @@ export function failedBinding(
   });
 }
 
-/** Whether a declaration is a value at the top level of a script: a global. */
-function isScriptGlobal(node: ts.Declaration): boolean {
-  const statement = ts.isVariableDeclaration(node) ? node.parent.parent : node;
-  const source = statement.parent as ts.SourceFile & {
+/** Declared in a script, or in a `declare global` block. */
+export function isGlobal(node: ts.Node): boolean {
+  const source = node.getSourceFile() as ts.SourceFile & {
     externalModuleIndicator?: unknown;
     commonJsModuleIndicator?: unknown;
   };
   return (
+    (!source.externalModuleIndicator && !source.commonJsModuleIndicator) ||
+    !!ts.findAncestor(
+      node,
+      (at) => (at.flags & ts.NodeFlags.GlobalAugmentation) !== 0,
+    )
+  );
+}
+
+/** Whether a declaration is a value at the top level of the global scope. */
+function isGlobalValue(node: ts.Declaration): boolean {
+  const statement = ts.isVariableDeclaration(node) ? node.parent.parent : node;
+  return (
     !ts.isInterfaceDeclaration(node) &&
     !ts.isTypeAliasDeclaration(node) &&
-    ts.isSourceFile(source) &&
-    !source.externalModuleIndicator &&
-    !source.commonJsModuleIndicator
+    (ts.isSourceFile(statement.parent) || ts.isModuleBlock(statement.parent)) &&
+    isGlobal(node)
   );
+}
+
+/** The declarations failed files merge into a class, interface or namespace. */
+export const failedMerges = (
+  files: FailedFiles,
+  symbol: ts.Symbol,
+): readonly FailedMerge[] =>
+  (files.merges.get(symbol.name) ?? []).filter(
+    ({ global }) => !global || symbol.declarations?.some(isGlobal),
+  );
+
+/**
+ * The program's files whose types can rest on a failed file: those that
+ * import one, directly or through other files. Undefined for every file,
+ * when a failed file, or one that imports it, declares beyond itself.
+ */
+export function filesReaching(
+  files: FailedFiles,
+): ReadonlySet<string> | undefined {
+  if (files.names.size || files.merges.size) return undefined;
+  const seeds = new Set<string>();
+  // program-reader: failed-files (scoped-readers.ts PROGRAM_READERS)
+  for (const source of files.program.getSourceFiles()) {
+    const { imports = [] } = source as ts.SourceFile & {
+      imports?: readonly ts.StringLiteralLike[];
+    };
+    if (
+      imports.some(
+        (specifier) =>
+          !files.checker.getSymbolAtLocation(specifier)?.declarations?.length &&
+          failedModules(files, specifier, true).length,
+      )
+    )
+      seeds.add(source.fileName);
+  }
+  return dependentFiles(files.program, seeds, false);
 }
 
 /**
@@ -142,7 +197,7 @@ export function failedGlobal(
   const declared = files.names.get(name.text);
   if (!declared || (symbol && symbol.flags & ts.SymbolFlags.Alias)) return NONE;
   return !symbol?.declarations?.length ||
-    symbol.declarations.some(isScriptGlobal)
+    symbol.declarations.some(isGlobalValue)
     ? declared
     : NONE;
 }

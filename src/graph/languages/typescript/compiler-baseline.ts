@@ -130,7 +130,9 @@ function sectionResult(
       skip: new Set(),
       moduleKind: () => "unavailable",
       anyFailed: false,
+      unread: new Set(),
       failedNames: new Map(),
+      failedMerges: new Map(),
     },
     libraryReader([], [], new Set(), new Set(), new Map()),
   );

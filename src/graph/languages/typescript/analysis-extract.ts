@@ -19,6 +19,7 @@ import {
 import { receiverStatistics } from "./receiver-arms.js";
 import { collectReads } from "./receiver-arms-walk.js";
 import type { Renamed } from "./rename.js";
+import type { FailedMerge } from "./failed-bindings.js";
 import { entryProvenance } from "./workspace-entries.js";
 import {
   COMPILER_FAILURE,
@@ -279,7 +280,9 @@ export function groupExtractor(env: GroupExtraction) {
             skip,
             moduleKind: (target) => moduleKind(session, target),
             anyFailed: unseen.size > 0,
+            unread: unseen,
             failedNames,
+            failedMerges,
           },
           libraries,
         ),
@@ -408,26 +411,36 @@ export function groupExtractor(env: GroupExtraction) {
       .filter((path) => model.parseFailures.has(path)),
   ]);
   const failedNames = new Map<string, string[]>();
-  // The global names a failed file declares: as far as the parser read
-  // it, or, for a readable file left out (the compiler threw on it, or
-  // its project is too large), all of them.
-  const namesOf = (path: string): readonly string[] =>
-    model.syntaxFailures.get(path)?.names ??
+  const failedMerges = new Map<string, FailedMerge[]>();
+  /**
+   * What a failed file declares beyond itself: as far as the parser read
+   * it, or, for a readable file left out (the compiler threw on it, or its
+   * project is too large), all of it.
+   */
+  const globalsOf = (path: string) =>
+    model.syntaxFailures.get(path) ??
     (model.omitted.has(path) ||
     model.refusedIn(group, path) !== undefined ||
     model.parseFailures.get(path)?.startsWith(COMPILER_FAILURE)
-      ? model.globalNames(path)
-      : []);
+      ? model.declaredGlobals(path)
+      : undefined);
+  const noteGlobals = (path: string) => {
+    const { names = [], merges = [] } = globalsOf(path) ?? {};
+    for (const name of names)
+      failedNames.set(name, [...(failedNames.get(name) ?? []), path].sort());
+    for (const merge of merges)
+      failedMerges.set(merge.name, [
+        ...(failedMerges.get(merge.name) ?? []),
+        { ...merge, file: path },
+      ]);
+  };
   // program-reader: failed-files (scoped-readers.ts PROGRAM_READERS)
-  for (const path of [...unseen].sort())
-    for (const name of namesOf(path))
-      failedNames.set(name, [...(failedNames.get(name) ?? []), path]);
+  for (const path of [...unseen].sort()) noteGlobals(path);
   /** A file the compiler threw on while extracting: unseen from now on. */
   const markUnseen = (path: string) => {
     if (unseen.has(path)) return;
     unseen.add(path);
-    for (const name of namesOf(path))
-      failedNames.set(name, [...(failedNames.get(name) ?? []), path].sort());
+    noteGlobals(path);
   };
   return { extractWith, unseen };
 }
