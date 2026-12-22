@@ -84,13 +84,20 @@ export function planningIntegrityRegression(
   for (const [id, total] of count(after))
     if (total > 1 && total > (old.get(id) ?? 0))
       return `The ID ${id.slice(5)} is already used by another planning record. Choose a unique ID; the saved plan was preserved.`;
+  // A record's earlier self, among the records the save can have touched
+  // (every record of its ID is among them), else in the whole design: those
+  // are looked up together.
+  const missing = new Set<string>();
+  if (all.before !== before)
+    for (const e of after.entities())
+      if (e.id.startsWith("plan:") && !before.withId(e.id).length)
+        missing.add(e.id);
+  const elsewhere = missing.size
+    ? all.before.withIdMany([...missing])
+    : undefined;
   for (const e of after.entities()) {
     if (!e.id.startsWith("plan:")) continue;
-    // A record's earlier self, among the records the save can have touched
-    // (every record of its ID is among them), else in the whole design.
-    const was =
-      before.withId(e.id).at(-1) ??
-      (all.before === before ? undefined : all.before.withId(e.id).at(-1));
+    const was = (elsewhere?.get(e.id) ?? before.withId(e.id)).at(-1);
     const refused =
       (!was || was.status !== e.status || was.kind !== e.kind) &&
       refusedStatus(e.kind, e.status);
@@ -172,16 +179,21 @@ export function parentLoops(
   parent: ReadonlyMap<string, string>,
   up: (id: string) => string | undefined = (id) => parent.get(id),
 ): string[] {
-  const looped: string[] = [];
+  // Each record is walked once, however many chains pass through it: a chain
+  // ends at a record an earlier one walked, or closes on its own.
+  const walked = new Set<string>();
+  const looped = new Set<string>();
   for (const start of parent.keys()) {
-    const seen = new Set<string>();
-    for (let at = up(start); at && !seen.has(at); at = up(at)) {
-      if (at === start) {
-        looped.push(start);
-        break;
-      }
-      seen.add(at);
+    const chain = new Set<string>();
+    let at: string | undefined = start;
+    for (; at && !walked.has(at); at = up(at)) {
+      walked.add(at);
+      chain.add(at);
     }
+    if (!at || !chain.has(at)) continue;
+    // The loop is the chain from the record it came back to.
+    let inLoop = false;
+    for (const id of chain) if ((inLoop ||= id === at)) looped.add(id);
   }
-  return looped;
+  return [...parent.keys()].filter((id) => looped.has(id));
 }

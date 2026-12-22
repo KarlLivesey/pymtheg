@@ -122,10 +122,20 @@ export function affectedRecords(
   }
   const asked = [...candidates];
   const [had, has] = [head.view.present(asked), next.view.present(asked)];
-  for (const id of asked)
-    if (had.has(id) !== has.has(id))
-      for (const side of [head, next])
-        for (const e of side.view.edgesInto(id)) touch(e.document, e.from);
+  const moved = asked.filter((id) => had.has(id) !== has.has(id));
+  // Each side's edges into them read together: most new records have none.
+  const into = [head, next].map((side) => {
+    const edges = new Map<string, FrozenEdge[]>();
+    for (const e of side.view.edgesIntoMany(moved)) {
+      const list = edges.get(e.to);
+      if (list) list.push(e);
+      else edges.set(e.to, [e]);
+    }
+    return edges;
+  });
+  for (const id of moved)
+    for (const edges of into)
+      for (const e of edges.get(id) ?? []) touch(e.document, e.from);
   // Read a document at a time: the pairs of each document together.
   const byDocument = new Map<string, Set<string>>();
   for (const [document, id] of units.values()) {
