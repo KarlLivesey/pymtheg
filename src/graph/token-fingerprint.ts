@@ -9,12 +9,11 @@
  * result is stored in the symbol's data as `tokenHash: [signature, body]`
  * (body "" when there is no `{`), which requirement links compare.
  *
- * Tree-sitter trees (Go, Rust) give their leaves. The TypeScript module gives
+ * Tree-sitter trees (Go, Rust) give their leaves (`syntaxTokens`). The TypeScript module gives
  * the compiler tree's node kinds and leaf values instead (see its
  * token-stream.ts), so semicolons, trailing commas and quote style, which
  * the compiler tree does not hold, do not count either. */
 import { hash } from "node:crypto";
-import type { Node } from "web-tree-sitter";
 import type { SymbolDraft } from "./types.js";
 
 /** A symbol-independent stream of a file's tokens: entry `i` covers
@@ -24,37 +23,6 @@ export interface TokenStream {
   starts: number[];
   ends: number[];
   values: string[];
-}
-
-/** Tree-sitter leaves in source order, extra nodes and their subtrees skipped. */
-export function treeSitterTokens(root: Node, text: string): TokenStream {
-  const stream: TokenStream = { starts: [], ends: [], values: [] };
-  const extra = new Map<number, boolean>();
-  const cursor = root.walk();
-  try {
-    for (;;) {
-      const typeId = cursor.nodeTypeId;
-      let isExtra = extra.get(typeId);
-      if (isExtra === undefined) {
-        isExtra = cursor.currentNode.isExtra;
-        extra.set(typeId, isExtra);
-      }
-      if (!isExtra && cursor.gotoFirstChild()) continue;
-      if (!isExtra) {
-        // Each of these is a call into the parser: ask once.
-        const start = cursor.startIndex,
-          end = cursor.endIndex;
-        if (start < end) {
-          stream.starts.push(start);
-          stream.ends.push(end);
-          stream.values.push(text.slice(start, end));
-        }
-      }
-      while (!cursor.gotoNextSibling()) if (!cursor.gotoParent()) return stream;
-    }
-  } finally {
-    cursor.delete();
-  }
 }
 
 const digest = (tokens: string) => hash("sha256", tokens, "hex").slice(0, 32);

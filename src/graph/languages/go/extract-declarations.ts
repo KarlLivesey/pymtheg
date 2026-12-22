@@ -3,7 +3,11 @@
 // functions, methods and package values, and the file's final facts once
 // every declaration has been walked (`extractGoFile`).
 import { basename } from "node:path";
-import type { Node } from "web-tree-sitter";
+import {
+  descendantsOfType,
+  field,
+  type SyntaxNode as Node,
+} from "../../syntax-tree.js";
 import type { Json } from "../../types.js";
 import type { Desc, ImportFact } from "./model.js";
 import { finalize, localCallee } from "./extract-bindings.js";
@@ -42,10 +46,10 @@ export function extractGoFile(ex: GoExtractor, root: Node): void {
   let beforePackage = true;
   for (const child of root.namedChildren) {
     if (child.type === "comment") {
-      if (beforePackage) buildLine(ex, child.text, child.startPosition.row);
+      if (beforePackage) buildLine(ex, child);
     } else if (child.type === "package_clause") {
       beforePackage = false;
-      legacyBuild(ex, child.startPosition.row);
+      legacyBuild(ex, child);
       const name = named(child).find(
         (item) => item.type === "package_identifier",
       );
@@ -101,14 +105,20 @@ export function extractGoFile(ex: GoExtractor, root: Node): void {
     if (item.data) item.data = settleAnonymous(ex, item.data);
 }
 
-function buildLine(ex: GoExtractor, comment: string, row: number): void {
-  const modern = /^\/\/go:build\s+(.+)$/.exec(comment.trim());
+/** The 0-based line `node` starts on. */
+const rowOf = (ex: GoExtractor, node: Node): number =>
+  ex.text.slice(0, node.startIndex).split("\n").length - 1;
+
+function buildLine(ex: GoExtractor, node: Node): void {
+  const comment = node.text.trim();
+  const modern = /^\/\/go:build\s+(.+)$/.exec(comment);
   if (modern) {
     ex.fact.build = modern[1]!.trim();
     ex.modernBuild = true;
   }
-  const legacy = /^\/\/\s*\+build\s+(.+)$/.exec(comment.trim());
-  if (legacy) ex.legacyLines.push({ text: legacy[1]!.trim(), row });
+  const legacy = /^\/\/\s*\+build\s+(.+)$/.exec(comment);
+  if (legacy) 
+    ex.legacyLines.push({ text: legacy[1]!.trim(), row: rowOf(ex, node) });
 }
 
 /**
@@ -117,8 +127,9 @@ function buildLine(ex: GoExtractor, comment: string, row: number): void {
  * above `package`, with no blank line, is not a constraint): kept one per
  * line, each starting `+build `.
  */
-function legacyBuild(ex: GoExtractor, packageRow: number): void {
+function legacyBuild(ex: GoExtractor, clause: Node): void {
   if (ex.modernBuild || !ex.legacyLines.length) return;
+  const packageRow = rowOf(ex, clause);
   const rows = ex.text.split("\n");
   let blank = -1;
   for (let row = 0; row < packageRow; row++)
@@ -133,8 +144,8 @@ function legacyBuild(ex: GoExtractor, packageRow: number): void {
 function topLevelDeclaration(ex: GoExtractor, node: Node): void {
   switch (node.type) {
     case "import_declaration":
-      for (const spec of node.descendantsOfType("import_spec"))
-        if (spec) importSpec(ex, spec);
+      for (const spec of descendantsOfType(node, "import_spec"))
+        importSpec(ex, spec);
       return;
     case "function_declaration":
       return functionDeclaration(ex, node);
@@ -231,8 +242,8 @@ function methodDeclaration(ex: GoExtractor, node: Node): void {
     typeNode = named(unparen(typeNode))[0] ?? null;
   }
   if (typeNode && typeNode.type === "generic_type") {
-    for (const argument of typeNode.descendantsOfType("type_identifier"))
-      if (argument && argument.parent?.type !== "generic_type")
+    for (const argument of descendantsOfType(typeNode, "type_identifier"))
+      if (argument.parent?.type !== "generic_type")
         scope.set(argument.text, { k: "localtype", tp: true });
     typeNode = fieldOf(typeNode, "type");
   }
@@ -352,7 +363,7 @@ function packageValue(ex: GoExtractor, spec: Node, variable: boolean): void {
 }
 
 function bodyFacts(node: Node): { [key: string]: Json } {
-  const body = node.childForFieldName("body");
+  const body = field(node, "body");
   if (!body)
     return { body: { kind: "declaration-only", start: node.endIndex } };
   const statements = named(body)
@@ -367,9 +378,9 @@ function bodyFacts(node: Node): { [key: string]: Json } {
     only?.type === "expression_statement" ? only.namedChildren[0] : null;
   const callee =
     call?.type === "call_expression"
-      ? call.childForFieldName("function")
+      ? field(call, "function")
       : null;
-  const args = named(call?.childForFieldName("arguments"));
+  const args = named(call && field(call, "arguments"));
   const stub =
     call &&
     callee?.type === "identifier" &&

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Syntactic descriptions of expression values (see `Desc`).
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import { type Desc, PREDECLARED_TYPES } from "./model.js";
 import {
   fieldOf,
@@ -46,7 +46,7 @@ function describeOf(local: LocalScopes, node: Node, depth: number): Desc {
       return { k: "sel", x: describe(local, operand, depth), n: field.text };
     }
     case "unary_expression": {
-      const operator = current.child(0)?.text;
+      const operator = current.children[0]?.text;
       const operand = fieldOf(current, "operand");
       if (!operand) return { k: "unknown" };
       if (operator === "&" || operator === "*")
@@ -131,7 +131,7 @@ export function undescribed(local: LocalScopes, callee: Node, depth = 0): Desc {
   let current = unparen(callee);
   let stars = 0;
   for (;;) {
-    if (current.type === "unary_expression" && current.child(0)?.text === "*") {
+    if (current.type === "unary_expression" && current.children[0]?.text === "*") {
       const operand = fieldOf(current, "operand");
       if (!operand) break;
       current = unparen(operand);
@@ -193,7 +193,7 @@ export function indexedCallee(
   // A star may be a pointer type or a dereference.
   while (
     index?.type === "pointer_type" ||
-    (index?.type === "unary_expression" && index.child(0)?.text === "*")
+    (index?.type === "unary_expression" && index.children[0]?.text === "*")
   )
     index = named(index)[0] ?? null;
   if (index?.type === "identifier" || index?.type === "type_identifier") {

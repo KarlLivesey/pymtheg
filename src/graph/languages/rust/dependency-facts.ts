@@ -9,7 +9,7 @@ import {
   previousNamedSibling,
   syntaxTree,
   type SyntaxNode as Node,
-} from "./syntax-tree.js";
+} from "../../syntax-tree.js";
 import { fileURLToPath } from "node:url";
 import { createTagsParser } from "../../tree-sitter.js";
 import { preludeDerives } from "./library-std.js";
@@ -138,9 +138,9 @@ let pending: ((root: TreeNode) => void) | undefined;
 export async function prepareDependencyParser(): Promise<void> {
   loading ??= createTagsParser({
     wasmPath: GRAMMAR,
-    query: "(source_file) @file",
-    mapDefinition: () => undefined,
-    secondPass: ({ tree }) => pending?.(tree.rootNode),
+    secondPass: ({ tree }) => {
+      pending?.(tree.rootNode);
+    },
   });
   helper = await loading;
 }

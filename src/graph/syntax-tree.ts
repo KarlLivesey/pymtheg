@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
-// A parsed Rust file as plain data. Each web-tree-sitter node property is a
-// call into the parser's WebAssembly memory, and the Rust parse asks the
-// same nodes the same questions many times, so the tree is read once, by a
+// A parsed Go or Rust file as plain data. Each web-tree-sitter node property
+// is a call into the parser's WebAssembly memory, and a language module asks
+// the same nodes the same questions many times, so the tree is read once, by a
 // cursor walk, into plain records with the same answers.
 import type { Node } from "web-tree-sitter";
-import type { TokenStream } from "../../token-fingerprint.js";
+import type { TokenStream } from "./token-fingerprint.js";
 
 /** One visible syntax node with the answers web-tree-sitter gives for it. */
 export type SyntaxNode = {
@@ -166,9 +166,8 @@ export function descendantsOfType(
 }
 
 /**
- * The file's tokens, as `treeSitterTokens` reads them from the parser's own
- * tree: the leaves in source order without comments, the grammar's only
- * extra nodes, and what is under them.
+ * The file's tokens: the leaves in source order without comments, the
+ * grammars' only extra nodes, and what is under them.
  */
 export function syntaxTokens(root: SyntaxNode): TokenStream {
   const tokens: TokenStream = { starts: [], ends: [], values: [] };

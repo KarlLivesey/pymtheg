@@ -5,7 +5,7 @@
 import {
   previousNamedSibling,
   type SyntaxNode as Node,
-} from "./syntax-tree.js";
+} from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import { implies, possible } from "./cfg.js";
 import {
@@ -59,12 +59,24 @@ export function createAttributeAnalysis(root: Node) {
     }
     return [];
   }
+  // Nodes without a gate of their own share their parent's list of gates, so
+  // one answer serves everything inside a gated item.
+  const viableGates = new WeakMap<readonly string[], boolean>();
+  function viable(gates: readonly string[]): boolean {
+    if (!gates.length) return true;
+    let answer = viableGates.get(gates);
+    if (answer === undefined) {
+      answer = possible(gates);
+      viableGates.set(gates, answer);
+    }
+    return answer;
+  }
   function applications(
     m: Meta,
     n: Node,
     guards = explicitConditionsOn(n),
   ): { meta: Meta; guards: string[] }[] {
-    if (!possible(guards)) return [];
+    if (!viable(guards)) return [];
     if (m.name === "cfg_attr") {
       if (!m.args) return [{ meta: m, guards }];
       const ps = payloads(m.args);
@@ -226,7 +238,9 @@ export function createAttributeAnalysis(root: Node) {
     if (cached) return cached;
     const inherited = parentOf(n) ? explicitConditionsOn(parentOf(n)!) : [];
     const own = attributesOn(n).flatMap((a) => cfg(meta(a), n, false));
-    const result = [...new Set([...inherited, ...own])];
+    const result = own.length
+      ? [...new Set([...inherited, ...own])]
+      : inherited;
     explicitCache.set(n.id, result);
     return result;
   }
@@ -236,7 +250,7 @@ export function createAttributeAnalysis(root: Node) {
     return p ?? root;
   }
   function collectAttributeBindings(n: Node): void {
-    if (!possible(explicitConditionsOn(n))) return;
+    if (!viable(explicitConditionsOn(n))) return;
     const names: string[] = [];
     if (n.type === "use_declaration") {
       const argument = field(n, "argument");

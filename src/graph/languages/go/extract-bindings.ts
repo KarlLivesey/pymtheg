@@ -2,7 +2,7 @@
 // Local bindings during Go extraction: live while the file is walked, then
 // finalized to plain descriptions once every write is seen.
 import type { Desc } from "./model.js";
-import type { Node } from "web-tree-sitter";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 
 /** A local variable during extraction: its declared value and every later write. */
 export interface Binding {

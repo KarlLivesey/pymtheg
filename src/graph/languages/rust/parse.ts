@@ -2,7 +2,7 @@
 // The Rust parser: one tree per file, mapped to symbols and links by the
 // scoped AST pass (parse-visit.ts) over the per-file analyses that
 // parse-context.ts builds.
-import type { SyntaxNode as Node } from "./syntax-tree.js";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import { fileURLToPath } from "node:url";
 import { docBlockAbove, docAtStart } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
@@ -17,7 +17,7 @@ import { createParseContext } from "./parse-context.js";
 import { macroAttributes } from "./parse-macro-attributes.js";
 import { span } from "./parse-syntax.js";
 import { createVisitor } from "./parse-visit.js";
-import { syntaxTokens, syntaxTree } from "./syntax-tree.js";
+import { syntaxTokens, syntaxTree } from "../../syntax-tree.js";
 
 export {
   attributeBindingShadows,
@@ -58,11 +58,7 @@ async function createHelper(): Promise<Helper> {
   return createTagsParser({
     wasmPath: GRAMMAR,
     // No tags query: the scoped AST pass below maps every definition and
-    // reference itself, and nothing reads tags captures (definitions map to
-    // nothing and there is no reference mapper). A minimal query keeps the
-    // module independent of query files written for another grammar build.
-    query: "(source_file) @file",
-    mapDefinition: () => undefined,
+    // reference itself.
     secondPass: ({ tree, result }) => {
       const root = syntaxTree(tree.rootNode, pending!.text);
       mapTree(root, result);

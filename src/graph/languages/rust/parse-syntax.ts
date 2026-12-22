@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // Syntax queries over one Rust tree that need no per-parse state.
-import type { SyntaxNode as Node } from "./syntax-tree.js";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 
-import { field } from "./syntax-tree.js";
+import { field } from "../../syntax-tree.js";
 export { field };
 export const span = (n: Node) => ({ start: n.startIndex, end: n.endIndex });
 export const compact = (s: string) =>

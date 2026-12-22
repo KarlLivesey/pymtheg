@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Token facts for one function emitted by a single macro arm. */
-import type { SyntaxNode as Node } from "./syntax-tree.js";
+import type { SyntaxNode as Node } from "../../syntax-tree.js";
 import {
   consumingBuiltins,
   inner,
