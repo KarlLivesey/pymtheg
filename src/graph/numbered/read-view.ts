@@ -86,7 +86,7 @@ export const fileNote = (store: NumberedStore, path: string): string | null =>
     const row = statement(
       store,
       `SELECT json_extract(s.data,'$.doc') AS doc FROM ${rows.symbol} s ${besideSymbols}
-       WHERE s.id>=? AND s.id<? AND ${FILE_SYMBOL} ORDER BY s.public LIMIT 1`,
+       WHERE s.id>=? AND s.id<? AND ${FILE_SYMBOL} LIMIT 1`,
     ).get(...fileKeys(fileNumber(store, path) ?? -1));
     return (row?.doc as string | null | undefined) ?? null;
   });
@@ -307,9 +307,7 @@ export const linkFan = (
          ORDER BY ${direction === "in" ? `${singleFirst},` : ""}k.text,g.class`,
       )
         .all(
-          node.type === "symbol"
-            ? { node: symbol! }
-            : bounds(store, node.path),
+          node.type === "symbol" ? { node: symbol! } : bounds(store, node.path),
         )
         .map((row) => ({
           direction,
@@ -376,7 +374,10 @@ function firstLink(
        WHERE ${node.type === "file" ? "l.id>=? AND l.id<?" : "l.source=?"} AND ${counted} AND ${where}
        ORDER BY rank,l.start`,
     ).iterate(...range)) {
-      if (first && (first.row.rank !== row.rank || first.row.start !== row.start))
+      if (
+        first &&
+        (first.row.rank !== row.rank || first.row.start !== row.start)
+      )
         break;
       const id = linkId(store, rows, row);
       if (!first || id < first.id) first = { row, id };

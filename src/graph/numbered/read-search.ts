@@ -37,8 +37,7 @@ const KEYS = firstKey(1);
 /** The declarations `s` with their file `f` inside `path`, gone through file
  * by file for a small part of the project, or else as `s` is found. */
 function declarationsIn(rows: Rows, path: search.SearchPath) {
-  const byFile =
-    typeof path !== "string" && ("file" in path || !path.broad());
+  const byFile = typeof path !== "string" && ("file" in path || !path.broad());
   const kind = "CROSS JOIN word k ON k.id=s.kind";
   const joins = `CROSS JOIN file f ON f.id=${fileOfKey("s.id")} ${kind}`;
   const every = `${rows.symbol} s ${joins}`;
@@ -89,7 +88,8 @@ export function* nameTiers(
   // The orders of the indexes that the store in use takes its pages from.
   const byName =
     path && typeof path === "string" ? "f.path,s.public" : "s.public";
-  const exact = typeof path === "string" ? "f.path,s.public" : "s.name,s.public";
+  const exact =
+    typeof path === "string" ? "f.path,s.public" : "s.name,s.public";
 
   yield ids(tier("every", "s.name=:text", exact));
   yield ids(
@@ -190,9 +190,7 @@ export const matchingNotes = (
   });
 
 /** The totals per file and pair of files that folder levels are read from. */
-export const currentRollup = (
-  store: NumberedStore,
-): FolderRollup | undefined =>
+export const currentRollup = (store: NumberedStore): FolderRollup | undefined =>
   read(store, (rows) => ({
     db: store.db,
     files: rows.analysed

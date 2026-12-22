@@ -58,8 +58,7 @@ const openFrom = (
     ? openByFile(
         store,
         rows,
-        (link) =>
-          link.sourceId === id && (!kinds || kinds.includes(link.kind)),
+        (link) => link.sourceId === id && (!kinds || kinds.includes(link.kind)),
         [symbol.file],
       )
     : [];
@@ -98,7 +97,12 @@ const ofModule = (
       .map((row) => ({ id: Number(row.id), path: textOf(row.path) }))
       .filter(({ path }) => !paths || paths.has(path));
     if (!rows.analysed)
-      return openByFile(store, rows, undefined, files.map((f) => f.path));
+      return openByFile(
+        store,
+        rows,
+        undefined,
+        files.map((f) => f.path),
+      );
     const found: GraphLink[] = [];
     for (const { id } of files) {
       const end = parsedOnly ? addedLinkKey(id, 0) : firstKey(id + 1);
@@ -218,7 +222,13 @@ export function callLinks(
   return read(store, (rows) => {
     const key = symbolAt(store, rows, id);
     return rows.analysed && key !== undefined
-      ? inSourceOrder(store, rows, listed, [firstPerTarget(store, rows, key)], limit)
+      ? inSourceOrder(
+          store,
+          rows,
+          listed,
+          [firstPerTarget(store, rows, key)],
+          limit,
+        )
       : [];
   });
 }
@@ -229,7 +239,10 @@ function firstPerTarget(
   rows: Rows,
   source: number,
 ): string {
-  const first = new Map<unknown, { row: Record<string, unknown>; id: string }>();
+  const first = new Map<
+    unknown,
+    { row: Record<string, unknown>; id: string }
+  >();
   for (const row of statement(
     store,
     `SELECT l.id,l.public,l.start,coalesce(l.target,c.symbol) AS target
@@ -242,9 +255,7 @@ function firstPerTarget(
     const id = linkId(store, rows, row);
     if (!known || id < known.id) first.set(row.target, { row, id });
   }
-  return keyList(
-    new Set([...first.values()].map(({ row }) => Number(row.id))),
-  );
+  return keyList(new Set([...first.values()].map(({ row }) => Number(row.id))));
 }
 export const linksForFile = (
   store: NumberedStore,
@@ -417,7 +428,10 @@ function storedHints(
   kinds: readonly string[] | undefined,
 ): Hint[] {
   const relevant = targets.map(
-    (_, i) => `((instr(l.name,?)>0 OR instr(l.data,?)>0 OR (instr(l.data,?)>0 AND EXISTS(
+    (
+      _,
+      i,
+    ) => `((instr(l.name,?)>0 OR instr(l.data,?)>0 OR (instr(l.data,?)>0 AND EXISTS(
         SELECT 1 FROM json_each(l.data,'$.targets') hint
         WHERE CASE WHEN hint.type='object' THEN json_extract(hint.value,'$.file') END=?
           AND CASE WHEN hint.type='object' THEN json_extract(hint.value,'$.key') END=?)))

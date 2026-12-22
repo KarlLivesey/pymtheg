@@ -17,13 +17,7 @@ import {
   draftObjects,
   type Draft,
 } from "./link-rows.js";
-import {
-  dataOf,
-  fileKeys,
-  pathsOf,
-  read,
-  type Rows,
-} from "./read.js";
+import { dataOf, fileKeys, pathsOf, read, type Rows } from "./read.js";
 import { fileNumber, statement, type NumberedStore } from "./store.js";
 import { textColumn, textOf } from "./text.js";
 
@@ -174,7 +168,9 @@ export const resolutionFiles = (
         result: {
           status: statusOf(row),
           diagnostics: JSON.parse(row.diagnostics as string) as Diagnostic[],
-          links: draftObjects(analysedLinks(store, rows, file, keyOf, linkKinds)),
+          links: draftObjects(
+            analysedLinks(store, rows, file, keyOf, linkKinds),
+          ),
           ...dataOf(row.facts),
         },
       };

@@ -85,7 +85,10 @@ type Questions = {
 const some = <T>(all: readonly T[], n: number): T[] =>
   all.length <= n
     ? [...all]
-    : Array.from({ length: n }, (_, i) => all[Math.floor((i * all.length) / n)]!);
+    : Array.from(
+        { length: n },
+        (_, i) => all[Math.floor((i * all.length) / n)]!,
+      );
 function busiest(values: Iterable<string | null>, n: number): string[] {
   const counts = new Map<string, number>();
   for (const value of values)
@@ -106,7 +109,10 @@ function questionsFor({ reads }: OpenGraph): Questions {
   const problems = all.filter((file) => file.status !== "clean");
   const paths = [
     ...new Set([
-      ...busiest(links.map((link) => link.file), 8),
+      ...busiest(
+        links.map((link) => link.file),
+        8,
+      ),
       ...some(problems, 6).map((file) => file.path),
       ...some(all, 20).map((file) => file.path),
       "no/such.ts",
@@ -114,9 +120,18 @@ function questionsFor({ reads }: OpenGraph): Questions {
   ];
   const ids = [
     ...new Set([
-      ...busiest(links.map((link) => link.targetId), 8),
-      ...busiest(links.map((link) => link.sourceId), 8),
-      ...busiest(links.flatMap((link) => link.candidates.map((c) => c.id)), 6),
+      ...busiest(
+        links.map((link) => link.targetId),
+        8,
+      ),
+      ...busiest(
+        links.map((link) => link.sourceId),
+        8,
+      ),
+      ...busiest(
+        links.flatMap((link) => link.candidates.map((c) => c.id)),
+        6,
+      ),
       ...some(symbols, 20).map((symbol) => symbol.id),
       NO_SYMBOL,
       "missing",
@@ -126,7 +141,13 @@ function questionsFor({ reads }: OpenGraph): Questions {
   const kinds = [...new Set(links.map((link) => link.kind))];
   const modules = [...new Set(all.map((file) => file.module)), "none"];
   const libraries = links.flatMap((link) => link.libraries ?? []);
-  const units = [...busiest(libraries.map((l) => l.unit), 5), "none"];
+  const units = [
+    ...busiest(
+      libraries.map((l) => l.unit),
+      5,
+    ),
+    "none",
+  ];
   const names = [
     ...some(asked, 10).map((symbol) => symbol.name),
     ...some(asked, 5).map((symbol) => symbol.identity),
@@ -149,7 +170,10 @@ function questionsFor({ reads }: OpenGraph): Questions {
   ];
   const unit = libraries.find((l) => l.symbol !== undefined);
   const limits = [1, 7, 200];
-  const byModule = modules.map((m): [string, Set<string>] => [m, new Set(paths)]);
+  const byModule = modules.map((m): [string, Set<string>] => [
+    m,
+    new Set(paths),
+  ]);
   const searched = [
     ...texts.flatMap((text): [string, string][] => [
       [text, ""],
@@ -192,7 +216,9 @@ function questionsFor({ reads }: OpenGraph): Questions {
     ]),
     libraryUses: [
       ...units.map((u): [string, undefined, number] => [u, undefined, 50]),
-      ...(unit ? [[unit.unit, unit.symbol, 50] as [string, string, number]] : []),
+      ...(unit
+        ? [[unit.unit, unit.symbol, 50] as [string, string, number]]
+        : []),
     ],
     libraryUseCount: [
       ...units.map((u): [string, undefined] => [u, undefined]),
@@ -292,7 +318,11 @@ function questionsFor({ reads }: OpenGraph): Questions {
         path,
       ]),
       ...texts.flatMap((text) => [
-        (): [string, number, { file: string }] => [text, 41, { file: paths[0]! }],
+        (): [string, number, { file: string }] => [
+          text,
+          41,
+          { file: paths[0]! },
+        ],
         ...inside.map(
           (dir) =>
             (own: GraphReads): Parameters<GraphReads["nameTiers"]> => [
@@ -322,14 +352,12 @@ function questionsFor({ reads }: OpenGraph): Questions {
       ]),
     ],
     matchingNotes: [
-      ...searched.map(
-        ([text, path]): [string, number, string[], string] => [
-          text,
-          NOTES,
-          ids.slice(0, 5),
-          path,
-        ],
-      ),
+      ...searched.map(([text, path]): [string, number, string[], string] => [
+        text,
+        NOTES,
+        ids.slice(0, 5),
+        path,
+      ]),
       ...texts.flatMap((text) => [
         (): Parameters<GraphReads["matchingNotes"]> => [
           text,
@@ -456,7 +484,8 @@ export function compareReads(
       read: name,
       questions: a!.length,
       answered: a!.filter(
-        (answer) => !["undefined", "null", "[]", "{}", "false", "0"].includes(answer),
+        (answer) =>
+          !["undefined", "null", "[]", "{}", "false", "0"].includes(answer),
       ).length,
       different: a!.flatMap((answer, i) =>
         answer === b![i]
@@ -478,7 +507,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   if (!existsSync(to!)) writeNumbered(stored, to!);
   const numbered = openGraphReads(to!);
   console.log(JSON.stringify(stored.reads.counts()));
-  console.log("read | questions | answered | different | stored ms | numbered ms | ratio");
+  console.log(
+    "read | questions | answered | different | stored ms | numbered ms | ratio",
+  );
   const all = compareReads(
     stored,
     numbered,

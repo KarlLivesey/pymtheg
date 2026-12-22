@@ -19,6 +19,7 @@ import {
   fileKeys,
   fileOf,
   lookUp,
+  rowArrays,
   symbolFields,
   symbolId,
   wordAt,
@@ -93,25 +94,24 @@ export function analysedLinks(
       .filter((link) => !kinds || kinds.includes(link.kind))
       .map(({ data, ...fields }) => ({ fields, data: jsonColumn(data) }));
   }
-  return statement(
+  return rowArrays(
     store,
     `SELECT source,name,kind,start,stop,data FROM link WHERE id>=? AND id<?
      ${kinds ? `AND kind IN ${wordsOf}` : ""} ORDER BY id`,
-  )
-    .all(
+    [
       firstKey(file),
       addedLinkKey(file, 0),
       ...(kinds ? [JSON.stringify(kinds)] : []),
-    )
-    .map((row) => ({
-      fields: {
-        sourceKey: row.source === null ? null : keyOf(Number(row.source)),
-        kind: wordAt(store, row.kind),
-        targetName: textOf(row.name),
-        range: { start: Number(row.start), end: Number(row.stop) },
-      },
-      data: row.data as string | null,
-    }));
+    ],
+  ).map(([source, name, kind, start, stop, data]) => ({
+    fields: {
+      sourceKey: source === null ? null : keyOf(Number(source)),
+      kind: wordAt(store, kind),
+      targetName: textOf(name),
+      range: { start: Number(start), end: Number(stop) },
+    },
+    data: data as string | null,
+  }));
 }
 
 /** The links of a file whose index has not finished: none is decided. */
@@ -130,11 +130,11 @@ export function openLinks(
     symbols: draftObjects([...symbols.values()]),
     links: draftObjects(
       analysedLinks(
-      store,
-      rows,
-      file,
-      (symbol) => symbols.get(symbol)!.fields.key,
-    )
+        store,
+        rows,
+        file,
+        (symbol) => symbols.get(symbol)!.fields.key,
+      ),
     ),
   };
   return fileFacts(store.projectId, { path, module, result }).links;
@@ -171,40 +171,52 @@ export function* decidedLinks(
     targets === "shown"
       ? `l.state,l.target,${among("symbol", "candidate")} AS members,${among("library", "library_use")} AS libraries`
       : "0 AS state,NULL AS target,NULL AS members,NULL AS libraries";
-  for (const row of statement(
+  for (const [
+    id,
+    added,
+    from,
+    kind,
+    start,
+    stop,
+    name,
+    data,
+    state,
+    to,
+    members,
+    libraries,
+  ] of rowArrays(
     store,
     `SELECT l.id,l.public,l.source,l.kind,l.start,l.stop,l.name,l.data,${reach} FROM decided_link l WHERE ${where}`,
-  ).iterate(...values)) {
-    const key = Number(row.id);
+    values,
+  )) {
+    const key = Number(id);
     const { path, module, status } = fileOf(store, rows, key);
-    const source =
-      row.source === null ? null : symbolOf(store, rows, Number(row.source));
-    const target =
-      row.target === null ? null : symbolOf(store, rows, Number(row.target));
+    const source = from === null ? null : symbolOf(store, rows, Number(from));
+    const target = to === null ? null : symbolOf(store, rows, Number(to));
     const link: GraphLink = {
       sourceKey: source && source.key,
-      kind: wordAt(store, row.kind),
-      targetName: textOf(row.name),
-      range: { start: Number(row.start), end: Number(row.stop) },
-      ...dataOf(row.data),
-      id: linkId(store, rows, row),
+      kind: wordAt(store, kind),
+      targetName: textOf(name),
+      range: { start: Number(start), end: Number(stop) },
+      ...dataOf(data),
+      id: linkId(store, rows, { id, public: added }),
       file: path,
       module,
-      origin: row.public === null ? "parse" : "analysis",
+      origin: added === null ? "parse" : "analysis",
       sourceId: source && source.id,
       targetId: target && target.id,
       sourceStatus: status,
       targetStatus: target && target.status,
-      candidates: numbers(row.members)
+      candidates: numbers(members)
         .map((member) => {
           const { id, status } = symbolOf(store, rows, member);
           return { id, status };
         })
         .sort(byId),
-      resolution: linkStates[Number(row.state)]!,
+      resolution: linkStates[Number(state)]!,
     };
-    if (row.libraries !== null)
-      link.libraries = numbers(row.libraries)
+    if (libraries !== null)
+      link.libraries = numbers(libraries)
         .map((library) => libraryOf(store, rows, library))
         .sort(byId);
     yield [key, link];
@@ -221,11 +233,7 @@ export const decidedById = (
 ): GraphLink[] =>
   Array.from(decidedLinks(...selection), ([, link]) => link).sort(byId);
 
-const symbolOf = (
-  store: NumberedStore,
-  rows: Rows,
-  key: number,
-): SymbolFacts =>
+const symbolOf = (store: NumberedStore, rows: Rows, key: number): SymbolFacts =>
   lookUp(rows.symbols, key, () => {
     const row = statement(
       store,
@@ -288,9 +296,7 @@ export function inSourceOrder(
     last = row;
   }
   return Array.from(decidedLinks(store, rows, listed, [keyList(places.keys())]))
-    .sort(
-      ([a, x], [b, y]) => places.get(a)! - places.get(b)! || byId(x, y),
-    )
+    .sort(([a, x], [b, y]) => places.get(a)! - places.get(b)! || byId(x, y))
     .slice(0, limit)
     .map(([, link]) => link);
 }

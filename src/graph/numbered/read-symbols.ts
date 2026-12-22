@@ -22,7 +22,8 @@ import { fileNumber, statement, type NumberedStore } from "./store.js";
 import { textColumn, textOf } from "./text.js";
 
 const identity = "coalesce(s.identity,s.name)";
-const anonymous = "CASE WHEN json_extract(s.data,'$.anonymous') THEN 1 ELSE 0 END";
+const anonymous =
+  "CASE WHEN json_extract(s.data,'$.anonymous') THEN 1 ELSE 0 END";
 const scoped = "coalesce(json_extract(s.data,'$.scoped'),0)";
 
 export const findSymbols = (
@@ -120,13 +121,15 @@ export const searchSymbols = (
 export const symbolWordRows = (store: NumberedStore) =>
   readEach(store, function* (rows) {
     // Not a kept statement: another walk may begin before this one ends.
-    for (const row of store.db.prepare(
-      `SELECT ${symbolId("s")} AS id,s.id AS symbol,s.name,${identity} AS identity,s.kind,s.start,
+    for (const row of store.db
+      .prepare(
+        `SELECT ${symbolId("s")} AS id,s.id AS symbol,s.name,${identity} AS identity,s.kind,s.start,
          json_extract(s.data,'$.doc') AS doc
        FROM ${rows.symbol} s
        WHERE NOT coalesce(json_extract(s.data,'$.anonymous'),0) AND NOT ${scoped}
        ORDER BY s.public`,
-    ).iterate())
+      )
+      .iterate())
       yield {
         id: row.id as string,
         name: textOf(row.name),

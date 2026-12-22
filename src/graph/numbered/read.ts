@@ -1,14 +1,9 @@
 // SPDX-License-Identifier: MIT
 // What every read of a graph stored by number shares: which rows answer it,
 // and one state of the database for all its statements.
-import type { SQLInputValue } from "node:sqlite";
+import type { SQLInputValue, SQLOutputValue } from "node:sqlite";
 import { parsedLinkIds } from "../identity.js";
-import type {
-  GraphLibrary,
-  GraphSymbol,
-  Json,
-  ParseStatus,
-} from "../types.js";
+import type { GraphLibrary, GraphSymbol, Json, ParseStatus } from "../types.js";
 import { byPublicId } from "./schema.js";
 import { fileOfKey, firstKey, idBytes } from "./keys.js";
 import { isFinished } from "./run.js";
@@ -61,17 +56,15 @@ function rowsOf(store: NumberedStore): Rows {
 export const atSyntaxLevel = (store: NumberedStore): boolean =>
   !isFinished(store);
 
-/** Runs one read. A finish drops the parsed files, so until then the read
- * holds one state of the database for all its statements. */
+/** Runs one read on one state of the database: a finish drops the parsed
+ * files, and a transaction for each statement costs more than many of them. */
 export function read<T>(store: NumberedStore, answer: (rows: Rows) => T): T {
   store.readCheckpoint?.();
-  if (store.readsAnalysed || store.db.isTransaction)
-    return answer(rowsOf(store));
-  store.db.exec("BEGIN");
+  const held = hold(store);
   try {
     return answer(rowsOf(store));
   } finally {
-    if (store.db.isTransaction) store.db.exec("COMMIT");
+    if (held) letGo(store);
   }
 }
 /** `read` for an answer handed over piece by piece. */
@@ -80,13 +73,20 @@ export function* readEach<T>(
   answer: (rows: Rows) => Iterable<T>,
 ): Generator<T> {
   store.readCheckpoint?.();
-  const held = !store.readsAnalysed && !store.db.isTransaction;
-  if (held) store.db.exec("BEGIN");
+  const held = hold(store);
   try {
     yield* answer(rowsOf(store));
   } finally {
-    if (held && store.db.isTransaction) store.db.exec("COMMIT");
+    if (held) letGo(store);
   }
+}
+function hold(store: NumberedStore): boolean {
+  if (store.db.isTransaction) return false;
+  statement(store, "BEGIN").run();
+  return true;
+}
+function letGo(store: NumberedStore): void {
+  if (store.db.isTransaction) statement(store, "COMMIT").run();
 }
 
 /** The number of a kind or module given by its text; none matches null. */
@@ -184,13 +184,13 @@ export const selectSymbols = (
   order = "s.public",
   joins = "",
 ): GraphSymbol[] =>
-  Array.from(
-    statement(
-      store,
-      `SELECT ${symbolId("s")} AS publicId,s.id,s.key,s.name,s.identity,s.kind,s.start,s.stop,s.ordinal,s.data
+  statement(
+    store,
+    `SELECT ${symbolId("s")} AS publicId,s.id,s.key,s.name,s.identity,s.kind,s.start,s.stop,s.ordinal,s.data
        FROM ${rows.symbol} s ${joins} WHERE ${where} ORDER BY ${order}`,
-    ).iterate(...values),
-    (row): GraphSymbol => {
+  )
+    .all(...values)
+    .map((row): GraphSymbol => {
       const { path, module, status } = fileOf(store, rows, Number(row.id));
       return {
         ...symbolFields(store, row),
@@ -201,8 +201,7 @@ export const selectSymbols = (
         module,
         status,
       };
-    },
-  );
+    });
 /** What its analysis gave of a symbol, but for its data. */
 export const symbolFields = (
   store: NumberedStore,
@@ -214,6 +213,18 @@ export const symbolFields = (
   identity: textOf(row.identity ?? row.name),
   range: { start: Number(row.start), end: Number(row.stop) },
 });
+/** Runs a selection whose rows come as arrays, in the order of its columns:
+ * for many rows that costs half as much as an object each. */
+export function rowArrays(
+  store: NumberedStore,
+  sql: string,
+  values: SQLInputValue[],
+): SQLOutputValue[][] {
+  const select = statement(store, sql);
+  select.setReturnArrays(true);
+  return select.all(...values) as unknown as SQLOutputValue[][];
+}
+
 /** The paths of the stored files, or of those with `status`. */
 export const pathsOf = (
   store: NumberedStore,
