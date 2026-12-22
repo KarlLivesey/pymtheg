@@ -8,7 +8,7 @@
 import type { DatabaseSync } from "node:sqlite";
 
 /** `contains` records nesting; the rollup counts dependencies. */
-const STRUCTURE = "contains";
+export const STRUCTURE = "contains";
 
 /** The rollup's own tables (also built by Studio for a store without them). */
 export const rollupData = `CREATE TABLE IF NOT EXISTS graph_rollup_files(path TEXT PRIMARY KEY,symbols INTEGER NOT NULL) WITHOUT ROWID;

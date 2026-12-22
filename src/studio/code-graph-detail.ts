@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 // One node of Studio's code graph in detail: its links in and out counted by
-// kind and class, its note, and its stored source. Every count is an indexed
-// SQL aggregate of the node's own links.
+// kind and class, its note, and its stored source.
 import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
 import { lineOf } from "../shared/lines.js";
 import { nearMatches, selectSymbols } from "../graph/command-queries-select.js";
@@ -9,41 +8,35 @@ import { queryView } from "../graph/command-queries-view.js";
 import type { GraphSymbol } from "../graph/types.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
-import { linkEnd } from "../graph/store-link-ends.js";
-import { problemStatus } from "../graph/store-schema.js";
+import { checkedPath } from "../graph/store-folders.js";
 import {
-  fileRows,
   folderSearch,
+  matchingFiles,
+  matchingNotes,
   nameTiers,
-  noteRows,
-  searchExcerpt,
   type FileFilter,
   type SearchPath,
-} from "./code-graph-search.js";
+} from "../graph/store-search.js";
 import {
-  checkedPath,
-  FILE_SYMBOL,
-  fileSummary,
+  adjacentProblems,
+  declarationLabels,
+  fileNote,
+  fileState,
+  linkFan,
+  type FanCount,
+  type NodeRef,
+} from "../graph/store-view.js";
+import {
   fileSource,
   type GraphSource,
   sourceContext,
   type SourceContext,
   sourceLines,
   type SourceCache,
-  STRUCTURE,
 } from "./code-graph.js";
 import { linkHints, type LinkHints } from "./code-graph-hints.js";
 
-export type NodeRef =
-  | { type: "symbol"; id: string }
-  | { type: "file"; path: string };
-export type LinkClass = "resolved" | "all-of" | "unresolved" | "library";
-export interface FanCount {
-  direction: "in" | "out";
-  kind: string;
-  class: LinkClass;
-  count: number;
-}
+export type { FanCount };
 export interface NodeDetail extends LinkHints {
   node: NodeRef;
   exists: boolean;
@@ -109,24 +102,6 @@ export interface SearchHit {
 const SOURCE_LINES = 400,
   SEARCH_LIMIT = 40;
 
-/** How a link reaches its target, as SQL over `l`. */
-const linkClass = `CASE WHEN l.target IS NOT NULL THEN 'resolved'
-  WHEN l.resolution='unresolved' THEN 'unresolved'
-  WHEN EXISTS (SELECT 1 FROM graph_candidates c WHERE c.link=l.id) THEN 'all-of'
-  ELSE 'library' END`;
-
-function fanRows(
-  rows: Record<string, unknown>[],
-  direction: FanCount["direction"],
-): FanCount[] {
-  return rows.map((row) => ({
-    direction,
-    kind: row.kind as string,
-    class: row.class as LinkClass,
-    count: Number(row.n),
-  }));
-}
-
 const noteOf = (data: unknown): string | null =>
   data &&
   typeof data === "object" &&
@@ -140,8 +115,6 @@ export function nodeDetail(
   includeSource = false,
   cache?: SourceCache,
 ): NodeDetail {
-  const db = store.db;
-  store.readCheckpoint?.();
   if (node.type === "symbol") {
     const symbol = graphStore.getSymbol(store, node.id);
     if (!symbol)
@@ -160,30 +133,7 @@ export function nodeDetail(
       };
     const file = fileSource(store, symbol.file, cache);
     const line = declarationLine(file, symbol.range.start);
-    const fan = [
-      ...fanRows(
-        db
-          .prepare(
-            `SELECT l.kind AS kind,${linkClass} AS class,count(*) AS n FROM graph_links l
-             WHERE ${linkEnd("l.source", "?")} AND l.kind<>'${STRUCTURE}' GROUP BY kind,class`,
-          )
-          .all(node.id, node.id),
-        "out",
-      ),
-      ...fanRows(
-        db
-          .prepare(
-            `SELECT kind,'resolved' AS class,count(*) AS n FROM graph_links
-             WHERE ${linkEnd("target", "?")} AND kind<>'${STRUCTURE}' GROUP BY kind
-             UNION ALL
-             SELECT l.kind,'all-of',count(*) FROM graph_candidates c
-             JOIN graph_links l ON l.id=c.link
-             WHERE c.symbol=? AND l.kind<>'${STRUCTURE}' GROUP BY l.kind`,
-          )
-          .all(node.id, node.id, node.id),
-        "in",
-      ),
-    ];
+    const fan = linkFan(store, node);
     return {
       node,
       exists: true,
@@ -203,41 +153,9 @@ export function nodeDetail(
     };
   }
   const path = checkedPath(node.path);
-  const file = fileSummary(store, path);
-  const module = (file?.module as string | undefined) ?? null;
-  const note = db
-    .prepare(
-      `SELECT json_extract(body,'$.data.doc') AS doc FROM graph_symbols
-       WHERE file=? AND ${FILE_SYMBOL} LIMIT 1`,
-    )
-    .get(path);
-  const fan = [
-    ...fanRows(
-      db
-        .prepare(
-          `SELECT l.kind AS kind,${linkClass} AS class,count(*) AS n FROM graph_links l
-           LEFT JOIN graph_symbols t ON t.id=l.target
-           WHERE l.file=? AND l.kind<>'${STRUCTURE}' AND (t.file IS NULL OR t.file<>?)
-           GROUP BY l.kind,class`,
-        )
-        .all(path, path),
-      "out",
-    ),
-    ...fanRows(
-      db
-        .prepare(
-          `SELECT l.kind AS kind,'resolved' AS class,count(*) AS n FROM graph_symbols t
-           JOIN graph_links l ON ${linkEnd("l.target", "t.id")}
-           WHERE t.file=? AND l.file<>? AND l.kind<>'${STRUCTURE}' GROUP BY l.kind
-           UNION ALL
-           SELECT l.kind,'all-of',count(DISTINCT l.id) FROM graph_symbols t
-           JOIN graph_candidates c ON c.symbol=t.id JOIN graph_links l ON l.id=c.link
-           WHERE t.file=? AND l.file<>? AND l.kind<>'${STRUCTURE}' GROUP BY l.kind`,
-        )
-        .all(path, path, path, path),
-      "in",
-    ),
-  ];
+  const file = fileState(store, path);
+  const module = file?.module ?? null;
+  const fan = linkFan(store, node);
   return {
     node,
     exists: !!file,
@@ -245,7 +163,7 @@ export function nodeDetail(
     kind: "file",
     file: path,
     module,
-    status: (file?.status as string | undefined) ?? null,
+    status: file?.status ?? null,
     ...(typeof file?.diagnostic === "string" && {
       diagnostic: file.diagnostic,
       ...(includeSource &&
@@ -253,9 +171,9 @@ export function nodeDetail(
         problemSource(fileSource(store, path, cache), file.diagnosticStart)),
     }),
     ...((file?.status === "failed" || file?.status === "partial") &&
-      adjacentProblems(store, path)),
+      problemNeighbours(store, path)),
     line: null,
-    note: (note?.doc as string | undefined) ?? null,
+    note: fileNote(store, path),
     fan,
     ...linkHints(store, node, module, fan, (offset) =>
       declarationLine(fileSource(store, path, cache), offset),
@@ -316,7 +234,7 @@ export function searchNodes(
   path = "",
 ): SearchHit[] {
   if (isProblemScope(scope))
-    return matchingFiles(store, text.trim(), SEARCH_LIMIT, { problems: scope });
+    return fileHits(store, text.trim(), SEARCH_LIMIT, { problems: scope });
   if (!text.trim()) return [];
   if (scope === "selector" || scope === "suggestions") {
     const view = queryView(store, SEARCH_LIMIT);
@@ -334,10 +252,10 @@ export function searchNodes(
     if (matches.length > hits.length) hits.at(-1)!.moreMatches = true;
     return hits;
   }
-  if (scope === "files") return matchingFiles(store, text, SEARCH_LIMIT);
+  if (scope === "files") return fileHits(store, text, SEARCH_LIMIT);
   if (scope === "folder-files")
-    return matchingFiles(store, text, SEARCH_LIMIT, { folder: path });
-  if (scope === "notes") return matchingNotes(store, text, path);
+    return fileHits(store, text, SEARCH_LIMIT, { folder: path });
+  if (scope === "notes") return noteHits(store, text, path);
   const within =
     scope === "this-file"
       ? { file: path }
@@ -347,9 +265,9 @@ export function searchNodes(
   const names = matchingNames(store, text, within);
   if (scope === "names") return [...names.values()];
   return [
-    ...(scope === "all" ? matchingFiles(store, text, SEARCH_LIMIT / 4) : []),
+    ...(scope === "all" ? fileHits(store, text, SEARCH_LIMIT / 4) : []),
     ...names.values(),
-    ...matchingNotes(store, text, within, names),
+    ...noteHits(store, text, within, names),
   ];
 }
 
@@ -358,36 +276,18 @@ function matchingNames(
   text: string,
   path: SearchPath,
 ) {
-  const db = store.db;
   const found = new Map<string, SearchHit>();
-  const take = (rows: Record<string, unknown>[]) => {
-    for (const row of rows) {
-      if (found.size >= SEARCH_LIMIT) return;
-      const id = row.id as string;
-      if (!found.has(id))
-        found.set(id, {
-          node: { type: "symbol", id },
-          name: (row.identity as string | null) || (row.name as string),
-          kind: row.kind as string,
-          file: row.file as string,
-        });
-    }
-  };
   // Look one ID ahead in each tier. Keep that ID out of the detail query
   // so it cannot displace a visible result when SQLite orders by ID.
   for (const tier of nameTiers(store, text, SEARCH_LIMIT + 1, path)) {
     const ids = tier.slice(0, SEARCH_LIMIT).filter((id) => !found.has(id));
     const more =
       tier.length > SEARCH_LIMIT || found.size + ids.length > SEARCH_LIMIT;
-    if (ids.length && found.size < SEARCH_LIMIT)
-      take(
-        db
-          .prepare(
-            `SELECT id,name,kind,file,json_extract(body,'$.identity') AS identity
-             FROM graph_symbols WHERE id IN (SELECT value FROM json_each(?))`,
-          )
-          .all(JSON.stringify(ids)),
-      );
+    if (ids.length)
+      for (const { id, ...label } of declarationLabels(store, ids)) {
+        if (found.size >= SEARCH_LIMIT) break;
+        found.set(id, { node: { type: "symbol", id }, ...label });
+      }
     if (more) {
       [...found.values()].at(-1)!.moreMatches = true;
       break;
@@ -396,64 +296,50 @@ function matchingNames(
   return found;
 }
 
-/** Seek from the current path in either direction, past any search cutoff. */
-function adjacentProblems(store: SqliteGraphStore, path: string) {
-  const files = `FROM graph_files WHERE ${problemStatus}`;
-  const row = store.db
-    .prepare(
-      `SELECT
-         (SELECT path ${files} AND path<:path ORDER BY path DESC LIMIT 1) AS previousProblem,
-         (SELECT path ${files} AND path>:path ORDER BY path LIMIT 1) AS nextProblem`,
-    )
-    .get({ path })!;
+/** The problems before and after the current one, past any search cutoff. */
+function problemNeighbours(store: SqliteGraphStore, path: string) {
+  const { previous, next } = adjacentProblems(store, path);
   return {
-    ...(typeof row.previousProblem === "string" && {
-      previousProblem: row.previousProblem,
-    }),
-    ...(typeof row.nextProblem === "string" && {
-      nextProblem: row.nextProblem,
-    }),
+    ...(previous !== null && { previousProblem: previous }),
+    ...(next !== null && { nextProblem: next }),
   };
 }
 
-function matchingFiles(
+function fileHits(
   store: SqliteGraphStore,
   text: string,
   limit: number,
   filter?: FileFilter,
 ) {
-  const rows = fileRows(store, text, limit + 1, filter);
+  const files = matchingFiles(store, text, limit + 1, filter);
   const exactPath = filter?.problems === "messages" ? undefined : text;
   // Keep the extra row out of length ranking. An exact path always
   // competes, even when it was found beyond the scanned page.
-  const hits = rows
-    .filter((row, i) => i < limit || row.path === exactPath)
-    .map((row): SearchHit => {
-      const path = row.path as string;
-      return {
+  const hits = files
+    .filter((file, i) => i < limit || file.path === exactPath)
+    .map(
+      ({ path, status, excerpt }): SearchHit => ({
         node: { type: "file", path },
         name: path,
         kind: "file",
         file: path,
-        ...((row.status === "failed" || row.status === "partial") && {
-          problem: row.status,
+        ...((status === "failed" || status === "partial") && {
+          problem: status,
         }),
-        ...(typeof row.passage === "string" && {
-          diagnosticExcerpt: searchExcerpt(row.passage, row.matchAt as number),
-        }),
-      };
-    })
+        ...(excerpt !== undefined && { diagnosticExcerpt: excerpt }),
+      }),
+    )
     .sort((a, b) => {
       const exact = Number(b.name === exactPath) - Number(a.name === exactPath);
       // Keep the problem list in path order after any exact match.
       if (exact || filter?.problems) return exact;
       return a.name.length - b.name.length || a.name.localeCompare(b.name);
     });
-  if (rows.length > limit) hits[limit - 1]!.moreMatches = true;
+  if (files.length > limit) hits[limit - 1]!.moreMatches = true;
   return hits.slice(0, limit);
 }
 
-function matchingNotes(
+function noteHits(
   store: SqliteGraphStore,
   text: string,
   path: SearchPath,
@@ -461,7 +347,7 @@ function matchingNotes(
 ) {
   const shown = names ? [...names.keys()] : [];
   const limit = SEARCH_LIMIT / 2;
-  const rows = noteRows(store, text, limit + 1, shown, path);
+  const rows = matchingNotes(store, text, limit + 1, shown, path);
   const hits = rows.slice(0, limit).map(
     (row): SearchHit => ({
       node: { type: "symbol", id: row.id },

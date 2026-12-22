@@ -5,18 +5,23 @@
 // counted, never listed; a file's level reads only that file's own links.
 import { FILE_PAGE_SIZE } from "../shared/graph-pages.js";
 import { extendLineStarts, lineOf } from "../shared/lines.js";
-import { linkEnd } from "../graph/store-link-ends.js";
-import { fileSummaryIndex } from "../graph/store-schema.js";
 import type { SqliteGraphStore } from "../graph/store.js";
 import * as graphStore from "../graph/store.js";
+import { checkedPath } from "../graph/store-folders.js";
+import {
+  fileDeclarations,
+  filesLinkingTo,
+  fileState,
+  linksFromFile,
+  linksIntoFile,
+  openLinksOfFile,
+  type EdgeClass,
+  type FileDeclaration,
+  type OpenClass,
+} from "../graph/store-view.js";
 
-/**
- * How a counted link reaches its target. `resolved`: one target.
- * `all-of`: a complete set of several targets that are all real (each one
- * gets the link). Links whose target cannot be known, or that only reach a
- * library outside the project, are counted per node in `open` instead.
- */
-export type EdgeClass = "resolved" | "all-of";
+/** Links whose target cannot be known, or that only reach a library outside
+ * the project, are counted per node in `open` instead. */
 export interface CodeGraphEdge {
   from: string;
   to: string;
@@ -27,7 +32,7 @@ export interface CodeGraphEdge {
 export interface OpenCount {
   node: string;
   kind: string;
-  resolution: "unresolved" | "library";
+  resolution: OpenClass;
   count: number;
 }
 export interface SymbolNode {
@@ -65,16 +70,8 @@ export interface FileView {
   open: OpenCount[];
 }
 
-/** `contains` records nesting; it is shown as structure, not as a dependency. */
-export const STRUCTURE = "contains";
-/** The file node already represents the file symbol. Go and Rust give it
- * the key "file", TypeScript and JavaScript "module". A real declaration
- * can have the same range and even the same kind (an inline Rust module). */
-export const FILE_SYMBOL =
-  "kind IN ('file','module') AND json_extract(body,'$.key') IN ('file','module')";
-export const OUTSIDE = "@outside",
-  MORE = "@more",
-  OTHERS = "@others",
+export const MORE = "@more";
+const OTHERS = "@others",
   FILE_ITSELF = "@file";
 /** Declaration kinds whose nested declarations are locals (folded). */
 const BODY_KINDS = new Set([
@@ -88,35 +85,17 @@ const BODY_KINDS = new Set([
 const FOLDED_KINDS = new Set(["field", "property", "parameter", "variant"]);
 const FILE_LIMIT = 24;
 
-/** A project-relative folder: empty for the root; no `.`, `..` or empty segments. */
-export function checkedPath(path: string): string {
-  if (
-    path !== "" &&
-    (path.startsWith("/") ||
-      path.includes("\\") ||
-      path.split("/").some((part) => !part || part === "." || part === ".."))
-  )
-    throw Error("Expected a project-relative POSIX path");
-  return path;
-}
-
-/** In SQLite's binary order, '0' immediately follows '/'. The half-open
- * range includes every descendant of a non-root folder. */
-export function folderRange(dir: string) {
-  return { prefix: checkedPath(dir) + "/", end: dir + "0" };
-}
-
 function openCounts(
-  rows: Record<string, unknown>[],
-  node: (id: string) => string,
+  links: ReturnType<typeof openLinksOfFile>,
+  node: (id: string | null) => string,
 ): OpenCount[] {
   const counts = new Map<string, OpenCount>();
-  for (const row of rows) {
+  for (const link of links) {
     const item = {
-      node: node(row.node as string),
-      kind: row.kind as string,
-      resolution: row.resolution as OpenCount["resolution"],
-      count: Number(row.n),
+      node: node(link.source),
+      kind: link.kind,
+      resolution: link.class,
+      count: link.count,
     };
     const key = JSON.stringify([item.node, item.kind, item.resolution]);
     const seen = counts.get(key);
@@ -126,35 +105,8 @@ function openCounts(
   return [...counts.values()];
 }
 
-interface Declaration {
-  id: string;
-  name: string;
-  identity: string;
-  kind: string;
-  start: number;
-  end: number;
-  scoped: boolean;
+interface Declaration extends Omit<FileDeclaration, "doc"> {
   note: string | null;
-}
-
-/** Match the expression stored in the summary index to avoid reading source. */
-const diagnostic = "json_extract(body,'$.result.diagnostics[0]')";
-export const firstDiagnostic = `json_extract(${diagnostic},'$.message')`;
-
-export function fileSummary(store: SqliteGraphStore, path: string) {
-  const db = store.db;
-  return db
-    .prepare(
-      `SELECT status,json_extract(body,'$.module') AS module,
-         CASE WHEN status IN ('failed','partial') THEN
-           ${firstDiagnostic}
-         END AS diagnostic,
-         CASE WHEN status IN ('failed','partial') THEN
-           json_extract(${diagnostic},'$.range.start')
-         END AS diagnosticStart
-       FROM graph_files${fileSummaryIndex(db)} WHERE path=?`,
-    )
-    .get(path);
 }
 
 export interface GraphSource {
@@ -299,33 +251,15 @@ export function fileView(
   anchor = "",
 ): FileView {
   checkedPath(path);
-  const db = store.db;
-  store.readCheckpoint?.();
-  const file = fileSummary(store, path);
+  const file = fileState(store, path);
   const starts = sourceLines(fileSource(store, path, cache));
-  const declarations: Declaration[] = db
-    .prepare(
-      // One parse of each body for all the fields read from it.
-      `SELECT id,name,kind,json_extract(body,'$.identity','$.range.start',
-        '$.range.end','$.data.scoped','$.data.doc') AS fields
-       FROM graph_symbols WHERE file=? AND NOT (${FILE_SYMBOL})`,
-    )
-    .all(path)
-    .map((row) => {
-      const [identity, start, end, scoped, doc] = JSON.parse(
-        row.fields as string,
-      ) as [string, number, number, unknown, string | null];
-      return {
-        id: row.id as string,
-        name: row.name as string,
-        identity,
-        kind: row.kind as string,
-        start: Number(start),
-        end: Number(end),
-        scoped: !!scoped,
+  const declarations = fileDeclarations(store, path)
+    .map(
+      ({ doc, ...d }): Declaration => ({
+        ...d,
         note: doc?.split("\n")[0]?.slice(0, 240) ?? null,
-      };
-    })
+      }),
+    )
     .sort((a, b) => a.start - b.start || b.end - a.end);
   const { symbols, more, current, local } = declarationPage(
     declarations,
@@ -353,81 +287,25 @@ export function fileView(
     fileCounts.set(other, (fileCounts.get(other) ?? 0) + 1);
     return [from, to] as const;
   };
-  store.readCheckpoint?.();
-  for (const row of db
-    .prepare(
-      // A target in another file is counted per file, not per declaration.
-      `SELECT l.source AS source,CASE WHEN t.file=:path THEN t.id END AS target,
-         t.file AS file,l.kind AS kind,'resolved' AS class,count(*) AS n
-       FROM graph_links l JOIN graph_symbols t ON t.id=l.target
-       WHERE l.file=:path AND l.kind<>'${STRUCTURE}' GROUP BY l.source,2,t.file,l.kind
-       UNION ALL
-       SELECT l.source,t.id,t.file,l.kind,'all-of',count(*) FROM graph_links l
-       JOIN graph_candidates c ON c.link=l.id JOIN graph_symbols t ON t.id=c.symbol
-       WHERE l.file=:path AND +l.target IS NULL AND +l.resolution='resolved' AND l.kind<>'${STRUCTURE}'
-       GROUP BY l.source,t.id,l.kind`,
-    )
-    .iterate({ path })) {
-    const from = local(row.source as string | null),
-      target = row.file as string;
+  // A target in another file is counted per file, not per declaration.
+  for (const link of linksFromFile(store, path)) {
+    const from = local(link.source);
     const [a, b] =
-      target === path
-        ? [from, local(row.target as string)]
-        : outside(target, from, "file:" + target);
-    pending.push([
-      a,
-      b,
-      row.kind as string,
-      row.class as EdgeClass,
-      Number(row.n),
-    ]);
+      link.file === path
+        ? [from, local(link.target)]
+        : outside(link.file, from, "file:" + link.file);
+    pending.push([a, b, link.kind, link.class, link.count]);
   }
   // Links into this file: the files with the most are read one by one; any
-  // number of others are counted together, per declaration, in SQL.
-  const incoming = `FROM graph_symbols t JOIN graph_links l ON ${linkEnd("l.target", "t.id")}
-    WHERE t.file=:path AND l.file<>:path AND l.kind<>'${STRUCTURE}'`;
-  const incomingAllOf = `FROM graph_symbols t JOIN graph_candidates c ON c.symbol=t.id
-    JOIN graph_links l ON l.id=c.link
-    WHERE t.file=:path AND l.file<>:path AND l.kind<>'${STRUCTURE}'`;
-  store.readCheckpoint?.();
-  // The busiest files, and (in the same read) how many files link in.
-  const busiestRows = db
-    .prepare(
-      `SELECT file,sum(n) AS n,count(*) OVER () AS files FROM
-       (SELECT l.file AS file,count(*) AS n ${incoming} GROUP BY l.file
-        UNION ALL SELECT l.file,count(*) ${incomingAllOf} GROUP BY l.file)
-       GROUP BY file ORDER BY n DESC,file LIMIT ${FILE_LIMIT}`,
-    )
-    .all({ path });
-  const busiest = busiestRows.map((row) => row.file as string);
-  const incomingFiles = Number(busiestRows[0]?.files ?? 0);
-  const top = JSON.stringify(busiest);
-  const fromTop = "l.file IN (SELECT value FROM json_each(:top))";
-  store.readCheckpoint?.();
-  for (const row of db
-    .prepare(
-      `SELECT l.file AS file,t.id AS target,l.kind AS kind,'resolved' AS class,count(*) AS n
-       ${incoming} AND ${fromTop} GROUP BY l.file,t.id,l.kind
-       UNION ALL SELECT l.file,t.id,l.kind,'all-of',count(*)
-       ${incomingAllOf} AND ${fromTop} GROUP BY l.file,t.id,l.kind
-       UNION ALL SELECT NULL,t.id,l.kind,'resolved',count(*)
-       ${incoming} AND NOT ${fromTop} GROUP BY t.id,l.kind
-       UNION ALL SELECT NULL,t.id,l.kind,'all-of',count(*)
-       ${incomingAllOf} AND NOT ${fromTop} GROUP BY t.id,l.kind`,
-    )
-    .iterate({ path, top })) {
-    const source = row.file as string | null;
+  // number of others are counted together, per declaration.
+  const { busiest, total } = filesLinkingTo(store, path, FILE_LIMIT);
+  for (const link of linksIntoFile(store, path, busiest)) {
+    const to = local(link.target);
     const [a, b] =
-      source === null
-        ? [OTHERS, local(row.target as string)]
-        : outside(source, "file:" + source, local(row.target as string));
-    pending.push([
-      a,
-      b,
-      row.kind as string,
-      row.class as EdgeClass,
-      Number(row.n),
-    ]);
+      link.file === null
+        ? [OTHERS, to]
+        : outside(link.file, "file:" + link.file, to);
+    pending.push([a, b, link.kind, link.class, link.count]);
   }
   // The files with the most links are shown; the rest share one node.
   const files = [...fileCounts]
@@ -439,22 +317,11 @@ export function fileView(
     id.startsWith("file:") && !shownFiles.has(id) ? OTHERS : id;
   for (const [a, b, kind, edgeClass, n] of pending)
     add(fileNode(a), fileNode(b), kind, edgeClass, n);
-  store.readCheckpoint?.();
-  const openRows = db
-    .prepare(
-      `SELECT l.source AS node,l.kind AS kind,
-        CASE WHEN l.resolution='unresolved' THEN 'unresolved' ELSE 'library' END AS resolution,
-        count(*) AS n FROM graph_links l
-       WHERE l.file=? AND l.kind<>'${STRUCTURE}' AND +l.target IS NULL
-         AND NOT EXISTS (SELECT 1 FROM graph_candidates c WHERE c.link=l.id)
-       GROUP BY node,kind,resolution`,
-    )
-    .all(path);
   return {
     path,
     exists: !!file,
-    module: (file?.module as string | undefined) ?? null,
-    status: (file?.status as string | undefined) ?? null,
+    module: file?.module ?? null,
+    status: file?.status ?? null,
     symbols,
     page: current,
     more,
@@ -462,10 +329,9 @@ export function fileView(
     // Files linked either way beyond those shown (in, out, or both).
     otherFiles: Math.max(
       fileCounts.size - files.length,
-      Number(incomingFiles) -
-        busiest.filter((f) => shownFiles.has("file:" + f)).length,
+      total - busiest.filter((f) => shownFiles.has("file:" + f)).length,
     ),
     edges: [...edges.values()],
-    open: openCounts(openRows, (id) => local(id || null)),
+    open: openCounts(openLinksOfFile(store, path), local),
   };
 }
