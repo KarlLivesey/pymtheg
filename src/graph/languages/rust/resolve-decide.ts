@@ -181,10 +181,10 @@ export function decideLoop(st: RustResolver) {
                 : "";
             }
           })));
-    // With both tails to run, every eligible site is kept; the analysis
-    // tail takes only the ones it would have kept by itself.
+    // Every eligible site is kept for the resolution; an analysis alone
+    // needs only the ones to retry.
     if (
-      (libraryEligible && (!st.uncertain || st.bothTails)) ||
+      (libraryEligible && (!st.uncertain || !!st.derived)) ||
       retry ||
       selected
     )

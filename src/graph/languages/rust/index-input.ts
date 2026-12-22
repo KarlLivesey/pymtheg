@@ -12,7 +12,7 @@ import { fileFacts } from "../../identity.js";
 import type { WordFilters } from "./name-delta.js";
 import { withoutMacroItems } from "./toolchain-macro-items.js";
 import type { Labels } from "./positions.js";
-import type { SetupSnapshot } from "./resolve-twice.js";
+import type { SetupSnapshot } from "./analyze-and-resolve.js";
 
 export type RustAnalysisInput = {
   projectId: string;
@@ -57,7 +57,7 @@ export type RustAnalysisInput = {
   };
   /** C-36: annotate only these files; every file still supplies facts. */
   scope?: readonly string[];
-  /** With `scope`: also make the scope's resolve-phase decisions (resolve-twice.ts). */
+  /** With `scope`: also make the scope's resolve-phase decisions (analyze-and-resolve.ts). */
   handOverScope?: boolean;
   /**
    * The kept process's per-file results (resident-process.ts), by record:
@@ -66,7 +66,7 @@ export type RustAnalysisInput = {
    */
   perFile?: PerFileResults;
   /**
-   * The kept process's resolver setup (index-phases.ts, resolve-twice.ts):
+   * The kept process's resolver setup (index-phases.ts, analyze-and-resolve.ts):
    * the state setup left, and what it was made from. Only in that process;
    * never sent.
    */

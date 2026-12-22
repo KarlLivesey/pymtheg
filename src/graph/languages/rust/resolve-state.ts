@@ -523,9 +523,6 @@ export class RustResolver {
 
   readonly librarySites: ScopeRetry[] = [];
 
-  /** The decision loop keeps library sites for both tails (resolve-twice.ts). */
-  bothTails = false;
-
   missing:
     | Map<
         string,

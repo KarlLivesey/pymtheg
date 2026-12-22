@@ -15,7 +15,7 @@ import type { Json } from "../../types.js";
 import { withMacroItems, withoutMacroItems } from "./toolchain-macro-items.js";
 import { rustRoute } from "./toolchain-route.js";
 import { parseRust } from "./parse.js";
-import { parseInWorkers } from "../../parse-pool.js";
+import { parseInThreads } from "../../parse-pool.js";
 import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
 import { carryResident, dropResident, residentScoped } from "./resident.js";
@@ -329,11 +329,11 @@ const rust: LanguageModule = {
   // A file's parse depends on its text alone, so many files are parsed on
   // worker threads, each loading this parse.
   parseMany: (sources, signal) =>
-    parseInWorkers(
+    parseInThreads(
       new URL("./parse.js", import.meta.url),
       "parseRust",
       sources,
-      { signal, threadsFor: sources.length },
+      signal,
     ),
   // A sync with no Rust change skips the analysis while the Cargo
   // resolution it reads still holds.

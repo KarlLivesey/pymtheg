@@ -74,7 +74,7 @@ const counters = (r) => {
     analysisInputFiles: sum("analyze.", ".inputFiles"),
     tsPrograms: r.typescript?.programs ?? 0,
     tsFilesExtracted: r.typescript?.extracted ?? 0,
-    goDecisionFiles: c["resolve.go.decisionFiles"] ?? 0,
+    goDecisionFiles: c["analyze.go.decisionFiles"] ?? 0,
     resolverInputLinks: sum("resolve.", ".inputLinks"),
     recordsDecoded: c["store.fileRecordsDecoded"] ?? 0,
     filesWritten: c["store.filesWritten"] ?? 0,

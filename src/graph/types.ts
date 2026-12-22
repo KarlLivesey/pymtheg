@@ -594,12 +594,13 @@ export interface LanguageModule {
    * Parses many files, each as `parse` would, yielding one outcome per
    * source in the order given. The indexer uses it for a large set of
    * changed files; a module whose parse is a function of the source alone
-   * may spread the files over worker threads.
+   * may spread the files over worker threads. Undefined when the set is not
+   * worth that: each file is then parsed by `parse`.
    */
   parseMany?: (
     sources: readonly SourceInput[],
     signal?: AbortSignal,
-  ) => AsyncIterable<ParseOutcome>;
+  ) => AsyncIterable<ParseOutcome> | undefined;
   /**
    * For a module without `parse`: the symbols a file declares, from its
    * syntax alone, each as its analysis writes it (kind, identity and range,

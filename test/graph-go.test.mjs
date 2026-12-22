@@ -9,6 +9,7 @@ import {
   discoverLanguages,
 } from "../dist/graph/index.js";
 import go from "../dist/graph/languages/go/index.js";
+import { parseInWorkers } from "../dist/graph/parse-pool.js";
 import { links, symbols } from "./fixtures/graph-go/expected.mjs";
 
 const sample = new URL("./fixtures/graph-go/sample/", import.meta.url);
@@ -55,13 +56,20 @@ test("Go module is discovered in production and claims only Go sources and conte
     "**/vendor/modules.txt",
   ]);
   assert.equal(go.testOnly, undefined);
-  // Parsed together on worker threads (`parseMany`), each file has the
-  // outcome of parsing it here.
+  // Little text is parsed in this thread. On worker threads each file has
+  // the outcome of parsing it here.
   const sources = (await fixtures())
     .filter((file) => file.path.endsWith(".go") && !file.status)
     .map(({ path, text }) => ({ path, text }));
+  assert.equal(go.parseMany(sources), undefined);
   const together = [];
-  for await (const outcome of go.parseMany(sources)) together.push(outcome);
+  for await (const outcome of parseInWorkers(
+    new URL("../dist/graph/languages/go/index.js", import.meta.url),
+    "parseGo",
+    sources,
+    { threads: 2 },
+  ))
+    together.push(outcome);
   assert.deepEqual(
     together,
     await Promise.all(
