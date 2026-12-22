@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What the graph command wraps around module calls and store reads: C-48
 // call announcements, cancellation checkpoints and progress.
-import type { GraphExecutionOptions } from "./commands.js";
+import type { GraphExecutionOptions, GraphProgress } from "./commands.js";
 import { languageRegistry, type LanguageRegistry } from "./registry.js";
 import { awaitingModuleCall } from "./sections.js";
 import type { ToolchainRequest } from "./types.js";
@@ -15,12 +15,17 @@ export type ModuleCall = <T>(call: () => T | Promise<T>) => Promise<T>;
 
 /**
  * A module's or a toolchain's call (C-48): "inside" while the call itself
- * runs, "awaiting" while the promise it returned is awaited.
+ * runs, "awaiting" while a promise one returned is awaited.
  */
 export function moduleCaller(
   signal: AbortSignal,
   onModuleCall: GraphExecutionOptions["onModuleCall"],
 ): ModuleCall {
+  // Calls may overlap (indexer-overlap.ts): while any promise is awaited, a
+  // call that ends leaves the thread awaiting, and the listener installed.
+  let awaited = 0;
+  let removeListener: (() => void) | undefined;
+  const ended = () => onModuleCall?.(awaited > 0 ? "awaiting" : false);
   return async <T>(call: () => T | Promise<T>): Promise<T> => {
     onModuleCall?.(true);
     let pending: T | Promise<T>;
@@ -28,18 +33,18 @@ export function moduleCaller(
       signal.throwIfAborted();
       pending = call();
     } catch (error) {
-      onModuleCall?.(false);
+      ended();
       throw error;
     }
     onModuleCall?.("awaiting");
     // C-50: a synchronous stretch the module runs while awaited
     // (`synchronousStretch`) is announced as inside the call again.
-    const removeListener = awaitingModuleCall(onModuleCall);
+    if (awaited++ === 0) removeListener = awaitingModuleCall(onModuleCall);
     try {
       return await pending;
     } finally {
-      removeListener();
-      onModuleCall?.(false);
+      if (--awaited === 0) removeListener?.();
+      ended();
     }
   };
 }
@@ -59,13 +64,30 @@ export function trackedRegistry(
   rustRefresh: () => ToolchainRequest["rustRefresh"],
 ): LanguageRegistry {
   let parsed = 0;
+  /**
+   * What each analysis still running last reported, by module. When one
+   * ends beside another, the other's is said again, so the latest progress
+   * always names work that is still going on.
+   */
+  const analysing = new Map<string, GraphProgress>();
+  const analysisProgress = (report: GraphProgress & { module: string }) => {
+    analysing.set(report.module, report);
+    progress?.(report);
+  };
+  const analysisEnded = (module: string) => {
+    analysing.delete(module);
+    const other = [...analysing.values()].at(-1);
+    if (other) progress?.(other);
+  };
   function linkProgress(
     module: string,
     phase: "check-links" | "resolve-links",
   ) {
     if (!progress) return;
     return (done: number, total: number) => {
-      progress({ phase, module, done, total });
+      if (phase === "check-links")
+        analysisProgress({ phase, module, done, total });
+      else progress({ phase, module, done, total });
       signal.throwIfAborted();
     };
   }
@@ -134,7 +156,7 @@ export function trackedRegistry(
               // A module with no files in this project reports nothing.
               const report = (done: number, path?: string) =>
                 total &&
-                progress?.({
+                analysisProgress({
                   phase: "analyze",
                   done,
                   total,
@@ -149,7 +171,7 @@ export function trackedRegistry(
                 progress: (path) => report(Math.min(++analyzed, total), path),
                 linkProgress: linkProgress(module.id, "check-links"),
               };
-              const result = await inModule(() => {
+              const analysed = inModule(() => {
                 const refresh = rustRefresh();
                 // Source first with no toolchain record to clear (MCP's
                 // runs) keeps the scoped path open.
@@ -171,8 +193,13 @@ export function trackedRegistry(
                 void _previous;
                 return module.analyze!(full);
               });
-              report(total);
-              return result;
+              try {
+                const result = await analysed;
+                report(total);
+                return result;
+              } finally {
+                analysisEnded(module.id);
+              }
             },
           }
         : {}),

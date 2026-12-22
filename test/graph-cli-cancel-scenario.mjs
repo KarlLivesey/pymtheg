@@ -22,13 +22,16 @@ if (scenario === "ts-children") {
   // A cold TypeScript index whose analysis runs in two worker processes,
   // one of which says its pid and then stays busy, so it cannot see its
   // channel close: the abort ends it through the run's registry of process
-  // groups (C-54).
+  // groups (C-54). The Rust analysis beside it has a worker that never
+  // finishes: TypeScript's starts only because the two overlap, and the run
+  // answers only once both have ended.
   const ts = join(scratch, "ts");
   for (const [path, text] of Object.entries({
     "a/tsconfig.json": "{}",
     "a/a.ts": "export const a = 1;\n",
     "b/tsconfig.json": "{}",
     "b/b.ts": "export const b = 2;\n",
+    "c/lib.rs": "fn helper() {}\npub fn entry() { helper(); }\n",
   })) {
     await mkdir(join(ts, path, ".."), { recursive: true });
     await writeFile(join(ts, path), text);
@@ -45,6 +48,8 @@ if (scenario === "ts-children") {
   await new Promise((resolve) => server.listen(socket, resolve));
   process.env.PYMTHEG_TEST_TS_HANG_GROUP = "b/tsconfig.json";
   process.env.PYMTHEG_TEST_TS_HANG_SOCKET = socket;
+  process.env.PYM_TEST_BUSY_RUST_PHASE = "analyze";
+  process.env.PYMTHEG_TEST_OVERLAP_GIB = "64";
   const controller = new AbortController();
   const run = runGraphInWorker(
     { command: "index", root: ts },

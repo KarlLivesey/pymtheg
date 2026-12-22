@@ -4,10 +4,11 @@
 // Each worker loads the function once; files go out a few at a time per
 // worker and the outcomes come back in the order the sources were given, so
 // the indexer stores exactly what a call in this thread would.
-import { availableParallelism, freemem } from "node:os";
+import { availableParallelism } from "node:os";
 import { Worker } from "node:worker_threads";
 import { startChildWorker } from "./child-worker.js";
 import type { SourceInput, SourceOutcome, SourceSize } from "./types.js";
+import { usableMemory } from "./usable-memory.js";
 import { GRAPH_HEAP_MB } from "./worker-heap.js";
 
 /** Files a worker parses at once is at most this many, so few wait unparsed. */
@@ -54,11 +55,11 @@ const workersFor = (files: number) =>
 export type Processes = { readonly count: number; readonly heapMb: number };
 /**
  * The processes this source is worth, at least two, or undefined. Half of the
- * free memory is shared between them: each one's share is its heap's cap, and
+ * usable memory is shared between them: each one's share is its heap's cap, and
  * no more start than have MIN_PROCESS_HEAP_MB.
  */
 export function processesFor(size: SourceSize): Processes | undefined {
-  const freeMb = freemem() / 2 / (1024 * 1024);
+  const freeMb = usableMemory() / 2 / (1024 * 1024);
   const count = Math.min(
     workersFor(size.files),
     Math.floor(size.files / FILES_PER_PROCESS),

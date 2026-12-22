@@ -458,7 +458,11 @@ export function typescriptAnalysis(
       // Project groups are independent programs: a full analysis spreads
       // them over worker threads when free memory holds more than one
       // worker's heap (analysis-parallel.ts). Test hooks run in this thread.
-      const workers = analysisWorkers(model.groups.length, files.length);
+      const workers = analysisWorkers(
+        model.groups.length,
+        files.length,
+        context.reservedMemory,
+      );
       if (workers > 1 && sink && !Object.keys(hooks).length)
         return runAnalysisInWorkers(
           inputsOf(),
@@ -468,6 +472,7 @@ export function typescriptAnalysis(
           sink,
           workers,
           context.signal,
+          context.reservedMemory,
         );
       return run(model);
       function sinkOf() {
