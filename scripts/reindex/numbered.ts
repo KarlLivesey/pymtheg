@@ -5,6 +5,7 @@
 //   node scripts/reindex/numbered.ts <graph.db> <graph by number> [rounds]
 // The second is written from the first when it is not there.
 import { existsSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import * as analysed from "../../dist/graph/numbered/analysed.js";
 import { writeContexts } from "../../dist/graph/numbered/contexts.js";
 import * as decisions from "../../dist/graph/numbered/decisions.js";
@@ -29,15 +30,20 @@ export interface RecordedFile {
   added: GraphLink[];
   parseFailed: boolean;
 }
-/** The files of an open graph with what was decided for each. */
-export function recordedFiles({ reads, projectId }: OpenGraph): RecordedFile[] {
+/** The files of an open graph, or those at `paths`, with what was decided. */
+export function recordedFiles(
+  { reads, projectId }: OpenGraph,
+  paths?: readonly string[],
+): RecordedFile[] {
   const byFile = new Map<string, GraphLink[]>();
-  for (const link of reads.links()) {
+  for (const link of paths
+    ? paths.flatMap((path) => reads.linksForFile(path))
+    : reads.links()) {
     const links = byFile.get(link.file);
     if (links) links.push(link);
     else byFile.set(link.file, [link]);
   }
-  return reads.files().map((file) => {
+  return (paths ? reads.filesAt(paths) : reads.files()).map((file) => {
     const links = byFile.get(file.path) ?? [];
     const drafts = fileFacts(projectId, file).links;
     const positions = new Map(drafts.map(({ id }, i) => [id, i]));
@@ -60,7 +66,8 @@ export function recordedFiles({ reads, projectId }: OpenGraph): RecordedFile[] {
     };
   });
 }
-function writeNumbered(from: OpenGraph, path: string): void {
+/** Writes an open graph by number, as a first index does. */
+export function writeNumbered(from: OpenGraph, path: string): void {
   const store = numbered.openNumberedStore(path, from.projectId);
   run.claimFirstIndex(store);
   const files = recordedFiles(from);
@@ -72,6 +79,56 @@ function writeNumbered(from: OpenGraph, path: string): void {
     decisions.writeDecisions(store, file.path, decided, added);
   run.finishFirstIndex(store);
   numbered.closeNumberedStore(store);
+}
+
+/** What names a link whatever its file's number is, `l` with its file `f`. */
+const LINK =
+  "f.path,CASE WHEN l.public IS NULL THEN l.id&16777215 END,l.public";
+const LINK_FILE = "LEFT JOIN @.file f ON f.id=l.id>>24";
+/** Every row of a graph by number, naming by path and public id what it
+ * holds by number; one that names nothing shows as null. */
+const ROWS = {
+  files: `f.path,m.text,f.hash,f.version,t.text,r.status,r.failure,r.parse_failed,r.symbols,r.diagnostics,r.facts
+    FROM @.file f LEFT JOIN @.word m ON m.id=f.module LEFT JOIN @.source t ON t.id=f.id LEFT JOIN @.result r ON r.id=f.id`,
+  symbols: `f.path,s.public,s.name,s.identity,k.text,s.start,s.stop,s.ordinal,s.key,s.data,s.place,n.rowid IS NULL
+    FROM @.symbol s LEFT JOIN @.file f ON f.id=s.id>>24 LEFT JOIN @.word k ON k.id=s.kind LEFT JOIN @.note n ON n.rowid=s.id`,
+  links: `${LINK},s.public,l.source IS NULL,t.public,l.target IS NULL,k.text,l.state,l.start,l.stop,l.name,l.data,d.link IS NULL,d.data
+    FROM @.link l ${LINK_FILE} LEFT JOIN @.symbol s ON s.id=l.source LEFT JOIN @.symbol t ON t.id=l.target
+    LEFT JOIN @.word k ON k.id=l.kind LEFT JOIN @.link_data d ON d.link=l.id`,
+  members: `${LINK},s.public FROM @.candidate c LEFT JOIN @.link l ON l.id=c.link ${LINK_FILE} LEFT JOIN @.symbol s ON s.id=c.symbol`,
+  uses: `${LINK},y.public,y.evidence,y.version_source FROM @.library_use u LEFT JOIN @.link l ON l.id=u.link ${LINK_FILE} LEFT JOIN @.library y ON y.id=u.library`,
+  libraries:
+    "public,ecosystem,unit,symbol,version,version_source,evidence FROM @.library",
+  pairs: `a.path,b.path,p.dst IS NULL,k.text,p.state,p.links
+    FROM @.file_pair p LEFT JOIN @.file a ON a.id=p.src LEFT JOIN @.file b ON b.id=p.dst LEFT JOIN @.word k ON k.id=p.kind`,
+  notes: "s.public FROM @.note n LEFT JOIN @.symbol s ON s.id=n.rowid",
+  decided:
+    "f.path FROM @.link_data d LEFT JOIN @.link l ON l.id=d.link LEFT JOIN @.file f ON f.id=l.id>>24",
+  texts: "f.path FROM @.source t LEFT JOIN @.file f ON f.id=t.id",
+  contexts: "path,body FROM @.graph_contexts",
+};
+/** The tables in which two graphs by number differ, whatever numbers each
+ * gave: an edited one and a fresh one of the same files must not. */
+export function numberedDifferences(path: string, other: string): string[] {
+  const db = new DatabaseSync(path, { readOnly: true });
+  try {
+    db.prepare("ATTACH DATABASE ? AS other").run(other);
+    return Object.entries(ROWS).flatMap(([table, rows]) => {
+      const of = (graph: string) => `SELECT ${rows.replaceAll("@", graph)}`;
+      const [a, b] = [of("main"), of("other")];
+      const { n, only, missing } = db
+        .prepare(
+          `SELECT (SELECT count(*) FROM (${a}))-(SELECT count(*) FROM (${b})) AS n,
+             (SELECT count(*) FROM (${a} EXCEPT ${b})) AS only,(SELECT count(*) FROM (${b} EXCEPT ${a})) AS missing`,
+        )
+        .get()! as Record<string, number>;
+      return n || only || missing
+        ? [`${table}: ${only} of its own, ${missing} missing, ${n} more rows`]
+        : [];
+    });
+  } finally {
+    db.close();
+  }
 }
 
 /** What to ask of each read; a question about a folder's range is made by the
@@ -102,7 +159,10 @@ const NOTES = 21;
 const NO_SYMBOL = `symbol:${"0".repeat(64)}`;
 
 /** Questions about the busiest, the failed and a spread of the rest. */
-function questionsFor({ reads }: OpenGraph): Questions {
+function questionsFor(
+  { reads }: OpenGraph,
+  otherUnits: readonly string[],
+): Questions {
   const links = reads.links();
   const symbols = reads.findSymbols();
   const all = reads.fileSummaries();
@@ -142,6 +202,7 @@ function questionsFor({ reads }: OpenGraph): Questions {
   const modules = [...new Set(all.map((file) => file.module)), "none"];
   const libraries = links.flatMap((link) => link.libraries ?? []);
   const units = [
+    ...otherUnits,
     ...busiest(
       libraries.map((l) => l.unit),
       5,
@@ -392,7 +453,6 @@ function comparableNotes(answer: unknown): unknown {
 /** An answer as text, with every object's keys in order. */
 const canonical = (value: unknown): string =>
   JSON.stringify(value, (key, item: unknown): unknown => {
-    if (key === "broad") return undefined;
     if (item instanceof Map) return [...item];
     // The text of a result (factsTextAt) is compared as the result.
     if (key === "result" && typeof item === "string") return JSON.parse(item);
@@ -447,10 +507,18 @@ export interface ReadComparison {
 export function compareReads(
   stored: OpenGraph,
   numbered: OpenGraph,
-  rounds = 1,
-  only?: RegExp,
+  {
+    rounds = 1,
+    only,
+    units = [],
+  }: {
+    rounds?: number;
+    only?: RegExp | undefined;
+    /** Library units to ask for that `stored` may not use. */
+    units?: readonly string[];
+  } = {},
 ): ReadComparison[] {
-  const questions = questionsFor(stored);
+  const questions = questionsFor(stored, units);
   const folders = questions.hasFilesUnder.flatMap((question) =>
     typeof question === "function" ? [] : question[0],
   );
@@ -510,12 +578,10 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   console.log(
     "read | questions | answered | different | stored ms | numbered ms | ratio",
   );
-  const all = compareReads(
-    stored,
-    numbered,
-    Number(rounds ?? 3),
-    only === undefined ? undefined : RegExp(only),
-  );
+  const all = compareReads(stored, numbered, {
+    rounds: Number(rounds ?? 3),
+    only: only === undefined ? undefined : RegExp(only),
+  });
   for (const { read, questions, answered, different, ms } of all) {
     const [a, b] = ms;
     console.log(

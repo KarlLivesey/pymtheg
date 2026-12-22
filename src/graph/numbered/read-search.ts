@@ -92,12 +92,13 @@ function* tiersOf(
     where: string,
     order: string,
     take = limit,
+    asked: Record<string, string | Uint8Array> = { text },
   ) =>
     statement(
       store,
       `SELECT ${symbolId("s")} AS id,k.text IN (${MEMBER_KINDS}) AS member FROM ${place[scan]}
        WHERE ${where}${place.filter} ORDER BY ${order} LIMIT :take`,
-    ).all({ text, take, ...place.values });
+    ).all({ ...asked, take, ...place.values });
   const ids = (found: Record<string, unknown>[]) =>
     found.map((row) => row.id as string);
   // The orders of the indexes that the store in use takes its pages from.
@@ -106,12 +107,16 @@ function* tiersOf(
   const exact =
     typeof path === "string" ? "f.path,s.public" : "s.name,s.public";
 
-  yield ids(tier("every", "s.name=:text", exact));
+  // Compared as it is stored, a name can be one that SQL text cannot hold.
+  const whole = { whole: textColumn(text) };
+  yield ids(tier("every", "s.name=:whole", exact, limit, whole));
   yield ids(
     tier(
       "every",
-      "(s.identity=:text OR s.identity IS NULL AND s.name=:text)",
+      "(s.identity=:whole OR s.identity IS NULL AND s.name=:whole)",
       exact,
+      limit,
+      whole,
     ),
   );
   yield ids(

@@ -149,7 +149,13 @@ export const resolutionFiles = (
   paths?: readonly string[],
 ): ResolutionFile[] =>
   read(store, (rows) =>
-    orderedPaths(paths ?? pathsOf(store, rows)).flatMap((path) => {
+    // In SQLite's order, which is that of the paths' UTF-8 bytes.
+    (paths
+      ? [...new Set(paths)].sort((a, b) =>
+          Buffer.compare(Buffer.from(a), Buffer.from(b)),
+        )
+      : pathsOf(store, rows)
+    ).flatMap((path) => {
       const row = fileRow(store, rows, path);
       if (!row) return [];
       const file = Number(row.id);

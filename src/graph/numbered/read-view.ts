@@ -3,6 +3,7 @@
 // each answer is). Counts are of the links as decided; until a first index
 // finishes, every link is open.
 import type { SQLInputValue } from "node:sqlite";
+import { compare } from "../identity.js";
 import { STRUCTURE } from "../store-rollup.js";
 import { queryLimit } from "../store-symbols.js";
 import type * as view from "../store-view.js";
@@ -235,7 +236,11 @@ function countOpen(
     if (known) known.count++;
     else counts.set(key, { source, kind, class: "unresolved", count: 1 });
   }
-  return [...counts].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, n]) => n);
+  // As SQL orders them: the file's own links, which have no source, first.
+  return [...counts.values()].sort(
+    (a, b) =>
+      compare(a.source ?? "", b.source ?? "") || compare(a.kind, b.kind),
+  );
 }
 export const openLinksOfFile = (
   store: NumberedStore,
