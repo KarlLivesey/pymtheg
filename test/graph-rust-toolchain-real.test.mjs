@@ -141,19 +141,27 @@ test(
 
 const SEL_CRATE = {
   "Cargo.toml":
-    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "host", "shared"]\nresolver = "2"\n',
+    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "host", "shared", "double"]\nresolver = "2"\n',
   // Built without its feature, the program is not the one Cargo runs.
   "src/bin/needs.rs": "fn main() {\n    sel::make();\n}\n",
   // One crate, built with another feature for the build script.
   "host/Cargo.toml":
-    '[package]\nname = "host"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { path = "../shared" }\n[build-dependencies]\nshared = { path = "../shared", features = ["scripts"] }\n',
+    '[package]\nname = "host"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nshared = { path = "../shared" }\ndouble = { path = "../double" }\n[build-dependencies]\nshared = { path = "../shared", features = ["scripts"] }\n[dev-dependencies]\ndouble = { path = "../double", features = ["mock"] }\n',
+  // Another feature for the tests than for the program.
+  "double/Cargo.toml":
+    '[package]\nname = "double"\nversion = "0.1.0"\nedition = "2021"\n[features]\nmock = []\n',
+  "double/src/lib.rs":
+    '#[cfg(feature = "mock")]\npub fn serve() {}\n#[cfg(not(feature = "mock"))]\npub fn serve() {}\n',
+  // A build script that prints a cfg for one of the two builds only.
+  "shared/build.rs":
+    'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(scripted)");\n    if std::env::var_os("CARGO_FEATURE_SCRIPTS").is_some() {\n        println!("cargo:rustc-cfg=scripted");\n    }\n}\n',
   "host/build.rs": "fn main() {\n    shared::pick();\n}\n",
   "host/src/lib.rs":
-    "pub fn run() {\n    shared::pick();\n    shared::plain();\n}\n",
+    "pub fn run() {\n    shared::pick();\n    shared::plain();\n    shared::printed();\n    double::serve();\n}\n",
   "shared/Cargo.toml":
     '[package]\nname = "shared"\nversion = "0.1.0"\nedition = "2021"\n[features]\nscripts = []\n',
   "shared/src/lib.rs":
-    '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\npub fn plain() {}\n',
+    '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\npub fn plain() {}\n#[cfg(scripted)]\npub fn printed() {}\n#[cfg(not(scripted))]\npub fn printed() {}\n',
   // A build script that fails: only its own package goes without answers.
   "broken/Cargo.toml":
     '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -353,7 +361,8 @@ test(
       assert.deepEqual(outcomes("src/bin/needs.rs", "sel::make"), [
         "withheld:switched-off",
       ]);
-      assert.deepEqual(outcomes("host/src/lib.rs", "shared::pick"), [differs]);
+      for (const name of ["shared::pick", "shared::printed", "double::serve"])
+        assert.deepEqual(outcomes("host/src/lib.rs", name), [differs], name);
       assert.deepEqual(outcomes("host/src/lib.rs", "shared::plain"), [
         "toolchain",
       ]);

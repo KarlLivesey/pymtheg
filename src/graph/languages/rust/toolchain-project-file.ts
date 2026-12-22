@@ -142,6 +142,11 @@ export interface PackageBuilds {
   flags: string[];
   /** One list per unit, when Cargo builds it with more than one. */
   units?: string[][];
+  /**
+   * Then what its build script prints, by which unit is not told: any of
+   * its units may be without it.
+   */
+  unsure?: string[];
   /** Roots of targets that need a feature that is off, and of the others. */
   off: string[];
   on: string[];
@@ -182,7 +187,12 @@ export function packageBuilds(
       return {
         folder: dirname(pkg.manifest_path ?? ""),
         flags: flags(features),
-        ...(units.length > 1 ? { units: units.map(flags) } : {}),
+        ...(units.length > 1
+          ? {
+              units: units.map(flags),
+              unsure: outputs.get(pkg.id)?.cfgs ?? [],
+            }
+          : {}),
         off: roots(false),
         on: roots(true),
       };

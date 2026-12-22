@@ -15,31 +15,37 @@ import type { PackageBuilds } from "./toolchain-project-file.js";
 
 type Link = AnalyzedFile["result"]["links"][number];
 
-/** One build of a package; without flags only `test` is known. */
+/** One build of a package. */
 interface Build {
   flags: ReadonlySet<string>;
-  known: boolean;
+  unknown: (flag: string) => boolean;
 }
 
 export interface Builds {
   packages: readonly { folder: string; indexed: Build; builds: Build[] }[];
 }
 
-const known = (flags: readonly string[]): Build => ({
-  flags: new Set(flags),
-  known: true,
-});
+const build = (
+  flags: readonly string[],
+  unsure: readonly string[] = [],
+): Build => {
+  const open = new Set(unsure);
+  return { flags: new Set(flags), unknown: (flag) => open.has(flag) };
+};
 export const openBuilds = (
   packages: readonly PackageBuilds[] = [],
 ): Builds => ({
-  packages: packages.map(({ folder, flags, units }) => ({
+  packages: packages.map(({ folder, flags, units, unsure }) => ({
     folder,
-    indexed: known(flags),
-    builds: (units ?? [flags]).map(known),
+    indexed: build(flags),
+    builds: units?.map((each) => build(each, unsure)) ?? [build(flags)],
   })),
 });
 
-const nothing: Build = { flags: new Set(), known: false };
+const nothing: Build = {
+  flags: new Set(),
+  unknown: (flag) => flag !== "test",
+};
 const UNKNOWN = { indexed: nothing, builds: [nothing] };
 
 /** The package a file belongs to: the deepest folder that holds it. */
@@ -58,10 +64,15 @@ function packageOf({ packages }: Builds, file: string) {
 function placeIn(all: Builds, file: string, conditions: readonly string[]) {
   const home = packageOf(all, file);
   const value = (each: readonly string[], build: Build, test: boolean) =>
-    valueOf(each, build.flags, test, build.known);
-  return (theirs: readonly string[], where: string): boolean => {
-    if (!theirs.length) return false;
+    valueOf(each, build.flags, test, build.unknown);
+  return (written: readonly string[], where: string): boolean => {
     const there = packageOf(all, where);
+    // What the place itself needs holds wherever the place is.
+    const theirs =
+      there === home
+        ? written.filter((each) => !conditions.includes(each))
+        : written;
+    if (!theirs.length) return false;
     const { indexed, builds } = there ?? UNKNOWN;
     // What rust-analyzer read: every feature some unit has, and `test`.
     const seen = new Set([value(theirs, indexed, true)]);

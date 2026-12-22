@@ -186,6 +186,7 @@ process.exit(2);`,
     cargo: `if (a[0] === "-vV") { console.log("cargo 1.98.1 (fake)\\nrelease: 1.98.1"); process.exit(0); }
 if (a[0] === "-Zunstable-options" && a[1] === "config") { console.error("error: config value \`build.target\` is not set"); process.exit(101); }
 if (a[0] === "rustc" && a.includes("--print")) { console.log(["debug_assertions", 'target_os="linux"'].join("\\n")); process.exit(0); }
+if (a[0] === "tree" && b.tree) { console.log(b.tree); process.exit(0); }
 if (a[0] === "metadata") {
   fs.writeFileSync(path.join(__dirname, "cargo-args.json"), JSON.stringify(a));
   if (!b.metadata) { console.error("error: failed to get \`dep\` as a dependency (offline)"); process.exit(101); }

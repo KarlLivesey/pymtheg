@@ -14,6 +14,7 @@ import {
   cargoFacts,
   expectedUnits,
   selectedBinary,
+  TREE_FORMAT,
   treeFeatures,
   treePackages,
   type CargoFacts,
@@ -201,29 +202,40 @@ export async function cargoRunFacts(
         facts.selected = selected;
       }
       // What cargo builds for this configuration (feature-resolved).
-      const tree = await runProcess(
-        install.cargo,
-        [
-          "tree",
-          "--workspace",
-          "--offline",
-          "--target",
-          buildFor,
-          "-e",
-          "normal,build,dev",
-          ...featureArguments({ noDefaultFeatures, allFeatures }),
-          "--prefix",
-          "none",
-          "--format",
-          "{p}|{f}",
-          "--charset",
-          "ascii",
-        ],
-        options(),
+      const treeOf = async (edges: string) => {
+        const run = await runProcess(
+          install.cargo,
+          [
+            "tree",
+            "--workspace",
+            "--offline",
+            "--target",
+            buildFor,
+            "-e",
+            edges,
+            ...featureArguments({ noDefaultFeatures, allFeatures }),
+            "--prefix",
+            "none",
+            "--format",
+            TREE_FORMAT,
+            "--charset",
+            "ascii",
+          ],
+          options(),
+        );
+        cancelled(run);
+        return run;
+      };
+      const tree = await treeOf("normal,build,dev");
+      // A dev-dependency's features are not in the program Cargo ships: the
+      // tree without those edges is one more build of what it lists.
+      const shipped = await treeOf("normal,build");
+      unitFeatures = treeFeatures(
+        [tree, shipped]
+          .filter((run) => run.kind === "exited" && run.code === 0)
+          .map((run) => run.stdout)
+          .join("\n"),
       );
-      cancelled(tree);
-      if (tree.kind === "exited" && tree.code === 0)
-        unitFeatures = treeFeatures(tree.stdout);
       units = expectedUnits(
         metadata,
         tree.kind === "exited" && tree.code === 0

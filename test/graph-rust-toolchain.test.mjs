@@ -631,6 +631,8 @@ test("build scripts: an unfinished one withholds only the answers in or through 
       "dep-sys",
       {
         metadata: sys(),
+        // As cargo tree prints a registry package: no folder after it.
+        tree: "gates v0.1.0 (/project)|\ndep-sys v0.1.0|default,std",
         buildOutputs: [{ dir: "dep-sys-0123456789abcdef", output: false }],
       },
       true,

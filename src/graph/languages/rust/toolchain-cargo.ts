@@ -233,24 +233,32 @@ function countUnits(pkg: Metadata["packages"][number], units: ExpectedUnits) {
   }
 }
 
-/** The packages in `cargo tree`'s output (`--prefix none --format {p}`), as `name version`. */
-export function treePackages(output: string): Set<string> {
-  const out = new Set<string>();
-  for (const line of output.split("\n")) {
-    const match = /^(\S+) v(\S+)/.exec(line.trim());
-    if (match) out.add(`${match[1]} ${match[2]}`);
-  }
-  return out;
+/** How `cargo tree` is asked to print a unit: its package and features. */
+export const TREE_FORMAT = "{p}|{f}";
+
+/** The units it printed: `name version`, and the features of each. */
+function treeUnits(output: string): { key: string; features: string[] }[] {
+  return output.split("\n").flatMap((line) => {
+    const match = /^(\S+) v([^\s|]+)[^|]*(?:\|(\S*))?/.exec(line.trim());
+    return match
+      ? [
+          {
+            key: `${match[1]} ${match[2]}`,
+            features: (match[3] ?? "").split(",").filter(Boolean).sort(),
+          },
+        ]
+      : [];
+  });
 }
 
-/** The different feature lists `cargo tree` (`{p}|{f}`) has per `name version`. */
+/** The packages in `cargo tree`'s output, as `name version`. */
+export const treePackages = (output: string): Set<string> =>
+  new Set(treeUnits(output).map(({ key }) => key));
+
+/** The different feature lists it has per `name version`. */
 export function treeFeatures(output: string): Map<string, string[][]> {
   const lists = new Map<string, Map<string, string[]>>();
-  for (const line of output.split("\n")) {
-    const match = /^(\S+) v(\S+)[^|]*\|([^ ]*)/.exec(line.trim());
-    if (!match) continue;
-    const key = `${match[1]} ${match[2]}`;
-    const features = match[3]!.split(",").filter(Boolean).sort();
+  for (const { key, features } of treeUnits(output)) {
     let known = lists.get(key);
     if (!known) lists.set(key, (known = new Map<string, string[]>()));
     known.set(features.join(), features);
