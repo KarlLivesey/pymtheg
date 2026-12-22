@@ -46,10 +46,10 @@ interface TokenTree {
 }
 const SPAN = 5;
 /**
- * Contexts above every interned one are roots (one per edition): the name is
- * written in a file. A lower one is some macro's output, whatever its span.
+ * The contexts from here up are roots, one per edition: the name is written
+ * in a file. A lower one is some macro's output, whatever its span.
  */
-const LAST_INTERNED = 0xffff_ff00;
+const FIRST_ROOT = 0xffff_ff00;
 
 function names(tree: TokenTree, spans: readonly number[]) {
   // A doc comment arrives as `#[doc = "..."]`, every token at its span.
@@ -108,7 +108,7 @@ function expansionRecord(
     // A lifetime, a doc comment and a name a macro replaced stand where
     // something else is written.
     if (
-      context <= LAST_INTERNED ||
+      context < FIRST_ROOT ||
       shared ||
       end - start !== Buffer.byteLength(text)
     )
@@ -229,7 +229,7 @@ function lines(take: (line: string) => void) {
 
 /** The process rust-analyzer starts: SERVER LOG PROJECT, then its arguments. */
 function main([server, log, project, ...args]: string[]) {
-  const child = spawn(server!, args, { stdio: ["pipe", "pipe", "inherit"] });
+  const child = spawn(server!, args, { stdio: ["pipe", "pipe", "ignore"] });
   const recorder = macroRecorder(project!, (entry) =>
     appendFileSync(log!, JSON.stringify(entry) + "\n"),
   );

@@ -77,9 +77,11 @@ export async function recordingSysroot(
     project,
   ];
   const script = join(own, folder, SERVER);
+  // Its stderr is not rust-analyzer's: Node can make a shared pipe
+  // non-blocking, and rust-analyzer panics when it then finds it full.
   await writeFile(
     script,
-    `#!/bin/sh\nexec ${command.map(quoted).join(" ")} "$@"\n`,
+    `#!/bin/sh\nexec ${command.map(quoted).join(" ")} "$@" 2>/dev/null\n`,
   );
   await chmod(script, 0o700);
   return { sysroot: own, log };
