@@ -140,37 +140,102 @@ function spelling(names: ReadonlySet<string>): RegExp {
 }
 
 /**
+ * Which words a record's facts may hold: one bit per hashed ASCII word of
+ * their text. A clear bit proves the word absent; a set one proves nothing,
+ * so the text itself is then read. About a thirty-second of the text's size.
+ */
+type WordFilter = Uint8Array;
+/** Each record's word filter, by its result: gone when the record is. */
+export type WordFilters = WeakMap<object, WordFilter>;
+const HASH_START = 2166136261;
+const hashNext = (hash: number, code: number) =>
+  Math.imul(hash ^ code, 16777619);
+/** A hash's bit in a filter of `bits` bits (a power of two). */
+const bitOf = (hash: number, bits: number) =>
+  (hash ^ (hash >>> 15)) & (bits - 1);
+
+/** ASCII letters, digits and `_`, by character code. */
+const WORD = Uint8Array.from({ length: 128 }, (_, code) =>
+  Number(/\w/.test(String.fromCharCode(code))),
+);
+
+function wordFilter(text: string): WordFilter {
+  let bits = 1024;
+  while (bits < text.length / 4) bits *= 2;
+  const filter = new Uint8Array(bits / 8);
+  let hash = HASH_START;
+  let inWord = false;
+  for (let i = 0; i <= text.length; i++) {
+    // Past the end: NaN, which no word holds. Any other character ends a
+    // word too: a name beside a letter outside ASCII is then taken as held,
+    // and the text read.
+    const code = text.charCodeAt(i);
+    if (code < 128 && WORD[code]) {
+      hash = hashNext(hash, code);
+      inWord = true;
+    } else if (inWord) {
+      const bit = bitOf(hash, bits);
+      filter[bit >> 3]! |= 1 << (bit & 7);
+      hash = HASH_START;
+      inWord = false;
+    }
+  }
+  return filter;
+}
+
+/** Whether text with this filter can spell one of the names as a word. */
+function mayHold(filter: WordFilter, names: ReadonlySet<string>): boolean {
+  for (const name of names) {
+    // Not one ASCII word: the filter says nothing of it.
+    if (!/^\w+$/.test(name)) return true;
+    let hash = HASH_START;
+    for (let i = 0; i < name.length; i++)
+      hash = hashNext(hash, name.charCodeAt(i));
+    const bit = bitOf(hash, filter.length * 8);
+    if (filter[bit >> 3]! & (1 << (bit & 7))) return true;
+  }
+  return false;
+}
+
+/**
  * The files whose decisions a name delta can change: the edited files, and
  * every file whose facts spell a name in the delta. A by-name item whose own
  * facts spell a delta name (a constant in a written type, a macro whose body
  * calls a changed function) joins the delta, and so does the alias an import
  * of a delta name binds. Undefined when such an item is
  * of another kind, or the files exceed the limit: then the full pass runs.
+ * With `filters` (kept with the records), only the text of a file that may
+ * spell a name, or that has no filter yet, is made and read.
  */
 export function nameDeltaScope(
   files: readonly { path: string; result: ParseResult }[],
   edited: readonly string[],
   delta: ReadonlySet<string>,
-): string[] | undefined {
+  filters: WordFilters = new WeakMap(),
+): { scope: string[] | undefined; textsRead: number } {
   const names = new Set(delta);
-  const facts = files.map((file) => ({
-    path: file.path,
-    result: file.result,
-    text: JSON.stringify([
-      file.result.symbols,
-      file.result.links,
-      file.result.data,
-    ]),
-  }));
+  let textsRead = 0;
+  const textOf = ({ result }: { result: ParseResult }) => {
+    textsRead++;
+    return JSON.stringify([result.symbols, result.links, result.data]);
+  };
+  /** Whether the file's facts spell a name `spells` matches (`names`). */
+  const spelled = (file: { result: ParseResult }, spells: RegExp) => {
+    const filter = filters.get(file.result);
+    if (filter) return mayHold(filter, names) && spells.test(textOf(file));
+    const text = textOf(file);
+    filters.set(file.result, wordFilter(text));
+    return spells.test(text);
+  };
   for (let grew = true; grew; ) {
     grew = false;
     const spells = spelling(names);
-    for (const file of facts) {
-      if (!spells.test(file.text)) continue;
+    for (const file of files) {
+      if (!spelled(file, spells)) continue;
       for (const symbol of file.result.symbols) {
         if (names.has(symbol.name)) continue;
         if (!spells.test(JSON.stringify(symbol.data ?? null))) continue;
-        if (!BY_NAME.has(symbol.kind)) return undefined;
+        if (!BY_NAME.has(symbol.kind)) return { scope: undefined, textsRead };
         names.add(symbol.name);
         grew = true;
       }
@@ -187,8 +252,8 @@ export function nameDeltaScope(
   }
   const spells = spelling(names);
   const scope = new Set(edited);
-  for (const file of facts) if (spells.test(file.text)) scope.add(file.path);
+  for (const file of files) if (spelled(file, spells)) scope.add(file.path);
   if (scope.size > Math.max(MINIMUM_LIMIT, files.length / SHARE_LIMIT))
-    return undefined;
-  return [...scope].sort();
+    return { scope: undefined, textsRead };
+  return { scope: [...scope].sort(), textsRead };
 }

@@ -12,6 +12,7 @@ import "../../../shared/quiet-warnings.js";
 import { guard } from "../../kept-input.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { analyzeScopedOnly } from "./index-phases.js";
+import type { WordFilters } from "./name-delta.js";
 import { setupBytes } from "./resolve-twice.js";
 import type { ResidentMessage, ResidentRequest } from "./resident.js";
 import type { KeptSetup, PerFileResults } from "./index-input.js";
@@ -21,6 +22,9 @@ let kept = new Map<string, Record>();
 // Each kept record's analysis input and identities (index-phases.ts),
 // dropped with the record.
 const perFile: PerFileResults = new WeakMap();
+// Each kept record's word filter (name-delta.ts), dropped with the record:
+// an edit that changes a name reads only the facts that may spell it.
+const wordFilters: WordFilters = new WeakMap();
 // The resolver setup kept from one run to the next (index-phases.ts).
 // Once it did not fit, this process keeps none: each run makes its own, as
 // a run without a kept process does.
@@ -55,7 +59,7 @@ function sizeOf<T extends object>(value: T, measure: (value: T) => number) {
 
 /**
  * The kept resolver setup, then the kept records' caches (stored links,
- * labels), counted against the room the facts leave in the bound, and each
+ * labels, word filters), counted against the room the facts leave in the bound, and each
  * dropped (for this process's life) when above the room left to it. The
  * setup first: it spares an edit the most work.
  */
@@ -78,19 +82,25 @@ function keepCache(room: number) {
     if (value)
       cacheBytes += sizeOf(value, (v) => Buffer.byteLength(JSON.stringify(v)));
   };
-  if (!cacheDropped)
+  if (!cacheDropped) {
     for (const entry of entries) {
       add(entry?.stored);
       add(entry?.labels?.result);
     }
+    for (const { result } of kept.values())
+      cacheBytes += wordFilters.get(result as object)?.byteLength ?? 0;
+  }
   const dropped = !cacheDropped && cacheBytes > room;
   if (dropped) cacheDropped = true;
-  if (cacheDropped)
+  if (cacheDropped) {
     for (const entry of entries) {
       if (!entry) continue;
       delete entry.stored;
       delete entry.labels;
     }
+    for (const { result } of kept.values())
+      wordFilters.delete(result as object);
+  }
   return {
     setupBytes: setupDropped ? 0 : setup,
     setupDropped,
@@ -120,6 +130,7 @@ function run({ context, paths, reuse }: ResidentRequest) {
     files: [...rest.files, ...records.values()] as typeof rest.files,
     perFile,
     ...(keptSetup ? { keptSetup } : {}),
+    ...(cacheDropped ? {} : { wordFilters }),
   });
 }
 
