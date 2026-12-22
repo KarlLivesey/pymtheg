@@ -293,7 +293,8 @@ export interface RunControls {
  * report and the content of every file of every package outside GOROOT and
  * the module cache, including local `replace` targets inside or outside the
  * project, vendored packages and Go files the index did not capture. The
- * fingerprint costs one `go list` on every index; a warm index never reuses
+ * fingerprint costs one `go list` on every index (a run for the facts reads its
+ * report, so it asks for no second one); a warm index never reuses
  * facts whose inputs changed. Any change re-runs the whole helper: whether a
  * package's links are definite depends on its whole import closure, and
  * implementer sets on every loaded package, so no smaller re-run is sound.
@@ -317,6 +318,8 @@ export async function runHelper(
   const run = join(workDir, `run-${randomUUID()}`);
   const cache = join(run, "cache");
   const overlay = join(run, "overlay");
+  // go list's report: written by the fingerprint, read by the facts run.
+  const listing = join(run, "listing.json");
   const exec = async (extra: string[]) => {
     await rm(cache, { recursive: true, force: true });
     await mkdir(cache, { recursive: true });
@@ -337,6 +340,8 @@ export async function runHelper(
         cache,
         "-overlay",
         join(run, "overlay.json"),
+        "-listing",
+        listing,
         ...extra,
         root,
       ],
