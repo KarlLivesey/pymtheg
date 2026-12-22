@@ -149,6 +149,12 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
       // A JavaScript assignment to the global object declares a global.
       "src/service.js": service,
       "src/mode.ts": "export const m: typeof service.mode = service.mode;\n",
+      // So does one to a name nothing declares, but none in TypeScript.
+      "src/named.js": service.replace("globalThis.service", "Named.service"),
+      "src/names.ts":
+        "export const n: typeof Named.service.mode = Named.service.mode;\n",
+      "src/worker.ts":
+        'import { split } from "./f";\ndeclare const self: { onmessage: unknown };\nself.onmessage = split;\nglobalThis.name = split("a");\n',
       // Whether `process` is free decides Node's library targets.
       "src/node.ts": node,
     },
@@ -166,6 +172,12 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         scoped: true,
       },
       {
+        name: "an export beside a file that assigns to the global object",
+        edit: { "src/f.ts": f + "export const added = 1;\n" },
+        scoped: true,
+        extracted: 3,
+      },
+      {
         name: "what a UMD global's re-export names",
         edit: {
           "src/umd.ts": umd.replace("first as action", "second as action"),
@@ -176,6 +188,15 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         name: "the value a JavaScript global is assigned",
         edit: {
           "src/service.js": service.replace("new Left()", "new Right()"),
+        },
+        scoped: false,
+      },
+      {
+        name: "the value an undeclared JavaScript name's member is assigned",
+        edit: {
+          "src/named.js": service
+            .replace("globalThis.service", "Named.service")
+            .replace("new Left()", "new Right()"),
         },
         scoped: false,
       },

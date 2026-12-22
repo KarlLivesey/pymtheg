@@ -318,7 +318,9 @@ test("TypeScript re-index equals cold: a file of two tied projects", async () =>
 
 test("TypeScript re-index equals cold: a broken config elsewhere, retried on every index", async () => {
   // trpc's Nuxt examples: a config extends a generated file that is missing,
-  // so the files it governs fail, and the core retries them every time.
+  // so the files it governs fail, and the core retries them every time. So
+  // it does a JavaScript file with TypeScript-only syntax, whose failure
+  // reads the compiler options.
   const f = "export function f(): string {\n  return 'f';\n}\n" + TOUCH;
   await equalAfterEdits(
     {
@@ -328,6 +330,7 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
         include: ["."],
       }),
       "examples/app.ts": "export const app = 1;\n",
+      "loose/bad.js": "namespace Bad {\n  export const x = 1;\n}\n",
       "src/f.ts": f,
       "src/g.ts": 'import { f } from "./f";\nf().toUpperCase();\n',
     },
@@ -340,6 +343,21 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
         scoped: true,
       },
       {
+        name: "an added export beside them",
+        edit: { "src/f.ts": f + "export const added = 1;\n" },
+        scoped: true,
+      },
+      {
+        name: "an import of the failed JavaScript file",
+        edit: { "src/f.ts": 'import "../loose/bad.js";\n' + f },
+        scoped: false,
+      },
+      {
+        name: "the import removed",
+        edit: { "src/f.ts": f },
+        scoped: false,
+      },
+      {
         // Only the retried files changed: no program is built.
         name: "a re-index with no edit",
         edit: {},
@@ -349,6 +367,11 @@ test("TypeScript re-index equals cold: a broken config elsewhere, retried on eve
       {
         name: "an edit of the file the broken config governs",
         edit: { "examples/app.ts": "export const app = 2;\n" },
+        scoped: false,
+      },
+      {
+        name: "the failed JavaScript file repaired",
+        edit: { "loose/bad.js": "export const x = 1;\n" },
         scoped: false,
       },
     ],

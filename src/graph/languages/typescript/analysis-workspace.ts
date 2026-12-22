@@ -124,36 +124,21 @@ function declaresBeyondItself(source: ts.SourceFile): boolean {
   );
 }
 
-/** JavaScript's global property assignments as `declaresGlobalsOtherwise` reads them. */
-const GLOBAL_OBJECTS = new Set(["globalThis", "window", "self", "global"]);
-
 /**
  * A module whose declarations reach files that do not import it other than
  * by `declaresBeyondItself`: a UMD global (`export as namespace`), seen
- * without an import, or an assignment to a property of the global object
- * (`globalThis.x = …`), which declares a global in JavaScript.
+ * without an import, or an assignment the compiler's binder made a global
+ * (`globalThis.x = …`, `Lib.x = …` with no `Lib` in scope). Only JavaScript
+ * has those: in TypeScript an assignment to a property of the global object
+ * is checked against its declared type and declares nothing. `source` is
+ * bound: by its program's checker, or by `boundSource` (scoped.ts).
  */
 export function declaresGlobalsOtherwise(source: ts.SourceFile): boolean {
-  if (source.statements.some(ts.isNamespaceExportDeclaration)) return true;
-  let found = false;
-  const visit = (node: ts.Node): void => {
-    if (found) return;
-    if (
-      ts.isBinaryExpression(node) &&
-      node.operatorToken.kind >= ts.SyntaxKind.FirstAssignment &&
-      node.operatorToken.kind <= ts.SyntaxKind.LastAssignment &&
-      (ts.isPropertyAccessExpression(node.left) ||
-        ts.isElementAccessExpression(node.left)) &&
-      ts.isIdentifier(node.left.expression) &&
-      GLOBAL_OBJECTS.has(node.left.expression.text)
-    ) {
-      found = true;
-      return;
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-  return found;
+  return (
+    source.statements.some(ts.isNamespaceExportDeclaration) ||
+    !!(source as ts.SourceFile & { jsGlobalAugmentations?: ts.SymbolTable })
+      .jsGlobalAugmentations?.size
+  );
 }
 
 /**

@@ -20,6 +20,7 @@ import { neutralizeAssumed } from "./untrusted.js";
 import { compilerLimited, taintLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
+  boundSource,
   checkerSurface,
   moveTargets,
   outsideDependentsSurface,
@@ -30,7 +31,7 @@ import {
   surfaceSource,
 } from "./scoped.js";
 import { parsedWithinLimit } from "./nesting-limit.js";
-import { reproducesJavaScriptFailure } from "./syntax-retry.js";
+import { reproducedJavaScriptFailure } from "./syntax-retry.js";
 import { receiverStatistics } from "./receiver-arms-walk.js";
 import {
   type AnalyzeContext,
@@ -333,8 +334,8 @@ export function scopedCandidate(attempt: ScopedAttempt):
     // A global it declares, before or after, reaches files that do not
     // import it (the program walk checks the files that can see it).
     if (
-      declaresGlobalsOtherwise(previousSource) ||
-      declaresGlobalsOtherwise(currentSource)
+      declaresGlobalsOtherwise(boundSource(previousSource)) ||
+      declaresGlobalsOtherwise(boundSource(currentSource))
     )
       return declined("a dependent declares beyond itself");
     dependents = true;
@@ -433,7 +434,7 @@ export function retriedOnly(
   const again: AnalyzedFile[] = [];
   for (const old of retried) {
     const { result } = old;
-    if (invalid(result) && reproducesJavaScriptFailure(old)) {
+    if (invalid(result) && reproducedJavaScriptFailure(old)) {
       again.push({ path: old.path, result });
       continue;
     }
@@ -476,9 +477,17 @@ export function scopedAnalysis(
   if (model.omitted.size || model.failures.has(path))
     return declined("a failed config or project");
   // A retried failure must come out as before: the failure its broken
-  // config or manifest gives (the full analysis's first results).
+  // config or manifest gives (the full analysis's first results), or
+  // TypeScript-only syntax in a JavaScript file, which its own text gives.
+  // Such a file is left out of every program from the start, as the full
+  // analysis leaves it out once its program has reported it.
   const again: AnalyzedFile[] = [];
   for (const old of retried) {
+    const syntax = invalid(old.result) && reproducedJavaScriptFailure(old);
+    if (syntax && model.failSyntax(old.path, syntax)) {
+      again.push({ path: old.path, result: old.result });
+      continue;
+    }
     const message = model.failures.get(old.path);
     const result = message === undefined ? undefined : failed(message);
     if (!result || JSON.stringify(result) !== JSON.stringify(old.result))

@@ -36,6 +36,7 @@ export {
 
 const syntax = ts as typeof ts & {
   getAssignmentTargetKind(node: ts.Node): number;
+  bindSourceFile(file: ts.SourceFile, options: ts.CompilerOptions): void;
 };
 
 /** The body blocks of function-like nodes in `node` (itself included), outermost only. */
@@ -116,6 +117,11 @@ export function surfaceSource(
     scriptKind(path),
   );
   return "source" in parsed ? parsed.source : undefined;
+}
+/** A source of `surfaceSource` with the declarations the binder gives it. */
+export function boundSource(source: ts.SourceFile): ts.SourceFile {
+  syntax.bindSourceFile(source, {});
+  return source;
 }
 /** `surfaceSource`, failing with `NestingLimit` past the limit. */
 const readSurface = (path: string, text: string) =>
