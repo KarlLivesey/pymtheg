@@ -41,7 +41,7 @@ import { indexCounts } from "./store-storage.js";
 import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
-import { removeGraphBefore } from "../storage/graph.js";
+import { noteGraphBefore, removeGraphBefore } from "../storage/graph.js";
 import * as graphStore from "./store.js";
 
 export interface CommandIndexInput {
@@ -309,16 +309,20 @@ export async function runCommandIndex(
           inventory,
           metadata,
         );
-        const written = graphStore.completeGraphCommandState(currentStore, {
-          schema: checkpointSchema,
-          projectId: currentStore.projectId,
-          configuration: input.configuration,
-          settings: input.checkpointSettings,
-          inventory,
-          ...metadata,
-          fingerprint,
-          ...(reportedToolchain ? { toolchain: reportedToolchain } : {}),
-        });
+        const written = graphStore.completeGraphCommandState(
+          currentStore,
+          {
+            schema: checkpointSchema,
+            projectId: currentStore.projectId,
+            configuration: input.configuration,
+            settings: input.checkpointSettings,
+            inventory,
+            ...metadata,
+            fingerprint,
+            ...(reportedToolchain ? { toolchain: reportedToolchain } : {}),
+          },
+          () => noteGraphBefore(root, currentStore),
+        );
         if (written) {
           removeGraphBefore(root, currentStore);
           // The stored text was encoded from the values just fingerprinted,

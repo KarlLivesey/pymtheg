@@ -106,11 +106,12 @@ export function finishIndexRun(
  * Publishes the completion of the last finished run, and says whether the
  * graph has it now. It is refused when the run's files changed after it read
  * them, and when anyone wrote the graph after it. The same record published
- * again writes nothing.
+ * again writes nothing. `alongside` writes what goes with a new one.
  */
 export function completeGraphCommandState(
   store: NumberedStore,
   state: unknown,
+  alongside?: () => void,
 ): boolean {
   stopPoints.reached?.("publish", store);
   store.publishedSequence = undefined;
@@ -129,6 +130,7 @@ export function completeGraphCommandState(
       published = inOneWrite(store, () => {
         if (!current()) return false;
         store.publishedSequence = writeCompletion(store, encoded, state);
+        alongside?.();
         run.sequence = runSequence(store);
         return true;
       });
