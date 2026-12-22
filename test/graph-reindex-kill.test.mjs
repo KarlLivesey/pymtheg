@@ -20,7 +20,9 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
-import { linkEnd } from "../dist/graph/store-link-ends.js";
+import { rollupRows } from "../dist/graph/store-dump.js";
+import { currentRollup } from "../dist/graph/store-folders.js";
+import { endIndexes, firstRunIndexes } from "../dist/graph/store-link-ends.js";
 import * as graphStore from "../dist/graph/store.js";
 
 const child = new URL("graph-reindex-kill-child.mjs", import.meta.url).pathname;
@@ -56,37 +58,34 @@ function schemaObjects(path) {
   }
 }
 
-/** How a store finds the links that have a symbol at `end`. */
-function linkPlan(path, end) {
-  const db = new DatabaseSync(path, { readOnly: true });
+/** Reads a store. */
+function reading(path, read) {
+  const store = openSqliteGraphStore(path, undefined, { readOnly: true });
   try {
-    return db
-      .prepare(
-        `EXPLAIN QUERY PLAN SELECT id FROM graph_links WHERE ${linkEnd(end, "?")} AND kind='calls'`,
-      )
-      .all("", "")
+    return read(store);
+  } finally {
+    graphStore.close(store);
+  }
+}
+const totals = (path) => reading(path, rollupRows);
+
+/** How a store finds a symbol's links: the plans of what `read` asks it. */
+const plans = (path, read) =>
+  reading(path, (store) => {
+    const { db } = store;
+    const prepare = db.prepare;
+    const asked = [];
+    db.prepare = function (sql) {
+      asked.push(sql);
+      return prepare.call(this, sql);
+    };
+    read(store);
+    db.prepare = prepare;
+    return asked
+      .flatMap((sql) => db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all())
       .map(({ detail }) => detail)
       .join();
-  } finally {
-    db.close();
-  }
-}
-
-/** A store's per-file rollup, and the files waiting to be rolled up. */
-function rollupRows(path) {
-  const db = new DatabaseSync(path, { readOnly: true });
-  try {
-    return {
-      files: db.prepare("SELECT * FROM graph_rollup_files ORDER BY path").all(),
-      pairs: db
-        .prepare("SELECT * FROM graph_rollup_pairs ORDER BY src,dst,kind,class")
-        .all(),
-      waiting: db.prepare("SELECT path FROM graph_rollup_dirty").all().length,
-    };
-  } finally {
-    db.close();
-  }
-}
+  });
 
 /**
  * Indexes `files`, applies `edit`, and kills the re-index after its first,
@@ -127,27 +126,29 @@ async function killPoints(files, edit, { firstIndex = false } = {}) {
       // Its contexts, then one file, each committed on its own.
       const killed = await killAt(root, 2, 1);
       assert.equal(killed.signal, "SIGKILL", killed.out);
-      assert.equal(storeRows(graph(root)).graph_files.length, 1);
-      // Killed before it built the link indexes its early rows go without.
-      const names = schemaObjects(graph(root)).map(({ name }) => name);
-      assert.ok(!names.includes("graph_link_file"));
+      assert.equal(storeRows(graph(root)).files.length, 1);
       // Its source and target indexes are the small ones until it finishes,
       // and a link is found by either end through them.
-      for (const end of ["source", "target"]) {
-        assert.ok(!names.includes(`graph_link_${end}`));
-        assert.match(linkPlan(graph(root), end), /graph_link_\w+_digits/);
-        assert.match(linkPlan(coldPath, end), /graph_link_(source|target) /);
+      const names = schemaObjects(graph(root)).map(({ name }) => name);
+      for (const [i, find] of [
+        graphStore.outgoing,
+        graphStore.incoming,
+      ].entries()) {
+        const byEnd = (store) => find(store, "", "calls");
+        assert.ok(!names.includes(endIndexes[i]));
+        assert.ok(plans(graph(root), byEnd).includes(firstRunIndexes[i]));
+        assert.ok(plans(coldPath, byEnd).includes(`${endIndexes[i]} `));
       }
       // Nor has it the triggers its rows go without, so its rollup is not
       // current; the run that repairs it restores both.
-      assert.ok(!names.includes("graph_rollup_link_added"));
-      assert.ok(rollupRows(graph(root)).waiting > 0);
+      assert.equal(reading(graph(root), currentRollup), undefined);
+      assert.ok(totals(graph(root)).waiting > 0);
       const repaired = await executeGraph({ command: "index", root });
       assert.equal(repaired.sync.complete, true);
       assert.deepEqual(compareRows(storeRows(graph(root)), cold), []);
       assert.deepEqual(schemaObjects(graph(root)), schemaObjects(emptyPath));
-      assert.deepEqual(rollupRows(graph(root)), rollupRows(coldPath));
-      assert.equal(rollupRows(coldPath).waiting, 0);
+      assert.deepEqual(totals(graph(root)), totals(coldPath));
+      assert.equal(totals(coldPath).waiting, 0);
     }
     // How many writes the re-index makes when nothing kills it.
     const whole = join(base, "whole");

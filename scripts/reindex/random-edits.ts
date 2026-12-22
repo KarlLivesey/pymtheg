@@ -19,7 +19,7 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { DatabaseSync } from "node:sqlite";
+import * as graphStore from "../../dist/graph/store.js";
 import {
   compareRows,
   setPageCache,
@@ -342,26 +342,42 @@ if (!existsSync(graph)) {
 }
 const projectId =
   temporary && !command ? directId : storeRows(graph).project[0]!;
+/** Reads the incremental store. */
+function reading<T>(read: (store: graphStore.SqliteGraphStore) => T): T {
+  const store = graphStore.openSqliteGraphStore(graph, undefined, {
+    readOnly: true,
+  });
+  try {
+    return read(store);
+  } finally {
+    graphStore.close(store);
+  }
+}
 // Choose renames from declarations a different file actually called in the
 // initial graph. Keep that list for deterministic replay after an interruption.
 const signatureTargetPath = join(base, "signature-targets.json");
 let signatureTargets: { file: string; name: string }[] = [];
 if (repo.language === "go" || repo.language === "rust") {
   if (!existsSync(signatureTargetPath)) {
-    const db = new DatabaseSync(graph, { readOnly: true });
-    try {
-      const targets = db
-        .prepare(
-          `SELECT DISTINCT s.file,s.name FROM graph_links l
-        JOIN graph_symbols s ON s.id=l.target
-        WHERE l.module=? AND l.kind='calls' AND s.kind='function' AND s.file!=l.file
-        ORDER BY s.file,s.name`,
-        )
-        .all(repo.language);
-      writeFileSync(signatureTargetPath, JSON.stringify(targets));
-    } finally {
-      db.close();
-    }
+    const targets = reading((store) => {
+      const functions = new Map(
+        graphStore
+          .findSymbols(store, { kind: "function" })
+          .map(({ id, file, name }) => [id, { file, name }]),
+      );
+      const called = new Map<string, { file: string; name: string }>();
+      for (const link of graphStore.links(store)) {
+        if (link.module !== repo.language || link.kind !== "calls") continue;
+        const target = functions.get(link.targetId ?? "");
+        if (target && target.file !== link.file)
+          called.set(`${target.file}\0${target.name}`, target);
+      }
+      return [...called].sort(([x], [y]) => (x < y ? -1 : 1));
+    });
+    writeFileSync(
+      signatureTargetPath,
+      JSON.stringify(targets.map(([, target]) => target)),
+    );
   }
   signatureTargets = JSON.parse(
     readFileSync(signatureTargetPath, "utf8"),
@@ -485,27 +501,16 @@ for (let step = 0; step < expectedSteps; step++) {
   const cold = temporary ?? join(base, `cold-${step}.sqlite`);
   clearStore(cold);
   // What the compared stores hold, so an "equal" over empty sets shows.
-  const held = (() => {
-    const db = new DatabaseSync(graph, { readOnly: true });
-    try {
-      return {
-        links: db.prepare("SELECT count(*) AS n FROM graph_links").get()!
-          .n as number,
-        library: db
-          .prepare(
-            "SELECT count(*) AS n FROM graph_links WHERE resolution='library'",
-          )
-          .get()!.n as number,
-        merged: db
-          .prepare(
-            "SELECT count(*) AS n FROM graph_links WHERE json_extract(body,'$.data.mergedGlobal')=1",
-          )
-          .get()!.n as number,
-      };
-    } finally {
-      db.close();
-    }
-  })();
+  const held = reading((store) => {
+    const { links, library } = graphStore.counts(store);
+    const merged = graphStore
+      .links(store)
+      .filter(
+        ({ data }) =>
+          (data as { mergedGlobal?: boolean } | undefined)?.mergedGlobal,
+      ).length;
+    return { links, library, merged };
+  });
   let differences: unknown[];
   let coldRows: StoreRows;
   try {

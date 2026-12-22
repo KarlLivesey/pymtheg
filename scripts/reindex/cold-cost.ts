@@ -18,14 +18,9 @@ import {
   setPageCache,
   storeRows,
   type StoreRows,
-  withoutGoSurface,
-  withoutVersions,
-  withRustVersion,
 } from "./dump.ts";
 
 const args = process.argv.slice(2);
-const compareGo = args.includes("--go-surface");
-if (compareGo) args.splice(args.indexOf("--go-surface"), 1);
 const exact = args.includes("--exact");
 if (exact) args.splice(args.indexOf("--exact"), 1);
 // Module version strings differ across builds of a changed module.
@@ -37,8 +32,6 @@ const option = (name: string) => {
 };
 const cache = option("--cache-pages");
 const save = option("--save-after");
-// C-36: --rust-version NEW=OLD compares rows across a Rust version bump.
-const rustVersion = option("--rust-version")?.split("=");
 if (save) mkdirSync(save, { recursive: true });
 const split = args.indexOf("--");
 const [storeDir, out, rounds, ...builds] = args.slice(0, split);
@@ -79,14 +72,8 @@ for (const pin of pins) {
             differences: ReturnType<typeof compareRows>;
           }
         | undefined;
-      if (child.status === 0 && (compareGo || exact)) {
-        const rawRows = storeRows(store);
-        const goRows = compareGo ? withoutGoSurface(rawRows) : rawRows;
-        const rows = anyVersion
-          ? withoutVersions(goRows)
-          : rustVersion
-            ? withRustVersion(goRows, rustVersion[0]!, rustVersion[1]!)
-            : goRows;
+      if (child.status === 0 && exact) {
+        const rows = storeRows(store, { versions: !anyVersion });
         baseline ??= rows;
         equality = {
           rows: Object.fromEntries(

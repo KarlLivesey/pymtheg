@@ -28,6 +28,7 @@ import { openSqliteGraphStore } from "../dist/graph/store.js";
 import { writeAheadLogSafe } from "../dist/storage/local.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
+import { graphRows, rollupRows } from "../dist/graph/store-dump.js";
 
 const child = new URL("graph-kill-child.mjs", import.meta.url).pathname;
 const wal = writeAheadLogSafe(tmpdir());
@@ -44,47 +45,22 @@ async function project(files = fixtureFiles()) {
     await writeFile(join(root, path), text);
   return root;
 }
-/** Every row of every table, in a total order. */
+/** All a store holds: its rows, the totals per file and the completion. */
 function rows(root) {
-  const db = new DatabaseSync(graphPath(root), { readOnly: true });
+  const store = openSqliteGraphStore(graphPath(root), undefined, {
+    readOnly: true,
+  });
   try {
-    const out = {};
-    for (const { name } of db
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name",
-      )
-      .all())
-      out[name] = db
-        .prepare(`SELECT * FROM ${name}`)
-        .all()
-        // C-62: the run generation counts the runs that claimed the store,
-        // so a repaired store has one more than a clean one; it is not
-        // graph content.
-        .filter(
-          (row) =>
-            !(
-              name === "graph_meta" &&
-              (row.key === "index-generation" ||
-                row.key === "index-sequence" ||
-                row.key === "completion-sequence")
-            ),
-        )
-        .map((row) => JSON.stringify(Object.values(row)))
-        .sort();
-    return out;
+    return {
+      ...graphRows(store),
+      totals: rollupRows(store),
+      completion: graphStore.graphCommandState(store),
+    };
   } finally {
-    db.close();
+    graphStore.close(store);
   }
 }
-const projectId = (root) => {
-  const db = new DatabaseSync(graphPath(root), { readOnly: true });
-  try {
-    return db.prepare("SELECT value FROM graph_meta WHERE key='project'").get()
-      .value;
-  } finally {
-    db.close();
-  }
-};
+const projectId = (root) => rows(root).project[0];
 /** A clean index of the same files under the same project identity. */
 async function cleanRows(files, id) {
   const root = await project(files);

@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { hash } from "node:crypto";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { close, fileSnapshot, fileSummaries, linksForFile, openSqliteGraphStore } from "../../dist/graph/store.js";
 import { mergedGlobalLevel2, modules, outcomes, storedLibraryIdentity, storedTotalsAgree } from "./coverage-rules.mjs";
 import { compare, firstBlocker, missColumns, sampleSize, seed, storedReasons } from "./coverage-refresh-data.mjs";
 
@@ -30,11 +30,9 @@ function retain(list, rank, make, limit) {
 
 function scan(attempt, repo, mode) {
   const audit = mode.startsWith("source-only");
-  const db = new DatabaseSync(join(attempt, "checkout/.pymtheg/rebuildable/graph.sqlite"), { readOnly: true });
+  // Refuses a store older than schema 5, which held a third link state.
+  const store = openSqliteGraphStore(join(attempt, "checkout/.pymtheg/rebuildable/graph.sqlite"), undefined, { readOnly: true });
   try {
-    if (!["4", "5", "6"].includes(db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value)) {
-      throw Error("A fresh coverage export requires a schema 4 to 6 store");
-    }
     // D17 clarified: `seen` counts the Level 2 links a toolchain route
     // decided whose selection label is `seen` (checkout upgrades and
     // applied library answers), so the scoreboard gives Level 2 counting
@@ -44,24 +42,13 @@ function scan(attempt, repo, mode) {
     const inventory = new Map();
     const shortlist = new Map();
     const examples = new Map();
-    const sourceFor = db.prepare("SELECT json_extract(body,'$.text') AS text FROM graph_files WHERE path=?");
-    const candidatesFor = db.prepare(`SELECT s.file,s.name FROM graph_candidates c
-      JOIN graph_symbols s ON s.id=c.symbol WHERE c.link=? ORDER BY s.file,s.name LIMIT 8`);
-    const libraryCandidatesFor = db.prepare(`SELECT unit,symbol FROM graph_library_targets
-      WHERE link=? AND role='candidate' ORDER BY unit,symbol LIMIT 8`);
-    const mergedCandidates = db.prepare(`SELECT ecosystem,unit,symbol FROM graph_library_targets
-      WHERE link=? AND role='candidate'`);
-    const checkoutCount = db.prepare("SELECT count(*) AS n FROM graph_candidates WHERE link=?");
-    const rows = db.prepare(`SELECT l.file,l.id,l.kind,l.module,l.resolution,l.body,
-        t.unit,t.symbol,t.evidence FROM graph_links l LEFT JOIN graph_library_targets t
-        ON l.resolution='library' AND t.link=l.id AND t.role='target' ORDER BY l.file`).iterate();
     let currentFile;
     let source;
     let lineStarts;
     const locate = (file, range) => {
       if (file !== currentFile) {
         currentFile = file;
-        source = sourceFor.get(file)?.text ?? "";
+        source = fileSnapshot(store, file)?.text ?? "";
         lineStarts = [0];
         for (let i = source.indexOf("\n"); i >= 0; i = source.indexOf("\n", i + 1)) lineStarts.push(i + 1);
       }
@@ -76,24 +63,22 @@ function scan(attempt, repo, mode) {
         Math.min(lineStarts[lo + 1] ?? source.length, start + 145)));
       return { file, line: lo + 1, column: start - lineStarts[lo] + 1, code };
     };
-    for (const row of rows) {
-      const { file, id, module, kind, resolution: outcome } = row;
-      const { data = {}, range, targetName } = JSON.parse(row.body);
+    for (const { path } of fileSummaries(store)) for (const link of linksForFile(store, path)) {
+      const { file, id, module, kind, resolution: outcome, data = {}, range, targetName, libraries = [] } = link;
       if (!counts[module] || !byOutcome.has(outcome)) throw Error(`Unexpected graph link in ${repo.id}: ${module}/${outcome}`);
       const totals = counts[module];
       totals.links++;
       byOutcome.set(outcome, byOutcome.get(outcome) + 1);
-      const library = outcome === "library" ? storedLibraryIdentity({ file, resolution: outcome, library: row }) : null;
-      // D23: a merged environment global counts at Level 2 as proven (a
-      // resolved set from graph schema 5; a candidate set before it).
-      const merged = (outcome === "ambiguous" || outcome === "resolved") && data.mergedGlobal === true &&
-        mergedGlobalLevel2(data, mergedCandidates.all(id), checkoutCount.get(id).n);
+      const library = outcome === "library" ? storedLibraryIdentity({ file, resolution: outcome, library: libraries[0] }) : null;
+      // D23: a merged environment global counts at Level 2 as proven.
+      const merged = outcome === "resolved" && data.mergedGlobal === true &&
+        mergedGlobalLevel2(data, libraries, link.candidates.length);
       if (merged) totals.merged = (totals.merged ?? 0) + 1;
       if (outcome === "resolved" || library?.level === 2 || merged) {
         totals.level2++;
         if (Array.isArray(data.assumes) && data.assumes.length) totals.assumed++;
         if ((data.toolchain?.from !== "definite" && data.toolchain?.selection === "seen") ||
-            (row.evidence === "toolchain-declaring-path" && data.toolchainLibrary?.selection === "seen")) totals.seen++;
+            (library?.evidence === "toolchain-declaring-path" && data.toolchainLibrary?.selection === "seen")) totals.seen++;
         continue;
       }
       const reasons = storedReasons(data);
@@ -119,10 +104,7 @@ function scan(attempt, repo, mode) {
       examples.set(bucket, sites);
       if (!audit) continue;
       const candidates = shortlist.get(bucket) ?? [];
-      retain(candidates, rank, () => ({ ...make(), ...(outcome === "ambiguous" && {
-        candidates: candidatesFor.all(id).map(({ file, name }) => ({ file, name: excerpt(name) })),
-        libraryCandidates: libraryCandidatesFor.all(id).map(({ unit, symbol }) => ({ unit: excerpt(unit), symbol: symbol && excerpt(symbol) })),
-      }) }), sampleSize);
+      retain(candidates, rank, make, sampleSize);
       shortlist.set(bucket, candidates);
     }
     const warm = JSON.parse(readFileSync(join(attempt, "warm.out"), "utf8"));
@@ -134,7 +116,7 @@ function scan(attempt, repo, mode) {
       ...(route && { warmToolchainState: warm.toolchain?.[route]?.state ?? "absent" }),
       examples: Object.fromEntries(examples), shortlist: Object.fromEntries(shortlist) };
   } finally {
-    db.close();
+    close(store);
   }
 }
 
