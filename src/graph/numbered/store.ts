@@ -45,6 +45,8 @@ export interface NumberedStore extends WriteTurns {
   /** Reads take the analysed files (read.ts): the index has finished, or it
    * is this connection's and has written them all. */
   readsAnalysed: boolean;
+  /** The reads sharing the state of the database they hold (read.ts). */
+  readers: number;
   /** Called at each read, so that a cancel is acted on at the next. */
   readCheckpoint: (() => void) | undefined;
   /** Decoded context files by stored body (see `contexts`). */
@@ -88,6 +90,7 @@ export function openNumberedStore(
       numbers: { word: new Map(), library: new Map(), symbol: new Map() },
       words: new Map(),
       readsAnalysed: false,
+      readers: 0,
       readCheckpoint: undefined,
       decodedContexts: new Map(),
       writeAheadLog,

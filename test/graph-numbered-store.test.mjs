@@ -217,8 +217,9 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.throws(() => run.finishFirstIndex(store), /stopped/);
   if (store.writeAheadLog) {
     assert.ok(reads.getFile(reader, changed));
-    begun.tiers.push(...tiers);
+    // They share the state they began in, whichever ends first.
     begun.counts.push(...counts);
+    begun.tiers.push(...tiers);
     assert.deepEqual(begun, before);
   }
   assert.equal(run.isFinished(reader), true);

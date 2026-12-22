@@ -59,12 +59,11 @@ export const atSyntaxLevel = (store: NumberedStore): boolean =>
 /** Runs one read on one state of the database: a finish drops the parsed
  * files, and a transaction for each statement costs more than many of them. */
 export function read<T>(store: NumberedStore, answer: (rows: Rows) => T): T {
-  store.readCheckpoint?.();
-  const held = hold(store);
+  const letGo = holdState(store);
   try {
     return answer(rowsOf(store));
   } finally {
-    if (held) letGo(store);
+    letGo();
   }
 }
 /** `read` for an answer handed over piece by piece. */
@@ -72,29 +71,30 @@ export function* readEach<T>(
   store: NumberedStore,
   answer: (rows: Rows) => Iterable<T>,
 ): Generator<T, void, unknown> {
-  store.readCheckpoint?.();
-  const held = hold(store);
+  const letGo = holdState(store);
   try {
     yield* answer(rowsOf(store));
   } finally {
-    if (held) letGo(store);
+    letGo();
   }
 }
-/** Holds one state of the database until the function it gives is called. */
+/**
+ * Holds one state of the database until the function it gives is called.
+ * Answers handed over piece by piece can overlap on one connection: they
+ * share the state, and the last to end lets it go. Inside a transaction of
+ * someone else's there is nothing to hold.
+ */
 export function holdState(store: NumberedStore): () => void {
   store.readCheckpoint?.();
-  const held = hold(store);
+  if (!store.readers) {
+    if (store.db.isTransaction) return () => {};
+    statement(store, "BEGIN").run();
+  }
+  store.readers++;
   return () => {
-    if (held) letGo(store);
+    if (--store.readers === 0 && store.db.isTransaction)
+      statement(store, "COMMIT").run();
   };
-}
-function hold(store: NumberedStore): boolean {
-  if (store.db.isTransaction) return false;
-  statement(store, "BEGIN").run();
-  return true;
-}
-function letGo(store: NumberedStore): void {
-  if (store.db.isTransaction) statement(store, "COMMIT").run();
 }
 
 /** The number of a kind or module given by its text; none matches null. */
