@@ -1,27 +1,40 @@
-// Temporary: see .github/workflows/mac-memory.yml.
+// Temporary: see .github/workflows/mac-memory.yml. One build (argument 1): what it reads, a small index, an edit under auto-sync.
 import { spawn, spawnSync } from "node:child_process";
-import { freemem, totalmem } from "node:os";
-import { randomFillSync } from "node:crypto";
-const mb = (n) => String(Math.round(n / 2 ** 20)).padStart(6);
-const out = (c, ...a) => spawnSync(c, a, { encoding: "utf8" }).stdout;
-if (process.argv[2]) {
-  // Memory nobody can drop: filled with noise, touched again and again.
-  const held = [];
-  process.stdin.on("data", () => {
-    for (let i = 0; i < 4; i++) held.push(randomFillSync(Buffer.allocUnsafeSlow(2 ** 28)));
-    process.stdout.write("held\n");
-  });
-  setInterval(() => { for (const b of held) for (let i = 0; i < b.length; i += 16384) b[i]++; }, 500);
-} else {
-  const child = spawn(process.execPath, [process.argv[1], "hold"], { stdio: ["pipe", "pipe", "inherit"] });
-  console.log("total", mb(totalmem()), process.version, out("vm_stat").split("\n")[0]);
-  console.log("held GB | free, node available, free+file+purgeable | file, inactive, anonymous, compressor | level, swap");
-  for (let gb = 0; gb <= 9; gb++) {
-    if (gb) { child.stdin.write("x"); const ok = await Promise.race([new Promise((r) => child.stdout.once("data", () => r(true))), new Promise((r) => child.once("exit", () => r(false)))]); if (!ok) { console.log("ended at", gb); break; } }
-    await new Promise((r) => setTimeout(r, 3000));
-    const t = performance.now(), s = out("vm_stat"), ms = performance.now() - t, size = Number(/page size of (\d+)/.exec(s)[1]);
-    const p = (name) => Number(new RegExp(`^"?${name}"?:\\s+(\\d+)`, "m").exec(s)[1]) * size;
-    console.log(gb, "|", mb(freemem()), mb(process.availableMemory()), mb(p("Pages free") + p("File-backed pages") + p("Pages purgeable")), "|", mb(p("File-backed pages")), mb(p("Pages inactive")), mb(p("Anonymous pages")), mb(p("Pages occupied by compressor")), "|", out("sysctl", "-n", "kern.memorystatus_vm_pressure_level", "vm.swapusage").trim().replace(/\s+/g, " "), `| vm_stat ${ms.toFixed(0)} ms`);
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir, totalmem, freemem } from "node:os";
+import { join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+const [, , build, name] = process.argv, dist = resolve(build, "dist");
+const load = (p) => import(pathToFileURL(join(dist, p)).href);
+const root = join(tmpdir(), "mac-memory-" + name), trace = root + ".jsonl", metrics = root + ".json";
+for (const p of [root, trace, metrics, root + ".sqlite"]) rmSync(p, { recursive: true, force: true });
+let characters = 0;
+for (let g = 0; g < 8; g++) {
+  mkdirSync(join(root, `p${g}`), { recursive: true });
+  writeFileSync(join(root, `p${g}/tsconfig.json`), '{"compilerOptions":{"strict":true}}');
+  for (let f = 0; f < 80; f++) {
+    let text = f ? `import { a0, C0 } from "./f0";\n` : "export const a0 = (n: number) => n; export class C0 { run() { return 1; } }\n";
+    for (let i = 1; i < 16; i++) text += `export function a${i}(n: number) { const c = new C${i}(); return a${i - 1}(n) + c.run(); }\nexport class C${i} extends C0 { step${i}() { return [${i}].map((x) => x + this.run()); } }\n`;
+    text += "// a line of nothing but text, for its length\n".repeat(150);
+    characters += text.length; writeFileSync(join(root, `p${g}/f${f}.ts`), text);
   }
-  child.kill("SIGKILL");
 }
+const mb = (n) => Math.round(n / 2 ** 20);
+const { usableMemory } = await load("graph/usable-memory.js"), { processesFor } = await load("graph/parse-pool.js"), { analysisWorkers } = await load("graph/languages/typescript/analysis-parallel.js");
+const t = performance.now(), usable = usableMemory(), ms = performance.now() - t;
+console.log(`${name}: total ${mb(totalmem())} MB, free ${mb(freemem())}, usable ${mb(usable)} (read in ${ms.toFixed(1)} ms); parse processes for 640 files ${processesFor({ files: 640, characters })?.count ?? 0}, for 4,000 ${processesFor({ files: 4000, characters: 4e7 })?.count ?? 0}; analysis workers at most ${analysisWorkers(8, 640)}`);
+const started = performance.now(), u = process.resourceUsage();
+const r = spawnSync(process.execPath, [resolve(build, "scripts/reindex/cold-once.ts"), dist, root, root + ".sqlite", "same", metrics], { encoding: "utf8" });
+if (r.status) console.log(r.stderr.slice(-600));
+const { counts, wallMs } = JSON.parse(readFileSync(metrics, "utf8"));
+console.log(`${name}: index of 640 files (${(characters / 1e6).toFixed(1)} M characters) ${(wallMs / 1000).toFixed(1)} s wall; analysis workers started ${counts["analyze.typescript.workers"] ?? 0}, outlined in workers ${counts["outline.typescript.inWorkers"] ?? 0}`);
+spawnSync(process.execPath, [join(dist, "cli/main.js"), "init", root, "--source-only"]);
+const server = spawn(process.execPath, [join(dist, "cli/main.js"), "mcp", root], { cwd: root, stdio: ["pipe", "ignore", "inherit"], env: { ...process.env, PYMTHEG_AUTO_SYNC: "1", PYMTHEG_GRAPH_DAEMON: "0", PYMTHEG_AUTO_SYNC_TRACE: trace } });
+const lines = () => (existsSync(trace) ? readFileSync(trace, "utf8").trim().split("\n").filter(Boolean) : []);
+for (let edit = 0; edit < 3; edit++) {
+  while (lines().length <= edit) await new Promise((done) => setTimeout(done, 100));
+  const sync = JSON.parse(lines()[edit]);
+  console.log(`${name}: ${edit ? "sync after edit " + edit : "first sync"} ${(sync.ms / 1000).toFixed(1)} s, ${sync.state}, worker ended ${sync.workerEnded}, live ${mb(sync.memory?.liveBytes ?? 0)} MB`);
+  appendFileSync(join(root, "p0/f79.ts"), `export const edit${edit} = ${edit};\n`);
+}
+server.kill();

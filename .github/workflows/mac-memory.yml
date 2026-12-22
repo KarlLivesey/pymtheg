@@ -1,13 +1,18 @@
-# Temporary: what a Mac reports as its memory fills up. Removed before review.
+# Temporary: main and this branch on a Mac, one after the other. Removed before review.
 name: Mac memory
-on: { pull_request: { paths: [.github/workflows/mac-memory.yml] } }
+on: { pull_request: { paths: [.github/workflows/mac-memory.yml, scripts/release/mac-memory.mjs] } }
 permissions: { contents: read }
 jobs:
-  fill:
+  compare:
     runs-on: macos-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
+        with: { path: after }
+      - uses: actions/checkout@v4
+        with: { path: before, ref: main }
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
-      - run: node scripts/release/mac-memory.mjs
+      - run: for d in before after; do (cd $d && npm ci --no-audit --no-fund >/dev/null 2>&1 && npm run build:core) & done; wait
+      - run: node after/scripts/release/mac-memory.mjs before before
+      - run: node after/scripts/release/mac-memory.mjs after after

@@ -25,6 +25,7 @@ import {
   openSqliteGraphStore,
 } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import { macMemory } from "../dist/graph/usable-memory.js";
 import { storeRows } from "../scripts/reindex/dump.ts";
 
 async function project(run) {
@@ -119,6 +120,16 @@ async function overlapping(source) {
       { module: "rust", message: "no Rust today" },
     ]);
     assert.ok(failed.rows.symbols.some((row) => /addedTs/.test(row)));
+    // What a Mac can give (its own figures, 7 GB): the pages it can drop,
+    // though few are free, and nothing once it says it is short of memory.
+    const mac = (free, file, purgeable, level) =>
+      macMemory((command) =>
+        command.endsWith("vm_stat")
+          ? `Mach Virtual Memory Statistics: (page size of 16384 bytes)\nPages free: ${free}.\nPages purgeable: ${purgeable}.\nFile-backed pages: ${file}.\n`
+          : `${level}\n`,
+      );
+    assert.equal(mac(1000, 200_000, 500, 1), 201_500 * 16384);
+    assert.equal(mac(90_000, 30_000, 500, 4), 0);
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
     process.env.PYMTHEG_TEST_OVERLAP_GIB = "64";
