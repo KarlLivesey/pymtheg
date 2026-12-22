@@ -10,6 +10,10 @@ export interface IndexCache {
   /** Database state for reusing headings from verified stored texts.
    * Absent for edits, transactions and indexing ordinary input. */
   headingState?: string | undefined;
+  /** The stored documents of this piece of work were read and hashed in full
+   * just before it (`checkStoredDocuments`): their known hashes stand for
+   * their texts, which are read only when a result has to be made. */
+  textsChecked?: boolean;
   /** Entries the previous piece of work used. */
   previous: Map<string, unknown>;
   /** Entries this piece of work has used so far. */

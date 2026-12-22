@@ -4,17 +4,18 @@
 // committed design folder.
 import { planRecordNameProblem } from "../architecture/design-text.js";
 import type { ArchitectureDocument } from "../architecture/schema.js";
+import { prepareAndIndexInWorker } from "../architecture/runner.js";
 import {
-  prepareAndIndexInWorker,
-  prepareSaveInWorker,
-} from "../architecture/runner.js";
-import { linkedHeadings, prepareSave } from "../architecture/prepared-save.js";
+  linkedHeadings,
+  prepareSave,
+  prepareStoreHeadings,
+} from "../architecture/prepared-save.js";
 import {
+  checkStoredDocuments,
   nativeDocumentsOf,
   type ArchitectureStore,
 } from "../architecture/store.js";
 import { headingRegistryPath } from "../architecture/headings.js";
-import { prepareHeadingIdentities } from "../architecture/heading-identities.js";
 import { StudioError } from "./errors.js";
 
 /** The documents at `paths`, in their order, with `edited` in place of the
@@ -65,34 +66,34 @@ export async function prepareDesignSave(
   // Only the documents other than the native plan's are prepared: the
   // heading prepare changes none of them but the heading registry, and
   // reads plans only for the headings they link to (`linkedHeadings`).
-  // Without Markdown to read, it is prepared here; it may still keep the
-  // registry (identities reserved for headings whose document is gone).
   const plans = new Set([
     ...nativeDocumentsOf(current),
     ...nativeDocumentsOf(next),
   ]);
-  // Read whole for the heading prepare (as plain documents: a stored one
-  // carries its hash and size besides).
   const others = (documents: ArchitectureDocument[]) =>
-    documents
-      .filter((d) => !plans.has(d.path))
-      .map(({ path, text }) => ({ path, text }));
+    documents.filter((d) => !plans.has(d.path));
   const linked = linkedHeadings(store, head, current, next);
-  const prepared = others(next).some((d) => /\.(md|rst)$/i.test(d.path))
-    ? (await prepareSaveInWorker(others(current), others(next), signal, linked))
-        .documents
-    : prepareHeadingIdentities(
-        others(current),
-        others(next),
-        undefined,
-        new Set(linked),
-      );
+  // Headings are read from checked texts. The head's are all checked now, in
+  // one pass, so that those the save leaves as they were are not read again
+  // for each step: the results kept for their hashes are used.
+  const textsChecked =
+    head !== null &&
+    [...current, ...next].some((d) => /\.(md|rst)$/i.test(d.path));
+  if (textsChecked) checkStoredDocuments(store, head);
+  if (signal.aborted) throw Error("Architecture import cancelled");
+  const prepared = prepareStoreHeadings(
+    store,
+    others(current),
+    others(next),
+    new Set(linked),
+    textsChecked,
+  );
   const registry = prepared.find((d) => d.path === headingRegistryPath);
   const documents = [
     ...next.filter((d) => d.path !== headingRegistryPath),
     ...(registry ? [registry] : []),
   ];
-  const save = prepareSave(store, head, documents);
+  const save = prepareSave(store, head, documents, textsChecked);
   if (save.nameProblem) throw new StudioError(400, save.nameProblem);
   return { documents, save };
 }
