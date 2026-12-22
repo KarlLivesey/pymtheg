@@ -252,9 +252,17 @@ func Results() {
 	handler()()
 }
 
-func Convert[T ~int](n int, fs []func()) T {
+var table = []func(){Closure}
+
+type router struct{ handlers []func() }
+
+func Convert[T ~int](n int, fs []func(), r router) T {
 	type celsius int
 	_ = celsius(n)
+	_ = (*celsius)(&n)
+	_ = (*T)(nil)
+	table[n]()
+	r.handlers[n]()
 	for _, each := range fs {
 		each()
 	}
@@ -464,10 +472,14 @@ test("calls through one local func literal target the enclosing function; parame
         .filter((call) => call.from === "Convert")
         .map((call) => [call.name, call.target ?? call.reason]),
       [
+        ["*celsius", "p.go:Convert.celsius"],
+        ["*T", "type-parameter"],
         ["celsius", "p.go:Convert.celsius"],
         ["each", "function-value"],
         ["nosuch.Do", "import-unresolved"],
+        ["r.handlers[n]", "function-value"],
         ["T", "type-parameter"],
+        ["table[n]", "function-value"],
         ["undeclared", "declaration-not-found"],
       ],
     );

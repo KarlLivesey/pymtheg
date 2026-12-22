@@ -153,7 +153,10 @@ export function resolveExpression(
     // A callee not described is a conversion when what is written in it
     // names a type: `(*T)(x)`, `(*p.T)(nil)` call T as `T(x)` does.
     const written = denote(r, desc.m[0]!, link.file, 0);
-    if (written.e === "syms" && written.syms.every(isTypeSymbol))
+    if (
+      desc.m[0]!.k === "localtype" ||
+      (written.e === "syms" && written.syms.every(isTypeSymbol))
+    )
       return resolveExpression(r, desc.m[0]!, link);
     // `f(x)(y)`: the callee is a call's result, held in no variable.
     if (desc.m[0]!.k === "call" && desc.p === undefined)

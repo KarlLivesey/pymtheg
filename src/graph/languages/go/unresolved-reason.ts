@@ -3,12 +3,12 @@
 import type { GraphLink } from "../../types.js";
 import type { OpenReason } from "./decision.js";
 import type { Desc } from "./model.js";
-import { denote } from "./resolve-denote.js";
+import { denote, select } from "./resolve-denote.js";
 import { receiverType } from "./resolve-library.js";
 import { embedsExternal } from "./resolve-reach.js";
 import { lossy } from "./resolve-scope.js";
 import { selectName } from "./resolve-select.js";
-import { staticDesc } from "./resolver-types.js";
+import { isTypeSymbol, staticDesc } from "./resolver-types.js";
 import type { GoResolver } from "./resolve.js";
 import type { ToolchainFact } from "./toolchain-facts.js";
 
@@ -80,7 +80,8 @@ function reasonOf(r: GoResolver, desc: Desc, from: string): UnresolvedReason {
     }
     case "inst":
       // An element that is called, or an instantiation of what `x` names.
-      return desc.x.k === "name" || desc.x.k === "sel"
+      return (desc.x.k === "name" || desc.x.k === "sel") &&
+        !namesValue(r, desc.x, from)
         ? reasonOf(r, desc.x, from)
         : "function-value";
     case "sel":
@@ -95,6 +96,28 @@ function reasonOf(r: GoResolver, desc: Desc, from: string): UnresolvedReason {
     default:
       return "function-value";
   }
+}
+
+/** Whether a name or member was found, and is a variable, constant or field. */
+function namesValue(
+  r: GoResolver,
+  desc: Desc & { k: "name" | "sel" },
+  from: string,
+): boolean {
+  const found =
+    desc.k === "sel"
+      ? select(r, desc, from, 0, true)
+      : denote(r, desc, from, 0);
+  return (
+    found.e === "syms" &&
+    found.syms.length > 0 &&
+    !found.syms.some(
+      (symbol) =>
+        isTypeSymbol(symbol) ||
+        symbol.kind === "function" ||
+        symbol.kind === "method",
+    )
+  );
 }
 
 /** Why no member `name` was found on `base`. */

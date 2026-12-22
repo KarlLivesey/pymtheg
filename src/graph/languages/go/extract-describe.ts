@@ -151,9 +151,11 @@ export function undescribed(local: LocalScopes, callee: Node, depth = 0): Desc {
     "type_identifier",
     "qualified_type",
   ].includes(current.type);
+  // A type declared in the function, or a type parameter: not a value.
+  const bound = name ? lookupLocal(local, current.text) : undefined;
   return {
     k: "unknown",
-    m: [describe(local, callee, depth)],
+    m: [bound?.k === "localtype" ? bound : describe(local, callee, depth)],
     ...(stars && name ? { p: stars } : {}),
   };
 }
