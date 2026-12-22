@@ -80,7 +80,7 @@ import {
   indexRecord,
   copyIndex,
   keepIndex,
-  checkDocumentUtf8,
+  checkDocumentsUtf8,
   findDocument,
   readDocument,
   snapshotIdentityWarning,
@@ -160,6 +160,9 @@ export interface ArchitectureStore {
   /** Per-document index results of the documents other than the native
    * plan's (`indexResident`), kept between this thread's builds. */
   readonly residentCache: IndexCache;
+  /** The revision whose stored texts were last checked in full, and the
+   * database state (`stateOf`) they were checked in. */
+  textsChecked?: { id: string; state: string };
   /** The database file it opened (`fileIdentity`), or null when the file
    * was replaced while it was opened. */
   opened?: string | null;
@@ -814,7 +817,10 @@ function rowsSide(
     record.chosen,
     nativeDocumentsOf(documents),
   );
-  const side = residentSide(store, documents, native, record.chosen, true);
+  const side = residentSide(store, documents, native, {
+    id: record.chosen,
+    nativeRows: true,
+  });
   store.views.set(record.chosen, side);
   while (store.views.size > 2)
     store.views.delete(store.views.keys().next().value!);
@@ -871,10 +877,16 @@ export function residentSide(
   store: ArchitectureStore,
   documents: ArchitectureDocument[],
   native: NativeRecords,
-  id?: string,
-  nativeRows?: true,
+  as: {
+    id?: string;
+    nativeRows?: true;
+    /** Its stored documents were just checked (`checkStoredDocuments`). */
+    textsChecked?: boolean;
+  } = {},
 ): RecordSide {
+  const { id, nativeRows } = as;
   try {
+    store.residentCache.textsChecked = !!as.textsChecked;
     // Only stored revisions on this connection can share verified headings.
     // After a write, check the text again even if the hash column is unchanged.
     store.residentCache.headingState =
@@ -896,6 +908,8 @@ export function residentSide(
       native,
     };
   } finally {
+    store.residentCache.headingState = undefined;
+    store.residentCache.textsChecked = false;
     settleIndexCache(store.residentCache);
   }
 }
@@ -952,7 +966,7 @@ function documentSide(
     store,
     documents,
     revisionNativeRecords(store, documents, pages),
-    record.chosen,
+    { id: record.chosen },
   );
 }
 /** The native records of a revision other than the rows' (its stored
@@ -1104,12 +1118,26 @@ const utf8 = (store: ArchitectureStore) => {
  * time, keeping none (a chunked text is hashed chunk by chunk, never
  * joined): a text not stored as its hash says is refused now (as any
  * read of it is). A save whose head documents it did not read (stored
- * documents) checks them so before it writes anything. */
+ * documents) checks them so before it writes anything. Asked again before
+ * anything was written to the database, the last check still holds. */
 export function checkStoredDocuments(store: ArchitectureStore, id: string) {
   const v = version(store);
-  for (const path of storeDocumentPaths(store, id))
-    if (v !== 1 && utf8(store)) checkDocumentUtf8(store.db, v, id, path);
-    else readStoreDocument(store, id, path);
+  // A rollback undoes a transaction's writes without moving the state back.
+  const state = store.db.isTransaction ? undefined : stateOf(store.db);
+  if (
+    state !== undefined &&
+    store.textsChecked?.id === id &&
+    store.textsChecked.state === state
+  )
+    return;
+  const snapshot = snapshotId(store.db, v, id);
+  if (v !== 1 && utf8(store) && snapshot)
+    checkDocumentsUtf8(store.db, v, id, snapshot);
+  else
+    for (const path of storeDocumentPaths(store, id))
+      readStoreDocument(store, id, path);
+  if (state !== undefined && stateOf(store.db) === state)
+    store.textsChecked = { id, state };
 }
 /** `snapshotDocuments` as stored documents (stored-document.ts): each one's
  * hash and size read from the store (a chunked text's size summed from its

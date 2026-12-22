@@ -2,8 +2,8 @@
 import { architectureLimits } from "./limits.js";
 import { z } from "zod";
 import { hash, hashParts } from "../shared/identity.js";
-import { remember, textHash, type IndexCache } from "./index-cache.js";
-import { documentHash } from "./stored-document.js";
+import { remember, type IndexCache } from "./index-cache.js";
+import { checkedHash } from "./stored-document.js";
 import { documentPlanItems } from "./plan-text.js";
 import { documentSchema, type ArchitectureDocument } from "./schema.js";
 import {
@@ -50,16 +50,27 @@ type StoredHeading = z.infer<typeof storedHeading>;
 const headingsOf = (
   cache: IndexCache | undefined,
   d: ArchitectureDocument,
-  contentHash = textHash(cache, d.text),
+  contentHash = checkedHash(cache, d),
 ) =>
   remember(
     cache,
     hashParts("headings", d.path, contentHash, cache?.headingState ?? ""),
     () => architectureHeadings(d.text, d.path),
   );
-function readRegistry(documents: readonly ArchitectureDocument[]) {
+/** The heading registry among `documents`, parsed once for its text. Read
+ * only. */
+function readRegistry(
+  documents: readonly ArchitectureDocument[],
+  cache: IndexCache | undefined,
+) {
   const doc = documents.find((d) => d.path === headingRegistryPath);
-  return doc ? registrySchema.parse(JSON.parse(doc.text)) : null;
+  return doc
+    ? remember(
+        cache,
+        hashParts("heading registry", checkedHash(cache, doc)),
+        () => registrySchema.parse(JSON.parse(doc.text)),
+      )
+    : null;
 }
 const legacyId = (path: string, heading: ArchitectureHeading) =>
   "heading:" + path + "#" + (heading.anchor ?? heading.slug);
@@ -73,7 +84,7 @@ export function identifiedHeadings(
   let registry: z.infer<typeof registrySchema> | null = null,
     invalid = false;
   try {
-    registry = readRegistry(documents);
+    registry = readRegistry(documents, cache);
     warnings.push(...(registry?.moveWarnings ?? []));
   } catch {
     invalid = true;
@@ -85,9 +96,7 @@ export function identifiedHeadings(
   for (const document of documents.filter((d) => /\.(md|rst)$/i.test(d.path))) {
     // The first parse reads and verifies the stored text. Later revisions
     // with the same path and digest can reuse it until the database changes.
-    const contentHash = cache?.headingState
-        ? documentHash(cache, document)
-        : textHash(cache, document.text),
+    const contentHash = checkedHash(cache, document),
       headings = headingsOf(cache, document, contentHash),
       stored = byPath.get(document.path),
       valid = stored?.hash === contentHash;
@@ -141,7 +150,7 @@ export function prepareHeadingIdentities(
   linked?: ReadonlySet<string>,
 ): ArchitectureDocument[] {
   const previous = identifiedHeadings(current, cache);
-  const oldRegistry = readRegistry(current),
+  const oldRegistry = readRegistry(current, cache),
     oldRecords = new Map(oldRegistry?.documents.map((d) => [d.path, d]) ?? []),
     currentByPath = new Map(current.map((d) => [d.path, d])),
     nextPaths = new Set(next.map((d) => d.path));
@@ -156,7 +165,7 @@ export function prepareHeadingIdentities(
   ] as const)
     for (const d of documents)
       if (/\.(md|rst)$/i.test(d.path)) {
-        const key = textHash(cache, d.text),
+        const key = checkedHash(cache, d),
           paths = groups.get(key) ?? [];
         paths.push(d.path);
         groups.set(key, paths);
@@ -287,9 +296,13 @@ export function prepareHeadingIdentities(
         ...(oldRecords.get(oldPath)?.reservedIds ?? []),
         ...old.map((h) => h.id),
       ]),
-      contentHash = textHash(cache, document.text);
-    const oldText = currentByPath.get(oldPath)?.text;
-    if (oldText === document.text && old.length === headings.length) {
+      contentHash = checkedHash(cache, document);
+    const before = currentByPath.get(oldPath);
+    if (
+      before &&
+      checkedHash(cache, before) === contentHash &&
+      old.length === headings.length
+    ) {
       old.forEach((heading, i) => assigned.set(i, heading.id));
     } else {
       const match = (
