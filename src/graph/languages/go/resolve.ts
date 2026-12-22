@@ -506,12 +506,13 @@ export function runGoResolver(
  * target in the configurations that build its file (build constraints).
  */
 function buildAlternatives(r: GoResolver, ids: string[]): boolean {
-  const members = ids.map((id) => r.symbolsById.get(id));
-  const first = members[0];
+  const first = r.symbolsById.get(ids[0] ?? "");
   const pkg = first && pkgOf(r, first);
   if (!first || !pkg) return false;
   const files = new Set<string>();
-  for (const member of members) {
+  // One at a time: a name-only set can hold every method of a common name.
+  for (const id of ids) {
+    const member = r.symbolsById.get(id);
     const other = member && pkgOf(r, member);
     if (
       !member ||
