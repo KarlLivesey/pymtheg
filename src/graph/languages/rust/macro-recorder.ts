@@ -101,7 +101,10 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
   const token = (at: number) =>
     [tree.token_tree[at]! & 3, tree.token_tree[at]! >> 2] as const;
   const inside = (group: number) =>
-    [tree.subtree[group * GROUP_SIZE + 3]!, tree.subtree[group * GROUP_SIZE + 4]!] as const;
+    [
+      tree.subtree[group * GROUP_SIZE + 3]!,
+      tree.subtree[group * GROUP_SIZE + 4]!,
+    ] as const;
   /** An attribute's path: its names, and its first token. */
   const pathOf = (group: number) => {
     const path: string[] = [];
@@ -148,7 +151,8 @@ function enclosures(tree: TokenTree, spans: readonly number[]) {
         else if (mark === BANG && state.last === "name") state.last = "call";
         else if (mark !== BANG || state.last !== "#") state.last = undefined;
       } else if (kind !== GROUP) state.last = undefined;
-      else if (tree.subtree[i * GROUP_SIZE + 2] === NO_DELIMITER) walk(i, state);
+      else if (tree.subtree[i * GROUP_SIZE + 2] === NO_DELIMITER)
+        walk(i, state);
       else {
         let within = state.over;
         if (state.last === "#") {
