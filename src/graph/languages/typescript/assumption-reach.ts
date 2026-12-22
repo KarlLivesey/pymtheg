@@ -103,6 +103,71 @@ function globalNames(source: Source): string[] {
     .map((name) => ts.unescapeLeadingUnderscores(name));
 }
 
+/** A checker, with its lookup of a name (not public). */
+type NameChecker = ts.TypeChecker & {
+  resolveName(
+    name: string,
+    location: undefined,
+    meaning: ts.SymbolFlags,
+    excludeGlobals: boolean,
+  ): ts.Symbol | undefined;
+};
+
+/** Whether a file names `name` as a member: `globalThis.name`, of a value or
+ * a type, `window["name"]`, or taken out of an object. */
+function writesAsMember(source: ts.SourceFile, name: string): boolean {
+  const named = (node: ts.Node | undefined) =>
+    !!node &&
+    (ts.isIdentifier(node) || ts.isStringLiteralLike(node)) &&
+    node.text === name;
+  const visit = (node: ts.Node): boolean =>
+    (ts.isPropertyAccessExpression(node) && named(node.name)) ||
+    (ts.isQualifiedName(node) && named(node.right)) ||
+    (ts.isElementAccessExpression(node) && named(node.argumentExpression)) ||
+    (ts.isIndexedAccessTypeNode(node) &&
+      ts.isLiteralTypeNode(node.indexType) &&
+      named(node.indexType.literal)) ||
+    (ts.isBindingElement(node) && named(node.propertyName ?? node.name)) ||
+    !!ts.forEachChild(node, (child) => visit(child) || undefined);
+  return visit(source);
+}
+
+/**
+ * Whether a module's own declaration or import stands for all a global name
+ * means (value, type, namespace), so that the module never writes the global.
+ * A script's declaration merges with the global instead, and a module can
+ * still reach it through `globalThis` or add to it in `declare global`.
+ */
+function hidesGlobal(
+  checker: NameChecker,
+  source: Source,
+  name: string,
+): boolean {
+  const own = source.locals?.get(ts.escapeLeadingUnderscores(name)) as
+    | (ts.Symbol & { exportSymbol?: ts.Symbol })
+    | undefined;
+  const global = checker.resolveName(
+    name,
+    undefined,
+    ts.SymbolFlags.All,
+    false,
+  );
+  if (!own || !global || !ts.isExternalModule(source)) return false;
+  const meanings = (symbol: ts.Symbol) =>
+    symbol.flags & ts.SymbolFlags.Alias
+      ? symbol.flags | checker.getAliasedSymbol(symbol).flags
+      : symbol.flags;
+  // An exported declaration's meanings are on its export.
+  const mine = meanings(own) | (own.exportSymbol?.flags ?? 0);
+  const all = meanings(global);
+  const { Value, Type, Namespace } = ts.SymbolFlags;
+  return (
+    [Value, Type, Namespace].every((part) => !(all & part) || mine & part) &&
+    !globalNames(source).includes(name) &&
+    !writesAsMember(source, name)
+  );
+}
+
 /**
  * The checkout files that can see one of `seeds` (program paths): those that
  * import or reference it, directly or through other files, and those a
@@ -125,14 +190,7 @@ function filesSeeing(
       if (known) known.push(from);
       else importers.set(to, [from]);
     }
-  const checker = program.getTypeChecker() as ts.TypeChecker & {
-    resolveName(
-      name: string,
-      location: undefined,
-      meaning: ts.SymbolFlags,
-      excludeGlobals: boolean,
-    ): ts.Symbol | undefined;
-  };
+  const checker = program.getTypeChecker() as NameChecker;
   const reached = new Set(seeds);
   for (const path of reached) {
     const source = sources.get(path)!;
@@ -154,18 +212,26 @@ function filesSeeing(
       )
         return undefined;
     }
-    // A file that writes one of these names reaches it, whatever else the
-    // name stands for there: a value can hide a type of the same name.
+    // A checkout file that writes one of these names reaches it, whatever
+    // else the name stands for there; an installed one, unless the name is its
+    // own: many packages declare the same small types.
     const augmented = new Set(
       source.moduleAugmentations
         ?.filter(ts.isStringLiteral)
         .map(({ text }) => text),
     );
     if (names.length || augmented.size || source.patternAmbientModules?.length)
-      for (const [other, { identifiers, imports = [] }] of sources)
+      for (const [other, target] of sources)
         if (
-          names.some((name) => identifiers.has(name)) ||
-          imports.some(
+          names.some(
+            (name) =>
+              target.identifiers.has(name) &&
+              !(
+                other.includes("/node_modules/") &&
+                hidesGlobal(checker, target, name)
+              ),
+          ) ||
+          target.imports?.some(
             ({ text }) => augmented.has(text) || declaresModule(source, text),
           )
         )
