@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 // Scanning one repository's graph into its coverage export.
 
-import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join, posix } from "node:path";
-import { DatabaseSync } from "node:sqlite";
+import { close, fileSummaries, findSymbols, getFile, linksForFile, openSqliteGraphStore } from "../../dist/graph/store.js";
 import { typescriptShapes } from "./coverage-source.mjs";
 import { selectAttempt } from "./coverage-refresh-export.mjs";
 import { classify, countLines, externalIdentity, failedFamily, goImports, modules, packageName, storedTotalsAgree, reviewBucket, rustImports, sampleKey, sampleSize, sampleStratum, sourceScope, tsBindings, workspaceEntryMissing } from "./coverage-rules.mjs";
-import { addObservation, compare, legacyTypeScriptProof, location, projectEvidence, readJson, remember, sourceClues, tsCallSite } from "./coverage-export-evidence.mjs";
+import { addObservation, compare, location, projectEvidence, readJson, remember, sourceClues, tsCallSite } from "./coverage-export-evidence.mjs";
 
 export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKeys, previous) {
   const attempt = selectAttempt(scratch, repo);
@@ -16,54 +15,35 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
   const symlinks = new Set(tree.filter((item) => /^120000 blob /.test(item)).map((item) => item.slice(item.indexOf("\t") + 1)));
   const paths = tree
     .filter((item) => /^100(?:644|755) blob /.test(item)).map((item) => item.slice(item.indexOf("\t") + 1));
-  const db = new DatabaseSync(join(attempt, "checkout/.pymtheg/rebuildable/graph.sqlite"), { readOnly: true });
+  // Only graphs this build can read (schema 5 or later): older ones held a
+  // third link state and are exported by the release that wrote them.
+  const open = (path) => openSqliteGraphStore(join(path, "checkout/.pymtheg/rebuildable/graph.sqlite"), undefined, { readOnly: true });
+  const store = open(attempt);
   let other;
   try {
-    if (previous)
-      other = new DatabaseSync(join(selectAttempt(scratch, previous), "checkout/.pymtheg/rebuildable/graph.sqlite"), { readOnly: true });
-    const otherLinks = other?.prepare("SELECT body,kind,module,resolution,origin FROM graph_links WHERE file=?");
+    if (previous) other = open(selectAttempt(scratch, previous));
     const shared = {};
-    const legacyComparison = other?.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value === "3";
-    const legacyTypeScriptLosses = {};
-    const graphSchema = db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()?.value;
-    // Schema 6 keeps out of a link's body what its row holds (id, file,
-    // module, origin, resolution); this scan reads those from the row.
-    if (!["3", "4", "5", "6"].includes(graphSchema)) throw Error("Coverage export supports graph schemas 3 to 6");
-    // Schemas 4 and 5 store library targets (5 has no candidate sets); schema
-    // 3 (0.1.0) has none, so its library identities are reconstructed from link facts.
-    const storedLibrary = graphSchema !== "3" ? db.prepare(`SELECT ecosystem,unit,symbol,version,evidence
-      FROM graph_library_targets WHERE link=? AND role='target'`) : null;
-    const files = db.prepare(`SELECT path,status,json_extract(body,'$.module') AS module,
-      json_extract(body,'$.version') AS moduleVersion,
-      json_extract(body,'$.result.data.go.package') AS package FROM graph_files ORDER BY path`).all();
-    const getFile = db.prepare(`SELECT json_extract(body,'$.text') AS text,
-      json_extract(body,'$.result.diagnostics[0].message') AS reason,
-      json_extract(body,'$.result.diagnostics[0].range.start') AS start FROM graph_files WHERE path=?`);
-    const getLinks = db.prepare("SELECT id,body,resolution,kind,module,origin FROM graph_links WHERE file=?");
-    const imports = db.prepare("SELECT body,resolution FROM graph_links WHERE file=? AND kind='imports'");
-    const declared = db.prepare(`SELECT 1 AS present FROM graph_symbols WHERE name=? AND file=?
-      AND json_extract(body,'$.kind') IN ('enum','struct','type','trait','class','interface','function','method') LIMIT 1`);
-    const hasName = db.prepare("SELECT 1 FROM graph_symbols WHERE name=? AND json_extract(body,'$.module')='typescript' LIMIT 1");
-    const goSignatures = db.prepare(`SELECT file, json_extract(body,'$.data') AS data FROM graph_symbols WHERE name=?
-      AND json_extract(body,'$.module')='go' AND json_extract(body,'$.kind')=?`);
-    const goDefinitions = db.prepare(`SELECT file, json_extract(body,'$.kind') AS kind,
-      json_extract(body,'$.data') AS data FROM graph_symbols WHERE name=? AND json_extract(body,'$.module')='go'`);
-    const namesInModule = db.prepare(`SELECT name,file,json_extract(body,'$.kind') AS kind FROM graph_symbols
-      WHERE name=? AND json_extract(body,'$.module')=? ORDER BY file,kind LIMIT 16`);
-    const candidatesFor = db.prepare(`SELECT s.file,s.name,s.kind,json_extract(s.body,'$.identity') AS identity
-      FROM graph_candidates c JOIN graph_symbols s ON s.id=c.symbol WHERE c.link=? ORDER BY s.file,s.name,s.kind,identity`);
+    // A Go file's package is in its record.
+    const files = fileSummaries(store).map((file) => ({ path: file.path, status: file.status, module: file.module,
+      moduleVersion: file.version, package: file.module === "go" ? getFile(store, file.path).result.data?.go?.package ?? null : null }));
+    const namedIn = (name, module, kind) => findSymbols(store, { name, ...(kind && { kind }) }).filter((symbol) => symbol.module === module);
+    const typeKinds = new Set(["enum", "struct", "type", "trait", "class", "interface", "function", "method"]);
+    const declared = (name, file) => findSymbols(store, { name, file }).some(({ kind }) => typeKinds.has(kind));
+    const byPlace = (a, b) => compare(a.file, b.file) || compare(a.kind, b.kind);
     const definitionMemo = new Map();
     const definitions = (name, module) => {
       const key = `${name}\0${module}`;
-      if (!definitionMemo.has(key)) definitionMemo.set(key, namesInModule.all(name, module));
+      if (!definitionMemo.has(key)) definitionMemo.set(key, namedIn(name, module)
+        .map(({ file, kind }) => ({ name, file, kind })).sort(byPlace).slice(0, 16));
       return definitionMemo.get(key);
     };
     const capturedNames = new Map();
-    const project = projectEvidence(db, readers, files, paths, symlinks, join(attempt, "checkout"));
+    const project = projectEvidence(store, readers, files, paths, symlinks, join(attempt, "checkout"));
     const goPackages = new Map(files.filter(({ module }) => module === "go").map((file) => [file.path, file.package]));
     const goAliasCache = new Map();
+    const importsOf = (links) => links.filter(({ kind }) => kind === "imports");
     const goAliasesFor = (file, rows) => {
-      if (!goAliasCache.has(file)) goAliasCache.set(file, goImports(rows ?? imports.all(file).map(({ body }) => JSON.parse(body))));
+      if (!goAliasCache.has(file)) goAliasCache.set(file, goImports(rows ?? importsOf(linksForFile(store, file))));
       return goAliasCache.get(file);
     };
     const goDeclarations = new Map();
@@ -74,7 +54,7 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         for (const directory of project.goDestinations(file, path).directories) directories.add(directory || ".");
       }
       return names.flatMap((name) => {
-        if (!goDeclarations.has(name)) goDeclarations.set(name, goDefinitions.all(name).map((row) => ({ ...row, data: JSON.parse(row.data) })));
+        if (!goDeclarations.has(name)) goDeclarations.set(name, namedIn(name, "go"));
         return goDeclarations.get(name).filter((row) => directories.has(posix.dirname(row.file))).slice(0, 8).map((row) => {
           const { receiver, owner, results, t, v, underlying } = row.data ?? {};
           const types = new Set([t?.q, underlying?.q, ...(results ?? []).map((result) => result.t?.q)]);
@@ -91,10 +71,10 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
       const directory = posix.dirname(file);
       const key = JSON.stringify([directory, owner, desc.f.n, desc.i]);
       if (!returnedCache.has(key)) {
-        const definitions = goDefinitions.all(desc.f.n).filter((row) => posix.dirname(row.file) === directory && goPackages.get(row.file) === owner);
+        const definitions = namedIn(desc.f.n, "go").filter((row) => posix.dirname(row.file) === directory && goPackages.get(row.file) === owner);
         const origins = definitions.map((row) => {
           if (row.kind !== "function") return null;
-          const result = JSON.parse(row.data)?.results?.[desc.i];
+          const result = row.data?.results?.[desc.i];
           if (result?.k !== "val" || !result.t?.q) return null;
           const path = goAliasesFor(row.file).get(result.t.q);
           if (!path || classify({ module: "go", kind: "imports", resolution: "unresolved", file: row.file,
@@ -113,12 +93,12 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
       const { directories, outside } = project.goDestinations(file, specifier);
       if (outside || directories.length !== 1) return false;
       const fromPackage = (row) => posix.dirname(row.file) === (directories[0] || ".");
-      const targets = goSignatures.all(called.n, "function").filter(fromPackage);
+      const targets = namedIn(called.n, "go", "function").filter(fromPackage);
       if (!targets.length) return false;
       return targets.every(({ data }) => {
-        const returned = JSON.parse(data)?.results?.[expr.x.i];
+        const returned = data?.results?.[expr.x.i];
         if (returned?.k !== "val" || returned.t?.q || !returned.t?.n) return false;
-        return goSignatures.all(expr.n, "method").some((method) => fromPackage(method) && JSON.parse(method.data)?.receiver === returned.t.n);
+        return namedIn(expr.n, "go", "method").some((method) => fromPackage(method) && method.data?.receiver === returned.t.n);
       });
     };
     const counts = new Map();
@@ -135,14 +115,11 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
     const sourceFiles = new Map();
     const checks = {};
     for (const file of files) {
-      const previousLinks = otherLinks?.all(file.path).map((row) => ({
-        ...JSON.parse(row.body), file: file.path, origin: row.origin, kind: row.kind, module: row.module, resolution: row.resolution,
-      }));
-      const sharedKeys = previousLinks && new Set(previousLinks.map((link) => sampleKey(repo, link)));
-      const compareLegacy = legacyComparison && file.module === "typescript" && Number.parseInt(file.moduleVersion, 10) >= 23;
-      const candidateSites = compareLegacy ? new Map() : undefined;
-      const snapshot = getFile.get(file.path);
-      const source = snapshot.text ?? "";
+      const links = linksForFile(store, file.path);
+      const sharedKeys = other && new Set(linksForFile(other, file.path).map((link) => sampleKey(repo, link)));
+      const snapshot = getFile(store, file.path);
+      const source = snapshot.text;
+      const [problem] = snapshot.result.diagnostics;
       const scope = sourceScope(repo.id, file.path, source);
       const lines = countLines(source);
       if (!modules.includes(file.module)) throw Error(`Unexpected graph module on ${file.path}`);
@@ -153,18 +130,18 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
       if (file.status !== "failed") count.readableLines += lines;
       sourceFiles.set(countKey, count);
       if (file.status === "failed") {
-        const family = failedFamily(scope, snapshot.reason ?? "", file.module, source);
+        const family = failedFamily(scope, problem?.message ?? "", file.module, source);
         const key = `${file.module}:${family}:${scope}`;
         const entry = failed.get(key) ?? { module: file.module, family, scope, files: 0, lines: 0, examples: [] };
         entry.files++;
         entry.lines += lines;
         if (entry.examples.length < 2) {
-          const where = location(source, snapshot.start);
+          const where = location(source, problem?.range?.start);
           entry.examples.push({ file: file.path, line: where.line, code: where.code });
         }
         failed.set(key, entry);
       }
-      const records = imports.all(file.path).map(({ body, resolution }) => ({ ...JSON.parse(body), file: file.path, resolution }));
+      const records = importsOf(links);
       const tsRecordedBindings = new Set(records.filter((link) => !link.data?.specifier)
         .map((link) => `${link.range?.start}:${link.targetName}`));
       const tsRequires = new Set(records.filter((link) => link.data?.require && link.data?.specifier)
@@ -181,9 +158,9 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         goExplicitAliases: new Set(records.map((link) => link.data?.alias).filter(Boolean)),
         goReturned: (desc) => goReturned(file.path, desc),
         rustImports: file.module === "rust" ? rustImports(records) : new Map(),
-        rustStoredTargets: file.module === "rust" && graphSchema !== "3" && Number.parseInt(file.moduleVersion, 10) >= 29,
+        rustStoredTargets: file.module === "rust" && Number.parseInt(file.moduleVersion, 10) >= 29,
         // Go records library targets from module 30 (C-14): no reconstruction.
-        goStoredTargets: file.module === "go" && graphSchema !== "3" && Number.parseInt(file.moduleVersion, 10) >= 30,
+        goStoredTargets: file.module === "go" && Number.parseInt(file.moduleVersion, 10) >= 30,
         tsSpecifiers: new Set(records.map((link) => link.data?.specifier).filter(Boolean)),
         tsImports: () => tsSourceBindings().imports,
         tsImportMember: (name) => {
@@ -196,18 +173,18 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         tsPropertyRoot: (offset) => tsSourceBindings().propertyRoots.get(offset),
         tsLiteral: (offset) => tsSourceBindings().literalProperties.has(offset),
         tsGlobal: (name) => {
-          if (!capturedNames.has(name)) capturedNames.set(name, Boolean(hasName.get(name)));
+          if (!capturedNames.has(name)) capturedNames.set(name, namedIn(name, "typescript").length > 0);
           const local = tsSourceBindings();
           return !local.unsafe && !local.names.has(name) && !capturedNames.get(name);
         },
       };
-      for (const row of getLinks.iterate(file.path)) {
-        const link = { ...JSON.parse(row.body), id: row.id, file: file.path, origin: row.origin, module: row.module, moduleVersion: file.moduleVersion, kind: row.kind, resolution: row.resolution };
-        const unbuilt = row.module === "typescript" &&
+      for (const stored of links) {
+        const link = { ...stored, moduleVersion: file.moduleVersion };
+        if (link.resolution === "library") link.library = link.libraries[0];
+        const unbuilt = link.module === "typescript" &&
           link.data?.assumes?.includes("ts-unbuilt-entry-is-compiler-emit");
-        if (row.module === "typescript" && row.resolution === "resolved" && !unbuilt &&
+        if (link.module === "typescript" && link.resolution === "resolved" && !unbuilt &&
             typeof link.data?.unbuiltEntry?.build === "string") unbuiltWorkspaceLinks++;
-        if (row.resolution === "library") link.library = storedLibrary?.get(row.id);
         if (quotas && link.range && !["contains", "receiver"].includes(link.kind)) {
           if (link.kind !== "calls" || file.module === "typescript") observedSites.add(link.range.start);
           const base = link.data?.expr?.x;
@@ -219,7 +196,7 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         }
         const disposition = classify(link, evidence, project);
         const library = externalIdentity(link, evidence, project, disposition);
-        if (unbuilt && (row.resolution === "resolved" || library?.level === 2))
+        if (unbuilt && (link.resolution === "resolved" || library?.level === 2))
           unbuiltWorkspaceAssumedLinks++;
         const tsReason = link.data?.reasonWithoutConfig ?? link.data?.reason;
         const tsExternal = link.module === "typescript" && link.resolution === "unresolved" &&
@@ -260,11 +237,6 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         const bucket = stratum ? reviewBucket(stratum, scope, disposition) : null;
         const references = referenceFiles?.get(file.path);
         const rank = stratum || references || sharedKeys ? sampleKey(repo, link) : null;
-        if (candidateSites && rank) {
-          const previous = candidateSites.get(rank);
-          const score = link.resolution === "resolved" ? 2 : library?.level ?? 0;
-          if (!previous || score > previous.score) candidateSites.set(rank, { score, link });
-        }
         if (sharedKeys?.has(rank)) {
           const score = shared[link.module] ??= { links: 0, level2: 0, assumedLevel2: 0 };
           score.links++;
@@ -275,8 +247,6 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         }
         const state = library ? "outside" : link.resolution;
         const matched = rank && references?.has(rank);
-        const verifiedCandidates = matched && state === "ambiguous" ? candidatesFor.all(row.id) : [];
-        const candidateKey = verifiedCandidates.length ? createHash("sha256").update(JSON.stringify(verifiedCandidates)).digest("hex") : null;
         let site;
         if (bucket) {
           const ranks = reviewByBucket.get(bucket) ?? new Map();
@@ -288,8 +258,8 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         if (matched) {
           const observations = checks[rank] ?? new Map();
           if (!checks[rank]) checks[rank] = observations;
-          addObservation(observations, JSON.stringify([state, bucket, library, candidateKey]),
-            () => ({ state, bucket, ...(library && { library }), ...(candidateKey && { candidateKey }) }));
+          addObservation(observations, JSON.stringify([state, bucket, library]),
+            () => ({ state, bucket, ...(library && { library }) }));
         }
         if (!stratum) continue;
         const population = `${stratum}:${scope}`;
@@ -317,8 +287,6 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
           for (const clue of clues) for (const [name] of clue.matchAll(/\b\w+\b/g)) used.add(name);
           const tsSite = quotas && link.module === "typescript" && link.kind === "calls" ?
             tsCallSite(readers.ts, tsSourceBindings().source, link.range) : undefined;
-          const candidates = quotas && state === "ambiguous" ? verifiedCandidates.length ?
-            verifiedCandidates : candidatesFor.all(row.id) : undefined;
           return { repo: repo.id, file: file.path, line: p.line, code: p.code, before: p.before,
             scope, kind: link.kind, disposition, target: link.targetName, reason: link.data?.reason ?? link.data?.uncertainty ?? null,
             ...(quotas ? { stratum, binding, sibling, propertyRoot, offset: link.range?.start, observations: site,
@@ -335,33 +303,15 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
               definitions: relevantNames.flatMap((name) => definitions(name, link.module)),
               goDefinitions: link.module === "go" ? goSampleDeclarations([...used].filter((name) => /^\w{2,65}$/.test(name)),
                 file.path, evidence.goImports) : undefined,
-              candidates: candidates?.slice(0, 20), candidateCount: candidates?.length,
-              candidateKey: candidates?.length ? createHash("sha256").update(JSON.stringify(candidates)).digest("hex") : undefined,
               tsLocalBindings: link.module === "typescript" ? tsSourceBindings().names.get(targetRoot) : undefined,
               tsLiteralReceiver: link.module === "typescript" && evidence.tsLiteral(link.range?.start) || undefined } : {}),
-            ...(type && declared.get(type, file.path) ? { declaredHere: true } : {}),
+            ...(type && declared(type, file.path) ? { declaredHere: true } : {}),
             ...(link.module === "go" ? { expr, open: data.open,
               ...(link.kind === "calls" && goFactory(file.path, expr, evidence.goImports) ? { factory: "inside" } : {}) } : {}),
             ...(link.module === "rust" ? { receiver: data.receiverType, method: data.method, impl: data.implType,
               ...(quotas && { receiverBindings: data.genericBindings }) } : {}),
             ...(link.module === "typescript" ? { jsx: data.jsx, specifier: data.specifier ?? evidence.tsImports().get(targetRoot) } : {}) };
         }, quotas?.get(sampleBucket) ?? (quotas ? 6 : sampleSize(sampleBucket)));
-      }
-      if (candidateSites) for (const previous of previousLinks) {
-        if (previous.module !== "typescript" || previous.resolution !== "unresolved") continue;
-        const old = externalIdentity(previous, evidence, project, classify(previous, evidence, project));
-        if (old?.level !== 2) continue;
-        const current = candidateSites.get(sampleKey(repo, previous));
-        if (current?.score === 2) continue;
-        const data = current?.link.data;
-        const reason = current?.score === 1 ? "unit-only" :
-          data?.reason === "workspace-manifest-unreadable" ? data.reason :
-            data?.assumes?.join("+") || data?.reason || current?.link.resolution || "site-absent";
-        const reasonKey = `${legacyTypeScriptProof(previous, evidence)}:${previous.kind}:${reason}`;
-        const loss = legacyTypeScriptLosses[reasonKey] ??= { count: 0, examples: [] };
-        loss.count++;
-        if (loss.examples.length < 3) loss.examples.push({ file: file.path,
-          line: location(source, previous.range?.start).line, name: previous.targetName, old });
       }
       const strataBySite = new Map();
       for (const [bucket, ranks] of reviewByBucket) {
@@ -409,7 +359,6 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
         return record;
       }), strata, reviewSites,
       ...(other ? { shared } : {}),
-      ...(Object.keys(legacyTypeScriptLosses).length ? { legacyTypeScriptLosses } : {}),
       ...(reviewOverlap.size ? { reviewOverlap: [...reviewOverlap].sort(compare).map((key) => JSON.parse(key)) } : {}),
       ...(librarySites.size ? { libraryExamples: [...librarySites.values()] } : {}),
       ...(omissions.size ? { sourceOmissions: [...omissions.values()] } : {}),
@@ -418,5 +367,5 @@ export function scanRepo(scratch, repo, readers, referenceFiles, quotas, goMapKe
       failedExamples: [...failed.values()],
       samples: Object.fromEntries([...samples].map(([bucket, rows]) => [bucket, rows.map(({ observations, ...row }) =>
         observations ? { ...row, observations: [...observations.values()] } : row)])) };
-  } finally { other?.close(); db.close(); }
+  } finally { if (other) close(other); close(store); }
 }

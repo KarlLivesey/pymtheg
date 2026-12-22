@@ -621,9 +621,9 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       // again, at a newer sequence: what was saved is not taken, and Rust
       // runs.
       await graphJobs.close(mixedJobs);
-      const writer = new DatabaseSync(mixedGraph);
-      writer.exec("DELETE FROM graph_meta WHERE key='command-complete'");
-      writer.close();
+      const writer = graphStore.openSqliteGraphStore(mixedGraph);
+      graphStore.invalidateGraphCommandState(writer);
+      graphStore.close(writer);
       const between = spawnSync(
         process.execPath,
         [resolve("dist/cli/main.js"), "graph", "index", "--root", mixed],

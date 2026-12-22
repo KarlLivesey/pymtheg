@@ -349,18 +349,16 @@ test("module revision invalidates cache, malformed facts fail explicitly, store 
     );
     assert.equal(recovered.indexed, 1);
     assert.deepEqual(graphStore.findSymbols(store), symbols);
-    for (const data of [NaN, undefined, new Date(), () => {}])
-      assert.throws(
-        () =>
-          validateResult("", {
-            status: "clean",
-            diagnostics: [],
-            symbols: [],
-            links: [],
-            data,
-          }),
-        /Non-JSON/,
-      );
+    const cycle = {};
+    cycle.self = [cycle];
+    const validate = (data) => {
+      const empty = { diagnostics: [], symbols: [], links: [] };
+      validateResult("", { status: "clean", ...empty, data });
+    };
+    const named = Object.assign([], { bad: Infinity });
+    for (const data of [NaN, undefined, new Date(), () => {}, cycle, named])
+      assert.throws(() => validate(data), /Non-JSON/);
+    validate(Array(1));
     assert.equal(contentHash("x"), contentHash("x"));
   });
 });

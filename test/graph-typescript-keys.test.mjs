@@ -140,12 +140,8 @@ test("a body edit leaves the other files' stored rows and the file's other keys 
       await tree.index();
       const after = tree.rows();
       const outside = (rows) => ({
-        files: rows.graph_files.filter(
-          (row) => JSON.parse(row).path !== "lib.ts",
-        ),
-        links: rows.graph_links.filter(
-          (row) => JSON.parse(row).file !== "lib.ts",
-        ),
+        files: rows.files.filter((row) => JSON.parse(row).path !== "lib.ts"),
+        links: rows.links.filter((row) => JSON.parse(row).file !== "lib.ts"),
       });
       assert.deepEqual(outside(after), outside(before));
       const now = keysOf(tree.store, "lib.ts");
