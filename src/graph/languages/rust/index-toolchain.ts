@@ -241,7 +241,6 @@ export function decideToolchain(
         toolchain.configurations?.[file])
         ? allFeatures
         : builds,
-      toolchain.functionTraces,
       file,
       link,
       rest,

@@ -10,11 +10,7 @@
 import type { AnalyzedFile, Json } from "../../types.js";
 import { valueOf } from "./cfg.js";
 import { inScopeChain, type SelectionFacts } from "./index-selection-facts.js";
-import {
-  importSelects,
-  type Entry,
-  type FunctionTraces,
-} from "./index-selection.js";
+import { importSelects, type Entry } from "./index-selection.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 
 type Link = AnalyzedFile["result"]["links"][number];
@@ -84,7 +80,6 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
 export function differsByBuild(
   selection: SelectionFacts,
   builds: Builds,
-  functionTraces: FunctionTraces,
   file: string,
   link: Link,
   rest: Record<string, Json>,
@@ -93,20 +88,12 @@ export function differsByBuild(
   tcTrace: Json | undefined,
   target: string | undefined,
 ): boolean {
-  const trace = (tcTrace ?? {}) as {
-    receiver?: boolean;
-    enclosing?: string;
-    functionKey?: string;
-    upTo?: number;
-    entries?: Entry[];
-  };
+  const trace = (tcTrace ?? {}) as { receiver?: boolean; entries?: Entry[] };
   const site = [...((rest.conditions ?? []) as Json[]).map(String), ...module];
   const decides = placeIn(builds, file, site);
-  const entries = trace.receiver
-    ? ((functionTraces?.[
-        trace.functionKey ?? trace.enclosing ?? ""
-      ]?.entries.slice(0, trace.upTo) ?? []) as Entry[])
-    : (trace.entries ?? []);
+  // A method is judged by the one it names. What the function mentions on
+  // the way to a value says too much: most of it has no part in its type.
+  const entries = trace.receiver ? [] : (trace.entries ?? []);
   const items = [
     ...entries.filter((entry) => entry.k === "item"),
     ...(target ? [{ k: "item" as const, id: target }] : []),
@@ -124,6 +111,7 @@ export function differsByBuild(
     })
   )
     return true;
+  if (trace.receiver) return false;
   const scope = typeof rest.scope === "string" ? rest.scope : "";
   const written =
     typeof rest.pathSyntax === "string" ? rest.pathSyntax : link.targetName;
