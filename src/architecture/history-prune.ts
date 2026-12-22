@@ -14,6 +14,7 @@ import {
   retainedBytes,
   storedVersion,
 } from "./store-accounting.js";
+import { listedDocuments, listsNamedBy } from "./store-document-lists.js";
 import { storageVersion } from "./store-open.js";
 import type { ArchitectureStore } from "./store.js";
 
@@ -128,7 +129,9 @@ const removedRows = {
     "parent IN (SELECT id FROM ancestry) OR checkpoint IN (SELECT id FROM ancestry)",
   checkpoint_log: "checkpoint IN (SELECT id FROM ancestry)",
   checkpoints: "id IN (SELECT id FROM ancestry)",
-  documents: "revision IN (SELECT id FROM doomed_snapshots)",
+  // A full list stays while any remaining snapshot shares it.
+  document_list_rows: `list NOT IN (${listsNamedBy("revision NOT IN (SELECT id FROM doomed_snapshots)")})`,
+  document_lists: "revision IN (SELECT id FROM doomed_snapshots)",
   revisions: "id IN (SELECT id FROM doomed_snapshots)",
   blobs: "hash IN (SELECT hash FROM doomed_blobs)",
   blob_chunks: "hash IN (SELECT hash FROM doomed_chunks)",
@@ -154,7 +157,13 @@ function pruneSelection(
   for (const [table, where] of Object.entries(removedRows)) {
     signal.throwIfAborted();
     const cost = costs.get(table);
-    if (!cost && table === "plan_record_history") continue;
+    // A preview of an older layout has no history rows or lists to count.
+    if (
+      !cost &&
+      (table === "plan_record_history" ||
+        (table.startsWith("document_list") && !listedDocuments(version)))
+    )
+      continue;
     const content = table === "blobs" || table === "blob_chunks";
     if (content || previewTotal) {
       if (!cost) throw Error(`Cannot measure history in ${table}.`);
