@@ -240,13 +240,14 @@ export function failedFiles(store: SqliteGraphStore): FailedFile[] {
   store.readCheckpoint?.();
   return fileRows.failedFiles(store.db);
 }
+type PathWrites = Pick<SqliteGraphStore, "pathWrites">;
 /** A point in this connection's path writes (`pathsWrittenSince`). */
-export function writeMark(store: SqliteGraphStore): number {
+export function writeMark(store: PathWrites): number {
   return store.pathWrites.length;
 }
 /** The paths written by `replaceFile` after `mark`. */
 export function pathsWrittenSince(
-  store: SqliteGraphStore,
+  store: PathWrites,
   mark: number,
 ): Set<string> {
   return new Set(store.pathWrites.slice(mark));
@@ -902,7 +903,7 @@ export function* unresolvedCallHints(
  * it makes, so a cancel during a query is acted on at the next read.
  */
 export function withReadCheckpoint<T>(
-  store: SqliteGraphStore,
+  store: Pick<SqliteGraphStore, "readCheckpoint">,
   check: () => void,
   read: () => T,
 ): T {

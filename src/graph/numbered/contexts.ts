@@ -5,13 +5,18 @@ import { contextWrites } from "../store-files.js";
 import type { ContextFile } from "../types.js";
 import { write, type NumberedStore } from "./store.js";
 
-/** Makes the stored context files these, writing those that differ. */
+/** Makes the stored context files these. Only if any differs does it write,
+ * after `claim`. */
 export function writeContexts(
   store: NumberedStore,
   files: readonly ContextFile[],
+  claim?: () => void,
 ): void {
+  const changes = contextWrites(store.db, files);
+  if (!changes) return;
+  claim?.();
   write(store, () => {
-    contextWrites(store.db, files)?.();
+    changes();
     return files.length;
   });
 }
