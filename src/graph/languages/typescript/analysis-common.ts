@@ -7,6 +7,7 @@ import type { LanguageModule } from "../../types.js";
 import type { ProjectGroup } from "./project.js";
 
 export {
+  ASKS_NATIVE,
   COMPILER_FAILURE,
   injectedExtractionFaults,
   MODULE_VERSION,
