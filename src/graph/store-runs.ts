@@ -19,7 +19,7 @@ import {
   readCompletedAnalysis,
 } from "./store-run-state.js";
 import {
-  restoreDeferredIndexes,
+  restoreDeferred,
   restoreLinkIndexes,
   schemaCurrent,
 } from "./store-schema.js";
@@ -412,7 +412,7 @@ export function finishIndexRunUnhooked(
       storeHooks.transaction(store, () => {
         if (run.interleaved) return;
         // Before the mark goes and any completion is recorded.
-        restoreDeferredIndexes(store.db);
+        restoreDeferred(store.db);
         store.db.prepare("DELETE FROM graph_meta WHERE key='index-run'").run();
         // Written once: a later run that finds it writes nothing more.
         if (!run.recorded)
