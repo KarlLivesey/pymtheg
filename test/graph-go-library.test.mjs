@@ -17,6 +17,7 @@ import {
   rm,
   stat,
   symlink,
+  truncate,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -606,7 +607,15 @@ async function oneSavedGraph(modules) {
   try {
     for (const part of ["dist", "grammars", "readers", "src", "package.json"])
       cpSync(part, join(product, part), { recursive: true });
-    await symlink(resolve("node_modules"), join(product, "node_modules"));
+    // The compiler's own files are damaged too: a copy of it.
+    await mkdir(join(product, "node_modules"));
+    for (const name of await readdir("node_modules")) {
+      const [from, to] = [".", product].map((at) =>
+        resolve(at, "node_modules", name),
+      );
+      if (name === "typescript") cpSync(from, to, { recursive: true });
+      else await symlink(from, to);
+    }
     const root = join(product, "project");
     await mkdir(join(root, "a"), { recursive: true });
     const goMod = lines(
@@ -627,6 +636,7 @@ async function oneSavedGraph(modules) {
         "func use(v deep.T) { _ = v.F }",
       ),
     );
+    await writeFile(join(root, "a/t.ts"), "export const t = 1;\n");
     const dependency = join(modules, "example.org/deep@v1.0.0/deep.go");
     const stopping = await readFile(dependency);
     const readable = lines("package deep", "type T struct{ F int }");
@@ -644,27 +654,53 @@ async function oneSavedGraph(modules) {
       bytes[bytes.length >> 1] ^= 1;
       await writeFile(file, bytes);
     };
-    const { ownFiles, readOwnFile } = await import(
-      pathToFileURL(join(product, "dist/graph/own-files.js")).href
-    );
+    const load = (of) =>
+      import(pathToFileURL(join(product, "dist/graph/own-files.js")).href + of);
+    const { ownFiles, readOwnFile } = await load("");
     for (const [language, paths] of Object.entries(ownFiles()))
-      for (const path of Object.keys(paths)) {
+      for (const [path, sha256] of Object.entries(paths)) {
         readOwnFile(language, path);
-        await flip(join(product, path));
+        if (sha256 === null) continue;
+        // A dependency's names the version it is of.
+        const place = path.replace(/@[\d.]+\//, "/");
+        await flip(join(product, place));
         assert.throws(() => readOwnFile(language, path), {
-          message: new RegExp(`${path}.*Install Pymtheg again`),
+          message: new RegExp(`${place}.*Install Pymtheg again`),
         });
-        await flip(join(product, path));
+        await flip(join(product, place));
       }
     await writeFile(join(root, "a/b.go"), "package a\n");
-    const [table, reader] = [
+    const [table, reader, library, compiler] = [
       "src/graph/languages/go/stdlib/table.txt.gz",
       "readers/go/go-reader.wasm",
+      "node_modules/typescript/lib/lib.es5.d.ts",
+      "node_modules/typescript/lib/typescript.js",
     ].map((path) => join(product, path));
-    for (const [damage, file] of [
-      [flip, table],
-      [rm, reader],
-    ]) {
+    // A user may have put another compiler in its place, with other files:
+    // only one that it asks for has to be there.
+    const manifest = join(product, "node_modules/typescript/package.json");
+    const bundled = await readFile(manifest, "utf8");
+    const other = () => writeFile(manifest, bundled.replace('"5.', '"5.0.'));
+    await other();
+    await flip(library);
+    (await load("?other")).checkOwnFiles("typescript");
+    await flip(library);
+    await writeFile(manifest, bundled);
+    // One that goes, or is cut short, after that check is met as it is loaded.
+    const paths = await import(
+      pathToFileURL(
+        join(product, "dist/graph/languages/typescript/project-paths.js"),
+      ).href
+    );
+    for (const damage of [rm, (file) => truncate(file, 1000)]) {
+      const whole = await readFile(library);
+      await damage(library);
+      paths.libFile(`${paths.LIB_ROOT}/lib.es5.d.ts`);
+      assert.equal(paths.missingLibrary()?.file, library);
+      paths.releaseLibraryFiles();
+      await writeFile(library, whole);
+    }
+    const refused = async (damage, file) => {
       const whole = await readFile(file);
       await damage(file);
       const { stdout } = spawnSync(
@@ -677,11 +713,19 @@ async function oneSavedGraph(modules) {
       assert.ok(error.message.includes(file), error.message);
       assert.match(error.message, /Install Pymtheg again/);
       await writeFile(file, whole);
-    }
+    };
+    await refused(flip, table);
+    await refused(rm, reader);
+    await refused(rm, library);
+    await refused(rm, compiler);
     // What was stored stays, and is known to be behind.
     const stored = await graph("status", { noSync: true });
     assert.deepEqual(stored.counts, whole);
     assert.ok(stored.warnings.some(({ code }) => code === "index-incomplete"));
+    // Another compiler's is missed as that asks for it, after Go is done.
+    await other();
+    await refused(rm, library);
+    await writeFile(manifest, bundled);
     // A file that stops the reader: every index warns and tries it again.
     // (go.mod is edited because this process keeps the tables it has read
     // for as long as the module files are the same.)
