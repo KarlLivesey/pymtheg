@@ -107,6 +107,29 @@ impl Kind {
                 | Kind::RightBrace
         )
     }
+
+    /// A binary operator's precedence, 1 to 5; 0 for any other token.
+    pub fn precedence(self) -> u8 {
+        match self {
+            Kind::LogicalOr => 1,
+            Kind::LogicalAnd => 2,
+            Kind::Equal
+            | Kind::NotEqual
+            | Kind::Less
+            | Kind::LessOrEqual
+            | Kind::Greater
+            | Kind::GreaterOrEqual => 3,
+            Kind::Plus | Kind::Minus | Kind::Or | Kind::Xor => 4,
+            Kind::Star
+            | Kind::Slash
+            | Kind::Percent
+            | Kind::ShiftLeft
+            | Kind::ShiftRight
+            | Kind::And
+            | Kind::AndNot => 5,
+            _ => 0,
+        }
+    }
 }
 
 /// A token and its place in the file, in bytes.

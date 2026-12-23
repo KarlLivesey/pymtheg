@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Reads Go source files. `../build.mjs` builds it to one WebAssembly file;
-//! `module` is what that file offers. So far it reads a file's tokens and
-//! says why a file that has a wrong one cannot be read.
+//! `module` is what that file offers. So far it reads a file's syntax and
+//! says why a file that is not valid Go cannot be read.
 
 pub mod failure;
 pub mod lexer;
@@ -9,20 +9,14 @@ pub mod literal;
 #[cfg(target_arch = "wasm32")]
 mod module;
 pub mod names;
+pub mod parser;
 pub mod token;
+pub mod tree;
 
 use failure::Failure;
-use lexer::Lexer;
-use token::Kind;
 
 /// Why a file cannot be read, if it cannot.
 pub fn failure(source: &str) -> Option<Failure> {
-    let mut lexer = Lexer::new(source);
-    loop {
-        match lexer.advance() {
-            Err(fault) => return Some(Failure::new(source, &fault)),
-            Ok(token) if token.kind == Kind::EndOfFile => return None,
-            Ok(_) => {}
-        }
-    }
+    let fault = parser::parse(source).err()?;
+    Some(Failure::new(source, &fault))
 }

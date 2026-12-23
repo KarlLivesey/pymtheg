@@ -14,6 +14,13 @@ pub struct Lexer<'a> {
     pub names: Names<'a>,
 }
 
+/// A place to come back to, for a spelling that is read twice.
+#[derive(Clone, Copy)]
+pub struct Place {
+    at: usize,
+    ends_statement: bool,
+}
+
 /// Every operator and mark, a longer one before those it starts with.
 const MARKS: [(&str, Kind); 47] = [
     ("<<=", Kind::OperatorAssign),
@@ -74,6 +81,18 @@ impl<'a> Lexer<'a> {
             ends_statement: false,
             names: Names::new(source),
         }
+    }
+
+    pub fn place(&self) -> Place {
+        Place {
+            at: self.at,
+            ends_statement: self.ends_statement,
+        }
+    }
+
+    pub fn return_to(&mut self, place: Place) {
+        self.at = place.at;
+        self.ends_statement = place.ends_statement;
     }
 
     /// The next token, and then the file's end for ever.

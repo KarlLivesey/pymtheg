@@ -52,9 +52,27 @@ function refusal(text) {
   return message;
 }
 
+/**
+ * What only this reader refuses: go/parser leaves these to the type checker,
+ * and the compiler refuses them all.
+ */
+const STRICTER = new Map([
+  ["src/internal/types/testdata/check/expr0.go", "`~x` as a value"],
+  ["src/internal/types/testdata/fixedbugs/issue58612.go", "`.(type)` outside a type switch"],
+  ["test/fixedbugs/issue24470.go", "`.(type)` outside a type switch"],
+  ["test/fixedbugs/issue4470.go", "`.(type)` outside a type switch"],
+  ["test/fixedbugs/bug340.go", "a value as a case of a type switch"],
+  ["test/fixedbugs/bug358.go", "a type as a value"],
+  ["test/fixedbugs/issue11614.go", "a type as a value"],
+  ["test/fixedbugs/issue20233.go", "a type as a value"],
+  ["test/fixedbugs/issue20245.go", "a type as a value"],
+  ["test/fixedbugs/issue15055.go", "a conversion of several values"],
+]);
+
 const root = go("env", "GOROOT").trim();
 const listed = go("run", ".", join(root, "src"), join(root, "test"));
-const count = { files: 0, "refused by both": 0, "not UTF-8": 0 };
+const count = { files: 0, "refused by both": 0,
+  "refused by the reader only": 0, "not UTF-8": 0 };
 const differences = [];
 for (const line of listed.trimEnd().split("\n")) {
   const [path, theirs] = line.split("\t");
@@ -66,16 +84,20 @@ for (const line of listed.trimEnd().split("\n")) {
     count["not UTF-8"]++;
     continue;
   }
+  const name = relative(root, path);
   const ours = refusal(text);
   if (ours && theirs) count["refused by both"]++;
+  else if (ours && STRICTER.delete(name)) count["refused by the reader only"]++;
   else if (ours || theirs)
     differences.push(
-      `${relative(root, path)}: Go says "${theirs}", the reader "${ours ?? ""}"`,
+      `${name}: Go says "${theirs}", the reader "${ours ?? ""}"`,
     );
 }
 console.log(count);
 if (count.files < 10_000)
   throw Error("Go's source and test folders were not found");
+for (const [name, what] of STRICTER)
+  differences.push(`${name}: expected to be refused by the reader (${what})`);
 if (differences.length) {
   console.error(differences.join("\n"));
   throw Error(`${differences.length} files differ`);

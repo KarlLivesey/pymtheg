@@ -1,13 +1,13 @@
 // SPDX-License-Identifier: MIT
 
 // Prints every Go file under the given folders, one a line: its path, a tab,
-// and what Go's own scanner first says is wrong with it, or nothing.
+// and what Go's own parser first says is wrong with it, or nothing.
 package main
 
 import (
 	"bufio"
 	"fmt"
-	"go/scanner"
+	"go/parser"
 	"go/token"
 	"io/fs"
 	"log"
@@ -38,17 +38,9 @@ func main() {
 }
 
 func fault(source []byte) string {
-	first := ""
-	var s scanner.Scanner
-	file := token.NewFileSet().AddFile("", -1, len(source))
-	s.Init(file, source, func(at token.Position, message string) {
-		if first == "" {
-			first = fmt.Sprintf("line %d: %s", at.Line, message)
-		}
-	}, 0)
-	for {
-		if _, kind, _ := s.Scan(); kind == token.EOF {
-			return first
-		}
+	_, err := parser.ParseFile(token.NewFileSet(), "", source, parser.SkipObjectResolution)
+	if err == nil {
+		return ""
 	}
+	return strings.SplitN(err.Error(), "\n", 2)[0]
 }
