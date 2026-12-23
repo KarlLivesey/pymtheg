@@ -482,7 +482,7 @@ export function typescriptAnalysis(
         files.length,
         context.reservedMemory,
       );
-      if (workers === 1) context.notice?.(littleMemory());
+      if (workers === 1) context.notice?.(littleMemory(context.reservedMemory));
       if (workers && sink && !Object.keys(hooks).length)
         return runAnalysisInWorkers(
           inputsOf(),
