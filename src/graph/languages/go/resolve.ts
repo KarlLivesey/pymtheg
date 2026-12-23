@@ -297,11 +297,9 @@ export function createGoResolver(
       ...(source ? { parse: source.parse } : {}),
       ...(source?.readsFolder ? { readsFolder: source.readsFolder } : {}),
       unreadable: source?.unreadable ?? new Map<string, FailedRead>(),
+      absent: source?.absent ?? new Set<string>(),
       packages: new Map(),
-      packageName: (origin, path) => {
-        const found = dependencyName(r, origin, path);
-        return found && "name" in found ? found.name : undefined;
-      },
+      packageName: (origin, path) => dependencyName(r, origin, path),
     },
   };
   return r;
@@ -593,6 +591,7 @@ function shadow(r: GoResolver, path: string): GoResolver {
         parse: r.dependencies.parse,
         readsFolder: r.dependencies.readsFolder,
         unreadable: r.dependencies.unreadable,
+        absent: r.dependencies.absent,
       },
     );
     useImplements(r.shadowResolver, startGoResolver(r.shadowResolver), []);

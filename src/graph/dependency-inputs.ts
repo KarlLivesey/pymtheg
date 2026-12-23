@@ -2,6 +2,7 @@
 import {
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   lstatSync,
   openSync,
@@ -14,6 +15,7 @@ import {
 import { isAbsolute, join, posix, relative, resolve, sep } from "node:path";
 import { contentHash } from "./identity.js";
 import type { ContextFile } from "./types.js";
+import { count } from "./work.js";
 
 export interface DependencyStamp {
   module: string;
@@ -212,6 +214,11 @@ const RETRY = "\0retry";
  * in `previous`, which compares it with its own (`derivedInput`).
  */
 const DERIVED = "\0derived\0";
+/**
+ * Recorded, with the place, for what a run looked for outside the checkout
+ * and did not find (`absentInput`): it has changed once something is there.
+ */
+const ABSENT = "\0absent\0";
 // Retain text, not compiler nodes. An unchanged file can be shared by several
 // programs or by the next index in the same process.
 const textCache = new Map<
@@ -302,6 +309,11 @@ export function checkDependencyInputs<
       return entry;
     }
     if (dependency.stamp.startsWith(DERIVED)) return entry;
+    if (dependency.stamp.startsWith(ABSENT)) {
+      count("index.absentInputsChecked");
+      if (existsSync(dependency.stamp.slice(ABSENT.length))) changed.push(path);
+      return entry;
+    }
     if (dependency.stamp.startsWith(TRACE)) {
       if (!traceHolds(paths.root, dependency.stamp)) changed.push(path);
       return entry;
@@ -455,6 +467,31 @@ export function dependencyRecords(inputs: DependencyInputs): ContextFile[] {
  * nothing else changed. `path` names it and must not be a captured file.
  */
 export function retryNextRun(inputs: DependencyInputs, path: string): void {
+  record(inputs, path, RETRY);
+}
+
+/**
+ * What this run looked for at `place`, outside the checkout, and did not
+ * find: once something is there, the module runs again and decides everything
+ * anew. `path` names it and must not be a captured file.
+ */
+export function absentInput(
+  inputs: DependencyInputs,
+  path: string,
+  place: string,
+): void {
+  record(inputs, path, ABSENT + place);
+}
+
+/** Keeps the absent inputs of the previous run, for the links that a scoped
+ * run does not decide again. */
+export function keepAbsentInputs(inputs: DependencyInputs): void {
+  for (const [path, stamp] of inputs.previous)
+    if (stamp.startsWith(ABSENT)) record(inputs, path, stamp);
+}
+
+/** Records an input that is no file of the checkout. */
+function record(inputs: DependencyInputs, path: string, stamp: string): void {
   inputs.refreshed = true;
   inputs.entries.set(path, {
     path,
@@ -462,7 +499,7 @@ export function retryNextRun(inputs: DependencyInputs, path: string): void {
     hash: "",
     status: "clean",
     diagnostics: [],
-    dependency: { module: inputs.module, stamp: RETRY },
+    dependency: { module: inputs.module, stamp },
   });
   note(inputs, path);
 }
@@ -477,17 +514,8 @@ export function derivedInput(
   path: string,
   digest: string,
 ): boolean {
-  inputs.refreshed = true;
   const stamp = derivedStamp(digest);
-  inputs.entries.set(path, {
-    path,
-    text: "",
-    hash: "",
-    status: "clean",
-    diagnostics: [],
-    dependency: { module: inputs.module, stamp },
-  });
-  note(inputs, path);
+  record(inputs, path, stamp);
   return inputs.previous.get(path) !== stamp;
 }
 

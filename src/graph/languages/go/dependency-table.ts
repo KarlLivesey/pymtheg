@@ -22,6 +22,8 @@ import {
   goModCache,
   goSums,
   type PackageDirectory,
+  type PackageName,
+  type SourceMissing,
   verifiedPackageDirectory,
 } from "./dependency-names.js";
 import { libraryOrigin, type LibraryOrigin } from "./gomod.js";
@@ -43,6 +45,9 @@ export interface DependencyPackage {
   /** Alias name -> the named type it denotes. */
   aliases: Map<string, { pkg: string; name: string }>;
   objects: Map<string, StdObject>;
+  /** A package that it imports is not in the module cache, so types are
+   * unknown that a download makes known. */
+  waits?: true;
 }
 /** The parser of dependency files, and where their reads are kept. */
 export interface DependencySource {
@@ -53,9 +58,9 @@ export interface DependencySource {
    * file here is not tried again, so one analysis agrees with itself.
    */
   unreadable: Map<string, FailedRead>;
+  /** What was looked for in the module cache and is not there, by path. */
+  absent: Set<string>;
 }
-/** Why a dependency package's source is not read. */
-export type SourceMissing = Extract<PackageDirectory, { missing: string }>;
 export type DependencyLookup = DependencyPackage | SourceMissing | undefined;
 
 /** What the table needs from the resolver: plain data and its memo. */
@@ -68,11 +73,12 @@ export interface DependencyReader {
   /** Where file reads are kept between processes (dependency-cache.ts). */
   readsFolder?: string;
   unreadable: DependencySource["unreadable"];
+  absent: DependencySource["absent"];
   /** By main-module directory and import path. */
   packages: Map<string, DependencyLookup>;
   sums?: { cache: string | undefined; sums: Map<string, string> };
   /** A dependency package's name from its source, for qualifiers in it. */
-  packageName: (origin: LibraryOrigin, path: string) => string | undefined;
+  packageName: (origin: LibraryOrigin, path: string) => PackageName | undefined;
   /** What kept tables are valid for (`keptTables`). */
   keptKey?: string;
 }
@@ -98,7 +104,7 @@ export function dependencyPackage(
   let found: DependencyLookup = tables.get(key);
   if (!found) {
     found = readPackage(reader, moduleDirectory, path);
-    if (found && !("missing" in found)) tables.set(key, found);
+    if (found && !("missing" in found) && !found.waits) tables.set(key, found);
   }
   reader.packages.set(key, found);
   return found;
@@ -108,8 +114,9 @@ export function dependencyPackage(
  * Tables read from verified source, kept between resolver runs (the notes
  * and resolution builds, and later indexes) while the project's module files
  * and the module cache location are the same: a verified module version's
- * source never changes, and the tables depend on nothing else. Only tables
- * are kept; a missing package is looked up again, so a download is seen.
+ * source never changes, and the tables depend on nothing else but the names
+ * of what it imports. Only tables that know those are kept; a missing package
+ * is looked up again, so a download is seen.
  */
 let kept: { key: string; tables: Map<string, DependencyPackage> } | undefined;
 
@@ -123,6 +130,14 @@ function keptTables(reader: DependencyReader): Map<string, DependencyPackage> {
   if (kept?.key !== reader.keptKey)
     kept = { key: reader.keptKey, tables: new Map() };
   return kept.tables;
+}
+
+/** Notes the path that `found` says is not in the module cache. */
+export function noteAbsent(
+  { absent }: Pick<DependencyReader, "absent">,
+  found: PackageDirectory | PackageName | undefined,
+): void {
+  if (found && "lookedFor" in found) absent.add(found.lookedFor);
 }
 
 function readPackage(
@@ -152,9 +167,11 @@ function readPackage(
     origin.version,
     path,
   );
+  noteAbsent(reader, found);
   if (!found || "missing" in found) return found;
-  const name = reader.packageName(origin, path);
-  if (!name) return { missing: "unreadable" };
+  const own = reader.packageName(origin, path);
+  if (!own || "missing" in own) return { missing: "unreadable" };
+  const { name } = own;
   const files: { symbols: Draft[]; fact: FileFact }[] = [];
   for (const entry of found.entries.sort()) {
     if (
@@ -252,7 +269,7 @@ function tableOf(
       if (dataOf(symbol).generic) generic.add(symbol.name);
     }
   for (const { symbols, fact } of files) {
-    const imports = qualifiers(reader, moduleDirectory, fact);
+    const imports = qualifiers(reader, moduleDirectory, fact, pkg);
     const type = (term: Json | undefined, opaque: boolean): StdType =>
       opaque ? UNKNOWN : termType(term as TypeTerm | undefined);
     const termType = (term: TypeTerm | undefined): StdType => {
@@ -439,6 +456,7 @@ function qualifiers(
   reader: DependencyReader,
   moduleDirectory: string,
   fact: FileFact,
+  pkg: DependencyPackage,
 ): Map<string, string> {
   const out = new Map<string, string>();
   const unproven = new Set<string>();
@@ -452,12 +470,12 @@ function qualifiers(
         item.path,
         reader.vendored,
       );
-      name =
-        origin?.ecosystem === "go-std"
-          ? conventionalName(item.path)
-          : origin
-            ? reader.packageName(origin, item.path)
-            : undefined;
+      if (origin?.ecosystem === "go-std") name = conventionalName(item.path);
+      else if (origin) {
+        const found = reader.packageName(origin, item.path);
+        if (found && "lookedFor" in found) pkg.waits = true;
+        else if (found && "name" in found) name = found.name;
+      }
     }
     if (name === undefined) continue;
     if (out.has(name)) unproven.add(name);
