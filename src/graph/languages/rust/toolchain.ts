@@ -617,6 +617,7 @@ export async function runAnalyzer(
       files: [...resolvedFiles].sort(),
       read: await pathsRead({
         metadata: cargoRun.metadata,
+        included: expansions.included,
         root,
         project,
         target,

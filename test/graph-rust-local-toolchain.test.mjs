@@ -2,7 +2,14 @@
 import "./isolated-config.ts";
 import assert from "node:assert/strict";
 import { channel } from "node:diagnostics_channel";
-import { appendFileSync, existsSync, mkdirSync, writeFileSync } from "node:fs";
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
@@ -164,14 +171,32 @@ pub fn adds_opaque() { helper(); }
 pub fn widened() { #[cfg(feature = "runtime")] other(); helper(); }
 #[identity_macro::opaque]
 pub fn conditioned() { #[cfg(not(feature = "runtime"))] other(); helper(); }
+#[identity_macro::opaque]
+pub fn told() -> &'static str { include_str!("read.ts") }
 mod tested;
 `;
     write(file, source);
-    // A macro that fails where only tests are costs that file its answers.
+    // Cargo follows the link in the folder that the script names.
     write(
-      "src/tested.rs",
-      "#[cfg(test)]\nmod tests {\n    #[identity_macro::refusing]\n    fn refused() {}\n}\n",
+      "build.rs",
+      'fn main() { println!("cargo:rerun-if-changed=assets"); }\n',
     );
+    mkdirSync(join(root, "assets"));
+    symlinkSync("../linked", join(root, "assets/link"));
+    const others = {
+      "src/other.ts": "used",
+      "src/read.ts": "stale",
+      "linked/config.ts": "stale",
+    };
+    const other = (path, text) => {
+      write(path, text);
+      utimesSync(join(root, path), 1e9, 1e9);
+    };
+    for (const path of Object.keys(others)) other(path, "");
+    // A macro that fails where only tests are costs that file its answers.
+    const tested =
+      "#[cfg(test)]\nmod tests {\n    #[identity_macro::refusing]\n    fn refused() {}\n}\n";
+    write("src/tested.rs", tested);
     await initializeWorkspace(root, undefined, { trust: "trusted" });
     const settings = (rust) =>
       write(
@@ -291,8 +316,17 @@ mod tested;
       rows().some((l) => l.data?.toolchain),
       false,
     );
+    // What the failed macro read is not known; without it, a file of another
+    // language counts where the script or a macro's answer names it.
+    write("src/tested.rs", "");
     assert.equal((await index()).toolchain.rust.state, "used");
     const current = rows();
+    for (const [path, state] of Object.entries(others)) {
+      other(path, "export const a = 1;\n");
+      assert.equal((await query()).toolchain.rust.state, state, path);
+      other(path, "");
+      assert.equal((await index()).toolchain.rust.cached, true, path);
+    }
     for (const old of shadows) {
       const updated = current.find((l) => l.id === old.id);
       assert.equal(updated.data.toolchain.origin, "toolchain");
@@ -306,6 +340,7 @@ mod tested;
       );
     }
     write(file, source);
+    write("src/tested.rs", tested);
     settings(false);
     assert.equal((await query()).toolchain, undefined);
     assert.deepEqual(rows(), bare);

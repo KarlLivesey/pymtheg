@@ -36,6 +36,9 @@ export type Span = [
 ];
 export type ExpansionRecord =
   | { protocol: number }
+  /** The name of a file that an expansion includes; null where the path is
+   * not written out. */
+  | { included: string | null }
   /** Nothing more is recorded: the record is incomplete. */
   | { over: string }
   /** A macro that gave no expansion, or a library that could not be read. */
@@ -75,13 +78,15 @@ interface TokenTree {
 const SPAN = 5;
 /** Fields of one group in `subtree`. */
 const GROUP_SIZE = 5;
-/** The kinds of token (a literal is 1), and the marks and group told apart. */
+/** The kinds of token, and the marks and group told apart. */
 const GROUP = 0;
+const LITERAL = 1;
 const MARK = 2;
 const NAME = 3;
 const NO_DELIMITER = 0;
 const BANG = "!".charCodeAt(0);
 const COLON = ":".charCodeAt(0);
+const COMMA = ",".charCodeAt(0);
 const HASH = "#".charCodeAt(0);
 /**
  * The contexts from here up are roots, one per edition: the name is written
@@ -349,6 +354,65 @@ function expansionRecord(
   };
 }
 
+const INCLUDES = /"include(?:_str|_bytes)?"/;
+/**
+ * The names of the files a tree includes, null for one that is not written
+ * out: a path is one string, or a `concat!` whose last string holds a `/`.
+ */
+function includedFiles(tree: TokenTree): Set<string | null> {
+  const found = new Set<string | null>();
+  /** A group's tokens; a group without delimiters is no group. */
+  const tokens = (group: number): (readonly [kind: number, at: number])[] =>
+    tree.token_tree
+      .slice(
+        tree.subtree[group * GROUP_SIZE + 3],
+        tree.subtree[group * GROUP_SIZE + 4],
+      )
+      .flatMap((token) => {
+        const [kind, at] = [token & 3, token >> 2];
+        return kind === GROUP &&
+          tree.subtree[at * GROUP_SIZE + 2] === NO_DELIMITER
+          ? tokens(at)
+          : [[kind, at] as const];
+      });
+  type Token = ReturnType<typeof tokens>[number] | undefined;
+  const name = (token: Token) =>
+    token?.[0] === NAME ? tree.text[tree.ident[token[1] * 3 + 1]!] : undefined;
+  const mark = (token: Token) =>
+    token?.[0] === MARK ? tree.punct[token[1] * 3 + 1] : undefined;
+  /** The group a macro's name is called with. */
+  const called = (list: readonly Token[], at: number) =>
+    mark(list[at + 1]) === BANG && list[at + 2]?.[0] === GROUP
+      ? tokens(list[at + 2]![1])
+      : undefined;
+  const lastName = (list: Token[], joined = false): string | null => {
+    if (mark(list.at(-1)) === COMMA) list.pop();
+    const last = list.at(-1);
+    if (last?.[0] === LITERAL && (joined || list.length === 1)) {
+      const path = tree.text[tree.literal[last[1] * 4 + 1]!]!;
+      if (/["\\]/.test(path) || (joined && !path.includes("/"))) return null;
+      return path.slice(path.lastIndexOf("/") + 1) || null;
+    }
+    const at = list.length - 3;
+    const parts = name(list[at]) === "concat" && called(list, at);
+    return parts && !joined ? lastName(parts, true) : null;
+  };
+  const walk = (group: number) => {
+    const list = tokens(group);
+    for (const [at, token] of list.entries()) {
+      if (token[0] === GROUP) walk(token[1]);
+      const what = name(token);
+      if (!what || !INCLUDES.test(`"${what}"`)) continue;
+      const path = called(list, at);
+      if (path) found.add(lastName(path));
+      // Any name may be `include`; the others are only ever the macros.
+      else if (what !== "include") found.add(null);
+    }
+  };
+  walk(0);
+  return found;
+}
+
 /** The first names of a macro's input that a file holds as written. */
 function writtenNames(tree: TokenTree, spans: readonly number[]) {
   const found: WrittenName[] = [];
@@ -389,6 +453,14 @@ export function macroRecorder(
     const key = `${what} ${call?.names.join() ?? ""}`;
     if (!failed.has(key)) record({ failed: what, ...call });
     failed.add(key);
+  };
+  const known = new Set<string | null>();
+  const include = (files: Iterable<string | null>) => {
+    for (const included of files)
+      if (!known.has(included)) {
+        known.add(included);
+        record({ included });
+      }
   };
   const inProject = (dir: string | undefined): dir is string =>
     dir === project || !!dir?.startsWith(project + sep);
@@ -432,6 +504,13 @@ export function macroRecorder(
           );
         return;
       }
+      const read = () =>
+        (
+          JSON.parse(line) as {
+            ExpandMacroExtended: { Ok: Parameters<typeof expansionRecord>[1] };
+          }
+        ).ExpandMacroExtended.Ok;
+      if (INCLUDES.test(line)) include(includedFiles(read().tree));
       const kind = kinds.get(`${library(request, "lib")}\0${name}`);
       if (kind !== "Attr" && kind !== "Bang") return;
       const message = (
@@ -441,13 +520,7 @@ export function macroRecorder(
           };
         }
       ).ExpandMacro;
-      const expanded = (
-        JSON.parse(line) as {
-          ExpandMacroExtended?: { Ok?: Parameters<typeof expansionRecord>[1] };
-        }
-      ).ExpandMacroExtended?.Ok;
-      const entry =
-        expanded && expansionRecord(message, expanded, kind === "Attr");
+      const entry = expansionRecord(message, read(), kind === "Attr");
       if (entry && "dir" in entry && inProject(entry.dir)) record(entry);
     }
   };
@@ -465,6 +538,7 @@ export function macroRecorder(
         answer(request, line);
       } catch {
         // A message this layout does not fit proves nothing.
+        if (INCLUDES.test(line)) include([null]);
       }
     },
   };

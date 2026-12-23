@@ -50,6 +50,9 @@ export interface Expansions {
   unavailable?: string;
   /** The project's macros that gave no expansion, with the server's answer. */
   failed?: FailedMacro[];
+  /** The names of the files that expansions include; absent where they are
+   * not all known. */
+  included?: string[];
   /** The proc-macro server ran under the recorder. */
   recorded?: true;
 }
@@ -272,7 +275,7 @@ export async function recordedExpansions(
   if ("unavailable" in recording)
     return { files: {}, unavailable: recording.unavailable };
   // No record at all: no package of this run has a proc macro.
-  if (!existsSync(recording.log)) return { files: {} };
+  if (!existsSync(recording.log)) return { files: {}, included: [] };
   const over = (limit: string) => ({
     files: {},
     unavailable: `the record of macro expansions is over its limit of ${limit}`,
@@ -298,6 +301,9 @@ export async function recordedExpansions(
     (entry): entry is Run => "dir" in entry && "kept" in entry,
   );
   const failed = entries.filter((entry) => "failed" in entry);
+  const included = entries.flatMap((entry) =>
+    "included" in entry ? [entry.included] : [],
+  );
   const places = placeNames(
     [
       ...runs.map(({ dir, kept, lost }) => ({
@@ -311,6 +317,9 @@ export async function recordedExpansions(
   );
   return {
     recorded: true,
+    ...(failed.length || included.includes(null)
+      ? {}
+      : { included: included as string[] }),
     ...(failed.length
       ? {
           failed: failed.map(({ failed: what, names = [] }) => {

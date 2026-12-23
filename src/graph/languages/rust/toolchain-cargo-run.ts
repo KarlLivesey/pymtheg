@@ -395,10 +395,11 @@ export async function checkSelectedBinary(
   return undefined;
 }
 
-/** The `rerun-if-changed` paths a build script printed in its `output`. */
+/** The `rerun-if-changed` paths a build script printed in its `output`, as
+ * Cargo reads them: an empty one is the package's folder. */
 export function rerunIfChanged(output: string): string[] {
-  return [...output.matchAll(/^cargo::?rerun-if-changed=(.+)$/gm)].map((m) =>
-    m[1]!.trim(),
+  return [...output.matchAll(/^[^\S\n]*cargo::?rerun-if-changed=(.*)$/gm)].map(
+    (m) => m[1]!.trim(),
   );
 }
 
