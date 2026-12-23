@@ -1,12 +1,19 @@
 // SPDX-License-Identifier: MIT
 //! The identifiers of one file as numbers, so that comparing two is
-//! comparing numbers. Go's keywords come first and have fixed ones.
+//! comparing numbers. Go's keywords and the names it declares itself come
+//! first and have fixed ones.
 
 use crate::token::Kind;
 
 /// An identifier's number within its file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Name(u32);
+
+impl Name {
+    pub fn index(self) -> usize {
+        self.0 as usize
+    }
+}
 
 /// Go's keywords, in the order of their numbers.
 const KEYWORDS: [(&str, Kind); 25] = [
@@ -37,6 +44,68 @@ const KEYWORDS: [(&str, Kind); 25] = [
     ("var", Kind::Var),
 ];
 
+/// What a name is before any declaration of the file or its package.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Class {
+    /// `_`, which declares and refers to nothing.
+    Blank,
+    Type,
+    /// `nil`, `true`, `false` or `iota`.
+    Value,
+    Function,
+    /// Not one that Go declares.
+    Other,
+}
+
+/// The names Go declares itself (spec, "Predeclared identifiers"), and `_`.
+const PREDECLARED: [(&str, Class); 45] = [
+    ("_", Class::Blank),
+    ("any", Class::Type),
+    ("bool", Class::Type),
+    ("byte", Class::Type),
+    ("comparable", Class::Type),
+    ("complex64", Class::Type),
+    ("complex128", Class::Type),
+    ("error", Class::Type),
+    ("float32", Class::Type),
+    ("float64", Class::Type),
+    ("int", Class::Type),
+    ("int8", Class::Type),
+    ("int16", Class::Type),
+    ("int32", Class::Type),
+    ("int64", Class::Type),
+    ("rune", Class::Type),
+    ("string", Class::Type),
+    ("uint", Class::Type),
+    ("uint8", Class::Type),
+    ("uint16", Class::Type),
+    ("uint32", Class::Type),
+    ("uint64", Class::Type),
+    ("uintptr", Class::Type),
+    ("nil", Class::Value),
+    ("true", Class::Value),
+    ("false", Class::Value),
+    ("iota", Class::Value),
+    ("append", Class::Function),
+    ("cap", Class::Function),
+    ("clear", Class::Function),
+    ("close", Class::Function),
+    ("complex", Class::Function),
+    ("copy", Class::Function),
+    ("delete", Class::Function),
+    ("imag", Class::Function),
+    ("len", Class::Function),
+    ("make", Class::Function),
+    ("max", Class::Function),
+    ("min", Class::Function),
+    ("new", Class::Function),
+    ("panic", Class::Function),
+    ("print", Class::Function),
+    ("println", Class::Function),
+    ("real", Class::Function),
+    ("recover", Class::Function),
+];
+
 /// An open-addressing table over the file's own text: a name's text is kept
 /// only as its first place in the file.
 pub struct Names<'a> {
@@ -57,6 +126,9 @@ impl<'a> Names<'a> {
         for (keyword, _) in KEYWORDS {
             names.add(keyword);
         }
+        for (predeclared, _) in PREDECLARED {
+            names.add(predeclared);
+        }
         names
     }
 
@@ -72,6 +144,17 @@ impl<'a> Names<'a> {
     /// The keyword a name is, if it is one.
     pub fn keyword(name: Name) -> Option<Kind> {
         KEYWORDS.get(name.0 as usize).map(|(_, kind)| *kind)
+    }
+
+    pub fn class(name: Name) -> Class {
+        let index = (name.0 as usize).checked_sub(KEYWORDS.len());
+        let known = index.and_then(|index| PREDECLARED.get(index));
+        known.map_or(Class::Other, |(_, class)| *class)
+    }
+
+    /// How many names there are: each one's `index` is below it.
+    pub fn count(&self) -> usize {
+        self.texts.len()
     }
 
     fn add(&mut self, text: &'a str) -> Name {

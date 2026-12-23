@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! What the WebAssembly file offers its host. For each file the host asks
-//! for `room`, writes the text there as UTF-8, calls `read` and takes the
-//! answer, `answer_size` bytes of UTF-8 at the place `read` returned: empty
-//! when the file can be read, else its failure as JSON.
+//! for `room`, writes the file's name (without its folder) and right after it
+//! the text, both as UTF-8, calls `read` and takes the answer: the JSON text
+//! of its `ParseResult`, `answer_size` bytes at the place `read` returned.
 //!
 //! Nothing is kept from one file to the next but the last answer, so the
 //! memory in use is bounded by the largest file.
@@ -10,29 +10,26 @@
 use std::cell::RefCell;
 
 thread_local! {
-    static TEXT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
+    static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static ANSWER: RefCell<String> = const { RefCell::new(String::new()) };
 }
 
-/// Where to write a text of at most `size` bytes.
+/// Where to write a name and a text of at most `size` bytes together.
 #[unsafe(no_mangle)]
 pub extern "C" fn room(size: usize) -> *mut u8 {
-    TEXT.with_borrow_mut(|text| {
-        *text = vec![0; size];
-        text.as_mut_ptr()
+    INPUT.with_borrow_mut(|input| {
+        *input = vec![0; size];
+        input.as_mut_ptr()
     })
 }
 
-/// Reads the `size` bytes written since `room`.
+/// Reads the file written since `room`.
 #[unsafe(no_mangle)]
-pub extern "C" fn read(size: usize) -> *const u8 {
-    let mut text = TEXT.take();
-    text.truncate(size);
-    let answer = match std::str::from_utf8(&text) {
-        Ok(source) => crate::failure(source).map(|failure| failure.to_json()),
-        Err(_) => unreachable!("the host writes UTF-8"),
-    };
-    ANSWER.set(answer.unwrap_or_default());
+pub extern "C" fn read(name_size: usize, text_size: usize) -> *const u8 {
+    let input = INPUT.take();
+    let (name, rest) = input.split_at(name_size);
+    let text = |bytes| std::str::from_utf8(bytes).expect("the host writes UTF-8");
+    ANSWER.set(crate::read(text(&rest[..text_size]), text(name)));
     ANSWER.with_borrow(|answer| answer.as_ptr())
 }
 

@@ -41,23 +41,28 @@ const decoder = new TextDecoder();
 function refusal(text) {
   // UTF-8 takes at most three bytes for a UTF-16 unit. The calls can grow the
   // memory, which replaces its buffer: it is looked at after each.
-  const size = text.length * 3;
+  const name = "a.go";
+  const size = name.length + text.length * 3;
   const start = room(size);
   const { written } = encoder.encodeInto(
-    text,
+    name + text,
     new Uint8Array(memory.buffer, start, size),
   );
-  const answer = read(written);
-  const json = decoder.decode(
-    new Uint8Array(memory.buffer, answer, answerSize()),
+  const answer = read(name.length, written - name.length);
+  const result = JSON.parse(
+    decoder.decode(new Uint8Array(memory.buffer, answer, answerSize())),
   );
-  if (!json) return undefined;
-  const { message, range } = JSON.parse(json);
-  if (
-    !(range.start >= 0 && range.start <= range.end && range.end <= text.length)
-  )
-    throw Error(`a failure outside its file: ${json}`);
-  return message;
+  const { status, diagnostics, symbols, links } = result;
+  for (const { range } of [...diagnostics, ...symbols, ...links])
+    if (
+      !(
+        range.start >= 0 &&
+        range.start <= range.end &&
+        range.end <= text.length
+      )
+    )
+      throw Error(`a place outside its file: ${JSON.stringify(range)}`);
+  return status === "failed" ? diagnostics[0].message : undefined;
 }
 
 /** What only the reader refuses, with the reason: files of Go's own here. */
