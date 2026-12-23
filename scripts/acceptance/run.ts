@@ -537,7 +537,6 @@ function inspectTarball(tgz: string) {
   const needed = [
     "dist/cli/main.js",
     "dist-web/index.html",
-    "grammars/go/tree-sitter-go.wasm",
     "grammars/rust/tree-sitter-rust.wasm",
     "readers/go/go-reader.wasm",
     "package.json",

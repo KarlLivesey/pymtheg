@@ -178,9 +178,10 @@ const SABOTAGES: Sabotage[] = [
   },
   {
     id: "grammar-removed",
-    what: "the vendored Go grammar is missing from the tarball",
+    what: "the vendored Rust grammar is missing from the tarball",
     expect: ["tarball-contents", "graph-index"],
-    apply: (d) => rmSync(join(d, "package/grammars/go/tree-sitter-go.wasm")),
+    apply: (d) =>
+      rmSync(join(d, "package/grammars/rust/tree-sitter-rust.wasm")),
   },
   {
     id: "mcp-check-design-throws",

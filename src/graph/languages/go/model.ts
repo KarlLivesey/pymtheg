@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 /**
- * Plain JSON facts shared by the Go extraction and resolution phases. Every value
- * here survives persistence; no Tree-sitter object is ever stored.
+ * Plain JSON facts: what the Go reader (readers/go) says of a file, as the
+ * resolution reads it.
  */
 import { moduleVersion } from "../module-version.js";
 

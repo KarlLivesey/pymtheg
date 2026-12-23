@@ -2,7 +2,6 @@
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync, mkdirSync, renameSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 import { goMapKeyReader } from "./coverage-source.mjs";
 import { exportRefresh, selectAttempt } from "./coverage-refresh-export.mjs";
@@ -49,8 +48,7 @@ async function exportHistorical() {
   }
   const packageRoot = resolve(values["metadata-root"] ?? join(scratch, "release/node_modules/pymtheg"));
   const readers = await loadReaders(packageRoot);
-  const goMapKeys = quotas ? await goMapKeyReader((await import(pathToFileURL(join(packageRoot, "dist/graph/tree-sitter.js")))).createTagsParser,
-    packageRoot) : undefined;
+  const goMapKeys = quotas ? goMapKeyReader() : undefined;
   const reference = new Map();
   if (values["reference-samples"]) {
     for (const row of readJson(values["reference-samples"]).samples) {

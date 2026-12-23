@@ -3,11 +3,11 @@
 
 use std::ops::Range;
 
-/// No file says more than this: the longest answer found for a file of a
-/// published module is a quarter of it. But a struct whose every field names
-/// two fields of the next one doubles with each level, and twenty lines of
-/// such source would fill any memory.
-pub const MOST: usize = 64 * 1024 * 1024;
+/// The most that is said of a file: a backstop, so that none takes all
+/// memory. A struct in which every field names two fields of the next one
+/// doubles with each level, and twenty lines of it would. The longest answer
+/// found for a file of a published module has 72 million bytes.
+pub const MOST: usize = 128 * 1024 * 1024;
 
 /// JSON text in the making.
 #[derive(Default)]
@@ -30,6 +30,11 @@ impl Json {
     /// use then, and whoever writes it stops.
     pub fn is_full(&self) -> bool {
         self.full
+    }
+
+    /// Counts as too long from here on.
+    pub fn fill(&mut self) {
+        self.full = true;
     }
 
     pub fn number(&mut self, number: usize) -> &mut Self {

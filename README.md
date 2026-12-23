@@ -258,8 +258,8 @@ the server by PID should signal the process group (`kill -INT -- -PGID`) or run
 the installed `pymtheg` binary directly.
 
 **What the install brings.** Five runtime dependencies (ten packages in all)
-and no install scripts. Studio's browser app and the code-graph grammars ship
-prebuilt.
+and no install scripts. Studio's browser app and the code graph's readers and
+grammars ship prebuilt.
 
 **Installing from a local tarball.** After `npm run build`, `npm pack
 --ignore-scripts` writes a tarball. Write it as `./name.tgz` or
