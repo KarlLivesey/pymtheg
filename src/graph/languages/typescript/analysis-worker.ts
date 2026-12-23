@@ -7,6 +7,7 @@
 // coordinator applies those in group order. It ends when told to stop, or
 // when the coordinator goes (its channel closes).
 import "../../../shared/quiet-warnings.js";
+import "../../optimize-later.js";
 import { connect } from "node:net";
 import { createDependencyInputs } from "../../dependency-inputs.js";
 import type { ContextFile, GraphFile } from "../../types.js";
