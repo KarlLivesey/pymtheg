@@ -4927,6 +4927,9 @@ label.file-filter {
   margin-block: var(--space-1);
   accent-color: var(--accent);
 }
+.index-notice {
+  margin-block: var(--space-1) 0;
+}
 .index-last-file {
   display: flex;
   contain: inline-size;

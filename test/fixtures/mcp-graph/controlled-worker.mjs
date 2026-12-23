@@ -8,6 +8,7 @@ parentPort.on("message", (message) => {
   if (message?.kind === "request") {
     id = message.id;
     Atomics.store(control, 1, 1);
+    parentPort.postMessage({ kind: "progress", id, progress: { phase: "notice", done: 0, total: 0, path: "little memory" } });
     parentPort.postMessage({ kind: "progress", id, progress: { phase: "controlled-ready", done: 0, total: 1 } });
     return;
   }

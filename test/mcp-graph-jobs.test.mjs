@@ -460,6 +460,7 @@ async function inlineFixture(run) {
     if (!job.progress)
       await new Promise((resolve) => {
         const listener = () => {
+          if (!job.progress) return;
           job.listeners.delete(listener);
           resolve();
         };
@@ -502,6 +503,8 @@ test("an inline graph answer is the first result page; a slow one returns a hand
     const pending = (await response).structuredContent;
     assert.equal(pending.state, "running");
     assert.equal(pending.progress.phase, "controlled-ready");
+    // What the run said before stays beside its progress.
+    assert.deepEqual(pending.notices, ["little memory"]);
     assert.match(pending.next, /graph_result/);
     // graph_result's wait is bounded too: a job still running then says so.
     waiting = created();
