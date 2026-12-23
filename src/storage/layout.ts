@@ -12,6 +12,8 @@ export const layout = {
   /** Which process keeps this graph current (graph/sync-lease.ts). Named with
    * it: a release that keeps the graph before current holds a lease of its own. */
   graphSync: ".pymtheg/rebuildable/code-graph-sync.lease",
+  /** Held by the Rust toolchain upgrade that runs (rust-upgrade.ts). */
+  rustUpgrade: ".pymtheg/rebuildable/rust-upgrade.lock",
   /** The files auto-sync read, by stat key, for a warm start (graph/known-files.ts). */
   knownFiles: ".pymtheg/rebuildable/known-files.json",
   /** Auto-sync's notice count, read by its sync process: one file per owner,
