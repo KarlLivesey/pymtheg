@@ -117,15 +117,6 @@ export interface CargoRunFacts {
   registryPackages: string[];
 }
 
-/** How Cargo is told which features a pass has on. */
-export const featureArguments = (pass: {
-  noDefaultFeatures?: boolean | undefined;
-  allFeatures?: boolean | undefined;
-}) => [
-  ...(pass.noDefaultFeatures ? ["--no-default-features"] : []),
-  ...(pass.allFeatures ? ["--all-features"] : []),
-];
-
 export async function cargoRunFacts(
   install: Pick<RustInstallation, "cargo" | "cargoHome">,
   env: Record<string, string>,
@@ -138,8 +129,8 @@ export async function cargoRunFacts(
     targets: readonly string[];
     manifest: string | undefined;
     capturedSources: ReadonlyMap<string, string> | undefined;
-    noDefaultFeatures: boolean | undefined;
-    allFeatures?: boolean | undefined;
+    /** How Cargo is told which features the run has on, if not the default. */
+    features: readonly string[];
     macroInputsCaptured: boolean;
     macroManifests: ReadonlyMap<string, string | undefined>;
   },
@@ -152,8 +143,7 @@ export async function cargoRunFacts(
     targets,
     manifest,
     capturedSources,
-    noDefaultFeatures,
-    allFeatures,
+    features,
     macroInputsCaptured,
     macroManifests,
   } = run;
@@ -169,7 +159,7 @@ export async function cargoRunFacts(
       "--offline",
       "--filter-platform",
       buildFor,
-      ...featureArguments({ noDefaultFeatures, allFeatures }),
+      ...features,
     ],
     options(),
   );
@@ -219,7 +209,7 @@ export async function cargoRunFacts(
             buildFor,
             "-e",
             edges,
-            ...featureArguments({ noDefaultFeatures, allFeatures }),
+            ...features,
             "--prefix",
             "none",
             "--format",
@@ -253,8 +243,7 @@ export async function cargoRunFacts(
       if (
         macroInputsCaptured &&
         !manifest &&
-        !noDefaultFeatures &&
-        !allFeatures &&
+        !features.length &&
         !targets.length &&
         tree !== undefined &&
         metadata.packages.every(
@@ -281,7 +270,7 @@ export async function cargoRunFacts(
             "--target",
             buildFor,
             ...(member ? ["-p", member] : []),
-            ...featureArguments({ noDefaultFeatures, allFeatures }),
+            ...features,
           ],
           {
             ...options(),

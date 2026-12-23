@@ -10,6 +10,7 @@ import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import { implies, possible } from "./cfg.js";
 import { macroProfile } from "./macro-rules.js";
+import { macroInput } from "./macro-rules-scope.js";
 import { boundPaths, implPredicates } from "./parse-bounds.js";
 import type { ParseContext } from "./parse-context.js";
 import { arity, compact, field, receiverInfo } from "./parse-syntax.js";
@@ -47,6 +48,15 @@ export type ProcMacroRole = {
   name?: string | undefined;
   conditional: boolean;
 };
+
+/** What the functions and closures a function takes are given. */
+function takes(n: Node) {
+  const given = n.children
+    .filter((c) => /parameters|where_clause/.test(c.type))
+    .flatMap((c) => descendantsOfType(c, "function_type"))
+    .map((c) => field(c, "parameters")?.text ?? "()");
+  return given.length ? { takes: given.join() } : {};
+}
 
 export function itemData(
   cx: ParseContext,
@@ -156,6 +166,7 @@ export function itemData(
     ...(actualKind === "function" || actualKind === "method"
       ? {
           returnType: field(n, "return_type")?.text ?? "",
+          ...takes(n),
           signatureGenerics: genericBindings(n),
           ...(n.namedChildren.some(
             (c) =>
@@ -268,6 +279,10 @@ export function itemData(
       ? {
           macroRules: true,
           macroProfile: macroProfile(n) as unknown as Json,
+          // What its arms write: another version of it may write other items.
+          macroNames: macroInput(
+            n.namedChildren.flatMap((rule) => field(rule, "right") ?? []),
+          ).names,
           macroExportConditions: effectiveAttributes(n)
             .filter((a) => a.meta.name === "macro_export")
             .map((a) => a.guards),

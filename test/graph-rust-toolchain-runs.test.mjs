@@ -277,8 +277,8 @@ serial(
           ...request,
           rustSourceFirst: true,
         });
-        assert.equal(pending.toolchain.rust.state, "stale");
-        assert.equal(pending.toolchain.rust.pending, true);
+        assert.equal(pending.toolchain.rust.state, "used");
+        assert.equal(pending.toolchain.rust.allFeatures.state, "pending");
         assert.equal(runs(tools), 1);
         const all = await executeGraph(request);
         assert.equal(all.toolchain.rust.allFeatures.state, "used");
