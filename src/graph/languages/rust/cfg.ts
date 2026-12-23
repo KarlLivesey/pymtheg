@@ -48,6 +48,15 @@ function dnf(s: string, negate = false): Clause[] {
     conjunction ? [new Map<string, boolean>()] : [],
   );
 }
+/**
+ * The condition of a manifest's `[target.'cfg(…)'.…]`, written as source
+ * conditions and rustc's flags are: no blanks outside quotes. Undefined for
+ * a target's name.
+ */
+export const manifestCondition = (target: string): string | undefined =>
+  /^cfg\((.*)\)$/s
+    .exec(target.trim())?.[1]
+    ?.replace(/\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/g, "");
 /** More ways to turn code on than are looked at one by one. */
 const ALTERNATIVES = 16;
 /**

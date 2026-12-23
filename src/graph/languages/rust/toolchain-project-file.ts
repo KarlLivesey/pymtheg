@@ -9,7 +9,7 @@
  */
 import { dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
-import { holds } from "./cfg.js";
+import { holds, manifestCondition } from "./cfg.js";
 import {
   markedVersion,
   type Metadata,
@@ -250,7 +250,7 @@ export function packageBuilds(
   const here = (platform: string | null | undefined) =>
     platform == null ||
     platform === target ||
-    holds(/^cfg\((.*)\)$/s.exec(platform)?.[1] ?? "?", flagsHere) === true;
+    holds(manifestCondition(platform) ?? "?", flagsHere) === true;
   /** The dependencies of a kind that Cargo resolved to a package here. */
   const asked = (pkg: Package, kind: string | null) =>
     (pkg.dependencies ?? []).flatMap((dependency) => {
