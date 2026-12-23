@@ -53,26 +53,38 @@ const MIB = 1024 * 1024;
  * server many, and neither swaps.
  */
 export function analysisWorkers(
-  groups: number,
+  model: ProjectModel,
   files: number,
   reserved = 0,
 ): number {
+  const { groups } = model;
   const test = testHooks();
-  if (Object.keys(test).length) return Math.min(2, groups);
+  if (Object.keys(test).length) return Math.min(2, groups.length);
   // Each worker builds the model again: worth it only for a larger project.
-  if (groups < MIN_GROUPS || files < MIN_FILES) return 1;
+  if (groups.length < MIN_GROUPS || files < MIN_FILES) return 1;
   // Room for at least two workers of the smallest size seen.
   if (memoryBudget(reserved) < 2 * MIN_WORKER_BYTES) return 1;
-  // Each worker builds the whole model before its first group: past one
-  // worker per FILES_PER_WORKER files, that costs more than it saves.
-  const byWork = Math.max(2, Math.floor(files / FILES_PER_WORKER));
-  // Half of the CPUs, as half of the free memory: the machine keeps the
-  // rest. More workers only add model builds while the slowest group and
-  // the store's writes set the time (swc: 64 workers, 1:30 and 58 GB).
+  // Half of the CPUs, as half of the free memory: the machine keeps the rest.
   const byCpu = Math.max(1, Math.floor(cpus().length / 2));
-  return Math.max(1, Math.min(byCpu, groups, byWork));
+  const byFiles = Math.max(2, Math.round(files / FILES_PER_WORKER));
+  // None ends before the worker with the largest project does. One more than
+  // its size asks for: the smaller projects take longer for theirs.
+  let [total, largest] = [0, 0];
+  for (const group of groups) {
+    const size = model.sourceSize(group) + PROJECT_ITSELF;
+    total += size;
+    largest = Math.max(largest, size);
+  }
+  const besideLargest = Math.ceil(total / largest) + 1;
+  return Math.min(MOST_WORKERS, byCpu, groups.length, byFiles, besideLargest);
 }
+/** Each worker makes its own model, libraries and optimized code. */
 const FILES_PER_WORKER = 250;
+/** What a project costs beside its own source, as so much more of it. */
+const PROJECT_ITSELF = 8 * 1024;
+/** From here on a further worker adds more to the work than it takes off the
+ * time, in proportion: what is left is this process's own part. */
+const MOST_WORKERS = 6;
 /** Half of the memory usable now, `reserved` for other analyses left out. */
 const memoryBudget = (reserved: number) =>
   Math.max(0, usableMemory() - reserved) / 2;
