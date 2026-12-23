@@ -23,6 +23,7 @@ import {
   heldRecords,
   holdsAny,
   openStaging,
+  stagedLinks,
   releaseHeld,
   type ParseStaging,
 } from "./indexer-staging.js";
@@ -145,9 +146,12 @@ export async function indexProject(
 ): Promise<IndexReport> {
   const staging = openStaging(options.heldFactsBytes);
   try {
+    store.holdLinksIn?.(stagedLinks(staging));
     return await indexStaged(root, registry, store, options, staging);
   } finally {
+    // First: after a cancel the store refuses the call below.
     closeStaging(staging);
+    store.holdLinksIn?.(undefined);
   }
 }
 

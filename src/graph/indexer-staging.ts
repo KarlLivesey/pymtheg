@@ -27,6 +27,8 @@ import type {
   AddedLink,
   AnalyzedFile,
   GraphFile,
+  HeldLinks,
+  LinkDraft,
   LinkResolution,
   SourceSize,
 } from "./types.js";
@@ -46,6 +48,7 @@ export interface ParseStaging {
   readonly db: DatabaseSync;
   readonly pending: HeldRows<GraphFile>;
   readonly results: HeldRows<AnalyzedFile>;
+  readonly links: HeldRows<readonly LinkDraft[]>;
   readonly limitBytes: number;
   /** The size of every object held now (`jsonSize`). */
   heldBytes: number;
@@ -70,11 +73,13 @@ export function openStaging(limitBytes = heldBytesLimit()): ParseStaging {
   db.exec(
     "CREATE TABLE graph_decisions(file TEXT NOT NULL,resolutions INTEGER NOT NULL,links INTEGER NOT NULL,body TEXT NOT NULL)",
   );
+  db.exec("CREATE TABLE graph_links(file INTEGER PRIMARY KEY,body TEXT)");
   db.exec("CREATE INDEX graph_decisions_file ON graph_decisions(file)");
   return {
     db,
     pending: new Map(),
     results: new Map(),
+    links: new Map(),
     limitBytes,
     heldBytes: 0,
   };
@@ -253,6 +258,22 @@ export function releaseHeld(
   );
 }
 
+/** Releases the records at these paths. */
+export function releaseHeldAt(
+  staging: ParseStaging,
+  paths: readonly string[],
+): void {
+  release(
+    staging,
+    staging.pending,
+    staging.db
+      .prepare(
+        "DELETE FROM graph_pending WHERE path IN (SELECT value FROM json_each(?)) RETURNING rowid AS row",
+      )
+      .all(JSON.stringify(paths)),
+  );
+}
+
 /** Stages one file `module` analysed. Modules may analyse at the same time. */
 export function stageResult(
   staging: ParseStaging,
@@ -311,25 +332,27 @@ export function stagedResultPaths(
     .map((row) => row.path as string);
 }
 
-/** One module's staged results in pages of `size`, in staging order. */
+/** One module's staged results in pages of `size`, in staging order; with
+ * `taken`, each page is released once the next is asked for. */
 export function* stagedResultPages(
   staging: ParseStaging,
   module: string,
   size: number,
+  taken = false,
 ): Generator<AnalyzedFile[]> {
-  let page: AnalyzedFile[] = [];
-  for (const row of staging.db
-    .prepare(
-      "SELECT rowid AS row,body FROM graph_results WHERE module=? ORDER BY rowid",
-    )
-    .iterate(module)) {
-    page.push(staged(staging.results, row as StagedRow));
-    if (page.length === size) {
-      yield page;
-      page = [];
-    }
+  const page = staging.db.prepare(
+    "SELECT rowid AS row,body FROM graph_results WHERE module=? AND rowid > ? ORDER BY rowid LIMIT ?",
+  );
+  const remove = staging.db.prepare(
+    "DELETE FROM graph_results WHERE module=? AND rowid <= ? RETURNING rowid AS row",
+  );
+  for (let after = 0; ; ) {
+    const rows = page.all(module, after, size) as StagedRow[];
+    if (!rows.length) return;
+    after = rows.at(-1)!.row;
+    yield rows.map((row) => staged(staging.results, row));
+    if (taken) release(staging, staging.results, remove.all(module, after));
   }
-  if (page.length) yield page;
 }
 
 /** Releases one module's staged results. */
@@ -343,6 +366,34 @@ export function clearResults(staging: ParseStaging, module: string): void {
       )
       .all(module),
   );
+}
+
+/** Where a first index's analysed links wait for their decisions. */
+export function stagedLinks(staging: ParseStaging): HeldLinks {
+  const { db, links } = staging;
+  const insert = db.prepare("INSERT INTO graph_links VALUES (?,?)");
+  const at = db.prepare(
+    "SELECT file AS row,body FROM graph_links WHERE file=?",
+  );
+  const remove = db.prepare(
+    "DELETE FROM graph_links WHERE file=? RETURNING file AS row",
+  );
+  const all = db.prepare("SELECT file FROM graph_links ORDER BY file");
+  return {
+    put: (file, drafts) =>
+      hold(
+        staging,
+        links,
+        drafts,
+        (body) => insert.run(file, body).lastInsertRowid,
+      ),
+    at: (file) => {
+      const row = at.get(file);
+      return row && staged(links, row as StagedRow);
+    },
+    release: (file) => release(staging, links, remove.all(file)),
+    files: () => all.all().map((row) => row.file as number),
+  };
 }
 
 /** One file's emitted decisions and added links, as a resolver emitted them. */

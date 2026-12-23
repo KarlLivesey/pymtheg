@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 // What a file's links point to: a decision sets a link's target and class,
 // and writes a row for each further target and each library target.
-import type { GraphLibrary, GraphLink, Json } from "../types.js";
+import type { SQLInputValue } from "node:sqlite";
+import type { GraphLibrary, GraphLink, Json, LinkDraft } from "../types.js";
+import { count } from "../work.js";
+import { heldLinksOf } from "./held-links.js";
 import { addedLinkKey, firstKey, idBytes, parsedLinkKey } from "./keys.js";
 import {
   freeKeys,
@@ -19,7 +22,7 @@ import {
   write,
   type NumberedStore,
 } from "./store.js";
-import { textColumn } from "./text.js";
+import { textColumn, textOf } from "./text.js";
 
 type Targets = Pick<
   GraphLink,
@@ -66,6 +69,8 @@ export function writeDecisions(
     const file = fileNumber(store, path);
     if (file === undefined)
       throw Error("Decisions for a file not in the graph");
+    const held = heldLinksOf(store, file);
+    if (held) return insertDecided(store, file, held, decided, added);
     const stored = storedDecisions(store, file);
     let written = 0;
     const decide = (key: number, wanted: Decision) => {
@@ -85,6 +90,61 @@ export function writeDecisions(
     return written;
   });
 }
+
+/** Writes the links that a first index holds still: nothing was decided for
+ * their files. */
+export function linkRemaining(store: NumberedStore): void {
+  for (const file of store.heldLinks?.files() ?? []) {
+    const held = heldLinksOf(store, file);
+    if (held) write(store, () => insertDecided(store, file, held, [], []));
+  }
+}
+
+/** Writes the links a first index held for a file, each row once: with what
+ * it points to, and its data as analysed. */
+function insertDecided(
+  store: NumberedStore,
+  file: number,
+  held: readonly LinkDraft[],
+  decided: readonly DecidedLink[],
+  added: readonly GraphLink[],
+): number {
+  const sources = new Map(
+    statement(store, "SELECT id,key FROM symbol WHERE id>=? AND id<?")
+      .all(firstKey(file), firstKey(file + 1))
+      .map((row) => [textOf(row.key), Number(row.id)]),
+  );
+  const decisions = new Map(decided.map((link) => [link.position, link]));
+  const beside: Record<"candidate" | "library_use" | "link_data", Row[]> = {
+    candidate: [],
+    library_use: [],
+    link_data: [],
+  };
+  const rows = held.map((link, position): Row => {
+    const key = parsedLinkKey(file, position);
+    const source =
+      link.sourceKey === null ? null : sources.get(link.sourceKey)!;
+    const decision = decisions.get(position);
+    if (!decision) return linkRow(store, key, link, { ...OPEN, source }, null);
+    const { target, state, members, libraries } = decisionOf(store, decision);
+    for (const symbol of numbersIn(members))
+      beside.candidate.push([key, symbol]);
+    for (const library of numbersIn(libraries))
+      beside.library_use.push([key, library]);
+    if (Object.hasOwn(decision, "data"))
+      beside.link_data.push([key, jsonColumn(decision.data)]);
+    return linkRow(store, key, link, { source, target, state }, null);
+  });
+  insertRows(store, "link", 10, rows);
+  for (const [table, added] of Object.entries(beside))
+    insertRows(store, table, 2, added);
+  count("store.linkRowsInserted", rows.length);
+  store.filesLinked.add(file);
+  return rows.length + writeAdded(store, file, added, new Map());
+}
+type Row = SQLInputValue[];
+const numbersIn = (list: string): number[] =>
+  list ? list.split(",").map(Number) : [];
 
 /** Most links have neither members nor libraries, or one library. */
 const list = <T>(items: readonly T[], numberOf: (item: T) => number) =>
@@ -135,21 +195,20 @@ function writeDecision(
 ): boolean {
   let changed =
     stored.target !== wanted.target || stored.state !== wanted.state;
-  if (changed)
+  if (changed) {
+    count("store.linkRowsUpdated");
     statement(store, "UPDATE link SET target=?,state=? WHERE id=?").run(
       wanted.target,
       wanted.state,
       key,
     );
+  }
   const replace = (table: string, before: string, after: string) => {
     if (before === after) return;
     changed = true;
     if (before) statement(store, `DELETE FROM ${table} WHERE link=?`).run(key);
-    for (const number of after ? after.split(",") : [])
-      statement(store, `INSERT INTO ${table} VALUES (?,?)`).run(
-        key,
-        Number(number),
-      );
+    for (const number of numbersIn(after))
+      statement(store, `INSERT INTO ${table} VALUES (?,?)`).run(key, number);
   };
   replace("candidate", stored.members, wanted.members);
   replace("library_use", stored.libraries, wanted.libraries);
@@ -225,6 +284,7 @@ function writeAdded(
       insertRows(store, "link", 10, [
         linkRow(store, key, link, { source, target, state }, id),
       ]);
+      count("store.linkRowsInserted");
       writeDecision(
         store,
         key,

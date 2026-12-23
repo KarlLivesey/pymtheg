@@ -720,8 +720,21 @@ export interface ValidatedAnalysis {
   current: readonly GraphLink[];
   desired: readonly GraphLink[];
 }
+/**
+ * The analysed links of a first index until they are decided, by the store's
+ * number of their file. They are read as they were put, and never changed.
+ */
+export interface HeldLinks {
+  put(file: number, links: readonly LinkDraft[]): void;
+  at(file: number): readonly LinkDraft[] | undefined;
+  release(file: number): void;
+  /** The files that have links here. */
+  files(): number[];
+}
 export interface GraphStorage {
   readonly projectId: string;
+  /** Optional: where a run that writes a whole graph is to hold its links. */
+  holdLinksIn?(held: HeldLinks | undefined): void;
   /**
    * Declared by a store whose six record reads (files, getFile, filesAt,
    * findSymbols, links, moduleLinks) return freshly decoded records that share

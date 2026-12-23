@@ -7,6 +7,7 @@ import type {
   GraphSymbol,
   LibraryEvidence,
   LibraryTarget,
+  LinkDraft,
   ParseResult,
   SourceRange,
 } from "./types.js";
@@ -19,22 +20,33 @@ export function fileFacts(
   file: Pick<GraphFile, "path" | "module" | "result">,
 ): { symbols: GraphSymbol[]; links: GraphLink[] } {
   const symbols = fileSymbols(projectId, file);
-  const keys = new Map(symbols.map((symbol) => [symbol.key, symbol.id]));
+  const ids = new Map(symbols.map((symbol) => [symbol.key, symbol.id]));
+  const { status, links } = file.result;
+  const from = { path: file.path, module: file.module, status };
+  return { symbols, links: undecidedLinks(projectId, from, links, ids) };
+}
+/** A file's parsed links before anything is decided for them, in its order.
+ * `ids` gives the public id of its symbols by key. */
+export function undecidedLinks(
+  projectId: string,
+  file: { path: string; module: string; status: ParseResult["status"] },
+  links: readonly LinkDraft[],
+  ids: ReadonlyMap<string, string>,
+): GraphLink[] {
   const linkId = parsedLinkIds(projectId, file.module, file.path);
-  const links: GraphLink[] = file.result.links.map((link, index) => ({
+  return links.map((link, index) => ({
     ...link,
     id: linkId(index),
     file: file.path,
     module: file.module,
     origin: "parse" as const,
-    sourceStatus: file.result.status,
+    sourceStatus: file.status,
     targetStatus: null,
     candidates: [],
-    sourceId: link.sourceKey === null ? null : keys.get(link.sourceKey)!,
+    sourceId: link.sourceKey === null ? null : ids.get(link.sourceKey)!,
     targetId: null,
     resolution: "unresolved",
   }));
-  return { symbols, links };
 }
 /** A file's symbols as the store names them, without its links' ids. */
 export function fileSymbols(

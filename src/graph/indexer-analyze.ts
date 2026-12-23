@@ -38,6 +38,7 @@ import {
   heldRecord,
   heldRecords,
   releaseHeld,
+  releaseHeldAt,
   reviseStagedResults,
   stageResult,
   type ParseStaging,
@@ -630,7 +631,7 @@ export async function analyzeModule(
       report.indexed += heldPaths.filter((path) =>
         analyzedPaths.has(path),
       ).length;
-      for (const page of results.pages()) {
+      for (const page of results.takePages()) {
         const records = await recordsAt(page);
         for (const answered of page) {
           const item =
@@ -660,6 +661,12 @@ export async function analyzeModule(
           report.analyzed++;
           await serveOthers();
         }
+        // Written: the links are held for their decisions (HeldLinks), and
+        // the parse is not needed beside them.
+        releaseHeldAt(
+          staging,
+          page.map((file) => file.path),
+        );
       }
     }),
   );
