@@ -559,11 +559,11 @@ async function analyze(
       sourceOnlyLinks: outside,
     });
   }
+  // The indexer leaves out those that are as stored.
   const output: AnalyzedFile[] = [];
-  for (const file of files) {
-    const result = next.get(file.path);
-    if (result && JSON.stringify(result) !== JSON.stringify(file.result))
-      output.push({ path: file.path, result });
+  for (const { path } of files) {
+    const result = next.get(path);
+    if (result) output.push({ path, result });
   }
   return scope
     ? { files: output, resolutionFiles: [...scope], resolution }
