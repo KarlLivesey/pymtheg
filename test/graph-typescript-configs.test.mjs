@@ -5,6 +5,7 @@ import { project, clean } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { GRAPH_HEAP_MB } from "../dist/graph/worker-heap.js";
+import { statistics } from "../dist/graph/languages/typescript/index.js";
 
 test("a broken config fails only the files it governs and is never silently ignored", async () => {
   await project(
@@ -212,6 +213,18 @@ test("a config extending an external package is reported as a limitation on its 
   );
 });
 
+/** Everything stored of a graph: files, symbols, links, context files. */
+const rows = (graph) =>
+  [
+    graphStore.files(graph.store),
+    graphStore.findSymbols(graph.store, {}),
+    graphStore.links(graph.store),
+    // Stamps name each run's own files; the bytes read must agree.
+    graphStore
+      .contexts(graph.store)
+      .map(({ path, hash, status, text }) => ({ path, hash, status, text })),
+  ].map((list) => list.map((row) => JSON.stringify(row)).sort());
+
 const severalProjects = {
   "tsconfig.json": JSON.stringify({
     files: [],
@@ -317,16 +330,6 @@ test("several tsconfig projects in one repository each resolve by their own sett
       ]),
     ),
   };
-  const rows = (graph) =>
-    [
-      graphStore.files(graph.store),
-      graphStore.findSymbols(graph.store, {}),
-      graphStore.links(graph.store),
-      // Stamps name each run's own files; the bytes read must agree.
-      graphStore
-        .contexts(graph.store)
-        .map(({ path, hash, status, text }) => ({ path, hash, status, text })),
-    ].map((list) => list.map((row) => JSON.stringify(row)).sort());
   let inOneThread;
   await project(withInstalled, async (graph) => {
     inOneThread = rows(graph);
@@ -376,6 +379,117 @@ test("several tsconfig projects in one repository each resolve by their own sett
   } finally {
     delete process.env.PYMTHEG_TEST_TS_KILL_STARTING;
   }
+});
+
+/** Projects of the same settings; `apart` gives each another value of an
+ * option none of their answers depends on, so none shares a program. */
+const alikeProjects = (apart) => {
+  let count = 0;
+  const config = (options = {}) =>
+    JSON.stringify({
+      compilerOptions: {
+        allowJs: true,
+        ...(apart ? { jsxFactory: `h${++count}` } : {}),
+        ...options,
+      },
+    });
+  const model = "../shared/model";
+  const own = (name, from, to) => ({
+    [`${name}/tsconfig.json`]: config({
+      module: "nodenext",
+      rootDir: from,
+      outDir: to,
+    }),
+    [`${name}/package.json`]: JSON.stringify({
+      name,
+      type: "module",
+      exports: { ".": `./${to}/index.js` },
+    }),
+    [`${name}/${from}/index.ts`]: "export function self(): void {}\n",
+    [`${name}/${from}/use.ts`]: `import { self } from "${name}";\nself();\n`,
+  });
+  const alias = (name) => ({
+    [`${name}/tsconfig.json`]: config({ paths: { "~/*": ["./src/*"] } }),
+    [`${name}/src/dep.ts`]: "export function dep(): void {}\n",
+    [`${name}/src/use.ts`]: 'import { dep } from "~/dep";\ndep();\n',
+  });
+  return {
+    "shared/tsconfig.json": config(),
+    "shared/model.ts":
+      "export interface Model { base(): void }\nexport declare const model: Model;\n",
+    "one/tsconfig.json": config(),
+    "one/use.ts": `import { model } from "${model}";\nmodel.base();\n`,
+    "two/tsconfig.json": config(),
+    "two/use.ts": `import { model } from "${model}";\nmodel.base();\n`,
+    // Sees neither the script's name nor the member another project adds.
+    "three/tsconfig.json": config(),
+    "three/use.ts": `import { model } from "${model}";\nmodel.added();\nmarker();\nglobal.flag();\n`,
+    "script/tsconfig.json": config(),
+    "script/names.ts": "function marker(): void {}\n",
+    "script/use.ts": "export {};\nmarker();\n",
+    "adds/tsconfig.json": config(),
+    "adds/more.ts": `import "${model}";\ndeclare module "${model}" { interface Model { added(): void } }\n`,
+    "adds/use.ts": `import "./more";\nimport { model } from "${model}";\nmodel.added();\n`,
+    "writes/tsconfig.json": config(),
+    "writes/set.js": "export {};\nglobal.flag = () => 1;\n",
+    ...own("own-a", "src", "dist"),
+    ...own("own-b", "lib", "out"),
+    ...alias("alias-a"),
+    ...alias("alias-b"),
+  };
+};
+
+test("projects of the same settings share a program where nothing tells them apart, and each resolves as in its own", async () => {
+  const analysed = async (files) => {
+    const before = statistics.programs;
+    let result;
+    await project(files, async (graph, report) => {
+      result = {
+        failed: report.failed,
+        programs: statistics.programs - before,
+        // But for the configs themselves, which differ.
+        rows: rows(graph).slice(0, 3),
+        target: (file, name) => graph.target(graph.link(file, name, "calls")),
+      };
+      result.targets = [
+        ["one/use.ts", "base"],
+        ["three/use.ts", "added"],
+        ["three/use.ts", "marker"],
+        ["script/use.ts", "marker"],
+        ["adds/use.ts", "added"],
+        ["own-a/src/use.ts", "self"],
+        ["own-b/lib/use.ts", "self"],
+        ["alias-a/src/use.ts", "dep"],
+        ["alias-b/src/use.ts", "dep"],
+      ].map(([file, name]) => result.target(file, name));
+    });
+    return result;
+  };
+  const alone = await analysed(alikeProjects(true));
+  assert.equal(alone.programs, 11);
+  const shared = await analysed(alikeProjects(false));
+  assert.ok(shared.programs < alone.programs - 2, `${shared.programs}`);
+  assert.deepEqual(shared.targets, [
+    "shared/model.ts#Model.base",
+    null,
+    null,
+    "script/names.ts#marker",
+    'adds/more.ts#"../shared/model".Model.added',
+    "own-a/src/index.ts#self",
+    "own-b/lib/index.ts#self",
+    "alias-a/src/dep.ts#dep",
+    "alias-b/src/dep.ts#dep",
+  ]);
+  assert.deepEqual(shared.rows, alone.rows);
+  // A file only the compiler's later syntax phase refuses is found once the
+  // program is built: the projects are then analysed each in its own.
+  const refused = { "two/typed.js": "export const n: number = 1;\n" };
+  const [first, second] = [
+    await analysed({ ...alikeProjects(true), ...refused }),
+    await analysed({ ...alikeProjects(false), ...refused }),
+  ];
+  assert.deepEqual(second.failed, ["two/typed.js"]);
+  assert.deepEqual(second.rows, first.rows);
 });
 
 test("unreadable sources are reported failed and never cleaned by analysis", async () => {

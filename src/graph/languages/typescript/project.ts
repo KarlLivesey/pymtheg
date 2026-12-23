@@ -203,6 +203,8 @@ export interface ProjectModel {
   ): ProjectGroup;
   /** Lets a group's next program start from `answers`. */
   startFrom(group: ProjectGroup, answers: SharedAnswers): void;
+  /** Lets the next program parse every file itself. */
+  forgetParses(): void;
   /** Keeps the last program's parses for the programs that share `answers`. */
   keepParses(answers: SharedAnswers): void;
   groups: ProjectGroup[];
@@ -744,6 +746,7 @@ export function projectModel(
       return group;
     },
     startFrom: (group, answers) => void state.answers.set(group, answers),
+    forgetParses: () => void (state.parses.current = new Map()),
     keepParses(answers) {
       answers.parses = state.parses.current;
     },

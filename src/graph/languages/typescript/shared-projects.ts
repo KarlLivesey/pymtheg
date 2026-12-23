@@ -235,17 +235,39 @@ export interface SharedProjects {
 }
 
 /**
- * Splits projects of the same settings into those that can be one program.
- * All of them are built as one, without a checker, and each project's own
- * files are read off it. What it parsed and resolved is kept for the
- * programs that follow.
+ * Splits projects of the same settings into those that can be one program;
+ * each is alone where that cannot be told: the compiler throws, or their
+ * installed declarations exceed one program's budget.
  */
 export function sharedProjects(
   model: ProjectModel,
   groups: readonly ProjectGroup[],
-  ownOutput = false,
-  answers: SharedAnswers = sharedAnswers(),
 ): SharedProjects[] {
+  try {
+    const found = splitProjects(model, groups, false, sharedAnswers());
+    if (found) return found;
+  } catch {
+    // What the compiler throws on is found again, and reported, in the
+    // project's own program. A file it was binding is not used again.
+    model.forgetParses();
+  }
+  return groups.map((group) => ({
+    members: [group],
+    answers: sharedAnswers(),
+  }));
+}
+
+/**
+ * All of the projects are built as one program, without a checker, and each
+ * project's own files are read off it. What it parsed and resolved is kept
+ * for the programs that follow. Undefined if none of them can share.
+ */
+function splitProjects(
+  model: ProjectModel,
+  groups: readonly ProjectGroup[],
+  ownOutput: boolean,
+  answers: SharedAnswers,
+): SharedProjects[] | undefined {
   const all = model.sharedGroup(groups, answers);
   const host = model.host(all);
   const program = ts.createProgram({
@@ -255,13 +277,13 @@ export function sharedProjects(
     options: all.options,
     host,
   });
+  // A library replaced for one project would be the others' too.
+  if (
+    model.dependencyLimit(all) ||
+    groups.some((group) => replacesLibrary(program, host, group))
+  )
+    return undefined;
   model.keepParses(answers);
-  // Its own library belongs to one project: none of them shares.
-  if (groups.some((group) => replacesLibrary(program, host, group)))
-    return groups.map((group) => ({
-      members: [group],
-      answers: { ...sharedAnswers(), parses: answers.parses },
-    }));
   const files = program.getSourceFiles() as readonly Source[];
   const isLibrary = (file: ts.SourceFile) =>
     program.isSourceFileDefaultLibrary(file);
@@ -322,18 +344,25 @@ export function sharedProjects(
     members,
     answers,
   }));
-  for (const group of alone) found.push({ members: [group], answers });
   const bySettings = new Map<string, ProjectGroup[]>();
   for (const group of apart) {
     const key = settingsOf(model, group, true);
     bySettings.set(key, [...(bySettings.get(key) ?? []), group]);
   }
   const ownImporters = files.filter(importsItself).map(pathOf);
+  for (const group of alone)
+    found.push({
+      members: [group],
+      answers: answersWithout(answers, ownImporters),
+    });
   for (const members of bySettings.values()) {
     const start = answersWithout(answers, ownImporters);
-    if (members.length > 1)
-      found.push(...sharedProjects(model, members, true, start));
-    else found.push({ members, answers: start });
+    const split =
+      members.length > 1 && splitProjects(model, members, true, start);
+    if (split) found.push(...split);
+    else
+      for (const group of members)
+        found.push({ members: [group], answers: start });
   }
   return found;
 }
