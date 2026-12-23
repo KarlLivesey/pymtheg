@@ -41,6 +41,7 @@ import type {
   WorkerMessage,
 } from "./analysis-worker.js";
 import type { ProjectModel } from "./project.js";
+import { noteMissingLibrary } from "./project-paths.js";
 import type { SyntaxFailure } from "./project-syntax.js";
 import { projectRuns, SHARED_SOURCE } from "./shared-projects.js";
 
@@ -349,6 +350,7 @@ export async function runAnalysisInWorkers(
     for (const [path, failure] of added.syntaxFailures)
       if (!model.syntaxFailures.has(path))
         model.syntaxFailures.set(path, failure as SyntaxFailure);
+    noteMissingLibrary(added.missingLibrary);
     if (!dependencies) return;
     // Every installed path a worker probed is an input of the run.
     mergeDependencyInputs(

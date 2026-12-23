@@ -708,6 +708,27 @@ try {
     join(root, "second.ts"),
     "// Input\r\nexport function run( {",
   );
+  // What a run says stays beside its progress, and once it has ended without
+  // a result.
+  const notice = "Only 1.0 GB of memory is free.";
+  const replies = [
+    { state: "running", progress: { phase: "parse", done: 1, total: 2 } },
+    { state: "error", error: "the graph worker ended" },
+  ];
+  let ended = false;
+  await page.route("**/api/code-index", (route) =>
+    route.fulfill({
+      json: { id: "told", notices: [notice], ...replies[Number(ended)] },
+    }),
+  );
+  await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
+  const told = graph.locator(".reindex-code");
+  await expect(told).toContainText("Parsing · 1 of 2 files");
+  await expect(told).toContainText(notice);
+  ended = true;
+  await expect(told).toContainText("did not finish: the graph worker ended");
+  await expect(told).toContainText(notice);
+  await page.unroute("**/api/code-index");
   await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
   await search.focus();
   await expect(graph.getByText("Nothing matches “adds tax”.")).toBeVisible();

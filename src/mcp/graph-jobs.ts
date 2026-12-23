@@ -40,6 +40,9 @@ export interface GraphJob {
   command: GraphRequest["command"];
   state: "running" | "complete" | "error" | "cancelled";
   progress: GraphProgress | null;
+  /** What the run said as it went on (little memory, say), each once: the
+   * next progress does not take its place. */
+  notices: string[];
   /** The job has finished: its worker answered, or exited. */
   exited: boolean;
   worker: JobWorker;
@@ -66,6 +69,13 @@ export interface GraphJob {
   abortedAt?: number;
   /** Its worker is ended once it has answered and reported (`start`). */
   endWorker?: boolean;
+}
+/** The most notices a job keeps, and of each its first characters. */
+const NOTICES = { count: 10, length: 1000 };
+function keepNotice({ notices }: GraphJob, said = "") {
+  const text = said.slice(0, NOTICES.length);
+  if (text && !notices.includes(text) && notices.length < NOTICES.count)
+    notices.push(text);
 }
 export interface GraphJobsOptions {
   /**
@@ -312,6 +322,7 @@ export function start(
     command: request.command,
     state: "running",
     progress: null,
+    notices: [],
     exited: false,
     // Until it is sent: the worker it waits for, if any (`cancel` ends or
     // flags that one; the job then finishes cancelled, unsent).
@@ -434,8 +445,10 @@ function startWorker(jobs: GraphJobs, code: string): JobWorker {
     const job = jobs.current;
     if (!job || job.worker !== worker || m.id !== job.id) return;
     if (m.kind === "progress") {
-      job.progress = m.progress!;
-      for (const listener of job.listeners) listener(job.progress);
+      const progress = m.progress!;
+      if (progress.phase === "notice") keepNotice(job, progress.path);
+      else job.progress = progress;
+      for (const listener of job.listeners) listener(progress);
       return;
     }
     job.answer =

@@ -781,8 +781,8 @@ A finished job returns its first result page **inline**, in exactly the same sha
 as `graph_result`, including jobId for further pages. `section` chooses that first
 page (default answer; for example links or possible_callers). The query limit also
 bounds the first page. The deadline changes only the response shape, never validity.
-If still running, it returns `state:"running"`, jobId, latest progress and the
-instruction to call `graph_result`. Always handle both shapes. `wait:false` opts
+If still running, it returns `state:"running"`, jobId, latest progress, any
+`notices` (little memory, say) and the instruction to call `graph_result`. Always handle both shapes. `wait:false` opts
 out and returns a handle immediately, including for index/status.
 
 Work runs in an owned worker thread. `graph_result` polls phase/files-done/total,

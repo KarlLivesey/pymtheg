@@ -10,12 +10,14 @@ import type {
   LibraryTarget,
   LinkResolution,
 } from "../../types.js";
+import { InstallationError } from "../../own-files.js";
 import { linkTargets } from "./link-targets.js";
 import {
   projectModel,
   type ProjectModel,
   detachLibraryFiles,
   keptLibraryFiles,
+  missingLibrary,
   releaseLibraryFiles,
   syntaxFailure,
   toVirtual,
@@ -590,6 +592,12 @@ export function typescriptAnalysis(
       "files" in output
         ? { ...output, files: output.files.map(summary) }
         : output.map(summary);
+    const finished = (output: Awaited<ReturnType<typeof analyze>>) => {
+      const missing = missingLibrary();
+      release(!missing);
+      if (missing) throw new InstallationError(missing.file, missing.reason);
+      return summarizedOutput(output);
+    };
     const start = () => {
       let result: ReturnType<typeof analyze>;
       try {
@@ -599,18 +607,11 @@ export function typescriptAnalysis(
         throw error;
       }
       if (result instanceof Promise)
-        return result.then(
-          (output) => {
-            release(true);
-            return summarizedOutput(output);
-          },
-          (error: unknown) => {
-            release(false);
-            throw error;
-          },
-        );
-      release(true);
-      return summarizedOutput(result);
+        return result.then(finished, (error: unknown) => {
+          release(false);
+          throw error;
+        });
+      return finished(result);
     };
     // Only a scoped analysis reads other files' links (it needs the
     // previous records the core hands when it can reuse the analysis).
