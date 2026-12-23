@@ -28,6 +28,15 @@ impl Parser<'_> {
                 .is_some_and(|name| words.contains(&self.lexer.names.text(name)))
     }
 
+    pub(super) fn without_parentheses(&self, node: Id) -> Id {
+        match self.tree.children(node).next() {
+            Some(inner) if self.tree.shape(node) == Shape::ParenthesizedExpression => {
+                self.without_parentheses(inner)
+            }
+            _ => node,
+        }
+    }
+
     /// Whether `node`, read as an expression, could be a type as well.
     pub(super) fn can_be_type(&self, node: Id) -> bool {
         let mut children = self.tree.children(node);

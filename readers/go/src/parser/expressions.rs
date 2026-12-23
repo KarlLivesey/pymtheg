@@ -291,7 +291,9 @@ impl Parser<'_> {
     // ---- calls and conversions
 
     fn call(&mut self, callee: Id) -> Option<Id> {
-        let makes = self.is_word(callee, &["new", "make"]);
+        // Also as `(new)(T)`.
+        let word = self.without_parentheses(callee);
+        let makes = self.is_word(word, &["new", "make"]);
         let arguments = self.arguments(makes);
         let is_type = self.tree.shape(callee).is_type();
         if let Some(value) = arguments.single
