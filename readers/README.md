@@ -13,8 +13,10 @@ reads Go. It is not in the npm package.
 | `compare.mjs`    | Compares it with Go's own packages (`compare/`): which files each refuses, and where the tokens of the others start |
 
 `compare.mjs` reads Go's own source and the short files of
-`compare/snippets.mjs`. Go is the judge of both: a new shape is one more line
-there, without an expected answer.
+`compare/snippets.mjs`. Go is the judge of both: a new shape is one more entry
+there, without an expected answer. What the reader refuses and Go's parser
+leaves to the type checker, such as a type used as a value, is listed apart,
+and the Go compiler must refuse it.
 
 After a change to `src/`, run `build.mjs --write` and commit the result. The
 `Go reader` workflow builds it again and fails when the bytes differ.

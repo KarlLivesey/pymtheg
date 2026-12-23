@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: MIT
 
 // Prints every Go file under the given folders, one a line with tabs between:
-// its path, a hash of where its tokens start, and what Go's own scanner first
-// says is wrong with it, or nothing.
+// its path, a hash of where its tokens start, and what Go's own scanner or
+// parser first says is wrong with it, or nothing.
 package main
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
+	"go/parser"
 	"go/scanner"
 	"go/token"
 	"io/fs"
@@ -30,6 +32,9 @@ func main() {
 				return err
 			}
 			places, fault := scan(source)
+			if fault == "" {
+				fault = parse(source)
+			}
 			fmt.Fprintf(out, "%s\t%d\t%s\n", path, places, fault)
 			return nil
 		})
@@ -39,14 +44,24 @@ func main() {
 	}
 }
 
+func parse(source []byte) string {
+	_, err := parser.ParseFile(token.NewFileSet(), "", source, parser.SkipObjectResolution)
+	var faults scanner.ErrorList
+	if errors.As(err, &faults) {
+		for _, fault := range faults {
+			if !directive(fault.Msg) {
+				return fmt.Sprintf("line %d: %s", fault.Pos.Line, fault.Msg)
+			}
+		}
+	}
+	return ""
+}
+
 func scan(source []byte) (places uint64, fault string) {
 	var s scanner.Scanner
 	file := token.NewFileSet().AddFile("", -1, len(source))
 	s.Init(file, source, func(at token.Position, message string) {
-		// The reader keeps a file with a wrong line directive (src/lexer.rs).
-		directive := strings.HasPrefix(message, "invalid line number") ||
-			strings.HasPrefix(message, "invalid column number")
-		if fault == "" && !directive {
+		if fault == "" && !directive(message) {
 			fault = fmt.Sprintf("line %d: %s", at.Line, message)
 		}
 	}, 0)
@@ -57,4 +72,11 @@ func scan(source []byte) (places uint64, fault string) {
 		}
 		places = places*1_000_003 + uint64(file.Offset(at)) + 1
 	}
+}
+
+// directive tells the faults of a wrong line directive: the reader keeps such
+// a file (src/lexer.rs).
+func directive(message string) bool {
+	return strings.HasPrefix(message, "invalid line number") ||
+		strings.HasPrefix(message, "invalid column number")
 }
