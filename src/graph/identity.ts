@@ -83,6 +83,30 @@ export const validSourceRange = (value: SourceRange, length: number): boolean =>
   value.end >= value.start &&
   value.end <= length;
 
+/** Results found valid once their module had finished, each with the text it
+ * was checked against. */
+const checked = new WeakMap<import("./types.js").ParseResult, string>();
+/**
+ * `validateResult` for a result that is written next: the write leaves its
+ * own check out for this very object, once (`takeChecked`). Only for a result
+ * that nothing changes in between.
+ */
+export function checkForWrite(
+  text: string,
+  result: import("./types.js").ParseResult,
+): void {
+  validateResult(text, result);
+  checked.set(result, text);
+}
+/** Whether `checkForWrite` passed this object with this text; true once. */
+export function takeChecked(
+  text: string,
+  result: import("./types.js").ParseResult,
+): boolean {
+  const known = checked.has(result) && checked.get(result) === text;
+  checked.delete(result);
+  return known;
+}
 export function validateResult(
   text: string,
   result: import("./types.js").ParseResult,

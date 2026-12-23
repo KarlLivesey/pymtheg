@@ -11,7 +11,7 @@ import {
   str,
 } from "./resolve-common.js";
 import { find } from "./resolve-find.js";
-import { ownerPlace, qualified } from "./resolve-layout.js";
+import { modulePlacesIn, ownerPlace, qualified } from "./resolve-layout.js";
 import { lazyCompute, lazyHit } from "./resolve-lazy.js";
 import { sourceModuleNames, sourceTraitNames } from "./library-registry.js";
 import { findUsePath } from "./resolve-lookup-path.js";
@@ -109,7 +109,7 @@ export function traitRisk(
                   ? []
                   : data(m).unit
                     ? [st.roots.get(m.file)!].filter(Boolean)
-                    : (st.modulePlaces.get(m.id) ?? []);
+                    : modulePlacesIn(st, m, place.crate.root, true);
               if (!bodies.length) risk.other = true;
               for (const body of bodies) visit(body.local, body);
             }

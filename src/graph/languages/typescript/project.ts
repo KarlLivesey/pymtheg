@@ -227,8 +227,8 @@ export interface ProjectModel {
   fresh: FreshNames;
   /** Files whose names cannot be renamed in place, with the cause. */
   renameErrors: Map<string, string>;
-  /** The inferred projects of the files no config includes (`ModelShare`). */
-  inferred: ModelShare["inferred"];
+  /** What another model of these files need not work out again. */
+  share: ModelShare;
   /** Files the compiler's parser could not parse, with the cause. */
   parseFailures: Map<string, string>;
   /**
@@ -305,6 +305,10 @@ export interface ModelShare {
   renameErrors: Map<string, string>;
   /** The inferred projects of the files no config includes. */
   inferred: ReturnType<typeof inferredComponents>;
+  /** The files each config's patterns match (`snapshotAccess`). */
+  matched: Map<string, readonly string[]>;
+  /** What each installed Node type package declares, by its entry file. */
+  nodePackages: Map<string, NodeGlobals | undefined>;
 }
 
 /**
@@ -494,7 +498,8 @@ export function projectModel(
         target === "." ? "/" : toVirtual(target),
       );
   }
-  const access = snapshotAccess(fs, dependencies);
+  const matched = new Map(shared?.matched);
+  const access = snapshotAccess(fs, dependencies, matched);
   const { physicalWorkspace } = access;
   const { groups, parsedConfigs, emitConfigs, claimed, extended, referenced } =
     readConfigs(files, contexts, fs, access);
@@ -597,11 +602,11 @@ export function projectModel(
     const group = owner.get(path);
     return group !== undefined && group.config !== null;
   };
+  const nodePackages = new Map(shared?.nodePackages);
   if (dependencies) {
     // Node's own declarations, for a program that shows Node evidence
     // without them (extract-checked.ts): one read per installed package.
     const nodeGlobals = new Map<string, NodeGlobals | undefined>();
-    const packages = new Map<string, NodeGlobals | undefined>();
     const host = {
       fileExists: access.fileExists,
       readFile: access.readFile,
@@ -612,7 +617,10 @@ export function projectModel(
       if (!group.roots.length) continue;
       const directory = posix.join("/", group.directory);
       if (!nodeGlobals.has(directory))
-        nodeGlobals.set(directory, readNodeGlobals(host, directory, packages));
+        nodeGlobals.set(
+          directory,
+          readNodeGlobals(host, directory, nodePackages),
+        );
       const found = nodeGlobals.get(directory);
       if (found) group.nodeGlobals = found;
     }
@@ -772,7 +780,7 @@ export function projectModel(
     renames,
     fresh,
     renameErrors,
-    inferred,
+    share: { fresh, renames, renameErrors, inferred, matched, nodePackages },
     parseFailures,
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),

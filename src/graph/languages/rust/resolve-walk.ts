@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Walking a crate's module tree into places. */
+import { addToGroup } from "../../../shared/groups.js";
 import { possible as cfgPossible } from "./cfg.js";
 import { gates, origins } from "./resolve-attributes.js";
 import { data, str, unique } from "./resolve-common.js";
@@ -309,6 +310,10 @@ export function walk(st: RustResolver, place: Place, ancestors: Set<string>) {
       ...(st.modulePlaces.get(s.id) ?? []),
       ...destinations,
     ]);
+    const byCrate =
+      st.crateModulePlaces.get(s.id) ?? new Map<string, Place[]>();
+    st.crateModulePlaces.set(s.id, byCrate);
+    for (const dest of destinations) addToGroup(byCrate, dest.crate.root, dest);
     for (const dest of destinations) walk(st, dest, next);
   }
 }
