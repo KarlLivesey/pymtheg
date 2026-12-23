@@ -191,6 +191,8 @@ export interface PackageBuilds {
   features?: Record<string, string[]>;
   /** The project's crates by the names code of this package has for them. */
   crates?: Record<string, string>;
+  /** The folders of all the project's packages it is built with. */
+  needs?: string[];
   /** The features its tests ask of other packages, by their names. */
   tests?: Record<string, string[]>;
   /** What its build script printed, if it has one. */
@@ -237,6 +239,14 @@ export function packageBuilds(
       source == null ? [[id, dirname(manifest_path ?? "")] as const] : [],
     ),
   );
+  /** Through other packages too: a registry's can need one of these. */
+  const needs = (id: string) => {
+    const met = new Set([id]);
+    for (const each of met)
+      for (const { pkg } of nodes.get(each)?.deps ?? []) met.add(pkg);
+    met.delete(id);
+    return [...met].flatMap((each) => homes.get(each) ?? []);
+  };
   return metadata.packages
     .filter((pkg) => pkg.source == null)
     .map((pkg) => {
@@ -285,6 +295,7 @@ export function packageBuilds(
             homes.has(id) ? [[name, homes.get(id)!]] : [],
           ),
         ]) as Record<string, string>,
+        needs: needs(pkg.id),
         tests: Object.fromEntries(
           (pkg.dependencies ?? []).flatMap(({ name, kind, features }) =>
             kind === "dev" && features?.length ? [[name, features]] : [],

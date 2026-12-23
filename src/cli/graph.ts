@@ -95,7 +95,11 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
               : "Toolchain rust: on, not indexed yet",
     );
   const second = rust?.allFeatures;
-  if (second) {
+  if (second?.edited !== undefined)
+    lines.push(
+      `  Code behind features: ${second.edited} files keep their answers from before the edit; the rest waits. Run graph index again to look at it.`,
+    );
+  else if (second) {
     lines.push(
       `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}${second.features?.length ? `, with ${second.features.join("; ")}` : ""}`,
     );
@@ -458,8 +462,11 @@ async function sourceFirstIndex(
     );
     response = await run(request);
   }
+  // After an edit the second run is made only when asked for once more.
+  const second = response.toolchain?.rust?.allFeatures;
   if (
-    response.toolchain?.rust?.allFeatures?.state !== "pending" ||
+    second?.state !== "pending" ||
+    (second.edited !== undefined && response !== before) ||
     signal.aborted ||
     process.env[ONE_RUST_PASS]
   )

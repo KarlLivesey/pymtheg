@@ -25,6 +25,7 @@ import {
 } from "./toolchain.js";
 import type { routeKey } from "./toolchain-key.js";
 import { packageOf } from "./toolchain-inactive.js";
+import { noteSnapshot, passBeforeEdit } from "./toolchain-kept.js";
 
 type Files = readonly GraphFile[];
 
@@ -120,14 +121,16 @@ function dropWhatDiffers(
   joined: JoinOutcome,
   files: Files,
   projectId: string,
-): number {
+  /** Those found before an edit. */
+  before: readonly string[] = [],
+): { differs: Set<string>; dropped: number } {
   const named = (from: JoinOutcome, file: string, index: number) => {
     const library = from.libraryAnswers.get(file)?.get(index);
     return library
       ? `${library.unit} ${library.symbol}`
       : from.answers.get(file)?.get(index);
   };
-  const differs = new Set<string>();
+  const differs = new Set<string>(before);
   const groups = [pass.answers, pass.libraryAnswers];
   for (const [file, group] of groups.flatMap((answers) => [...answers]))
     for (const index of group.keys()) {
@@ -151,7 +154,7 @@ function dropWhatDiffers(
           group.delete(index);
           dropped++;
         }
-  return dropped;
+  return { differs, dropped };
 }
 
 /** Only absent occurrences qualify. A rejected or ambiguous occurrence stays
@@ -243,6 +246,10 @@ export async function allFeaturesPass(
   const { files } = args;
   const entry: Record<string, Json> = { files: files.length };
   let run: Awaited<ReturnType<typeof runAnalyzer>>;
+  const controls: RunControls = {
+    ...args.controls,
+    ...(args.waiting ? { waiting: args.waiting } : { allFeatures: true }),
+  };
   try {
     run = await runAnalyzer(
       args.root,
@@ -257,10 +264,7 @@ export async function allFeaturesPass(
       args.workDir,
       args.base,
       request.signal,
-      {
-        ...args.controls,
-        ...(args.waiting ? { waiting: args.waiting } : { allFeatures: true }),
-      },
+      controls,
       undefined,
       undefined,
       args.cacheOnly,
@@ -273,7 +277,22 @@ export async function allFeaturesPass(
       reason: error instanceof Error ? error.message : String(error),
     };
   }
-  if ("pending" in run) return { ...entry, state: "pending" };
+  // An edit leaves what it cannot have changed; the rest waits.
+  const before =
+    "pending" in run
+      ? await passBeforeEdit(
+          args.workDir,
+          args.base,
+          controls,
+          args.rust,
+          request.signal,
+        )
+      : undefined;
+  if ("pending" in run) {
+    if (!before?.run)
+      return { ...entry, state: "pending", ...(before ? { edited: 0 } : {}) };
+    run = before.run;
+  }
   if ("unavailable" in run)
     return { ...entry, state: "unavailable", reason: run.unavailable };
   const { choice } = run;
@@ -299,7 +318,7 @@ export async function allFeaturesPass(
   const partial = [
     ...run.partial,
     ...run.facts.libraryRoots
-      .filter((path) => !indexed.has(path))
+      .filter((path) => !indexed.has(path) && (before?.files.has(path) ?? true))
       .map((path) => `crate root ${path} is not in the index`),
   ];
   const common = {
@@ -315,17 +334,33 @@ export async function allFeaturesPass(
       partial: partial.slice(0, 20),
     };
   // Every file supplies definitions. Take whole files skipped in the default pass.
-  const pass = joinPass(run, args.rust, args.projectId, args.libraryImpls);
-  const answered = new Set(files.map((file) => file.path));
+  const rust = before
+    ? args.rust.filter(({ path }) => before.files.has(path))
+    : args.rust;
+  const pass = joinPass(run, rust, args.projectId, args.libraryImpls);
+  const answered = new Set(
+    files.flatMap(({ path }) =>
+      before && !before.files.has(path) ? [] : [path],
+    ),
+  );
   for (const [file, own] of pass.items)
     if (answered.has(file)) items.set(file, own);
-  dropOtherVersions(pass, items, args.rust, args.projectId);
-  const differs = dropWhatDiffers(
+  dropOtherVersions(pass, items, rust, args.projectId);
+  const { differs, dropped } = dropWhatDiffers(
     pass.joined,
     joined,
-    args.rust,
+    rust,
     args.projectId,
+    before?.differs,
   );
+  if (!before && !run.cached)
+    await noteSnapshot(
+      args.workDir,
+      args.base,
+      controls,
+      args.rust,
+      differs,
+    );
   for (const [file, group] of pass.joined.answers)
     if (answered.has(file)) {
       joined.answers.set(file, group);
@@ -357,11 +392,13 @@ export async function allFeaturesPass(
   noteBuilds(run.builds);
   return {
     ...common,
-    state: "used",
+    ...(before
+      ? { state: "pending", edited: before.files.size }
+      : { state: "used" }),
     documents: pass.joined.documents,
     answeredFiles: answered.size,
     buildScriptWithheld: pass.scriptWithheld,
-    ...(differs ? { differs } : {}),
+    ...(dropped ? { differs: dropped } : {}),
     join: pass.joined.counts as unknown as Json,
   };
 }

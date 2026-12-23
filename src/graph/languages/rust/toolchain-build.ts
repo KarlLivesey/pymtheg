@@ -151,6 +151,7 @@ export async function builtProject(
       off: pkg.off.map(within),
       on: pkg.on.map(within),
       dev: pkg.dev.map(within),
+      needs: (pkg.needs ?? []).map(within),
       crates: Object.fromEntries(
         Object.entries(pkg.crates ?? {}).map(([name, folder]) => [
           name,

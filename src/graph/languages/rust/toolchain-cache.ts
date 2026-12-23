@@ -332,6 +332,7 @@ async function prune(workDir: string, keep: string): Promise<void> {
     if (entry.stem === keep) continue;
     await rm(`${entry.stem}.json`, { force: true });
     await rm(`${entry.stem}.scip`, { force: true });
+    await rm(`${entry.stem}.kept`, { force: true });
   }
 }
 

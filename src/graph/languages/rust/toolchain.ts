@@ -202,6 +202,49 @@ async function nothingChosen(
   };
 }
 
+type KeptEntry = NonNullable<Awaited<ReturnType<typeof readAnalyzerCache>>>;
+
+/** Where a pass's index of a snapshot is kept, without its extension. */
+export const indexStem = (
+  workDir: string,
+  key: string,
+  controls: RunControls,
+) =>
+  join(
+    workDir,
+    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? "-allfeatures" : controls.waiting ? "-features" : ""}`,
+  );
+
+/** A kept index, decoded. One from before inactive ranges were kept throws. */
+export function keptDocuments(
+  { record, scip }: KeptEntry,
+  manifest?: string,
+): ScipDocument[] {
+  if (!record.inactive) throw Error("no inactive ranges");
+  return analyzerDocuments(scip!, record.facts, manifest, record.inactive);
+}
+
+/** What else is kept with it. */
+export const keptIndex = ({
+  record,
+  scip,
+  identity,
+}: KeptEntry): Omit<AnalyzerRun, "documents" | "key"> => ({
+  scip: scip!,
+  partial: record.partial,
+  withheld: record.withheld ?? {},
+  scriptGaps: record.scriptGaps ?? [],
+  expansions: record.expansions ?? { files: {} },
+  ...(record.builds ? { builds: record.builds } : {}),
+  ...(record.choice ? { choice: record.choice } : {}),
+  target: record.target,
+  cfgFlags: record.cfgFlags ?? [],
+  facts: record.facts,
+  cached: true,
+  cacheIdentity: identity,
+  elapsedMs: 0,
+});
+
 /** rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run. */
 export async function runAnalyzer(
   root: string,
@@ -251,15 +294,12 @@ export async function runAnalyzer(
             cargo: { ...ANALYZER_CONFIG.cargo, target: install.host },
           }
         : ANALYZER_CONFIG;
-  const stem = join(
-    workDir,
-    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? "-allfeatures" : controls.waiting ? "-features" : ""}`,
-  );
+  const stem = indexStem(workDir, key, controls);
   const entry = await readAnalyzerCache(stem, true, signal, controls);
   if (!entry) noteKey?.(key);
   if (entry) {
     try {
-      const { record, scip } = entry;
+      const { record } = entry;
       // Sol review of 3d7fe37e, item 3: a source Cargo resolved outside the
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
@@ -272,34 +312,11 @@ export async function runAnalyzer(
         (expectedKey === undefined || current === expectedKey) &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
-        // An entry from before inactive ranges were kept is a miss.
-        if (!record.inactive) throw Error("no inactive ranges");
-        const documents = analyzerDocuments(
-          scip!,
-          record.facts,
-          manifest,
-          record.inactive,
-        );
+        const documents = keptDocuments(entry, manifest);
         if (manifest && (!documents.length || record.target !== install.host))
           throw Error("cached SCIP has no verified selected Rust target");
         if (manifest && originalConfigs() !== outside) return configChanged;
-        return {
-          scip: scip!,
-          documents,
-          partial: record.partial,
-          withheld: record.withheld ?? {},
-          scriptGaps: record.scriptGaps ?? [],
-          expansions: record.expansions ?? { files: {} },
-          ...(record.builds ? { builds: record.builds } : {}),
-          ...(record.choice ? { choice: record.choice } : {}),
-          target: record.target,
-          cfgFlags: record.cfgFlags ?? [],
-          facts: record.facts,
-          cached: true,
-          cacheIdentity: entry.identity,
-          key: current,
-          elapsedMs: 0,
-        };
+        return { ...keptIndex(entry), documents, key: current };
       }
     } catch {
       signal?.throwIfAborted();
