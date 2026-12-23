@@ -7,6 +7,7 @@ import { restoreNames } from "./rename.js";
 import {
   anchorOf,
   containerOf,
+  declaredAt,
   enclosingAnchor,
   isEntityName,
   isCommonJsRequire,
@@ -16,7 +17,7 @@ import {
   rangeOf,
   unwrap,
 } from "./symbols.js";
-import { declaredAt, skipsChildren } from "./symbols-declared.js";
+import { skipsChildren } from "./symbols-walk.js";
 import {
   CheckerLimit,
   type Extraction,
@@ -45,7 +46,7 @@ export function nodeVisitor(state: ExtractionState) {
   } = state;
 
   function handle(node: ts.Node, owner: string): string | null {
-    // The node's symbol (symbols-declared.ts), with its links.
+    // The node's symbol (`declaredAt`), with its links.
     const declared = declaredAt(node);
     if (declared?.role === "member") {
       symbols.push(declared.symbol);

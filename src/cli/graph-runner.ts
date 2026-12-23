@@ -38,6 +38,7 @@ import type {
   GraphCoordinatorMessage,
   GraphWorkerData,
   GraphWorkerMessage,
+  Settle,
 } from "./graph-worker.js";
 
 export interface GraphRunOptions {
@@ -118,11 +119,17 @@ export function runGraphInWorker(
       }
     };
     signal.addEventListener("abort", onAbort, { once: true });
-    const settle = async (root: string, gaps: readonly DependencyGap[]) => {
+    const settle = async (
+      settleDependencies: Settle,
+      root: string,
+      gaps: readonly DependencyGap[],
+    ) => {
       let message: GraphCoordinatorMessage;
       try {
-        const answers = await options.settleDependencies?.(root, gaps);
-        message = { kind: "answers", answers };
+        message = {
+          kind: "answers",
+          ...(await settleDependencies(root, gaps)),
+        };
       } catch (error) {
         message = { kind: "answers", error: asError(error).message };
       }
@@ -131,7 +138,7 @@ export function runGraphInWorker(
     worker.on("message", (message: GraphWorkerMessage) => {
       if (message.kind === "progress") options.progress?.(message.progress);
       else if (message.kind === "dependencies")
-        void settle(message.root, message.gaps);
+        void settle(options.settleDependencies!, message.root, message.gaps);
       else if (message.kind === "result")
         finish(() => resolve(message.response));
       else

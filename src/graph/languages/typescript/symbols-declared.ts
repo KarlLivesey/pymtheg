@@ -9,78 +9,17 @@
  */
 import ts from "typescript";
 import { NestingLimit } from "./nesting-limit.js";
-import type {
-  Json,
-  LinkDraft,
-  Outline,
-  SourceInput,
-  SymbolDraft,
-} from "../../types.js";
+import type { Json, LinkDraft, Outline, SourceInput } from "../../types.js";
 import { syntaxFailure, syntaxSource } from "./project-syntax.js";
 import { mayMention, moduleNames, type ModuleNames } from "./rename.js";
 import {
-  anchorOf,
-  identityOf,
+  declaredIn,
+  enclosingAnchor,
   isEntityChain,
-  isEntityName,
-  isJsFile,
-  isScopedDeclaration,
   keyOf,
-  kindOf,
-  localBinding,
-  nameOf,
-  objectMember,
-  overloadHead,
-  rangeOf,
   unwrap,
 } from "./symbols.js";
-
-/** What a node declares: an object member, a local binding (a leaf), or the
- * symbol of a node that anchors one. */
-export type Declared =
-  | { role: "member" | "local"; symbol: SymbolDraft }
-  | { role: "anchor"; symbol: SymbolDraft };
-
-export function declaredAt(node: ts.Node): Declared | undefined {
-  const anchor = anchorOf(node);
-  if (!anchor) {
-    // An overload's later signatures share the first one's symbol.
-    const member = overloadHead(node) === node && objectMember(node);
-    if (member) return { role: "member", symbol: member };
-    const local = localBinding(node);
-    return local && { role: "local", symbol: local };
-  }
-  if (anchor !== node) return undefined;
-  const data: { [key: string]: Json } = {};
-  if (ts.isSourceFile(node)) {
-    data.declarationFile = node.isDeclarationFile;
-    data.javascript = isJsFile(node);
-  }
-  if (isScopedDeclaration(node)) data.scoped = true;
-  return {
-    role: "anchor",
-    symbol: {
-      key: keyOf(node),
-      name: nameOf(node),
-      kind: kindOf(node),
-      identity: identityOf(node),
-      range: rangeOf(node),
-      ...(Object.keys(data).length ? { data } : {}),
-    },
-  };
-}
-
-/** Nodes whose children the visit leaves alone: module imports, exports and
- * export assignments of a name, whose names it reads as the node's links. */
-export function skipsChildren(node: ts.Node): boolean {
-  return (
-    (ts.isImportDeclaration(node) &&
-      ts.isStringLiteralLike(node.moduleSpecifier)) ||
-    ts.isExportDeclaration(node) ||
-    (ts.isExportAssignment(node) && isEntityName(unwrap(node.expression))) ||
-    ts.isImportEqualsDeclaration(node)
-  );
-}
+import { walkedFile } from "./symbols-walk.js";
 
 /**
  * A call site as extraction spells it (extract-calls.ts callLink, the callee
@@ -121,25 +60,17 @@ function callSite(
  * gives them their owner.
  */
 export function declaredSymbols(file: ts.SourceFile): Outline {
-  const symbols: SymbolDraft[] = [];
-  const links: LinkDraft[] = [];
-  const visit = (node: ts.Node, owner: string): void => {
-    const declared = declaredAt(node);
-    if (declared) symbols.push(declared.symbol);
-    const anchor = anchorOf(node);
-    if (anchor) owner = keyOf(anchor);
-    if (
-      ts.isCallExpression(node) &&
-      node.expression.kind !== ts.SyntaxKind.ImportKeyword
-    )
-      links.push(callSite(file, owner, node.expression));
-    else if (ts.isNewExpression(node))
-      links.push(callSite(file, owner, node.expression, { construct: true }));
-    if (!skipsChildren(node))
-      ts.forEachChild(node, (child) => visit(child, owner));
+  return {
+    symbols: declaredIn(file),
+    links: walkedFile(file).calls.map((call) =>
+      callSite(
+        file,
+        keyOf(enclosingAnchor(call)),
+        call.expression,
+        ts.isNewExpression(call) ? { construct: true } : {},
+      ),
+    ),
   };
-  visit(file, keyOf(file));
-  return { symbols, links };
 }
 
 /** The symbols and call sites of a source text parsed alone (no program,

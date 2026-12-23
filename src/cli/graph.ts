@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 import {
   type GraphCommand,
-  type GraphExecutionOptions,
   type GraphProgress,
   type GraphRequest,
   type GraphResponse,
@@ -9,6 +8,7 @@ import {
 import { rustRouteWaits } from "../graph/rust-route-waits.js";
 import { ONE_RUST_PASS } from "../mcp/rust-upgrade.js";
 import { runGraphInWorker } from "./graph-runner.js";
+import type { Settle } from "./graph-worker.js";
 import { graphActionNames } from "./help.js";
 import { identity } from "../shared/identity.js";
 import type { Located } from "../graph/command-locations.js";
@@ -406,7 +406,7 @@ export async function graphCommand(
 
 type GraphRun = (
   request: GraphRequest,
-  settleDependencies?: GraphExecutionOptions["settleDependencies"],
+  settleDependencies?: Settle,
 ) => Promise<GraphResponse>;
 
 /**
@@ -424,15 +424,12 @@ async function sourceFirstIndex(
 ): Promise<GraphResponse> {
   const pending = (response: GraphResponse) =>
     rustRouteWaits(response.toolchain?.rust);
-  const settle: GraphExecutionOptions["settleDependencies"] = async (
-    root,
-    gaps,
-  ) => {
+  const settle: Settle = async (root, gaps) => {
     const { settleDependencies, askDependencies } = await import(
       "../project/dependency-answers.js"
     );
     const interactive = process.stdin.isTTY && process.stderr.isTTY;
-    const { answers } = await settleDependencies(root, {
+    const settled = await settleDependencies(root, {
       gaps,
       ...(interactive && {
         ask: (gaps) =>
@@ -441,8 +438,8 @@ async function sourceFirstIndex(
       write: (text) => process.stderr.write(text),
       signal,
     });
-    request = { ...request, dependencyAnswers: answers };
-    return answers;
+    request = { ...request, dependencyAnswers: settled.answers };
+    return settled;
   };
   const first = await run({ ...request, rustSourceFirst: true }, settle);
   if (!pending(first) || signal.aborted) return first;

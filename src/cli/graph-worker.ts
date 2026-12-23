@@ -43,10 +43,12 @@ export type GraphWorkerMessage =
   | { kind: "result"; response: Awaited<ReturnType<typeof executeGraph>> }
   | { kind: "error"; message: string; cancelled: boolean };
 
+export type Settle = NonNullable<GraphExecutionOptions["settleDependencies"]>;
+type Settled = Awaited<ReturnType<Settle>>;
 /** What the coordinator sends: `answers` settles `dependencies`. */
 export type GraphCoordinatorMessage =
   | { kind: "cancel" }
-  | { kind: "answers"; answers: GraphRequest["dependencyAnswers"] }
+  | ({ kind: "answers" } & Settled)
   | { kind: "answers"; error: string };
 
 /** Only send the events the coordinator will use. Each phase and module
@@ -101,17 +103,17 @@ export async function serveGraphRequest(
     settled?.(message);
   };
   // Only the coordinator's thread can ask on the terminal.
-  const settleDependencies: GraphExecutionOptions["settleDependencies"] =
-    async (root, gaps) => {
-      const answered = new Promise<GraphCoordinatorMessage>(
-        (resolve) => (settled = resolve),
-      );
-      post({ kind: "dependencies", root, gaps });
-      const message = await answered;
-      cancel.signal.throwIfAborted();
-      if ("error" in message) throw Error(message.error);
-      return "answers" in message ? message.answers : undefined;
-    };
+  const settleDependencies: Settle = async (root, gaps) => {
+    const answered = new Promise<GraphCoordinatorMessage>(
+      (resolve) => (settled = resolve),
+    );
+    post({ kind: "dependencies", root, gaps });
+    const message = await answered;
+    cancel.signal.throwIfAborted();
+    if ("error" in message) throw Error(message.error);
+    if (message.kind === "cancel") throw Error("Cancelled");
+    return message;
+  };
   parentPort!.on("message", onMessage);
   // C-50 review: every checkpoint of the command (each abort check) also
   // reads the cancel flag the coordinator sets before it sends `cancel`, as
