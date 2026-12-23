@@ -165,7 +165,8 @@ export interface GraphLink extends LinkDraft {
   sourceStatus: ParseStatus;
   targetStatus: ParseStatus | null;
 }
-export type LinkResolution = { linkId: string } & (
+/** What a link points to: one target, one library, or a set. */
+export type LinkDecision =
   | {
       targetId: string | null;
       candidateIds?: never;
@@ -188,8 +189,19 @@ export type LinkResolution = { linkId: string } & (
       libraries?: readonly LibraryTarget[];
       targetId?: never;
       library?: never;
-    }
-);
+    };
+export type LinkResolution = { linkId: string } & LinkDecision;
+/**
+ * What an analysis decided of its own files, by reference to the results it
+ * returns: `decided` is in the order of a result's links, undefined where one
+ * is open, and `symbols` are the result's own, in its order, under the ids
+ * that the decisions name. A store numbers and writes a file from these.
+ */
+export interface DecidedFiles {
+  decided: ReadonlyMap<string, readonly (LinkDecision | undefined)[]>;
+  symbols: ReadonlyMap<string, readonly GraphSymbol[]>;
+  links: readonly AddedLink[];
+}
 /** A relationship discovered after file parsing (e.g. implicit implements). */
 export interface AddedLink {
   key: string;
@@ -498,7 +510,7 @@ export interface ScopedAnalysis {
    * analysis writes, when the analysis has already computed it: the
    * indexer validates and writes it instead of calling `resolve` again.
    */
-  resolution?: ResolutionResult;
+  resolution?: ResolutionResult | DecidedFiles;
 }
 /**
  * A whole-project analysis that also resolved every file over the records it
@@ -507,7 +519,7 @@ export interface ScopedAnalysis {
  */
 export interface ResolvedAnalysis {
   files: readonly AnalyzedFile[];
-  resolution: ResolutionResult;
+  resolution: ResolutionResult | DecidedFiles;
 }
 export interface LanguageModule {
   /** Also accept source files marked as UTF-16, in either byte order. */
@@ -743,6 +755,18 @@ export interface GraphStorage {
   readonly projectId: string;
   /** Optional: where a run that writes a whole graph is to hold its links. */
   holdLinksIn?(held: HeldLinks | undefined): void;
+  /**
+   * A first index: takes what was decided of a module's files before they are
+   * written, so that each is written once, with its links. False where the
+   * store cannot: the decisions are then given after the files.
+   */
+  takeDecided?(
+    module: string,
+    decided: DecidedFiles,
+    versionSource: (path: string) => boolean,
+  ): boolean;
+  /** Every file that decisions were taken for has been written, or throws. */
+  decidedWritten?(): void;
   /**
    * Declared by a store whose six record reads (files, getFile, filesAt,
    * findSymbols, links, moduleLinks) return freshly decoded records that share

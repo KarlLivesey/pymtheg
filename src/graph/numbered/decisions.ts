@@ -24,7 +24,7 @@ import {
 } from "./store.js";
 import { textColumn, textOf } from "./text.js";
 
-type Targets = Pick<
+export type Targets = Pick<
   GraphLink,
   "targetId" | "candidates" | "libraries" | "resolution"
 >;
@@ -41,8 +41,12 @@ export interface DecidedLink extends Targets {
   data?: Json | undefined;
 }
 
+/** A link that an analysis adds, with its own id. */
+export type AddedRow = Targets &
+  Pick<GraphLink, "id" | "sourceId" | "kind" | "targetName" | "range" | "data">;
+
 /** What a link's rows hold of its decision. */
-interface Decision {
+export interface Decision {
   target: number | null;
   state: number;
   /** The set members and library targets, by number, in order. */
@@ -107,31 +111,44 @@ function insertDecided(
   file: number,
   held: readonly LinkDraft[],
   decided: readonly DecidedLink[],
-  added: readonly GraphLink[],
+  added: readonly AddedRow[],
 ): number {
   const sources = new Map(
     statement(store, "SELECT id,key FROM symbol WHERE id>=? AND id<?")
       .all(firstKey(file), firstKey(file + 1))
       .map((row) => [textOf(row.key), Number(row.id)]),
   );
-  const decisions = new Map(decided.map((link) => [link.position, link]));
+  const decisions: DecidedLink[] = [];
+  for (const link of decided) decisions[link.position] = link;
+  return insertLinks(store, file, held, sources, decisions, added);
+}
+/** Writes a file's links, each row once: `decisions` are in their order,
+ * with none for an open link, and `sources` the rows of its symbols. */
+export function insertLinks(
+  store: NumberedStore,
+  file: number,
+  links: readonly LinkDraft[],
+  sources: ReadonlyMap<string, number>,
+  decisions: readonly (Targets | DecidedLink | undefined)[],
+  added: readonly AddedRow[],
+): number {
   const beside: Record<"candidate" | "library_use" | "link_data", Row[]> = {
     candidate: [],
     library_use: [],
     link_data: [],
   };
-  const rows = held.map((link, position): Row => {
+  const rows = links.map((link, position): Row => {
     const key = parsedLinkKey(file, position);
     const source =
       link.sourceKey === null ? null : sources.get(link.sourceKey)!;
-    const decision = decisions.get(position);
+    const decision = decisions[position];
     if (!decision) return linkRow(store, key, link, { ...OPEN, source }, null);
     const { target, state, members, libraries } = decisionOf(store, decision);
     for (const symbol of numbersIn(members))
       beside.candidate.push([key, symbol]);
     for (const library of numbersIn(libraries))
       beside.library_use.push([key, library]);
-    if (Object.hasOwn(decision, "data"))
+    if ("data" in decision)
       beside.link_data.push([key, jsonColumn(decision.data)]);
     return linkRow(store, key, link, { source, target, state }, null);
   });
@@ -151,14 +168,20 @@ const list = <T>(items: readonly T[], numberOf: (item: T) => number) =>
   items.length < 2
     ? items.map(numberOf).join()
     : [...new Set(items.map(numberOf))].sort((a, b) => a - b).join();
-const decisionOf = (store: NumberedStore, link: Targets): Decision => ({
-  target: link.targetId === null ? null : symbolNumber(store, link.targetId),
-  state: linkStates.indexOf(link.resolution),
-  members: list(link.candidates, ({ id }) => symbolNumber(store, id)),
-  libraries: list(link.libraries ?? [], (library) =>
-    libraryNumber(store, library),
-  ),
-});
+function decisionOf(store: NumberedStore, link: Targets): Decision {
+  const known = store.decided?.known.get(link);
+  if (known) return known;
+  const decision = {
+    target: link.targetId === null ? null : symbolNumber(store, link.targetId),
+    state: linkStates.indexOf(link.resolution),
+    members: list(link.candidates, ({ id }) => symbolNumber(store, id)),
+    libraries: list(link.libraries ?? [], (library) =>
+      libraryNumber(store, library),
+    ),
+  };
+  store.decided?.known.set(link, decision);
+  return decision;
+}
 /** The decisions a file's links hold, but for the open ones. */
 function storedDecisions(
   store: NumberedStore,
@@ -251,7 +274,7 @@ export function openLink(store: NumberedStore, key: number): void {
 function writeAdded(
   store: NumberedStore,
   file: number,
-  added: readonly GraphLink[],
+  added: readonly AddedRow[],
   decisions: Map<number, Decision>,
 ): number {
   const stored = new Map(

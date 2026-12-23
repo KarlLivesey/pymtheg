@@ -15,6 +15,7 @@ import type { GraphFile, GraphLink, GraphStorage } from "../types.js";
 import { count } from "../work.js";
 import { finishAnalysedFiles, writeAnalysedFile } from "./analysed.js";
 import { writeContexts } from "./contexts.js";
+import { takeDecided } from "./decided-files.js";
 import { writeDecisions, type DecidedLink } from "./decisions.js";
 import { removeFile, replaceFile } from "./edits.js";
 import {
@@ -70,6 +71,13 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
       store.heldLinks = held;
       // A stopped run's analysed files are of no use without their links.
       store.readsAnalysed = false;
+    },
+    takeDecided: (...given) =>
+      awaitsFiles(store) && takeDecided(store, ...given),
+    decidedWritten: () => {
+      const left = store.decided?.files.size;
+      store.decided = undefined;
+      if (left) throw Error(`The links of ${left} files were not written`);
     },
     files: () => stored([], () => reads.files(store)),
     getFile: (path) => stored(undefined, () => reads.getFile(store, path)),

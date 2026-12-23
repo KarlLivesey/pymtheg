@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: MIT
 import type {
+  DecidedFiles,
   GraphFile,
   GraphSymbol,
   GraphLink,
+  LinkDecision,
   ProjectAnalysisContext,
   ResolutionResult,
 } from "../../types.js";
-import { fileSymbols, parsedLinkIds } from "../../identity.js";
+import { fileSymbols } from "../../identity.js";
 import { guard } from "../../kept-input.js";
 import type { DependencySource } from "./dependency-table.js";
 import type { OpenReason } from "./decision.js";
@@ -105,7 +107,7 @@ export async function resolveWithNotes(
   ) => Promise<readonly GraphFile[]>,
 ): Promise<Resolved> {
   // Long synchronous work, but for the records read in between (C-50).
-  const { resolver, linksOf, decisions } = synchronousStretch(() => {
+  const { resolver, linksOf, symbolsOf, decisions } = synchronousStretch(() => {
     const made = resolverOf(context, moduleId, files, resolutionFiles, source);
     return { ...made, decisions: startGoResolver(made.resolver) };
   });
@@ -116,13 +118,13 @@ export async function resolveWithNotes(
   }
   return synchronousStretch(() =>
     withNotes(
-      context.projectId,
       resolver,
       finishGoResolver(
         resolver,
         decisions,
         resolutionFiles ? undefined : context.linkProgress,
       ),
+      symbolsOf,
     ),
   );
 }
@@ -137,6 +139,7 @@ function resolverOf(
 ) {
   const { projectId, contextFiles, kept, otherFiles = [] } = context;
   const symbols: GraphSymbol[] = [];
+  const symbolsOf = new Map<string, readonly GraphSymbol[]>();
   const links: GraphLink[] = [];
   // C-56a: the symbols are named as the store names them (kind, identity
   // and ordinal; never a source offset), so moving code leaves ids as they
@@ -167,7 +170,9 @@ function resolverOf(
     );
   for (const file of files) {
     if (file.module !== moduleId || file.result.status === "failed") continue;
-    for (const symbol of notesSymbols(projectId, file)) {
+    const listed = notesSymbols(projectId, file);
+    symbolsOf.set(file.path, listed);
+    for (const symbol of listed) {
       ids.set(`${file.path}\u0000${symbol.key}`, symbol.id);
       symbols.push(symbol);
     }
@@ -197,20 +202,19 @@ function resolverOf(
     false,
     source,
   );
-  return { resolver, linksOf };
+  return { resolver, linksOf, symbolsOf };
 }
 
 interface Resolved {
   notes: Map<string, Map<number, LinkNote>>;
-  resolution: ResolutionResult;
+  resolution: DecidedFiles;
 }
-/** The decisions under the links' stored ids, and what each says of its link. */
+/** The decisions in the order of each file's links, and what each says of its link. */
 function withNotes(
-  projectId: string,
   resolver: GoResolver,
-  decided: ResolutionResult,
+  { resolutions, links }: ResolutionResult,
+  symbols: DecidedFiles["symbols"],
 ): Resolved {
-  const { moduleId } = resolver;
   const output = new Map<string, Map<number, LinkNote>>();
   const place = (linkId: string): [path: string, index: number] => {
     const split = linkId.lastIndexOf("\u0000");
@@ -237,13 +241,12 @@ function withNotes(
   for (const linkId of resolver.closures) note(linkId).closure = true;
   for (const [linkId, record] of resolver.toolchain)
     note(linkId).toolchain = record;
-  const storedIds = new Map<string, (index: number) => string>();
-  for (const resolution of decided.resolutions) {
+  const decided = new Map<string, (LinkDecision | undefined)[]>();
+  for (const resolution of resolutions) {
     const [path, index] = place(resolution.linkId);
-    let idOf = storedIds.get(path);
-    if (!idOf)
-      storedIds.set(path, (idOf = parsedLinkIds(projectId, moduleId, path)));
-    resolution.linkId = idOf(index);
+    let decisions = decided.get(path);
+    if (!decisions) decided.set(path, (decisions = []));
+    decisions[index] = resolution;
   }
-  return { notes: output, resolution: decided };
+  return { notes: output, resolution: { decided, symbols, links } };
 }
