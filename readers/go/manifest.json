@@ -1,0 +1,8 @@
+{
+  "output": "go-reader.wasm",
+  "tools": {
+    "rustc": "1.98.1",
+    "wasm-opt": "version_132"
+  },
+  "sha256": "53ac3feccb21cc1d879f552111340e186d92d6bb9bb2bf1445d9827d28673417"
+}

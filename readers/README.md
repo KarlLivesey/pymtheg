@@ -1,0 +1,16 @@
+# Source readers
+
+`go/` is a reader of Go files written in Rust and built to one WebAssembly
+file. It is being built in steps and nothing uses it yet: `grammars/go` still
+reads Go. It is not in the npm package.
+
+| File             | What it is                                                                 |
+| ---------------- | -------------------------------------------------------------------------- |
+| `src/`           | The reader. It uses no crates                                              |
+| `go-reader.wasm` | What it builds to                                                          |
+| `manifest.json`  | The versions of the tools that built it, and its sha256                    |
+| `build.mjs`      | Builds it and compares with the committed file; `--write` replaces that    |
+| `compare.mjs`    | Compares which files it refuses with Go's own packages, over Go's own code |
+
+After a change to `src/`, run `build.mjs --write` and commit the result. The
+`Go reader` workflow builds it again and fails when the bytes differ.

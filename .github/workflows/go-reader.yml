@@ -1,0 +1,61 @@
+# The compiled Go reader (readers/go): its Rust source is formatted and free
+# of warnings, the committed WebAssembly file is what it builds to, and that
+# file refuses the Go files that Go's own packages refuse.
+name: Go reader
+
+on:
+  pull_request:
+    paths:
+      - readers/go/**
+      - .github/workflows/go-reader.yml
+  push:
+    branches: [main]
+    paths:
+      - readers/go/**
+      - .github/workflows/go-reader.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: go-reader-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # As in test.yml; the build script checks Rust's and binaryen's again.
+  GO_VERSION: "1.27.4"
+  RUSTUP_TOOLCHAIN: "1.98.1"
+  BINARYEN_VERSION: version_132
+  BINARYEN_SHA256: 195ddc94f9bc89f45abdabb0b9eea86023d727ba90eac8b35b80f2544fc30572
+
+jobs:
+  reader:
+    name: Build and compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Install Rust
+        run: >-
+          rustup toolchain install "$RUSTUP_TOOLCHAIN" --profile minimal
+          --component clippy,rustfmt --target wasm32-unknown-unknown
+      - name: Install binaryen
+        run: |
+          archive="binaryen-$BINARYEN_VERSION-x86_64-linux.tar.gz"
+          curl -fsSLO --output-dir "$RUNNER_TEMP" "https://github.com/WebAssembly/binaryen/releases/download/$BINARYEN_VERSION/$archive"
+          echo "$BINARYEN_SHA256  $RUNNER_TEMP/$archive" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/$archive" -C "$RUNNER_TEMP"
+          echo "WASM_OPT=$RUNNER_TEMP/binaryen-$BINARYEN_VERSION/bin/wasm-opt" >> "$GITHUB_ENV"
+      - run: cargo fmt --check
+        working-directory: readers/go
+      - run: cargo clippy --locked -- -D warnings
+        working-directory: readers/go
+      - run: node readers/go/build.mjs
+      - run: node readers/go/compare.mjs
