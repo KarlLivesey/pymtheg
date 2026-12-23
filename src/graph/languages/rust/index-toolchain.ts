@@ -89,6 +89,11 @@ export function decideToolchain(
     (isSwitchedOff(off, file, link, trace)
       ? ", which switches this code off"
       : "");
+  /** Marks an answer that is a trait's own method: an impl may run instead. */
+  const dispatched = (trace: Json | undefined) =>
+    (trace as { dispatch?: true } | undefined)?.dispatch
+      ? { dispatch: "trait-method" }
+      : {};
   /**
    * D24: a library answer is offered here and decided in the resolve phase.
    * The analysis cannot see source-only library targets: the resolver proves
@@ -195,6 +200,7 @@ export function decideToolchain(
         ...rest,
         toolchainLibrary: {
           library: tcl,
+          ...dispatched(tcTrace),
           // The path the code writes, beside the declaring path the key uses.
           written: l.targetName,
           rustAnalyzer: toolchain.rustAnalyzer,
@@ -424,6 +430,7 @@ export function decideToolchain(
         upgrade: "definite",
         from,
         ...(from === "definite" ? {} : { target }),
+        ...dispatched(tcTrace),
         ...(clears.length ? { clears } : {}),
         // Whether the route saw a build-condition selection on the trace.
         selection: selection ? "seen" : "none-seen",

@@ -90,6 +90,14 @@ test("stdio mixed init-free graph: every action, certainty classes, failures, pa
     const dispatchLink = (await dispatch.page("links")).items[0];
     assert.equal(dispatchLink.certainty, "definite");
     assert.equal(dispatchLink.targetCount, 0);
+    // On the way to the implementer the same call is only possible.
+    const towards = await s.graph("path", "DispatchGo", { to: "(A).Run" });
+    for (const section of ["links", "possible_callers"])
+      assert.deepEqual(
+        (await towards.page(section)).items.map((l) => l.certainty),
+        ["unresolved"],
+        section,
+      );
     const possible = await s.graph("callers", "step");
     assert.equal(possible.answer.summary.query.hasPossibleCallers, true);
     const hints = await possible.page("possible_callers");

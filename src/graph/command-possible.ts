@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
-import type { GraphLink, GraphSymbol } from "./types.js";
+import { isDeclaredTrait } from "./languages/rust/trait-paths.js";
+import type { GraphLink, GraphSymbol, LibraryTarget } from "./types.js";
 import type { SqliteGraphStore } from "./store.js";
 import * as graphStore from "./store.js";
 
@@ -107,14 +108,31 @@ export function possibleCallsOf(
     }
   if (kinds === undefined || kinds.includes("calls"))
     targets.forEach((target, i) => {
-      for (const link of interfaceCalls(
-        store,
-        target,
-        limit - found[i]!.length,
-      ))
-        found[i]!.push({ link, matchKind: "interface-method" });
+      found[i]!.push(
+        ...interfaceCalls(store, target, limit - found[i]!.length),
+      );
     });
   return found;
+}
+
+/**
+ * A resolved call that names a trait's own method: an impl may run instead.
+ * Its data as it was before the toolchain's answer says what that may be.
+ */
+export function dispatchedFrom(link: GraphLink): GraphLink["data"] {
+  const data = object(link.data);
+  const answer = object(data.toolchain ?? data.toolchainLibrary);
+  return answer.dispatch ? (answer.routeOff as GraphLink["data"]) : undefined;
+}
+
+/** The trait's own name in a trait as written (`fmt::Display`, `Into<T>`). */
+function traitName(written: string): string {
+  let plain = written;
+  for (let last = ""; plain !== last; ) {
+    last = plain;
+    plain = plain.replace(/<[^<>]*>/g, "");
+  }
+  return plain.split("::").at(-1)!.trim();
 }
 
 /**
@@ -123,15 +141,22 @@ export function possibleCallsOf(
  * (a TypeScript object literal's function value), or the type that holds it
  * (its container, or a Go method's receiver type) implements an interface or
  * trait with a member of the target's name. The calls link to the declared
- * member; to the target they are possible, never definite.
+ * member; to the target they are possible, never definite. Where only the
+ * name of a Rust trait is known, or nothing proves that a library path is
+ * the one the call names, they match by name only.
  */
 function interfaceCalls(
   store: SqliteGraphStore,
   target: GraphSymbol,
   limit: number,
-): GraphLink[] {
-  const found: GraphLink[] = [];
-  if (limit <= 0) return found;
+): PossibleCall[] {
+  if (limit <= 0) return [];
+  const found = new Map<string, PossibleCall>();
+  const add = (links: readonly GraphLink[], matchKind: PossibleMatch) => {
+    for (const link of links)
+      if (found.size < limit && !found.has(link.id))
+        found.set(link.id, { link, matchKind });
+  };
   const seen = new Set<string>([target.id]);
   // Every symbol an `implements` link names (one target or a set; a Go
   // structural match keeps the interface in its data).
@@ -141,23 +166,47 @@ function interfaceCalls(
       ...link.candidates.map((candidate) => candidate.id),
       text(object(link.data).interfaceId),
     ].filter(Boolean);
-  // Adds the calls of `member`; true when the limit is reached.
-  const callsOf = (member: string): boolean => {
-    if (seen.has(member)) return false;
+  const callsOf = (
+    member: string,
+    matchKind: PossibleMatch = "interface-method",
+  ) => {
+    if (seen.has(member) || found.size >= limit) return;
     seen.add(member);
-    for (const call of graphStore.callLinks(
-      store,
-      member,
-      "incoming",
-      limit - found.length,
-    )) {
-      found.push(call);
-      if (found.length >= limit) return true;
-    }
-    return false;
+    add(graphStore.callLinks(store, member, "incoming", limit), matchKind);
+  };
+  // The members of the target's name in an interface or trait.
+  const membersOf = (declared: string) => {
+    const held = graphStore
+      .outgoing(store, declared, "contains")
+      .flatMap((link) =>
+        link.targetId ? (graphStore.getSymbol(store, link.targetId) ?? []) : [],
+      )
+      .filter((member) => member.name === target.name);
+    const holder = held.length
+      ? undefined
+      : graphStore.getSymbol(store, declared);
+    // What contains a macro call contains its items; their identity says
+    // which trait they are in.
+    return holder
+      ? graphStore
+          .findSymbols(store, { name: target.name, file: holder.file })
+          .filter((one) => one.identity === `${holder.identity}::${one.name}`)
+      : held;
+  };
+  // The library traits rust-analyzer named, by their last name, that have a
+  // member of the target's name, each with that member's path.
+  const libraryTraits = (path: string) => {
+    const name = `${traitName(path)}::${target.name}`;
+    return graphStore
+      .libraryMembers(store, name)
+      .filter((one) => one.evidence === "toolchain-declaring-path")
+      .map((one): [LibraryTarget, string] => [
+        { ...one, symbol: one.symbol!.slice(0, -target.name.length - 2) },
+        one.symbol!,
+      ]);
   };
   for (const pair of graphStore.outgoing(store, target.id, "implements"))
-    for (const member of implemented(pair)) if (callsOf(member)) return found;
+    for (const member of implemented(pair)) callsOf(member);
   const holders = [
     ...graphStore
       .incoming(store, target.id, "contains")
@@ -166,14 +215,45 @@ function interfaceCalls(
       .outgoing(store, target.id, "receiver")
       .map((link) => link.targetId),
   ].filter((id): id is string => !!id);
-  for (const holder of new Set(holders))
-    for (const pair of graphStore.outgoing(store, holder, "implements"))
-      for (const declared of implemented(pair))
-        for (const member of graphStore.outgoing(store, declared, "contains")) {
-          const method = member.targetId
-            ? graphStore.getSymbol(store, member.targetId)
-            : undefined;
-          if (method?.name === target.name && callsOf(method.id)) return found;
-        }
-  return found;
+  const pairs = [...new Set(holders)].flatMap((holder) =>
+    graphStore.outgoing(store, holder, "implements"),
+  );
+  const named = new Set<string>();
+  // An impl a macro call makes is no symbol: its method's identity names it.
+  const written = /\bimpl\b(.*?) for /.exec(target.identity)?.[1];
+  if (!pairs.length && written) named.add(traitName(written));
+  const byName: (() => void)[] = [];
+  for (const pair of pairs) {
+    const library = pair.libraries?.[0];
+    const declared = implemented(pair);
+    for (const id of declared)
+      for (const member of membersOf(id)) callsOf(member.id);
+    if (pair.module !== "rust" || declared.length) continue;
+    if (!library?.symbol) named.add(traitName(pair.targetName));
+    else
+      for (const [trait, member] of libraryTraits(library.symbol)) {
+        const same = isDeclaredTrait(library, trait, target.name);
+        if (same === false) continue;
+        const uses = () =>
+          add(
+            graphStore.traitMethodUses(store, trait.unit, member, limit),
+            same ? "interface-method" : "name-only",
+          );
+        if (same) uses();
+        else byName.push(uses);
+      }
+  }
+  for (const uses of byName) uses();
+  for (const name of named) {
+    for (const trait of graphStore.findSymbols(store, { name, kind: "trait" }))
+      if (trait.module === target.module)
+        for (const member of membersOf(trait.id))
+          callsOf(member.id, "name-only");
+    for (const [trait, member] of libraryTraits(name))
+      add(
+        graphStore.traitMethodUses(store, trait.unit, member, limit),
+        "name-only",
+      );
+  }
+  return [...found.values()];
 }

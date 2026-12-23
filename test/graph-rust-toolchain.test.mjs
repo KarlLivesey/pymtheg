@@ -284,7 +284,7 @@ test("gates: in code its configuration switches off, an answer stands only when 
   });
 });
 
-test("gates: a symbol of the wrong kind, defined more than once, a trait-method declaration, a local binding or two symbols at the site takes no answer", async () => {
+test("gates: a symbol of the wrong kind, defined more than once, a trait's method with no declaration seen, a local binding or two symbols at the site takes no answer", async () => {
   for (const [name, answer, overrides, why] of [
     [
       "a symbol of the wrong kind (a module for a call)",
@@ -299,10 +299,10 @@ test("gates: a symbol of the wrong kind, defined more than once, a trait-method 
       "filter:collision",
     ],
     [
-      "a trait-method declaration (dispatch)",
+      "a trait's method the index has no declaration of",
       [sym("a/Speak#go().")],
       {},
-      "none:trait-declaration",
+      "unapplied:generated",
     ],
     ["a local binding", ["local 4"], {}, "none:local"],
     [

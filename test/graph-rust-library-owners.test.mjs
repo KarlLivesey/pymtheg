@@ -20,6 +20,7 @@ import {
   libraryPath,
 } from "../dist/graph/languages/rust/toolchain-join.js";
 import { openDependencySources } from "../dist/graph/languages/rust/dependency-source.js";
+import { isDeclaredTrait } from "../dist/graph/languages/rust/trait-paths.js";
 import { openLibraryImpls } from "../dist/graph/languages/rust/library-impls.js";
 import { toolchainState } from "../dist/graph/command-toolchain.js";
 import * as graphStore from "../dist/graph/store.js";
@@ -75,6 +76,39 @@ test("library owner paths follow impl structure; anything unprovable is unnamed"
     ["core", "slice/impl#[`[T]`]iter().[", undefined],
   ])
     assert.equal(path(crate, tail), expected, `${crate} ${tail}`);
+  // Whether an impl's trait is the one a call was answered with.
+  const declared = "toolchain-declaring-path";
+  for (const [named, answer, expected] of [
+    ["std fmt::Write qualified-path", "core fmt::Write", true],
+    ["std iter::Iterator", "core iter::traits::iterator::Iterator", true],
+    ["std fmt::Write", "std io::Write", false],
+    ["std fmt::Write", "dep Write", false],
+    ["std iter::Iterator", "core iter::moved::Iterator", undefined],
+    ["dep Go", "dep Go", true],
+    // A re-export, or another trait.
+    ["dep Go", "dep inner::Go", undefined],
+    ["dep Go", "dep_core Go", undefined],
+    [`dep Go ${declared}`, "dep inner::Go", false],
+  ]) {
+    const library = (text, evidence) => {
+      const [unit, symbol, given] = text.split(" ");
+      return {
+        ecosystem: ["std", "core"].includes(unit) ? "rust-std" : "cargo",
+        unit,
+        symbol,
+        evidence: given ?? evidence,
+      };
+    };
+    assert.equal(
+      isDeclaredTrait(
+        library(named, "qualified-path"),
+        library(answer, declared),
+        named.includes("Iterator") ? "next" : "write_fmt",
+      ),
+      expected,
+      `${named}, ${answer}`,
+    );
+  }
 });
 
 test("the library's source tells an impl's type from its type parameter", async () => {
@@ -261,7 +295,12 @@ pub fn results(xs: &mut [u8]) {
       const iterator = calls.find(
         (link) => link.targetName === "pair().into_iter().map",
       );
-      assert.equal(iterator?.resolution, "unresolved");
+      assert.equal(
+        iterator?.libraries?.[0].symbol,
+        "iter::traits::iterator::Iterator::map",
+      );
+      assert.equal(iterator.data.toolchainLibrary.dispatch, "trait-method");
+      assert.equal(array.data.toolchainLibrary.dispatch, undefined);
       for (const [name, symbol] of [
         ["xs.is_ascii", "slice::ascii::[u8]::is_ascii"],
         ["xs.as_ptr().wrapping_add", "ptr::const_ptr::*const T::wrapping_add"],

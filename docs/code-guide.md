@@ -237,8 +237,9 @@ Every call has a certainty:
 - `unresolved`: the target is unknown. When it might be this symbol it appears
   under section `possible_callers` with `matchKind` `target-hint` (the language module
   recorded this symbol as a would-be target), `receiver-qualified` (the written
-  receiver type matches) or `name-only` (only the name matches; other types
-  share it). A possible caller is a suggestion, never a call.
+  receiver type matches), `interface-method` (the call names the interface or
+  trait method this one implements) or `name-only` (only the name matches; other
+  types share it). A possible caller is a suggestion, never a call.
 - `decidedBy: "toolchain"` marks a link the Go toolchain route decided (below).
 
 ```js

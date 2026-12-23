@@ -24,8 +24,14 @@ export function pathQuery(
   depth: number,
   limit: number,
 ): QueryResult {
-  const { symbol, links, classCounts, displayPossible, possibleFrontier } =
-    view;
+  const {
+    symbol,
+    links,
+    classCounts,
+    displayPossible,
+    possibleFrontier,
+    possibleLinks,
+  } = view;
   const maxNodes = limit;
   const search: RouteSearch = {
     observed: new Map(),
@@ -44,7 +50,7 @@ export function pathQuery(
     {
       id: target.id,
       ids: [target.id],
-      edges: [] as GraphLink[],
+      edges: [] as { link: GraphLink; unresolved: boolean }[],
       unresolved: false,
     },
   ];
@@ -53,6 +59,8 @@ export function pathQuery(
   let possiblePath: (typeof reverseQueue)[number] | null = null;
   let possibleTruncated = false;
   let reverseEdges = 0;
+  // Calls that reach the target, or its callers, for certain.
+  const certain = new Set((path?.edges ?? []).map((link) => link.id));
   for (let cursor = 0; cursor < reverseQueue.length; cursor++) {
     const current = reverseQueue[cursor]!;
     const at = symbol(current.id)!;
@@ -64,6 +72,7 @@ export function pathQuery(
       limit + 1,
     );
     const page = incoming.slice(0, limit);
+    for (const link of page) certain.add(link.id);
     if (!reported.has(current.id)) {
       reported.add(current.id);
       possibleReports.push({
@@ -105,26 +114,34 @@ export function pathQuery(
       reverseQueue.push({
         id,
         ids: [id, ...current.ids],
-        edges: [step.link, ...current.edges],
+        edges: [step, ...current.edges],
         unresolved,
       });
     }
   }
   truncated ||= possibleTruncated;
+  // A call only possible towards the target is not counted as definite too.
+  const suggested = new Set(
+    possibleReports
+      .flatMap((report) => report.links.map((link) => link.id))
+      .filter((id) => !certain.has(id)),
+  );
 
   return queryResult(
     {
       hasPossibleCallers: possibleReports.some((item) => item.links.length > 0),
       possibleCallers: possibleReports,
       classCounts: classCounts(
-        [...observed.values()],
-        new Set(possibleReports.flatMap((r) => r.links.map((l) => l.id))).size,
+        [...observed.values()].filter((link) => !suggested.has(link.id)),
+        suggested.size,
       ),
       possiblePath: possiblePath
         ? {
             certainty: "unresolved",
             symbols: possiblePath.ids.map(symbol),
-            links: links(possiblePath.edges),
+            links: possiblePath.edges.flatMap(({ link, unresolved }) =>
+              (unresolved ? possibleLinks : links)([link]),
+            ),
           }
         : null,
       possibleBounds: {
@@ -142,7 +159,11 @@ export function pathQuery(
       certainty: path?.certainty ?? null,
       symbols: path?.ids.map(symbol) ?? [],
       links: links(path?.edges ?? []),
-      observedLinks: links([...observed.values()].slice(0, limit)),
+      observedLinks: [...observed.values()]
+        .slice(0, limit)
+        .flatMap((link) =>
+          (suggested.has(link.id) ? possibleLinks : links)([link]),
+        ),
       depth,
       maxNodes: bound,
       maxEdges: bound,

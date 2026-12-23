@@ -635,7 +635,9 @@ default index had no occurrence at a name in an indexed file. Each link
 records the configuration that supplied its answer. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a
 target, when rust-analyzer defines exactly that item there; without this route
-such an item has none. Running it runs the project's build
+such an item has none. A call through a type parameter, `dyn Trait` or
+`impl Trait` names the trait's own method, marked `dispatch: "trait-method"`;
+the methods of impls list it as a possible call. Running it runs the project's build
 scripts and proc macros, as a build would; there is no sandbox. It runs in a
 throwaway copy outside the project, from a project file Pymtheg writes there;
 a `rust-project.json` in the repository is not used. Bounds: `cargo metadata` and `cargo tree`

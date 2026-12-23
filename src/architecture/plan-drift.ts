@@ -29,6 +29,7 @@
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import { withPlan } from "./plan-versions-store.js";
 import { planVersionsSchema, PlanVersionError } from "./plan-versions.js";
+import { dispatchedFrom } from "../graph/command-possible.js";
 import * as graphStore from "../graph/store.js";
 import { ownedSymbolsOf } from "./plan-ownership.js";
 import {
@@ -313,8 +314,15 @@ export async function planDrift(
           for (const source of owned(symbol)) {
             if (!ownersOf(source.id).includes(record)) continue;
             for (const link of graphStore.outgoing(graph, source.id)) {
-              if (link.resolution === "unresolved")
-                addOpen.run(record, JSON.stringify(openLink(link)));
+              // A call of a trait's method may run an impl's: open for those.
+              const before = dispatchedFrom(link);
+              if (link.resolution === "unresolved" || before)
+                addOpen.run(
+                  record,
+                  JSON.stringify(
+                    openLink(before ? { ...link, data: before } : link),
+                  ),
+                );
               for (const target of targets(link))
                 for (const other of ownersOf(target)) {
                   if (other === record) continue;
