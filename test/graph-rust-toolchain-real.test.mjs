@@ -7,7 +7,11 @@ import { cpSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { delimiter, join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
-import { graphView } from "../dist/architecture/code-links-graph.js";
+import {
+  graphView,
+  symbolReference,
+} from "../dist/architecture/code-links-graph.js";
+import { resolveOne } from "../dist/architecture/code-links-resolve.js";
 import { possibleCalls } from "../dist/graph/command-possible.js";
 import { heldCode } from "../dist/architecture/plan-code.js";
 import {
@@ -610,6 +614,28 @@ test(
           return heldCode(store, view, symbol);
         });
       assert.equal(planned("warm.sqlite"), planned("cold.sqlite"));
+      // A requirement on such an item cannot be checked without the
+      // toolchain's answers, which the warm graph no longer has. Its code is
+      // not gone.
+      const link = read("cold.sqlite", (store, view) => {
+        const [symbol] = findSymbols(store, { name: "Part" });
+        return {
+          symbol: symbolReference(view, symbol),
+          fingerprint: view.fingerprint(symbol),
+          twins: [],
+        };
+      });
+      const state = (file, symbol = link.symbol) =>
+        read(
+          file,
+          (_, view) => resolveOne({ ...link, symbol }, view, [], true).state,
+        );
+      assert.equal(state("cold.sqlite"), "ok");
+      assert.equal(state("warm.sqlite"), "unverifiable");
+      assert.equal(
+        state("warm.sqlite", { ...link.symbol, name: "Gone" }),
+        "missing",
+      );
       const roots = join(root, "roots");
       writeProject(roots, {
         ...ROOTS,

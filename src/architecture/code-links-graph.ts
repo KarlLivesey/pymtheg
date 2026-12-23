@@ -4,7 +4,7 @@ import { existsSync } from "node:fs";
 import type { GraphRequest, GraphResponse } from "../graph/commands.js";
 import { graphLocations, locate } from "../graph/command-locations.js";
 import { openSqliteGraphStore, SqliteGraphStore } from "../graph/store.js";
-import { codeRange } from "../graph/symbol-code.js";
+import { codeRange, madeByCall } from "../graph/symbol-code.js";
 import type { GraphSymbol } from "../graph/types.js";
 import { storagePath } from "../storage/local.js";
 import {
@@ -173,6 +173,8 @@ export interface GraphView {
   named(identity: string): GraphSymbol[];
   fileStatus(path: string): { status: string; reason: string } | null;
   fileHash(path: string): string | undefined;
+  /** Whether a file writes a name, anywhere in its text. */
+  writes(path: string, name: string): boolean;
   /** The symbol's source text in the indexed snapshot ("" when unavailable). */
   text(symbol: GraphSymbol): string;
   /** Let go of the files read so far (their text, lines and symbols): a
@@ -270,6 +272,10 @@ export function graphView(
     inFile: (path) => [...symbolsIn(path)],
     named: (identity) => graphStore.namedSymbols(store, identity, 10001),
     fileHash: (path) => source(path)?.hash,
+    writes: (path, name) =>
+      !!source(path)
+        ?.text.match(/[\p{L}\p{N}_]+/gu)
+        ?.includes(name),
     text: (symbol) => {
       const { start, end } = codeRange(symbol);
       return (source(symbol.file)?.text ?? "").slice(start, end);
@@ -322,6 +328,7 @@ export function symbolReference(
     .inFile(ref.path)
     .filter((item) => sameIdentity(item, ref)).length;
   ref.siblings = count;
+  if (madeByCall(symbol)) ref.macroCall = true;
   if (scoped(symbol)) {
     const fileHash = view.fileHash(ref.path);
     if (fileHash) ref.scope = { fileHash, count };

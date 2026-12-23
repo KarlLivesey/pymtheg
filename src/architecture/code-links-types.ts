@@ -21,6 +21,9 @@ export interface CodeSymbolRef {
    * time. When that count changes, the ordinal no longer identifies the
    * declaration. Absent on links made before it was recorded. */
   siblings?: number;
+  /** A macro call declares it: the graph has it only while the toolchain's
+   * answers are up to date. */
+  macroCall?: true;
   /** A lexical scope can have indistinguishable siblings in the same file. */
   scope?: { fileHash: string; count: number };
 }
