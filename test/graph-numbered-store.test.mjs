@@ -456,12 +456,17 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const failing = registry.modules.map((module) =>
     module.id === "go" ? { ...module, analyze: stop } : module,
   );
+  const checks = work("store.resultsChecked");
   const failed = await indexProject(
     root,
     { ...registry, modules: failing },
     numberedStorage(some),
   );
   assert.equal(failed.analysisErrors.length, 1);
+  // A result checked after its analysis is not checked again as it is written;
+  // what is put in its place is, and a file that was not analysed.
+  const unread = now.length - parsing.length;
+  assert.equal(work("store.resultsChecked") - checks, unread + goFiles);
   assert.equal(run.isFinished(some), true);
   assert.equal(numberedStorage(some).unfinishedIndexRun(), true);
   assert.equal(complete(some), false);
