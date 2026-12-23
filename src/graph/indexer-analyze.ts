@@ -76,6 +76,9 @@ export interface AnalysisRun {
   staging: ParseStaging;
   reusing: ReadonlySet<string>;
   previousFiles: Map<string, GraphFile>;
+  /** The records of reusing modules' files that are gone; present when any
+   * file came or went. */
+  removedFiles?: readonly GraphFile[];
   /** Each dependency-input module's stored input records. */
   dependencies: Map<string, ContextFile[]>;
   unreadable: ReadonlySet<string>;
@@ -454,8 +457,19 @@ export async function analyzeModule(
           ...(reuse
             ? {
                 previousFiles: new Map(
-                  heldPaths.map((path) => [path, previousFiles.get(path)!]),
+                  heldPaths.flatMap((path) => {
+                    const file = previousFiles.get(path);
+                    return file ? [[path, file]] : [];
+                  }),
                 ),
+                ...(run.removedFiles && {
+                  removedFiles: run.removedFiles.filter(
+                    (file) => file.module === module.id,
+                  ),
+                  previousOtherFiles: run.oldFiles
+                    .filter((file) => file.module !== module.id)
+                    .sort((a, b) => compare(a.path, b.path)),
+                }),
                 ...(store.analysisLinksAt && {
                   previousLinks: async (paths: ReadonlySet<string>) =>
                     await store.analysisLinksAt!(

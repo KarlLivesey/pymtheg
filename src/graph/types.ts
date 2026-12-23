@@ -410,6 +410,14 @@ export interface ProjectAnalysisContext {
   /** Prior facts for every edited file. Present only when a scoped result can be used. */
   previousFiles?: ReadonlyMap<string, GraphFile>;
   /**
+   * With `previousFiles`, for a module that declares `scopesFileChanges`,
+   * when files came or went: the stored records of its own that are gone,
+   * and the other modules' files as the last index had them. A changed file
+   * without prior facts is new.
+   */
+  removedFiles?: readonly GraphFile[];
+  previousOtherFiles?: readonly { path: string; module: string }[];
+  /**
    * With `previousFiles`: the stored links of some of those files, parsed
    * and added, with the decisions the last index stored for them. Their
    * writes wait for this analysis, so these are the last index's rows.
@@ -534,6 +542,8 @@ export interface LanguageModule {
   dependencyInputs?: true;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
   incrementalAnalysis?: true;
+  /** Proves it also when files came or went (`removedFiles`). */
+  scopesFileChanges?: true;
   /**
    * Reads its analysis input by path from `context.input`, a page at a
    * time, instead of being handed every record in `context.files`.
