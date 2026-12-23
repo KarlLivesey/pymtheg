@@ -62,7 +62,9 @@ function placeOf(path: string): string | undefined {
 export function readOwnFile(language: string, path: string): Buffer {
   let file = path;
   try {
-    file = placeOf(path) ?? path;
+    const place = placeOf(path);
+    if (!place) throw Error("another version of it is installed");
+    file = place;
     const bytes = readFileSync(file);
     const sha256 = ownFiles()[language]?.[path];
     const found = () => createHash("sha256").update(bytes).digest("hex");
@@ -75,6 +77,15 @@ export function readOwnFile(language: string, path: string): Buffer {
 }
 
 const checked = new Set<string>();
+/** Whether a file is of the version that is installed. A dependency that is
+ * not there at all is a file that cannot be read. */
+function applies(path: string): boolean {
+  try {
+    return placeOf(path) !== undefined;
+  } catch {
+    return true;
+  }
+}
 /**
  * Throws an `InstallationError` unless every file of the language is whole.
  * Once in a process: a server that has loaded them goes on when another
@@ -83,6 +94,6 @@ const checked = new Set<string>();
 export function checkOwnFiles(language: string): void {
   if (checked.has(language)) return;
   for (const path of Object.keys(ownFiles()[language] ?? {}))
-    if (hasOwnFile(path)) readOwnFile(language, path);
+    if (applies(path)) readOwnFile(language, path);
   checked.add(language);
 }

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname } from "node:path";
 import ts from "typescript";
+import { message } from "../../indexer-common.js";
 import { matchesPattern } from "../../registry.js";
 import { CONTEXT_PATTERNS, statistics } from "./module-claims.js";
 
@@ -11,31 +12,43 @@ const libDirectory = dirname(
   createRequire(import.meta.url).resolve("typescript"),
 );
 // Library declarations are package assets of the pinned compiler, never project files.
-const libCache = new Map<string, ts.SourceFile | null>();
+const libCache = new Map<string, ts.SourceFile>();
+/** A library file that a compiler asked for and that could not be read. */
+export interface MissingLibrary {
+  readonly file: string;
+  readonly reason: string;
+}
+let missing: MissingLibrary | undefined;
+/** The first one since the library files were let go. A compiler asks only for
+ * those of its own version, so the installation is damaged. */
+export const missingLibrary = () => missing;
+export const noteMissingLibrary = (library: MissingLibrary | undefined) => {
+  missing ??= library;
+};
 /**
  * A library file's parse, made once and shared by every program of the
  * process, whatever its options: the parse asks for the latest target, and
  * the compiler binds a declaration file the same way under every option.
+ * One that is not there is noted: the compiler goes on without it, and says
+ * so nowhere.
  */
 export function libFile(path: string): ts.SourceFile | undefined {
   const name = path.slice(LIB_ROOT.length + 1);
   if (!/^lib\.[\w.]+\.d\.ts$|^lib\.d\.ts$/.test(name)) return undefined;
-  if (!libCache.has(name)) {
-    let text: string | undefined;
-    try {
-      text = readFileSync(`${libDirectory}/${name}`, "utf8");
-    } catch {
-      text = undefined;
-    }
-    if (text !== undefined) statistics.libraryParses++;
-    libCache.set(
-      name,
-      text === undefined
-        ? null
-        : ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true),
-    );
+  const known = libCache.get(name);
+  if (known) return known;
+  const file = `${libDirectory}/${name}`;
+  let text: string;
+  try {
+    text = readFileSync(file, "utf8");
+  } catch (error) {
+    noteMissingLibrary({ file, reason: message(error) });
+    return undefined;
   }
-  return libCache.get(name) ?? undefined;
+  statistics.libraryParses++;
+  const parsed = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  libCache.set(name, parsed);
+  return parsed;
 }
 /**
  * C-40: forgets the parsed library files, when an analysis returns whose
@@ -43,6 +56,7 @@ export function libFile(path: string): ts.SourceFile | undefined {
  */
 export function releaseLibraryFiles(): void {
   libCache.clear();
+  missing = undefined;
   keptHandle = undefined;
 }
 /**
@@ -59,7 +73,7 @@ export function releaseLibraryFiles(): void {
 export function detachLibraryFiles(): void {
   const pending: { table: ts.SymbolTable; owner?: ts.Symbol }[] = [];
   for (const file of libCache.values()) {
-    const locals = (file as { locals?: ts.SymbolTable } | null)?.locals;
+    const locals = (file as { locals?: ts.SymbolTable }).locals;
     if (locals) pending.push({ table: locals });
   }
   const seen = new Set<ts.Symbol>();

@@ -58,7 +58,7 @@ test("the package ships only user documentation from docs/", () => {
   // The compiler's files come with the dependency.
   for (const language of Object.values(JSON.parse(own)))
     for (const path of Object.keys(language))
-      if (!path.startsWith("node_modules/typescript/"))
+      if (!path.startsWith("node_modules/typescript"))
         assert.ok(files().includes(path), path);
 });
 /**
