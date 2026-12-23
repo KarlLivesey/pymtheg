@@ -9,11 +9,11 @@
  * source, or where a macro that was not read could have written the impl,
  * there is no answer.
  */
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import {
   crateSource,
-  fileIdentity,
+  readText,
   type DependencyReader,
 } from "./dependency-source.js";
 import {
@@ -26,8 +26,6 @@ import { preludeDerives } from "./library-std.js";
 import { attributeRules } from "./parse-attribute-rules.js";
 import type { ParsedSymbol } from "./scip.js";
 import { cargoVersion } from "./toolchain-cargo.js";
-
-const MAX_FILE = 4 * 1024 * 1024;
 
 export type LibraryImpls = {
   reader: DependencyReader;
@@ -68,15 +66,12 @@ type Place = {
 function scanned(from: LibraryImpls, path: string): ScannedFile | undefined {
   let file = from.files.get(path);
   if (file === undefined) {
-    from.reader.reads.set(path, fileIdentity(path));
-    try {
-      file =
-        statSync(path).size > MAX_FILE
-          ? null
-          : (scanLibraryFile(readFileSync(path, "utf8")) ?? null);
-    } catch {
-      file = null;
-    }
+    const text = readText(
+      posix.dirname(path),
+      posix.basename(path),
+      from.reader.reads,
+    );
+    file = (text !== undefined && scanLibraryFile(text)) || null;
     from.files.set(path, file);
   }
   return file ?? undefined;

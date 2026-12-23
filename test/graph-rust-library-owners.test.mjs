@@ -96,6 +96,7 @@ impl From<u8> for units::Celsius { fn from(t: u8) -> Self { Self } }
 impl<T: Units> Named for T::Unit { fn named() {} }
 impl Named for units::Unit { fn named() {} }
 #[derive(Clone, fmt::Debug)] pub struct Celsius;
+const _: () = { impl<T> Extra for T { fn extra(&self) {} } };
 `,
       ],
       [
@@ -115,6 +116,7 @@ mod unread { elsewhere!(W); }
     const calls = [
       ["convert/impl#[T][`Into<U>`]into().", "convert::<T as Into<U>>::into"],
       ["convert/impl#[T][`From<T>`]from().", "convert::<T as From<T>>::from"],
+      ["convert/impl#[T][Extra]extra().", "convert::<T as Extra>::extra"],
       [
         "convert/impl#[Celsius][`From<[u8; N]>`]from().",
         "<convert::Celsius as From>::from",

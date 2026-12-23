@@ -308,6 +308,16 @@ function attributePaths(
   return out;
 }
 
+/** Where the block that is a constant's whole value opens, or -1. */
+function valueBlock({ list, pair }: Source, head: number, end: number): number {
+  for (let i = head; i < end; i++) {
+    if (list[i] === "=")
+      return list[i + 1] === "{" && pair.get(i + 1) === end - 1 ? i + 1 : -1;
+    i = pair.get(i) ?? i;
+  }
+  return -1;
+}
+
 /** The items between two indexes. */
 function scanItems(source: Source, from: number, to: number): ScannedModule {
   const { list, pair } = source;
@@ -372,6 +382,16 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
         name: list[bang - 1]!,
         ...macroText(source, bang + 2, pair.get(bang + 1)!),
       });
+    // The items in a constant's block (`const _: () = { … };`): an impl
+    // there is the module's as well.
+    const value = list[head] === "const" ? valueBlock(source, head, close) : -1;
+    if (value >= 0) {
+      const within = scanItems(source, value + 1, pair.get(value)!);
+      module.impls = module.impls.concat(within.impls);
+      module.calls = module.calls.concat(within.calls);
+      module.derives = module.derives.concat(within.derives);
+      for (const name of within.attributes) module.attributes.add(name);
+    }
     const next = close + 1;
     if (["struct", "enum", "union"].includes(list[head]!))
       for (const trait of derived)

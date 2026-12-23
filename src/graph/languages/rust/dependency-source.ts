@@ -345,7 +345,8 @@ export function absentSources(
   return { locked: entries.length, absent };
 }
 
-function readText(
+/** An ordinary file's text, within the size read; its identity is noted. */
+export function readText(
   directory: string,
   path: string,
   reads: DependencyReads,
