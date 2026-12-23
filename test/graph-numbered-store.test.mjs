@@ -422,9 +422,12 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const linkWrites = () =>
     ["Inserted", "Updated"].map((how) => work(`store.linkRows${how}`));
   const [inserted, updated] = linkWrites();
+  const linked = work("store.filesWrittenLinked");
   const first = await index({}, { heldFactsBytes: 0 });
-  // Each link is written once, with what it points to.
+  // Each link is written once, with what it points to: Go's with their file.
   assert.deepEqual(linkWrites(), [inserted + first.links, updated]);
+  const goFiles = parsing.filter(({ file }) => file.module === "go").length;
+  assert.equal(work("store.filesWrittenLinked"), linked + goFiles);
   assert.ok(work("index.stagedAsText") - asText > now.length);
   assert.deepEqual(first.analysisErrors, []);
   assert.deepEqual(first.resolutionErrors, []);
@@ -463,6 +466,8 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.equal(numberedStorage(some).unfinishedIndexRun(), true);
   assert.equal(complete(some), false);
   await indexProject(root, registry, numberedStorage(some));
+  // Its files were stored, so their links came after them: the same graph.
+  assert.equal(work("store.filesWrittenLinked"), linked + goFiles);
   assert.equal(numberedStorage(some).unfinishedIndexRun(), false);
   numbered.closeNumberedStore(some);
   assert.deepEqual(numberedDifferences(partly, own), []);

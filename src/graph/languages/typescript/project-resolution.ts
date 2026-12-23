@@ -66,7 +66,16 @@ export function installResolvers(
       (name) => name,
       group.options,
     );
-    if (!deno.active) created.getModuleResolutionCache = () => cache;
+    // With an import map somewhere, no answer is kept for another file, only
+    // what the package.json files hold.
+    const namesForgotten = () =>
+      ts.createModuleResolutionCache(
+        created.getCurrentDirectory(),
+        (name) => name,
+        group.options,
+        cache.getPackageJsonInfoCache(),
+      );
+    created.getModuleResolutionCache = () => cache;
     created.resolveModuleNameLiterals = (
       literals,
       containingFile,
@@ -131,7 +140,7 @@ export function installResolvers(
           containingFile,
           options,
           created,
-          deno.active ? undefined : cache,
+          deno.active ? namesForgotten() : cache,
           redirected,
           mode,
         );
