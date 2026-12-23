@@ -258,6 +258,22 @@ export function releaseHeld(
   );
 }
 
+/** Releases the records at these paths. */
+export function releaseHeldAt(
+  staging: ParseStaging,
+  paths: readonly string[],
+): void {
+  release(
+    staging,
+    staging.pending,
+    staging.db
+      .prepare(
+        "DELETE FROM graph_pending WHERE path IN (SELECT value FROM json_each(?)) RETURNING rowid AS row",
+      )
+      .all(JSON.stringify(paths)),
+  );
+}
+
 /** Stages one file `module` analysed. Modules may analyse at the same time. */
 export function stageResult(
   staging: ParseStaging,
@@ -316,25 +332,27 @@ export function stagedResultPaths(
     .map((row) => row.path as string);
 }
 
-/** One module's staged results in pages of `size`, in staging order. */
+/** One module's staged results in pages of `size`, in staging order; with
+ * `taken`, each page is released once the next is asked for. */
 export function* stagedResultPages(
   staging: ParseStaging,
   module: string,
   size: number,
+  taken = false,
 ): Generator<AnalyzedFile[]> {
-  let page: AnalyzedFile[] = [];
-  for (const row of staging.db
-    .prepare(
-      "SELECT rowid AS row,body FROM graph_results WHERE module=? ORDER BY rowid",
-    )
-    .iterate(module)) {
-    page.push(staged(staging.results, row as StagedRow));
-    if (page.length === size) {
-      yield page;
-      page = [];
-    }
+  const page = staging.db.prepare(
+    "SELECT rowid AS row,body FROM graph_results WHERE module=? AND rowid > ? ORDER BY rowid LIMIT ?",
+  );
+  const remove = staging.db.prepare(
+    "DELETE FROM graph_results WHERE module=? AND rowid <= ? RETURNING rowid AS row",
+  );
+  for (let after = 0; ; ) {
+    const rows = page.all(module, after, size) as StagedRow[];
+    if (!rows.length) return;
+    after = rows.at(-1)!.row;
+    yield rows.map((row) => staged(staging.results, row));
+    if (taken) release(staging, staging.results, remove.all(module, after));
   }
-  if (page.length) yield page;
 }
 
 /** Releases one module's staged results. */
