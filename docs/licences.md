@@ -17,12 +17,12 @@ All shipped third-party components are declared under MIT, Apache-2.0, BSD-3-Cla
 
 ## Summary
 
-105 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 1 package bundled into `dist/`, and 2 vendored grammars. Dev-only packages are not shipped and are listed separately at the end.
+104 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), and 2 vendored grammars. Dev-only packages are not shipped and are listed separately at the end.
 
 | Licence (as declared) | Components | What it asks of a redistributor |
 |---|---:|---|
 | MIT | 99 | keep the copyright notice and licence text with copies |
-| Apache-2.0 | 4 | keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work |
+| Apache-2.0 | 3 | keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work |
 | BSD-3-Clause | 1 | keep the copyright notice, conditions and disclaimer; do not use the authors' names to endorse |
 | ISC | 1 | keep the copyright notice and licence text with copies |
 
@@ -30,10 +30,10 @@ All shipped third-party components are declared under MIT, Apache-2.0, BSD-3-Cla
 - Declared licences outside the allow-list (MIT, ISC, BSD-2-Clause, BSD-3-Clause, Apache-2.0, 0BSD, BlueOak-1.0.0, CC0-1.0, Unlicense): none. This covers each component's declared licence only; some shipped packages also carry other licences inside them, listed under "Licences embedded inside shipped packages".
 - Components with no licence text: none.
 - Declared licence disagreeing with the licence file, or text not recognised: @modelcontextprotocol/core@2.4.0, @modelcontextprotocol/server@2.4.0.
-- Components with NOTICE or third-party notice files (their text must travel with redistributions; all are in THIRD-PARTY-NOTICES): typescript@5.9.3 (ThirdPartyNoticeText.txt), typescript (API client)@7.1.2 (NOTICE.txt).
+- Components with NOTICE or third-party notice files (their text must travel with redistributions; all are in THIRD-PARTY-NOTICES): typescript@5.9.3 (ThirdPartyNoticeText.txt).
 - Go helper `src/graph/languages/go/toolchain/golinks.go` (shipped as source, run only with the user's own `go`): imports `bufio`, `bytes`, `crypto/sha256`, `encoding/json`, `flag`, `fmt`, `go/ast`, `go/parser`, `go/token`, `go/types`, `io`, `io/fs`, `maps`, `os`, `os/exec`, `path/filepath`, `runtime/debug`, `runtime/metrics`, `sort`, `strings`; standard library only.
 - Fonts: none (system fonts only). Images referenced by the web app: none.
-- `dist/` contains the TypeScript compiler's output of `src/` and, in `dist/typescript-native/`, the bundled API client of the native TypeScript compiler; no other third-party source is copied into it.
+- `dist/` contains only the TypeScript compiler's output of `src/`; no third-party source is copied into it.
 
 ## Licences embedded inside shipped packages
 
@@ -46,7 +46,6 @@ cover parts of the package, such as code or data it took from other projects or 
 | @modelcontextprotocol/core@2.4.0 | Apache-2.0 | MIT, CC-BY-4.0 | LICENSE |
 | @modelcontextprotocol/server@2.4.0 | Apache-2.0 | MIT, CC-BY-4.0 | LICENSE |
 | typescript@5.9.3 | Apache-2.0 | MIT, CC-BY-4.0, W3C, Unicode | ThirdPartyNoticeText.txt |
-| typescript (API client)@7.1.2 | Apache-2.0 | MIT, BSD-2-Clause, CC-BY-4.0, W3C, Unicode, LGPL | NOTICE.txt |
 
 ## Flagged
 
@@ -255,7 +254,6 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 | @modelcontextprotocol/core | 2.4.0 | dependency | Apache-2.0, MIT, CC-BY-4.0 | Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC. | https://github.com/modelcontextprotocol/typescript-sdk |
 | @modelcontextprotocol/server | 2.4.0 | dependency (direct) | Apache-2.0, MIT, CC-BY-4.0 | Copyright (c) 2024-2025 Model Context Protocol a Series of LF Projects, LLC. | https://github.com/modelcontextprotocol/typescript-sdk |
 | typescript | 5.9.3 | dependency (direct) | Apache-2.0 | none in its licence file | https://github.com/microsoft/TypeScript |
-| typescript (API client) | 7.1.2 | bundled in dist | Apache-2.0 | none in its licence file | https://github.com/microsoft/TypeScript |
 
 ## BSD-3-Clause
 

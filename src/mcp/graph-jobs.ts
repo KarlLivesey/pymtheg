@@ -521,16 +521,13 @@ function settleResting(jobs: GraphJobs, worker: JobWorker): void {
   jobs.resters.get(resting)?.();
 }
 
-/** Ends the worker, and with it its session. Its children first: a worker
- * reading a child's answer itself ends only once it has one. */
+/** Ends the worker, and with it its session. */
 async function retire(jobs: GraphJobs): Promise<void> {
-  const { worker, childGroups } = jobs;
+  const worker = jobs.worker;
   if (!worker) return;
   jobs.worker = undefined;
   jobs.control = undefined;
-  const ended = worker.terminate();
-  if (childGroups) killChildGroups(childGroups);
-  await ended;
+  await worker.terminate();
 }
 
 /** Ends a worker that has had no job for `idleMs`, with its session. */

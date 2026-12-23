@@ -56,8 +56,6 @@ export interface GroupExtraction {
   readonly latestRequested: ReadonlySet<string> | undefined;
   /** Fails a file the compiler threw on after others read it. */
   readonly retract: (path: string, message: string) => void;
-  /** The checker answers names alone (native-extract.ts). */
-  readonly namesOnly: boolean;
 }
 
 /**
@@ -283,7 +281,6 @@ export function groupExtractor(env: GroupExtraction) {
             unread: unseen,
             failedNames,
             failedMerges,
-            namesOnly: env.namesOnly,
           },
           libraries,
         ),

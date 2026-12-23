@@ -104,10 +104,9 @@ export async function render(
     "## Summary",
     "",
     `${components.length} third-party components are shipped: ${by("dependency")} installed npm dependencies` +
-      ` (direct and transitive, production only; ${by("optional")} optional), ${by("bundled in dist-web")} packages bundled into \`dist-web/\`,` +
+      ` (direct and transitive, production only; ${by("optional")} optional), ${by("bundled")} packages bundled into \`dist-web/\`,` +
       ` ${by("build-tool")} sources of code the build tools write into \`dist-web/\` themselves,` +
       ` ${by("embedded")} origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes),` +
-      ` ${by("bundled in dist") - by("bundled in dist-web")} package bundled into \`dist/\`,` +
       ` and ${by("vendored")} vendored grammars.` +
       ` Dev-only packages are not shipped and are listed separately at the end.`,
     "",
@@ -152,7 +151,7 @@ export async function render(
     }.`,
     `- Go helper \`${go.path}\` (shipped as source, run only with the user's own \`go\`): imports ${go.imports.map((i) => `\`${i}\``).join(", ")}; ${go.external.length ? `**non-standard imports: ${go.external.join(", ")}**` : "standard library only"}.`,
     `- Fonts: ${assets.fonts.length ? assets.fonts.join(", ") : "none (system fonts only)"}. Images referenced by the web app: ${assets.images.length ? assets.images.map((i) => `\`${i}\``).join(", ") + " (Pymtheg's own)" : "none"}.`,
-    `- \`dist/\` contains the TypeScript compiler's output of \`src/\` and, in \`dist/typescript-native/\`, the bundled API client of the native TypeScript compiler; no other third-party source is copied into it.`,
+    `- \`dist/\` contains only the TypeScript compiler's output of \`src/\`; no third-party source is copied into it.`,
     "",
   );
   const embedded = components

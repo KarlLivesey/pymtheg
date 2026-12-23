@@ -37,7 +37,6 @@ import { moduleLinks } from "./extract-modules.js";
 import { nameLookups } from "./extract-lookup.js";
 import { callLinks } from "./extract-calls.js";
 import { nodeVisitor } from "./extract-visit.js";
-import { withholdTypes } from "./native-extract.js";
 import { typescriptTokens } from "./token-stream.js";
 import { addTokenHashes } from "../../token-fingerprint.js";
 import { valueReferences } from "./extract-values.js";
@@ -82,7 +81,6 @@ export function extractFile(
   Object.assign(ex, valueReferences(ex));
   Object.assign(ex, objectImplements(ex));
   Object.assign(ex, nodeVisitor(ex));
-  if (context.namesOnly) withholdTypes(ex);
   const {
     globals,
     importerOf,
