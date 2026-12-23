@@ -222,12 +222,15 @@ test(
       assert.deepEqual(calls(dump, "x.value"), [undefined]);
       assert.deepEqual(calls(dump, "session().value"), [undefined]);
       assert.deepEqual(calls(dump, "y.value"), ["impl Two::value"]);
-      // No default answer goes, and none is replaced.
+      // No answer of the default build's code goes, and none is replaced.
       const answers = (of) =>
         of.links
-          .filter((l) =>
-            l.data?.toolchain?.configuration.includes("default features,"),
-          )
+          .filter((l) => {
+            const from = l.data?.toolchain?.configuration ?? "";
+            return (
+              from.includes("default features,") && !/switches this/.test(from)
+            );
+          })
           .map((l) => [
             l.file,
             l.range.start,
