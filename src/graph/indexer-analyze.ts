@@ -164,6 +164,7 @@ async function unchangedModule(
   if (checked.changed.length) return false;
   if (checked.restamped) run.dependencies.set(module.id, checked.current);
   run.resolutionScopes.set(module.id, new Set());
+  run.keptAccess.kept(module)?.keepAll();
   if (module.reportsAnalysisPath && claimed.length > 0)
     (run.report.analysisPaths ??= []).push({
       module: module.id,
