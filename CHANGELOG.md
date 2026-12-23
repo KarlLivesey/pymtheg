@@ -1,5 +1,45 @@
 # Changes
 
+## 0.9.6
+
+This release indexes TypeScript projects that have their packages installed with much less work, finishes large ones on computers with little memory, and makes `pymtheg graph index` cheaper after an edit in a Go project.
+
+Upgrading from 0.9.5 does not change your planning database. Your code is indexed again by the first query of the code graph after upgrading, or by `pymtheg graph index`, which can take a while on a large project.
+
+**If you trust a Rust project, run `pymtheg graph index` once after upgrading.** The answers from rust-analyzer that 0.9.5 kept are not used again. Until then, links that only rust-analyzer can answer have no target.
+
+### TypeScript projects with installed packages
+
+- Pymtheg read the installed `@types/node` package again for every project folder of a repository. It now reads each installed copy once. In our tests, a first index of vite with its packages took 80% less processor work and 41 seconds, where 0.9.5 took 181. For nest it was 45% less work and 75 seconds, where 0.9.5 took 122 (#2612).
+- A large project now finishes with little memory. nest with its packages installed finished within a limit of 5 GB in about 2.5 minutes, and within 2.5 GB in about 5. Within 5 GB, Pymtheg had not finished after almost 5 minutes before this change. A limit of 2 GB is the edge: most runs finished, and in one the system ended the command (#2604).
+- When less than about 2 GB of memory is free, `pymtheg graph index` says so at the start for a TypeScript project of 500 files or more with several `tsconfig.json` files. Such an index is slow, and the system may still end it (#2604).
+- The symbols of a file are found in one pass over its code instead of three (#2610).
+
+### Less work after an edit
+
+- `pymtheg graph index` lists and reads the project once. Before, it did so twice, in two processes. This holds for every language (#2609).
+- In a Go project it reads only the stored links that it needs (#2607).
+- On cli/cli, a Go project of 1,127 files, `pymtheg graph index` took about a third less processor work in our tests, with nothing changed, with a function edited and with a function added.
+- In a project with several languages, an edit in one no longer makes an agent's MCP server forget what it kept for the others. On cli/cli, a Go edit after a TypeScript edit was taken in within about 0.2 seconds, where it took 2 to 3 (#2606).
+- After an edit inside a Go function, the MCP server keeps its index of the project's declarations. On cli/cli this saved about 0.1 seconds an edit (#2602).
+
+### Less work for a first index
+
+Processor work for a first index against 0.9.5, in our tests, without installed packages:
+
+- **Go:** 9% less on bbolt, 6% less on restic and 4% less on cli/cli.
+- **TypeScript:** 7% less on mermaid, 5% less on excalidraw, 5% less on nest and 4% less on vite.
+
+### Rust
+
+- With `"rustAllFeatures": true`, a trusted project gets the answers for its default features first, and then those for code behind the other features. Before, there were no answers from rust-analyzer until both runs had finished (#2584).
+- A link in code that is only built with a feature names that feature, so you can see why it has no target (#2584).
+- An answer from rust-analyzer is withheld in more cases where another build of the same code would give a different one. A few links that had a target in 0.9.5 have none now: 266 of 424,300 on ten projects in our tests (#2584).
+
+### Fixes
+
+- When you download a Go module after the project was indexed, the calls into it now get their targets with the next edit of any file, or the next `pymtheg graph index`. Before, they stayed without a target (#2611).
+
 ## 0.9.5
 
 This release answers much faster after several kinds of edit in Go projects, and uses less processor work and memory for a first index.
