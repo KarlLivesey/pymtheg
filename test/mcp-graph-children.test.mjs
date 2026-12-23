@@ -106,7 +106,8 @@ function fakeRustc(dir, probes) {
     rustc,
     `#!${process.execPath}
 const fs = require("fs"), cp = require("child_process");
-const said = { "-vV": "rustc 1.0.0 (fake)", "--print": ${JSON.stringify(dir)} }[process.argv[2]];
+// Its facts are kept by its version, in a folder all test runs share.
+const said = { "-vV": ${JSON.stringify(`rustc of ${dir}`)}, "--print": ${JSON.stringify(dir)} }[process.argv[2]];
 if (${!!probes} && said) return void console.log(said);
 const child = cp.spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
 fs.writeFileSync(${JSON.stringify(ready)} + ".tmp", JSON.stringify({ go: process.pid, child: child.pid }));
