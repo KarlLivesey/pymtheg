@@ -17,6 +17,9 @@
 // of them imports (the store's reads and bookkeeping, commands, the
 // completion record, sync) is not part of any version. Pass --list to print
 // each module's inputs.
+//
+// It also records the SHA-256 of each file a module ships beside its code
+// (own-files.json), which src/graph/own-files.ts checks at run time.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
@@ -107,6 +110,7 @@ function closure(roots) {
 
 const list = process.argv.includes("--list");
 const hashes = {};
+const ownFiles = {};
 for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) => byName(a.name, b.name))) {
   if (!entry.isDirectory()) continue;
   const id = entry.name;
@@ -115,13 +119,16 @@ for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) 
   const reached = closure([...own.filter((path) => path.endsWith(".ts")), ...roots]);
   const shared = [...reached.files].filter((path) => !ownSet.has(path)).sort(byName);
   const packages = [...reached.packages].sort(byName).map((name) => `${name}@${installedVersion(name)}`);
-  const inputs = [
-    ...own,
-    ...shared,
-    ...["grammars", "readers"].flatMap((folder) =>
-      files(join(folder, id), { recursive: false, keep: (name) => name.endsWith(".wasm") }),
-    ),
-  ];
+  const wasm = ["grammars", "readers"].flatMap((folder) =>
+    files(join(folder, id), { recursive: false, keep: (name) => name.endsWith(".wasm") }),
+  );
+  const inputs = [...own, ...shared, ...wasm];
+  ownFiles[id] = Object.fromEntries(
+    [...own.filter((path) => !path.endsWith(".ts")), ...wasm].map((path) => [
+      path,
+      createHash("sha256").update(readFileSync(path)).digest("hex"),
+    ]),
+  );
   if (list)
     console.log(`${id}: ${shared.length} shared files, packages ${packages.join(" ")}\n  ${shared.join("\n  ")}`);
   const hash = createHash("sha256");
@@ -136,3 +143,4 @@ for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) 
 }
 mkdirSync("dist/graph/languages", { recursive: true });
 writeFileSync("dist/graph/languages/source-hashes.json", `${JSON.stringify(hashes, null, 2)}\n`);
+writeFileSync("dist/graph/languages/own-files.json", `${JSON.stringify(ownFiles, null, 2)}\n`);

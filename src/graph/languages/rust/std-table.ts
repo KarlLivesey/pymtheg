@@ -8,17 +8,11 @@
  * described in the generator. Facts that differ between targets are kept
  * only as uncertain names, and an uncertain name answers nothing.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { readOwnFile } from "../../own-files.js";
 import { moduleTable } from "./owned-caches.js";
 
-export const RUST_STD_TABLE = fileURLToPath(
-  new URL(
-    "../../../../src/graph/languages/rust/std/table.txt.gz",
-    import.meta.url,
-  ),
-);
+const RUST_STD_TABLE = "src/graph/languages/rust/std/table.txt.gz";
 
 export type StdUnit = "core" | "alloc" | "std";
 /** The minor release that stabilized a fact, or why it has none. */
@@ -268,7 +262,7 @@ moduleTable(
 
 export function rustStdTable(): RustStdTable {
   loaded ??= parseRustStdTable(
-    gunzipSync(readFileSync(RUST_STD_TABLE)).toString(),
+    gunzipSync(readOwnFile("rust", RUST_STD_TABLE)).toString(),
   );
   return loaded;
 }

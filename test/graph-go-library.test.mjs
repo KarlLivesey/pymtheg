@@ -22,6 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { deserialize } from "node:v8";
 import { dependencyReadsFolder } from "../dist/graph/languages/go/dependency-cache.js";
 import { pruneHooks } from "../dist/graph/cache-prune.js";
@@ -594,17 +595,15 @@ test("a dependency's package name comes from its verified module-cache source", 
 });
 
 /**
- * One project and its saved graph, all through: the reader's file goes and
- * comes back with one bit changed, which the command of a copy of the
- * product reports; then a dependency's file stops the reader and is put
- * right.
+ * One project and its saved graph, all through: a file of the product goes
+ * and one has a bit changed, which the command of a copy of the product
+ * reports; then a dependency's file stops the reader and is put right.
  */
 async function oneSavedGraph(modules) {
   const product = await mkdtemp(join(tmpdir(), "pymtheg-go-product-"));
   const kept = process.env.PYMTHEG_CACHE_HOME;
   try {
-    const table = "src/graph/languages/go/stdlib/table.txt.gz";
-    for (const part of ["dist", "grammars", "readers", "package.json", table])
+    for (const part of ["dist", "grammars", "readers", "src", "package.json"])
       cpSync(part, join(product, part), { recursive: true });
     await symlink(resolve("node_modules"), join(product, "node_modules"));
     const root = join(product, "project");
@@ -638,12 +637,35 @@ async function oneSavedGraph(modules) {
       executeGraph({ command, root, ...options });
     const whole = (await graph("index")).counts;
     assert.equal(whole.unresolved, 0);
-    const reader = join(product, "readers/go/go-reader.wasm");
-    const bytes = await readFile(reader);
-    bytes[bytes.indexOf('"symbols"') + 1] ^= 1;
+    // Every file Pymtheg ships for a language is checked, by its bytes.
+    const flip = async (file) => {
+      const bytes = await readFile(file);
+      bytes[bytes.length >> 1] ^= 1;
+      await writeFile(file, bytes);
+    };
+    const { ownFiles, readOwnFile } = await import(
+      pathToFileURL(join(product, "dist/graph/own-files.js")).href
+    );
+    for (const [language, paths] of Object.entries(ownFiles()))
+      for (const path of Object.keys(paths)) {
+        readOwnFile(language, path);
+        await flip(join(product, path));
+        assert.throws(() => readOwnFile(language, path), {
+          message: new RegExp(`${path}.*Install Pymtheg again`),
+        });
+        await flip(join(product, path));
+      }
     await writeFile(join(root, "a/b.go"), "package a\n");
-    for (const damage of [() => rm(reader), () => writeFile(reader, bytes)]) {
-      await damage();
+    const [table, reader] = [
+      "src/graph/languages/go/stdlib/table.txt.gz",
+      "readers/go/go-reader.wasm",
+    ].map((path) => join(product, path));
+    for (const [damage, file] of [
+      [flip, table],
+      [rm, reader],
+    ]) {
+      const whole = await readFile(file);
+      await damage(file);
       const { stdout } = spawnSync(
         process.execPath,
         [join(product, "dist/cli/main.js"), "graph", "index", "--json"],
@@ -651,8 +673,9 @@ async function oneSavedGraph(modules) {
       );
       const { status, error } = JSON.parse(stdout);
       assert.equal(status, "error");
-      assert.ok(error.message.includes(reader), error.message);
+      assert.ok(error.message.includes(file), error.message);
       assert.match(error.message, /Install Pymtheg again/);
+      await writeFile(file, whole);
     }
     // What was stored stays, and is known to be behind.
     const stored = await graph("status", { noSync: true });

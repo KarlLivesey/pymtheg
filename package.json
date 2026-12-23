@@ -119,7 +119,6 @@
     "grammars/*/LICENSE",
     "grammars/README.md",
     "readers/*/*.wasm",
-    "readers/*/manifest.json",
     "readers/*/LICENSE-*",
     "readers/README.md"
   ],

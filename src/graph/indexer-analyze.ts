@@ -25,7 +25,7 @@ import {
   runStateOf,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
-import { InstallationError } from "./installation-error.js";
+import { InstallationError } from "./own-files.js";
 import {
   analysisInput,
   emittedResults,

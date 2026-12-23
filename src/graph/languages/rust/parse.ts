@@ -3,9 +3,9 @@
 // scoped AST pass (parse-visit.ts) over the per-file analyses that
 // parse-context.ts builds.
 import type { SyntaxNode as Node } from "../../syntax-tree.js";
-import { fileURLToPath } from "node:url";
 import { docBlockAbove, docAtStart } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
+import { readOwnFile } from "../../own-files.js";
 import { createTagsParser } from "../../tree-sitter.js";
 import type {
   Json,
@@ -49,14 +49,11 @@ function parser(): Promise<Helper> {
 /**
  * The vendored, patched grammar (grammars/rust: upstream v0.24.2 + PRs #319,
  * #271, #317, #312, #283, #281 and our patches 0007-0014; see its manifest.json).
- * Resolved from this file so it works from dist/ and from the installed package.
  */
-const GRAMMAR = fileURLToPath(
-  new URL("../../../../grammars/rust/tree-sitter-rust.wasm", import.meta.url),
-);
+const GRAMMAR = "grammars/rust/tree-sitter-rust.wasm";
 async function createHelper(): Promise<Helper> {
   return createTagsParser({
-    wasmPath: GRAMMAR,
+    grammar: readOwnFile("rust", GRAMMAR),
     // No tags query: the scoped AST pass below maps every definition and
     // reference itself.
     secondPass: ({ tree, result }) => {
