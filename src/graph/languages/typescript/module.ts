@@ -126,7 +126,6 @@ import { OUTLINED_NAMES } from "./module-claims.js";
 import { receiverStatistics } from "./receiver-arms.js";
 import type { ModuleNames } from "./rename.js";
 import {
-  ASKS_NATIVE,
   MODULE_VERSION,
   statistics,
   type TypeScriptModuleOptions,
@@ -409,10 +408,7 @@ export function typescriptAnalysis(
           run,
           ...(named ? { named } : {}),
         };
-        // The native compiler has no scoped analysis yet.
-        const candidate = ASKS_NATIVE
-          ? declined("the native compiler")
-          : scopedCandidate(attempt);
+        const candidate = scopedCandidate(attempt);
         if (candidate) {
           const result = candidate.retriedOnly
             ? retriedOnly(attempt, candidate.retried)
@@ -477,14 +473,11 @@ export function typescriptAnalysis(
       // Project groups are independent programs: a full analysis spreads
       // them over worker threads when free memory holds more than one
       // worker's heap (analysis-parallel.ts). Test hooks run in this thread.
-      // The native compiler is one process for them all.
-      const workers = ASKS_NATIVE
-        ? 1
-        : analysisWorkers(
-            model.groups.length,
-            files.length,
-            context.reservedMemory,
-          );
+      const workers = analysisWorkers(
+        model.groups.length,
+        files.length,
+        context.reservedMemory,
+      );
       if (workers > 1 && sink && !Object.keys(hooks).length)
         return runAnalysisInWorkers(
           inputsOf(),

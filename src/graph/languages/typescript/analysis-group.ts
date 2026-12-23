@@ -9,9 +9,7 @@ import type {
   LibraryTarget,
   ParseResult,
 } from "../../types.js";
-import type { CompilerProcess } from "./compiler-process.js";
 import type { libraryReader } from "./library.js";
-import { nativeChecker } from "./native-checker.js";
 import {
   fromVirtual,
   type ProjectGroup,
@@ -60,32 +58,10 @@ export interface GroupRun {
   readonly loadedBy: Map<ProjectGroup, Set<string>>;
   /** The failed files each project's program asked for (C-38). */
   readonly askedBy: Map<ProjectGroup, ReadonlySet<string>>;
-  /** The native compiler, where it answers in place of 5.9's checker. */
-  readonly native?: CompilerProcess | undefined;
 }
 
 // Keep a finished group's program out of the next group's frame (C-52).
 export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
-  const { native } = run;
-  let opened: ReturnType<typeof nativeChecker> | undefined;
-  const release = () => opened?.release();
-  analyzeWith(
-    run,
-    group,
-    native &&
-      ((program, host) => {
-        release();
-        opened = nativeChecker(native, program, host, group);
-        return opened.checker;
-      }),
-  );
-  release();
-}
-function analyzeWith(
-  run: GroupRun,
-  group: ProjectGroup,
-  otherChecker: Parameters<typeof openSession>[9],
-): void {
   const { model, scope, hooks, quiet, captured, deliver, loadedBy, askedBy } =
     run;
   if (!group.roots.length) return;
@@ -108,7 +84,7 @@ function analyzeWith(
     return count;
   };
   const reportsBefore = flowLimit.reports;
-  const checkInOrder = otherChecker ? () => true : sourceOrderCheck();
+  const checkInOrder = sourceOrderCheck();
   const session: Session = openSession(
     roots,
     group.options,
@@ -146,7 +122,6 @@ function analyzeWith(
     },
     hooks,
     inherited,
-    otherChecker,
   );
   if (model.dependencyLimit(group)) {
     for (const root of group.roots)
@@ -167,7 +142,6 @@ function analyzeWith(
     libraries: run.libraries,
     latestRequested,
     retract: run.retract,
-    namesOnly: otherChecker !== undefined,
   });
   // A file dropped while this project is extracted (the compiler threw
   // on it) changes the program: the project is extracted again from its

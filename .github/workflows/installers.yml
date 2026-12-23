@@ -12,7 +12,6 @@ on:
       - scripts/release/**
       - readers/**/*.wasm
       - src/graph/usable-memory.ts
-      - src/graph/languages/typescript/compiler-*.ts
       - src/cli/upgrade.ts
       - src/cli/version-in-use.ts
       - .github/workflows/installers.yml

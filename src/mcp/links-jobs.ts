@@ -97,9 +97,7 @@ function launchWorker(jobs: LinkJobs): LinkWorker {
 }
 /** Ends a worker that will not be reused, and waits for it. */
 async function retire(linkWorker: LinkWorker) {
-  const ended = linkWorker.worker.terminate();
-  killChildGroups(linkWorker.childGroups);
-  await ended;
+  await linkWorker.worker.terminate();
   await linkWorker.exit;
 }
 export function start(
@@ -238,11 +236,8 @@ export async function cancel(jobs: LinkJobs, id: string) {
   if (!job.exited) {
     job.state = "cancelled";
     // The link library takes no abort signal: the worker is terminated,
-    // and the job's process groups are killed by this server (at once: a
-    // worker reading a child's answer itself ends only once it has one).
-    const ended = job.worker.terminate();
-    killChildGroups(job.childGroups);
-    await ended;
+    // and the job's process groups are killed by this server.
+    await job.worker.terminate();
     await job.done;
   }
   killChildGroups(job.childGroups);

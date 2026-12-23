@@ -23,7 +23,6 @@ import {
   vendored,
 } from "./inventory-bundled.ts";
 import {
-  bundledInDist,
   copyrights,
   dependencies,
   noticeFile,
@@ -124,7 +123,6 @@ export async function collect(): Promise<Inventory> {
   const components = [
     ...(await dependencies()),
     ...bundle.components,
-    ...(await bundledInDist()),
     ...(await vendored()),
     ...(await compiledIn()),
   ] as Assessed[];
