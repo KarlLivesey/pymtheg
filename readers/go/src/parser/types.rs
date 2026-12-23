@@ -53,7 +53,6 @@ impl Parser<'_> {
                 self.named_type(word)
             }
             Kind::Star => self.prefixed(Shape::PointerType),
-            Kind::Tilde => self.prefixed(Shape::NegatedType),
             Kind::LeftParen => {
                 let node = self.open(Shape::ParenthesizedType);
                 self.advance();
@@ -209,10 +208,10 @@ impl Parser<'_> {
 
     /// Parameters and result, as children of `node`.
     pub(super) fn signature(&mut self, node: Id) {
-        let parameters = self.parameters();
+        let parameters = self.parameters(true);
         self.add(node, Role::Parameters, parameters);
         if self.at(Kind::LeftParen) {
-            let results = self.parameters();
+            let results = self.parameters(false);
             self.add(node, Role::Result, results);
         } else if self.starts_type() {
             let result = self.type_();
@@ -220,8 +219,9 @@ impl Parser<'_> {
         }
     }
 
-    /// Go names every entry of a list or none (spec, "Function types").
-    pub(super) fn parameters(&mut self) -> Option<Id> {
+    /// A list of parameters, or of results or a receiver, where no `...` may
+    /// stand. Go names every entry of a list or none (spec, "Function types").
+    pub(super) fn parameters(&mut self, variadic: bool) -> Option<Id> {
         let list = self.open(Shape::ParameterList);
         self.expect(Kind::LeftParen);
         let mut entries = Vec::new();
@@ -244,7 +244,7 @@ impl Parser<'_> {
                 self.declare_parameter(list, &[], &entry, type_);
             }
         }
-        self.only_last_variadic(list);
+        self.check_variadic(list, variadic);
         Some(list)
     }
 
@@ -297,7 +297,8 @@ impl Parser<'_> {
         self.tree.add(list, Role::Plain, node);
     }
 
-    fn only_last_variadic(&mut self, list: Id) {
+    /// Only the last parameter can be variadic, and only under one name.
+    fn check_variadic(&mut self, list: Id, allowed: bool) {
         let entries: Vec<Id> = self.tree.children(list).collect();
         for (index, entry) in entries.iter().enumerate() {
             let node = *self.tree.node(*entry);
@@ -306,10 +307,9 @@ impl Parser<'_> {
                 .children(*entry)
                 .filter(|child| self.tree.node(*child).role == Role::Name)
                 .count();
-            if node.shape == Shape::VariadicParameterDeclaration
-                && (index + 1 < entries.len() || names > 1)
-            {
-                self.fail(Fault::new(node.start, "`...` before the last parameter"));
+            let last = index + 1 == entries.len() && names <= 1;
+            if node.shape == Shape::VariadicParameterDeclaration && !(allowed && last) {
+                self.fail_at(node.start, "`...` elsewhere than in the last parameter");
             }
         }
     }
@@ -380,13 +380,22 @@ impl Parser<'_> {
             Some(first) => self.open_at(shape, first),
             None => self.open(shape),
         };
-        let first = first.or_else(|| self.type_());
+        let first = first.or_else(|| self.term());
         self.add(node, Role::Plain, first);
         while self.pass(Kind::Or) {
-            let next = self.type_();
+            let next = self.term();
             self.add(node, Role::Plain, next);
         }
         Some(self.close(node))
+    }
+
+    /// `T` or, only in a union, `~T`.
+    fn term(&mut self) -> Option<Id> {
+        if self.at(Kind::Tilde) {
+            self.prefixed(Shape::NegatedType)
+        } else {
+            self.type_()
+        }
     }
 
     // ---- structs and interfaces

@@ -174,6 +174,20 @@ impl<'a> Lexer<'a> {
         })
     }
 
+    /// Where the token after `end`, the end of one already read, starts.
+    pub fn token_after(&mut self, end: usize) -> usize {
+        let place = self.place();
+        self.return_to(Place {
+            at: end,
+            ends_statement: false,
+        });
+        // The blanks and comments there were read before, without a fault.
+        let _ = self.skip_space();
+        let start = self.at;
+        self.return_to(place);
+        start
+    }
+
     fn byte(&self, at: usize) -> Option<u8> {
         self.source.as_bytes().get(at).copied()
     }

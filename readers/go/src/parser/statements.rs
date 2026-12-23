@@ -31,9 +31,7 @@ impl Parser<'_> {
             }
             let statement = self.statement();
             self.add(list, Role::Plain, statement);
-            if !self.ends_statements() {
-                self.expect(Kind::Semicolon);
-            }
+            self.separate(Kind::RightBrace);
         }
         self.close(list);
         self.tree.children(list).next().map(|_| list)
@@ -141,9 +139,14 @@ impl Parser<'_> {
         Some(self.close(node))
     }
 
-    /// An expression, send, `++`, `--`, assignment or short declaration. In
-    /// the head of a `for` also `a, b := range x`, as a range clause.
+    /// An expression, send, `++`, `--`, assignment or short declaration.
     fn simple_statement(&mut self) -> Option<Id> {
+        self.simple_statement_or_range(false)
+    }
+
+    /// The first statement in the head of a `for` can also be a range clause,
+    /// `a, b := range x`.
+    fn simple_statement_or_range(&mut self, range: bool) -> Option<Id> {
         let left = self.expressions();
         let operator = self.token.kind;
         let shape = match operator {
@@ -155,7 +158,7 @@ impl Parser<'_> {
         self.tree.node_mut(node).mark = Some(operator);
         self.advance();
         self.tree.add(node, Role::Left, left);
-        if self.at(Kind::Range) && self.in_head && operator != Kind::OperatorAssign {
+        if range && self.at(Kind::Range) && operator != Kind::OperatorAssign {
             return self.range_clause(node);
         }
         let right = self.expressions();
@@ -286,7 +289,7 @@ impl Parser<'_> {
             Kind::LeftBrace => return None,
             Kind::Range => return self.range_clause(clause),
             Kind::Semicolon => None,
-            _ => Some(self.simple_statement()?),
+            _ => Some(self.simple_statement_or_range(true)?),
         };
         if let Some(first) = first {
             if self.tree.shape(first) == Shape::RangeClause {

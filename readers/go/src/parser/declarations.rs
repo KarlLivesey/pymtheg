@@ -196,7 +196,7 @@ impl Parser<'_> {
         self.advance();
         let name = if self.at(Kind::LeftParen) {
             self.tree.node_mut(node).shape = Shape::MethodDeclaration;
-            let receiver = self.parameters();
+            let receiver = self.parameters(false);
             self.add(node, Role::Receiver, receiver);
             self.name(Shape::FieldName)
         } else {

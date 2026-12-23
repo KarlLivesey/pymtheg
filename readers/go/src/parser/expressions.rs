@@ -104,6 +104,7 @@ impl Parser<'_> {
             self.tree.node_mut(node).shape = Shape::PointerType;
             self.tree.add(node, Role::Plain, operand);
         } else {
+            self.value(operand)?;
             self.tree.node_mut(node).mark = Some(operator);
             self.tree.add(node, Role::Operand, operand);
         }
@@ -241,11 +242,12 @@ impl Parser<'_> {
             let (more, comma) = parser.more_items();
             (first.into_iter().chain(more).collect(), comma)
         });
-        if self.at(Kind::Colon) {
-            return Some(self.slice(operand, items.first().copied()));
+        if let ([start], false, true) = (&items[..], comma, self.at(Kind::Colon)) {
+            return Some(self.slice(operand, Some(*start)));
         }
         self.expect(Kind::RightBracket);
-        if let ([index], false) = (&items[..], comma)
+        // A comma may end the brackets, also after an index.
+        if let [index] = &items[..]
             && !self.tree.shape(*index).is_type()
         {
             let node = self.open_at(Shape::IndexExpression, operand);
@@ -315,9 +317,8 @@ impl Parser<'_> {
             let end = self.tree.node(callee).end;
             let mut parts = self.tree.take_children(callee).into_iter();
             let function = parts.next()?;
-            let start = self.tree.node(function).end;
+            let types = self.type_arguments(function, parts.collect(), end);
             self.tree.add(node, Role::Function, function);
-            let types = self.arguments_of_type(parts.collect(), start, end);
             self.tree.add(node, Role::TypeArguments, types);
         } else {
             self.tree.add(node, Role::Function, callee);

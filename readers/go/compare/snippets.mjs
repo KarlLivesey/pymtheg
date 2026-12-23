@@ -278,8 +278,8 @@ const expressions = list`
   new(a.b.c)   new(G[T])   new(interface{})   new()   []byte(a)   []byte(a,)   (*T)(a)
   (T)(a)   (func())(a)   (<-chan T)(a)   <-chan T(a)   <-(chan T)(a)   chan T(a)   chan<- T(a)
   map[a]b(c)   interface{}(a)   struct{}(a)   (((T)))(a)   *(*T)(a)   (**T)(a)
-  interface{ m() }.m   (*T).m   (*struct{ T }).m   struct{ T }.m   -[]int   !struct{}   &[]int
-  <-[]int   (int)   ()   (a   a)   (a, b)   ((a))   a + b*c - d   a && b || !c   a == b == c
+  interface{ m() }.m   (*T).m   (*struct{ T }).m   struct{ T }.m
+  (int)   ()   (a   a)   (a, b)   ((a))   a + b*c - d   a && b || !c   a == b == c
   a < b < c   a &^ b   a & ^b   a &&& b   a + + b   a - -b   a * * b   a **b   a = = b
   a <- b   a | b   a || | b   a +   +   a + ) b   a !   func() {}
   func(a int) int { return a }(1)   func(a, b int) (c int, d error) { return }   func f() {}
@@ -348,6 +348,28 @@ const declarations = list`
   import a.b "c"   var a int   a := 1   a = 1   f()   if a {}   for {}   return   {}   }   {
   ;   var a int;   var a int; ; var b int   package q   1   "a"   var a = func() { b := 1 }
   var a = 1 var b = 2
+`;
+
+/** One or more for each kind that a search with damaged copies of Go's files found. */
+const damaged = list`
+  switch { case a: f() case b: }   switch { case a: f() default: }   switch { case a: {} case b: }
+  switch { case a: return case b: }   select { case <-a: f() case <-b: }   L: case a:
+  a = b[1,]   a = b[1,][c,]   b[1,] = a   a = b[1,](c)   a = b[1,,]   a = b[1:,]
+  a = b[c, d:e]   a = b[c, d:]   a = b[c, :d]   a = b[c,:d]   a = b[[]c, d:]   if a := range b; a {}
+  if range a {}   if a = range b; a {}   switch a := range b; a {}   switch a := range b {}
+  for a; b; c := range d {}   for a; b := range c; {}   select { case a := range b: }
+  a = (<-<-chan chan int)(nil)   a = <-<-b   a = <-(<-chan int)(b)   var a ~int   a = []~int{}
+`;
+const damagedAtTop = list`
+  type T ~int   type T = ~int   type T [2]~int   type T map[a]~b   type T *~int   type T (~int)
+  type T struct{ a ~int }   type T interface{ *~int }   type T interface{ (~int) }
+  type T interface{ ~~int }   type T[P ~*int] int   func f(a ~int) {}   func f() ~int {}
+  func (r ~R) m() {}   func f() (a, ...int) {}   func f() (a ...int) {}   func f() (...int) {}
+  func f(a ...int, b int) {}   type T func() (...int)
+  type T interface{ m() (...int) }   var a = func() (b ...int) {}   type T func(...int) (b int)
+  type new struct{}; var _ = new{}   type make []int; var _ = make{1}   var _ = p.new{}
+  type new[P any] struct{}; var _ = new[int]{}   type T G /* [ */ [int]   type T G[int /* ] */]
+  type T p.G // [\n   var _ = G /* [ */ [int]{}   var _ = f /* [ */ [int, T](a, b)
 `;
 
 /** Statements as they are for a moment while somebody writes them. */
@@ -421,7 +443,8 @@ export const stricter = {
   "a type as a value": [
     ...list`
       []int   ([]int)   f([]int)   f(func())   make([]int, []int)   s[:[]int]   []int + 1
-      1 + []int   *[]int   []any{[]int}   [2]int   func() []int
+      1 + []int   *[]int   -[]int   !struct{}   &[]int   <-[]int   &func()   []any{[]int}
+      [2]int   func() []int
     `.map(valueOfDeclared),
     ...list`[]int   struct{}   switch { case []int: }`.map(insideDeclared),
   ],
@@ -438,8 +461,14 @@ export const stricter = {
     ...list`switch a.(type) { case 1: }   switch a.(type) { case t.b.c: }`.map(
       insideDeclared,
     ),
-    ...list`t.b.c{}   T{}.b{}`.map(valueOfDeclared),
+    ...list`switch a.(type) { case &T: }   switch a.(type) { case n * T: }`.map(
+      insideDeclared,
+    ),
+    ...list`t.b.c{}   T{}.b{}   struct{ a [2] }{}`.map(valueOfDeclared),
   ],
+  "`...` in a receiver": list`func (r ...T) m() {}   func (...T) m() {}`.map(
+    (line) => `${declared}${line}\n`,
+  ),
   "`~` outside a constraint": list`~n   g[~int](n)`.map(valueOfDeclared),
 };
 
@@ -451,9 +480,14 @@ export const snippets = [
   ...forbidden,
   ...lines,
   ...[...statements, ...clauses, ...literalsInHeads].map(inside),
-  ...[...generics, ...halfWritten].map(inside),
+  ...[...generics, ...damaged, ...halfWritten].map(inside),
   ...expressions.map(value),
-  ...[...genericDeclarations, ...declarations, ...halfWrittenTop].map(atTop),
+  ...[
+    ...genericDeclarations,
+    ...declarations,
+    ...damagedAtTop,
+    ...halfWrittenTop,
+  ].map(atTop),
   ...odd,
   ...oddAtTop,
   ...packages,

@@ -42,7 +42,7 @@ impl Parser<'_> {
         let mut children = self.tree.children(node);
         let mut next_can = || children.next().is_some_and(|child| self.can_be_type(child));
         match self.tree.shape(node) {
-            Shape::Identifier => !self.is_word(node, &["new", "make"]),
+            Shape::Identifier => true,
             Shape::SelectorExpression => children
                 .next()
                 .is_some_and(|operand| self.tree.shape(operand) == Shape::Identifier),
@@ -73,7 +73,12 @@ impl Parser<'_> {
     /// Whether `callee(x)`, with one plain argument, is read as a conversion.
     pub(super) fn converts(&self, callee: Id) -> bool {
         match self.tree.shape(callee) {
-            Shape::IndexExpression | Shape::TypeInstantiation => self.can_be_type(callee),
+            // The grammar reads `new` and `make` before a `[` as values.
+            Shape::IndexExpression | Shape::TypeInstantiation => {
+                let base = self.tree.children(callee).next();
+                self.can_be_type(callee)
+                    && !base.is_some_and(|base| self.is_word(base, &["new", "make"]))
+            }
             // At equal weight the conversion wins.
             Shape::ParenthesizedExpression => {
                 self.can_be_type(callee)
@@ -174,18 +179,17 @@ impl Parser<'_> {
     /// `base[items]` as a type that ends at `end`.
     pub(super) fn generic(&mut self, base: Id, items: Vec<Id>, end: usize) -> Id {
         let node = self.open_at(Shape::GenericType, base);
-        let start = self.tree.node(base).end;
         let base = self.as_type(base);
+        let arguments = self.type_arguments(base, items, end);
         self.tree.add(node, Role::Type, base);
-        let arguments = self.arguments_of_type(items, start, end);
         self.tree.add(node, Role::TypeArguments, arguments);
         self.tree.node_mut(node).end = end;
         node
     }
 
-    /// Type arguments, from the end of the name before them (blanks before
-    /// the `[` included) to their `]`.
-    pub(super) fn arguments_of_type(&mut self, items: Vec<Id>, start: usize, end: usize) -> Id {
+    /// The type arguments after `base`, from their `[` to their `]`.
+    pub(super) fn type_arguments(&mut self, base: Id, items: Vec<Id>, end: usize) -> Id {
+        let start = self.lexer.token_after(self.tree.node(base).end);
         let arguments = self.tree.open(Shape::TypeArguments, start);
         for item in items {
             let item = self.as_type(item);
