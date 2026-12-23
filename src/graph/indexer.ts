@@ -279,20 +279,35 @@ async function indexStaged(
       file.followedBy ? [[file.path, file.followedBy] as const] : [],
     ),
   );
-  // A change in ownership or membership can affect project-wide lookups.
+  // A change in ownership or membership can affect project-wide lookups. The
+  // modules that own a file now which they did not have, or had one that is
+  // not theirs now:
+  const otherFileSet = new Set([
+    ...oldFiles
+      .filter(({ path, module }) => claims.get(path)?.id !== module)
+      .map((file) => file.module),
+    ...[...claims]
+      .filter(([path, { id }]) => oldFileByPath.get(path)?.module !== id)
+      .map(([, module]) => module.id),
+  ]);
   const canReuse =
     !unfinished &&
     completed &&
     store.beginIndexRun &&
     store.finishIndexRun &&
     store.analysisLinksAt &&
-    store.moduleInputLinksAt &&
-    claims.size === oldFiles.length &&
-    oldFiles.every((file) => claims.get(file.path)?.id === file.module);
+    !!store.moduleInputLinksAt;
+  const reuses = (module: LanguageModule) =>
+    !!canReuse &&
+    module.incrementalAnalysis === true &&
+    completed.get(module.id) === module.version &&
+    (!otherFileSet.size ||
+      module.scopesFileChanges === true ||
+      (module.readsOwnFilesOnly === true && !otherFileSet.has(module.id)));
   // Why a run could not reuse earlier analyses (an observation).
   count(
     `index.reuse.${
-      canReuse
+      canReuse && !otherFileSet.size
         ? "yes"
         : unfinished
           ? "unfinished"
@@ -312,7 +327,7 @@ async function indexStaged(
         undecodable,
         oldFileByPath,
         completed,
-        canReuse: canReuse === true,
+        reuses,
         unfinished,
         retryFailures: options.retryFailures !== false,
         onFileCompared: options.onFileCompared,
@@ -337,15 +352,15 @@ async function indexStaged(
   // Modules that may reuse their earlier analysis are handed the previous
   // records of the files they are given again (C-27).
   const reusing = new Set<string>();
-  if (canReuse)
-    for (const module of registry.modules)
-      if (
-        module.incrementalAnalysis &&
-        module.analyze &&
-        completed?.get(module.id) === module.version &&
-        !incompatible.has(module.id)
-      )
-        reusing.add(module.id);
+  for (const module of registry.modules)
+    if (reuses(module) && module.analyze && !incompatible.has(module.id))
+      reusing.add(module.id);
+  const removedFiles: GraphFile[] = [];
+  for (const { path, module } of oldFiles)
+    if (reusing.has(module) && !claims.has(path)) {
+      const file = await store.getFile(path);
+      if (file) removedFiles.push(file);
+    }
   verifyCapture(
     store,
     registry,
@@ -393,6 +408,7 @@ async function indexStaged(
     staging,
     reusing,
     previousFiles,
+    ...(otherFileSet.size && { removedFiles }),
     dependencies,
     unreadable,
     cacheableFailures,

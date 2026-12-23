@@ -317,6 +317,7 @@ const rust: LanguageModule = {
   ...claims,
   version: VERSION,
   incrementalAnalysis: true,
+  readsOwnFilesOnly: true,
   // Its unscoped resolution input is read a page of files at a time and
   // sent on to the resolve worker, never held whole by this thread.
   readsResolutionInput: true,

@@ -41,6 +41,7 @@ export function typescriptModule(
     dependencyInputs: true,
     reportsAnalysisPath: true,
     incrementalAnalysis: true,
+    readsOwnFilesOnly: true,
     // Other files' links are read through their recorded summaries
     // (stored-summary.ts): their records are read without symbols and links.
     lightAnalysisInput: true,

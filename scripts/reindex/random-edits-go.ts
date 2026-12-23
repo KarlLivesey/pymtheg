@@ -45,6 +45,8 @@ export function goEditor({
     "type-renamed",
     "called-type",
     "called-type",
+    "contract",
+    "contract",
     "embed",
     "embed",
     "import",
@@ -61,6 +63,7 @@ export function goEditor({
   const goTargets = new Map<string, string>();
   let gomodTurn = 0;
   const created: string[] = [];
+  const contracts: { file: string; text: string; there: boolean }[] = [];
   const calledTypes: { file: string; type: string }[] = [];
 
   function goEdit(step: number, file: string, source: string) {
@@ -217,6 +220,29 @@ export function goEditor({
         const text = `\ntype ${name} struct{}\n\nfunc (${name}) ${pick(looseCalls)}() {}\n`;
         calledTypes.push({ file, type: name });
         return { file, kind, text: source + text };
+      }
+      // A package of one interface that nothing names comes, goes with its
+      // only file, and comes back: only its implementers know of it.
+      case "contract": {
+        const known = random() < 0.7 && contracts.length && pick(contracts);
+        if (known) {
+          known.there = !known.there;
+          return known.there
+            ? { file: known.file, kind: "contract-back", text: known.text }
+            : { file: known.file, kind: "contract-gone" };
+        }
+        const method = pick([
+          "String() string",
+          "Error() string",
+          "Close() error",
+        ]);
+        const contract = {
+          file: `c27contract${step}/contract.go`,
+          text: `package c27contract${step}\n\ntype Contract interface{ ${method} }\n`,
+          there: true,
+        };
+        contracts.push(contract);
+        return { file: contract.file, kind, text: contract.text };
       }
       // An interface that types anywhere may implement, by methods of their
       // own or by ones that come to them from an embedded type or a library.

@@ -9,12 +9,18 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { count } from "../../work.js";
+import {
+  filesBefore,
+  importersOfMoved,
+  projectStands,
+} from "./file-changes.js";
 import { directoryOf } from "./gomod.js";
 import {
   type ImportEdit,
   importEdit,
   importSides,
   type ImportSides,
+  reachMayMatter,
 } from "./incremental-imports.js";
 import { type FileFact, TYPE_KINDS } from "./model.js";
 import { receiverBase } from "./resolve-index.js";
@@ -285,7 +291,7 @@ function selects(data: unknown, names: ReadonlySet<string>): boolean {
 /** Types declared in a package on one side of the edit only. */
 function addedOrRemovedTypes(
   files: readonly GraphFile[],
-  previousFiles: ReadonlyMap<string, GraphFile>,
+  filesThen: readonly GraphFile[],
 ): Set<string> {
   const typesOf = (side: readonly GraphFile[]) =>
     new Set(
@@ -296,10 +302,7 @@ function addedOrRemovedTypes(
       ),
     );
   const after = typesOf(files);
-  const before = typesOf([
-    ...files.filter((file) => !previousFiles.has(file.path)),
-    ...previousFiles.values(),
-  ]);
+  const before = typesOf(filesThen);
   return new Set([
     ...[...after].filter((type) => !before.has(type)),
     ...[...before].filter((type) => !after.has(type)),
@@ -336,14 +339,22 @@ export function affectedFiles(
   context: ProjectAnalysisContext,
   toolchain = false,
 ): ReadonlySet<string> | undefined {
-  const { files, previousFiles, changedContextFiles } = context;
+  const {
+    files,
+    previousFiles,
+    changedContextFiles,
+    removedFiles = [],
+  } = context;
   if (
     !previousFiles ||
     changedContextFiles.length ||
     (!toolchain && files.some((file) => dataOf(file.result)?.toolchain))
   )
     return;
-  const dirty = new Set(previousFiles.keys());
+  const then = filesBefore(context);
+  const known = new Set(then.map((file) => file.path));
+  const added = files.filter((file) => !known.has(file.path));
+  const dirty = new Set([...previousFiles.keys(), ...added.map((f) => f.path)]);
   const changedDirectories = new Set<string>();
   /** The declarations that the edits changed, by the names they give. */
   const seeds: { symbol: SymbolDraft; directory: string }[] = [];
@@ -389,7 +400,7 @@ export function affectedFiles(
     const directory = directoryOf(file.path);
     let edit: ImportEdit | undefined;
     if (importsOnly) {
-      sides ??= importSides(context, previousFiles);
+      sides ??= importSides(context, then);
       edit = importEdit(sides, old, file, files);
       if (!edit) return;
       // Any unqualified name may now be another package's.
@@ -407,13 +418,38 @@ export function affectedFiles(
         seeds.push({ symbol, directory });
     changedDirectories.add(directory);
   }
+  if (context.previousOtherFiles) {
+    sides ??= importSides(context, then);
+    if (!projectStands(sides)) return;
+    for (const file of [...added, ...removedFiles]) {
+      const data = dataOf(file.result);
+      // Its declarations come or go, and no name in it reaches further:
+      // what it imports binds in the file alone, and what it embeds in types
+      // of its own.
+      if (
+        !data?.surface ||
+        !data.go ||
+        (!toolchain && data.toolchain) ||
+        file.path.split("/").includes("vendor") ||
+        !(sides.after.files.get(file.path) ?? sides.before.files.get(file.path))
+          ?.pkg ||
+        reachMayMatter(sides, file.path, files)
+      )
+        return;
+      const directory = directoryOf(file.path);
+      for (const symbol of file.result.symbols)
+        if (symbol.kind !== "package") seeds.push({ symbol, directory });
+      changedDirectories.add(directory);
+    }
+    for (const path of importersOfMoved(sides, then, files)) dirty.add(path);
+  }
   if (!changedDirectories.size) return dirty;
   // A member of a type that the edit adds or takes away is read on a value of
   // that type, whose name every declaration that yields one brings: `String`
   // of a new interface changes no other `String`. But a call on a value of no
   // known type lists every method of its name written on a type (`byName`),
   // in any package if it is exported. Nothing else is found that way.
-  const oneSided = addedOrRemovedTypes(files, previousFiles);
+  const oneSided = addedOrRemovedTypes(files, then);
   const calledByName = new Set<string>();
   for (const { symbol, directory } of seeds) {
     const owner = ownerOf(symbol);
@@ -429,7 +465,7 @@ export function affectedFiles(
   // package with a method written on an alias, may move methods from one type
   // to another that nothing here names: the full pass.
   const aliases: Changed = new Map();
-  const sources = [...files, ...previousFiles.values()];
+  const sources = [...files, ...previousFiles.values(), ...removedFiles];
   for (const file of sources)
     for (const symbol of file.result.symbols)
       if (symbol.kind === "alias")
@@ -467,10 +503,7 @@ export function affectedFiles(
     if (owner !== undefined) add(names, owner, directory);
     const receiver = methodData(symbol)?.receiver;
     if (receiver === undefined || !onAlias(symbol, directory)) return;
-    bases ??= [
-      receiverBases(files.map((file) => previousFiles.get(file.path) ?? file)),
-      receiverBases(files),
-    ];
+    bases ??= [receiverBases(then), receiverBases(files)];
     for (const baseOf of bases) {
       const base = baseOf(directory, receiver);
       if (base === undefined) unfollowed = true;
