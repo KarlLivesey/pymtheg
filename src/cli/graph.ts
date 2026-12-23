@@ -5,7 +5,7 @@ import {
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
-import { rustRouteWaits } from "../graph/command-toolchain.js";
+import { rustRouteWaits } from "../graph/rust-route-waits.js";
 import { ONE_RUST_PASS } from "../mcp/rust-upgrade.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import { graphActionNames } from "./help.js";
