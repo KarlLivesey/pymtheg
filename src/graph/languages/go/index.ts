@@ -5,6 +5,7 @@ import { resolve } from "node:path";
 import { synchronousStretch } from "../../sections.js";
 import type {
   AnalyzedFile,
+  GraphFile,
   Json,
   LanguageModule,
   ParseResult,
@@ -175,9 +176,10 @@ async function analyze(
   // With the route on, the source rules' scope holds only together with
   // every file whose toolchain facts changed (added below); without facts
   // (the route unavailable), every file is analysed again.
-  let scope = toolchain
+  const affected = toolchain
     ? facts && affectedFiles(context, true)
     : affectedFiles(context);
+  let scope = affected && new Set(affected);
   if (!toolchain && scope?.size === 0)
     return { files: [], resolutionFiles: [] };
   const layout = readLayout(contextFiles);
@@ -231,14 +233,8 @@ async function analyze(
       )
         (fact.test ? names.test : names.plain).add(symbol.name);
   }
-  // Recompute every file's facts from its parse facts: drop the previous host symbol and overflow notes.
-  const next = new Map<string, ParseResult>();
-  for (const file of files) {
-    if (
-      file.result.status === "failed" ||
-      (!toolchain && scope && !scope.has(file.path))
-    )
-      continue;
+  // A file's facts again from its parse facts: without the previous host symbol and overflow notes.
+  const afresh = (file: GraphFile): ParseResult => {
     const symbols = file.result.symbols.filter(
       (symbol) => symbol.key !== PACKAGE_KEY,
     );
@@ -334,17 +330,31 @@ async function analyze(
       void _closure;
       return { ...link, data: rest };
     });
-    // A previous run's toolchain record is recomputed too.
-    const { toolchain: _fileToolchain, ...fileData } = (file.result.data ??
-      {}) as { [key: string]: Json };
+    // A previous run's toolchain record is recomputed too, and what the
+    // file's types implement.
+    const {
+      toolchain: _fileToolchain,
+      implementers: _implementers,
+      ...fileData
+    } = (file.result.data ?? {}) as { [key: string]: Json };
     void _fileToolchain;
-    next.set(file.path, {
+    void _implementers;
+    return {
       ...file.result,
       ...(file.result.data === undefined ? {} : { data: fileData }),
       symbols,
       links,
-    });
-  }
+    };
+  };
+  const next = new Map<string, ParseResult>();
+  /** With the toolchain route, made for its facts but not to be decided. */
+  const unscoped = new Map<string, ParseResult>();
+  for (const file of files)
+    if (
+      file.result.status !== "failed" &&
+      (toolchain || !scope || scope.has(file.path))
+    )
+      next.set(file.path, afresh(file));
   if (facts)
     for (const [path, result] of next) {
       const status = fileStatus(facts, path);
@@ -376,8 +386,11 @@ async function analyze(
       if (result && !grown.has(file.path) && !sameFacts(file.result, result))
         grown.add(file.path);
     }
-    for (const path of [...next.keys()])
-      if (!grown.has(path)) next.delete(path);
+    for (const [path, result] of [...next])
+      if (!grown.has(path)) {
+        unscoped.set(path, result);
+        next.delete(path);
+      }
     scope = grown;
   }
   // The links are resolved here, once, and the resolution handed to the
@@ -385,6 +398,22 @@ async function analyze(
   // why a link stays open are known only then, and are recorded on the links.
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
   count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
+  let implementers: ReadonlyMap<string, string> = new Map();
+  const implementersFound = (found: ReadonlyMap<string, string>) => {
+    implementers = found;
+    if (!scope) return [];
+    const changed: GraphFile[] = [];
+    for (const file of files) {
+      if (scope.has(file.path) || file.result.status === "failed") continue;
+      const stored = file.result.data as { implementers?: string } | undefined;
+      if (stored?.implementers === found.get(file.path)) continue;
+      const result = unscoped.get(file.path) ?? afresh(file);
+      next.set(file.path, result);
+      changed.push({ ...file, result });
+    }
+    count("analyze.go.implementersChanged", changed.length);
+    return changed;
+  };
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
   const dependencySource = await dependencyParser(context);
@@ -400,10 +429,19 @@ async function analyze(
         ),
         scope,
         dependencySource,
+        implementersFound,
       ),
     ),
   );
   reportUnreadable(context, dependencySource?.unreadable ?? []);
+  for (const [path, result] of next) {
+    const found = implementers.get(path);
+    if (found !== undefined)
+      result.data = {
+        ...(result.data as { [key: string]: Json }),
+        implementers: found,
+      };
+  }
   for (const [path, group] of notes) {
     const result = next.get(path)!;
     result.links = result.links.map((link, index) => {

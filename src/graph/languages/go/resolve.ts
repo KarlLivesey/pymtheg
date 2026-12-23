@@ -153,6 +153,11 @@ export interface GoResolver extends HopBudget {
   memberMethodNames: Map<string, Set<string>>;
   embedsBySource: Map<string, Pick<GraphLink, "file" | "range" | "data">[]>;
   implementers: Map<string, GraphSymbol[]>;
+  /**
+   * Told what the types of each file implement (`implementersByFile`), before
+   * any link is decided: it may add files, with their links, to the scope.
+   */
+  implementersFound?: (found: ReadonlyMap<string, string>) => void;
   /** Proven implementers plus types not refuted (an external embedded type might supply a method). */
   possible: Map<string, GraphSymbol[]>;
   /** Interfaces whose method set is fully known, so their implementer list is complete. */
