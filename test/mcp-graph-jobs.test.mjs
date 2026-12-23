@@ -34,7 +34,7 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
-import { upgradeAfter } from "../dist/mcp/rust-upgrade.js";
+import { upgradeAfter, upgradeTurn } from "../dist/mcp/rust-upgrade.js";
 
 const worker = new URL(
   "./fixtures/mcp-graph/session-worker.mjs",
@@ -165,6 +165,24 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   await graphJobs.close(holding.jobs);
   assert.equal(writing.state, "cancelled");
   assert.equal(holding.jobs.upgrade.child, undefined);
+  // Another server's upgrade is waited for, and no longer once it is killed.
+  const module = new URL("../dist/mcp/rust-upgrade.js", import.meta.url);
+  const other = spawn(
+    process.execPath,
+    [
+      "-e",
+      `import(${JSON.stringify(module.href)}).then(({ upgradeTurn }) => upgradeTurn(${JSON.stringify(root)}, new AbortController().signal)).then((turn) => { console.log("held"); setInterval(() => turn, 1000); });`,
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] },
+  );
+  try {
+    await once(other.stdout, "data");
+    await assert.rejects(upgradeTurn(root, AbortSignal.abort()));
+  } finally {
+    other.kill("SIGKILL");
+  }
+  const turn = await upgradeTurn(root, new AbortController().signal);
+  turn.close();
   rmSync(base, { recursive: true, force: true });
 });
 
