@@ -2,6 +2,8 @@
 //! A fault as the code graph stores it: a message that names the line, and
 //! the whole line's place in UTF-16 units, which JavaScript counts in.
 
+use crate::facts::json::Json;
+use crate::facts::model::Span;
 use crate::token::Fault;
 
 #[derive(Debug, PartialEq, Eq)]
@@ -27,31 +29,32 @@ impl Failure {
         }
     }
 
-    pub fn to_json(&self) -> String {
-        let Failure {
-            message,
+    /// A file that is nested too deep, at `place`, to be walked.
+    pub fn too_deep(source: &str, place: Span) -> Self {
+        let before = &source[..place.start];
+        let line = before.matches('\n').count() + 1;
+        let line_start = before.rfind('\n').map_or(0, |end| end + 1);
+        let column = utf16_length(&before[line_start..]) + 1;
+        let start = utf16_length(before);
+        Failure {
+            message: format!("line {line}, column {column}: nesting deeper than 500 levels"),
             start,
-            end,
-        } = self;
-        let message = json_string(message);
-        format!("{{\"message\":{message},\"range\":{{\"start\":{start},\"end\":{end}}}}}")
+            end: start + utf16_length(&source[place.start..place.end]),
+        }
+    }
+
+    /// The `ParseResult` of a file that cannot be read.
+    pub fn to_json(&self) -> String {
+        let mut out = Json::default();
+        out.raw(r#"{"status":"failed","diagnostics":[{"message":"#);
+        out.string(&self.message);
+        out.raw(r#","range":{"start":"#).number(self.start);
+        out.raw(r#","end":"#).number(self.end);
+        out.raw(r#"}}],"symbols":[],"links":[]}"#);
+        out.into_string()
     }
 }
 
 fn utf16_length(text: &str) -> usize {
     text.chars().map(char::len_utf16).sum()
-}
-
-/// A message quotes the source, so any character can be in it.
-fn json_string(text: &str) -> String {
-    let mut quoted = String::from('"');
-    for character in text.chars() {
-        match character {
-            '"' | '\\' => quoted.extend(['\\', character]),
-            '\0'..='\x1f' => quoted += &format!("\\u{:04x}", u32::from(character)),
-            _ => quoted.push(character),
-        }
-    }
-    quoted.push('"');
-    quoted
 }

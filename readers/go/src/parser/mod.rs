@@ -6,6 +6,7 @@
 //! end, so each loop below stops by itself and no part has to pass it on.
 
 use crate::lexer::{Lexer, Place};
+use crate::names::Names;
 use crate::token::{Fault, Kind, Token};
 use crate::tree::{Id, Role, Shape, Tree};
 
@@ -36,13 +37,27 @@ struct Parser<'a> {
     fault: Option<Fault>,
 }
 
-/// Reads a whole file: its tree and the file's node in it, or the first fault.
-pub fn parse(source: &str) -> Result<(Tree, Id), Fault> {
+/// A file that is valid Go.
+pub struct File<'a> {
+    pub source: &'a str,
+    pub names: Names<'a>,
+    pub tree: Tree,
+    /// The whole file's node.
+    pub root: Id,
+}
+
+/// Reads a whole file, or finds its first fault.
+pub fn parse(source: &str) -> Result<File<'_>, Fault> {
     let mut parser = Parser::new(source);
-    let file = parser.file();
+    let root = parser.file();
     match parser.fault {
         Some(fault) => Err(fault),
-        None => Ok((parser.tree, file)),
+        None => Ok(File {
+            source,
+            names: parser.lexer.names,
+            tree: parser.tree,
+            root,
+        }),
     }
 }
 
