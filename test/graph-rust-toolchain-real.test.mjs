@@ -71,8 +71,18 @@ test(
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
           'mod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n' +
           // One that changes what a name means to code that does not ask for it.
-          '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n',
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
+          '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n' +
+          // Asked for by one of two features, by a flag the build script
+          // prints for `other`, and through a type that is another one then.
+          '#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\npub fn plain(y: &Two) {\n    y.value();\n}\n',
+        "app/build.rs": readFileSync(
+          join(project, "app/build.rs"),
+          "utf8",
+        ).replace(
+          "fn main() {",
+          'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }',
+        ),
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\nother = []\n`,
         "app/src/steps.rs": [
           "pub struct Steps;",
@@ -186,10 +196,24 @@ test(
         [
           // Another version where only `fast` is on.
           ["crate::by_other", undefined],
+          ["crate::flagged", undefined],
           ["crate::picked", undefined],
           ["crate::single", "single"],
+          ["x.value", undefined],
         ],
       );
+      const calls = (of, name) =>
+        of.links
+          .filter(
+            (l) =>
+              l.file === "app/src/lib.rs" &&
+              l.kind === "calls" &&
+              l.targetName === name,
+          )
+          .map((l) => l.targetSymbol?.identity);
+      assert.deepEqual(calls(every, "by_other"), [undefined]);
+      assert.deepEqual(calls(dump, "x.value"), [undefined]);
+      assert.deepEqual(calls(dump, "y.value"), ["impl Two::value"]);
       // No default answer goes, and none is replaced.
       const answers = (of) =>
         of.links

@@ -3,6 +3,7 @@
 // checkout facts gathered by index-selection-facts.ts and gates nothing.
 import type { AnalyzedFile, Json } from "../../types.js";
 import {
+  fileModule,
   inScopeChain,
   lastSegment,
   unmet,
@@ -14,6 +15,8 @@ const STANDARD = new Set(["std", "core", "alloc"]);
 export type Entry =
   | { k: "item"; id: string; written?: string }
   | { k: "generated" }
+  /** A crate, by another name than its own. */
+  | { k: "root"; written: string }
   | { k: "field"; owner: string; name: string }
   | { k: "local"; defined: boolean }
   | { k: "library"; crate: string };
@@ -62,17 +65,6 @@ const typeNamesSelected = (
  */
 // The module identity that declares an item (`ga::gf8` -> `ga`, `ga::impl
 // E8::mk8` -> `ga`), and the module symbols by identity.
-// A file's module path by its place under `src/` (`src/a/b.rs`,
-// `src/a/b/mod.rs` -> `a::b`; `lib.rs` and `main.rs` are the root).
-// Symbol identities are relative to their file.
-const fileModule = (file: string) => {
-  const at = file.lastIndexOf("src/");
-  const parts = (at >= 0 ? file.slice(at + 4) : file)
-    .replace(/\.rs$/, "")
-    .split("/");
-  if (["mod", "lib", "main"].includes(parts.at(-1)!)) parts.pop();
-  return parts.join("::");
-};
 const moduleOfIdentity = (identity: string) => {
   const at = identity.indexOf("impl ");
   const head = at >= 0 ? identity.slice(0, at).replace(/::$/, "") : identity;
@@ -106,15 +98,26 @@ export const importSelects = (
       )
     )
       return true;
-    // A selected glob re-export of the module that declares the item.
-    const fact = selection.symbolFact.get(entry.id);
-    if (!fact || entry.written !== fact.name) return false;
-    const inline = moduleOfIdentity(fact.identity);
-    const module = [fileModule(fact.file), inline].filter(Boolean).join("::");
-    return (selection.selectedGlobsByModule.get(module) ?? []).some(
-      (x) => selects(x.conditions, x.file) && reaches(x, file, scope),
-    );
+    return globSelects(selection, entry, file, scope, selects);
   });
+
+/** Whether a selected glob brings the item: one of the module declaring it. */
+export const globSelects = (
+  selection: SelectionFacts,
+  entry: Entry,
+  file: string,
+  scope: string,
+  selects: (conditions: readonly string[], file: string) => boolean,
+): boolean => {
+  if (entry.k !== "item") return false;
+  const fact = selection.symbolFact.get(entry.id);
+  if (!fact || entry.written !== fact.name) return false;
+  const inline = moduleOfIdentity(fact.identity);
+  const module = [fileModule(fact.file), inline].filter(Boolean).join("::");
+  return (selection.selectedGlobsByModule.get(module) ?? []).some(
+    (x) => selects(x.conditions, x.file) && reaches(x, file, scope),
+  );
+};
 
 /**
  * The site lies inside an item under an attribute macro, and no recorded
@@ -169,7 +172,8 @@ const traceVerdict = (
         return selected;
     } else if (entry.k === "local") {
       if (!entry.defined) return "trace-incomplete";
-    } else if (!STANDARD.has(entry.crate)) dependency = true;
+    } else if (entry.k === "library" && !STANDARD.has(entry.crate))
+      dependency = true;
   }
   return dependency ? "dependency-on-trace" : null;
 };
@@ -277,7 +281,7 @@ function receiverSelection(
   const entries = fn.entries.slice(0, trace.upTo) as Entry[];
   const verdict = traceVerdict(selection, entries, site, true);
   if (verdict) return verdict;
-  if (selection.gatedFunctions.has(trace.enclosing!))
+  if (selection.gatedStatements.has(trace.enclosing!))
     return "selected-receiver";
   const name = lastSegment(l.targetName.split(".").at(-1) ?? "");
   if ((selection.members.get(name) ?? []).some((cs) => unmet(cs, site)))

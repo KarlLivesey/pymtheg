@@ -114,6 +114,7 @@ export interface SelectedTarget {
 export type TraceEntry =
   | { k: "item"; id: string; written?: string }
   | { k: "generated" }
+  | { k: "root"; written: string }
   | { k: "field"; owner: string; name: string }
   | { k: "local"; defined: boolean }
   | { k: "library"; crate: string };

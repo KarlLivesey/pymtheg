@@ -48,6 +48,35 @@ function dnf(s: string, negate = false): Clause[] {
     conjunction ? [new Map<string, boolean>()] : [],
   );
 }
+/** More ways to turn code on than are looked at one by one. */
+const ALTERNATIVES = 16;
+/**
+ * The ways to meet all of these conditions: which parts must hold in each,
+ * and which must not. A way that asks for more than another is left out.
+ * Undefined when there are too many.
+ */
+export function alternatives(
+  conditions: readonly string[],
+): ReadonlyMap<string, boolean>[] | undefined {
+  try {
+    const ways = conditions.reduce<Clause[]>(
+      (all, condition) => and(all, dnf(condition)),
+      [new Map<string, boolean>()],
+    );
+    const least = ways.filter(
+      (way, at) =>
+        !ways.some(
+          (other, i) =>
+            i !== at &&
+            [...other].every(([part, value]) => way.get(part) === value) &&
+            (other.size < way.size || i < at),
+        ),
+    );
+    return least.length > ALTERNATIVES ? undefined : least;
+  } catch {
+    return undefined;
+  }
+}
 /** The features a condition asks to be on, wherever it asks for one. */
 export function wantedFeatures(condition: string, wanted = true): string[] {
   const text = condition.trim();

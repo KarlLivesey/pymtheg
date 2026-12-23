@@ -12,6 +12,12 @@ import { implies } from "./cfg.js";
 import { macroCallOf } from "./toolchain-macro-items.js";
 
 export type SymbolFact = {
+  id: string;
+  /** The type a member is written in an impl of. */
+  owner?: string;
+  scope: string;
+  /** The type written of what it gives: a result, a value, an alias. */
+  type?: string;
   file: string;
   kind: string;
   name: string;
@@ -38,6 +44,10 @@ export type FileImport = {
   conditions: string[];
   /** Source-only resolved it to an item that is not a trait. */
   notTrait: boolean;
+  /** The items source-only knows it may be. */
+  targets: string[];
+  /** The path as written. */
+  path: string;
 };
 
 // Sol review of 3d7fe37e, item 7: selected `use` items by the item
@@ -51,7 +61,24 @@ export type SelectedImport = {
   reexport: boolean;
 };
 
+/** An item or a named `use` under conditions, by the name it has. */
+export interface Version {
+  /** Absent for a `use`. */
+  id?: string;
+  kind: string;
+  file: string;
+  scope: string;
+  conditions: string[];
+  owner?: string;
+  type?: string;
+  /** Of a `use`: the path it names, and whether it can be reached from elsewhere. */
+  path?: string;
+  reexport?: boolean;
+}
+
 export interface SelectionFacts {
+  /** What is under conditions, by name; a Deref impl by `impl Deref for T`. */
+  versions: Map<string, Version[]>;
   /**
    * An item under an attribute macro counts as selected: its macro may read
    * conditions. Not so for which declaration a name means: whatever the
@@ -79,8 +106,8 @@ export interface SelectionFacts {
    * import (`#[cfg(feature = "fast")] pub use ga::*;`).
    */
   selectedGlobsByModule: Map<string, SelectedImport[]>;
-  /** Functions with a cfg-gated statement or item inside them. */
-  gatedFunctions: Set<string>;
+  /** Functions with a cfg-gated statement or item inside, with its conditions. */
+  gatedStatements: Map<string, string[][]>;
   /** The checkout symbols by name, for names written in a type. */
   symbolsByName: Map<string, string[]>;
   /** Items under an attribute macro source-only cannot see through, by file. */
@@ -101,9 +128,22 @@ export const unmet = (conditions: readonly string[], site: readonly string[]) =>
   conditions.some((c) => !implies(site, c));
 export const inScopeChain = (scope: string, site: string) =>
   scope === "" || site === scope || site.startsWith(`${scope}::`);
-/** The module path a glob names, from its scope and written path. */
-const globModule = (scope: string, written: string) => {
-  let at = scope ? scope.split("::") : [];
+/**
+ * A file's module path by its place under `src/` (`src/a/b.rs`,
+ * `src/a/b/mod.rs` -> `a::b`; `lib.rs` and `main.rs` are the root).
+ */
+export const fileModule = (file: string) => {
+  const at = file.lastIndexOf("src/");
+  const parts = (at >= 0 ? file.slice(at + 4) : file)
+    .replace(/\.rs$/, "")
+    .split("/");
+  if (["mod", "lib", "main"].includes(parts.at(-1)!)) parts.pop();
+  return parts.join("::");
+};
+/** The module path a glob names, from its file, scope and written path. */
+const globModule = (file: string, scope: string, written: string) => {
+  const path = (module: string) => (module ? module.split("::") : []);
+  let at = [...path(fileModule(file)), ...path(scope)];
   for (const segment of written.replace(/::\*$/, "").split("::")) {
     if (segment === "crate") at = [];
     else if (segment === "super") at = at.slice(0, -1);
@@ -129,7 +169,15 @@ function symbolFacts(
       const data = (symbol.data ?? {}) as Record<string, Json>;
       identityOf.set(id, `${symbol.kind}\u0000${symbol.identity}`);
       placeOf.set(id, `${f.path}\u0000${symbol.identity}`);
+      const type = [data.returnType, data.valueType, data.aliasType].find(
+        (text): text is string => typeof text === "string" && text !== "",
+      );
+      const owner = implType(symbol.identity);
       symbolFact.set(id, {
+        id,
+        scope: typeof data.scope === "string" ? data.scope : "",
+        ...(owner === undefined ? {} : { owner }),
+        ...(type === undefined ? {} : { type }),
         file: f.path,
         kind: symbol.kind,
         name: symbol.name,
@@ -160,6 +208,38 @@ function symbolFacts(
       });
     });
   });
+}
+
+/** The name of the type an impl member's identity says it belongs to. */
+const implType = (identity: string) =>
+  /(?:^|::)impl\b(?:.*\bfor\s+)?\s*&?\s*(?:[\w]+::)*([A-Za-z_]\w*)[^:]*(?:<.*>)?::\w+$/.exec(
+    identity,
+  )?.[1];
+
+/** Every name with a version under conditions. */
+function versionFacts(selection: SelectionFacts) {
+  const { versions, symbolFact, moduleChain } = selection;
+  const add = (name: string, version: Version) => {
+    const known = versions.get(name);
+    if (known) known.push(version);
+    else versions.set(name, [version]);
+  };
+  for (const [id, fact] of symbolFact) {
+    const conditions = [...fact.conditions, ...(moduleChain.get(id) ?? [])];
+    if (!conditions.some((each) => !each.startsWith("?"))) continue;
+    const { kind, file, scope, owner, type } = fact;
+    const version: Version = {
+      ...{ id, kind, file, scope, conditions },
+      ...(owner === undefined ? {} : { owner }),
+      ...(type === undefined ? {} : { type }),
+    };
+    const deref =
+      kind === "impl" &&
+      /\bDeref(?:Mut)?\s+for\s+&?\s*(?:mut\s+)?([A-Za-z_]\w*)/.exec(
+        fact.identity,
+      );
+    add(deref ? `impl Deref for ${deref[1]!}` : fact.name, version);
+  }
 }
 
 function memberFacts(selection: SelectionFacts) {
@@ -221,6 +301,11 @@ function importFacts(
         glob,
         conditions,
         notTrait: !glob && notTrait,
+        targets: [
+          ...(resolved ? [resolved] : []),
+          ...(resolution?.candidateIds ?? []),
+        ],
+        path: l.targetName.replace(/\s+/g, ""),
       });
       const selected: SelectedImport = {
         name,
@@ -231,12 +316,22 @@ function importFacts(
           typeof data.visibility === "string" && data.visibility !== "private",
       };
       if (conditions.length && !glob) {
+        const known = selection.versions.get(name) ?? [];
+        known.push({
+          kind: "use",
+          file: f.path,
+          scope: selected.scope,
+          conditions,
+          path: l.targetName.replace(/\s+/g, ""),
+          reexport: selected.reexport,
+        });
+        selection.versions.set(name, known);
         const named = selectedImportNames.get(name) ?? [];
         named.push(conditions);
         selectedImportNames.set(name, named);
       }
       if (conditions.length && glob) {
-        const module = globModule(selected.scope, l.targetName);
+        const module = globModule(f.path, selected.scope, l.targetName);
         const list = selectedGlobsByModule.get(module) ?? [];
         list.push(selected);
         selectedGlobsByModule.set(module, list);
@@ -259,7 +354,7 @@ function gatedFunctionFacts(
   updated: Updated,
   byPath: ByPath,
 ) {
-  const { symbolFact, gatedFunctions } = selection;
+  const { symbolFact, gatedStatements } = selection;
   const functionsByFile = new Map<
     string,
     [string, { start: number; end: number; conditions: string[] }][]
@@ -289,16 +384,20 @@ function gatedFunctionFacts(
         ).map(String),
       })),
     ].filter((x) => x.conditions.length);
-    for (const [id, fn] of functions)
-      if (
-        conditioned.some(
-          (x) =>
-            x.range.start > fn.start &&
-            x.range.end <= fn.end &&
-            unmet(x.conditions, fn.conditions),
-        )
-      )
-        gatedFunctions.add(id);
+    for (const [id, fn] of functions) {
+      const inside = conditioned.filter(
+        (x) =>
+          x.range.start > fn.start &&
+          x.range.end <= fn.end &&
+          unmet(x.conditions, fn.conditions),
+      );
+      if (inside.length)
+        gatedStatements.set(id, [
+          ...new Map(
+            inside.map(({ conditions }) => [conditions.join(), conditions]),
+          ).values(),
+        ]);
+    }
   });
 }
 
@@ -370,7 +469,8 @@ export function selectionFacts(
     selectedImportNames: new Map(),
     selectedImportsByTarget: new Map(),
     selectedGlobsByModule: new Map(),
-    gatedFunctions: new Set(),
+    gatedStatements: new Map(),
+    versions: new Map(),
     symbolsByName: new Map(),
     opaqueItems: new Map(),
     bindings: new Map(),
@@ -378,6 +478,7 @@ export function selectionFacts(
   };
   symbolFacts(selection, updated, facts, byPath);
   memberFacts(selection);
+  versionFacts(selection);
   importFacts(selection, updated, facts, byPath, resolutions);
   gatedFunctionFacts(selection, updated, byPath);
   for (const [id, fact] of selection.symbolFact) {

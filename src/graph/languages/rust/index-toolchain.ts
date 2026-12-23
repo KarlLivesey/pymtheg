@@ -251,7 +251,17 @@ export function decideToolchain(
     target: string | undefined,
   ) => {
     const differs = (from: Builds, module: readonly string[]) =>
-      differsByBuild(checkout, from, file, link, rest, module, trace, target);
+      differsByBuild(
+        checkout,
+        from,
+        file,
+        link,
+        rest,
+        module,
+        trace,
+        target,
+        toolchain.functionTraces,
+      );
     const module = modules.get(file) ?? [];
     if (
       !(trace as { configuration?: string } | undefined)?.configuration &&
@@ -262,9 +272,11 @@ export function decideToolchain(
     // only those, the answer must be the same.
     const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
     const own = ((rest.conditions ?? []) as Json[]).map(String);
+    const ways = narrowed(file, [...outer, ...own]);
     return (
       differs(allFeatures, outer) ||
-      differs(narrowed(file, [...outer, ...own]), outer)
+      !ways ||
+      ways.some((builds) => differs(builds, outer))
     );
   };
   updated.forEach((f, i) => {
