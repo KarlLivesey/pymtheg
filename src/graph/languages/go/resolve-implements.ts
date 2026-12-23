@@ -155,15 +155,17 @@ function implementersByFile(
   r: GoResolver,
   decisions: ImplementsDecisions,
 ): Map<string, string> {
-  const rows = new Map<string, unknown[]>();
+  const rows = new Map<string, string[]>();
   for (const [typeId, ifaceId, ...how] of decisions.implementers) {
     const type = r.symbolsById.get(typeId)!;
-    push2(rows, type.file, [typeId, ifaceId, ...how, isGeneric(r, ifaceId)]);
+    const link = [typeId, ifaceId, ...how, isGeneric(r, ifaceId)];
+    push2(rows, type.file, JSON.stringify(link));
   }
   return new Map(
     [...rows].map(([file, links]) => [
       file,
-      contentHash(JSON.stringify(links)).slice(0, 32),
+      // The order of declarations makes no other links.
+      contentHash(links.sort(compareText).join()).slice(0, 32),
     ]),
   );
 }

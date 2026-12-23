@@ -141,41 +141,69 @@ interface Running {
   /** Its memory, as it last said. */
   rss: number;
 }
-/** The runs of groups not yet handed out: `take` gives the next one, in the
- * model's order or, asked for the largest, the one with most source. */
-function groupQueue(
+const sourceOf = (model: ProjectModel, run: readonly number[]) =>
+  run.reduce((sum, at) => sum + model.sourceSize(model.groups[at]!), 0);
+/** Half of the source each worker analyses if all do the same. Runs of
+ * several projects hold no more, so that the last ones to run do not leave
+ * the other workers idle. */
+const halfShare = (model: ProjectModel, workers: number) =>
+  sourceOf(model, [...model.groups.keys()]) / (workers * 2);
+
+/**
+ * The runs of groups not yet handed out. Runs next to each other load much
+ * the same files, and a program starts from the parses of the one before it:
+ * a worker takes the run after its last one. Where another worker has been
+ * already, it goes on in the middle of the longest stretch left.
+ *
+ * So that none starts last and runs on alone, the largest run goes first
+ * where it is one project of more than `large` source, and once no stretch
+ * left holds as much.
+ */
+function runQueue(
   model: ProjectModel,
   runs: readonly (readonly number[])[],
-): { left: number; take: (largest: boolean) => readonly number[] } {
-  const sizes = runs.map((run) =>
-    run.reduce((sum, at) => sum + model.sourceSize(model.groups[at]!), 0),
-  );
-  const inOrder = runs.map((_, at) => at);
-  const bySize = [...inOrder].sort((a, b) => sizes[b]! - sizes[a]!);
-  const taken = new Set<number>();
-  const next = { order: 0, size: 0 };
+  large: number,
+): {
+  left: number;
+  take: (worker: number, bySize: boolean) => readonly number[];
+} {
+  const sizes = runs.map((run) => sourceOf(model, run));
+  const bySizes = [...runs.keys()].sort((a, b) => sizes[b]! - sizes[a]!);
+  const taken = runs.map(() => false);
+  const last = new Map<number, number>();
+  /** The longest stretch left: where it starts, and its source. */
+  const longest = () => {
+    let best = { from: taken.indexOf(false), size: 0 };
+    for (let at = 0, from = 0, size = 0; at < runs.length; at++) {
+      if (taken[at]) [from, size] = [at + 1, 0];
+      else if ((size += sizes[at]!) > best.size) best = { from, size };
+    }
+    return best;
+  };
+  const choose = (worker: number, bySize: boolean) => {
+    const largest = bySizes.find((at) => !taken[at])!;
+    if (bySize && sizes[largest]! > large) return largest;
+    const next = (last.get(worker) ?? -1) + 1;
+    if (next < runs.length && !taken[next]) return next;
+    const { from, size } = longest();
+    if (bySize && size <= large) return largest;
+    let at = from;
+    for (let half = size / 2; (half -= sizes[at]!) > 0; ) at++;
+    return at;
+  };
   const queue = {
     left: runs.length,
-    take(largest: boolean) {
-      let index: number;
-      do index = largest ? bySize[next.size++]! : inOrder[next.order++]!;
-      while (taken.has(index));
-      taken.add(index);
+    /** `bySize`: whether the largest may go first. */
+    take(worker: number, bySize: boolean) {
+      const at = choose(worker, bySize);
+      taken[at] = true;
+      last.set(worker, at);
       queue.left--;
-      return runs[index]!;
+      return runs[at]!;
     },
   };
   return queue;
 }
-/** The most source of projects a worker is handed at once: little enough
- * that the last ones to run do not leave the other workers idle. */
-const runSource = (model: ProjectModel, workers: number) =>
-  Math.min(
-    SHARED_SOURCE,
-    model.groups.reduce((sum, group) => sum + model.sourceSize(group), 0) /
-      (workers * RUNS_PER_WORKER),
-  );
-const RUNS_PER_WORKER = 2;
 
 export async function runAnalysisInWorkers(
   inputs: RunInputs,
@@ -232,9 +260,11 @@ export async function runAnalysisInWorkers(
   );
   /** The groups to hand out, and how many workers may take them: a worker
    * whose place is not below it is told to stop. */
-  const queue = groupQueue(
+  const large = halfShare(model, workers);
+  const queue = runQueue(
     model,
-    projectRuns(model, runSource(model, workers)),
+    projectRuns(model, Math.min(SHARED_SOURCE, large)),
+    large,
   );
   let allowed = Infinity;
   /** Groups whose worker ended on them, to retry alone. */
@@ -372,11 +402,11 @@ export async function runAnalysisInWorkers(
       worker.id < allowed &&
       queue.left
     )
-      // The largest first, so the longest does not start last and run on
-      // alone: only while the running workers' caps together fit the
-      // budget, as the largest then run at once. A worker's first group is
-      // the next in order, so its cost is soon seen (`fits`).
+      // Large projects may run at once only while the running workers'
+      // caps together fit the budget, and none is a worker's first, whose
+      // cost is to be seen soon (`fits`).
       worker.groups = queue.take(
+        worker.id,
         !unmeasured.has(worker) && running.size * cap * MIB <= budget,
       );
     else return worker.child.send({ kind: "stop" });

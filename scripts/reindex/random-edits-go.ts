@@ -15,6 +15,7 @@ export function goEditor({
   goModMeaning,
   nameDelta,
   signatureTargets,
+  looseCalls,
   sourceOf,
   sourceByFile,
 }: {
@@ -24,6 +25,8 @@ export function goEditor({
   goModMeaning: boolean;
   nameDelta: boolean;
   signatureTargets: { file: string; name: string }[];
+  /** Methods called somewhere on a value of no known type. */
+  looseCalls: string[];
   sourceOf: (file: string) => string;
   sourceByFile: Map<string, string>;
 }) {
@@ -36,6 +39,12 @@ export function goEditor({
     "interface",
     "implemented",
     "implemented",
+    "member",
+    "member",
+    "member-gone",
+    "type-renamed",
+    "called-type",
+    "called-type",
     "embed",
     "embed",
     "import",
@@ -52,6 +61,7 @@ export function goEditor({
   const goTargets = new Map<string, string>();
   let gomodTurn = 0;
   const created: string[] = [];
+  const calledTypes: { file: string; text: string }[] = [];
 
   function goEdit(step: number, file: string, source: string) {
     const header = /^package ([\p{L}_][\p{L}\p{N}_]*)[^\S\n]*$/mu.exec(source);
@@ -148,6 +158,56 @@ export function goEditor({
           kind,
           text: source + `\ntype ${name} interface { String() string }\n`,
         };
+      }
+      // A type or interface that others may embed gains a member, loses one
+      // or goes.
+      case "member": {
+        const types = [
+          ...source.matchAll(/^type (\w+) (struct|interface) \{\n/gm),
+        ];
+        if (!types.length) break;
+        const [line, type, what] = pick(types);
+        const member = pick(["String() string", "Close() error", "Lock()"]);
+        return {
+          file,
+          kind,
+          text:
+            what === "struct"
+              ? `${source}\nfunc (*${type}) ${member} { panic(0) }\n`
+              : source.replace(line, `${line}\t${member}\n`),
+        };
+      }
+      case "member-gone": {
+        const members = [
+          ...source.matchAll(/^\t[A-Z]\w*(\(.*\).*| \*?[\w.]+)\n/gm),
+          ...source.matchAll(/^func \(\w+ \*?\w+\) \w+\(.*\).*\{ .* \}\n/gm),
+        ];
+        if (!members.length) break;
+        const { 0: line, index } = pick(members);
+        return {
+          file,
+          kind,
+          text: source.slice(0, index) + source.slice(index + line.length),
+        };
+      }
+      case "type-renamed": {
+        const types = [...source.matchAll(/^type \w+ /gm)];
+        if (!types.length) break;
+        const { 0: line, index } = pick(types);
+        return { file, kind, text: insert(index + line.length - 1, name) };
+      }
+      // A type comes, or goes again, with a method that is called on a value
+      // of no known type: such a call lists every method of its name.
+      case "called-type": {
+        const last = random() < 0.5 ? calledTypes.pop() : undefined;
+        if (last) {
+          const text = sourceOf(last.file).replace(last.text, "");
+          return { file: last.file, kind: "called-type-gone", text };
+        }
+        if (!looseCalls.length) break;
+        const text = `\ntype ${name} struct{}\n\nfunc (${name}) ${pick(looseCalls)}() {}\n`;
+        calledTypes.push({ file, text });
+        return { file, kind, text: source + text };
       }
       // An interface that types anywhere may implement, by methods of their
       // own or by ones that come to them from an embedded type or a library.
