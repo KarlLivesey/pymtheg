@@ -14,8 +14,9 @@
  * - `missing`: the plan connects two records that both have code, and no
  *   graph link joins them while both sides' links are fully resolved.
  * - `unconfirmed`: as missing, but an unresolved graph link that could be
- *   the connection (`plan-drift-open.ts`), or a failed file, is in either
- *   side's code, so absence is not claimed. The reason names that link. A
+ *   the connection (`plan-drift-open.ts`), a call of an interface's or
+ *   trait's member that the other side may answer, or a failed file, is in
+ *   either side's code, so absence is not claimed. The reason names it. A
  *   planned `depends-on` with no code between its records is unconfirmed
  *   too (`notByCode`): a dependency need not be a code connection, so the
  *   code's silence neither confirms nor disproves it.
@@ -29,12 +30,13 @@
 import type { CodeLinkOptions, GraphSummary } from "./code-links-types.js";
 import { withPlan } from "./plan-versions-store.js";
 import { planVersionsSchema, PlanVersionError } from "./plan-versions.js";
-import { dispatchedFrom } from "../graph/command-possible.js";
+import { answeredMembers, dispatchedFrom } from "../graph/command-possible.js";
 import * as graphStore from "../graph/store.js";
 import { ownedSymbolsOf } from "./plan-ownership.js";
 import {
   couldReach,
   openLink,
+  openReason,
   type OpenLink,
   type RecordCode,
   recordCode,
@@ -320,7 +322,12 @@ export async function planDrift(
                 addOpen.run(
                   record,
                   JSON.stringify(
-                    openLink(before ? { ...link, data: before } : link),
+                    before
+                      ? {
+                          ...openLink({ ...link, data: before }),
+                          dispatched: true,
+                        }
+                      : openLink(link),
                   ),
                 );
               for (const target of targets(link))
@@ -443,7 +450,40 @@ export async function planDrift(
         for (const row of openOf.iterate(source)) {
           const link = JSON.parse(String(row.body)) as OpenLink;
           if (couldReach(link, planned, codeOf(target)))
-            return `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`;
+            return openReason(link);
+        }
+        return planned === "calls" || planned === "general"
+          ? answered(source, target)
+          : undefined;
+      };
+      // The members of interfaces that a record's code may answer calls of.
+      const answers = new Map<string, Set<string>>();
+      const answersOf = (record: string) => {
+        let found = answers.get(record);
+        if (!found) {
+          found = new Set(
+            ownedBy.all(record).flatMap((r) => {
+              const symbol = symbolOf(String(r.symbol));
+              return symbol ? answeredMembers(graph, symbol) : [];
+            }),
+          );
+          if (answers.size >= 16) answers.delete(answers.keys().next().value!);
+          answers.set(record, found);
+        }
+        return found;
+      };
+      /** The first call in `source`'s code of an interface's member that
+       * `target`'s code may answer, as a reason. The call is resolved, to the
+       * member: which code runs is known only as it runs. */
+      const answered = (source: string, target: string) => {
+        const members = answersOf(target);
+        if (!members.size) return undefined;
+        for (const row of ownedBy.all(source)) {
+          const id = String(row.symbol);
+          if (!ownersOf(id).includes(source)) continue;
+          for (const link of graphStore.outgoing(graph, id, "calls"))
+            if (targets(link).some((member) => members.has(member)))
+              return openReason({ ...link, dispatched: true });
         }
         return undefined;
       };
