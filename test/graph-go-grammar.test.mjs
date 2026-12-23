@@ -243,7 +243,19 @@ test("letters outside the BMP and files without a last newline are read", async 
 
 const APPENDS = ' +\n\t"\\x00" /* descriptor bytes */ + `raw`'.repeat(350);
 
-test("Go indexes long descriptor concatenations and retains operand links", async () => {
+// Generated code reads every field of a wide row: what is known of `row` is
+// said with each.
+const COLUMNS = Array.from({ length: 200 }, (_, index) => `Column${index}`);
+const ROW = [
+  "package p",
+  "func Row() []string {",
+  `\tvar row struct{ ${COLUMNS.map((name) => `${name} string`).join("; ")} }`,
+  `\treturn []string{${COLUMNS.map((name) => `row.${name}`).join(", ")}}`,
+  "}",
+  "",
+].join("\n");
+
+test("Go indexes long generated code and retains its links", async () => {
   const file = "p/descriptor.go";
   const source = [
     "package p",
@@ -266,10 +278,17 @@ test("Go indexes long descriptor concatenations and retains operand links", asyn
   const { report, links } = await project({
     "go.mod": "module example.com/m\n\ngo 1.22\n",
     [file]: source,
+    "p/row.go": ROW,
     "p/use.go":
       "package p\nfunc Use() string { return Descriptor + Joined(first) }\n",
   });
   assert.deepEqual(report.failed, []);
+  assert.deepEqual(
+    links
+      .filter((link) => link.at.startsWith("row."))
+      .map((link) => link.target?.split(".").at(-1)),
+    COLUMNS,
+  );
   const local = call(links, file, "first");
   assert.equal(local.target, null);
   assert.equal(local.data.reason, "local");

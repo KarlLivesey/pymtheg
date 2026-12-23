@@ -4,7 +4,7 @@
 //! written as JSON at once. What cannot be said exactly is unknown, never a
 //! guess.
 
-use super::json::Json;
+use super::json::{Json, MOST};
 use super::model::LocalType;
 use super::{DEEPEST_VALUE, Extractor};
 use crate::names::{Class, Names};
@@ -20,13 +20,13 @@ impl Extractor<'_> {
     /// A signature: its types in order, without names, one for each name of
     /// a group.
     pub(super) fn function_term(&mut self, parameters: Option<Id>, result: Option<Id>) -> String {
-        let mut out = Json::up_to(self.most);
+        let mut out = Json::default();
         self.write_function(&mut out, parameters, result, 0);
         self.measured(out)
     }
 
     pub(super) fn type_term(&mut self, type_: Id) -> String {
-        let mut out = Json::up_to(self.most);
+        let mut out = Json::default();
         self.write_term(&mut out, Some(type_), 0);
         self.measured(out)
     }
@@ -34,7 +34,7 @@ impl Extractor<'_> {
     /// A finished term, when all of them together do not say too much.
     fn measured(&mut self, term: Json) -> String {
         self.terms += term.place();
-        self.too_large |= term.is_full() || self.terms > self.most;
+        self.too_large |= term.is_full() || self.terms > MOST;
         if self.too_large {
             return UNKNOWN.to_owned();
         }

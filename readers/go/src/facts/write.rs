@@ -6,7 +6,7 @@
 use super::Limit;
 use super::constraints::FileName;
 use super::fingerprint::Tokens;
-use super::json::{Json, Places, boolean, most_for};
+use super::json::{Json, MOST, Places, boolean};
 use super::model::{
     Facts, Function, Link, LinkData, Signature, Span, Symbol, SymbolData, SymbolId, Target,
     TypeFacts, VariableId,
@@ -16,7 +16,7 @@ use super::{Extent, note, surface};
 use crate::parser::File;
 
 /// The `ParseResult` of a file that could be read, unless it is longer than
-/// `most_for` allows.
+/// `json::MOST`.
 pub fn write(file: &File, facts: &Facts, file_name: &str, extent: Extent) -> Result<String, Limit> {
     let mut writer = Writer::new(file, facts, file_name);
     let tokens = (extent == Extent::Whole).then(|| Tokens::new(file));
@@ -60,7 +60,6 @@ pub fn write(file: &File, facts: &Facts, file_name: &str, extent: Extent) -> Res
 
 pub(super) struct Writer<'a> {
     pub json: Json,
-    most: usize,
     pub facts: &'a Facts,
     pub file_name: FileName<'a>,
     pub file: &'a File<'a>,
@@ -74,9 +73,8 @@ pub(super) struct Writer<'a> {
 impl<'a> Writer<'a> {
     fn new(file: &'a File, facts: &'a Facts, file_name: &'a str) -> Self {
         let places = Places::new(file.source);
-        let most = most_for(file.source.len());
         let key = |symbol: &Symbol| {
-            let mut key = Json::up_to(usize::MAX);
+            let mut key = Json::default();
             match symbol.data {
                 SymbolData::File => key.string("file"),
                 _ => {
@@ -88,8 +86,7 @@ impl<'a> Writer<'a> {
         };
         let keys = facts.symbols.iter().map(key).collect();
         Writer {
-            json: Json::up_to(most),
-            most,
+            json: Json::default(),
             facts,
             file_name: FileName::read(file_name),
             file,
@@ -114,12 +111,16 @@ impl<'a> Writer<'a> {
     /// What `write` writes, by itself. All such texts together may have twice
     /// the length of the answer: the surface repeats what the symbols say.
     pub fn apart(&mut self, write: impl FnOnce(&mut Self)) -> String {
-        let around = std::mem::replace(&mut self.json, Json::up_to(self.most));
+        if self.json.is_full() {
+            return String::new();
+        }
+        let around = std::mem::take(&mut self.json);
         write(self);
         let written = std::mem::replace(&mut self.json, around);
         self.apart += written.place();
-        if written.is_full() || self.apart > 2 * self.most {
+        if written.is_full() || self.apart > 2 * MOST {
             self.json.fill();
+            return String::new();
         }
         written.into_string()
     }
