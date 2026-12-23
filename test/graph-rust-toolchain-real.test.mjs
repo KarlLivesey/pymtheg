@@ -69,10 +69,11 @@ test(
           'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
         "app/src/lib.rs":
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
-          'mod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n',
-        "app/src/fast.rs":
-          "pub fn uses() {\n    crate::picked();\n    crate::single();\n}\n",
-        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\n`,
+          'mod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n' +
+          // One that changes what a name means to code that does not ask for it.
+          '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n',
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
+        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\nother = []\n`,
         "app/src/steps.rs": [
           "pub struct Steps;",
           "impl Iterator for Steps {",
@@ -173,17 +174,58 @@ test(
       // name than the one that is kept: no answer, not the kept one.
       const every = await index(project, root, {
         environment,
+        store: "every.sqlite",
         rustAllFeatures: true,
       });
-      const inFast = every.links.filter(
-        (l) => l.file === "app/src/fast.rs" && l.kind === "calls",
-      );
       assert.deepEqual(
-        inFast.map((l) => [l.targetName, l.targetSymbol?.identity]).sort(),
+        every.links
+          .filter((l) => l.file === "app/src/fast.rs" && l.kind === "calls")
+          .sort((a, b) => a.range.start - b.range.start)
+          .map((l) => [l.targetName, l.targetSymbol?.identity])
+          .sort(),
         [
+          // Another version where only `fast` is on.
+          ["crate::by_other", undefined],
           ["crate::picked", undefined],
           ["crate::single", "single"],
         ],
+      );
+      // No default answer goes, and none is replaced.
+      const answers = (of) =>
+        of.links
+          .filter((l) =>
+            l.data?.toolchain?.configuration.includes("default features,"),
+          )
+          .map((l) => [
+            l.file,
+            l.range.start,
+            l.kind,
+            l.targetSymbol?.identity,
+          ]);
+      assert.deepEqual(answers(every), answers(dump));
+      // A requirement on an item a macro makes in such code is waiting, not
+      // missing, until the second run has answered.
+      const read = (file, use) => {
+        const store = openSqliteGraphStore(join(root, file), "tc");
+        try {
+          return use(store, graphView(store, []));
+        } finally {
+          close(store);
+        }
+      };
+      const flash = read("every.sqlite", (store, view) => {
+        const [symbol] = findSymbols(store, { name: "flash" });
+        return {
+          symbol: symbolReference(view, symbol),
+          fingerprint: view.fingerprint(symbol),
+          twins: [],
+        };
+      });
+      assert.deepEqual(
+        ["every.sqlite", "basic.sqlite"].map((file) =>
+          read(file, (_, view) => resolveOne(flash, view, [], true).state),
+        ),
+        ["ok", "unverifiable"],
       );
       // The shipped environment is the code's own; what the build script's
       // cfg switches off has no answer.

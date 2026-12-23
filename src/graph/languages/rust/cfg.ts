@@ -48,6 +48,17 @@ function dnf(s: string, negate = false): Clause[] {
     conjunction ? [new Map<string, boolean>()] : [],
   );
 }
+/** The features a condition asks to be on, wherever it asks for one. */
+export function wantedFeatures(condition: string, wanted = true): string[] {
+  const text = condition.trim();
+  const m = /^(all|any|not)\((.*)\)$/s.exec(text);
+  if (m)
+    return split(m[2]!).flatMap((part) =>
+      wantedFeatures(part, m[1] === "not" ? !wanted : wanted),
+    );
+  const feature = /^feature="([^"\\]+)"$/.exec(text)?.[1];
+  return wanted && feature !== undefined ? [feature] : [];
+}
 /**
  * Whether these flags (as `rustc --print cfg` writes them) meet a condition;
  * undefined when that depends on a part that was not read.

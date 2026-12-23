@@ -8,9 +8,10 @@
  * a package built without `test`.
  */
 import type { AnalyzedFile, Json } from "../../types.js";
-import { valueOf } from "./cfg.js";
+import { valueOf, wantedFeatures } from "./cfg.js";
 import { inScopeChain, type SelectionFacts } from "./index-selection-facts.js";
 import { importSelects, type Entry } from "./index-selection.js";
+import { packageOf } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 
 type Link = AnalyzedFile["result"]["links"][number];
@@ -52,27 +53,78 @@ export const openBuilds = (
   })),
 });
 
+const FEATURE = /^feature="(.*)"$/;
+
+/**
+ * The builds of a run with more features on, as code of a file sees them
+ * that asks for some: the default ones, those it names and what Cargo turns
+ * on with them, in every package of the project.
+ */
+export function narrowBuilds(
+  base: readonly PackageBuilds[],
+  on: readonly PackageBuilds[],
+): (file: string, conditions: readonly string[]) => Builds {
+  const made = new Map<string, Builds>();
+  const defaults = new Map(base.map(({ folder, flags }) => [folder, flags]));
+  const byName = new Map(on.map((pkg) => [pkg.name, pkg]));
+  return (file, conditions) => {
+    const home = packageOf(on, file);
+    const wants = conditions.flatMap((each) => wantedFeatures(each)).sort();
+    const key = JSON.stringify([home?.folder, wants]);
+    const known = made.get(key);
+    if (known) return known;
+    const enabled = new Map(on.map((pkg) => [pkg, new Set<string>()]));
+    const open: [PackageBuilds, string][] = [];
+    for (const pkg of on)
+      for (const flag of defaults.get(pkg.folder) ?? []) {
+        const name = FEATURE.exec(flag)?.[1];
+        if (name !== undefined) open.push([pkg, name]);
+      }
+    if (home) for (const name of wants) open.push([home, name]);
+    for (let next = open.pop(); next; next = open.pop()) {
+      const [pkg, name] = next;
+      if (enabled.get(pkg)!.has(name)) continue;
+      enabled.get(pkg)!.add(name);
+      for (const turnedOn of pkg.features?.[name] ?? []) {
+        const [dep, feature] = turnedOn.split("/");
+        if (feature === undefined) open.push([pkg, turnedOn]);
+        else {
+          const other = byName.get(dep!.replace(/\?$/, ""));
+          if (other) open.push([other, feature]);
+        }
+      }
+    }
+    const narrow = openBuilds(
+      on.map((pkg) => ({
+        folder: pkg.folder,
+        flags: pkg.flags,
+        off: pkg.off,
+        on: pkg.on,
+        dev: pkg.dev,
+        units: [
+          [
+            ...pkg.flags.filter((flag) => !FEATURE.test(flag)),
+            ...[...enabled.get(pkg)!].map(
+              (name) => `feature=${JSON.stringify(name)}`,
+            ),
+          ],
+        ],
+      })),
+    );
+    made.set(key, narrow);
+    return narrow;
+  };
+}
+
 const nothing: Build = {
   flags: new Set(),
   unknown: (flag) => flag !== "test",
 };
 const UNKNOWN = { indexed: nothing, builds: [nothing], shipped: [], dev: [] };
 
-/** The package a file belongs to: the deepest folder that holds it. */
-function packageOf({ packages }: Builds, file: string) {
-  let best: Builds["packages"][number] | undefined;
-  for (const each of packages)
-    if (
-      (each.folder === "" || file.startsWith(`${each.folder}/`)) &&
-      (!best || each.folder.length > best.folder.length)
-    )
-      best = each;
-  return best;
-}
-
 /** Whether conditions decide between the builds a place is in. */
 function placeIn(all: Builds, file: string, conditions: readonly string[]) {
-  const home = packageOf(all, file);
+  const home = packageOf(all.packages, file);
   const value = (each: readonly string[], build: Build, test: boolean) =>
     valueOf(each, build.flags, test, build.unknown);
   // Never built without dev-dependencies.
@@ -83,7 +135,7 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
     );
   /** The builds a place meets those of the item's package in. */
   const met = (where: string) => {
-    const there = packageOf(all, where);
+    const there = packageOf(all.packages, where);
     const { builds, shipped } = there ?? UNKNOWN;
     return (tests ? builds : [...builds, ...shipped]).flatMap((build) =>
       [false, true]
@@ -96,7 +148,7 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
     );
   };
   const decides = (written: readonly string[], where: string): boolean => {
-    const there = packageOf(all, where);
+    const there = packageOf(all.packages, where);
     // What the place itself needs holds wherever the place is.
     const theirs =
       there === home
@@ -112,7 +164,7 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
   };
   /** Whether a place can be in a build unlike the indexed one. */
   const unlike = (where: string): boolean => {
-    const { indexed } = packageOf(all, where) ?? UNKNOWN;
+    const { indexed } = packageOf(all.packages, where) ?? UNKNOWN;
     return met(where).some(
       ({ build, test }) =>
         !test ||

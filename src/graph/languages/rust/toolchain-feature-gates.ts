@@ -11,6 +11,7 @@
  */
 import { posix } from "node:path";
 import type { GraphFile } from "../../types.js";
+import { moduleFiles } from "./toolchain-inactive.js";
 
 /** The project setting that turns the all-features pass on. */
 export const ALL_FEATURES_SETTING = "graph.rustAllFeatures";
@@ -22,15 +23,15 @@ const featureCondition = (conditions: unknown) =>
       ) ?? null)
     : null;
 
-/** Folders a feature-gated `mod` declaration may load, with its condition. */
-function gatedModuleFolders(rust: readonly GraphFile[]): Map<string, string> {
-  const out = new Map<string, string>();
+/** Folders a conditional `mod` declaration may load, with its conditions. */
+function gatedModuleFolders(rust: readonly GraphFile[]) {
+  const out = new Map<string, string[]>();
   for (const file of rust)
     for (const symbol of file.result.symbols) {
       const data = (symbol.data ?? {}) as Record<string, unknown>;
       if (symbol.kind !== "module" || data.inline || data.unit) continue;
-      const condition = featureCondition(data.conditions);
-      if (!condition) continue;
+      const conditions = ((data.conditions ?? []) as unknown[]).map(String);
+      if (!conditions.length) continue;
       const dir = posix.dirname(file.path);
       const stem = posix.basename(file.path, ".rs");
       // A crate root or mod.rs declares children beside it; any other
@@ -38,9 +39,9 @@ function gatedModuleFolders(rust: readonly GraphFile[]): Map<string, string> {
       const base = ["lib", "main", "mod"].includes(stem)
         ? dir
         : posix.join(dir, stem);
-      out.set(posix.join(base, symbol.name), condition);
+      out.set(posix.join(base, symbol.name), conditions);
       if (typeof data.path === "string" && data.path)
-        out.set(posix.join(dir, data.path).replace(/\.rs$/, ""), condition);
+        out.set(posix.join(dir, data.path).replace(/\.rs$/, ""), conditions);
     }
   return out;
 }
@@ -53,52 +54,73 @@ const TARGET_FOLDERS = {
   bench: "benches",
 };
 
-/** Target roots a manifest gates behind `required-features`. */
+/** Target roots a manifest gates behind `required-features`, with those. */
 function requiredFeatureRoots(
   manifests: readonly { path: string; text?: string | undefined }[],
-): Set<string> {
-  const out = new Set<string>();
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
   for (const manifest of manifests) {
     if (!manifest.text || posix.basename(manifest.path) !== "Cargo.toml")
       continue;
     const dir = posix.dirname(manifest.path);
     for (const block of manifest.text.split(/^\s*\[\[/m).slice(1)) {
       const kind = /^(bin|example|test|bench)\]\]/.exec(block)?.[1];
-      if (!kind || !/^\s*required-features\s*=/m.test(block)) continue;
+      const required = /^\s*required-features\s*=\s*\[([^\]]*)\]/m.exec(block);
+      if (!kind || !required) continue;
+      const features = [...required[1]!.matchAll(/"([^"]+)"/g)].map(
+        ([, name]) => `feature=${JSON.stringify(name)}`,
+      );
       const path = /^\s*path\s*=\s*"([^"]+)"/m.exec(block)?.[1];
       const name = /^\s*name\s*=\s*"([^"]+)"/m.exec(block)?.[1];
       const folder = TARGET_FOLDERS[kind as keyof typeof TARGET_FOLDERS];
-      if (path) out.add(posix.normalize(posix.join(dir, path)));
+      if (path) out.set(posix.normalize(posix.join(dir, path)), features);
       else if (name) {
-        out.add(posix.join(dir, folder, `${name}.rs`));
-        out.add(posix.join(dir, folder, name, "main.rs"));
+        out.set(posix.join(dir, folder, `${name}.rs`), features);
+        out.set(posix.join(dir, folder, name, "main.rs"), features);
       }
     }
   }
   return out;
 }
 
-/** Each of `skipped` that some feature may compile, with its gate. */
-export function featureGates(
-  skipped: readonly GraphFile[],
+/**
+ * The conditions each of these files is compiled under: those of the `mod`
+ * declarations above it and the features its Cargo target requires.
+ */
+export function fileConditions(
+  files: readonly GraphFile[],
   rust: readonly GraphFile[],
   contexts: readonly { path: string; text?: string | undefined }[],
-): Map<string, string> {
-  const out = new Map<string, string>();
-  if (!skipped.length) return out;
+): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  if (!files.length) return out;
   const folders = gatedModuleFolders(rust);
-  const roots = requiredFeatureRoots(contexts);
-  for (const file of skipped) {
-    if (roots.has(file.path)) {
-      out.set(file.path, "required-features");
-      continue;
-    }
-    const module = file.path.replace(/(\/mod)?\.rs$/, "");
-    for (const [folder, condition] of folders)
-      if (module === folder || module.startsWith(`${folder}/`)) {
-        out.set(file.path, condition);
-        break;
-      }
+  const byPath = new Map(rust.map((file) => [file.path, file]));
+  const targets = [...requiredFeatureRoots(contexts)].map(
+    ([root, features]) => ({ features, reached: moduleFiles([root], byPath) }),
+  );
+  for (const { path } of files) {
+    const module = path.replace(/(\/mod)?\.rs$/, "");
+    const conditions = [
+      ...targets.flatMap(({ features, reached }) =>
+        reached.has(path) ? features : [],
+      ),
+      ...[...folders].flatMap(([folder, own]) =>
+        module === folder || module.startsWith(`${folder}/`) ? own : [],
+      ),
+    ];
+    if (conditions.length) out.set(path, [...new Set(conditions)]);
   }
   return out;
 }
+
+/** Those files that some feature may compile, with the condition naming it. */
+export const featureGates = (
+  conditions: ReadonlyMap<string, readonly string[]>,
+): Map<string, string> =>
+  new Map(
+    [...conditions].flatMap(([path, own]) => {
+      const gate = featureCondition(own);
+      return gate === null ? [] : [[path, gate]];
+    }),
+  );

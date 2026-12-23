@@ -159,6 +159,9 @@ export interface PackageBuilds {
   on: string[];
   /** Folders with only tests, benches and examples: built with dev edges. */
   dev: string[];
+  /** Its name and its features with what each turns on, as in its manifest. */
+  name?: string;
+  features?: Record<string, string[]>;
 }
 
 /** A package's own cfgs: its features and what its build script set. */
@@ -231,6 +234,8 @@ export function packageBuilds(
         off: roots(false),
         on: roots(true),
         dev: devFolders(pkg.targets),
+        name: pkg.name,
+        features: pkg.features ?? {},
       };
     });
 }

@@ -39,7 +39,9 @@ import {
 import {
   ALL_FEATURES_SETTING,
   featureGates,
+  fileConditions,
 } from "./toolchain-feature-gates.js";
+import { waitingPackages, whyOff } from "./toolchain-features.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
@@ -84,8 +86,10 @@ export interface RouteAnswers {
   allFeaturesBuilds?: PackageBuilds[];
   /** Files answered by the all-features pass, with its configuration. */
   configurations?: ReadonlyMap<string, string>;
-  /** With the pass off: files a non-default feature compiles, with the gate. */
-  featureGates?: ReadonlyMap<string, string>;
+  /** The conditions of the files the default pass did not index. */
+  fileConditions?: ReadonlyMap<string, string[]>;
+  /** Why links that wait for a feature have no answer. */
+  whyOff?: string;
 }
 
 /**
@@ -379,10 +383,9 @@ async function route(
     libraryImpls,
     missingSites,
   );
-  // Rust files the default configuration does not compile. One behind a
-  // non-default feature is answered by a second pass with every feature on,
-  // when the project opts in (`graph.rustAllFeatures`; it costs a second
-  // rust-analyzer run); otherwise its links say which feature and setting.
+  // Code the default configuration does not compile, in files of its own or
+  // inside others. What waits for a feature is answered by a second pass,
+  // which a later run of the route makes: this one's answers are stored first.
   const configurations = new Map<string, string>();
   let allFeaturesBuilds: AnalyzerRun["builds"];
   const unindexed = rust.filter(
@@ -391,12 +394,18 @@ async function route(
       !indexed.has(file.path) &&
       !(file.path in withheld),
   );
-  const gates =
+  const conditions =
     !partial.length && !plan.manifest
-      ? featureGates(unindexed, rust, contexts)
-      : new Map<string, string>();
+      ? fileConditions(unindexed, rust, contexts)
+      : new Map<string, string[]>();
+  const gates = featureGates(conditions);
+  const builds = run.builds ?? [];
+  const waiting =
+    !partial.length && !plan.manifest
+      ? waitingPackages(rust, builds, conditions)
+      : [];
   const allFeatures =
-    missingSites && gates.size
+    missingSites && (gates.size || waiting.length)
       ? await allFeaturesPass(
           request,
           {
@@ -410,7 +419,9 @@ async function route(
             base,
             controls,
             cacheOnly:
-              !!previous || request.rustRefresh?.mode === "source-first",
+              !run.cached ||
+              !!previous ||
+              request.rustRefresh?.mode === "source-first",
             projectId,
             libraryImpls,
             configuration: (second) =>
@@ -422,12 +433,9 @@ async function route(
           joined,
           items,
           configurations,
-          (builds) => (allFeaturesBuilds = builds),
+          (second) => (allFeaturesBuilds = second),
         )
       : undefined;
-  // A cached default pass alone cannot satisfy an all-features request.
-  // The CLI and MCP schedule the missing work only for a stale route.
-  if (allFeatures?.state === "pending") return pendingRoute(request);
   request.note({
     status: "available",
     rustAnalyzer: install.analyzer,
@@ -471,8 +479,9 @@ async function route(
       install.analyzerVersion,
       configuration,
       configurations,
-      allFeatures ? new Map() : gates,
     ),
+    whyOff: whyOff(allFeatures),
+    fileConditions: conditions,
     ...(run.builds ? { builds: run.builds } : {}),
     ...(allFeaturesBuilds ? { allFeaturesBuilds } : {}),
   };
@@ -522,8 +531,6 @@ function routeAnswers(
   configuration: string,
   /** Files answered by the all-features pass, with its configuration. */
   configurations: ReadonlyMap<string, string> = new Map(),
-  /** With that pass off: files a non-default feature compiles, with the gate. */
-  gates: ReadonlyMap<string, string> = new Map(),
 ): Omit<RouteAnswers, "items"> {
   const libraryAnswers = new Map<string, Map<number, LibraryAnswer>>();
   for (const [path, group] of joined.libraryAnswers) {
@@ -552,7 +559,6 @@ function routeAnswers(
     rustAnalyzer,
     configuration,
     ...(configurations.size ? { configurations } : {}),
-    ...(gates.size ? { featureGates: gates } : {}),
   };
 }
 

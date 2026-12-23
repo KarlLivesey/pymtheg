@@ -46,6 +46,7 @@ export interface Metadata {
     manifest_path?: string;
     source?: string | null;
     targets: MetadataTarget[];
+    features?: Record<string, string[]>;
     edition?: string;
     repository?: string | null;
     authors?: string[];

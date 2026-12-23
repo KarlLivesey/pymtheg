@@ -77,7 +77,6 @@ import {
   cargoBuildTarget,
   cargoRunFacts,
   checkSelectedBinary,
-  featureArguments,
 } from "./toolchain-cargo-run.js";
 import { builtProject } from "./toolchain-build.js";
 import type { ConditionalSource } from "./toolchain-inactive.js";
@@ -276,8 +275,8 @@ export async function runAnalyzer(
   // rust-analyzer reports diagnostics under the physical working directory.
   // Match those paths even when the cache is reached through a symlink.
   const runs = await realpath(workDir);
-  // The runs of one checkout, toolchain and configuration share a warm
-  // folder: its Cargo home (the crate sources Cargo unpacks) and its target
+  // The runs of one checkout and toolchain share a warm folder, whatever
+  // features they have on (most of what they build is the same): its Cargo home (the crate sources Cargo unpacks) and its target
   // folder (build scripts, proc macros, dependencies) are kept, so Cargo's
   // own fingerprints decide what to build again, as in a developer's next
   // `cargo check`. The project is copied afresh for every run. A run that
@@ -291,11 +290,7 @@ export async function runAnalyzer(
       install.host,
       install.sysroot,
       manifest ?? "",
-      controls.noDefaultFeatures
-        ? "no-default-features"
-        : controls.allFeatures
-          ? "all-features"
-          : "default",
+      controls.noDefaultFeatures ? "no-default-features" : "default",
     ).slice(0, 32)}`,
   );
   const warmLock = lockRun(`${warm}.lock`);
@@ -457,6 +452,10 @@ export async function runAnalyzer(
       ? new Map(sources.map((file) => [file.path, file.text]))
       : undefined;
     mark("cargoFacts");
+    const features = [
+      ...(controls.noDefaultFeatures ? ["--no-default-features"] : []),
+      ...(controls.allFeatures ? ["--all-features"] : []),
+    ];
     const cargoRun = await cargoRunFacts(install, env, options, {
       root,
       project,
@@ -465,8 +464,7 @@ export async function runAnalyzer(
       targets,
       manifest,
       capturedSources,
-      noDefaultFeatures: controls.noDefaultFeatures,
-      allFeatures: controls.allFeatures,
+      features,
       macroInputsCaptured,
       macroManifests,
     });
@@ -512,7 +510,7 @@ export async function runAnalyzer(
             project,
             sysroot: recording.sysroot,
             target: manifest ? buildFor : undefined,
-            features: featureArguments(controls),
+            features,
           })
         : undefined;
     const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");

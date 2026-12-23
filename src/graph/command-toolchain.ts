@@ -66,8 +66,9 @@ export interface ToolchainModuleState {
    */
   degraded?: string[];
   /**
-   * Rust: the all-features pass over the files the default configuration
-   * does not compile: how many, and whether it was used.
+   * Rust: the second pass, over code the default configuration does not
+   * compile: the files it leaves out whole, and whether the pass was used
+   * or is pending (the next index makes it).
    */
   allFeatures?: {
     files: number;
@@ -118,6 +119,14 @@ export interface ToolchainState {
   go?: ToolchainModuleState;
   rust?: ToolchainModuleState;
 }
+
+/**
+ * Whether an index has more of the Rust route to run: its default pass, or
+ * then the second one. Each index runs one and stores its answers.
+ */
+export const rustRouteWaits = (
+  rust: Pick<ToolchainModuleState, "state" | "allFeatures"> | undefined,
+): boolean => rust?.state === "stale" || rust?.allFeatures?.state === "pending";
 
 const notesOf = (
   module: string,
@@ -233,12 +242,9 @@ function rustState(
             ...(reason === undefined ? {} : { reason }),
             ...(degraded ? { degraded: degraded.slice(0, 20) } : {}),
           }))(
-            available.allFeatures as {
-              files: number;
-              state: string;
-              reason?: string;
-              degraded?: string[];
-            },
+            available.allFeatures as NonNullable<
+              ToolchainModuleState["allFeatures"]
+            >,
           ),
         }
       : {}),

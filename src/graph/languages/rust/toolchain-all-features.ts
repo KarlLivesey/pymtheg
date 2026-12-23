@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 /**
  * The Rust route's second pass. rust-analyzer compiles one configuration,
- * default features, so a module behind a non-default feature
- * (`#[cfg(feature = "x")] mod m;`) is never indexed and its links get no
- * answer. When the default pass leaves Rust files unindexed, the route runs
- * again with every feature on and fills missing files and sites, each answer
- * recording that configuration (D17 clarified: an answer holds for the
- * configuration it records). Features that cannot be on together may make
- * a build script fail; that withholds only what depends on it (#349), and
- * anything else that makes this pass partial leaves those files
- * source-only.
+ * default features, so code behind another feature gets no answer. With
+ * `graph.rustAllFeatures`, once the default answers are stored the route
+ * runs again with every feature on and fills in what the first pass did not
+ * index or had switched off, each answer recording that configuration (D17
+ * clarified: an answer holds for the configuration it records). Features
+ * that cannot be on together may make a build script fail; that withholds
+ * only what depends on it (#349), and anything else that makes this pass
+ * partial leaves that code without an answer.
  */
 import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
@@ -107,6 +106,37 @@ function dropOtherVersions(
       if (here.get(id) !== there.get(id)) group.delete(index);
 }
 
+/**
+ * Takes out the pass's answers that name an item it also names, in code both
+ * runs have, where the first run names another: which of the two is meant
+ * there depends on the features, so nothing says it for the rest.
+ */
+function dropWhatDiffers(pass: JoinOutcome, joined: JoinOutcome): number {
+  const named = (from: JoinOutcome, file: string, index: number) => {
+    const library = from.libraryAnswers.get(file)?.get(index);
+    return library
+      ? `${library.unit} ${library.symbol}`
+      : from.answers.get(file)?.get(index);
+  };
+  const differs = new Set<string>();
+  const groups = [pass.answers, pass.libraryAnswers];
+  for (const [file, group] of groups.flatMap((answers) => [...answers]))
+    for (const index of group.keys()) {
+      const first = named(joined, file, index);
+      const second = named(pass, file, index);
+      if (first && second && first !== second) differs.add(second);
+    }
+  let dropped = 0;
+  if (differs.size)
+    for (const [file, group] of groups.flatMap((answers) => [...answers]))
+      for (const index of [...group.keys()])
+        if (differs.has(named(pass, file, index)!)) {
+          group.delete(index);
+          dropped++;
+        }
+  return dropped;
+}
+
 /** Only absent occurrences qualify. A rejected or ambiguous occurrence stays
  * rejected and an existing answer keeps the default pass's trace. */
 function fillMissingSites(
@@ -178,7 +208,7 @@ export async function allFeaturesPass(
     workDir: string;
     base: Awaited<ReturnType<typeof routeKey>>;
     controls: RunControls;
-    /** A query's check or a source-first index loads a kept pass only. */
+    /** A run that leaves this pass to the next one loads a kept one only. */
     cacheOnly: boolean;
     projectId: string;
     libraryImpls: LibraryImpls;
@@ -251,6 +281,7 @@ export async function allFeaturesPass(
   for (const [file, own] of pass.items)
     if (answered.has(file)) items.set(file, own);
   dropOtherVersions(pass, items, args.rust, args.projectId);
+  const differs = dropWhatDiffers(pass.joined, joined);
   for (const [file, group] of pass.joined.answers)
     if (answered.has(file)) {
       joined.answers.set(file, group);
@@ -286,6 +317,7 @@ export async function allFeaturesPass(
     documents: pass.joined.documents,
     answeredFiles: answered.size,
     buildScriptWithheld: pass.scriptWithheld,
+    ...(differs ? { differs } : {}),
     join: pass.joined.counts as unknown as Json,
   };
 }

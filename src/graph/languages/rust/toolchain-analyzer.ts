@@ -146,7 +146,8 @@ export async function analyzerIndex(
     return { unavailable: `the index is larger than ${SCIP_LIMIT} bytes` };
   const captured = await readCacheFile(output, SCIP_LIMIT, true, signal);
   const scip = captured.bytes!;
-  const missing = units && (await unfinished(target, units));
+  const missing =
+    built?.missing ?? (units && (await unfinished(target, units)));
   // An unfinished build script leaves only its own package's output
   // missing; the route withholds what depends on it (toolchain-script-gaps).
   if (missing)

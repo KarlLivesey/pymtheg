@@ -17,13 +17,18 @@ import {
 } from "./index-input.js";
 import { lastSegment, selectionFacts } from "./index-selection-facts.js";
 import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
-import { differsByBuild, openBuilds } from "./index-builds.js";
+import {
+  differsByBuild,
+  narrowBuilds,
+  openBuilds,
+  type Builds,
+} from "./index-builds.js";
+import { wantedFeatures } from "./cfg.js";
 import {
   isSwitchedOff,
   standsSwitchedOff,
   switchedOffCode,
 } from "./index-switched-off.js";
-import { ALL_FEATURES_SETTING } from "./toolchain-feature-gates.js";
 
 const DISAGREEMENT_LIMIT = 50;
 
@@ -234,26 +239,34 @@ export function decideToolchain(
   const modules = new Map(updated.map((f) => [f.path, moduleOf(f.path)]));
   const builds = openBuilds(toolchain.builds);
   const allFeatures = openBuilds(toolchain.allFeaturesBuilds);
+  const narrowed = narrowBuilds(
+    toolchain.builds ?? [],
+    toolchain.allFeaturesBuilds ?? [],
+  );
   const buildDiffers = (
     file: string,
     link: AnalyzedFile["result"]["links"][number],
     rest: Record<string, Json>,
     trace: Json | undefined,
     target: string | undefined,
-  ) =>
-    differsByBuild(
-      checkout,
-      ((trace as { configuration?: string } | undefined)?.configuration ??
-        toolchain.configurations?.[file])
-        ? allFeatures
-        : builds,
-      file,
-      link,
-      rest,
-      modules.get(file) ?? [],
-      trace,
-      target,
+  ) => {
+    const differs = (from: Builds, module: readonly string[]) =>
+      differsByBuild(checkout, from, file, link, rest, module, trace, target);
+    const module = modules.get(file) ?? [];
+    if (
+      !(trace as { configuration?: string } | undefined)?.configuration &&
+      !toolchain.configurations?.[file]
+    )
+      return differs(builds, module);
+    // The second pass has more features on than this code asks for: with
+    // only those, the answer must be the same.
+    const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
+    const own = ((rest.conditions ?? []) as Json[]).map(String);
+    return (
+      differs(allFeatures, outer) ||
+      differs(narrowed(file, [...outer, ...own]), outer)
     );
+  };
   updated.forEach((f, i) => {
     const a = byPath.get(f.path);
     if (!a) return;
@@ -263,7 +276,15 @@ export function decideToolchain(
       if (!("tc" in data)) {
         // A file only a non-default feature compiles: the default pass has
         // no answer there, and the link says what would give one.
-        const gate = toolchain.featureGates?.[f.path];
+        const outer = toolchain.configurations?.[f.path]
+          ? undefined
+          : toolchain.fileConditions?.[f.path];
+        const own = ((data.conditions ?? []) as Json[]).map(String);
+        const gate = outer?.some((each) => wantedFeatures(each).length);
+        const waits = [...(outer ?? []), ...own].find(
+          (each) => wantedFeatures(each).length,
+        );
+        const featureGate = waits && `${waits}; ${toolchain.whyOff}`;
         const known = resolutions.get(facts[i]!.links[j]!.id);
         if (
           !gate &&
@@ -275,7 +296,11 @@ export function decideToolchain(
           bump("none:switched-off");
           return {
             ...l,
-            data: { ...data, toolchainOutcome: "none:switched-off" },
+            data: {
+              ...data,
+              toolchainOutcome: "none:switched-off",
+              ...(featureGate ? { featureGate } : {}),
+            },
           };
         }
         if (!gate) return l;
@@ -285,7 +310,7 @@ export function decideToolchain(
           data: {
             ...data,
             toolchainOutcome: "none:feature-off",
-            featureGate: `${gate}; set ${ALL_FEATURES_SETTING} to answer it`,
+            ...(featureGate ? { featureGate } : {}),
           },
         };
       }

@@ -52,8 +52,10 @@ export type RustAnalysisInput = {
     allFeaturesBuilds?: PackageBuilds[];
     /** Files the all-features pass answered, with its configuration. */
     configurations?: Record<string, string>;
-    /** With that pass off: files a non-default feature compiles, with the gate. */
-    featureGates?: Record<string, string>;
+    /** The conditions of the files the default pass did not index. */
+    fileConditions?: Record<string, string[]>;
+    /** Why links that wait for a feature have no answer. */
+    whyOff?: string;
   };
   /** C-36: annotate only these files; every file still supplies facts. */
   scope?: readonly string[];

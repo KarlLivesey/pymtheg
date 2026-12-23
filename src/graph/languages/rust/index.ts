@@ -549,9 +549,10 @@ const rust: LanguageModule = {
               ...(route.configurations
                 ? { configurations: Object.fromEntries(route.configurations) }
                 : {}),
-              ...(route.featureGates
-                ? { featureGates: Object.fromEntries(route.featureGates) }
+              ...(route.fileConditions?.size
+                ? { fileConditions: Object.fromEntries(route.fileConditions) }
                 : {}),
+              ...(route.whyOff ? { whyOff: route.whyOff } : {}),
             },
           }
         : {}),

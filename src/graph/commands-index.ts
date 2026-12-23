@@ -177,7 +177,12 @@ export async function runCommandIndex(
           const rust = baseline?.toolchain?.rust;
           const state =
             rust?.state ?? graphStore.baselineRustToolchainState(currentStore);
-          if (state === "used")
+          // An index makes a second pass that waits; anything else leaves it.
+          const second =
+            request.command === "index" &&
+            !request.rustSourceFirst &&
+            rust?.allFeatures?.state === "pending";
+          if (state === "used" && !second)
             rustRefresh =
               rust?.key && rust.rustProbe && rust.key !== invalidatedRustKey
                 ? { mode: "check", key: rust.key, probe: rust.rustProbe }
