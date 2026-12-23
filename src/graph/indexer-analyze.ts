@@ -241,6 +241,13 @@ export async function analyzeModule(
     !keeping &&
     !!store.lightFilesAt &&
     !!store.filesAt;
+  const setting = options.toolchains?.[module.id];
+  const kinds =
+    setting === undefined || setting === false || setting === null
+      ? module.analysisLinkKinds
+      : undefined;
+  /** Unchanged records may lack symbols or links. */
+  const partial = light || !!kinds;
   const files = await stage(`analyze.${module.id}.input`, async () =>
     reader
       ? []
@@ -250,11 +257,11 @@ export async function analyzeModule(
           ? await keptAnalysisInput(
               keeping,
               claimed,
-              async (paths) => await store.filesAt!(paths),
+              async (paths) => await store.filesAt!(paths, kinds),
               store.writeMark!(),
             )
           : store.filesAt && store.fileSummaries
-            ? await store.filesAt(claimed)
+            ? await store.filesAt(claimed, kinds)
             : (await store.files()).filter((file) => file.module === module.id),
   );
   count(
@@ -313,7 +320,7 @@ export async function analyzeModule(
             )
           ).map((file) => [file.path, file]),
         )
-      : light
+      : partial
         ? new Map(
             (
               await fullRecords(
@@ -398,7 +405,6 @@ export async function analyzeModule(
   try {
     if (ownContexts.some((file) => file.status === "failed"))
       throw Error("Project context could not be captured");
-    const setting = options.toolchains?.[module.id];
     const toolchain: ToolchainRequest | undefined =
       setting === undefined || setting === false || setting === null
         ? undefined
@@ -445,7 +451,7 @@ export async function analyzeModule(
               }
             : {}),
           ...(emits ? { emit, reviseEmitted } : {}),
-          ...(light ? { fullRecords } : {}),
+          ...(partial ? { fullRecords } : {}),
           contextFiles: ownContexts,
           runState: runStateOf(run.runStates, module.id),
           otherFiles: [...run.claims]
