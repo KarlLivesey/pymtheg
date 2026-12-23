@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! What a file declares, from its tree alone: a port of
-//! src/graph/languages/go/extract*.ts, rule for rule. This file holds the
-//! state of the walk and what every part shares.
+//! What a file declares and uses, from its tree alone, as
+//! src/graph/languages/go/model.ts describes it. This file holds the state of
+//! the walk and what every part shares.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -9,16 +9,24 @@ use std::rc::Rc;
 use crate::names::{Class, Name, Names};
 use crate::parser::File;
 use crate::tree::{Id, Role, Shape, Tree};
-use model::{FILE, Facts, LocalType, Span, Symbol, SymbolData, SymbolId, Value, ValueId};
+use model::{
+    Expression, FILE, Facts, Link, LinkData, LocalType, Qualifier, Span, Symbol, SymbolData,
+    SymbolId, Target, Value, ValueId, VariableId,
+};
 use scopes::Scopes;
 
+mod bodies;
 mod constraints;
 mod declarations;
 mod describe;
+mod fingerprint;
 pub mod json;
+mod locals;
 pub mod model;
+mod note;
 mod scopes;
 mod signatures;
+mod surface;
 mod terms;
 mod text;
 mod type_declarations;
@@ -34,6 +42,14 @@ const DEEPEST_VALUE: usize = 64;
 /// Syntax nested deeper than this is not walked: the file fails.
 const DEEPEST_WALK: usize = 500;
 
+/// How much of a file is wanted.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Extent {
+    Whole,
+    /// A dependency's declarations: no bodies, notes or fingerprints.
+    Declarations,
+}
+
 /// Why the facts of a valid file are not given.
 pub enum Limit {
     /// The syntax at this place is nested too deep to walk.
@@ -43,15 +59,18 @@ pub enum Limit {
 }
 
 /// A file's facts, unless they pass a limit.
-pub fn extract(file: &File, file_name: &str) -> Result<Facts, Limit> {
+pub fn extract(file: &File, file_name: &str, extent: Extent) -> Result<Facts, Limit> {
     let mut extractor = Extractor {
         file,
         tree: &file.tree,
         names: &file.names,
         file_name,
+        extent,
         facts: Facts::default(),
         scopes: Scopes::new(file.names.count()),
         owner: FILE,
+        local_calls: Vec::new(),
+        returns: None,
         identities: HashSet::new(),
         unnamed_counts: HashMap::new(),
         outer_owner: None,
@@ -74,10 +93,17 @@ struct Extractor<'a> {
     names: &'a Names<'a>,
     /// The file's name, without its folder.
     file_name: &'a str,
+    extent: Extent,
     facts: Facts,
     scopes: Scopes,
-    /// The declaration being walked: the one that uses the names found.
+    /// The declaration being walked: the source of the links found.
     owner: SymbolId,
+    /// Calls of a local variable, by link: what they call is settled at the
+    /// file's end.
+    local_calls: Vec<(usize, VariableId)>,
+    /// What each `return` of the function being walked gives. None inside a
+    /// function literal, whose results are not the function's.
+    returns: Option<Vec<Vec<Returned>>>,
     /// The identities given to types in functions and to unnamed structs.
     identities: HashSet<Rc<str>>,
     /// How many unnamed structs each owner has, those that embed something
@@ -91,6 +117,15 @@ struct Extractor<'a> {
     /// How much text the terms are together.
     terms: usize,
     too_large: bool,
+}
+
+/// What a `return` gives in one place.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Returned {
+    Literal,
+    Nil,
+    Variable(VariableId),
+    Other,
 }
 
 /// Reading the tree: parentheses mean nothing, so every child is read
@@ -157,6 +192,11 @@ impl<'a> Extractor<'a> {
         self.name(node)
             .filter(|name| Names::class(*name) != Class::Value)
     }
+
+    fn is_word(&self, node: Id, word: &str) -> bool {
+        self.word(node)
+            .is_some_and(|name| self.names.text(name) == word)
+    }
 }
 
 fn without_parentheses(tree: &Tree, mut node: Id) -> Id {
@@ -201,11 +241,61 @@ impl Extractor<'_> {
         SymbolId(self.facts.symbols.len() - 1)
     }
 
+    /// A link from the declaration being walked, named as the source writes
+    /// what it leads to.
+    fn link(&mut self, kind: &'static str, node: Id, data: LinkData) {
+        let target = match (self.word(node), &data) {
+            (Some(name), _) => Target::Name(name),
+            (None, LinkData::Type(type_)) if self.shape(node) == Shape::QualifiedType => {
+                match type_.qualifier {
+                    Qualifier::Package(package) if kind == "references" => {
+                        Target::OfPackage(package, type_.name)
+                    }
+                    _ => Target::Written(self.span(node)),
+                }
+            }
+            _ => Target::Written(self.span(node)),
+        };
+        self.facts.links.push(Link {
+            source: self.owner,
+            kind,
+            target,
+            span: self.span(node),
+            data,
+        });
+    }
+
+    fn link_value(&mut self, kind: &'static str, node: Id, value: ValueId) {
+        let expression = Expression {
+            value,
+            builtin_name: false,
+            parameter: None,
+            literal: None,
+        };
+        self.link(kind, node, LinkData::Expression(expression));
+    }
+
+    fn contains(&mut self, parent: SymbolId, child: SymbolId) {
+        self.facts.links.push(Link {
+            source: parent,
+            kind: "contains",
+            target: Target::Symbol(child),
+            span: self.facts.symbols[child.0].span,
+            data: LinkData::Child(child),
+        });
+    }
+
     /// Walks a part whose links belong to another declaration.
     fn within(&mut self, owner: SymbolId, walk: impl FnOnce(&mut Self)) {
         let outer = std::mem::replace(&mut self.owner, owner);
         walk(self);
         self.owner = outer;
+    }
+
+    fn scoped(&mut self, walk: impl FnOnce(&mut Self)) {
+        self.scopes.open();
+        walk(self);
+        self.scopes.close();
     }
 
     // ---- what a name in scope stands for
@@ -214,6 +304,23 @@ impl Extractor<'_> {
         match self.read_value(self.scopes.find(name)?) {
             Value::LocalType(type_) => Some(type_),
             _ => None,
+        }
+    }
+
+    fn variable(&self, value: Option<ValueId>) -> Option<VariableId> {
+        match self.read_value(value?) {
+            Value::Variable(variable) => Some(*variable),
+            _ => None,
+        }
+    }
+
+    /// Records a write to a local variable; without a value when that
+    /// cannot be known.
+    fn write(&mut self, variable: VariableId, written: Option<model::Write>) {
+        let variable = &mut self.facts.variables[variable.0 as usize];
+        match written {
+            Some(write) => variable.writes.push(write),
+            None => variable.written_unseen = true,
         }
     }
 }

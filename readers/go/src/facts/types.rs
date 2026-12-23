@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Written types: the named type one comes to, and what is known of a value
-//! of it (extract-types.ts).
+//! of it.
 
 use super::model::{LocalType, Qualifier, TypeReference, Value, ValueId};
 use super::{DEEPEST_VALUE, Extractor};

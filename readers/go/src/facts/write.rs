@@ -5,26 +5,57 @@
 
 use super::Limit;
 use super::constraints::FileName;
-use super::json::{Json, Places, boolean};
-use super::model::{Facts, Function, Signature, Span, Symbol, SymbolData, TypeFacts};
+use super::fingerprint::Tokens;
+use super::json::{Json, MOST, Places, boolean};
+use super::model::{
+    Facts, Function, Link, LinkData, Signature, Span, Symbol, SymbolData, SymbolId, Target,
+    TypeFacts, VariableId,
+};
+use super::text::{cut, is_blank};
+use super::{Extent, note, surface};
 use crate::parser::File;
 
 /// The `ParseResult` of a file that could be read, unless it is longer than
-/// `json::MOST`. Links, notes and fingerprints are not part of it yet.
-pub fn write(file: &File, facts: &Facts, file_name: &str) -> Result<String, Limit> {
-    let mut out = Writer::new(file, facts, file_name);
+/// `json::MOST`.
+pub fn write(file: &File, facts: &Facts, file_name: &str, extent: Extent) -> Result<String, Limit> {
+    let mut writer = Writer::new(file, facts, file_name);
+    let tokens = (extent == Extent::Whole).then(|| Tokens::new(file));
+    // Written first and apart: the surface hashes it without what is only
+    // for readers, a note and a fingerprint.
+    let data: Vec<String> = facts
+        .symbols
+        .iter()
+        .map(|symbol| writer.apart(|writer| writer.symbol_data(&symbol.data)))
+        .collect();
+    if writer.json.is_full() {
+        return Err(Limit::Size);
+    }
+    let out = &mut writer;
     out.raw(r#"{"status":"clean","diagnostics":[],"symbols":["#);
     for (index, symbol) in facts.symbols.iter().enumerate() {
         out.json.comma(index);
-        out.symbol(index, symbol);
+        out.symbol(index, symbol, &data[index], tokens.as_ref());
     }
-    out.raw(r#"],"links":[],"data":{"go":"#);
+    out.raw(r#"],"links":["#);
+    for (index, link) in facts.links.iter().enumerate() {
+        out.json.comma(index);
+        out.link(link);
+    }
+    out.raw(r#"],"data":{"go":"#);
     out.file_facts();
+    if extent == Extent::Whole {
+        let surface = surface::hashes(out, &data);
+        out.raw(r#","surface":{"global":"#).string(&surface.global);
+        out.raw(r#","functions":"#).string(&surface.functions);
+        out.raw(r#"},"bodies":{"#);
+        out.bodies();
+        out.raw("}");
+    }
     out.raw("}}");
-    if out.json.is_full() {
+    if writer.json.is_full() {
         return Err(Limit::Size);
     }
-    Ok(out.json.into_string())
+    Ok(writer.json.into_string())
 }
 
 pub(super) struct Writer<'a> {
@@ -35,6 +66,8 @@ pub(super) struct Writer<'a> {
     places: Places,
     /// Each symbol's key, as a JSON string.
     keys: Vec<String>,
+    /// How much was written `apart`.
+    apart: usize,
 }
 
 impl<'a> Writer<'a> {
@@ -59,6 +92,7 @@ impl<'a> Writer<'a> {
             file,
             places,
             keys,
+            apart: 0,
         }
     }
 
@@ -66,8 +100,29 @@ impl<'a> Writer<'a> {
         self.json.raw(text)
     }
 
+    pub fn key(&self, symbol: usize) -> &str {
+        &self.keys[symbol]
+    }
+
     pub fn source(&self, span: Span) -> &'a str {
         &self.file.source[span.start..span.end]
+    }
+
+    /// What `write` writes, by itself. All such texts together may have twice
+    /// the length of the answer: the surface repeats what the symbols say.
+    pub fn apart(&mut self, write: impl FnOnce(&mut Self)) -> String {
+        if self.json.is_full() {
+            return String::new();
+        }
+        let around = std::mem::take(&mut self.json);
+        write(self);
+        let written = std::mem::replace(&mut self.json, around);
+        self.apart += written.place();
+        if written.is_full() || self.apart > 2 * MOST {
+            self.json.fill();
+            return String::new();
+        }
+        written.into_string()
     }
 
     fn range(&mut self, span: Span) {
@@ -87,16 +142,32 @@ impl<'a> Writer<'a> {
 
     // ---- symbols
 
-    fn symbol(&mut self, index: usize, symbol: &Symbol) {
+    fn symbol(&mut self, index: usize, symbol: &Symbol, data: &str, tokens: Option<&Tokens>) {
         self.json.raw(r#"{"key":"#).raw(&self.keys[index]);
         self.raw(r#","name":"#).string(&symbol.name);
         self.raw(r#","kind":"#).string(symbol.kind);
         self.raw(r#","identity":"#).string(&symbol.identity);
         self.raw(r#","range":"#);
         self.range(symbol.span);
-        self.raw(r#","data":"#);
-        self.symbol_data(&symbol.data);
-        self.raw("}");
+        // `data` is an object; what follows joins it before its brace.
+        self.raw(r#","data":"#).raw(&data[..data.len() - 1]);
+        if let Some(tokens) = tokens {
+            let is_file = matches!(symbol.data, SymbolData::File);
+            let at = match self.facts.package {
+                Some(package) if is_file => package.start,
+                _ => symbol.span.start,
+            };
+            let mut comma = usize::from(data != "{}");
+            if let Some(note) = note::above(self.file.source, at) {
+                self.json.comma(comma).raw(r#""doc":"#).string(&note.text);
+                self.raw(r#","docLines":"#).number(note.lines);
+                comma = 1;
+            }
+            let [signature, body] = tokens.fingerprint(symbol.span);
+            self.json.comma(comma).raw(r#""tokenHash":["#);
+            self.json.string(&signature).raw(",").string(&body).raw("]");
+        }
+        self.raw("}}");
     }
 
     fn symbol_data(&mut self, data: &SymbolData) {
@@ -186,6 +257,12 @@ impl<'a> Writer<'a> {
         }
         self.signature(&function.signature);
         self.flag("generic", function.generic);
+        if !function.closures.is_empty() {
+            self.raw(r#","closures":"#);
+            self.list(&function.closures, |out, index| {
+                out.json.number(*index);
+            });
+        }
     }
 
     fn signature(&mut self, signature: &Signature) {
@@ -224,9 +301,71 @@ impl<'a> Writer<'a> {
         self.raw("{").raw(fields).raw("}");
     }
 
-    // ---- the file's own facts
+    // ---- links
 
-    fn import(&mut self, import: usize) {
+    fn link(&mut self, link: &Link) {
+        self.json
+            .raw(r#"{"sourceKey":"#)
+            .raw(&self.keys[link.source.0]);
+        self.raw(r#","kind":"#).string(link.kind);
+        self.raw(r#","targetName":"#);
+        self.target(&link.target);
+        self.raw(r#","range":"#);
+        self.range(link.span);
+        self.raw(r#","data":"#);
+        match &link.data {
+            LinkData::Child(SymbolId(child)) => {
+                self.json.raw(r#"{"child":"#).raw(&self.keys[*child]);
+                self.raw("}");
+            }
+            LinkData::Import(import) => self.import(*import),
+            LinkData::Type(type_) => {
+                self.raw(r#"{"t":"#);
+                self.type_reference(type_);
+                self.raw("}");
+            }
+            LinkData::Embedded { type_, pointer } => {
+                self.raw(r#"{"t":"#);
+                self.type_reference(type_);
+                self.raw(r#","pointer":"#).raw(boolean(*pointer)).raw("}");
+            }
+            LinkData::Expression(expression) => {
+                self.raw(r#"{"expr":"#);
+                self.value(expression.value);
+                self.flag("builtinName", expression.builtin_name);
+                self.variable_name("localParameter", expression.parameter);
+                self.variable_name("localBinding", expression.literal);
+                self.raw("}");
+            }
+        }
+        self.raw("}");
+    }
+
+    pub fn target(&mut self, target: &Target) {
+        match target {
+            Target::Written(span) => {
+                let written = compact(self.source(*span));
+                self.json.string(&written);
+            }
+            Target::Name(name) => {
+                self.json.string(self.file.names.text(*name));
+            }
+            Target::OfPackage(package, name) => {
+                let names = &self.file.names;
+                let written = format!("{}.{}", names.text(*package), names.text(*name));
+                self.json.string(&written);
+            }
+            Target::Symbol(symbol) => {
+                self.json.string(&self.facts.symbols[symbol.0].identity);
+            }
+            Target::Import(import) => {
+                let path = self.source(self.facts.imports[*import].path);
+                self.json.string(path);
+            }
+        }
+    }
+
+    pub fn import(&mut self, import: usize) {
         let import = &self.facts.imports[import];
         let path = self.source(import.path);
         self.raw(r#"{"path":"#).string(path);
@@ -236,6 +375,21 @@ impl<'a> Writer<'a> {
         }
         self.raw("}");
     }
+
+    fn variable_name(&mut self, field: &str, variable: Option<VariableId>) {
+        let Some(variable) = variable else {
+            return;
+        };
+        let variable = &self.facts.variables[variable.0 as usize];
+        let name = self.file.names.text(variable.name);
+        self.raw(",").string(field).raw(r#":{"name":"#).string(name);
+        let Span { start, end } = variable.span;
+        let (start, end) = (self.places.of(start), self.places.of(end));
+        self.raw(r#","start":"#).number(start);
+        self.raw(r#","end":"#).number(end).raw("}");
+    }
+
+    // ---- the file's own facts
 
     fn file_facts(&mut self) {
         self.raw(r#"{"imports":["#);
@@ -275,5 +429,32 @@ impl<'a> Writer<'a> {
             });
         }
         self.raw("}");
+    }
+
+    fn bodies(&mut self) {
+        let facts = self.facts;
+        for (index, body) in facts.bodies.iter().enumerate() {
+            self.json.comma(index).raw(&self.keys[body.symbol.0]);
+            let start = self.places.of(body.start);
+            self.raw(r#":{"body":{"kind":"#).string(body.kind);
+            self.raw(r#","start":"#).number(start).raw("}");
+            if let Some(call) = body.unimplemented {
+                self.raw(r#","failFastAt":"#);
+                self.range(call);
+            }
+            self.raw("}");
+        }
+    }
+}
+
+/// A callee or type as a link names it: without blanks, and not all of a
+/// long one.
+fn compact(written: &str) -> String {
+    const LONGEST: usize = 120;
+    const CUT: &str = "...";
+    let text = written.replace(is_blank, "");
+    match cut(&text, LONGEST, CUT.len()) {
+        Some(start) => format!("{start}{CUT}"),
+        None => text,
     }
 }

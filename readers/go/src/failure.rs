@@ -16,11 +16,12 @@ pub struct Failure {
 
 impl Failure {
     pub fn new(source: &str, fault: &Fault) -> Self {
-        let (before, after) = source.split_at(fault.at);
+        // The end of the file is after what is written last, not on the empty
+        // line that follows it.
+        let at = fault.at.min(source.trim_end().len());
+        let (before, after) = source.split_at(at);
         let line_start = before.rfind('\n').map_or(0, |end| end + 1);
-        let line_end = after
-            .find('\n')
-            .map_or(source.len(), |end| fault.at + end + 1);
+        let line_end = after.find('\n').map_or(source.len(), |end| at + end + 1);
         let line = before.matches('\n').count() + 1;
         let start = utf16_length(&source[..line_start]);
         Failure {

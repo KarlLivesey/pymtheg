@@ -42,6 +42,9 @@ impl Parser<'_> {
 
     fn package_clause(&mut self) -> Option<Id> {
         let node = self.open(Shape::PackageClause);
+        if !self.at(Kind::Package) && !self.at(Kind::Identifier) {
+            self.fail_at(self.token.start, "no package clause");
+        }
         self.expect(Kind::Package);
         let name = self.name(Shape::PackageName)?;
         self.tree.add(node, Role::Plain, name);

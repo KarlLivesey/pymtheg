@@ -1,23 +1,23 @@
 // SPDX-License-Identifier: MIT
+import { execFileSync } from "node:child_process";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-export async function goMapKeyReader(createTagsParser, root) {
-  let keys;
-  const parser = await createTagsParser({
-    grammar: join(root, "grammars", "go", "tree-sitter-go.wasm"),
-    query: "(composite_literal type: (map_type) body: (literal_value (keyed_element key: (_) @key)))",
-    secondPass({ matches }) {
-      keys = matches.flatMap((match) => match.captures.flatMap(({ node }) => {
-        const key = node.type === "literal_element" ? node.firstNamedChild : node;
-        return key?.type === "identifier" ? [{ name: key.text, start: key.startIndex }] : [];
-      }));
-    },
+/** Names that are keys of map literals in a Go text, asked of the Go reader's own tree. Needs cargo. */
+export function goMapKeyReader() {
+  const target = join(process.env.PYM_SCRATCH ?? tmpdir(), "go-reader-examples");
+  execFileSync("cargo", ["build", "-q", "--release", "--locked", "--example", "map_keys"], {
+    cwd: fileURLToPath(new URL("../../readers/go/", import.meta.url)),
+    env: { ...process.env, CARGO_TARGET_DIR: target },
+    stdio: ["ignore", "ignore", "inherit"],
   });
-  return (text) => {
-    keys = [];
-    parser.parse(text);
-    return keys;
-  };
+  return (text) =>
+    execFileSync(join(target, "release/examples/map_keys"), { input: text, encoding: "utf8", maxBuffer: 1 << 28 })
+      .split("\n").filter(Boolean).map((line) => {
+        const [name, start] = line.split("\t");
+        return { name, start: Number(start) };
+      });
 }
 
 export function typescriptShapes(ts, source, names) {

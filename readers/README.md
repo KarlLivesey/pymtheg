@@ -1,10 +1,9 @@
 # Source readers
 
 `go/` is a reader of Go files written in Rust and built to one WebAssembly
-file, which the npm package holds. It is being built in steps. So far it gives
-what a file declares, which is what is read of a project's dependencies
-(`src/graph/languages/go/compiled-reader.ts`). `grammars/go` still reads the
-project's own files.
+file, which the npm package holds. It reads every Go file, a project's own and
+its dependencies' (`src/graph/languages/go/compiled-reader.ts`), into the
+symbols, links and facts the code graph stores.
 
 | File                   | What it is                                                                                                          |
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------- |

@@ -44,27 +44,27 @@ test("a syntax error fails the whole file; the message brackets the error's line
     [
       "package p\n\nfunc F() {\n\ta := 1\n\tb := 2\n\ta++ ++\n\t_ = b\n}\n",
       6,
-      "syntax error in line 6: unexpected `+`",
+      "syntax error in line 6: unexpected `++`",
     ],
     [
       "package p\n\nfunc Good() {}\n\nfunc Bad( {\n}\n",
       5,
-      "syntax error in line 5: missing `)`",
+      "syntax error in line 5: unexpected `{`",
     ],
     [
       "package p\n\ntype T struct {\n\tA int\n\tB map[\n}\n",
       6,
-      "syntax error in lines 5–6: unexpected `}`",
+      "syntax error in line 6: unexpected `}`",
     ],
     [
       'package p\nfunc F() {\n\tx := map[string]int{\n\t\t"a": 1\n\t\t"b": 2,\n\t}\n\t_ = x\n}\n',
       4,
-      'syntax error in lines 4–5: unexpected `"`',
+      "syntax error in line 4: unexpected end of line",
     ],
     [
       "package p\nfunc F() {\n\tfor {\n\t\tbreak\n}\n",
       5,
-      "syntax error in lines 5–6: missing `}`",
+      "syntax error in line 5: missing `}`",
     ],
   ]) {
     const result = await go.parse({ path: "p/x.go", text: source });
@@ -74,19 +74,21 @@ test("a syntax error fails the whole file; the message brackets the error's line
       [message],
       source,
     );
-    const [, first, last = first] = /lines? (\d+)(?:–(\d+))?/.exec(message);
-    assert.ok(Number(first) <= gofmtLine && gofmtLine <= Number(last), message);
+    assert.equal(Number(/line (\d+)/.exec(message)[1]), gofmtLine);
   }
-  // Package-clause failures keep their exact position.
+  // The package clause.
   for (const [source, message] of [
-    [lines("packge p", "func F() {}"), "line 1, column 1: unexpected `packge`"],
+    [
+      lines("packge p", "func F() {}"),
+      "syntax error in line 1: unexpected `packge`",
+    ],
     [
       lines("// a comment", "func F() {}"),
-      "line 1, column 1: no package clause",
+      "syntax error in line 2: no package clause",
     ],
     [
       lines("package p", "package q"),
-      "line 2, column 1: second package clause",
+      "syntax error in line 2: unexpected `package`",
     ],
   ]) {
     const result = await go.parse({ path: "p/x.go", text: source });

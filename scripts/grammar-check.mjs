@@ -13,18 +13,6 @@ import {
 const require = createRequire(import.meta.url);
 const samples = [
   {
-    package: "tree-sitter-go",
-    wasm: "tree-sitter-go.wasm",
-    // The Go module loads the vendored, patched build (grammars/go, W2-S);
-    // the npm package still supplies the tags query checked against it.
-    vendored: new URL("../grammars/go/tree-sitter-go.wasm", import.meta.url)
-      .pathname,
-    node: "function_declaration",
-    // Go 1.26 `new(expr)`: only the vendored build reads it.
-    source:
-      "package example\nfunc greet() int { return 42 }\nvar p = new(42)\n",
-  },
-  {
     package: "tree-sitter-rust",
     wasm: "tree-sitter-rust.wasm",
     // The Rust module loads the vendored, patched build (grammars/rust, W2-V);
@@ -106,4 +94,4 @@ for (const sample of samples) {
   }
 }
 
-console.log("PASS all three WASM grammars and bundled tags queries");
+console.log("PASS both WASM grammars and bundled tags queries");

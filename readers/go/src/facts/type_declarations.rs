@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! Types as symbols: named and local ones, their fields and methods, and
-//! structs without a name (extract-type-declarations.ts).
+//! structs without a name.
 
 use std::rc::Rc;
 
 use super::Extractor;
-use super::model::{FILE, Qualifier, Span, SymbolData, SymbolId, TypeFacts};
+use super::model::{
+    FILE, LinkData, Qualifier, Span, SymbolData, SymbolId, TypeFacts, TypeReference,
+};
 use crate::token::Kind;
 use crate::tree::{Id, Role, Shape};
 
@@ -58,10 +60,12 @@ impl Extractor<'_> {
             local: local.is_some(),
             ..TypeFacts::default()
         };
+        let parent = if local.is_some() { self.owner } else { FILE };
         let identity = local.unwrap_or_else(|| self.text(name).into());
         let span = self.span(spec);
         let data = SymbolData::Type(data);
         let symbol = self.symbol(kind, identity.clone(), identity.clone(), span, data);
+        self.contains(parent, symbol);
         self.within(symbol, |this| {
             this.open_with(&scope);
             this.walk_type_parameters(parameters);
@@ -152,7 +156,7 @@ impl Extractor<'_> {
         }
     }
 
-    /// A symbol that is part of its owner, named after it.
+    /// A symbol its owner contains, named after it.
     fn member(
         &mut self,
         kind: &'static str,
@@ -162,31 +166,41 @@ impl Extractor<'_> {
         data: SymbolData,
     ) -> SymbolId {
         let identity = format!("{}.{name}", owner.identity).into();
-        self.symbol(kind, name, identity, span, data)
+        let symbol = self.symbol(kind, name, identity, span, data);
+        self.contains(owner.symbol, symbol);
+        symbol
     }
 
-    /// A field named after its type.
+    /// A field named after its type; an `embeds` link stands for the use of
+    /// that type.
     fn embedded_field(&mut self, owner: &Owner, field: Id, field_type: Id) {
         let Some(type_) = self.type_reference(field_type) else {
             return self.within(owner.symbol, |this| this.walk(field_type));
         };
-        let name = self.names.text(type_.name).into();
         let pointer = self.tree.node(field).mark == Some(Kind::Star);
         let data = SymbolData::EmbeddedField {
             owner: owner.identity.clone(),
-            type_,
+            type_: type_.clone(),
             pointer,
             unnamed: owner.unnamed,
         };
+        let name = self.names.text(type_.name).into();
         let symbol = self.member("field", owner, name, self.span(field), data);
-        if let Some(arguments) = self.type_arguments(field_type) {
+        let (base, arguments) = self.base_and_arguments(field_type);
+        self.within(owner.symbol, |this| {
+            this.link("embeds", base, LinkData::Embedded { type_, pointer });
+        });
+        if let Some(arguments) = arguments {
             self.within(symbol, |this| this.walk(arguments));
         }
     }
 
-    fn type_arguments(&self, type_: Id) -> Option<Id> {
-        let generic = Some(type_).filter(|type_| self.shape(*type_) == Shape::GenericType);
-        self.part(generic?, Role::TypeArguments)
+    fn base_and_arguments(&self, type_: Id) -> (Id, Option<Id>) {
+        if self.shape(type_) != Shape::GenericType {
+            return (type_, None);
+        }
+        let base = self.part(type_, Role::Type).unwrap_or(type_);
+        (base, self.part(type_, Role::TypeArguments))
     }
 
     // ---- interfaces
@@ -205,16 +219,9 @@ impl Extractor<'_> {
                 continue;
             }
             let plain = only.filter(|only| self.shape(*only) != Shape::PointerType);
-            let named = plain.filter(|only| {
-                self.type_reference(*only)
-                    .is_some_and(|type_| type_.qualifier != Qualifier::Predeclared)
-            });
-            match named {
-                Some(embedded) => {
-                    if let Some(arguments) = self.type_arguments(embedded) {
-                        self.walk(arguments);
-                    }
-                }
+            let embedded = plain.and_then(|only| Some((only, self.type_reference(only)?)));
+            match embedded.filter(|(_, type_)| type_.qualifier != Qualifier::Predeclared) {
+                Some((only, type_)) => self.embedded_interface(only, type_),
                 None => {
                     // A union, `~T` or a type Go declares: a set of types.
                     self.type_facts(owner.symbol).constraint = true;
@@ -234,7 +241,15 @@ impl Extractor<'_> {
         };
         let name = self.text(name).into();
         let symbol = self.member("method", owner, name, self.span(element), data);
-        self.within(symbol, |this| this.walk_signature(element));
+        self.within(symbol, |this| this.walk_signature(element, false));
+    }
+
+    fn embedded_interface(&mut self, node: Id, type_: TypeReference) {
+        let (base, arguments) = self.base_and_arguments(node);
+        self.link("embeds", base, LinkData::Type(type_));
+        if let Some(arguments) = arguments {
+            self.walk(arguments);
+        }
     }
 
     // ---- structs without a name
@@ -278,6 +293,7 @@ impl Extractor<'_> {
         self.facts.unnamed_structs.insert(span.start, known);
         let data = SymbolData::UnnamedStruct;
         let symbol = self.symbol("struct", identity.clone(), identity.clone(), span, data);
+        self.contains(self.owner, symbol);
         self.outer_owner = (!embeds).then_some(around);
         let owner = Owner {
             symbol,

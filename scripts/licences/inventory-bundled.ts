@@ -207,7 +207,7 @@ export async function bundled(): Promise<{
 /** Code checked into this repository from other projects and shipped. */
 export async function vendored(): Promise<Component[]> {
   const out: Component[] = [];
-  for (const language of ["go", "rust"]) {
+  for (const language of ["rust"]) {
     const directory = join(root, "grammars", language);
     const manifest = JSON.parse(
       await readFile(join(directory, "manifest.json"), "utf8"),
