@@ -21,7 +21,9 @@ export interface Pkg {
 export interface FileInfo {
   path: string;
   directory: string;
-  fact: FileFact;
+  /** What it says before its declarations. Nothing of a body is in it: an
+   * index may be kept long after the file's record is gone. */
+  fact: Omit<FileFact, "packageRange" | "predeclared">;
   pkg?: Pkg;
   /** Import name -> project packages (empty for external/unresolved) and import path. */
   imports: Map<string, ImportEntry>;

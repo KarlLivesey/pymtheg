@@ -717,6 +717,36 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
       assert.deepEqual(await run(), [true, 1], name);
       assert.deepEqual(await differencesFromCold(base, root, registry), []);
     }
+    // The resolver's index shares data with the records that a session keeps:
+    // it is kept with them or not at all, and holds nothing of a body, however
+    // long one is.
+    const cases = Array.from(
+      { length: 300 },
+      (_, i) => `case ${i}: return nil`,
+    );
+    write(
+      "a/long.go",
+      `package a\n\nfunc Long(x int) error {\n\tswitch x {\n${cases.join("\n")}\n}\nreturn nil\n}\n`,
+    );
+    for (const [keptInputBytes, both] of [
+      [2 ** 20, true],
+      [2 ** 10, false],
+    ]) {
+      const bounded = indexSession({
+        registry,
+        programBytes: 2 ** 24,
+        keptInputBytes,
+      });
+      assert.equal((await index(root, bounded)).sync.complete, true);
+      const [kept = new Map()] = [...bounded.kept.values()];
+      assert.deepEqual(
+        [kept.has("core:input"), kept.has("go:index")],
+        [both, both],
+      );
+      const files = kept.get("go:index")?.value.index.files.values() ?? [];
+      for (const { fact } of files) assert.ok(!("predeclared" in fact));
+      dropSession(bounded);
+    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }

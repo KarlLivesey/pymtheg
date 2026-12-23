@@ -114,9 +114,11 @@ export function index(
     // An untrusted clause (valid code, unprovable membership) counts as no
     // clause: the file joins no package and its directory's packages may hold
     // unseen declarations.
-    let fact: FileFact = parsed;
+    const { packageRange, predeclared, ...head } = parsed;
+    void [packageRange, predeclared];
+    let fact: FileInfo["fact"] = head;
     if (untrusted.has(file.path)) {
-      const { package: _package, ...rest } = parsed;
+      const { package: _package, ...rest } = head;
       void _package;
       fact = rest;
       unknownMembers.push({

@@ -7,7 +7,6 @@
 import { isDeepStrictEqual } from "node:util";
 import type { GraphSymbol } from "../../types.js";
 import { count } from "../../work.js";
-import type { FileFact } from "./model.js";
 import { checkKept } from "./resolve-implements.js";
 import { index, indexEmbeds } from "./resolve-index.js";
 import type { GoResolver } from "./resolve.js";
@@ -40,9 +39,10 @@ interface KeptIndex {
 
 /**
  * An index is kept only where a program may be (`KeptState.programBytes`),
- * and up to a quarter of that bound. It takes about this many bytes for each
- * symbol, whose data it shares with the kept records (cli/cli: 14 MiB for
- * 26,900 symbols). A quarter is 130,000 symbols on a machine with 16 GiB.
+ * with the records it was made from, and up to a quarter of that bound. It
+ * takes about this many bytes for each symbol, beside the data that it shares
+ * with the records (cli/cli: 14 MiB for 26,900 symbols). A quarter is 130,000
+ * symbols on a machine with 16 GiB.
  */
 const SYMBOL_BYTES = 512;
 const mayKeep = (r: GoResolver) =>
@@ -70,7 +70,8 @@ export function indexOrKept(r: GoResolver, key: string): void {
     const own = Object.fromEntries(INDEX.map((name) => [name, r[name]]));
     found = { index: own as unknown as GlobalIndex, madeFrom };
   }
-  kept.set(nameOf(r), key, found);
+  // Its symbols share their data with the kept records, which are measured.
+  kept.set(nameOf(r), key, found, { withInput: true });
 }
 
 /** Gives the index's symbols the positions they have in this run, and the
@@ -94,15 +95,8 @@ function moveSymbols(r: GoResolver, { index, madeFrom }: KeptIndex): void {
   }
   const files = new Set(moved.map(([, now]) => now.file));
   for (const file of r.context.files) {
-    const info = files.has(file.path) && index.files.get(file.path);
-    if (!info) continue;
-    const { package: name, ...fact } = (
-      file.result.data as unknown as { go: FileFact }
-    ).go;
-    // A file whose package cannot be trusted has none here (`index`).
-    const trusted = info.fact.package !== undefined && name !== undefined;
-    info.fact = trusted ? { ...fact, package: name } : fact;
-    indexEmbeds(index, file);
+    if (files.has(file.path) && index.files.has(file.path))
+      indexEmbeds(index, file);
   }
   count("go.indexSymbolsMoved", moved.length);
 }
