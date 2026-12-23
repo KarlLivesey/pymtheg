@@ -126,7 +126,7 @@ export function ArchitectureView({
     opening,
     finishSelection,
     cancelSelection,
-  } = useArchitectureOverview({ refresh, setError });
+  } = useArchitectureOverview({ refresh, setError, onRead: draft.retry });
   const query = queries[view] ?? "";
   const setQuery = (value: string, target = view) =>
     setQueries((previous) => ({ ...previous, [target]: value }));

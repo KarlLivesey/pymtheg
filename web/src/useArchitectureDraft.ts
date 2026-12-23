@@ -155,6 +155,10 @@ export function useArchitectureDraft() {
       setReady(false);
       setRefreshVersion((n) => n + 1);
     },
+    /** Reads the saved draft again if it could not be read. */
+    retry: () => {
+      if (error && !writer.current) setRefreshVersion((n) => n + 1);
+    },
     ready,
     restored,
     elsewhere: tab ? elsewhere : null,
