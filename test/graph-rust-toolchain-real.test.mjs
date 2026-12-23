@@ -69,10 +69,40 @@ test(
           'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
         "app/src/lib.rs":
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
-          'mod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n',
-        "app/src/fast.rs":
-          "pub fn uses() {\n    crate::picked();\n    crate::single();\n}\n",
-        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\n`,
+          'mod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n' +
+          // One that changes what a name means to code that does not ask for it.
+          '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n' +
+          // Asked for by one of two features, by a flag the build script
+          // prints for `other`, and through a type that is another one then.
+          '#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\nmod kinds;\npub fn session() -> kinds::Context {\n    kinds::Context {}\n}\npub fn uses_session() {\n    session().value();\n}\npub fn handle() -> kinds::Handle {\n    kinds::Handle {}\n}\n#[cfg(all(feature = "other", not(feature = "third")))]\npub fn backend() {}\n#[cfg(any(not(feature = "other"), feature = "third"))]\npub fn backend() {}\npub fn plain(y: &Two) {\n    y.value();\n}\n' +
+          // The same type by another name, and as a function pointer's argument.
+          "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\npub struct Held {\n    #[cfg(test)]\n    pub kind: One,\n    #[cfg(not(test))]\n    pub kind: Two,\n}\npub fn uses_held(held: &Held) {\n    held.kind.value();\n}\nmod common {\n    pub fn fetch() {}\n}\nmod mock {\n    pub fn fetch() {}\n}\nuse common::*;\n#[cfg(test)]\nuse mock::fetch;\npub fn load() {\n    fetch();\n}\npub trait Mock {\n    fn go(&self) {}\n}\npub trait Live {\n    fn go(&self) {}\n}\npub struct Env;\n#[cfg(test)]\nimpl Mock for Env {}\n#[cfg(not(test))]\nimpl Live for Env {}\npub fn uses_env() {\n    Env.go();\n}\n#[cfg(test)]\npub fn apply(_: fn(One)) {}\n#[cfg(not(test))]\npub fn apply(_: fn(Two)) {}\npub fn uses_apply() {\n    apply(|v| v.value());\n}\n#[cfg(bundled)]\npub fn bundled() {}\n#[cfg(not(bundled))]\npub fn bundled() {}\nmod chooser;\nmod fake;\npub fn read() {}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n",
+        // A type's name in another module, and a third feature that decides
+        // between two versions of a function.
+        "app/src/fake.rs": "pub fn read() {}\n",
+        "app/src/chooser.rs":
+          "#[cfg(test)]\nuse crate::fake;\n#[cfg(test)]\nuse fake::*;\n#[cfg(not(test))]\nuse super::*;\npub fn load() {\n    read();\n}\n",
+        "app/src/kinds.rs":
+          '#[cfg(feature = "other")]\npub type Handle = crate::One;\n#[cfg(not(feature = "other"))]\npub type Handle = crate::Two;\n#[cfg(test)]\npub type Context = crate::One;\n#[cfg(not(test))]\npub type Context = crate::Two;\n',
+        "app/build.rs": readFileSync(
+          join(project, "app/build.rs"),
+          "utf8",
+        ).replace(
+          "fn main() {",
+          'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
+        ),
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
+        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n`,
+        "Cargo.toml":
+          '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
+        "Cargo.lock": readFileSync(join(project, "Cargo.lock"), "utf8").replace(
+          ' "macros",\n]\n',
+          ' "macros",\n "platform-core",\n]\n\n[[package]]\nname = "platform-core"\nversion = "0.1.0"\n',
+        ),
+        "platform/Cargo.toml":
+          '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\n',
+        "platform/src/lib.rs":
+          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\npub fn held() -> Handle {\n    Handle {}\n}\n',
         "app/src/steps.rs": [
           "pub struct Steps;",
           "impl Iterator for Steps {",
@@ -173,17 +203,97 @@ test(
       // name than the one that is kept: no answer, not the kept one.
       const every = await index(project, root, {
         environment,
+        store: "every.sqlite",
         rustAllFeatures: true,
       });
-      const inFast = every.links.filter(
-        (l) => l.file === "app/src/fast.rs" && l.kind === "calls",
-      );
       assert.deepEqual(
-        inFast.map((l) => [l.targetName, l.targetSymbol?.identity]).sort(),
+        every.links
+          .filter((l) => l.file === "app/src/fast.rs" && l.kind === "calls")
+          .sort((a, b) => a.range.start - b.range.start)
+          .map((l) => [l.targetName, l.targetSymbol?.identity])
+          .sort(),
         [
+          // Another version where only `fast` is on.
+          ["crate::backend", undefined],
+          ["crate::bundled", undefined],
+          ["crate::by_other", undefined],
+          ["crate::flagged", undefined],
+          ["crate::handle().value", undefined],
+          ["crate::handle", "handle"],
+          ["crate::native", undefined],
           ["crate::picked", undefined],
           ["crate::single", "single"],
+          // Through a dependency by the name `app` gives it.
+          // The tests are built with another feature of it than the program.
+          ["platform::choose", undefined],
+          ["platform::held().value", undefined],
+          ["platform::held", "held"],
+          ["x.value", undefined],
         ],
+      );
+      const calls = (of, name) =>
+        of.links
+          .filter(
+            (l) =>
+              l.file === "app/src/lib.rs" &&
+              l.kind === "calls" &&
+              l.targetName === name,
+          )
+          .map((l) => l.targetSymbol?.identity);
+      assert.deepEqual(calls(every, "by_other"), [undefined]);
+      assert.deepEqual(calls(dump, "x.value"), [undefined]);
+      assert.deepEqual(calls(dump, "session().value"), [undefined]);
+      assert.deepEqual(calls(dump, "opened().value"), [undefined]);
+      assert.deepEqual(calls(dump, "h.value"), [undefined]);
+      assert.deepEqual(calls(dump, "held.kind.value"), [undefined]);
+      assert.deepEqual(calls(dump, "fetch"), [undefined]);
+      assert.deepEqual(
+        dump.links
+          .filter((l) => l.file === "app/src/chooser.rs" && l.kind === "calls")
+          .map((l) => l.targetSymbol?.identity),
+        [undefined],
+      );
+      assert.deepEqual(calls(dump, "Env.go"), [undefined]);
+      assert.deepEqual(calls(dump, "v.value"), [undefined]);
+      // No answer of the default build's code goes, and none is replaced.
+      const answers = (of) =>
+        of.links
+          .filter((l) => {
+            const from = l.data?.toolchain?.configuration ?? "";
+            return (
+              from.includes("default features,") && !/switches this/.test(from)
+            );
+          })
+          .map((l) => [
+            l.file,
+            l.range.start,
+            l.kind,
+            l.targetSymbol?.identity,
+          ]);
+      assert.deepEqual(answers(every), answers(dump));
+      // A requirement on an item a macro makes in such code is waiting, not
+      // missing, until the second run has answered.
+      const read = (file, use) => {
+        const store = openSqliteGraphStore(join(root, file), "tc");
+        try {
+          return use(store, graphView(store, []));
+        } finally {
+          close(store);
+        }
+      };
+      const flash = read("every.sqlite", (store, view) => {
+        const [symbol] = findSymbols(store, { name: "flash" });
+        return {
+          symbol: symbolReference(view, symbol),
+          fingerprint: view.fingerprint(symbol),
+          twins: [],
+        };
+      });
+      assert.deepEqual(
+        ["every.sqlite", "basic.sqlite"].map((file) =>
+          read(file, (_, view) => resolveOne(flash, view, [], true).state),
+        ),
+        ["ok", "unverifiable"],
       );
       // The shipped environment is the code's own; what the build script's
       // cfg switches off has no answer.

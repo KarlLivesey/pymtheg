@@ -10,13 +10,15 @@ import { rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { readToml, table } from "./toml.js";
-import { markedVersion, sharedKeys } from "./toolchain-cargo.js";
+import type { ExpectedUnits } from "./cargo-units.js";
+import { markedVersion, sharedKeys, type Metadata } from "./toolchain-cargo.js";
 import type { CargoRunFacts, RunOptions } from "./toolchain-cargo-run.js";
 import { cancelled, type RustInstallation } from "./toolchain-install.js";
 import {
   buildOutputs,
   packageBuilds,
   projectFile,
+  type BuildOutput,
   type PackageBuilds,
   type ProjectFile,
 } from "./toolchain-project-file.js";
@@ -25,6 +27,8 @@ export interface BuiltProject {
   file: ProjectFile;
   /** The cfgs each package of the project was built with. */
   packages: PackageBuilds[];
+  /** What the build should have made and has not. */
+  missing: { scripts: string[]; macros: string[] };
   /** The packages an index made from the file still names alike. */
   ambiguousCrates: string[];
 }
@@ -132,6 +136,7 @@ export async function builtProject(
       sysroot: run.sysroot,
       cargo: install.cargo,
     }),
+    missing: unbuilt(run.cargoRun.units, metadata, workspace.outputs),
     ambiguousCrates: sharedKeys(metadata, markedVersion),
     packages: packageBuilds(
       workspace,
@@ -143,8 +148,38 @@ export async function builtProject(
       off: pkg.off.map(within),
       on: pkg.on.map(within),
       dev: pkg.dev.map(within),
+      crates: Object.fromEntries(
+        Object.entries(pkg.crates ?? {}).map(([name, folder]) => [
+          name,
+          within(folder),
+        ]),
+      ),
     })),
   };
+}
+
+/**
+ * The build scripts and proc macros this build left out, by its own
+ * messages: the target folder also has what other features built.
+ */
+function unbuilt(
+  units: ExpectedUnits | undefined,
+  { packages }: Metadata,
+  outputs: ReadonlyMap<string, BuildOutput>,
+) {
+  const owner = new Map(
+    packages.flatMap(({ id, targets }) =>
+      targets.map((target) => [target.src_path, id] as const),
+    ),
+  );
+  const scripts = new Set<string>();
+  const macros = new Set<string>();
+  for (const unit of units?.units ?? []) {
+    const built = outputs.get(owner.get(unit.src) ?? "");
+    if (unit.kind === "script" && !built?.outDir) scripts.add(unit.package);
+    if (unit.kind === "macro" && !built?.macros) macros.add(unit.crate);
+  }
+  return { scripts: [...scripts].sort(), macros: [...macros].sort() };
 }
 
 const NAMES = ["rust-project.json", ".rust-project.json"];

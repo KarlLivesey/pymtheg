@@ -29,15 +29,18 @@ export interface ConditionalSource {
 }
 
 /** The package a file belongs to: the deepest folder that holds it. */
-function flagsOf(packages: readonly PackageBuilds[], path: string) {
-  let best: PackageBuilds | undefined;
-  for (const pkg of packages)
+export function packageOf<T extends { folder: string }>(
+  packages: readonly T[],
+  file: string,
+): T | undefined {
+  let best: T | undefined;
+  for (const each of packages)
     if (
-      (pkg.folder === "" || path.startsWith(`${pkg.folder}/`)) &&
-      (!best || pkg.folder.length > best.folder.length)
+      (each.folder === "" || file.startsWith(`${each.folder}/`)) &&
+      (!best || each.folder.length > best.folder.length)
     )
-      best = pkg;
-  return best?.flags;
+      best = each;
+  return best;
 }
 
 const endOf = (file: FileText): [line: number, column: number] => [
@@ -46,7 +49,7 @@ const endOf = (file: FileText): [line: number, column: number] => [
 ];
 
 /** The files these crate roots reach through their `mod` declarations. */
-function moduleFiles(
+export function moduleFiles(
   roots: readonly string[],
   sources: ReadonlyMap<string, ConditionalSource>,
 ): Set<string> {
@@ -102,7 +105,9 @@ export function inactiveCode(
         | { attributeContexts?: { sourceConditions?: string[] }[] }
         | undefined
     )?.attributeContexts;
-    const flags = contexts?.length ? flagsOf(packages, path) : undefined;
+    const flags = contexts?.length
+      ? packageOf(packages, path)?.flags
+      : undefined;
     if (!flags) continue;
     const plain = new Set(flags);
     plain.delete("test");
@@ -145,7 +150,7 @@ export function testOnly(
   at: number,
 ): boolean {
   const source = sources.find((each) => each.path === path);
-  const flags = flagsOf(packages, path);
+  const flags = packageOf(packages, path)?.flags;
   if (!source?.result || !flags) return false;
   const plain = new Set(flags);
   plain.delete("test");

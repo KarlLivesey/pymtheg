@@ -204,7 +204,8 @@ export async function verifiedCompletion(
     return verified;
   // Each enabled route's key as it is now, against the recorded one. A Rust
   // index that is stale, partial, or failed after its key was known runs
-  // again; so does one used without its probe and cache identity.
+  // again; so does one used without its probe and cache identity, and one
+  // whose second pass waits or failed.
   const { go, rust } = verified.checkpoint.toolchain ?? {};
   if (toolchains.go !== undefined && !go?.key) return null;
   if (
@@ -213,7 +214,8 @@ export async function verifiedCompletion(
       (rust?.state === "used" &&
         rust.key &&
         rust.rustProbe &&
-        rust.cacheIdentity) ||
+        rust.cacheIdentity &&
+        (rust.allFeatures?.state ?? "used") === "used") ||
       (rust?.state === "unavailable" && rust.key?.startsWith("unavailable:"))
     )
   )

@@ -17,13 +17,15 @@ import {
 } from "./index-input.js";
 import { lastSegment, selectionFacts } from "./index-selection-facts.js";
 import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
-import { differsByBuild, openBuilds } from "./index-builds.js";
+import { differsAt, differsByBuild, openBuilds } from "./index-builds.js";
+import { narrowBuilds, openPlaces, type Places } from "./index-narrow.js";
+import { exchanged, exchanges } from "./index-exchange.js";
+import { wantedFeatures } from "./cfg.js";
 import {
   isSwitchedOff,
   standsSwitchedOff,
   switchedOffCode,
 } from "./index-switched-off.js";
-import { ALL_FEATURES_SETTING } from "./toolchain-feature-gates.js";
 
 const DISAGREEMENT_LIMIT = 50;
 
@@ -162,7 +164,16 @@ export function decideToolchain(
         data: { ...rest, toolchainOutcome: "library:withheld:switched-off" },
       };
     }
-    if (buildDiffers(file, l, rest, tcTrace, undefined)) {
+    if (
+      buildDiffers(
+        file,
+        l,
+        rest,
+        tcTrace,
+        undefined,
+        tcl as unknown as { unit: string; symbol: string },
+      )
+    ) {
       bump("library:withheld:differs-by-build");
       return {
         ...l,
@@ -234,26 +245,70 @@ export function decideToolchain(
   const modules = new Map(updated.map((f) => [f.path, moduleOf(f.path)]));
   const builds = openBuilds(toolchain.builds);
   const allFeatures = openBuilds(toolchain.allFeaturesBuilds);
+  const places = openPlaces(toolchain.builds);
+  const pairs = exchanges(
+    checkout,
+    new Map(
+      (toolchain.builds ?? []).flatMap(({ crates }) =>
+        Object.entries(crates ?? {}),
+      ),
+    ),
+  );
+  const narrowed = narrowBuilds(
+    toolchain.builds ?? [],
+    toolchain.allFeaturesBuilds ?? [],
+  );
   const buildDiffers = (
     file: string,
     link: AnalyzedFile["result"]["links"][number],
     rest: Record<string, Json>,
     trace: Json | undefined,
     target: string | undefined,
-  ) =>
-    differsByBuild(
-      checkout,
-      ((trace as { configuration?: string } | undefined)?.configuration ??
-        toolchain.configurations?.[file])
-        ? allFeatures
-        : builds,
-      file,
-      link,
-      rest,
-      modules.get(file) ?? [],
-      trace,
-      target,
+    library?: { unit: string; symbol: string },
+  ) => {
+    const { configuration, enclosing } = (trace ?? {}) as {
+      configuration?: string;
+      enclosing?: string;
+    };
+    const second = configuration ?? toolchain.configurations?.[file];
+    const module = modules.get(file) ?? [];
+    // The builds Cargo makes for this run are asked first, by themselves.
+    if (
+      differsByBuild(
+        checkout,
+        second ? allFeatures : builds,
+        file,
+        link,
+        rest,
+        module,
+        trace,
+        target,
+      )
+    )
+      return true;
+    const own = ((rest.conditions ?? []) as Json[]).map(String);
+    const called = link.targetName
+      .replace(/<.*>/, "")
+      .split(/::|\./)
+      .at(-1)!
+      .trim();
+    const turns = (at: ReturnType<Places>) =>
+      exchanged(pairs, at, file, target, library, called, enclosing);
+    if (!second) return turns(places(file, [...module, ...own]));
+    // The second pass has every feature on: with those this code asks for,
+    // whatever else is on, the answer must be the same.
+    const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
+    const ways = narrowed(file, [...outer, ...own]);
+    return (
+      !ways ||
+      ways.some((way) => {
+        const at = way(file, [...outer, ...own]);
+        return (
+          turns(at) || differsAt(checkout, at, file, link, rest, trace, target)
+        );
+      })
     );
+  };
   updated.forEach((f, i) => {
     const a = byPath.get(f.path);
     if (!a) return;
@@ -263,7 +318,16 @@ export function decideToolchain(
       if (!("tc" in data)) {
         // A file only a non-default feature compiles: the default pass has
         // no answer there, and the link says what would give one.
-        const gate = toolchain.featureGates?.[f.path];
+        const outer = toolchain.configurations?.[f.path]
+          ? undefined
+          : toolchain.fileConditions?.[f.path];
+        const own = ((data.conditions ?? []) as Json[]).map(String);
+        const gate = outer?.some((each) => wantedFeatures(each).length);
+        const waits = [...(outer ?? []), ...own].find(
+          (each) => wantedFeatures(each).length,
+        );
+        const featureGate =
+          waits && toolchain.whyOff && `${waits}; ${toolchain.whyOff}`;
         const known = resolutions.get(facts[i]!.links[j]!.id);
         if (
           !gate &&
@@ -275,7 +339,11 @@ export function decideToolchain(
           bump("none:switched-off");
           return {
             ...l,
-            data: { ...data, toolchainOutcome: "none:switched-off" },
+            data: {
+              ...data,
+              toolchainOutcome: "none:switched-off",
+              ...(featureGate ? { featureGate } : {}),
+            },
           };
         }
         if (!gate) return l;
@@ -285,7 +353,7 @@ export function decideToolchain(
           data: {
             ...data,
             toolchainOutcome: "none:feature-off",
-            featureGate: `${gate}; set ${ALL_FEATURES_SETTING} to answer it`,
+            ...(featureGate ? { featureGate } : {}),
           },
         };
       }

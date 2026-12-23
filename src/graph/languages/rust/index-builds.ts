@@ -16,7 +16,7 @@ import type { PackageBuilds } from "./toolchain-project-file.js";
 type Link = AnalyzedFile["result"]["links"][number];
 
 /** One build of a package. */
-interface Build {
+export interface Build {
   flags: ReadonlySet<string>;
   unknown: (flag: string) => boolean;
 }
@@ -33,7 +33,7 @@ export interface Builds {
   }[];
 }
 
-const build = (
+export const build = (
   flags: readonly string[],
   unsure: readonly string[] = [],
 ): Build => {
@@ -56,7 +56,17 @@ const nothing: Build = {
   flags: new Set(),
   unknown: (flag) => flag !== "test",
 };
-const UNKNOWN = { indexed: nothing, builds: [nothing], shipped: [], dev: [] };
+export const UNKNOWN = {
+  indexed: nothing,
+  builds: [nothing],
+  shipped: [],
+  dev: [],
+};
+
+/** Finds the builds of the package a file is in. */
+export type FindPackage = (
+  file: string,
+) => Builds["packages"][number] | undefined;
 
 /** The package a file belongs to: the deepest folder that holds it. */
 function packageOf({ packages }: Builds, file: string) {
@@ -71,8 +81,12 @@ function packageOf({ packages }: Builds, file: string) {
 }
 
 /** Whether conditions decide between the builds a place is in. */
-function placeIn(all: Builds, file: string, conditions: readonly string[]) {
-  const home = packageOf(all, file);
+export function placeIn(
+  find: FindPackage,
+  file: string,
+  conditions: readonly string[],
+) {
+  const home = find(file);
   const value = (each: readonly string[], build: Build, test: boolean) =>
     valueOf(each, build.flags, test, build.unknown);
   // Never built without dev-dependencies.
@@ -83,7 +97,7 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
     );
   /** The builds a place meets those of the item's package in. */
   const met = (where: string) => {
-    const there = packageOf(all, where);
+    const there = find(where);
     const { builds, shipped } = there ?? UNKNOWN;
     return (tests ? builds : [...builds, ...shipped]).flatMap((build) =>
       [false, true]
@@ -96,7 +110,7 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
     );
   };
   const decides = (written: readonly string[], where: string): boolean => {
-    const there = packageOf(all, where);
+    const there = find(where);
     // What the place itself needs holds wherever the place is.
     const theirs =
       there === home
@@ -112,7 +126,7 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
   };
   /** Whether a place can be in a build unlike the indexed one. */
   const unlike = (where: string): boolean => {
-    const { indexed } = packageOf(all, where) ?? UNKNOWN;
+    const { indexed } = find(where) ?? UNKNOWN;
     return met(where).some(
       ({ build, test }) =>
         !test ||
@@ -120,7 +134,7 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
         [...build.flags].some((flag) => !indexed.flags.has(flag)),
     );
   };
-  return { decides, unlike };
+  return { decides, unlike, met, value, home, conditions };
 }
 
 /** Whether what an answer names is there in only some of those builds. */
@@ -135,9 +149,22 @@ export function differsByBuild(
   tcTrace: Json | undefined,
   target: string | undefined,
 ): boolean {
-  const trace = (tcTrace ?? {}) as { receiver?: boolean; entries?: Entry[] };
   const site = [...((rest.conditions ?? []) as Json[]).map(String), ...module];
-  const { decides, unlike } = placeIn(builds, file, site);
+  const place = placeIn((where) => packageOf(builds, where), file, site);
+  return differsAt(selection, place, file, link, rest, tcTrace, target);
+}
+
+/** The same, for the builds of one place. */
+export function differsAt(
+  selection: SelectionFacts,
+  { decides, unlike }: Pick<ReturnType<typeof placeIn>, "decides" | "unlike">,
+  file: string,
+  link: Link,
+  rest: Record<string, Json>,
+  tcTrace: Json | undefined,
+  target: string | undefined,
+): boolean {
+  const trace = (tcTrace ?? {}) as { receiver?: boolean; entries?: Entry[] };
   // A method is judged by the one it names. What the function mentions on
   // the way to a value says too much: most of it has no part in its type.
   const entries = trace.receiver ? [] : (trace.entries ?? []);
