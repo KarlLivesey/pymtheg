@@ -216,7 +216,9 @@ test(
       const store = openSqliteGraphStore(join(root, "basic.sqlite"), "tc");
       try {
         const possible = (identity) => {
-          const [symbol] = findSymbols(store, { identity });
+          const symbol = findSymbols(store).find(
+            (one) => one.identity === identity,
+          );
           assert.ok(symbol, identity);
           return possibleCalls(store, symbol, 10).map((call) => [
             call.matchKind,
