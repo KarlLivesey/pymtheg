@@ -19,11 +19,13 @@
 //
 // It also records the SHA-256 of each shipped file (own-files.json), which
 // src/graph/own-files.ts checks at run time, and fails when one is missing or
-// is not the file its manifest records.
+// is not the file its manifest records. The TypeScript compiler's library
+// files are among them, under the version they are of: a user may have put
+// another in its place. The compiler itself is only named, as Yarn patches it.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
-import { dirname, join, relative, resolve } from "node:path";
+import { basename, dirname, join, relative, resolve } from "node:path";
 import ts from "typescript";
 
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -63,6 +65,13 @@ const shipped = {
     "src/graph/languages/rust/std/table.txt.gz",
   ],
 };
+
+const compiler = "node_modules/typescript/lib";
+const libraries = readdirSync(compiler)
+  .filter((name) => /^lib\.([\w.]+\.)?d\.ts$/.test(name))
+  .sort(byName)
+  .map((name) => `${compiler}/${name}`);
+const versioned = `node_modules/typescript@${ts.version}/lib/`;
 
 const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
 
@@ -148,6 +157,10 @@ for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) 
   const beside = shipped[id] ?? [];
   const inputs = [...own, ...shared, ...beside];
   ownFiles[id] = Object.fromEntries(beside.map((path) => [path, sha256(path)]));
+  if (id === "typescript") {
+    for (const path of libraries) ownFiles[id][versioned + basename(path)] = sha256(path);
+    ownFiles[id][`${compiler}/typescript.js`] = null;
+  }
   if (list)
     console.log(`${id}: ${shared.length} shared files, packages ${packages.join(" ")}\n  ${shared.join("\n  ")}`);
   const hash = createHash("sha256");

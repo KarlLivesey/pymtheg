@@ -7,7 +7,7 @@ import { createRequire } from "node:module";
 import { moduleVersion } from "../module-version.js";
 
 /** The installed compiler's version, read from its package manifest. */
-const compilerVersion = (
+export const compilerVersion = (
   createRequire(import.meta.url)("typescript/package.json") as {
     version: string;
   }

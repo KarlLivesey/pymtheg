@@ -234,6 +234,9 @@ export class RustResolver {
 
   readonly modulePlaces = new Map<string, Place[]>();
 
+  /** The same places by module and crate root (`modulePlacesIn`). */
+  readonly crateModulePlaces = new Map<string, Map<string, Place[]>>();
+
   readonly moduleIncomplete = new Set<string>();
 
   readonly moduleConditions = new Map<string, string[]>();
