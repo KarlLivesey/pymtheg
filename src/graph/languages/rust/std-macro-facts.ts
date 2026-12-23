@@ -41,7 +41,8 @@ export type Definition = {
 /** Per rustc, once per process: a toolchain does not change under a run. What
  * was ended before it was done is not among them. */
 const memo = new Map<string, Promise<StandardMacroFacts | undefined>>();
-/** Rustc was killed, as a job that is cancelled does with all it started. */
+/** Rustc did not answer: it was killed, as a job that is cancelled does with
+ * all it started, or took more than a minute. */
 class Ended extends Error {}
 
 /**
@@ -154,7 +155,6 @@ async function readFacts(
     [...definitions.values()].flat().filter((d) => d.builtin),
     signal,
   );
-  if (!builtins) return undefined;
   // A macro_rules! profile, read from its definition alone.
   const profiles = new Map<string, { neutral: boolean; nested: string[] }>();
   for (const d of [...definitions.values()].flat())
@@ -384,14 +384,13 @@ function sampleInput(matcher: string): string {
  * an expression; one that expands there emits what the module then holds;
  * one whose only output is an error repeating its input reports errors. The
  * probe directory holds a file and an environment variable named like the
- * literal sample, so a builtin that reads either can expand. Undefined when
- * one took too long: that says nothing of the macro.
+ * literal sample, so a builtin that reads either can expand.
  */
 async function probeBuiltins(
   rustc: string,
   definitions: readonly Definition[],
   signal: AbortSignal | undefined,
-): Promise<Map<string, boolean> | undefined> {
+): Promise<Map<string, boolean>> {
   const answers = new Map<string, boolean>();
   await mkdir(userCacheDirectory(), { recursive: true });
   const dir = await mkdtemp(join(userCacheDirectory(), "rust-std-probe-"));
@@ -420,7 +419,6 @@ async function probeBuiltins(
         dir,
         { signal },
       );
-      if (result.late) return undefined;
       const item = /mod item \{([\s\S]*?)\}\s*$/.exec(result.stdout)?.[1];
       const errors = result.stderr
         .split("\n")
@@ -463,8 +461,8 @@ async function run(
 }
 
 /**
- * Runs rustc as a child of the job, so that it ends with it: that throws, as
- * no answer is one. `late` where it took more than a minute.
+ * Runs rustc as a child of the job, so that it ends with it. That throws, as
+ * does a rustc that takes more than a minute: no answer is one.
  */
 export async function runWithError(
   file: string,
@@ -474,7 +472,7 @@ export async function runWithError(
     env = { ...process.env, RUSTC_BOOTSTRAP: "1", probe: "1" },
     signal,
   }: { env?: NodeJS.ProcessEnv; signal?: AbortSignal | undefined } = {},
-): Promise<{ ok: boolean; late: boolean; stdout: string; stderr: string }> {
+): Promise<{ ok: boolean; stdout: string; stderr: string }> {
   signal?.throwIfAborted();
   const result = await runProcess(file, args, {
     cwd,
@@ -486,8 +484,10 @@ export async function runWithError(
   signal?.throwIfAborted();
   const { kind, code, stdout, stderr } = result;
   // The job's children are killed before its signal arrives here.
-  if (kind === "exited" && result.signal === "SIGKILL")
+  if (
+    kind === "timed_out" ||
+    (kind === "exited" && result.signal === "SIGKILL")
+  )
     throw new Ended("rustc was ended before it answered");
-  const ok = kind === "exited" && code === 0;
-  return { ok, late: kind === "timed_out", stdout, stderr };
+  return { ok: kind === "exited" && code === 0, stdout, stderr };
 }

@@ -62,7 +62,9 @@ export function driftHints(drift: PlanDrift, titles: Record<string, string>) {
     ...u,
     next: u.notByCode
       ? `Planned: ${name(u.from)} ${u.kind} ${name(u.to)}. No code connects them, and a dependency need not be a code connection, so the code neither confirms nor contradicts it. Keep it if the design needs it. Not in the offered change.`
-      : `Planned: ${name(u.from)} ${u.kind} ${name(u.to)}. ${u.reason.charAt(0).toUpperCase() + u.reason.slice(1)} could be it, so the code neither confirms nor contradicts it. Read that code (its callers or callees); drift confirms it once the graph resolves the link. Not in the offered change.`,
+      : u.byInterface
+        ? `Planned: ${name(u.from)} ${u.kind} ${name(u.to)}. ${u.reason.charAt(0).toUpperCase() + u.reason.slice(1)}: which code runs is known only as it runs, so no index will confirm it. Look at that call and decide whether it meets the plan. Not in the offered change.`
+        : `Planned: ${name(u.from)} ${u.kind} ${name(u.to)}. ${u.reason.charAt(0).toUpperCase() + u.reason.slice(1)} could be it, so the code neither confirms nor contradicts it. Read that code (its callers or callees); drift confirms it once the graph resolves the link. Not in the offered change.`,
   }));
   const partial =
     drift.unplannedTotal > drift.unplanned.length ||
