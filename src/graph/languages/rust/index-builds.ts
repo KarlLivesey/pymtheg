@@ -277,13 +277,16 @@ function placeIn(
     const { indexed } = of(there);
     // The index has the one; if that is always there, it can only be hidden,
     // by another that the index lacks.
-    if (value(one, indexed, true) === false) return false;
+    const before = value(one, indexed, true);
+    if (before === false) return false;
     if (!one.length && value(other, indexed, true) !== false) return false;
-    return met(file).some(
-      ({ build, test }) =>
-        (!one.length || value(one, build, test) !== true) &&
-        value(other, build, test) !== false,
-    );
+    return met(file).some(({ build, test }) => {
+      const now = value(one, build, test);
+      return (
+        (!one.length || (now !== true && now !== before)) &&
+        value(other, build, test) !== false
+      );
+    });
   };
   /** Whether a place can be in a build unlike the indexed one. */
   const unlike = (where: string): boolean => {
