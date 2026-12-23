@@ -11,8 +11,9 @@ import { walkedFile } from "./symbols-walk.js";
  * or names a type of that name, so plain locals never become symbols. The
  * test is syntax only, so every program gives a file the same keys. A local
  * binding never owns or contains another symbol.
+ *
+ * What a local binding is: its symbol kind, or undefined when it is not one.
  */
-/** What a local binding is: its symbol kind, or undefined when it is not one. */
 export function localBindingKind(node: ts.Node): string | undefined {
   if (
     (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) &&
