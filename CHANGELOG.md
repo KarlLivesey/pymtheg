@@ -1,5 +1,32 @@
 # Changes
 
+## 0.9.4
+
+This release makes first indexes of Go and TypeScript code cheaper, and answers faster after an edit to a Go interface.
+
+Upgrading from 0.9.3 does not change your planning database. Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project.
+
+### Less work for a first index
+
+Processor work for a first index against 0.9.3, in our tests:
+
+- **Go:** 24% less on bbolt and 32% less on restic and cli/cli. All Go code is now read by the reader that 0.9.3 used for dependencies only (#2590).
+- **TypeScript:** 36% less on nest, 23% less on vite, 17% less on excalidraw and 9% less on mermaid. Projects with the same settings now share one compiler program (#2589), worker processes are given projects that belong together (#2594), and they spend less on preparing the TypeScript compiler (#2591). A repository of one TypeScript project gains little or nothing.
+
+The waiting time changes less than the work, because much of the work saved was done side by side.
+
+### Go
+
+- After you add or change a Go interface with a common method name, such as `String`, Pymtheg no longer checks every file of the project again. On cli/cli, an agent's MCP server answered in about 2 seconds after such an edit, where it took 9 to 15. After you add another type with such a method it checks fewer files than before: 432 of 1,127 there (#2593).
+- After an edit, a type could miss its link to an interface that it implements, or keep one that no longer held, when the method comes from an embedded type of another package. Indexing from the start was right. Both are now the same (#2592).
+- Some valid Go files that were refused as broken are now read, and a few calls that had no target have one, such as `m.entries[m.filtered[m.cursor]].Name()` (#2590).
+- A message about a Go syntax error now names the line that `gofmt` names (#2590).
+
+### If something goes wrong
+
+- Pymtheg now checks all the files it needs to read a language before it indexes, and again as it loads them. If one is missing or damaged, `pymtheg graph index` stops with an error that names it and says to install Pymtheg again, and the stored graph stays as it was. Before, a damaged file could remove links or go unnoticed (#2588).
+- If you upgrade Pymtheg while an agent's MCP server is running, that server can show this error. Restart it (#2590).
+
 ## 0.9.3
 
 This release gives calls through Rust traits a target, reads Go dependencies with a new and faster reader, and stops two kinds of needless background work.
