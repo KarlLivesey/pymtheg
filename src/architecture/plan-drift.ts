@@ -80,6 +80,9 @@ export interface PlanDrift {
     reason: string;
     /** A dependency the code cannot show: nothing connects the records. */
     notByCode?: true;
+    /** A call that is resolved, to an interface's or trait's member: whether
+     * it runs `to`'s code is known only as it runs, by no index. */
+    byInterface?: true;
     codeKinds?: string[];
     codeRunsOtherWay?: true;
   })[];
@@ -446,22 +449,28 @@ export async function planDrift(
       };
       /** The first unresolved link in `source`'s code that could be a
        * planned `kind` connection to `target`'s code, as a reason. */
+      const openGap = (link: Parameters<typeof openReason>[0]) => ({
+        reason: openReason(link),
+        ...(link.dispatched ? { byInterface: true as const } : {}),
+      });
       const blocking = (source: string, target: string, planned: string) => {
         for (const row of openOf.iterate(source)) {
           const link = JSON.parse(String(row.body)) as OpenLink;
-          if (couldReach(link, planned, codeOf(target)))
-            return openReason(link);
+          if (couldReach(link, planned, codeOf(target))) return openGap(link);
         }
         return planned === "calls" || planned === "general"
           ? answered(source, target)
           : undefined;
       };
-      // What the code of the latest record asked about calls, by target.
-      let calling:
-        | { record: string; calls: Map<string, GraphLink> }
-        | undefined;
+      // What the code of the latest two records calls, by target, and the
+      // names of that: a general connection is asked about from both ends.
+      const calling = new Map<
+        string,
+        { calls: Map<string, GraphLink>; names: Set<string | undefined> }
+      >();
       const callsOf = (record: string) => {
-        if (calling?.record !== record) {
+        let found = calling.get(record);
+        if (!found) {
           const calls = new Map<string, GraphLink>();
           for (const row of ownedBy.all(record)) {
             const id = String(row.symbol);
@@ -470,24 +479,28 @@ export async function planDrift(
               for (const target of targets(link))
                 if (!calls.has(target)) calls.set(target, link);
           }
-          calling = { record, calls };
+          found = {
+            calls,
+            names: new Set([...calls.keys()].map((id) => symbolOf(id)?.name)),
+          };
         }
-        return calling.calls;
+        // The latest last, the one before it kept.
+        calling.delete(record);
+        if (calling.size > 1) calling.delete(calling.keys().next().value!);
+        calling.set(record, found);
+        return found;
       };
       /** A call in `source`'s code of an interface's member that `target`'s
        * code may answer, as a reason. The call is resolved, to the member:
        * which code runs is known only as it runs. */
       const answered = (source: string, target: string) => {
-        const calls = callsOf(source);
-        const names = new Set(
-          [...calls.keys()].map((id) => symbolOf(id)?.name),
-        );
+        const { calls, names } = callsOf(source);
         for (const row of ownedBy.all(target)) {
           const symbol = symbolOf(String(row.symbol));
           if (!symbol || !names.has(symbol.name)) continue;
           for (const member of answeredMembers(graph, symbol)) {
             const link = calls.get(member);
-            if (link) return openReason({ ...link, dispatched: true });
+            if (link) return openGap({ ...link, dispatched: true });
           }
         }
         return undefined;
@@ -552,17 +565,23 @@ export async function planDrift(
         // An unresolved link could make the connection only from its own
         // end: a directional kind runs from `from` to `to`, a general one
         // either way.
+        const failed = (fromCode.uncertain ?? toCode.uncertain) as
+          | string
+          | null;
         const uncertain =
-          ((fromCode.uncertain ?? toCode.uncertain) as string | null) ??
+          (failed === null ? undefined : { reason: failed }) ??
           blocking(from, to, planned) ??
           (planned === "general" ? blocking(to, from, planned) : undefined);
         // A dependency need not be a code connection: no code between the
         // records neither confirms nor disproves it.
         const notByCode = !uncertain && !row && kind === "depends-on";
-        const reason =
+        const gap =
           uncertain ??
           (notByCode
-            ? "no code connects them, and a dependency need not be a code connection"
+            ? {
+                reason:
+                  "no code connects them, and a dependency need not be a code connection",
+              }
             : undefined);
         // The code makes the planned kind of connection, but the other way.
         const otherWay =
@@ -575,12 +594,12 @@ export async function planDrift(
           ...(otherWay ? { codeRunsOtherWay: true } : {}),
         };
         addGap.run(
-          reason ? "unconfirmed" : "missing",
+          gap ? "unconfirmed" : "missing",
           JSON.stringify({
             from,
             to,
             kind,
-            ...(reason ? { reason } : {}),
+            ...gap,
             ...(notByCode ? { notByCode: true } : {}),
             ...shown,
           }),

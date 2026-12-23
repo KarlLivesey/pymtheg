@@ -183,6 +183,20 @@ function heldImplements(
     graphStore.outgoing(store, holder, "implements"),
   );
 }
+/** Declared types with what they extend, each once: they can form a ring. A
+ * TypeScript class names only the interface it implements; Go and Rust have
+ * an `implements` link to each. */
+function withExtended(
+  store: SqliteGraphStore,
+  declared: readonly string[],
+): string[] {
+  const found = new Set(declared);
+  // What is added on the way is visited too.
+  for (const id of found)
+    for (const link of graphStore.outgoing(store, id, "extends"))
+      for (const base of implemented(link)) found.add(base);
+  return [...found];
+}
 /** The members of the project's own interfaces and traits whose calls the
  * target may answer, as its `implements` links show (see `interfaceCalls`). */
 export const answeredMembers = (
@@ -192,9 +206,9 @@ export const answeredMembers = (
   ...graphStore
     .outgoing(store, target.id, "implements")
     .flatMap((link) => implemented(link)),
-  ...heldImplements(store, target)
-    .flatMap((link) => implemented(link))
-    .flatMap((id) => membersOf(store, id, target).map((member) => member.id)),
+  ...withExtended(store, heldImplements(store, target).flatMap(implemented))
+    .flatMap((id) => membersOf(store, id, target))
+    .map((member) => member.id),
 ];
 
 /**

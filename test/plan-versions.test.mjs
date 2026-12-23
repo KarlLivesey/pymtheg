@@ -5544,11 +5544,12 @@ test("drift compares planned connections by kind, and a record's parent with the
       list.filter((d) => d.from === "plan:A" && d.to === "plan:B");
     assert.equal(gap(wrongWay.missing).length, 1, JSON.stringify(wrongWay));
     assert.deepEqual(gap(wrongWay.unconfirmed), []);
-    // A call of an interface's member may run what implements it. It says
-    // nothing of a type that does not, nor of another member.
+    // A call of an interface's member, here one it inherits, may run what
+    // implements it. It says nothing of a type that does not, nor of another
+    // member.
     await writeFile(
       join(root, "ts", "run.ts"),
-      "export interface Starter { begin(): void; halt(): void; }\nexport class Runner implements Starter { begin() {} halt() {} }\nexport class Idle { rest() {} }\nexport function launch(s: Starter) { s.begin(); }\nexport function stop(s: Starter) { s.halt(); }\n",
+      "export interface Beginning { begin(): void; }\nexport interface Starter extends Beginning { halt(): void; }\nexport class Runner implements Starter { begin() {} halt() {} }\nexport class Idle { rest() {} }\nexport function launch(s: Starter) { s.begin(); }\nexport function stop(s: Starter) { s.halt(); }\n",
     );
     await mkdir(join(root, "motor"));
     await writeFile(
