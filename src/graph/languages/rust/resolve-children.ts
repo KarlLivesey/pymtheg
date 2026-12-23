@@ -25,6 +25,10 @@ export function children(
   ns: Namespace,
   seen: Set<string>,
   allowGlobs: boolean,
+  // The crates whose module `s` can be on this path. A file can be a module
+  // of many crates (`tests/common` of every test program), and searching all
+  // of them at every step of a path multiplies them.
+  inCrate: (root: string) => boolean,
   accessFrom?: Place,
   variantsOnly = false,
 ): Found {
@@ -44,6 +48,7 @@ export function children(
         ? [st.roots.get(s.file)!].filter(Boolean)
         : (st.modulePlaces.get(s.id) ?? [])
     ).filter((dest) => {
+      if (!inCrate(dest.crate.root)) return false;
       // In the form the lookup key holds them (sorted, once each).
       const access =
         accessFrom?.crate.root === dest.crate.root

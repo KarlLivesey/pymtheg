@@ -14,7 +14,7 @@ import {
 import { requireShorterSuffix, requireSuffix } from "./lookup-memo.js";
 import { key, placementOf, qualified } from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
-import { findUsePath } from "./resolve-lookup-path.js";
+import { findUsePath, reachable } from "./resolve-lookup-path.js";
 import {
   globsMayReachFailedFile,
   lookupExportNamespace,
@@ -447,7 +447,16 @@ export function inScope(
     const direct = merge(
       st,
       declared.map((s) =>
-        children(st, s, rest, ns, seen, allowGlobs, accessFrom),
+        children(
+          st,
+          s,
+          rest,
+          ns,
+          seen,
+          allowGlobs,
+          (root) => root === loc.crate.root,
+          accessFrom,
+        ),
       ),
     );
     if (present(st, declared, loc) || !explicit.length)
@@ -583,7 +592,17 @@ export function inScope(
       const found = merge(
         st,
         imported.symbols.map((s) =>
-          children(st, s, [name, ...rest], ns, seen, true, globAccess, true),
+          children(
+            st,
+            s,
+            [name, ...rest],
+            ns,
+            seen,
+            true,
+            (root) => reachable(st, loc.crate.root).has(root),
+            globAccess,
+            true,
+          ),
         ),
       );
       if (found.symbols.length) suppliers.push(l);
