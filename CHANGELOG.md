@@ -6,7 +6,7 @@ This release gives calls through Rust traits a target, reads Go dependencies wit
 
 Upgrading from 0.9.2 does not change your planning database. Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project.
 
-**If you trust a Rust project, run `pymtheg graph index` once after upgrading.** Until then, Rust answers come from the code's syntax only and the new links below do not show. The command line says so. An agent's MCP server does this by itself in the background once it has been restarted.
+If you trust a Rust project, the new links below usually show on first use, because rust-analyzer's answers from 0.9.2 are used again. If the command line says that the Rust toolchain is stale, run `pymtheg graph index` once. An agent's MCP server does that by itself in the background once it has been restarted.
 
 ### More Rust links
 
@@ -24,10 +24,10 @@ Upgrading from 0.9.2 does not change your planning database. Your code is indexe
 - When a background update fails again and again, for example because the disk is full, Pymtheg now waits longer after each failure, up to a minute, instead of trying again at once. A change in your code is still picked up right away (#2583).
 - A first index of a TypeScript repository with very many small projects takes less processor work: 9% less on vite, and up to 1% less on others, in our tests (#2585).
 
-### Fixes
+### If something goes wrong
 
-- If the file of the new Go reader is missing or damaged, `pymtheg graph index` stops with an error that says to install Pymtheg again, and the stored graph keeps its links (#2583).
-- A Go dependency file that cannot be read is named in a warning, and tried again on each index (#2583).
+- If the file of the new Go reader is missing or damaged when a dependency has to be read, `pymtheg graph index` stops with an error that says to install Pymtheg again, and the stored graph keeps its links (#2583).
+- If the new reader itself fails on a Go dependency file, a warning names the file, and each index tries it again (#2583).
 
 ## 0.9.2
 
