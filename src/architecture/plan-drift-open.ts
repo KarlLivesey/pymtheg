@@ -18,7 +18,17 @@ export interface OpenLink {
   targetName: string;
   /** Recorded possible targets: symbol ids, or `file` and `key`. */
   hints: (string | { file: string; key: string })[];
+  /** A resolved call of a trait's method, which may run an impl's. */
+  dispatched?: true;
 }
+
+/** Why a planned connection is not said to be missing. */
+export const openReason = (
+  link: Pick<OpenLink, "kind" | "targetName" | "file" | "dispatched">,
+): string =>
+  link.dispatched
+    ? `a call of ${link.targetName} in ${link.file} may run it`
+    : `an unresolved ${link.kind} to ${link.targetName} in ${link.file}`;
 
 /** A record's code, indexed for `couldReach`. */
 export interface RecordCode {

@@ -727,7 +727,8 @@ methods). Finishing is refused until every item is built, accepted, dropped or
 carried. Drift compares planned
 connections with resolved links: `unplanned`, `missing` and `unconfirmed` (a
 planned `depends-on` that no code shows is `unconfirmed`, never `missing`: a
-dependency need not be a code connection).
+dependency need not be a code connection; so is a planned call that a call of
+an interface's or trait's member may make).
 A review gate (MCP `plan_versions` `review`; Studio's Plan versions panel adds,
 edits, scores, freezes and removes it) records whether target records are accepted by independent review of a
 frozen design: criteria with point caps, a threshold, how many reviewers (never
