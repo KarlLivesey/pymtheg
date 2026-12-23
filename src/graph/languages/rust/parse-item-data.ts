@@ -49,6 +49,15 @@ export type ProcMacroRole = {
   conditional: boolean;
 };
 
+/** What a function takes, if it takes a function or a closure. */
+function takes(n: Node) {
+  const text = ["type_parameters", "parameters"]
+    .map((name) => field(n, name)?.text)
+    .concat(n.children.map((c) => (c.type === "where_clause" ? c.text : "")))
+    .join(" ");
+  return /\b(?:fn|Fn(?:Mut|Once)?)\s*\(/.test(text) ? { takes: text } : {};
+}
+
 export function itemData(
   cx: ParseContext,
   n: Node,
@@ -157,6 +166,7 @@ export function itemData(
     ...(actualKind === "function" || actualKind === "method"
       ? {
           returnType: field(n, "return_type")?.text ?? "",
+          ...takes(n),
           signatureGenerics: genericBindings(n),
           ...(n.namedChildren.some(
             (c) =>

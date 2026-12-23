@@ -638,8 +638,9 @@ without `test`, and for code behind a feature with the default features, those
 it needs, and any others. That includes a call on a type whose place another
 type takes there, however the code names it. Otherwise it is withheld
 (`differs-by-build`). Not noticed yet: a method of a library type reached
-through another library type, and one of the project's own traits on a library
-type in a field or a `let` written once per build. Each link records the
+through another library type, one of the project's own traits on a library type
+in a field or a `let` written once per build, impls of one generic trait with
+other arguments per build, and a conditional `include!`. Each link records the
 configuration that supplied its answer. The run after an edit under an MCP
 server leaves that code waiting for the next `graph index`. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a

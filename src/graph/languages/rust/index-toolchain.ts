@@ -275,9 +275,10 @@ export function decideToolchain(
         pairs,
         from,
         file,
-        link.targetName.replace(/<.*>/, "").split(/::|\./).at(-1)!.trim(),
-        [...module, ...own],
-        (trace as { enclosing?: string } | undefined)?.enclosing,
+        link,
+        rest,
+        module,
+        trace,
         target,
         library,
       );

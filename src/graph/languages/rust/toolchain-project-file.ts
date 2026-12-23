@@ -164,8 +164,8 @@ export interface PackageBuilds {
   features?: Record<string, string[]>;
   /** The project's crates by the names code of this package has for them. */
   crates?: Record<string, string>;
-  /** Whether it has a build script. */
-  script?: boolean;
+  /** What its build script printed, if it has one. */
+  printed?: string[];
 }
 
 /** A package's own cfgs: its features and what its build script set. */
@@ -256,7 +256,9 @@ export function packageBuilds(
             homes.has(id) ? [[name, homes.get(id)!]] : [],
           ),
         ]) as Record<string, string>,
-        script: pkg.targets.some(({ kind }) => kind.includes("custom-build")),
+        ...(pkg.targets.some(({ kind }) => kind.includes("custom-build"))
+          ? { printed: outputs.get(pkg.id)?.cfgs ?? [] }
+          : {}),
       };
     });
 }

@@ -7,8 +7,10 @@
  * every build of the place what they are in the indexed one. A place in another package only ever meets
  * a package built without `test`.
  */
+import type { AnalyzedFile, Json } from "../../types.js";
 import { alternatives, valueOf } from "./cfg.js";
-import type { SelectionFacts } from "./index-selection-facts.js";
+import { importSelects, type Entry } from "./index-selection.js";
+import { inScopeChain, type SelectionFacts } from "./index-selection-facts.js";
 import {
   exchanged,
   type Cause,
@@ -17,6 +19,8 @@ import {
 } from "./index-exchange.js";
 import { packageOf } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
+
+type Link = AnalyzedFile["result"]["links"][number];
 
 /** One build of a package. */
 interface Build {
@@ -166,38 +170,25 @@ export function narrowBuilds(
       open((pkg) => {
         const has = (name: string) =>
           !!first.get(pkg)?.has(name) || !!more.get(pkg)?.has(name);
-        const before = new Set(defaults.get(pkg.folder));
-        // What a build script prints for other features is not known.
-        const printed = pkg.flags.filter((flag) => !FEATURE.test(flag));
         const every = featuresOf(pkg.flags).every(has);
-        const same = (flag: string) => every || before.has(flag);
+        // What a build script prints is known for the features it ran with.
+        const others = pkg.flags.filter(
+          (flag) =>
+            !FEATURE.test(flag) && (every || !pkg.printed?.includes(flag)),
+        );
         const flags = new Set([
-          ...printed.filter(same),
-          ...(pkg.features ? Object.keys(pkg.features) : [])
+          ...others,
+          ...Object.keys(pkg.features ?? {})
             .filter(has)
             .map((name) => `feature=${JSON.stringify(name)}`),
         ]);
-        const unsure = new Set([
-          ...printed.filter((flag) => !same(flag)),
-          ...(every
-            ? []
-            : [...before].filter((flag) => !pkg.flags.includes(flag))),
-          ...(pkg.unsure ?? []),
-        ]);
-        // Nor which others it has than the two runs printed.
-        const unprinted =
-          !!pkg.script &&
-          !every &&
-          Object.keys(pkg.features ?? {}).some(
-            (name) =>
-              has(name) !== before.has(`feature=${JSON.stringify(name)}`),
-          );
         const unknown = (flag: string) => {
           const name = FEATURE.exec(flag)?.[1];
-          return name === undefined
-            ? unsure.has(flag) ||
-                (unprinted && !printed.includes(flag) && !BUILT_IN.test(flag))
-            : !has(name) && !(pkg === home && without.has(name));
+          if (name !== undefined)
+            return !has(name) && !(pkg === home && without.has(name));
+          return every
+            ? !!pkg.unsure?.includes(flag)
+            : !!pkg.printed && !flags.has(flag) && !BUILT_IN.test(flag);
         };
         return {
           indexed: build(pkg.flags),
@@ -311,29 +302,74 @@ function placeOf(builds: Builds, file: string, site: readonly string[]): Place {
   return place;
 }
 
-/** Whether another build of the place gives another answer than the indexed. */
+/**
+ * Whether what an answer names is there in only some of those builds, or
+ * another can be in its place there (index-exchange.ts).
+ */
 export function differsByBuild(
   selection: SelectionFacts,
   exchanges: Exchanges,
   builds: Builds,
   file: string,
-  called: string,
-  site: readonly string[],
-  enclosing: string | undefined,
+  link: Link,
+  rest: Record<string, Json>,
+  /** The conditions of the module the file is. */
+  module: readonly string[],
+  tcTrace: Json | undefined,
   target: string | undefined,
   library: { unit: string; symbol: string } | undefined,
 ): boolean {
+  const trace = (tcTrace ?? {}) as {
+    receiver?: boolean;
+    entries?: Entry[];
+    enclosing?: string;
+  };
+  const site = [...((rest.conditions ?? []) as Json[]).map(String), ...module];
   const place = placeOf(builds, file, site);
-  const fact =
-    target === undefined ? undefined : selection.symbolFact.get(target);
+  const { decides, unlike } = place;
+  const called = link.targetName
+    .replace(/<.*>/, "")
+    .split(/::|\./)
+    .at(-1)!
+    .trim();
+  if (
+    exchanged(exchanges, place, file, target, library, called, trace.enclosing)
+  )
+    return true;
+  // A method is judged by the one it names. What the function mentions on
+  // the way to a value says too much: most of it has no part in its type.
+  const entries = trace.receiver ? [] : (trace.entries ?? []);
+  const items = [
+    ...entries.filter((entry) => entry.k === "item"),
+    ...(target ? [{ k: "item" as const, id: target }] : []),
+  ];
+  if (
+    items.some(({ id }) => {
+      const fact = selection.symbolFact.get(id);
+      return (
+        !!fact &&
+        (decides(
+          [...fact.conditions, ...(selection.moduleChain.get(id) ?? [])],
+          fact.file,
+        ) ||
+          fact.macroConditions.some((each) => decides([each], fact.file)) ||
+          (fact.macroUnread && unlike(fact.file)))
+      );
+    })
+  )
+    return true;
+  if (trace.receiver) return false;
+  const scope = typeof rest.scope === "string" ? rest.scope : "";
+  const written =
+    typeof rest.pathSyntax === "string" ? rest.pathSyntax : link.targetName;
+  const first = /^\s*(?:r#)?([\w$]+)/.exec(written)?.[1];
   return (
-    (!!fact &&
-      (place.decides(
-        [...fact.conditions, ...(selection.moduleChain.get(fact.id) ?? [])],
-        fact.file,
-      ) ||
-        fact.macroConditions.some((each) => place.decides([each], fact.file)) ||
-        (fact.macroUnread && place.unlike(fact.file)))) ||
-    exchanged(exchanges, place, file, target, library, called, enclosing)
+    (selection.importsByFile.get(file) ?? []).some(
+      (use) =>
+        !use.glob &&
+        use.name === first &&
+        inScopeChain(use.scope, scope) &&
+        decides(use.conditions, file),
+    ) || importSelects(selection, items, file, scope, decides)
   );
 }
