@@ -24,6 +24,9 @@ import {
 } from "./analysis-common.js";
 import { flowLimit } from "./flow-limit.js";
 import { sourceOrderCheck } from "./analysis-source-order.js";
+import type { SharedAnswers } from "./project-host.js";
+import { projectView } from "./project-view.js";
+import { sharedProjects } from "./shared-projects.js";
 import { groupExtractor } from "./analysis-extract.js";
 import {
   assume,
@@ -62,11 +65,25 @@ export interface GroupRun {
 
 // Keep a finished group's program out of the next group's frame (C-52).
 export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
-  const { model, scope, hooks, quiet, captured, deliver, loadedBy, askedBy } =
-    run;
+  const { scope } = run;
   if (!group.roots.length) return;
   if (scope && !group.roots.some((root) => inScope(scope, root.slice(1))))
     return;
+  extractGroup(run, group, openGroup(run, group));
+}
+
+/** A group's program, with what its host was asked for. */
+interface OpenGroup {
+  readonly session: Session;
+  /** The failed files the program asked for. */
+  readonly requested: ReadonlySet<string> | undefined;
+  readonly checkInOrder: ReturnType<typeof sourceOrderCheck>;
+  /** The compiler's flow-limit reports before the program was built. */
+  readonly reportsBefore: number;
+}
+
+function openGroup(run: GroupRun, group: ProjectGroup): OpenGroup {
+  const { model, hooks, captured } = run;
   const roots = () =>
     group.roots.filter((root) => !model.parseFailures.has(root.slice(1)));
   const ownRoots = new Set(group.roots.map((root) => root.slice(1)));
@@ -123,6 +140,16 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     hooks,
     inherited,
   );
+  return { session, requested: latestRequested, checkInOrder, reportsBefore };
+}
+
+/** Extracts and delivers a group's own files from an open program. */
+function extractGroup(
+  run: GroupRun,
+  group: ProjectGroup,
+  { session, requested, checkInOrder, reportsBefore }: OpenGroup,
+): void {
+  const { model, scope, quiet, captured, deliver, loadedBy, askedBy } = run;
   if (model.dependencyLimit(group)) {
     for (const root of group.roots)
       deliver(
@@ -140,7 +167,7 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
     captured,
     byPath: run.byPath,
     libraries: run.libraries,
-    latestRequested,
+    latestRequested: requested,
     retract: run.retract,
   });
   // A file dropped while this project is extracted (the compiler threw
@@ -256,4 +283,98 @@ export function analyzeGroup(run: GroupRun, group: ProjectGroup): void {
       };
     deliver(path, final);
   }
+}
+
+/**
+ * Analyses projects of the same settings, those that can be one program as
+ * one (shared-projects.ts), and reports each project once its results are
+ * delivered. A shared program that is not built and read in one go (a file
+ * the compiler throws on, a limit, a budget) is given up: its projects are
+ * then analysed each in its own, as if nothing had been shared.
+ */
+export function analyzeProjects(
+  run: GroupRun,
+  groups: readonly ProjectGroup[],
+  done: (group: ProjectGroup) => void = () => {},
+): void {
+  const separately = (each: readonly ProjectGroup[]) => {
+    for (const group of each) {
+      analyzeGroup(run, group);
+      done(group);
+    }
+  };
+  if (groups.length < 2 || run.scope || Object.keys(run.hooks).length)
+    return separately(groups);
+  for (const { members, answers } of sharedProjects(run.model, groups)) {
+    if (members.length > 1 && analyzeShared(run, members, answers, done))
+      continue;
+    if (members.length === 1) run.model.startFrom(members[0]!, answers);
+    separately(members);
+  }
+}
+
+/** Analyses projects in one program; false, with nothing delivered, when
+ * they are to be analysed each in its own. */
+function analyzeShared(
+  run: GroupRun,
+  members: readonly ProjectGroup[],
+  answers: SharedAnswers,
+  done: (group: ProjectGroup) => void,
+): boolean {
+  const { model } = run;
+  const failuresBefore = new Set(model.parseFailures.keys());
+  const shared = model.sharedGroup(members, answers);
+  const open = openGroup(run, shared);
+  const { session } = open;
+  const asIntended = () =>
+    session.builds === 1 &&
+    flowLimit.reports === open.reportsBefore &&
+    !open.requested?.size &&
+    !model.dependencyLimit(shared);
+  const results: { group: ProjectGroup; deliver: () => void }[] = [];
+  let retracted = false;
+  for (const group of members) {
+    if (!asIntended() || retracted) break;
+    const events: Parameters<GroupRun["deliver"]>[] = [];
+    extractGroup(
+      {
+        ...run,
+        deliver: (...event) => void events.push(event),
+        retract: () => void (retracted = true),
+      },
+      group,
+      { ...open, session: viewedSession(session, group) },
+    );
+    results.push({
+      group,
+      deliver: () => {
+        for (const event of events) run.deliver(...event);
+      },
+    });
+  }
+  if (!asIntended() || retracted) {
+    // What failed only in this program has not failed in the projects' own.
+    for (const path of [...model.parseFailures.keys()])
+      if (!failuresBefore.has(path) && !model.syntaxFailures.has(path))
+        model.parseFailures.delete(path);
+    for (const group of members) {
+      run.loadedBy.delete(group);
+      run.askedBy.delete(group);
+    }
+    return false;
+  }
+  for (const { group, deliver } of results) {
+    deliver();
+    done(group);
+  }
+  return true;
+}
+
+/** A shared session as one project sees it (project-view.ts). */
+function viewedSession(session: Session, group: ProjectGroup): Session {
+  const program = {
+    get: () => projectView(session.program, group),
+    enumerable: true,
+  };
+  return Object.create(session, { program }) as Session;
 }

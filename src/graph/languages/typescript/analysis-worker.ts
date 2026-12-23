@@ -9,9 +9,10 @@
 import "../../../shared/quiet-warnings.js";
 import { connect } from "node:net";
 import { createDependencyInputs } from "../../dependency-inputs.js";
-import type { ContextFile, GraphFile, ParseResult } from "../../types.js";
+import type { ContextFile, GraphFile } from "../../types.js";
 import { groupName } from "./analysis-common.js";
-import { analyzeGroup, type GroupRun } from "./analysis-group.js";
+import { analyzeProjects, type GroupRun } from "./analysis-group.js";
+import type { GroupEvent } from "./analysis-order.js";
 import { libraryReader } from "./library.js";
 import { projectModel, type ModelShare, type ProjectGroup } from "./project.js";
 
@@ -34,11 +35,11 @@ export interface WorkerInput {
   readonly crashGroup?: string;
 }
 
-/** What the coordinator sends: the input, then a group at a time, then
- * stop. */
+/** What the coordinator sends: the input, then the groups to analyse
+ * together, then stop. */
 export type CoordinatorMessage =
   | { readonly kind: "input"; readonly input: WorkerInput }
-  | { readonly kind: "group"; readonly index: number }
+  | { readonly kind: "groups"; readonly indexes: readonly number[] }
   | { readonly kind: "stop" };
 
 /** Entries a worker has added to its syntax failures, and added to or
@@ -50,11 +51,6 @@ interface Added {
   readonly entries: [string, unknown][];
   readonly refreshed: boolean;
 }
-
-/** One event of a group, in the order the serial loop would see it. */
-export type GroupEvent =
-  | { readonly deliver: [string, ParseResult] }
-  | { readonly retract: [string, string] };
 
 export type WorkerMessage =
   | {
@@ -164,38 +160,40 @@ function serve(input: WorkerInput): void {
       send({ kind: "done", added: added() }, () => process.disconnect());
       return;
     }
-    if (message.kind !== "group") return;
-    const index = message.index;
-    const group = model.groups[index]!;
+    if (message.kind !== "groups") return;
+    const groups = message.indexes.map((index) => model.groups[index]!);
+    const has = (name: string | undefined) =>
+      groups.some((group) => groupName(group) === name);
     events = [];
-    if (groupName(group) === input.hang?.group) {
+    if (has(input.hang?.group)) {
       // Says its pid, then stays busy as a long group would, so it cannot
       // see its channel close: only a kill ends it.
-      const socket = connect(input.hang.socket, () =>
+      const socket = connect(input.hang!.socket, () =>
         socket.write(String(process.pid), () => {
           for (;;);
         }),
       );
       return;
     }
-    if (groupName(group) === input.outOfMemoryGroup) exhaust();
-    if (groupName(group) === input.crashGroup)
-      process.kill(process.pid, "SIGKILL");
-    analyzeGroup(run, group);
-    largest = Math.max(largest, heapNow());
-    send({
-      kind: "group",
-      heap: largest,
-      rss: process.memoryUsage().rss,
-      index,
-      name: groupName(group),
-      events,
-      loaded: loadedBy.has(group) ? [...loadedBy.get(group)!] : undefined,
-      asked: askedBy.has(group) ? [...askedBy.get(group)!] : undefined,
-      added: added(),
+    if (has(input.outOfMemoryGroup)) exhaust();
+    if (has(input.crashGroup)) process.kill(process.pid, "SIGKILL");
+    analyzeProjects(run, groups, (group) => {
+      largest = Math.max(largest, heapNow());
+      send({
+        kind: "group",
+        heap: largest,
+        rss: process.memoryUsage().rss,
+        index: message.indexes[groups.indexOf(group)]!,
+        name: groupName(group),
+        events,
+        loaded: loadedBy.has(group) ? [...loadedBy.get(group)!] : undefined,
+        asked: askedBy.has(group) ? [...askedBy.get(group)!] : undefined,
+        added: added(),
+      });
+      events = [];
+      loadedBy.delete(group);
+      askedBy.delete(group);
     });
-    loadedBy.delete(group);
-    askedBy.delete(group);
   });
   send({ kind: "ready", heap: largest, rss: process.memoryUsage().rss });
 }
