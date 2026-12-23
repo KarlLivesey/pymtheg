@@ -78,6 +78,7 @@ export {
   keptLibraryFiles,
   LIB_ROOT,
   matchesPathAlias,
+  missingLibrary,
   relativeSpecifier,
   releaseLibraryFiles,
   toVirtual,

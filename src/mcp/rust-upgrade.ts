@@ -8,8 +8,13 @@
  * slot stays free meanwhile. At most one upgrade runs; one that fails is
  * not started again until the next explicit index. Closing the server stops
  * it: the CLI ends its toolchain processes on SIGTERM.
+ *
+ * Every server on a project and its auto-sync daemon find the same edit and
+ * start one each. They take turns (`upgradeTurn`): the first makes the run,
+ * and those after it find its answers stored.
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 /** Set for a `graph index` that makes the route's default pass only. */
@@ -54,6 +59,27 @@ export function createRustUpgrade(
     closed: false,
     exited: Promise.resolve(),
   };
+}
+
+/**
+ * An upgrade process's turn, before it reads anything: settles once no other
+ * one works on the project. The system owns the lock, so one that is killed
+ * ends its turn too. Where no lock can be made, nothing is waited for.
+ */
+export async function upgradeTurn(
+  start: string,
+  signal: AbortSignal,
+): Promise<{ close(): void } | undefined> {
+  const [{ tryLock }, { findProjectRoot, storagePath }] = await Promise.all([
+    import("../graph/languages/rust/toolchain-run-folder.js"),
+    import("../storage/local.js"),
+  ]);
+  const path = storagePath(findProjectRoot(start), "rustUpgrade", true);
+  for (;;) {
+    const lock = tryLock(path);
+    if (lock !== "held") return lock;
+    await sleep(250, undefined, { signal });
+  }
 }
 
 /** After a graph job: start the upgrade when its answer left the route pending. */
