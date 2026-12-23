@@ -348,7 +348,9 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
       close = pair.get(close)!;
       if (brace) break;
     }
-    const bang = list.indexOf("!", head);
+    // A macro call's path, `a::b!`, up to its `!`.
+    let bang = head;
+    while (bang < close && (list[bang] === ":" || isWord(list[bang]))) bang++;
     if (list[head] === "impl") {
       const found = open < 0 ? undefined : traitImpl(source, head, open);
       if (found) module.impls.push(found);
@@ -363,8 +365,8 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
     else if (
       bang > head &&
       bang < close &&
-      pair.has(bang + 1) &&
-      list.slice(head, bang).every((token) => token === ":" || isWord(token))
+      list[bang] === "!" &&
+      pair.has(bang + 1)
     )
       module.calls.push({
         name: list[bang - 1]!,
