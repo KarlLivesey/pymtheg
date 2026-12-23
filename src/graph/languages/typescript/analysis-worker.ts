@@ -15,6 +15,7 @@ import { groupName } from "./analysis-common.js";
 import { analyzeProjects, type GroupRun } from "./analysis-group.js";
 import type { GroupEvent } from "./analysis-order.js";
 import { libraryReader } from "./library.js";
+import { missingLibrary, type MissingLibrary } from "./project-paths.js";
 import { projectModel, type ModelShare, type ProjectGroup } from "./project.js";
 
 /** What the coordinator hands each worker, first. */
@@ -44,13 +45,14 @@ export type CoordinatorMessage =
   | { readonly kind: "stop" };
 
 /** Entries a worker has added to its syntax failures, and added to or
- * changed in its dependency inputs, since it last sent them, and whether it
- * refreshed them. */
+ * changed in its dependency inputs, since it last sent them, whether it
+ * refreshed them, and a library file it did not find. */
 interface Added {
   readonly syntaxFailures: [string, unknown][];
   readonly used: [string, unknown][];
   readonly entries: [string, unknown][];
   readonly refreshed: boolean;
+  readonly missingLibrary: MissingLibrary | undefined;
 }
 
 export type WorkerMessage =
@@ -154,6 +156,7 @@ function serve(input: WorkerInput): void {
       ? taken(dependencies.entries, dependencies.changed!.entries)
       : [],
     refreshed: dependencies?.refreshed ?? false,
+    missingLibrary: missingLibrary(),
   });
   let largest = heapNow();
   process.on("message", (message: CoordinatorMessage) => {
