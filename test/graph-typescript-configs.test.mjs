@@ -629,6 +629,34 @@ test("projects of the same settings share a program where nothing tells them apa
   ];
   assert.deepEqual(second.failed, ["two/typed.js"]);
   assert.deepEqual(second.rows, first.rows);
+  // A file two programs use reaches the second as it was bound: where
+  // declarations of `Kind.A` conflict in the first, its checker makes its own
+  // merged enum the member's.
+  const settings = (strict) =>
+    JSON.stringify({ compilerOptions: { strict, types: [] } });
+  for (const strict of [true, false])
+    await project(
+      {
+        "a/tsconfig.json": settings(true),
+        "a/a.d.ts": "declare enum Kind { A = 0, B = 1 }\n",
+        "a/b.d.ts": "declare enum Kind { A = 0, C = 2 }\n",
+        "b/tsconfig.json": settings(strict),
+        "b/use.ts": `/// <reference path="../a/a.d.ts" />
+interface X { run(): string }
+interface Y { run(): number }
+declare function choose(kind: Kind): X;
+declare function choose(kind: unknown): Y;
+function mode() { return Kind.A; }
+export const val = choose(mode()).run();
+`,
+      },
+      (graph) =>
+        assert.match(
+          graph.target(graph.link("b/use.ts", "run", "calls")) ?? "",
+          /X\.run$/,
+          `strict ${strict}`,
+        ),
+    );
 });
 
 test("unreadable sources are reported failed and never cleaned by analysis", async () => {

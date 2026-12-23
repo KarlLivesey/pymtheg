@@ -21,6 +21,7 @@ import { posix } from "node:path";
 import { getHeapStatistics } from "node:v8";
 import ts from "typescript";
 import { statistics } from "./module-claims.js";
+import { detachChecker } from "./project-paths.js";
 import type { ProjectGroup } from "./project.js";
 
 export interface Parsed {
@@ -92,6 +93,10 @@ export const sharedParses = (
 
 const keptKey = (key: string, name: string) => `${key}\0${name}`;
 
+/** The current program's files, without what its checker left on them. */
+const detachCurrent = (shared: SharedParses): void =>
+  detachChecker([...shared.current.values()].map(({ file }) => file));
+
 /** Forgets every file, as after a compiler failure one can be half bound. */
 export function forgetParses(shared: SharedParses): void {
   shared.previous = new Map();
@@ -117,6 +122,7 @@ function usedLast(shared: SharedParses, key: string, parsed: Parsed): void {
 /** What this analysis's parses would keep, if within the bound. */
 export function keptParses(shared: SharedParses): KeptParses | undefined {
   if (!shared.recorded || shared.rebuilt) return undefined;
+  detachCurrent(shared);
   let characters = 0;
   const counted = new Set<ts.SourceFile>();
   for (const { text, file } of shared.recorded.values())
@@ -161,11 +167,13 @@ if (
   );
 /**
  * The options a file is parsed and bound with and its imports collected
- * under: the compiler's own source-file options, with the two its import
- * collection and binder read without marking them (TypeScript 5.9:
+ * under: the compiler's own source-file options, with those that decide
+ * something it records on a file without marking them (TypeScript 5.9:
  * `getIsolatedModules` decides whether a script collects its JSX runtime
  * and helper imports and whether it binds in strict mode;
- * `shouldPreserveConstEnums` how a namespace binds). Each is keyed by its
+ * `shouldPreserveConstEnums` how a namespace binds; `jsxFragmentFactory` the
+ * fragment name the checker records; `experimentalDecorators` which
+ * decorators are syntax errors in a JavaScript file). Each is keyed by its
  * effective value (`optionsKey`), which covers the options the compiler
  * computes it from. A 5.9 file records no module resolution, so resolution
  * options are the program's, not the parse's.
@@ -176,6 +184,8 @@ const parseOptions = (() => {
     ...internals.sourceFileAffectingCompilerOptions.map((o) => o.name),
     "isolatedModules",
     "preserveConstEnums",
+    "jsxFragmentFactory",
+    "experimentalDecorators",
   ];
   for (const name of names)
     if (!known.has(name))
@@ -196,6 +206,7 @@ const isNodeModule = (kind: unknown) =>
  * A second program of the same project starts with no shared files.
  */
 export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
+  detachCurrent(shared);
   shared.again = shared.group === group;
   if (shared.again) {
     forgetParses(shared);

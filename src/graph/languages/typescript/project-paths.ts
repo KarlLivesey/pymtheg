@@ -45,22 +45,32 @@ export function releaseLibraryFiles(): void {
   libCache.clear();
   keptHandle = undefined;
 }
+/** What the binder records on a file: the tables a checker merges from. */
+type Bound = ts.SourceFile & {
+  symbol?: ts.Symbol;
+  locals?: ts.SymbolTable;
+  jsGlobalAugmentations?: ts.SymbolTable;
+};
 /**
- * Takes the last checker's symbols off the library files, which would
- * otherwise keep its whole program alive while the next one is built (C-69)
- * and after the analysis (C-40). When two declarations of a namespace's
- * member conflict (`WebAssembly` in both the dom and the webworker
- * libraries), the compiler makes its merged namespace the parent of the
- * library's own member. That is the only object a checker writes on a symbol
- * it did not make (TypeScript 5.9, `mergeSymbolTable`); its other facts are
- * its own, looked up by the symbol's number. The binder's parent of an
- * exported symbol is the symbol that exports it.
+ * Takes the last checker's symbols off files that later programs use too, so
+ * each gets them as the binder left them. When two declarations of a
+ * namespace's or an enum's member conflict (`WebAssembly` in both the dom and
+ * the webworker libraries), the compiler makes its merged namespace the
+ * parent of the file's own member. The next checker would take that for the
+ * member's namespace, and it keeps the whole last program alive (C-69,
+ * C-40). It is the only object a checker writes on a symbol it did not make
+ * (TypeScript 5.9, `mergeSymbolTable`); its other facts are its own, looked
+ * up by the symbol's number. The binder's parent of an exported symbol is the
+ * symbol that exports it.
  */
-export function detachLibraryFiles(): void {
+export function detachChecker(files: Iterable<ts.SourceFile>): void {
   const pending: { table: ts.SymbolTable; owner?: ts.Symbol }[] = [];
-  for (const file of libCache.values()) {
-    const locals = (file as { locals?: ts.SymbolTable } | null)?.locals;
-    if (locals) pending.push({ table: locals });
+  for (const file of files as Iterable<Bound>) {
+    if (file.locals) pending.push({ table: file.locals });
+    if (file.symbol?.exports)
+      pending.push({ table: file.symbol.exports, owner: file.symbol });
+    if (file.jsGlobalAugmentations)
+      pending.push({ table: file.jsGlobalAugmentations });
   }
   const seen = new Set<ts.Symbol>();
   for (let next = pending.pop(); next; next = pending.pop())
@@ -75,6 +85,9 @@ export function detachLibraryFiles(): void {
         pending.push({ table: symbol.exports, owner: symbol });
     }
 }
+/** `detachChecker` for the library files, which every program shares. */
+export const detachLibraryFiles = (): void =>
+  detachChecker([...libCache.values()].filter((file) => file !== null));
 /** The value a session keeps the cached library files with, if one does. */
 let keptHandle: { [Symbol.dispose](): void } | undefined;
 /**
