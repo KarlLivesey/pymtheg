@@ -27,6 +27,8 @@ export type SymbolFact = {
   otherwise: string[];
   /** The types of its fields that are written once per build. */
   fieldVersions: { name: string; text: string; conditions: string[] }[];
+  /** The conditions of `let`s in it that bind one name more than once. */
+  letConditions: string[][];
   /** The names a macro writes. */
   body: string[];
   file: string;
@@ -199,6 +201,7 @@ function symbolFacts(
           .filter((path) => byPath.has(path)),
         fieldVersions: (data.fieldVersions ??
           []) as SymbolFact["fieldVersions"],
+        letConditions: (data.letConditions ?? []) as string[][],
         body: (data.macroNames ?? []) as string[],
         file: f.path,
         kind: symbol.kind,

@@ -16,6 +16,7 @@ import {
   meanings,
   named,
   outside,
+  withoutLengths,
   type Node,
   type Site,
   type Type,
@@ -58,14 +59,21 @@ export interface Exchanges {
    * feature none of them is an answer.
    */
   byConstant: ReadonlySet<Node>;
+  /** The project's members on types from outside. */
+  onOutside: ReadonlySet<Node>;
+  /** What picks a member's impl among others of its trait for its type. */
+  chosenBy: ReadonlyMap<Node, Node[]>;
 }
 
 /** The members an impl has beside another for other constants. */
 function constantMembers(facts: Iterable<SymbolFact>): Set<Node> {
   const all = [...facts];
+  // One that is a type's name too is taken for the type.
   const constants = new Set(
     all.filter(({ kind }) => kind === "const").map(({ name }) => name),
   );
+  for (const { kind, name } of all)
+    if (/^(?:struct|enum|union|type|trait)$/.test(kind)) constants.delete(name);
   /** By member and impl without its constants: the impls as written. */
   const alike = new Map<string, Map<string, Node[]>>();
   for (const { kind, name, identity, id } of all) {
@@ -73,16 +81,17 @@ function constantMembers(facts: Iterable<SymbolFact>): Set<Node> {
     if (at < 0 || kind === "impl" || !identity.endsWith(`::${name}`)) continue;
     const written = identity
       .slice(at, -name.length - 2)
-      .replace(/\w+\s*::\s*(?=\w)/g, "");
-    let text = written;
+      .replace(/\b\w+\s*::\s*(?=\w)/g, "");
+    let text = withoutLengths(written);
     for (let before = ""; before !== text; ) {
       before = text;
-      // The innermost first: `[[u8;2];3]`.
-      text = text.replace(/;[^[\];]*\]/g, "]").replace(/\{[^{}]*\}/g, "_");
+      text = text.replace(/\{[^{}]*\}/g, "_");
     }
     text = text
       .replace(/'.'|-?\b\d\w*|\b(?:true|false)\b/g, "_")
-      .replace(/\b[A-Za-z_]\w*/g, (word) => (constants.has(word) ? "_" : word));
+      .replace(/(?<=[<,]\s*)[A-Za-z_]\w*(?=\s*[,>])/g, (argument) =>
+        constants.has(argument) ? "_" : argument,
+      );
     const key = `${name}\0${text}`;
     const impls = alike.get(key) ?? new Map<string, Node[]>();
     alike.set(key, impls);
@@ -343,17 +352,44 @@ export function exchanges(
         };
       }),
     );
+  // `impl Conv<u8> for M` beside `impl Conv<u16> for M`.
+  const chosenBy = new Map<Node, Node[]>();
+  for (const [holder, impls] of traits)
+    for (const { trait, written, impl } of impls) {
+      const others = impls.filter(
+        (other) =>
+          other.impl !== impl &&
+          other.trait.some((node) => trait.includes(node)),
+      );
+      if (!others.length || !written.args.length) continue;
+      const by = written.args.flatMap(heads).map(named);
+      for (const id of [...(members.get(holder)?.values() ?? [])].flat()) {
+        const fact = symbolFact.get(id);
+        if (
+          fact?.file === impl.file &&
+          impl.start <= fact.start &&
+          fact.end <= impl.end
+        )
+          chosenBy.set(id, by);
+      }
+    }
   return {
     causes,
     statements,
+    chosenBy,
     has: (node, name) => found(node, name).length > 0,
     byConstant: constantMembers(symbolFact.values()),
+    onOutside: new Set(
+      [...members].flatMap(([holder, named]) =>
+        outside(holder) ? [...named.values()].flat() : [],
+      ),
+    ),
   };
 }
 
 /** Whether another build of the place can have another item there. */
 export function exchanged(
-  { causes, statements, has }: Exchanges,
+  { causes, statements, has, chosenBy }: Exchanges,
   place: PlaceBuilds,
   /** The file it is in. */
   file: string,
@@ -384,6 +420,7 @@ export function exchanged(
     return false;
   };
   if (target && some(target)) return true;
+  if (chosenBy.get(target ?? "")?.some((node) => some(node))) return true;
   if (library) {
     const crate = beyond(library.unit.replaceAll("-", "_"), "").slice(1, -2);
     // Its types, its traits and its own name; not the modules on the way.

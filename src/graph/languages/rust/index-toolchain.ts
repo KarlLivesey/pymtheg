@@ -259,19 +259,30 @@ export function decideToolchain(
     toolchain.builds ?? [],
     toolchain.allFeaturesBuilds ?? [],
   );
-  const buildDiffers = (
+  type Asked = [
     file: string,
     link: AnalyzedFile["result"]["links"][number],
     rest: Record<string, Json>,
     trace: Json | undefined,
     target: string | undefined,
     library?: { unit: string; symbol: string },
-  ) => {
+  ];
+  /** The function a second run's answer is in, if it is one of those. */
+  const secondIn = ([file, , , trace]: Asked) => {
     const { configuration, enclosing } = (trace ?? {}) as {
       configuration?: string;
       enclosing?: string;
     };
     const second = configuration ?? toolchain.configurations?.[file];
+    return { second, enclosing };
+  };
+  /** Whether a method is asked of a value whose type is a library's. */
+  const ofLibrary = ([, , rest, , target, library]: Asked) =>
+    !!rest.method &&
+    (!!library || (target !== undefined && pairs.onOutside.has(target)));
+  const differsAlone = (...asked: Asked): boolean => {
+    const [file, link, rest, trace, target, library] = asked;
+    const { second, enclosing } = secondIn(asked);
     const module = modules.get(file) ?? [];
     // The builds Cargo makes for this run are asked first, by themselves.
     if (
@@ -301,19 +312,50 @@ export function decideToolchain(
     // whatever else is on, the answer must be the same.
     const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
     const ways = narrowed(file, [...outer, ...own]);
+    const lets = ofLibrary(asked)
+      ? (checkout.symbolFact.get(enclosing ?? "")?.letConditions ?? [])
+      : [];
     return (
       !ways ||
       ways.some((way) => {
         const at = way(file, [...outer, ...own]);
         return (
-          turns(at) || differsAt(checkout, at, file, link, rest, trace, target)
+          turns(at) ||
+          differsAt(checkout, at, file, link, rest, trace, target) ||
+          lets.some((conditions) => at.decides(conditions, file))
         );
       })
     );
   };
+  // What a library makes of a value is not followed. So behind a feature, in
+  // a function where something differs by build, no method of a library's
+  // type is an answer.
+  const alone = new Map<Asked[1], boolean>();
+  const unsettled = new Set<string>();
+  const buildDiffers = (...asked: Asked): boolean => {
+    const [, link] = asked;
+    const { second, enclosing } = secondIn(asked);
+    if (!second) return differsAlone(...asked);
+    let known = alone.get(link);
+    if (known === undefined) alone.set(link, (known = differsAlone(...asked)));
+    if (known && enclosing) unsettled.add(enclosing);
+    return known || (unsettled.has(enclosing ?? "") && ofLibrary(asked));
+  };
   updated.forEach((f, i) => {
     const a = byPath.get(f.path);
     if (!a) return;
+    // All of a function's links are asked before any of them is decided.
+    for (const l of a.result.links) {
+      const { tc, tcl, tcTrace, ...rest } = (l.data ?? {}) as Record<
+        string,
+        Json
+      >;
+      if (tc === undefined && tcl === undefined) continue;
+      const asked: Asked = [f.path, l, rest, tcTrace, undefined];
+      if (typeof tc === "string") asked[4] = tc;
+      else asked[5] = tcl as unknown as { unit: string; symbol: string };
+      if (secondIn(asked).second) buildDiffers(...asked);
+    }
     a.result.links = a.result.links.map((l, j) => {
       const data = (l.data ?? {}) as Record<string, Json>;
       if ("tcl" in data) return decideLibrary(l, data, f.path);

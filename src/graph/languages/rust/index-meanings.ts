@@ -26,6 +26,19 @@ export interface Type {
 export const leaf = (is: Node[]): Type => ({ is, args: [] });
 const several = (types: Type[]): Type =>
   types.length === 1 ? types[0]! : { is: [], args: types };
+/** A type without its arrays' lengths: a name in one is no type. */
+export function withoutLengths(text: string): string {
+  let out = "";
+  let within = 0;
+  for (const c of text) {
+    if (!within) {
+      if (c === ";") within = 1;
+      else out += c;
+    } else if ("[({".includes(c)) within++;
+    else if ("])}".includes(c) && --within === 0) out += c;
+  }
+  return out;
+}
 export type Site = Pick<SymbolFact, "file" | "scope"> & Partial<SymbolFact>;
 
 const WORDS = new Set("mut dyn impl const static for where as fn".split(" "));
@@ -136,7 +149,7 @@ export function meanings(
   };
   const read = (text: string, at: Site, depth: number): Type => {
     const tokens =
-      text.match(
+      withoutLengths(text).match(
         /->|[<>()[\]]|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
       ) ?? [];
     let next = 0;

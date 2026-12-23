@@ -6,6 +6,7 @@ import {
   descendantsOfType,
   type SyntaxNode as Node,
 } from "../../syntax-tree.js";
+import { addToGroup } from "../../../shared/groups.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
 import { implies, possible } from "./cfg.js";
@@ -78,6 +79,25 @@ function tupleVersions(list: Node, conditionsOn: (n: Node) => string[]) {
       })),
     ),
   );
+}
+
+/** The conditions of `let`s that bind one name more than once in a body. */
+function letConditions(n: Node, conditionsOn: (n: Node) => string[]) {
+  const body = field(n, "body");
+  if (!body || !/#\s*\[\s*cfg/.test(body.text)) return {};
+  const outer = conditionsOn(body);
+  const byName = new Map<string, string[][]>();
+  for (const c of descendantsOfType(body, "let_declaration"))
+    addToGroup(
+      byName,
+      field(c, "pattern")?.text ?? "",
+      conditionsOn(c).filter((each) => !outer.includes(each)),
+    );
+  const several = [...byName.values()]
+    .filter((conditions) => conditions.length > 1)
+    .flat()
+    .filter((conditions) => conditions.length);
+  return several.length ? { letConditions: several } : {};
 }
 
 /** What the functions and closures a function takes are given. */
@@ -198,6 +218,7 @@ export function itemData(
       ? {
           returnType: field(n, "return_type")?.text ?? "",
           ...takes(n),
+          ...letConditions(n, conditionsOn),
           signatureGenerics: genericBindings(n),
           ...(n.namedChildren.some(
             (c) =>

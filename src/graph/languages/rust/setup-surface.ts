@@ -43,6 +43,7 @@ const SETUP_UNREAD_DATA: ReadonlySet<string> = new Set([
   "fields",
   "gatedFields",
   "genericDefaults",
+  "letConditions",
   "implBounds",
   "implUnsized",
   "receiver",

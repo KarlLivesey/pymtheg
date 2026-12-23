@@ -641,10 +641,11 @@ there without an answer says which feature it waits for and why
 same one: with and without `test`, and for code behind a feature with the
 default features, those it needs, and any others. That includes a call on a
 type whose place another type takes there, however the code names it. Otherwise
-it is withheld (`differs-by-build`). Not noticed yet: a method of a library
-type reached through another library type, one of the project's own traits on a
-library type in a `let` written once per build, impls of one generic trait with
-other arguments per build, and a conditional `include!`. Each link records the
+it is withheld (`differs-by-build`). Where something in a function differs by
+build, code behind a feature gets no answer there for a method of a library's
+type. In code without a feature that is not noticed yet: a method of a library
+type reached through another library type, and one of the project's own traits
+on a library type in a `let` written once per build. Each link records the
 configuration that supplied its answer. Only a first index makes both runs.
 After an edit `graph index` and an MCP server make the default one, and no
 answer of an earlier second run stays: that code waits

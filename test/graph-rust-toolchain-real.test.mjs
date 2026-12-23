@@ -93,7 +93,7 @@ test(
           "fn main() {",
           'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
         ),
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n    platform::packet().data.width();\n    platform::Takes::takes(&platform::frame(), platform::held());\n}\nfn through(table: &platform::Table) {\n    use platform::Width as _;\n    table.keys().width();\n}\nfn literal() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let v = 1u8;\n    #[cfg(not(feature = "other"))]\n    let v = 1u16;\n    v.width();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nrival = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n\n[target.'cfg(not(target_family = "unix"))'.dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["win"] }\n`,
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
@@ -104,7 +104,7 @@ test(
         "platform/Cargo.toml":
           '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\nwin = []\n',
         "platform/src/lib.rs":
-          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\npub trait Width {\n    fn width(&self);\n}\nimpl Width for [u8; 2] {\n    fn width(&self) {}\n}\nimpl Width for [u8; 4] {\n    fn width(&self) {}\n}\n#[cfg(feature = "alt")]\npub const WIDTH: usize = 2;\n#[cfg(not(feature = "alt"))]\npub const WIDTH: usize = 4;\nimpl Width for u8 {\n    fn width(&self) {}\n}\nimpl Width for u16 {\n    fn width(&self) {}\n}\npub struct Frame(\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u16,\n    #[cfg(feature = "alt")] pub u8,\n);\npub fn frame() -> Frame {\n    Frame(0, 0, 0)\n}\npub fn sized() -> [u8; WIDTH] {\n    [0; WIDTH]\n}\n#[cfg(feature = "alt")]\npub fn counted() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
+          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\npub trait Width {\n    fn width(&self);\n}\nimpl Width for [u8; 2] {\n    fn width(&self) {}\n}\nimpl Width for [u8; 4] {\n    fn width(&self) {}\n}\n#[cfg(feature = "alt")]\npub const WIDTH: usize = 2;\n#[cfg(not(feature = "alt"))]\npub const WIDTH: usize = 4;\nimpl Width for u8 {\n    fn width(&self) {}\n}\nimpl Width for u16 {\n    fn width(&self) {}\n}\npub struct Frame(\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u16,\n    #[cfg(feature = "alt")] pub u8,\n);\npub fn frame() -> Frame {\n    Frame(0, 0, 0)\n}\npub fn sized() -> [u8; WIDTH] {\n    [0; WIDTH]\n}\npub const WIDE: usize = 2;\npub const NARROW: usize = 4;\nimpl Width for [u32; WIDE] {\n    fn width(&self) {}\n}\nimpl Width for [u16; NARROW] {\n    fn width(&self) {}\n}\n#[derive(Default)]\npub struct Packet {\n    #[cfg(feature = "alt")]\n    pub data: [u32; WIDE],\n    #[cfg(not(feature = "alt"))]\n    pub data: [u16; NARROW],\n}\npub fn packet() -> Packet {\n    Packet::default()\n}\npub trait Takes<T> {\n    fn takes(&self, _: T) {}\n}\nimpl Takes<One> for Frame {\n    fn takes(&self, _: One) {}\n}\nimpl Takes<Two> for Frame {\n    fn takes(&self, _: Two) {}\n}\n#[cfg(feature = "alt")]\npub type Table = std::collections::HashMap<u8, u8>;\n#[cfg(not(feature = "alt"))]\npub type Table = std::collections::BTreeMap<u8, u8>;\nimpl Width for std::collections::hash_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\nimpl Width for std::collections::btree_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\n#[cfg(feature = "alt")]\npub fn counted() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
         // One link behind a feature is not worth a second run.
         "macros/Cargo.toml": `${readFileSync(join(project, "macros/Cargo.toml"), "utf8")}\n[features]\nrare = []\n`,
         "macros/src/lib.rs": `${readFileSync(join(project, "macros/src/lib.rs"), "utf8")}#[cfg(feature = "rare")]\nfn rarely() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n`,
@@ -231,7 +231,7 @@ test(
           of.links
             .filter((l) => l.file === "app/src/fast.rs" && l.kind === "calls")
             .sort((a, b) => a.range.start - b.range.start)
-            .slice(0, 18)
+            .slice(0, 26)
             .map((l) => [l.targetName, l.targetSymbol?.identity])
             .sort(),
           [
@@ -245,18 +245,29 @@ test(
             ["crate::native", undefined],
             ["crate::picked", undefined],
             ["crate::single", "single"],
+            // Which impl it is follows from an argument.
+            ["platform::Takes::takes", undefined],
             // Through a dependency by the name `app` gives it.
             // The tests are built with another feature of it than the program.
             ["platform::choose", undefined],
             // A field of a tuple, and an array, that is another by build.
             ["platform::frame().2.width", undefined],
             ["platform::frame", "frame"],
+            ["platform::frame", "frame"],
             ["platform::held().value", undefined],
+            ["platform::held", "held"],
             ["platform::held", "held"],
             // Asked for on another platform only.
             ["platform::on_windows", undefined],
+            ["platform::packet().data.width", undefined],
+            ["platform::packet", "packet"],
             ["platform::sized().width", undefined],
             ["platform::sized", "sized"],
+            // What a library makes of a type that is another by build.
+            ["table.keys().width", undefined],
+            ["table.keys", undefined],
+            // A `let` with a literal, written once per build.
+            ["v.width", undefined],
             ["x.value", undefined],
           ],
         );
