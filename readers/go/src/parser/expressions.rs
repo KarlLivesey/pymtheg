@@ -17,10 +17,15 @@ struct Arguments {
 impl Parser<'_> {
     /// An expression; a type is not one.
     pub(super) fn expression(&mut self) -> Option<Id> {
-        let start = self.token.start;
         let node = self.expression_or_type()?;
-        if self.tree.shape(node).is_type() {
-            self.fail(Fault::new(start, "a type where a value must stand"));
+        self.value(node)
+    }
+
+    /// The node, unless it can only be a type.
+    fn value(&mut self, node: Id) -> Option<Id> {
+        let read = *self.tree.node(node);
+        if read.shape.is_type() {
+            self.fail_at(read.start, "a type where a value must stand");
             return None;
         }
         Some(node)
@@ -60,12 +65,14 @@ impl Parser<'_> {
             if precedence == 0 || precedence < least {
                 return Some(left);
             }
+            self.value(left)?;
             self.advance();
-            let right = self.binary(precedence + 1);
+            let right = self.binary(precedence + 1)?;
+            self.value(right)?;
             let node = self.open_at(Shape::BinaryExpression, left);
             self.tree.node_mut(node).mark = Some(operator);
             self.tree.add(node, Role::Left, left);
-            self.add(node, Role::Right, right);
+            self.tree.add(node, Role::Right, right);
             left = self.close(node);
         }
     }
