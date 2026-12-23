@@ -553,6 +553,9 @@ export interface LanguageModule {
   ) => readonly string[];
   /** Requests a read-only, resolver-driven snapshot of installed declarations. */
   dependencyInputs?: true;
+  /** The folder outside the checkout where the module looks for dependencies,
+   * by this process's environment (`absentInput`). */
+  dependencyCache?: () => string | undefined;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
   incrementalAnalysis?: true;
   /** Proves it also when files came or went (`removedFiles`). */

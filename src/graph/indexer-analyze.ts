@@ -159,7 +159,10 @@ async function unchangedModule(
     !(await derivedInputsHold(run, module, recorded))
   )
     return false;
-  const checked = checkDependencyInputs(run.root, recorded, { retry: true });
+  const checked = checkDependencyInputs(run.root, recorded, {
+    retry: true,
+    cacheOf: () => module.dependencyCache?.(),
+  });
   if (checked.changed.length) return false;
   if (checked.restamped) run.dependencies.set(module.id, checked.current);
   run.resolutionScopes.set(module.id, new Set());
@@ -416,6 +419,7 @@ export async function analyzeModule(
   // their metadata moved; their records take the stamps they have now.
   const checkedInputs = checkDependencyInputs(root, previousInputs, {
     retry: true,
+    cacheOf: () => module.dependencyCache?.(),
   });
   let analysisFailed = false;
   let scope: ReadonlySet<string> | undefined;

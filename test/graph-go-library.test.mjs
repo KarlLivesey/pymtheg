@@ -760,6 +760,14 @@ async function oneSavedGraph(modules) {
     await rename(`${folder}.away`, folder);
     await writeFile(join(root, "other.ts"), "export const other = 1;\n");
     assert.equal((await graph("sync")).counts.unresolved, 0);
+    // So is one that was missing because the cache was looked for elsewhere:
+    // a server started without the variable, say.
+    process.env.GOMODCACHE = join(product, "no-module-cache");
+    await writeFile(join(root, "go.mod"), `${goMod}// Again.\n`);
+    assert.equal((await graph("index")).counts.unresolved, 1);
+    process.env.GOMODCACHE = modules;
+    await writeFile(join(root, "other.ts"), "export const other = 2;\n");
+    assert.equal((await graph("sync")).counts.unresolved, 0);
     // The build records exactly the files on its list, and refuses to go on
     // without one, or with a built file its manifest does not record.
     const build = () =>
