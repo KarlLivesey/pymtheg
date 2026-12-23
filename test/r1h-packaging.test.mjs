@@ -169,7 +169,8 @@ test("doctor says how to restore a missing Studio build: reinstall a package, bu
   const root = await mkdtemp(join(tmpdir(), "pym-r1h-doctor-"));
   try {
     await cp("dist", join(root, "dist"), { recursive: true });
-    await cp("grammars", join(root, "grammars"), { recursive: true });
+    for (const folder of ["grammars", "readers"])
+      await cp(folder, join(root, folder), { recursive: true });
     await cp("package.json", join(root, "package.json"));
     await symlink(resolve("node_modules"), join(root, "node_modules"), "dir");
     await mkdir(join(root, "project"));

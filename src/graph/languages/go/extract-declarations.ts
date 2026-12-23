@@ -258,7 +258,7 @@ function functionDeclaration(ex: GoExtractor, node: Node): void {
         walkSignature(ex, node);
         const body = fieldOf(node, "body");
         // A body-level := can write a parameter or named result.
-        if (body && !ex.declarationsOnly) functionBody(ex, key, result, body);
+        if (body) functionBody(ex, key, result, body);
       },
       scope,
     ),
@@ -322,7 +322,7 @@ function methodDeclaration(ex: GoExtractor, node: Node): void {
             { at: receiverName, parameter: true },
           );
         const body = fieldOf(node, "body");
-        if (body && !ex.declarationsOnly) functionBody(ex, key, result, body);
+        if (body) functionBody(ex, key, result, body);
       },
       scope,
     ),
@@ -389,7 +389,6 @@ function packageValue(ex: GoExtractor, spec: Node, variable: boolean): void {
         end: spec.endIndex,
       });
   const first = keys.find((key) => key !== "file") ?? "file";
-  if (ex.declarationsOnly) return;
   if (type) within(ex, first, () => walk(ex, type));
   values.forEach((value, index) =>
     within(ex, values.length === names.length ? keys[index]! : first, () =>

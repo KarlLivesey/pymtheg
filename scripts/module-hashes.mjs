@@ -6,7 +6,8 @@
 // (src/graph/languages/module-version.ts).
 //
 // A module's sources are its own tree (src/graph/languages/<id>/**, shipped
-// data included), its grammar (grammars/<id>/*.wasm), every source file its
+// data included), its grammar and its compiled reader (grammars/<id>/*.wasm,
+// readers/<id>/*.wasm), every source file its
 // code can run and the installed version of every package that code imports.
 // "Can run" is the runtime import closure of its tree and of the shared code
 // that turns its output into stored rows (`roots` below). The closure follows
@@ -117,7 +118,9 @@ for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) 
   const inputs = [
     ...own,
     ...shared,
-    ...files(join("grammars", id), { recursive: false, keep: (name) => name.endsWith(".wasm") }),
+    ...["grammars", "readers"].flatMap((folder) =>
+      files(join(folder, id), { recursive: false, keep: (name) => name.endsWith(".wasm") }),
+    ),
   ];
   if (list)
     console.log(`${id}: ${shared.length} shared files, packages ${packages.join(" ")}\n  ${shared.join("\n  ")}`);
