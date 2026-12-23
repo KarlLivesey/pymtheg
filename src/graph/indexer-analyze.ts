@@ -242,8 +242,13 @@ export async function analyzeModule(
     !!store.lightFilesAt &&
     !!store.filesAt;
   const setting = options.toolchains?.[module.id];
+  const reuse = run.reusing.has(module.id);
+  // Not where every file is decided again anyway, unless a session keeps the
+  // records: those are of one sort.
+  const scoped = reuse && !changedOwnContexts(run, module).length;
   const kinds =
-    setting === undefined || setting === false || setting === null
+    (setting === undefined || setting === false || setting === null) &&
+    (scoped || keeping)
       ? module.analysisLinkKinds
       : undefined;
   /** Unchanged records may lack symbols or links. */
@@ -287,7 +292,6 @@ export async function analyzeModule(
   // run's held records are merged in (C-55; review: a session run handed
   // the held records over unfrozen).
   if (module.keepsInput) guard(files);
-  const reuse = run.reusing.has(module.id);
   const filesByPath = new Map(files.map((file) => [file.path, file]));
   // The input's paths and the held ones among them, in path order.
   const inputPaths = reader?.paths ?? files.map((file) => file.path);
@@ -296,15 +300,25 @@ export async function analyzeModule(
     ? inputPaths.filter((path) => reader.held.has(path))
     : pending.map((file) => file.path);
   const held = new Set(heldPaths);
+  /** The files whose record in `filesByPath` is complete. */
+  const whole = new Set(heldPaths);
   /** The complete records of these paths: a held one as parsed, else stored. */
   const fullRecords = async (paths: readonly string[]) => {
-    const stored = paths.filter((path) => !held.has(path));
+    const known = paths.filter((path) => whole.has(path));
+    const stored = paths.filter((path) => !whole.has(path));
+    const now = stored.length ? await read(() => store.filesAt!(stored)) : [];
+    // What a module reads whole to decide it again is needed whole once more,
+    // when its result is written.
+    if (kinds)
+      for (const file of now) {
+        whole.add(file.path);
+        filesByPath.set(file.path, file);
+      }
     return [
-      ...paths
-        .filter((path) => held.has(path))
+      ...known
         .map((path) => filesByPath.get(path))
         .filter((file) => file !== undefined),
-      ...(stored.length ? await read(() => store.filesAt!(stored)) : []),
+      ...now,
     ].sort((a, b) => compare(a.path, b.path));
   };
   /** The input records of a page of results, by path. */
