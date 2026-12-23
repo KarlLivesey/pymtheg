@@ -19,12 +19,8 @@ export type SymbolFact = {
   owner?: string;
   /** The type written of what it gives: a result, a value, an alias. */
   type?: string;
-  /** The files a module may be, and those only some build has it in. */
+  /** The files a module may be. */
   files: string[];
-  alternatives: { files: string[]; conditions: string[] }[];
-  otherwise: string[];
-  /** Types written in it for some builds only, where a field is written twice. */
-  twiceTyped: { text: string; conditions: string[] }[];
   /** The names a macro writes. */
   body: string[];
   file: string;
@@ -173,7 +169,6 @@ function symbolFacts(
       const near = (path: string) =>
         posix.normalize(posix.join(posix.dirname(f.path), path));
       const base = f.path.replace(/(?:(?<=^|\/)(?:mod|lib|main))?\.rs$/, "");
-      const gated = ((data.gatedFields ?? []) as Json[]).map(String);
       symbolFact.set(id, {
         id,
         scope: typeof data.scope === "string" ? data.scope : "",
@@ -186,29 +181,6 @@ function symbolFacts(
                 posix.join(base, `${symbol.name}.rs`),
                 posix.join(base, symbol.name, "mod.rs"),
               ].filter((path) => byPath.has(path))
-            : [],
-        alternatives: (
-          (data.pathAlternatives ?? []) as {
-            path: string;
-            conditions: string[];
-          }[]
-        ).map(({ path, conditions }) => ({ files: [near(path)], conditions })),
-        otherwise: [`${symbol.name}.rs`, `${symbol.name}/mod.rs`]
-          .map((path) => posix.join(base, path))
-          .filter((path) => byPath.has(path)),
-        twiceTyped:
-          new Set(gated).size < gated.length
-            ? byPath.get(f.path)!.result.links.flatMap((l) => {
-                const { conditions } = (l.data ?? {}) as {
-                  conditions?: string[];
-                };
-                return l.kind === "types" &&
-                  conditions?.length &&
-                  symbol.range.start <= l.range.start &&
-                  l.range.end <= symbol.range.end
-                  ? [{ text: l.targetName, conditions }]
-                  : [];
-              })
             : [],
         body: (data.macroNames ?? []) as string[],
         file: f.path,

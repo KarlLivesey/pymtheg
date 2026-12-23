@@ -136,29 +136,6 @@ export function exchanges(
                 conditions: [],
                 file,
               });
-    if (fact.alternatives.length)
-      compare(
-        [
-          ...fact.alternatives,
-          {
-            files: fact.otherwise,
-            conditions: [
-              `not(any(${fact.alternatives.map((each) => `all(${each.conditions.join(",")})`).join(",")}))`,
-            ],
-          },
-        ].map((each) => ({
-          is: leaf(each.files.map((path) => `@${path}`)),
-          conditions: each.conditions,
-          file,
-        })),
-      );
-    compare(
-      fact.twiceTyped.map(({ text, conditions }) => ({
-        is: typed(text, fact),
-        conditions,
-        file,
-      })),
-    );
   }
   for (const [file, uses] of importsByFile) {
     const globs = new Map<string, Version[]>();
@@ -200,11 +177,7 @@ export function exchanges(
     add(why, cause, { from, to });
     const a = symbolFact.get(from);
     const b = symbolFact.get(to);
-    if (
-      !outside(from) &&
-      !outside(to) &&
-      (!a || a.kind === "module" || a.identity === "$crate")
-    ) {
+    if (!outside(from) && !outside(to) && (!a || a.kind === "module")) {
       const others = contents(to);
       for (const [name, nodes] of contents(from))
         if (others.has(name))
@@ -236,9 +209,6 @@ export function exchanges(
     );
     for (const [name, nodes] of [...(members.get(named(from)) ?? []), ...lent])
       unify(leaf(nodes), leaf(found(to, name)), cause);
-    for (const [name, text] of a?.fieldTypes ?? [])
-      if (b?.fieldTypes.has(name))
-        unify(typed(text, a!), typed(b.fieldTypes.get(name)!, b), cause);
     for (const one of traits.get(named(from)) ?? [])
       for (const other of traits.get(named(to)) ?? [])
         if (one.trait.some((node) => other.trait.includes(node)))
