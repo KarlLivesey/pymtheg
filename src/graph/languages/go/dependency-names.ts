@@ -113,8 +113,9 @@ export type PackageDirectory =
  * The directory of the package at `importPath` in module `module@version` in
  * the module cache, with its entries. Undefined when go.sum does not pin the
  * version (the source cannot be checked); `not-downloaded` when the module is
- * not in the cache; `unreadable` when the cached zip is not go.sum's or the
- * module has no such directory (a nested module, or no such package).
+ * not in the cache; `unreadable` when it cannot be read, the cached zip is not
+ * go.sum's or the module has no such directory (a nested module, or no such
+ * package).
  */
 export function verifiedPackageDirectory(
   cache: string,
@@ -125,10 +126,12 @@ export function verifiedPackageDirectory(
 ): PackageDirectory | undefined {
   const sum = sums.get(`${module} ${version}`);
   if (!sum) return undefined;
-  const absent = (path: string): SourceMissing => ({
-    missing: "not-downloaded",
-    lookedFor: path,
-  });
+  // One that is there and cannot be read is not waited for: it would count as
+  // downloaded in every later run.
+  const missing = (path: string, error: unknown): SourceMissing =>
+    ["ENOENT", "ENOTDIR"].includes((error as NodeJS.ErrnoException).code ?? "")
+      ? { missing: "not-downloaded", lookedFor: path }
+      : { missing: "unreadable" };
   const zipHash = join(
     "cache",
     "download",
@@ -139,8 +142,8 @@ export function verifiedPackageDirectory(
   let recorded: string;
   try {
     recorded = readFileSync(join(cache, zipHash), "utf8").trim();
-  } catch {
-    return absent(zipHash);
+  } catch (error) {
+    return missing(zipHash, error);
   }
   if (recorded !== sum) return { missing: "unreadable" };
   const folder = `${escapeModulePath(module)}@${escapeModulePath(version)}`;
@@ -148,8 +151,8 @@ export function verifiedPackageDirectory(
   const sub = importPath === module ? "" : importPath.slice(module.length + 1);
   try {
     statSync(root);
-  } catch {
-    return absent(folder);
+  } catch (error) {
+    return missing(folder, error);
   }
   const directory = join(root, sub);
   try {
