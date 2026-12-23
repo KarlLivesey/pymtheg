@@ -8,11 +8,11 @@ import { homedir } from "node:os";
 import { delimiter, isAbsolute, join, posix } from "node:path";
 import type { ContextFile } from "../../types.js";
 import {
+  fileFacts,
   fileConstraint,
   type Formula,
   satisfiableOrdinary,
 } from "./constraints.js";
-import { fileFacts } from "./extract-base.js";
 
 /** The package's name; or why it is not known from the module's source. */
 export type PackageName =

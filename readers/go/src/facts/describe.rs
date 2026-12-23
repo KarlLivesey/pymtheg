@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-//! What a file alone can say of an expression's value (extract-describe.ts).
+//! What a file alone can say of an expression's value, and of what a call
+//! calls.
 
-use super::model::{Value, ValueId};
+use super::model::{LocalType, Value, ValueId};
 use super::{DEEPEST_VALUE, Extractor};
 use crate::names::{Class, Names};
 use crate::token::Kind;
@@ -122,6 +123,10 @@ impl Extractor<'_> {
         }
     }
 
+    pub(super) fn undescribed(&mut self, callee: Id) -> ValueId {
+        self.undescribed_within(callee, 0)
+    }
+
     /// A callee without a description: what is written in it, and for a name
     /// under `*`, as in `(**p.T)(x)`, how many there are.
     fn undescribed_within(&mut self, callee: Id, depth: usize) -> ValueId {
@@ -167,8 +172,92 @@ impl Extractor<'_> {
         }
     }
 
+    // ---- `f[T]` and `x[i]`
+
+    /// What `of[index]` is as a callee. The grammar can read `table[key](v)`
+    /// as a call with type arguments or as a conversion, so a single
+    /// argument that could be a value too leaves both open.
+    pub(super) fn indexed(&mut self, of: ValueId, index: Option<Id>) -> ValueId {
+        let mut index = index;
+        if let Some(list) = index.filter(|node| self.shape(*node) == Shape::TypeArguments) {
+            let mut arguments = self.children(list);
+            let (Some(only), None) = (arguments.next(), arguments.next()) else {
+                return of;
+            };
+            index = self.first(only);
+        }
+        if let Some(instance) = index.filter(|node| self.shape(*node) == Shape::TypeInstantiation) {
+            let parts: Vec<Id> = self.children(instance).collect();
+            if parts.len() > 2 {
+                return of;
+            }
+            index = parts.get(1).copied();
+        }
+        // A star is a pointer type's or a dereference.
+        index = index.map(|index| self.without_stars(index).0);
+        // `Box[int]` is a type exactly when `Box` is; so is `held[i]` a value.
+        while let Some(node) = index
+            && matches!(
+                self.shape(node),
+                Shape::GenericType | Shape::IndexExpression | Shape::TypeInstantiation
+            )
+        {
+            index = self.first(node);
+        }
+        let Some(index) = index else {
+            return self.value(Value::Instance { of, argument: None });
+        };
+        let argument = match self.shape(index) {
+            Shape::Identifier if self.identifier(index).is_none() => None,
+            Shape::Identifier | Shape::TypeName => match self.word(index) {
+                Some(name) if self.local_type(name).is_some() => return of,
+                Some(name) if self.scopes.find(name).is_none() => {
+                    Some(self.value(Value::Name(name)))
+                }
+                _ => None,
+            },
+            Shape::QualifiedType => {
+                let argument = self.type_as_name(index);
+                argument.filter(|argument| self.is_of_package(*argument))
+            }
+            Shape::SelectorExpression => {
+                let argument = self.describe(index);
+                Some(argument).filter(|argument| self.is_of_package(*argument))
+            }
+            shape if shape.is_type() => return of,
+            _ => None,
+        };
+        self.value(Value::Instance { of, argument })
+    }
+
+    /// Whether a value is `p.X`, with `p` no local.
+    fn is_of_package(&self, value: ValueId) -> bool {
+        matches!(self.read_value(value), Value::Selector(of, _)
+            if matches!(self.read_value(*of), Value::Name(name)
+                if self.scopes.find(*name).is_none()))
+    }
+
+    /// What a conversion's type calls when it is no type after all: the name
+    /// it is, with its type arguments. None for a type without a name, a
+    /// local one and one Go declares.
+    pub(super) fn conversion(&mut self, base: Id, arguments: Option<Id>) -> Option<ValueId> {
+        let named = self.type_as_name(base);
+        let Some(arguments) = arguments else {
+            return named;
+        };
+        let local = self.word(base).and_then(|name| self.scopes.find(name));
+        if let Some(of) = local.filter(|local| self.variable(Some(*local)).is_some()) {
+            return Some(self.value(Value::Instance { of, argument: None }));
+        }
+        let named = named?;
+        if matches!(self.read_value(named), Value::Selector(..)) && !self.is_of_package(named) {
+            return Some(self.value(Value::Opaque));
+        }
+        Some(self.indexed(named, Some(arguments)))
+    }
+
     /// A written type's name as the value of that name.
-    pub(super) fn type_as_name(&mut self, type_: Id) -> Option<ValueId> {
+    fn type_as_name(&mut self, type_: Id) -> Option<ValueId> {
         let named = match self.shape(type_) {
             Shape::GenericType => self.part(type_, Role::Type)?,
             _ => type_,
@@ -187,6 +276,30 @@ impl Extractor<'_> {
             }
             _ => None,
         }
+    }
+
+    // ---- what an expression rests on
+
+    /// Whether anything is known of the operand a chain of selectors, calls
+    /// and elements starts from: only then can its members be linked.
+    pub(super) fn has_known_root(&self, value: ValueId) -> bool {
+        let mut value = value;
+        // As deep as the resolver follows one.
+        for _ in 0..=12 {
+            value = match self.read_value(value) {
+                Value::Variable(variable) => self.facts.variables[variable.0 as usize].value,
+                Value::Selector(of, _) | Value::Element(of) | Value::Key(of) => *of,
+                Value::Call { callee, .. } => *callee,
+                Value::Unnamed { structure, .. } => return structure.is_some(),
+                Value::Unknown { .. }
+                | Value::Opaque
+                | Value::LocalType(LocalType::Declared(_) | LocalType::Parameter(_)) => {
+                    return false;
+                }
+                _ => return true,
+            };
+        }
+        false
     }
 }
 

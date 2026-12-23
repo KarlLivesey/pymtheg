@@ -15,7 +15,7 @@ import { readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { contentHash } from "../../identity.js";
 import type { Json, ParseResult } from "../../types.js";
-import { fileConstraint } from "./constraints.js";
+import { fileFacts, fileConstraint } from "./constraints.js";
 import { keptFileRead, type FailedRead } from "./dependency-cache.js";
 import {
   goHeader,
@@ -24,7 +24,6 @@ import {
   type PackageDirectory,
   verifiedPackageDirectory,
 } from "./dependency-names.js";
-import { fileFacts } from "./extract-base.js";
 import { libraryOrigin, type LibraryOrigin } from "./gomod.js";
 import { conventionalName } from "./import-names.js";
 import type { Desc, FileFact, TypeTerm } from "./model.js";

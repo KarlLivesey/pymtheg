@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import { resolutionData } from "../../doc-comment.js";
-import { compare, contentHash } from "../../identity.js";
+import { compare } from "../../identity.js";
 import type {
   GraphFile,
   Json,
@@ -39,56 +39,6 @@ const embedFacts = (data: Json | undefined) => {
   const embed = data as { t?: Json; pointer?: boolean } | undefined;
   return [embed?.t, embed?.pointer];
 };
-
-/** Exact source-only lookup inputs, with positions represented by source order. */
-export function surface(result: ParseResult, fact: FileFact): Surface {
-  const symbols = [...result.symbols].sort(
-    (a, b) =>
-      a.range.start - b.range.start ||
-      a.range.end - b.range.end ||
-      compare(a.key, b.key),
-  );
-  const global = symbols.filter((symbol) => !ordinaryFunction(symbol));
-  const owners = new Map(global.map((symbol, index) => [symbol.key, index]));
-  const embeds = result.links
-    .filter((link) => link.kind === "embeds")
-    .sort(
-      (a, b) =>
-        a.range.start - b.range.start ||
-        a.range.end - b.range.end ||
-        compare(a.targetName, b.targetName),
-    );
-  return {
-    global: contentHash(
-      JSON.stringify([
-        result.status,
-        fact.package,
-        fact.imports,
-        fact.build,
-        fact.goos,
-        fact.goarch,
-        fact.test,
-        global.map((symbol) => symbolFacts(symbol)),
-        // Unknown embeds use their start as a deduplication key. Preserve which
-        // starts coincide as well as their order, independently of byte offsets.
-        embeds.map((link, index) => [
-          owners.get(link.sourceKey ?? ""),
-          link.targetName,
-          link.range.start === embeds[index - 1]?.range.start,
-          embedFacts(link.data),
-        ]),
-      ]),
-    ),
-    // Source-only calls read the generic flag and stored signature/results.
-    // A named constraint used in a result descriptor is already in symbol data.
-    // The resolver does not check type arguments against the full constraint.
-    functions: contentHash(
-      JSON.stringify(
-        symbols.filter(ordinaryFunction).map((symbol) => symbolFacts(symbol)),
-      ),
-    ),
-  };
-}
 
 /**
  * Each name's symbol facts, in source order, over the chosen symbols. The
@@ -290,6 +240,8 @@ function spelling(names: ReadonlySet<string>): RegExp {
 
 /**
  * Files whose notes and link decisions need rebuilding. Undefined means all.
+ * Those whose types come to implement other interfaces are not among them:
+ * the resolver finds them (`implementersFound`).
  * With `toolchain`, stored toolchain records are expected: the caller adds
  * every file whose toolchain facts changed.
  */
@@ -485,16 +437,6 @@ export function affectedFiles(
           add(embedded, symbol.name, directoryOf(file.path));
         }
       }
-    // Whether a type implements such an interface is decided in the type's
-    // own package, whose files need not spell the method: every directory
-    // with a method of one of those names is decided again.
-    for (const file of files)
-      for (const symbol of file.result.symbols)
-        if (
-          methodData(symbol)?.receiver !== undefined &&
-          names.has(symbol.name)
-        )
-          changedDirectories.add(directoryOf(file.path));
   }
   // Embedding promotes members and method sets without naming them.
   if (

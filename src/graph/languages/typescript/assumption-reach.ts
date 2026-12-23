@@ -86,7 +86,8 @@ function declaresModule(source: Source, name: string): boolean {
 /** What a file declares globally: a script's own names, `declare global`,
  * `export as namespace`, JavaScript's `globalThis.x = ...`, and the modules
  * of a script, in quotes. */
-function globalNames(source: Source): string[] {
+export function globalNames(file: ts.SourceFile): string[] {
+  const source = file as Source;
   const tables: (ts.SymbolTable | undefined)[] = [
     source.jsGlobalAugmentations,
     source.symbol?.globalExports,

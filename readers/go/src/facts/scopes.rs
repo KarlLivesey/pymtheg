@@ -41,6 +41,11 @@ impl Scopes {
         }
     }
 
+    /// Outside every function there is no scope to declare a name in.
+    pub fn is_open(&self) -> bool {
+        !self.begins.is_empty()
+    }
+
     pub fn declare(&mut self, name: Name, value: ValueId) {
         let hidden = self.innermost[name.index()];
         self.declared.push(Declared {
@@ -54,5 +59,13 @@ impl Scopes {
     pub fn find(&self, name: Name) -> Option<ValueId> {
         let index = self.innermost[name.index()].checked_sub(1)?;
         Some(self.declared[index].value)
+    }
+
+    /// As `find`, in the innermost scope only: `a, err := …` writes the
+    /// `err` that scope already has.
+    pub fn find_innermost(&self, name: Name) -> Option<ValueId> {
+        let index = self.innermost[name.index()].checked_sub(1)?;
+        let begin = self.begins.last().copied()?;
+        (index >= begin).then(|| self.declared[index].value)
     }
 }

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
-//! Writing what is known of a value.
+//! Writing what is known of a value. This is where a local variable is
+//! replaced by its values, now that every write to it has been seen.
 
-use super::model::{LocalType, Qualifier, TypeReference, Value, ValueId};
+use std::collections::HashSet;
+
+use super::model::{LocalType, Qualifier, TypeReference, Value, ValueId, VariableId};
 use super::write::Writer;
 
 impl Writer<'_> {
@@ -24,11 +27,21 @@ impl Writer<'_> {
         self.raw("}");
     }
 
-    pub fn values(&mut self, values: &[ValueId]) {
-        self.list(values, |out, value| out.value(*value));
+    pub fn value(&mut self, value: ValueId) {
+        self.value_within(value, &mut Vec::new());
     }
 
-    pub fn value(&mut self, value: ValueId) {
+    pub fn values(&mut self, values: &[ValueId]) {
+        self.values_within(values, &mut Vec::new());
+    }
+
+    fn values_within(&mut self, values: &[ValueId], within: &mut Vec<VariableId>) {
+        self.list(values, |out, value| out.value_within(*value, within));
+    }
+
+    /// A value, with each local variable replaced by what is known of it.
+    /// `within` holds the variables being replaced around this place.
+    fn value_within(&mut self, value: ValueId, within: &mut Vec<VariableId>) {
         // A value can hold another twice, and that one the next: it ends here.
         if self.json.is_full() {
             return;
@@ -41,7 +54,7 @@ impl Writer<'_> {
             }
             Value::Selector(of, name) => {
                 self.raw(r#"{"k":"sel","x":"#);
-                self.value(*of);
+                self.value_within(*of, within);
                 self.raw(r#","n":"#).string(names.text(*name));
             }
             Value::Of(type_) => {
@@ -54,22 +67,22 @@ impl Writer<'_> {
                 builtin,
             } => {
                 self.raw(r#"{"k":"call","f":"#);
-                self.value(*callee);
+                self.value_within(*callee, within);
                 self.raw(r#","i":"#).number(*index);
-                self.optional("b", *builtin);
+                self.optional("b", *builtin, within);
             }
             Value::Instance { of, argument } => {
                 self.raw(r#"{"k":"inst","x":"#);
-                self.value(*of);
-                self.optional("arg", *argument);
+                self.value_within(*of, within);
+                self.optional("arg", *argument, within);
             }
             Value::Element(of) => {
                 self.raw(r#"{"k":"elem","x":"#);
-                self.value(*of);
+                self.value_within(*of, within);
             }
             Value::Key(of) => {
                 self.raw(r#"{"k":"key","x":"#);
-                self.value(*of);
+                self.value_within(*of, within);
             }
             Value::Container {
                 element,
@@ -77,13 +90,13 @@ impl Writer<'_> {
                 channel,
             } => {
                 self.raw(r#"{"k":"cont","e":"#);
-                self.value(*element);
-                self.optional("key", *key);
+                self.value_within(*element, within);
+                self.optional("key", *key, within);
                 self.flag("ch", *channel);
             }
             Value::Function(results) => {
                 self.raw(r#"{"k":"func","r":"#);
-                self.values(results);
+                self.values_within(results, within);
             }
             Value::OfTypeParameter(constraint) => {
                 self.raw(r#"{"k":"tval""#);
@@ -97,7 +110,7 @@ impl Writer<'_> {
                 self.raw(r#"{"k":"local""#);
                 if !embedded.is_empty() {
                     self.raw(r#","m":"#);
-                    self.values(embedded);
+                    self.values_within(embedded, within);
                 }
                 if !members.is_empty() {
                     self.raw(r#","f":"#);
@@ -105,7 +118,7 @@ impl Writer<'_> {
                         out.raw(r#"{"n":"#)
                             .string(names.text(*name))
                             .raw(r#","d":"#);
-                        out.value(*value);
+                        out.value_within(*value, within);
                         out.raw("}");
                     });
                 }
@@ -129,21 +142,22 @@ impl Writer<'_> {
                 self.raw(r#"{"k":"unknown""#);
                 if let Some(part) = part {
                     self.raw(r#","m":["#);
-                    self.value(*part);
+                    self.value_within(*part, within);
                     self.raw("]");
                 }
                 if *stars > 0 {
                     self.raw(r#","p":"#).number(*stars);
                 }
             }
+            Value::Variable(variable) => return self.variable(*variable, within),
         }
         self.raw("}");
     }
 
-    fn optional(&mut self, field: &str, value: Option<ValueId>) {
+    fn optional(&mut self, field: &str, value: Option<ValueId>, within: &mut Vec<VariableId>) {
         if let Some(value) = value {
             self.raw(",").string(field).raw(":");
-            self.value(value);
+            self.value_within(value, within);
         }
     }
 
@@ -151,6 +165,90 @@ impl Writer<'_> {
         if let Some(constraint) = constraint {
             self.raw(r#","c":"#);
             self.type_reference(constraint);
+        }
+    }
+
+    /// A variable that nothing writes is its value. Of another, its value
+    /// gives the static type, and with every write known the ones it can
+    /// hold follow.
+    fn variable(&mut self, id: VariableId, within: &mut Vec<VariableId>) {
+        // Deeper chains, and variables that hold each other, are unevident.
+        const DEEPEST: usize = 6;
+        if within.contains(&id) || within.len() > DEEPEST {
+            self.raw(r#"{"k":"local"}"#);
+            return;
+        }
+        let variable = &self.facts.variables[id.0 as usize];
+        within.push(id);
+        if variable.writes.is_empty() && !variable.written_unseen {
+            self.value_within(variable.value, within);
+        } else {
+            self.raw(r#"{"k":"var","d":"#);
+            let start = self.json.place();
+            self.value_within(variable.value, within);
+            if !variable.written_unseen {
+                let value = start..self.json.place();
+                self.raw(r#","alts":["#).repeat(value);
+                for write in self.distinct_writes(id) {
+                    self.raw(",");
+                    self.value_within(write, within);
+                }
+                self.raw("]");
+            }
+            self.raw("}");
+        }
+        within.pop();
+    }
+
+    /// The written values that differ from the declared one and from each
+    /// other. Generated parsers assign the same expression thousands of
+    /// times.
+    fn distinct_writes(&self, variable: VariableId) -> Vec<ValueId> {
+        let variable = &self.facts.variables[variable.0 as usize];
+        let mut seen = HashSet::from([self.identity(variable.value)]);
+        let writes = variable.writes.iter().map(|write| write.value);
+        writes
+            .filter(|value| seen.insert(self.identity(*value)))
+            .collect()
+    }
+
+    /// A text that is the same for equal values. A variable is equal only to
+    /// itself, and so is what a builtin gives.
+    fn identity(&self, value: ValueId) -> String {
+        let of = |value: &ValueId| self.identity(*value);
+        let all = |values: &[ValueId]| values.iter().map(of).collect::<Vec<_>>().join(",");
+        match &self.facts.values[value.0 as usize] {
+            Value::Selector(of_value, name) => format!("({}).{name:?}", of(of_value)),
+            Value::Call {
+                callee,
+                index,
+                builtin,
+            } => format!("({})#{index}{builtin:?}", of(callee)),
+            Value::Instance { of: base, argument } => {
+                format!("({})[{:?}]", of(base), argument.as_ref().map(of))
+            }
+            Value::Element(of_value) => format!("elem({})", of(of_value)),
+            Value::Key(of_value) => format!("key({})", of(of_value)),
+            Value::Container {
+                element,
+                key,
+                channel,
+            } => format!("[{:?}]({}){channel}", key.as_ref().map(of), of(element)),
+            Value::Function(results) => format!("func({})", all(results)),
+            Value::Unnamed {
+                embedded,
+                members,
+                structure,
+            } => {
+                let members = members.iter();
+                let members = members.map(|(name, value)| format!("{name:?}:{}", of(value)));
+                let members = members.collect::<Vec<_>>().join(",");
+                format!("{{{};{members};{structure:?}}}", all(embedded))
+            }
+            Value::Unknown { part, stars } => {
+                format!("?{stars}({:?})", part.as_ref().map(of))
+            }
+            plain => format!("{plain:?}"),
         }
     }
 }

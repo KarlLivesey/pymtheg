@@ -82,6 +82,13 @@ const files = {
   "sm/value.go": "package sm\n\nvar Value = Make().Get()\n",
   "smu/use.go":
     'package smu\n\nimport "example.com/m/sm"\n\nfunc Use() int { return sm.Value.Field }\n',
+  // A type gets its method from an embedded one of another package: what it
+  // implements changes with neither its own file nor its folder.
+  "pro/base.go":
+    'package pro\n\ntype Base struct{}\n\nfunc (Base) Label() string { return "" }\n',
+  "prt/t.go":
+    'package prt\n\nimport "example.com/m/pro"\n\ntype T struct{ pro.Base }\n',
+  "pri/i.go": "package pri\n\ntype N = string\n",
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
   "zz/present.go": "package box\n\nfunc Present() {}\n",
 };
@@ -213,6 +220,15 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
           'package dot\n\nimport int "strings"\n',
         ),
     ],
+    ...[
+      ["is added", "type Labelled interface{ Label() N }"],
+      ["becomes generic", "type Labelled[X any] interface{ Label() N }"],
+      ["asks for another type", "type Labelled interface{ Label() M }"],
+    ].map(([what, text]) => [
+      `an interface that a promoted method satisfies ${what}`,
+      () =>
+        write("pri/i.go", `${files["pri/i.go"]}\ntype M = int\n\n${text}\n`),
+    ]),
     [
       "go.mod's module path changes",
       () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),

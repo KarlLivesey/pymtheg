@@ -15,7 +15,7 @@ const MOST_KEPT_MEMORY = 64 * 1024 * 1024;
 interface Reader {
   memory: WebAssembly.Memory;
   room(size: number): number;
-  read(nameSize: number, textSize: number): number;
+  read(nameSize: number, textSize: number, declarationsOnly: boolean): number;
   answer_size(): number;
 }
 
@@ -30,7 +30,12 @@ function start(module: WebAssembly.Module): Reader {
   return exports as unknown as Reader;
 }
 
-function read({ memory, ...module }: Reader, name: string, text: string) {
+function read(
+  { memory, ...module }: Reader,
+  name: string,
+  text: string,
+  declarationsOnly: boolean,
+) {
   // UTF-8 takes at most three bytes for a UTF-16 unit. Any call can grow the
   // memory, which replaces its buffer: it is looked at after each.
   const size = (name.length + text.length) * 3;
@@ -39,25 +44,31 @@ function read({ memory, ...module }: Reader, name: string, text: string) {
   const nameSize = encoder.encodeInto(name, input).written;
   const rest = input.subarray(nameSize);
   const textSize = encoder.encodeInto(text, rest).written;
-  const answer = module.read(nameSize, textSize);
+  const answer = module.read(nameSize, textSize, declarationsOnly);
   const json = new Uint8Array(memory.buffer, answer, module.answer_size());
   return JSON.parse(decoder.decode(json)) as ParseResult;
 }
 
 /**
- * What a Go file declares; its bodies are not read. A file the module cannot
- * finish, such as one that needs more stack than there is, fails alone: it is
- * reported so, and the next file gets a new instance, as the memory of the
- * stopped one cannot be trusted. That failure is transient: how much stack
- * there is depends on the caller too.
+ * What a Go file declares and uses; `declarationsOnly` leaves out bodies,
+ * notes and fingerprints, which nothing reads of a dependency. A file the
+ * module cannot finish, such as one that needs more stack than there is,
+ * fails alone: it is reported so, and the next file gets a new instance, as
+ * the memory of the stopped one cannot be trusted. That failure is
+ * transient: how much stack there is depends on the caller too.
  */
-export function readDeclarations(path: string, text: string): ParseResult {
+export function readGoFile(
+  path: string,
+  text: string,
+  declarationsOnly = false,
+): ParseResult {
   compiled ??= new WebAssembly.Module(
     new Uint8Array(readOwnFile("go", "readers/go/go-reader.wasm")),
   );
   try {
     reader ??= start(compiled);
-    const result = read(reader, path.slice(path.lastIndexOf("/") + 1), text);
+    const name = path.slice(path.lastIndexOf("/") + 1);
+    const result = read(reader, name, text, declarationsOnly);
     if (reader.memory.buffer.byteLength > MOST_KEPT_MEMORY) reader = undefined;
     return result;
   } catch (error) {

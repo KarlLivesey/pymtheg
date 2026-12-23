@@ -117,7 +117,7 @@ const rustFiles = ["src/graph/languages/rust/std/table.txt.gz", "src/graph/langu
 async function graphBuild() {
   const root = await mkdtemp(join(tmpdir(), "pym-build-"));
   const files = { "package.json": JSON.stringify({ name: "pymtheg", version: "0.1.0" }), "package-lock.json": "{}",
-    "dist/cli/main.js": "", "grammars/go/tree-sitter-go.wasm": "go", "grammars/rust/tree-sitter-rust.wasm": "rust",
+    "dist/cli/main.js": "", "grammars/rust/tree-sitter-rust.wasm": "rust",
     "readers/go/go-reader.wasm": "go reader",
     [goFiles[0]]: "package main", [goFiles[1]]: "table", [rustFiles[0]]: "rust table", [rustFiles[1]]: "rust macros" };
   for (const [path, text] of Object.entries(files)) {
@@ -215,10 +215,10 @@ test("C-117: links in a directory build stay inside the build", async () => {
   const grammars = await graphBuild();
   await rm(join(grammars, "grammars"), { recursive: true });
   await symlink(join(other, "grammars"), join(grammars, "grammars"));
-  await assert.rejects(buildDigest(grammars), /Build path grammars\/go\/tree-sitter-go\.wasm links outside the build directory/);
+  await assert.rejects(buildDigest(grammars), /Build path grammars\/rust\/tree-sitter-rust\.wasm links outside the build directory/);
   const loop = await graphBuild();
-  await symlink(join(loop, "grammars"), join(loop, "grammars/go/again"));
-  await assert.rejects(buildDigest(loop), /Build path grammars\/go\/again links back to a directory that contains it/);
+  await symlink(join(loop, "grammars"), join(loop, "grammars/rust/again"));
+  await assert.rejects(buildDigest(loop), /Build path grammars\/rust\/again links back to a directory that contains it/);
 
   // A tarball's installed root is held to the same rule.
   const tarball = join(scratch, "linked.tgz");

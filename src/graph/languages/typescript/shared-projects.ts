@@ -1,0 +1,483 @@
+// SPDX-License-Identifier: MIT
+// Which projects can be one program. A repository of many small projects
+// built one program for each, and parsed, bound and resolved the files they
+// have in common again every time: nestjs/nest's 225 programs loaded 2,449
+// files 104,354 times. Projects are one program when nothing in it can give
+// a file of one another meaning than its own program would:
+// - their options are the same, but for those that only say what is written
+//   out or which errors are reported;
+// - they load the same default libraries;
+// - what a file of one adds for files that never import it (a script's
+//   declarations, `declare global`, a module it declares or extends) is
+//   named by no file of a project that does not load it.
+// Each project then reads the program through its own view (project-view.ts).
+import { posix } from "node:path";
+import ts from "typescript";
+import type { ProjectGroup, ProjectModel } from "./project.js";
+import {
+  answersWithout,
+  sharedAnswers,
+  type SharedAnswers,
+} from "./project-host.js";
+import { optionsKey } from "./project-parses.js";
+import { fromVirtual, LIB_ROOT } from "./project-paths.js";
+import {
+  loadedFrom,
+  pathOf,
+  resolvedName,
+  type Loaded,
+} from "./project-view.js";
+import { additions } from "./shared-names.js";
+
+/**
+ * Options that decide neither a type nor where an import leads: output
+ * files, and errors no link is read from. Any option not named here keeps
+ * projects apart when it differs.
+ */
+const NO_MEANING = new Set([
+  ...["composite", "configFile", "configFilePath"],
+  ...["declaration", "declarationDir"],
+  ...["declarationMap", "emitBOM", "emitDeclarationOnly"],
+  ...["incremental", "inlineSourceMap", "inlineSources", "mapRoot"],
+  ...["newLine", "noEmit", "noEmitHelpers", "noEmitOnError"],
+  ...["noFallthroughCasesInSwitch", "noImplicitOverride"],
+  ...["noImplicitReturns", "noPropertyAccessFromIndexSignature"],
+  ...["noUnusedLocals", "noUnusedParameters", "outDir", "outFile"],
+  ...["pathsBasePath", "plugins", "pretty", "removeComments", "rootDir"],
+  ...["skipDefaultLibCheck", "skipLibCheck", "sourceMap", "sourceRoot"],
+  ...["strict", "strictPropertyInitialization", "stripInternal"],
+  ...["tsBuildInfoFile"],
+]);
+/** Options `strict` sets where they are not set themselves. */
+const STRICT = [
+  ...["alwaysStrict", "noImplicitAny", "noImplicitThis"],
+  ...["strictBindCallApply", "strictBuiltinIteratorReturn"],
+  ...["strictFunctionTypes", "strictNullChecks"],
+  "useUnknownInCatchVariables",
+];
+/** Options by which a package finds the source of its own output. */
+const OWN_OUTPUT = [
+  ...["composite", "configFilePath", "declarationDir", "outDir", "rootDir"],
+];
+/** The most source text, in characters, of projects put in one program. */
+export const SHARED_SOURCE = 4 * 1024 * 1024;
+/** The most projects put in one program: each is compared with the others. */
+const SHARED_PROJECTS = 512;
+
+/** What of a project's config can give its files another meaning. */
+function settingsOf(
+  model: ProjectModel,
+  { options, directory }: ProjectGroup,
+  ownOutput: boolean,
+): string {
+  const values: Record<string, unknown> = { ...options };
+  for (const name of STRICT) values[name] ??= options.strict === true;
+  const kept = Object.entries(values).filter(
+    ([name, value]) =>
+      value !== undefined &&
+      (!NO_MEANING.has(name) || (ownOutput && OWN_OUTPUT.includes(name))),
+  );
+  // Relative `paths` start at the config that wrote them.
+  if (options.paths)
+    kept.push(["pathsBasePath", options.baseUrl ?? options.pathsBasePath]);
+  // Type packages are looked for in every folder above the config's.
+  if (!options.types || options.types.length)
+    kept.push(["types from", model.packageFolders(directory)]);
+  if (options.types?.some((name) => ts.isExternalModuleNameRelative(name)))
+    kept.push(["types beside", directory]);
+  return JSON.stringify(kept.sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/**
+ * The groups in runs to analyse together: those with the same settings, up
+ * to `source` characters of their own text; every other group alone. By
+ * index.
+ */
+export function projectRuns(
+  model: ProjectModel,
+  source: number = SHARED_SOURCE,
+): number[][] {
+  const runs: number[][] = [];
+  const open = new Map<string, { run: number[]; size: number }>();
+  model.groups.forEach((group, index) => {
+    if (
+      !group.roots.length ||
+      group.failure !== undefined ||
+      group.references?.length ||
+      group.limitations.length
+    ) {
+      runs.push([index]);
+      return;
+    }
+    const key = settingsOf(model, group, false);
+    const size = model.sourceSize(group);
+    const last = open.get(key);
+    if (
+      last &&
+      last.size + size <= source &&
+      last.run.length < SHARED_PROJECTS
+    ) {
+      last.run.push(index);
+      last.size += size;
+    } else {
+      const run = [index];
+      runs.push(run);
+      open.set(key, { run, size });
+    }
+  });
+  // Those that parse files alike follow one another: a program starts from
+  // the parses of the one before (project-parses.ts).
+  const alike = new Map<string, number[][]>();
+  for (const run of runs) {
+    const key = optionsKey(model.groups[run[0]!]!);
+    alike.set(key, [...(alike.get(key) ?? []), run]);
+  }
+  return [...alike.values()].flat();
+}
+
+/** What the compiler's parser records on a file. */
+type Source = ts.SourceFile & {
+  imports?: readonly ts.StringLiteralLike[];
+  /** Set on a second copy of an installed package's file. */
+  redirectInfo?: unknown;
+  packageJsonScope?: {
+    contents?: { packageJsonContent?: { name?: unknown; exports?: unknown } };
+  };
+};
+const { getLibraryNameFromLibFileName } = ts as unknown as {
+  getLibraryNameFromLibFileName?: (name: string) => string;
+};
+if (!getLibraryNameFromLibFileName)
+  throw Error("The pinned TypeScript compiler no longer names its libraries");
+
+/** Whether a checkout file imports its own package by name, or by `#name`:
+ * the compiler leads that from the package's output to its source. */
+function importsItself(file: Source): boolean {
+  if (file.fileName.includes("/node_modules/")) return false;
+  const own = file.packageJsonScope?.contents?.packageJsonContent;
+  const name = own?.exports !== undefined && own.name;
+  return !!file.imports?.some(
+    ({ text }) =>
+      text.startsWith("#") ||
+      (typeof name === "string" &&
+        (text === name || text.startsWith(`${name}/`))),
+  );
+}
+
+/** Projects that are one program, and what is known of it already. */
+export interface SharedProjects {
+  readonly members: readonly ProjectGroup[];
+  readonly answers: SharedAnswers;
+}
+
+/**
+ * Splits projects of the same settings into those that can be one program;
+ * each is alone where that cannot be told: the compiler throws, or their
+ * installed declarations exceed one program's budget.
+ */
+export function sharedProjects(
+  model: ProjectModel,
+  groups: readonly ProjectGroup[],
+): SharedProjects[] {
+  try {
+    const found = splitProjects(model, groups, false, sharedAnswers());
+    if (found) return found;
+  } catch {
+    // What the compiler throws on is found again, and reported, in the
+    // project's own program. A file it was binding is not used again.
+    model.forgetParses();
+  }
+  return groups.map((group) => ({
+    members: [group],
+    answers: sharedAnswers(),
+  }));
+}
+
+/** Projects found to be one program so far. */
+interface Together {
+  readonly members: ProjectGroup[];
+  readonly libraries: string;
+  readonly files: Set<ts.SourceFile>;
+  readonly adding: Set<ts.SourceFile>;
+  /** What each member's own program holds. */
+  readonly loaded: Loaded[];
+}
+
+/**
+ * All of the projects are built as one program, without a checker, and each
+ * project's own files are read off it. What it parsed and resolved is kept
+ * for the programs that follow. Undefined if none of them can share.
+ */
+function splitProjects(
+  model: ProjectModel,
+  groups: readonly ProjectGroup[],
+  ownOutput: boolean,
+  answers: SharedAnswers,
+): SharedProjects[] | undefined {
+  const all = model.sharedGroup(groups, answers);
+  const host = model.host(all);
+  const identities = withoutIdentities(host);
+  const program = ts.createProgram({
+    rootNames: all.roots.filter(
+      (root) => !model.parseFailures.has(root.slice(1)),
+    ),
+    options: all.options,
+    host,
+  });
+  // A library replaced for one project would be the others' too.
+  if (
+    model.dependencyLimit(all) ||
+    groups.some((group) => replacesLibrary(program, host, group))
+  )
+    return undefined;
+  model.keepParses(answers);
+  const files = program.getSourceFiles() as readonly Source[];
+  // Read from another copy after all: nothing here tells whose it is.
+  if (files.some((file) => file.redirectInfo)) return undefined;
+  const own = new Map(
+    groups.map((group) => [
+      group,
+      loadedFrom(program, group.roots, identities),
+    ]),
+  );
+  const alone = new Set<ProjectGroup>();
+  // A file that turns the default libraries off does so for the program:
+  // this one holds none, so the other projects are looked at again.
+  const bare = new Set(
+    files.filter(
+      (file) =>
+        file.hasNoDefaultLib && !file.fileName.startsWith(`${LIB_ROOT}/`),
+    ),
+  );
+  if (bare.size) {
+    const [without, others] = [
+      groups.filter((group) =>
+        own.get(group)!.files.some((file) => bare.has(file)),
+      ),
+      groups.filter(
+        (group) => !own.get(group)!.files.some((file) => bare.has(file)),
+      ),
+    ];
+    if (without.length) {
+      const single = (members: ProjectGroup[]) => ({
+        members,
+        answers: sharedAnswers(),
+      });
+      const split =
+        others.length > 1 &&
+        splitProjects(model, others, ownOutput, sharedAnswers());
+      return [
+        ...without.map((group) => single([group])),
+        ...(split || others.map((group) => single([group]))),
+      ];
+    }
+  }
+  const adds = additions(program);
+  const apart: ProjectGroup[] = [];
+  const shared: Together[] = [];
+  /** Whether a project can join others in one program. */
+  const fits = (others: Together, one: Together): boolean => {
+    if (others.libraries !== one.libraries) return false;
+    /** Whether what only the other side loads goes unseen here. */
+    const unseen = (
+      adding: ReadonlySet<ts.SourceFile>,
+      here: ReadonlySet<ts.SourceFile>,
+    ) =>
+      [...adding].every(
+        (file) =>
+          here.has(file) ||
+          ![...adds.get(file)!.seenBy].some((by) => here.has(by)),
+      );
+    if (!unseen(one.adding, others.files) || !unseen(others.adding, one.files))
+      return false;
+    const all = loadedFrom(
+      program,
+      [...others.members, ...one.members].flatMap(({ roots }) => roots),
+      identities,
+    );
+    const place = new Map(all.files.map((file, at) => [file, at]));
+    return [...others.loaded, ...one.loaded].every(({ files, copies }) => {
+      // Each package file is read from the copy the project's own program
+      // reads it from.
+      for (const [identity, path] of copies)
+        if (all.copies.get(identity) !== path) return false;
+      // Declarations merge, and types are created, in the order of files:
+      // which overload answers, and how a union lists its members, follow it.
+      let last = -1;
+      for (const file of files) {
+        if (!adds.has(file) && !declaresTypes(file)) continue;
+        const at = place.get(file)!;
+        if (at < last) return false;
+        last = at;
+      }
+      return true;
+    });
+  };
+  for (const group of groups) {
+    const loaded = own.get(group)!;
+    const found = loaded.files;
+    const files = new Set(found);
+    if (asksForFailed(model, program, group, files)) {
+      alone.add(group);
+      continue;
+    }
+    if (!ownOutput && (found as Source[]).some(importsItself)) {
+      apart.push(group);
+      continue;
+    }
+    const one: Together = {
+      members: [group],
+      libraries: found
+        .filter((file) => program.isSourceFileDefaultLibrary(file))
+        .map((file) => file.fileName)
+        .join(),
+      files,
+      adding: new Set(found.filter((file) => adds.has(file))),
+      loaded: [loaded],
+    };
+    const fit = shared.find((each) => fits(each, one));
+    if (!fit) {
+      shared.push(one);
+      continue;
+    }
+    fit.members.push(group);
+    fit.loaded.push(loaded);
+    for (const file of one.files) fit.files.add(file);
+    for (const file of one.adding) fit.adding.add(file);
+  }
+  const found: SharedProjects[] = shared.map(({ members }) => ({
+    members,
+    answers,
+  }));
+  const bySettings = new Map<string, ProjectGroup[]>();
+  for (const group of apart) {
+    const key = settingsOf(model, group, true);
+    bySettings.set(key, [...(bySettings.get(key) ?? []), group]);
+  }
+  const ownImporters = files.filter(importsItself).map(pathOf);
+  for (const group of alone)
+    found.push({
+      members: [group],
+      answers: answersWithout(answers, ownImporters),
+    });
+  for (const members of bySettings.values()) {
+    const start = answersWithout(answers, ownImporters);
+    const split =
+      members.length > 1 && splitProjects(model, members, true, start);
+    if (split) found.push(...split);
+    else
+      for (const group of members)
+        found.push({ members: [group], answers: start });
+  }
+  return found;
+}
+
+const typed = new WeakMap<ts.SourceFile, boolean>();
+/** Whether a file declares a type outside bodies (declared-types.ts). */
+function declaresTypes(file: ts.SourceFile): boolean {
+  let known = typed.get(file);
+  if (known === undefined)
+    typed.set(
+      file,
+      (known = file.statements.some(
+        (statement) =>
+          ts.isInterfaceDeclaration(statement) ||
+          ts.isClassDeclaration(statement) ||
+          ts.isTypeAliasDeclaration(statement) ||
+          ts.isModuleDeclaration(statement),
+      )),
+    );
+  return known;
+}
+
+/**
+ * Makes a host leave out which installed package a file belongs to, and
+ * gives that by file as it answers. The compiler reads a second copy of a
+ * package's file from the first one, which here can be another project's.
+ */
+function withoutIdentities(host: ts.CompilerHost): ReadonlyMap<string, string> {
+  const identities = new Map<string, string>();
+  const without = <
+    T extends ts.ResolvedModuleFull | ts.ResolvedTypeReferenceDirective,
+  >(
+    resolved: T | undefined,
+  ): T | undefined => {
+    const { packageId, resolvedFileName } = resolved ?? {};
+    if (!packageId || resolvedFileName === undefined) return resolved;
+    const { name, subModuleName, version, peerDependencies } =
+      packageId as ts.PackageId & { peerDependencies?: string };
+    identities.set(
+      resolvedFileName,
+      JSON.stringify([name, subModuleName, version, peerDependencies]),
+    );
+    return { ...resolved!, packageId: undefined };
+  };
+  const modules = host.resolveModuleNameLiterals!.bind(host);
+  host.resolveModuleNameLiterals = (...asked) =>
+    modules(...asked).map((answer) => ({
+      ...answer,
+      resolvedModule: without(answer.resolvedModule as ts.ResolvedModuleFull),
+    }));
+  const types = host.resolveTypeReferenceDirectiveReferences?.bind(host);
+  if (types)
+    host.resolveTypeReferenceDirectiveReferences = (...asked) =>
+      types(...asked).map((answer) => ({
+        ...answer,
+        resolvedTypeReferenceDirective: without(
+          answer.resolvedTypeReferenceDirective,
+        ),
+      }));
+  return identities;
+}
+
+/** Whether a package replaces one of the program's libraries for a project
+ * (`@typescript/lib-*`, looked for from the config's folder up). */
+function replacesLibrary(
+  program: ts.Program,
+  host: ts.CompilerHost,
+  group: ProjectGroup,
+): boolean {
+  const { resolvedLibReferences } = program as ts.Program & {
+    resolvedLibReferences?: ReadonlyMap<string, unknown>;
+  };
+  const { resolveLibrary } = host as {
+    resolveLibrary?: (
+      name: string,
+      from: string,
+      options: ts.CompilerOptions,
+    ) => ts.ResolvedModuleWithFailedLookupLocations;
+  };
+  const from = posix.join("/", group.directory, "__lib_node_modules_lookup__");
+  return [...(resolvedLibReferences?.keys() ?? [])].some(
+    (file) =>
+      resolveLibrary!(getLibraryNameFromLibFileName!(file), from, group.options)
+        .resolvedModule !== undefined,
+  );
+}
+
+/** Whether the project loads, or names as its own, a file that failed. */
+function asksForFailed(
+  model: ProjectModel,
+  program: ts.Program,
+  group: ProjectGroup,
+  own: ReadonlySet<ts.SourceFile>,
+): boolean {
+  if (group.roots.some((root) => model.parseFailures.has(root.slice(1))))
+    return true;
+  const failed = (name: string | undefined) => {
+    const path = name === undefined ? undefined : fromVirtual(name);
+    return path !== undefined && model.parseFailures.has(path);
+  };
+  if (!model.parseFailures.size) return false;
+  for (const file of own as ReadonlySet<Source>) {
+    if (file.fileName.startsWith(`${LIB_ROOT}/`)) continue;
+    if (
+      file.imports?.some((name) => failed(resolvedName(program, name))) ||
+      file.referencedFiles.some(({ fileName }) =>
+        failed(posix.join(posix.dirname(file.fileName), fileName)),
+      )
+    )
+      return true;
+  }
+  return false;
+}

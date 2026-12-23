@@ -105,6 +105,8 @@ export interface Session {
    * produced; not an overflow, so not counted in `rebuilds`.
    */
   renew(): void;
+  /** Programs built so far. */
+  readonly builds: number;
   /** Fresh checkers needed after optional source-order checks. */
   readonly renewals: number;
   /**
@@ -393,6 +395,9 @@ export function openSession(
       return host;
     },
     failures,
+    get builds() {
+      return built;
+    },
     rebuilds: 0,
     rebuild() {
       session.rebuilds++;

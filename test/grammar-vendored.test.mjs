@@ -17,14 +17,12 @@ const languages = readdirSync(root, { withFileTypes: true })
   .sort();
 /** A shape only the vendored build reads (the npm build rejects it). */
 const SAMPLES = {
-  go: "package p\n\nvar P = new(42)\n",
   rust: 'unsafe extern "C" {\n    pub fn abs(x: i32) -> i32;\n}\npub fn f(raw: u8) -> u8 {\n    let r = &raw;\n    *r\n}\n',
 };
 const manifest = (language) =>
   JSON.parse(readFileSync(join(root, language, "manifest.json"), "utf8"));
 
-test("every vendored grammar has a manifest; Go is vendored", () => {
-  assert.ok(languages.includes("go"));
+test("every vendored grammar has a manifest", () => {
   for (const language of languages)
     assert.ok(existsSync(join(root, language, "manifest.json")), language);
 });
@@ -100,28 +98,6 @@ test("rust: the module loads the vendored grammar, not the npm one", async () =>
     ),
   );
   const tree = npm.parse(SAMPLES.rust);
-  assert.equal(tree.rootNode.hasError, true);
-  tree.delete();
-  npm.delete();
-});
-
-test("go: the build does not reach the npm grammar (the vendored file is what parses)", async () => {
-  // Only the patched grammar reads Go 1.26 `new(expr)`; the npm 0.25.0 build
-  // rejects it. So a clean parse through the Go module proves which file loads.
-  const go = (await import("../dist/graph/languages/go/index.js")).default;
-  const result = await go.parse({
-    path: "a.go",
-    text: "package p\n\nvar P = new(42)\n",
-  });
-  assert.equal(result.status, "clean");
-  await Parser.init({
-    locateFile: () => require.resolve("web-tree-sitter/web-tree-sitter.wasm"),
-  });
-  const npm = new Parser();
-  npm.setLanguage(
-    await Language.load(require.resolve("tree-sitter-go/tree-sitter-go.wasm")),
-  );
-  const tree = npm.parse("package p\n\nvar P = new(42)\n");
   assert.equal(tree.rootNode.hasError, true);
   tree.delete();
   npm.delete();
