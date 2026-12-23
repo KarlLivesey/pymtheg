@@ -19,7 +19,7 @@ export type SymbolFact = {
   owner?: string;
   /** The type written of what it gives: a result, a value, an alias. */
   type?: string;
-  /** What a function takes that takes a function or a closure. */
+  /** What the functions and closures it takes are given. */
   takes?: string;
   /** The files a module may be, and those only some build has it in. */
   files: string[];

@@ -49,13 +49,13 @@ export type ProcMacroRole = {
   conditional: boolean;
 };
 
-/** What a function takes, if it takes a function or a closure. */
+/** What the functions and closures a function takes are given. */
 function takes(n: Node) {
-  const text = ["type_parameters", "parameters"]
-    .map((name) => field(n, name)?.text)
-    .concat(n.children.map((c) => (c.type === "where_clause" ? c.text : "")))
-    .join(" ");
-  return /\b(?:fn|Fn(?:Mut|Once)?)\s*\(/.test(text) ? { takes: text } : {};
+  const given = n.children
+    .filter((c) => /parameters|where_clause/.test(c.type))
+    .flatMap((c) => descendantsOfType(c, "function_type"))
+    .map((c) => field(c, "parameters")?.text ?? "()");
+  return given.length ? { takes: given.join() } : {};
 }
 
 export function itemData(
