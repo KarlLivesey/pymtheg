@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { DatabaseSync } from "node:sqlite";
-import { compare, validateResult } from "./identity.js";
+import { compare, takeChecked, validateResult } from "./identity.js";
 import { count } from "./work.js";
 import { fileSummaryIndex } from "./store-schema.js";
 import { recordStoredSize } from "./stored-size.js";
@@ -122,6 +122,8 @@ export function contextWrites(
   };
 }
 
+/** Checks a file before its write; its result only where the indexer has not
+ * just checked that very object. */
 export function validateFile(file: GraphFile): void {
   if (
     !file.path ||
@@ -130,6 +132,8 @@ export function validateFile(file: GraphFile): void {
     file.path.split("/").some((part) => !part || part === "." || part === "..")
   )
     throw Error("Expected project-relative POSIX path");
+  if (takeChecked(file.text, file.result)) return;
+  count("store.resultsChecked");
   validateResult(file.text, file.result);
 }
 
