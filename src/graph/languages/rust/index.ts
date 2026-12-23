@@ -154,7 +154,7 @@ async function rustContexts(
   // the pinned toolchain's shipped facts instead.
   const standardMacros = analysis
     ? analysis.trusted
-      ? (await standardMacroFacts(analysis.root))?.neutral
+      ? (await standardMacroFacts(analysis.root, analysis.signal))?.neutral
       : [...shippedNeutralMacros]
     : current?.key === key
       ? current.standardMacros
