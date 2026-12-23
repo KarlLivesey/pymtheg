@@ -98,8 +98,27 @@ test("workspace resolution keeps installed versions separate and blocks escaping
       "dir",
     );
   }
+  // One workspace replaces a library of the compiler. A project in a folder
+  // below it, without installed packages of its own, sees the replacement.
+  await write(
+    "one/node_modules/@typescript/lib-dom/package.json",
+    manifest("@typescript/lib-dom", "3.0.0"),
+  );
+  await write(
+    "one/node_modules/@typescript/lib-dom/index.d.ts",
+    "declare function replaced(): void;\n",
+  );
+  for (const folder of ["one/below", "two/below"]) {
+    await write(`${folder}/tsconfig.json`, '{"files":["use.ts"]}');
+    await write(`${folder}/use.ts`, "replaced();\n");
+  }
   await request("index");
   read((_, call) => {
+    assert.equal(
+      target(call("one/below/use.ts", "replaced")).unit,
+      "@typescript/lib-dom",
+    );
+    assert.equal(call("two/below/use.ts", "replaced").resolution, "unresolved");
     for (const [workspace, version] of [
       ["one", "1.0.0"],
       ["two", "2.0.0"],

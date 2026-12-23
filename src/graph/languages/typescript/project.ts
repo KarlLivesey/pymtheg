@@ -55,7 +55,12 @@ import {
   underDirectory,
 } from "./project-paths.js";
 import { statistics } from "./module-claims.js";
-import { keptParses, sharedParses, type KeptParses } from "./project-parses.js";
+import {
+  keptParses,
+  libraryResolutions,
+  sharedParses,
+  type KeptParses,
+} from "./project-parses.js";
 import { workspaceOutput } from "./project-resolution.js";
 import { sharedBaseRule } from "./project-shared-base.js";
 import {
@@ -676,7 +681,7 @@ export function projectModel(
     parseFailures,
     syntaxFailures,
     parses: sharedParses(scopedParses?.kept, scopedParses !== undefined),
-    libraries: new Map(),
+    libraries: libraryResolutions(),
     asked,
     redirects,
   };
