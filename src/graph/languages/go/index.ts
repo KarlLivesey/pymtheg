@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import claims from "./claims.js";
 import { realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import { synchronousStretch } from "../../sections.js";
 import type {
   AnalyzedFile,
@@ -15,9 +15,15 @@ import type {
   SourceInput,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
-import { retryNextRun } from "../../dependency-inputs.js";
+import {
+  absentInput,
+  keepAbsentInputs,
+  retryNextRun,
+} from "../../dependency-inputs.js";
+import { compare } from "../../identity.js";
 import { readGoFile } from "./compiled-reader.js";
-import { dependencyReadsFolder, type FailedRead } from "./dependency-cache.js";
+import { dependencyReadsFolder } from "./dependency-cache.js";
+import { goModCache } from "./dependency-names.js";
 import type { DependencySource } from "./dependency-table.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
 import { packageHosts } from "./file-changes.js";
@@ -50,19 +56,34 @@ async function dependencyParser({
     parse: (path, text) => readGoFile(path, text, true),
     readsFolder: await dependencyReadsFolder(root),
     unreadable: new Map(),
+    absent: new Set(),
   };
 }
 
 /**
  * Warns of each dependency file that could not be read. One that may be read
- * another time is recorded, so that the next index run tries it again; a run
- * after such a record analyses everything, so its own records are complete.
+ * another time is recorded, so that the next index run tries it again, and so
+ * is each path that is not in the module cache, for the run after a download.
+ * Either makes that run analyse everything: until then a `scoped` one keeps
+ * what is still absent.
  */
-function reportUnreadable(
+function recordDependencies(
   { notice, dependencyInputs }: ProjectAnalysisContext,
-  unreadable: Iterable<readonly [string, FailedRead]>,
+  source: DependencySource | undefined,
+  scoped: boolean,
 ): void {
   if (dependencyInputs?.previous.size) dependencyInputs.refreshed = true;
+  if (dependencyInputs && scoped) keepAbsentInputs(dependencyInputs);
+  if (!source) return;
+  const { unreadable, absent } = source;
+  const cache = goModCache(process.env);
+  if (dependencyInputs && cache)
+    for (const path of [...absent].sort(compare))
+      absentInput(
+        dependencyInputs,
+        `go-module-cache:${path}`,
+        join(cache, path),
+      );
   for (const [file, { failed, transient }] of unreadable) {
     notice?.({
       code: "go-dependency-unreadable",
@@ -422,7 +443,7 @@ async function analyze(
       ),
     ),
   );
-  reportUnreadable(context, dependencySource?.unreadable ?? []);
+  recordDependencies(context, dependencySource, scope !== undefined);
   for (const [path, result] of next) {
     const found = implementers.get(path);
     if (found !== undefined)

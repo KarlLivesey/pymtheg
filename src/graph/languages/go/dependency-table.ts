@@ -22,6 +22,8 @@ import {
   goModCache,
   goSums,
   type PackageDirectory,
+  type PackageName,
+  type SourceMissing,
   verifiedPackageDirectory,
 } from "./dependency-names.js";
 import { libraryOrigin, type LibraryOrigin } from "./gomod.js";
@@ -53,9 +55,9 @@ export interface DependencySource {
    * file here is not tried again, so one analysis agrees with itself.
    */
   unreadable: Map<string, FailedRead>;
+  /** What was looked for in the module cache and is not there, by path. */
+  absent: Set<string>;
 }
-/** Why a dependency package's source is not read. */
-export type SourceMissing = Extract<PackageDirectory, { missing: string }>;
 export type DependencyLookup = DependencyPackage | SourceMissing | undefined;
 
 /** What the table needs from the resolver: plain data and its memo. */
@@ -68,6 +70,7 @@ export interface DependencyReader {
   /** Where file reads are kept between processes (dependency-cache.ts). */
   readsFolder?: string;
   unreadable: DependencySource["unreadable"];
+  absent: DependencySource["absent"];
   /** By main-module directory and import path. */
   packages: Map<string, DependencyLookup>;
   sums?: { cache: string | undefined; sums: Map<string, string> };
@@ -125,6 +128,14 @@ function keptTables(reader: DependencyReader): Map<string, DependencyPackage> {
   return kept.tables;
 }
 
+/** Notes the path that `found` says is not in the module cache. */
+export function noteAbsent(
+  { absent }: Pick<DependencyReader, "absent">,
+  found: PackageDirectory | PackageName | undefined,
+): void {
+  if (found && "lookedFor" in found) absent.add(found.lookedFor);
+}
+
 function readPackage(
   reader: DependencyReader,
   moduleDirectory: string,
@@ -152,6 +163,7 @@ function readPackage(
     origin.version,
     path,
   );
+  noteAbsent(reader, found);
   if (!found || "missing" in found) return found;
   const name = reader.packageName(origin, path);
   if (!name) return { missing: "unreadable" };

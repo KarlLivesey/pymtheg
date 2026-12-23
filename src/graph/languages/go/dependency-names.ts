@@ -14,10 +14,13 @@ import {
   satisfiableOrdinary,
 } from "./constraints.js";
 
+/** Why a module's source is not read; of one not downloaded, the path in the
+ * module cache that was looked for. */
+export type SourceMissing =
+  | { missing: "not-downloaded"; lookedFor: string }
+  | { missing: "unreadable" };
 /** The package's name; or why it is not known from the module's source. */
-export type PackageName =
-  | { name: string }
-  | { missing: "not-downloaded" | "unreadable" };
+export type PackageName = { name: string } | SourceMissing;
 
 /** The module cache directory the go command uses, from the environment. */
 export function goModCache(
@@ -104,7 +107,7 @@ export function goHeader(
 /** Where a package's verified source is, or why it cannot be read. */
 export type PackageDirectory =
   | { directory: string; entries: string[] }
-  | { missing: "not-downloaded" | "unreadable" };
+  | SourceMissing;
 
 /**
  * The directory of the package at `importPath` in module `module@version` in
@@ -122,32 +125,31 @@ export function verifiedPackageDirectory(
 ): PackageDirectory | undefined {
   const sum = sums.get(`${module} ${version}`);
   if (!sum) return undefined;
+  const absent = (path: string): SourceMissing => ({
+    missing: "not-downloaded",
+    lookedFor: path,
+  });
+  const zipHash = join(
+    "cache",
+    "download",
+    escapeModulePath(module),
+    "@v",
+    `${escapeModulePath(version)}.ziphash`,
+  );
   let recorded: string;
   try {
-    recorded = readFileSync(
-      join(
-        cache,
-        "cache",
-        "download",
-        escapeModulePath(module),
-        "@v",
-        `${escapeModulePath(version)}.ziphash`,
-      ),
-      "utf8",
-    ).trim();
+    recorded = readFileSync(join(cache, zipHash), "utf8").trim();
   } catch {
-    return { missing: "not-downloaded" };
+    return absent(zipHash);
   }
   if (recorded !== sum) return { missing: "unreadable" };
-  const root = join(
-    cache,
-    `${escapeModulePath(module)}@${escapeModulePath(version)}`,
-  );
+  const folder = `${escapeModulePath(module)}@${escapeModulePath(version)}`;
+  const root = join(cache, folder);
   const sub = importPath === module ? "" : importPath.slice(module.length + 1);
   try {
     statSync(root);
   } catch {
-    return { missing: "not-downloaded" };
+    return absent(folder);
   }
   const directory = join(root, sub);
   try {
