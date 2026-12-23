@@ -421,7 +421,65 @@ const alikeProjects = (apart) => {
     [`${name}/src/dep.ts`]: "export function dep(): void {}\n",
     [`${name}/src/use.ts`]: 'import { dep } from "~/dep";\ndep();\n',
   });
+  // Both install one version of a package, which re-exports another one that
+  // each has in a version of its own.
+  const copies = (name, version) => ({
+    [`${name}/tsconfig.json`]: config(),
+    [`${name}/use.ts`]: 'import { call } from "adapter";\ncall().answer();\n',
+    ...Object.fromEntries(
+      [
+        ["adapter", "1.0.0", 'export * from "api";\n'],
+        [
+          "api",
+          version,
+          "export interface Answer { answer(): void }\nexport declare function call(): Answer;\n",
+        ],
+      ].flatMap(([kind, at, text]) => [
+        [
+          `${name}/node_modules/${kind}/package.json`,
+          JSON.stringify({ name: kind, version: at, types: "index.d.ts" }),
+        ],
+        [`${name}/node_modules/${kind}/index.d.ts`, text],
+      ]),
+    ),
+  });
+  // Overloads of a global merge in the order a project loads their files.
+  const overload = (name) =>
+    `export {};\ndeclare global {\n  interface ${name} { go(): void }\n  function select(n: number): ${name};\n}\n`;
+  const ordered = (name, first, second) => ({
+    [`${name}/tsconfig.json`]: config(),
+    [`${name}/use.ts`]: `import "../order/${first}";\nimport "../order/${second}";\nselect(1).go();\n`,
+  });
+  const beside = (name) => ({
+    [`${name}/tsconfig.json`]: JSON.stringify({
+      ...JSON.parse(config({ types: ["./local"] })),
+      files: ["use.ts"],
+    }),
+    [`${name}/local.d.ts`]: "declare function local(): void;\n",
+    [`${name}/use.ts`]: "export {};\nlocal();\n",
+  });
   return {
+    ...copies("copy-a", "1.0.0"),
+    ...copies("copy-b", "2.0.0"),
+    "order/tsconfig.json": config(),
+    "order/one.ts": overload("One"),
+    "order/two.ts": overload("Two"),
+    ...ordered("order-a", "one", "two"),
+    ...ordered("order-b", "two", "one"),
+    // Turns the default libraries off, for its own project only.
+    "bare/tsconfig.json": config(),
+    "bare/use.ts":
+      '/// <reference no-default-lib="true"/>\nexport const bare = "a".trim();\n',
+    "library/tsconfig.json": config(),
+    "library/use.ts": 'export const trimmed = "a".trim();\n',
+    // An element is typed by a global no file has to name.
+    "jsx-a/tsconfig.json": config(),
+    "jsx-a/types.ts":
+      "export {};\ndeclare global {\n  namespace JSX { interface Element { close(): void } interface IntrinsicElements { box: { wide: boolean } } }\n}\n",
+    "jsx-b/tsconfig.json": config(),
+    "jsx-b/use.tsx": "export {};\n(<box wide />).close();\n",
+    ...beside("beside-a"),
+    ...beside("beside-b"),
     "shared/tsconfig.json": config(),
     "shared/model.ts":
       "export interface Model { base(): void }\nexport declare const model: Model;\n",
@@ -471,6 +529,13 @@ test("projects of the same settings share a program where nothing tells them apa
         rows: rows(graph).slice(0, 3),
         target: (file, name) => graph.target(graph.link(file, name, "calls")),
       };
+      result.versions = ["copy-a", "copy-b"].map(
+        (name) =>
+          graph.link(`${name}/use.ts`, "answer", "calls").libraries[0].version,
+      );
+      result.trims = ["bare", "library"].map(
+        (name) => graph.link(`${name}/use.ts`, "trim", "calls").resolution,
+      );
       result.kits = ["kit-a", "kit-b"].map(
         (name) =>
           graph.link(`${name}/use.ts`, "viaExports", "calls").resolution,
@@ -485,12 +550,16 @@ test("projects of the same settings share a program where nothing tells them apa
         ["own-b/lib/use.ts", "self"],
         ["alias-a/src/use.ts", "dep"],
         ["alias-b/src/use.ts", "dep"],
+        ["order-a/use.ts", "go"],
+        ["order-b/use.ts", "go"],
+        ["beside-a/use.ts", "local"],
+        ["beside-b/use.ts", "local"],
       ].map(([file, name]) => result.target(file, name));
     });
     return result;
   };
   const alone = await analysed(alikeProjects(true));
-  assert.equal(alone.programs, 13);
+  assert.equal(alone.programs, 26);
   const shared = await analysed(alikeProjects(false));
   assert.ok(shared.programs < alone.programs - 2, `${shared.programs}`);
   assert.deepEqual(shared.targets, [
@@ -503,9 +572,16 @@ test("projects of the same settings share a program where nothing tells them apa
     "own-b/lib/index.ts#self",
     "alias-a/src/dep.ts#dep",
     "alias-b/src/dep.ts#dep",
+    // The overloads of the file loaded last come first.
+    "order/two.ts#global.Two.go",
+    "order/one.ts#global.One.go",
+    "beside-a/local.d.ts#local",
+    "beside-b/local.d.ts#local",
   ]);
   assert.deepEqual(shared.rows, alone.rows);
   assert.deepEqual(shared.kits, ["library", "unresolved"]);
+  assert.deepEqual(shared.versions, ["1.0.0", "2.0.0"]);
+  assert.deepEqual(shared.trims, ["unresolved", "library"]);
   // A file only the compiler's later syntax phase refuses is found once the
   // program is built: the projects are then analysed each in its own.
   const refused = { "two/typed.js": "export const n: number = 1;\n" };

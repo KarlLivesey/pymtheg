@@ -15,6 +15,8 @@ const IMPORT = 3;
 const FOLLOWED = [4, 5, 7, IMPORT];
 /** A default library, or an automatic type package: in every program. */
 const EVERYWHERE = [8, 6];
+/** Those that carry the installed package they led to. */
+const IDENTIFYING = [IMPORT, 5, 8];
 
 interface Reason {
   kind: number;
@@ -38,81 +40,125 @@ export type CompilerProgram = ts.Program & {
 };
 export const pathOf = (file: ts.SourceFile): string =>
   (file as ts.SourceFile & { path: string }).path;
+/** The file a module name resolved to in a program. */
+export const resolvedName = (
+  program: ts.Program,
+  name: ts.StringLiteralLike,
+): string | undefined =>
+  (
+    program as ts.Program & {
+      getResolvedModuleFromModuleSpecifier(
+        name: ts.StringLiteralLike,
+      ): ts.ResolvedModuleWithFailedLookupLocations | undefined;
+    }
+  ).getResolvedModuleFromModuleSpecifier(name)?.resolvedModule
+    ?.resolvedFileName;
 
+interface Reference {
+  readonly to: string;
+  /** Whether the compiler knows the target's installed package from it. */
+  readonly identifies: boolean;
+}
 interface References {
   /** The files each file names, in the order the compiler follows them. */
-  readonly named: ReadonlyMap<string, readonly string[]>;
-  readonly everywhere: readonly string[];
+  readonly named: ReadonlyMap<string, readonly Reference[]>;
+  /** The files every program loads after its roots. */
+  readonly everywhere: readonly Reference[];
 }
 const references = new WeakMap<ts.Program, References>();
 
 function referencesOf(program: CompilerProgram): References {
   const known = references.get(program);
   if (known) return known;
-  const edges = new Map<string, { at: number; index: number; to: string }[]>();
-  const everywhere = EVERYWHERE.map((): string[] => []);
+  const edges = new Map<
+    string,
+    (Reference & { at: number; index: number })[]
+  >();
+  const everywhere = EVERYWHERE.map((): Reference[] => []);
   for (const [to, reasons] of program.getFileIncludeReasons())
     for (const { kind, file, index } of reasons ?? []) {
-      const at = FOLLOWED.indexOf(kind);
+      const identifies = IDENTIFYING.includes(kind);
       if (EVERYWHERE.includes(kind))
-        everywhere[EVERYWHERE.indexOf(kind)]!.push(to);
+        everywhere[EVERYWHERE.indexOf(kind)]!.push({ to, identifies });
+      const at = FOLLOWED.indexOf(kind);
       if (at < 0 || file === undefined) continue;
       const list = edges.get(file) ?? [];
-      list.push({ at, index: index!, to });
+      list.push({ at, index: index!, to, identifies });
       edges.set(file, list);
     }
-  const named = new Map(
-    [...edges].map(([from, list]) => [
-      from,
-      list.sort((a, b) => a.at - b.at || a.index - b.index).map(({ to }) => to),
-    ]),
-  );
-  const found = { named, everywhere: everywhere.flat() };
+  for (const list of edges.values())
+    list.sort((a, b) => a.at - b.at || a.index - b.index);
+  const found = { named: edges, everywhere: everywhere.flat() };
   references.set(program, found);
   return found;
 }
 
+/** What a program of some roots alone would hold. */
+export interface Loaded {
+  /** Its files in its order: each after the files it names, the default
+   * libraries first. */
+  readonly files: readonly ts.SourceFile[];
+  /** The file each installed package file is read from, by its identity: the
+   * first copy the compiler comes to. It reads a later copy from that one,
+   * and does not follow what the later copy names. */
+  readonly copies: ReadonlyMap<string, string>;
+}
+
 /**
- * The files a program of these roots alone would hold, in its order: each
- * after the files it names, the default libraries first.
+ * What a program of these roots alone would hold, read off one that holds
+ * more. `identities` gives the installed package files of a program that was
+ * built without redirecting copies.
  */
-export function filesFrom(
+export function loadedFrom(
   program: ts.Program,
   roots: readonly string[],
-): ts.SourceFile[] {
+  identities: ReadonlyMap<string, string> = new Map(),
+): Loaded {
   const compiler = program as CompilerProgram;
   const { named, everywhere } = referencesOf(compiler);
   const seen = new Set<string>();
   const found: ts.SourceFile[] = [];
+  const copies = new Map<string, string>();
+  /** Takes up a file; the files it names, unless it is a later copy. */
+  const open = ({ to, identifies }: Reference) => {
+    seen.add(to);
+    const file = compiler.getSourceFileByPath(to);
+    const identity =
+      identifies && file ? identities.get(file.fileName) : undefined;
+    if (identity !== undefined) {
+      const first = copies.get(identity);
+      if (first !== undefined) return { file, names: [], next: 0 };
+      copies.set(identity, file!.fileName);
+    }
+    return { file, names: named.get(to) ?? [], next: 0 };
+  };
   // Without recursion: a chain of imports can be longer than the stack.
-  const follow = (start: string) => {
-    const open = [{ path: start, next: 0 }];
-    if (seen.has(start)) return;
-    seen.add(start);
-    for (let top = open.at(-1); top; top = open.at(-1)) {
-      const to = named.get(top.path)?.[top.next++];
-      if (to === undefined) {
-        const file = compiler.getSourceFileByPath(top.path);
-        if (file) found.push(file);
-        open.pop();
-      } else if (!seen.has(to)) {
-        seen.add(to);
-        open.push({ path: to, next: 0 });
-      }
+  const follow = (start: Reference) => {
+    if (seen.has(start.to)) return;
+    const path = [open(start)];
+    for (let top = path.at(-1); top; top = path.at(-1)) {
+      const next = top.names[top.next++];
+      if (!next) {
+        if (top.file) found.push(top.file);
+        path.pop();
+      } else if (!seen.has(next.to)) path.push(open(next));
     }
   };
   for (const root of roots) {
     const file = program.getSourceFile(root);
-    if (file) follow(pathOf(file));
+    if (file) follow({ to: pathOf(file), identifies: false });
   }
-  for (const path of everywhere) follow(path);
+  for (const each of everywhere) follow(each);
   const isLibrary = (file: ts.SourceFile) =>
     program.isSourceFileDefaultLibrary(file);
   const libraries = new Set(found.filter(isLibrary));
-  return [
-    ...program.getSourceFiles().filter((file) => libraries.has(file)),
-    ...found.filter((file) => !libraries.has(file)),
-  ];
+  return {
+    files: [
+      ...program.getSourceFiles().filter((file) => libraries.has(file)),
+      ...found.filter((file) => !libraries.has(file)),
+    ],
+    copies,
+  };
 }
 
 const views = new WeakMap<ts.Program, Map<ProjectGroup, ts.Program>>();
@@ -131,7 +177,7 @@ export function projectView(
 
 function viewOf(shared: ts.Program, project: ProjectGroup): ts.Program {
   const program = shared as CompilerProgram;
-  const files = filesFrom(program, project.roots);
+  const { files } = loadedFrom(program, project.roots);
   const paths = new Set(files.map(pathOf));
   const roots = new Set(
     project.roots.flatMap((root) => {
