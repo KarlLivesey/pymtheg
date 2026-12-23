@@ -20,11 +20,12 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  renameSync,
   writeFileSync,
 } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -94,7 +95,36 @@ process.exit(2);
   return realpathSync(go);
 }
 
-async function trustedProject(root) {
+/** A fake `rustc`, first on PATH, that starts a child and never answers; or,
+ * with `probes`, only where it is to expand a macro, of which it has two. */
+function fakeRustc(dir, probes) {
+  const bin = join(dir, "bin");
+  mkdirSync(bin, { recursive: true });
+  const rustc = join(bin, "rustc");
+  const ready = join(dir, "ready.json");
+  writeFileSync(
+    rustc,
+    `#!${process.execPath}
+const fs = require("fs"), cp = require("child_process");
+// Its facts are kept by its version, in a folder all test runs share.
+const said = { "-vV": ${JSON.stringify(`rustc of ${dir}`)}, "--print": ${JSON.stringify(dir)} }[process.argv[2]];
+if (${!!probes} && said) return void console.log(said);
+const child = cp.spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+fs.writeFileSync(${JSON.stringify(ready)} + ".tmp", JSON.stringify({ go: process.pid, child: child.pid }));
+fs.renameSync(${JSON.stringify(ready)} + ".tmp", ${JSON.stringify(ready)});
+setInterval(() => {}, 1000);
+`,
+  );
+  chmodSync(rustc, 0o755);
+  const core = join(dir, "lib/rustlib/src/rust/library/core/src");
+  mkdirSync(core, { recursive: true });
+  const macro = (name) =>
+    `#[rustc_builtin_macro]\n#[macro_export]\nmacro_rules! ${name} { () => {}; }\n`;
+  writeFileSync(join(core, "lib.rs"), macro("one") + macro("two"));
+  return `${bin}${delimiter}${process.env.PATH}`;
+}
+
+async function trustedProject(root, rust = false) {
   const project = join(root, "project");
   for (const [path, text] of Object.entries(PROJECT)) {
     mkdirSync(dirname(join(project, path)), { recursive: true });
@@ -104,7 +134,7 @@ async function trustedProject(root) {
   const go = fakeGo(join(root, "tools"));
   const file = trustFile();
   const answers = JSON.parse(readFileSync(file, "utf8"));
-  answers.checkouts[realpathSync(project)].toolchain = { go, rust: false };
+  answers.checkouts[realpathSync(project)].toolchain = { go, rust };
   writeFileSync(file, JSON.stringify(answers));
   process.env.GOPATH = join(root, "gopath");
   return {
@@ -220,7 +250,20 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
     const root = await mkdtemp(join(tmpdir(), "pym-cli-children-"));
     let cli;
     try {
-      const { project, ready } = await trustedProject(root);
+      // Two of them while the Rust reader asks the toolchain: its version, or
+      // how its macros expand, one after the other.
+      const rust = signal !== "SIGTERM";
+      const { project, ready } = await trustedProject(root, rust);
+      const env = { ...process.env };
+      if (rust) {
+        env.PATH = fakeRustc(join(root, "tools"), signal === "SIGHUP");
+        renameSync(join(project, "a.go"), join(project, "a.rs"));
+        writeFileSync(join(project, "a.rs"), "pub fn a() {}\n");
+        writeFileSync(
+          join(project, "Cargo.toml"),
+          '[package]\nname = "hang"\nversion = "0.1.0"\n',
+        );
+      }
       cli = spawn(
         process.execPath,
         [
@@ -231,7 +274,7 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
           project,
           "--json",
         ],
-        { stdio: ["ignore", "ignore", "inherit"], env: process.env },
+        { stdio: ["ignore", "ignore", "inherit"], env },
       );
       let exited = false;
       const exit = new Promise((resolve) =>
@@ -243,14 +286,17 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
       await until(() => existsSync(ready) || exited);
       assert.ok(
         existsSync(ready),
-        "the CLI ended before the fake go was ready",
+        "the CLI ended before the fake tool was ready",
       );
       const pids = JSON.parse(readFileSync(ready, "utf8"));
       cli.kill(signal);
       const { code } = await exit;
       // An interrupted graph command exits 130.
       assert.equal(code, 130);
-      await until(() => !running(pids.go) && !running(pids.child));
+      // Also one that it started last.
+      const last = JSON.parse(readFileSync(ready, "utf8"));
+      for (const { go, child } of [pids, last])
+        await until(() => !running(go) && !running(child));
     } finally {
       endChild(cli);
       killFake(join(root, "tools", "ready.json"));
