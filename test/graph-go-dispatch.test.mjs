@@ -326,8 +326,7 @@ test("the builtin flag is set only when the builtin is what is called", async ()
     "p/p.go": lines(
       "package p",
       "func new(v int) int { return v }",
-      // An identifier argument, as in restic's termstatus (`new(1)` parses too
-      // since the vendored grammar, W2-S; see graph-go-grammar.test.mjs).
+      // An identifier argument, as in restic's termstatus.
       "func Use(xs []int, v int) { _ = new(v); _ = len(xs); _ = make([]int, 0) }",
     ),
     "p/len_test.go": lines(

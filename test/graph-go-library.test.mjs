@@ -894,9 +894,9 @@ test("a member of a dependency type is its declaring owner, read from the module
       // rest is kept.
       assert.equal(graphWork.counts["go.dependencyFilesRead"], kept ? 1 : 2);
     }
-    // Without a dependency to read, the reader is not even loaded.
+    // Without a Go file the reader is not even loaded.
     resetGraphWork();
-    await project({ "go.mod": MOD, "a.go": "package m\n" });
+    await project({ "go.mod": MOD });
     assert.equal(graphWork.counts["go.readerStarted"], undefined);
     // The same by the installed command, on one saved graph all through.
     await oneSavedGraph(cache);

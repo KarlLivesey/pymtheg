@@ -202,7 +202,7 @@ export function toolchainDecide(
   // at some by name.
   const guessed = source.ids.length > 0 && !source.definite;
   if ((fact.ext || fact.b) && (sourceTarget || guessed || from === "invalid"))
-    // A failed-file cause (a valid file the grammar could not read) is
+    // A failed-file cause (a valid file the reader refused) is
     // withdrawn too: go/types checked this link clean.
     return {
       ids: [],

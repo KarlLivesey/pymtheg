@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The walk through bodies and initial values for calls, references and
-//! local scopes (extract.ts).
+//! local scopes.
 
 use super::model::{
     Expression, LinkData, PredeclaredUse, Qualifier, TypeReference, Value, ValueId,

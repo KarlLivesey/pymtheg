@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! What a file declares and uses, from its tree alone: a port of
-//! src/graph/languages/go/extract*.ts, rule for rule. This file holds the
-//! state of the walk and what every part shares.
+//! What a file declares and uses, from its tree alone, as
+//! src/graph/languages/go/model.ts describes it. This file holds the state of
+//! the walk and what every part shares.
 
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
-//! A file's top level: its package, imports, functions, methods and values
-//! (extract-declarations.ts).
+//! A file's top level: its package, imports, functions, methods and
+//! values.
 
 use super::locals::LocalCallee;
 use super::model::{

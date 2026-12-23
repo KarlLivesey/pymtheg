@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-// W2-S: Go shapes the vendored grammar (tree-sitter-go v0.25.0 + PRs #202,
-// #198 and Pymtheg's empty-statement patch) reads, and the ones that still
-// cannot be read. The fixtures under
-// test/fixtures/graph-go/grammar are real Go modules (`go vet` accepts them).
+// Go shapes the reader before the compiled one could not read at first. The
+// fixtures under test/fixtures/graph-go/grammar are real Go modules (`go vet`
+// accepts them).
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, relative } from "node:path";
@@ -228,32 +227,18 @@ var Held interface{ Put(status string, take func(status int)) }
     );
 });
 
-test("remaining gaps still fail the file honestly", async () => {
-  const { report, symbols, links } = await project(read("remaining"));
-  // A non-BMP identifier on web-tree-sitter's 5,119-unit chunk boundary.
-  assert.deepEqual(report.failed, ["remaining/chunkboundary/chunkboundary.go"]);
-  for (const path of report.failed) {
+test("letters outside the BMP and files without a last newline are read", async () => {
+  const { report, symbols } = await project(read("remaining"));
+  assert.deepEqual(report.failed, []);
+  for (const [name, expected] of [
+    ["chunkboundary", ["var:𝑓"]],
+    ["nonewlinebrace", ["field:T.A", "struct:T"]],
+    ["nonewlineparen", ["const:A"]],
+  ])
     assert.deepEqual(
-      symbols.filter((symbol) => symbol.file === path),
-      [],
+      symbolsOf(symbols, `remaining/${name}/${name}.go`),
+      expected,
     );
-    assert.deepEqual(
-      links.filter((link) => link.file === path),
-      [],
-    );
-  }
-  // No final newline after the last `}` or `)`: the grammar reports only a
-  // zero-width missing terminator at end of file, which the module (as on
-  // main) does not treat as an error; Go accepts these files and the tree is
-  // complete, so they are read.
-  assert.deepEqual(
-    symbolsOf(symbols, "remaining/nonewlinebrace/nonewlinebrace.go"),
-    ["field:T.A", "struct:T"],
-  );
-  assert.deepEqual(
-    symbolsOf(symbols, "remaining/nonewlineparen/nonewlineparen.go"),
-    ["const:A"],
-  );
 });
 
 const APPENDS = ' +\n\t"\\x00" /* descriptor bytes */ + `raw`'.repeat(350);

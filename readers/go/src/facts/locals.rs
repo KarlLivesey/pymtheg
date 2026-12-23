@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Local variables: where statements declare and write them, and what a call
-//! of one calls once every write has been seen (extract.ts and
-//! extract-bindings.ts).
+//! of one calls once every write has been seen.
 
 use super::Extractor;
 use super::model::{LocalType, Origin, Value, ValueId, Variable, VariableId, Write};

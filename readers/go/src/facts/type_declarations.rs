@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! Types as symbols: named and local ones, their fields and methods, and
-//! structs without a name (extract-type-declarations.ts).
+//! structs without a name.
 
 use std::rc::Rc;
 

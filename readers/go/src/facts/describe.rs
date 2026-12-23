@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! What a file alone can say of an expression's value, and of what a call
-//! calls (extract-describe.ts).
+//! calls.
 
 use super::model::{LocalType, Value, ValueId};
 use super::{DEEPEST_VALUE, Extractor};
