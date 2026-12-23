@@ -13,15 +13,18 @@ const ROOT = 0;
 const IMPORT = 3;
 /** The kinds that name another file, in the order it follows them. */
 const FOLLOWED = [4, 5, 7, IMPORT];
-/** A default library, or an automatic type package: in every program. */
-const EVERYWHERE = [8, 6];
+/** A type package of the config's `types`, or else each one installed. */
+const AUTOMATIC_TYPES = 8;
+const LIBRARY = 6;
 /** Those that carry the installed package they led to. */
-const IDENTIFYING = [IMPORT, 5, 8];
+const IDENTIFYING = [IMPORT, 5, AUTOMATIC_TYPES];
 
 interface Reason {
   kind: number;
   file?: string;
   index?: number;
+  /** The name an automatic type package was asked for by. */
+  typeReference?: string;
 }
 type ForEachResolution = (
   callback: (
@@ -35,6 +38,7 @@ type ForEachResolution = (
 export type CompilerProgram = ts.Program & {
   getFileIncludeReasons(): ReadonlyMap<string, readonly Reason[] | undefined>;
   getSourceFileByPath(path: string): ts.SourceFile | undefined;
+  getAutomaticTypeDirectiveNames(): readonly string[];
   forEachResolvedModule: ForEachResolution;
   forEachResolvedTypeReferenceDirective: ForEachResolution;
 };
@@ -62,7 +66,8 @@ interface Reference {
 interface References {
   /** The files each file names, in the order the compiler follows them. */
   readonly named: ReadonlyMap<string, readonly Reference[]>;
-  /** The files every program loads after its roots. */
+  /** The files every program loads after its roots: the type packages in
+   * the order they are asked for, then the default libraries. */
   readonly everywhere: readonly Reference[];
 }
 const references = new WeakMap<ts.Program, References>();
@@ -74,12 +79,18 @@ function referencesOf(program: CompilerProgram): References {
     string,
     (Reference & { at: number; index: number })[]
   >();
-  const everywhere = EVERYWHERE.map((): Reference[] => []);
+  // Not the order they were found in: a file can name one of them earlier.
+  const asked = program.getAutomaticTypeDirectiveNames();
+  const everywhere: { at: number; reference: Reference }[] = [];
   for (const [to, reasons] of program.getFileIncludeReasons())
-    for (const { kind, file, index } of reasons ?? []) {
+    for (const { kind, file, index, typeReference } of reasons ?? []) {
       const identifies = IDENTIFYING.includes(kind);
-      if (EVERYWHERE.includes(kind))
-        everywhere[EVERYWHERE.indexOf(kind)]!.push({ to, identifies });
+      const reference = { to, identifies };
+      if (kind === AUTOMATIC_TYPES)
+        everywhere.push({ at: asked.indexOf(typeReference!), reference });
+      // `lib` in the config's order; the compiler sorts them all itself.
+      if (kind === LIBRARY)
+        everywhere.push({ at: asked.length + (index ?? 0), reference });
       const at = FOLLOWED.indexOf(kind);
       if (at < 0 || file === undefined) continue;
       const list = edges.get(file) ?? [];
@@ -88,7 +99,12 @@ function referencesOf(program: CompilerProgram): References {
     }
   for (const list of edges.values())
     list.sort((a, b) => a.at - b.at || a.index - b.index);
-  const found = { named: edges, everywhere: everywhere.flat() };
+  const found = {
+    named: edges,
+    everywhere: everywhere
+      .sort((a, b) => a.at - b.at)
+      .map(({ reference }) => reference),
+  };
   references.set(program, found);
   return found;
 }

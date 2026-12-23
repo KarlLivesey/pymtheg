@@ -458,7 +458,31 @@ const alikeProjects = (apart) => {
     [`${name}/local.d.ts`]: "declare function local(): void;\n",
     [`${name}/use.ts`]: "export {};\nlocal();\n",
   });
+  // Type packages merge in the order of `types`, whatever names one earlier.
+  const typed = (name, type) => ({
+    [`typed/node_modules/@types/${name}/package.json`]: JSON.stringify({
+      name: `@types/${name}`,
+      version: "1.0.0",
+      types: "index.d.ts",
+    }),
+    [`typed/node_modules/@types/${name}/index.d.ts`]: overload(type),
+  });
+  const packaged = (name, before) => ({
+    [`${name}/tsconfig.json`]: config({ types: ["first", "second"] }),
+    [`${name}/use.ts`]: `${before}export {};\nselect(1).go();\n`,
+  });
   return {
+    ...typed("first", "First"),
+    ...typed("second", "Second"),
+    ...packaged("typed/a", '/// <reference types="second" />\n'),
+    ...packaged("typed/b", ""),
+    // A global read by a key, which another file of the project can hold.
+    "app/tsconfig.json": config(),
+    "app/declare.ts":
+      "export {};\ndeclare global { var __APP__: { start(): void } }\n",
+    "keyed/tsconfig.json": config(),
+    "keyed/key.ts": 'export const key = "__APP__";\n',
+    "keyed/use.ts": 'import { key } from "./key";\nglobalThis[key].start();\n',
     ...copies("copy-a", "1.0.0"),
     ...copies("copy-b", "2.0.0"),
     "order/tsconfig.json": config(),
@@ -533,6 +557,10 @@ test("projects of the same settings share a program where nothing tells them apa
         (name) =>
           graph.link(`${name}/use.ts`, "answer", "calls").libraries[0].version,
       );
+      result.packages = ["typed/a", "typed/b"].map(
+        (name) =>
+          graph.link(`${name}/use.ts`, "go", "calls").libraries[0].symbol,
+      );
       result.trims = ["bare", "library"].map(
         (name) => graph.link(`${name}/use.ts`, "trim", "calls").resolution,
       );
@@ -552,6 +580,7 @@ test("projects of the same settings share a program where nothing tells them apa
         ["alias-b/src/use.ts", "dep"],
         ["order-a/use.ts", "go"],
         ["order-b/use.ts", "go"],
+        ["keyed/use.ts", "start"],
         ["beside-a/use.ts", "local"],
         ["beside-b/use.ts", "local"],
       ].map(([file, name]) => result.target(file, name));
@@ -559,7 +588,7 @@ test("projects of the same settings share a program where nothing tells them apa
     return result;
   };
   const alone = await analysed(alikeProjects(true));
-  assert.equal(alone.programs, 26);
+  assert.equal(alone.programs, 30);
   const shared = await analysed(alikeProjects(false));
   assert.ok(shared.programs < alone.programs - 2, `${shared.programs}`);
   assert.deepEqual(shared.targets, [
@@ -575,6 +604,7 @@ test("projects of the same settings share a program where nothing tells them apa
     // The overloads of the file loaded last come first.
     "order/two.ts#global.Two.go",
     "order/one.ts#global.One.go",
+    null,
     "beside-a/local.d.ts#local",
     "beside-b/local.d.ts#local",
   ]);
@@ -582,6 +612,8 @@ test("projects of the same settings share a program where nothing tells them apa
   assert.deepEqual(shared.kits, ["library", "unresolved"]);
   assert.deepEqual(shared.versions, ["1.0.0", "2.0.0"]);
   assert.deepEqual(shared.trims, ["unresolved", "library"]);
+  assert.deepEqual(shared.packages, alone.packages);
+  assert.notEqual(shared.packages[0], shared.packages[1]);
   // A file only the compiler's later syntax phase refuses is found once the
   // program is built: the projects are then analysed each in its own.
   const refused = { "two/typed.js": "export const n: number = 1;\n" };

@@ -7,9 +7,11 @@
 //
 // A declaration merges into a symbol of the same name, which another file
 // declares and therefore writes; a new name is seen only by files that write
-// it. The exceptions are the names the checker looks up by itself.
+// it, if only as a string (`globalThis[key]`). The exceptions are the names
+// the checker looks up by itself.
 import ts from "typescript";
 import { globalNames } from "./assumption-reach.js";
+import { LIB_ROOT } from "./project-paths.js";
 import { resolvedName } from "./project-view.js";
 
 /**
@@ -105,7 +107,9 @@ function additionsOf(program: ts.Program, file: Source): Additions | undefined {
   const sees = (other: Source): boolean =>
     lookedUp ||
     extended.has(other.fileName) ||
-    [...names].some((name) => other.identifiers.has(name)) ||
+    [...names].some(
+      (name) => other.identifiers.has(name) || quoted(other).has(name),
+    ) ||
     (other.languageVariant === ts.LanguageVariant.JSX &&
       (!!other.pragmas?.has("jsx") ||
         !!other.pragmas?.has("jsxfrag") ||
@@ -131,6 +135,29 @@ function additionsOf(program: ts.Program, file: Source): Additions | undefined {
       ),
     ),
   };
+}
+
+const strings = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+/**
+ * What a file of the checkout writes between two quotes of one kind: every
+ * plain string it holds, so every key it could read a global by. (Text of a
+ * comment can be among it. An installed package's file is left out.)
+ */
+function quoted(file: ts.SourceFile): ReadonlySet<string> {
+  let known = strings.get(file);
+  if (!known) {
+    const found = new Set<string>();
+    if (
+      !file.fileName.startsWith(`${LIB_ROOT}/`) &&
+      !file.fileName.includes("/node_modules/")
+    )
+      for (const [, , text] of file.text.matchAll(
+        /(["'`])(?=([^"'`\\\n]+)\1)/g,
+      ))
+        found.add(text!);
+    strings.set(file, (known = found));
+  }
+  return known;
 }
 
 /** The names an element in a file is typed by without the file writing them. */
