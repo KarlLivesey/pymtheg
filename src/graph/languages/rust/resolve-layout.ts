@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Crate layout: module placements, failures in reach and the item table. */
+import type { GraphSymbol } from "../../types.js";
 import {
   contextOf,
   decided,
@@ -9,12 +10,36 @@ import {
 } from "./resolve-attributes.js";
 import { accepts, data, str, unique } from "./resolve-common.js";
 import { possible, shadowFromParents } from "./resolve-lazy.js";
+import { reachable } from "./resolve-lookup-path.js";
 import { conditionsFor } from "./resolve-places.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Namespace, Place } from "./resolve-types.js";
 import { walk } from "./resolve-walk.js";
 import { posix as p } from "node:path";
 import { addToGroup } from "../../../shared/groups.js";
+
+/**
+ * Where a module can be on a path from `crate`: the crate itself for one it
+ * declares, else what it depends on too. A file can be a module of many
+ * crates (`tests/common` of every test program), and searching it in all of
+ * them at each step of a path multiplies them.
+ */
+export function modulePlacesIn(
+  st: RustResolver,
+  module: GraphSymbol,
+  crate: string,
+  dependencies = false,
+): readonly Place[] {
+  const byCrate = st.crateModulePlaces.get(module.id);
+  if (!byCrate) return [];
+  if (!dependencies) return byCrate.get(crate) ?? [];
+  const reached = reachable(st, crate);
+  const [few, many] =
+    reached.size < byCrate.size ? [reached, byCrate] : [byCrate, reached];
+  return [...few.keys()].flatMap((root) =>
+    many.has(root) ? byCrate.get(root)! : [],
+  );
+}
 
 /**
  * Reports each decided link's gates (`markConditions`), from the contexts
