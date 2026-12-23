@@ -73,7 +73,7 @@ test(
           // Two features the code refuses together, and one that changes
           // what a name means to code that does not ask for it.
           '#[cfg(all(feature = "fast", feature = "rival"))]\ncompile_error!("not both");\n#[cfg(feature = "rival")]\nfn rival() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n#[cfg(feature = "other")]\npub fn asks() {\n    by_other();\n}\n',
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(100)}}\n`,
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\nrival = []\nother = []\n`,
         // One link behind a feature is not worth a second run.
         "macros/Cargo.toml": `${readFileSync(join(project, "macros/Cargo.toml"), "utf8")}\n[features]\nrare = []\n`,

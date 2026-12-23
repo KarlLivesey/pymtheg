@@ -19,14 +19,15 @@ import type { PackageBuilds } from "./toolchain-project-file.js";
 
 /**
  * A second run loads a package and all it depends on again, so its cost has
- * little to do with how many links wait. Measured on ten projects: packages
- * with 130 to 2,100 waiting links cost 15 to 65 processor seconds per 1,000
- * of them, and a project of 25 packages with at most 10 each cost 880.
+ * little to do with how many links wait. About half of them have an answer
+ * from the source alone. Measured on ten projects: packages with 250 to
+ * 4,200 such links gained answers for 15 to 65 processor seconds per 1,000,
+ * and a project of 25 packages with a few dozen at most for 880.
  */
-const LEAST_LINKS = 100;
+const LEAST_LINKS = 200;
 /**
  * New packages are built and loaded for these links alone. There, one
- * package's features brought 257 for 146 links and doubled the run; every
+ * package's features brought 257 for 215 links and doubled the run; every
  * other brought at most 30, for at least 4 links each.
  */
 const LINKS_PER_NEW_PACKAGE = 2;
