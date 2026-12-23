@@ -408,6 +408,14 @@ const alikeProjects = (apart) => {
     [`${name}/${from}/index.ts`]: "export function self(): void {}\n",
     [`${name}/${from}/use.ts`]: `import { self } from "${name}";\nself();\n`,
   });
+  const kit = (name, options) => ({
+    [`${name}/tsconfig.json`]: config({
+      module: "esnext",
+      moduleResolution: "bundler",
+      ...options,
+    }),
+    [`${name}/use.ts`]: 'import { viaExports } from "kit";\nviaExports();\n',
+  });
   const alias = (name) => ({
     [`${name}/tsconfig.json`]: config({ paths: { "~/*": ["./src/*"] } }),
     [`${name}/src/dep.ts`]: "export function dep(): void {}\n",
@@ -432,6 +440,18 @@ const alikeProjects = (apart) => {
     "adds/use.ts": `import "./more";\nimport { model } from "${model}";\nmodel.added();\n`,
     "writes/tsconfig.json": config(),
     "writes/set.js": "export {};\nglobal.flag = () => 1;\n",
+    // The package gives its types to a compiler that reads its exports only.
+    "node_modules/kit/package.json": JSON.stringify({
+      name: "kit",
+      version: "1.0.0",
+      types: "main.d.ts",
+      exports: { ".": { types: "./exported.d.ts" } },
+    }),
+    "node_modules/kit/main.d.ts": "export declare function viaMain(): void;\n",
+    "node_modules/kit/exported.d.ts":
+      "export declare function viaExports(): void;\n",
+    ...kit("kit-a", {}),
+    ...kit("kit-b", { resolvePackageJsonExports: false }),
     ...own("own-a", "src", "dist"),
     ...own("own-b", "lib", "out"),
     ...alias("alias-a"),
@@ -451,6 +471,10 @@ test("projects of the same settings share a program where nothing tells them apa
         rows: rows(graph).slice(0, 3),
         target: (file, name) => graph.target(graph.link(file, name, "calls")),
       };
+      result.kits = ["kit-a", "kit-b"].map(
+        (name) =>
+          graph.link(`${name}/use.ts`, "viaExports", "calls").resolution,
+      );
       result.targets = [
         ["one/use.ts", "base"],
         ["three/use.ts", "added"],
@@ -466,7 +490,7 @@ test("projects of the same settings share a program where nothing tells them apa
     return result;
   };
   const alone = await analysed(alikeProjects(true));
-  assert.equal(alone.programs, 11);
+  assert.equal(alone.programs, 13);
   const shared = await analysed(alikeProjects(false));
   assert.ok(shared.programs < alone.programs - 2, `${shared.programs}`);
   assert.deepEqual(shared.targets, [
@@ -481,6 +505,7 @@ test("projects of the same settings share a program where nothing tells them apa
     "alias-b/src/dep.ts#dep",
   ]);
   assert.deepEqual(shared.rows, alone.rows);
+  assert.deepEqual(shared.kits, ["library", "unresolved"]);
   // A file only the compiler's later syntax phase refuses is found once the
   // program is built: the projects are then analysed each in its own.
   const refused = { "two/typed.js": "export const n: number = 1;\n" };

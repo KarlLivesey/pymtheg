@@ -32,7 +32,7 @@ import { filesFrom, pathOf } from "./project-view.js";
 const NO_MEANING = new Set([
   ...["allowUnreachableCode", "allowUnusedLabels", "composite"],
   ...["configFile", "configFilePath", "declaration", "declarationDir"],
-  ...["declarationMap", "emitBOM", "emitDeclarationOnly", "importHelpers"],
+  ...["declarationMap", "emitBOM", "emitDeclarationOnly"],
   ...["incremental", "inlineSourceMap", "inlineSources", "mapRoot"],
   ...["newLine", "noEmit", "noEmitHelpers", "noEmitOnError"],
   ...["noFallthroughCasesInSwitch", "noImplicitOverride"],
@@ -70,7 +70,6 @@ function settingsOf(
   const kept = Object.entries(values).filter(
     ([name, value]) =>
       value !== undefined &&
-      value !== false &&
       (!NO_MEANING.has(name) || (ownOutput && OWN_OUTPUT.includes(name))),
   );
   // Relative `paths` start at the config that wrote them.
