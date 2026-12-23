@@ -130,8 +130,24 @@ impl<'a> Parser<'a> {
     }
 
     fn expect(&mut self, kind: Kind) {
-        if !self.pass(kind) {
-            self.unexpected();
+        if self.pass(kind) {
+            return;
+        }
+        let closer = |kind| match kind {
+            Kind::RightParen => Some(")"),
+            Kind::RightBracket => Some("]"),
+            Kind::RightBrace => Some("}"),
+            _ => None,
+        };
+        // Something else begins or ends here: what was open was never closed.
+        let found = self.token.kind;
+        let ended = matches!(found, Kind::EndOfFile | Kind::LeftBrace) || closer(found).is_some();
+        match closer(kind).filter(|_| ended) {
+            Some(mark) => {
+                let message = format!("missing `{mark}`");
+                self.fail(Fault::new(self.token.start, message));
+            }
+            None => self.unexpected(),
         }
     }
 
