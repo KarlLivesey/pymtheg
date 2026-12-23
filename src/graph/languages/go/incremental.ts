@@ -18,6 +18,7 @@ import {
 } from "./incremental-imports.js";
 import { type FileFact, TYPE_KINDS } from "./model.js";
 import { receiverBase } from "./resolve-index.js";
+import { exported } from "./resolver-types.js";
 
 type Surface = { global: string; functions: string };
 type GoData = { go?: FileFact; surface?: Surface; toolchain?: unknown };
@@ -267,6 +268,20 @@ function spelling(names: ReadonlySet<string>): RegExp {
   );
 }
 
+/** Whether a call in the file selects one of `names`. */
+const callsOne = (file: GraphFile, names: ReadonlySet<string>): boolean =>
+  file.result.links.some(
+    (link) => link.kind === "calls" && selects(link.data, names),
+  );
+function selects(data: unknown, names: ReadonlySet<string>): boolean {
+  if (!data || typeof data !== "object") return false;
+  const { k, n } = data as { k?: unknown; n?: unknown };
+  return (
+    (k === "sel" && typeof n === "string" && names.has(n)) ||
+    Object.values(data).some((value) => selects(value, names))
+  );
+}
+
 /** Types declared in a package on one side of the edit only. */
 function addedOrRemovedTypes(
   files: readonly GraphFile[],
@@ -393,13 +408,23 @@ export function affectedFiles(
     changedDirectories.add(directory);
   }
   if (!changedDirectories.size) return dirty;
-  // A member of a type that the edit adds or takes away is read only on a
-  // value of that type, whose name every declaration that yields one brings:
-  // `String` of a new interface changes no other `String`.
+  // A member of a type that the edit adds or takes away is read on a value of
+  // that type, whose name every declaration that yields one brings: `String`
+  // of a new interface changes no other `String`. But a call on a value of no
+  // known type lists every method of its name written on a type (`byName`),
+  // in any package if it is exported. Nothing else is found that way.
   const oneSided = addedOrRemovedTypes(files, previousFiles);
-  for (const { symbol, directory } of seeds)
-    if (!oneSided.has(`${directory}\u0000${ownerOf(symbol)}`))
+  const calledByName = new Set<string>();
+  for (const { symbol, directory } of seeds) {
+    const owner = ownerOf(symbol);
+    if (owner === undefined || !oneSided.has(`${directory}\u0000${owner}`))
       add(names, symbol.name, directory);
+    else if (
+      methodData(symbol)?.receiver !== undefined &&
+      exported(symbol.name)
+    )
+      calledByName.add(symbol.name);
+  }
   // Names declared as aliases, before or after the edit. A changed one, in a
   // package with a method written on an alias, may move methods from one type
   // to another that nothing here names: the full pass.
@@ -498,10 +523,12 @@ export function affectedFiles(
   // alternation would match every file).
   count("go.incrementalNames", names.size);
   const spells = names.size ? spelling(new Set(names.keys())) : undefined;
+  const calls = calledByName.size ? spelling(calledByName) : undefined;
   for (const file of files)
     if (
       changedDirectories.has(directoryOf(file.path)) ||
-      spells?.test(file.text)
+      spells?.test(file.text) ||
+      (calls?.test(file.text) && callsOne(file, calledByName))
     )
       dirty.add(file.path);
   return dirty;
