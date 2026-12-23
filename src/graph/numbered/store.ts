@@ -26,7 +26,7 @@ import {
   indexRunMark,
   type RunBaseline,
 } from "../store-run-state.js";
-import type { ContextFile } from "../types.js";
+import type { ContextFile, HeldLinks } from "../types.js";
 import {
   byPublicId,
   createTables,
@@ -64,6 +64,10 @@ export interface NumberedStore extends WriteTurns {
   /** The files whose links the open transaction of an edit changed; undefined
    * in a first index, which counts its links as it finishes. */
   changedFiles: Set<number> | undefined;
+  /** A first index's links that are not decided yet (held-links.ts), and the
+   * files whose links the open transaction wrote: held until it commits. */
+  heldLinks: HeldLinks | undefined;
+  readonly filesLinked: Set<number>;
   /** An edit removed a link to a library that nothing else may use. */
   librariesFreed: boolean;
   /** Rows written in the open transaction; undefined when none is open. */
@@ -146,6 +150,8 @@ export function openNumberedStore(
       claim: undefined,
       captureStale: false,
       changedFiles: undefined,
+      heldLinks: undefined,
+      filesLinked: new Set(),
       librariesFreed: false,
       openRows: undefined,
       statements: new Map(),
@@ -313,6 +319,8 @@ export function commitWrites(store: NumberedStore): void {
       refreshPairs((sql) => statement(store, sql), file);
     store.changedFiles?.clear();
     store.db.exec("COMMIT");
+    for (const file of store.filesLinked) store.heldLinks?.release(file);
+    store.filesLinked.clear();
     stopPoints.reached?.("committed", store);
     // The graph is no longer as the claim found it, however few rows changed.
     store.claim = undefined;
@@ -328,6 +336,7 @@ export function undoWrites(store: NumberedStore): void {
   store.openRows = undefined;
   store.readsAnalysed = false;
   store.changedFiles?.clear();
+  store.filesLinked.clear();
   // Some of these may have been given in the transaction.
   for (const known of Object.values(store.numbers)) known.clear();
   store.words.clear();

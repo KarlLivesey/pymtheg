@@ -3,16 +3,16 @@
 // file was analysed (`analysedLinks`, part of the file's own result) and as
 // decided, with its targets (`decidedLinks`, what questions are answered with).
 import type { SQLInputValue } from "node:sqlite";
-import { compare, fileFacts } from "../identity.js";
+import { compare, undecidedLinks } from "../identity.js";
 import type {
   GraphLibrary,
   GraphLink,
   Json,
   LibraryEvidence,
   LinkDraft,
-  ParseResult,
   SymbolDraft,
 } from "../types.js";
+import { heldLinksOf } from "./held-links.js";
 import { addedLinkKey, fileOfKey, firstKey } from "./keys.js";
 import {
   dataOf,
@@ -85,15 +85,11 @@ export function analysedLinks(
   keyOf: (symbol: number) => string,
   kinds?: readonly string[],
 ): Draft<Omit<LinkDraft, "data">>[] {
-  if (!rows.analysed) {
-    const row = statement(
-      store,
-      "SELECT links FROM parsed_file WHERE id=?",
-    ).get(file)!;
-    return (JSON.parse(row.links as string) as LinkDraft[])
+  const undecided = undecidedDrafts(store, rows, file);
+  if (undecided)
+    return undecided
       .filter((link) => !kinds || kinds.includes(link.kind))
       .map(({ data, ...fields }) => ({ fields, data: jsonColumn(data) }));
-  }
   return rowArrays(
     store,
     `SELECT source,name,kind,start,stop,data FROM link WHERE id>=? AND id<?
@@ -114,7 +110,21 @@ export function analysedLinks(
   }));
 }
 
-/** The links of a file whose index has not finished: none is decided. */
+/** A file's links while a first index has them outside `link`: as parsed for
+ * its readers, as analysed for the run itself until they are decided. */
+export function undecidedDrafts(
+  store: NumberedStore,
+  rows: Rows,
+  file: number,
+): readonly LinkDraft[] | undefined {
+  if (rows.analysed) return heldLinksOf(store, file);
+  const row = statement(store, "SELECT links FROM parsed_file WHERE id=?").get(
+    file,
+  )!;
+  return JSON.parse(row.links as string) as LinkDraft[];
+}
+
+/** The links of a file that has them outside `link`: none is decided. */
 export function openLinks(
   store: NumberedStore,
   rows: Rows,
@@ -122,22 +132,20 @@ export function openLinks(
 ): GraphLink[] {
   const file = fileNumber(store, path);
   if (file === undefined) return [];
-  const symbols = analysedSymbols(store, rows, file);
-  const { module } = fileOf(store, rows, firstKey(file));
-  const result: ParseResult = {
-    status: fileOf(store, rows, firstKey(file)).status,
-    diagnostics: [],
-    symbols: draftObjects([...symbols.values()]),
-    links: draftObjects(
-      analysedLinks(
-        store,
-        rows,
-        file,
-        (symbol) => symbols.get(symbol)!.fields.key,
-      ),
-    ),
-  };
-  return fileFacts(store.projectId, { path, module, result }).links;
+  const ids = new Map(
+    statement(
+      store,
+      `SELECT s.key,${symbolId("s")} AS id FROM ${rows.symbol} s WHERE s.id>=? AND s.id<?`,
+    )
+      .all(...fileKeys(file))
+      .map((row) => [textOf(row.key), row.id as string]),
+  );
+  return undecidedLinks(
+    store.projectId,
+    fileOf(store, rows, firstKey(file)),
+    undecidedDrafts(store, rows, file) ?? [],
+    ids,
+  );
 }
 
 /** A link's public id: stored for an added one, made from its place for a

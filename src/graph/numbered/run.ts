@@ -12,6 +12,7 @@ import {
   markRun,
   recordFinish,
 } from "../store-run-state.js";
+import { linkRemaining } from "./decisions.js";
 import { emptyGraph, finishTables, givePagesBack } from "./schema.js";
 import {
   commitWrites,
@@ -45,6 +46,8 @@ export const claimFirstIndex = (
     emptyGraph(store.db);
     store.readsAnalysed = false;
     store.changedFiles = undefined;
+    for (const file of store.heldLinks?.files() ?? [])
+      store.heldLinks!.release(file);
     return true;
   });
 
@@ -143,6 +146,7 @@ export function finishFirstIndex(
   store: NumberedStore,
   completed: Completed = new Map(),
 ): number {
+  linkRemaining(store);
   const sequence = endRun(store, completed, () => {
     const open = statement(
       store,
