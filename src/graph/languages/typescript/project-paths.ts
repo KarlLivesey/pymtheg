@@ -60,36 +60,67 @@ export function releaseLibraryFiles(): void {
   missing = undefined;
   keptHandle = undefined;
 }
+/** What the binder records on a node. */
+type Bound = ts.Node & { symbol?: ts.Symbol; locals?: ts.SymbolTable };
+/** Each file's containers (`containersOf`), found once it is bound. */
+const containers = new WeakMap<ts.SourceFile, readonly ts.Symbol[]>();
 /**
- * Takes the last checker's symbols off the library files, which would
- * otherwise keep its whole program alive while the next one is built (C-69)
- * and after the analysis (C-40). When two declarations of a namespace's
- * member conflict (`WebAssembly` in both the dom and the webworker
- * libraries), the compiler makes its merged namespace the parent of the
- * library's own member. That is the only object a checker writes on a symbol
- * it did not make (TypeScript 5.9, `mergeSymbolTable`); its other facts are
- * its own, looked up by the symbol's number. The binder's parent of an
- * exported symbol is the symbol that exports it.
+ * Every symbol of a bound file that exports others: a module, namespace,
+ * enum, class, or what a JavaScript file assigns members to. Each is the
+ * symbol of a node, or is in the names of a node or of another container,
+ * however deep, and whether or not the file or module exports it.
  */
-export function detachLibraryFiles(): void {
-  const pending: { table: ts.SymbolTable; owner?: ts.Symbol }[] = [];
-  for (const file of libCache.values()) {
-    const locals = (file as { locals?: ts.SymbolTable }).locals;
-    if (locals) pending.push({ table: locals });
-  }
-  const seen = new Set<ts.Symbol>();
-  for (let next = pending.pop(); next; next = pending.pop())
-    for (const symbol of next.table.values()) {
-      if (seen.has(symbol)) continue;
-      seen.add(symbol);
-      const bound = symbol as { parent?: ts.Symbol | undefined };
-      if (bound.parent && bound.parent.flags & ts.SymbolFlags.Transient)
-        bound.parent = next.owner;
-      // Only namespaces' exports hold namespaces, whose members can conflict.
-      if (symbol.exports)
-        pending.push({ table: symbol.exports, owner: symbol });
-    }
+function containersOf(file: ts.SourceFile): readonly ts.Symbol[] {
+  const known = containers.get(file);
+  if (known) return known;
+  const found = new Set<ts.Symbol>();
+  const add = (symbol: ts.Symbol | undefined) => {
+    if (!symbol?.exports || found.has(symbol)) return;
+    found.add(symbol);
+    symbol.exports.forEach(add);
+  };
+  const visit = (node: Bound) => {
+    add(node.symbol);
+    node.locals?.forEach(add);
+    // No statement or expression is inside these, so no container.
+    if (!ts.isInterfaceDeclaration(node) && !ts.isTypeAliasDeclaration(node))
+      ts.forEachChild(node, visit);
+  };
+  visit(file);
+  (
+    file as { jsGlobalAugmentations?: ts.SymbolTable }
+  ).jsGlobalAugmentations?.forEach(add);
+  const all = [...found];
+  containers.set(file, all);
+  return all;
 }
+/**
+ * Takes the last checker's symbols off files that later programs use too, so
+ * each gets them as the binder left them. When two declarations of a
+ * namespace's or an enum's member conflict (`WebAssembly` in both the dom and
+ * the webworker libraries), the compiler makes its merged namespace the
+ * parent of the file's own member. The next checker would take that for the
+ * member's namespace, and it keeps the whole last program alive (C-69,
+ * C-40). It is the only object a checker writes on a symbol it did not make,
+ * and only on what a container exports (TypeScript 5.9, the one call of
+ * `mergeSymbolTable` with a parent); its other facts are its own, looked up
+ * by the symbol's number. The binder's parent of an exported symbol is the
+ * symbol that exports it.
+ */
+export function detachChecker(files: Iterable<ts.SourceFile>): void {
+  for (const file of files) {
+    // A program that was only built has not bound its files.
+    if (!(file as Bound).locals) continue;
+    for (const container of containersOf(file))
+      container.exports!.forEach((symbol) => {
+        const bound = symbol as { parent?: ts.Symbol };
+        if (bound.parent && bound.parent.flags & ts.SymbolFlags.Transient)
+          bound.parent = container;
+      });
+  }
+}
+/** `detachChecker` for the library files, which every program shares. */
+export const detachLibraryFiles = (): void => detachChecker(libCache.values());
 /** The value a session keeps the cached library files with, if one does. */
 let keptHandle: { [Symbol.dispose](): void } | undefined;
 /**
