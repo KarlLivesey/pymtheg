@@ -101,8 +101,7 @@ export function detachChecker(files: Iterable<ts.SourceFile>): void {
     }
 }
 /** `detachChecker` for the library files, which every program shares. */
-export const detachLibraryFiles = (): void =>
-  detachChecker(libCache.values());
+export const detachLibraryFiles = (): void => detachChecker(libCache.values());
 /** The value a session keeps the cached library files with, if one does. */
 let keptHandle: { [Symbol.dispose](): void } | undefined;
 /**
