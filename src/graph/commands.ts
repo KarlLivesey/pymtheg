@@ -58,6 +58,7 @@ import { filterSettings } from "./source-filter.js";
 import {
   inventoryOf,
   registeredSource,
+  walkedSource,
   type InventorySource,
 } from "./live-inventory.js";
 import { moduleCaller } from "./commands-tracking.js";
@@ -100,8 +101,6 @@ export interface GraphRequest {
   };
   /** MCP: keep the given answers in .pymtheg/settings.json. */
   rememberDependencies?: boolean;
-  /** status: also report packages that are not downloaded (the CLI asks before it indexes). */
-  dependencyCheck?: boolean;
   /**
    * Internal (link batches, code-links-select.ts): `symbol` answers each
    * input's matches (`inputs`), one or not, as it does for a selector that
@@ -198,12 +197,16 @@ export interface GraphExecutionOptions {
   /**
    * graph index: settles the packages the inventory shows are not
    * downloaded (downloading as answered) and returns the answers the run
-   * uses. Called before anything is indexed.
+   * uses. Called before anything is indexed; one that `waited` (a question
+   * was asked, or a download ran) makes the command begin again with them.
    */
   settleDependencies?: (
     root: string,
     gaps: readonly DependencyGap[],
-  ) => Promise<GraphRequest["dependencyAnswers"]>;
+  ) => Promise<{
+    answers: GraphRequest["dependencyAnswers"];
+    waited: boolean;
+  }>;
   progress?: ((progress: GraphProgress) => void) | undefined;
   /** Tests/embedders may supply a registry; the CLI always discovers production modules. */
   registry?: LanguageRegistry;
@@ -431,38 +434,38 @@ async function executeGraphOnce(
     let metadata =
       previousState ?? stageSync("command.metadata", () => readMetadata(store));
     const keptUnder = snapshotKey && completionKey(store);
-    const checkDependencies =
-      request.command === "index" || request.dependencyCheck;
-    const capture = async () => {
-      const scan = contextListing(metadata, checkDependencies);
-      const inventory = await stage("command.inventory", () =>
-        inventoryOf(
-          root,
-          registry,
-          signal,
-          scan.collect,
-          sourceFilter,
-          options.inventory,
-        ),
-      );
-      // Only dependency checks need all paths, including unclaimed lockfiles.
-      // Keep them with the walk that found them, even after a download.
-      const walked = checkDependencies
-        ? inventory.map((file) => file.path).concat(scan.listing.unclaimed)
-        : undefined;
-      return { scan, inventory, walked };
-    };
-    let { scan, inventory, walked } = await capture();
-    if (request.command === "index" && options.settleDependencies) {
+    const tree =
+      options.inventory ?? walkedSource(root, registry, sourceFilter);
+    const checkDependencies = request.command === "index";
+    const scan = contextListing(metadata, checkDependencies);
+    let inventory = await stage("command.inventory", () =>
+      inventoryOf(root, registry, signal, scan.collect, sourceFilter, tree),
+    );
+    // Only dependency checks need all paths, including unclaimed lockfiles.
+    // Keep them with the walk that found them, even after a download.
+    const walked = checkDependencies
+      ? inventory.map((file) => file.path).concat(scan.listing.unclaimed)
+      : undefined;
+    if (checkDependencies && options.settleDependencies && !options.syncHeld) {
       const gaps = await stage("command.dependencies", () =>
         dependencyGaps(root, walked),
       );
-      const answers = gaps.length
-        ? await options.settleDependencies(root, gaps)
-        : undefined;
-      if (answers) request = { ...request, dependencyAnswers: answers };
-      if (Object.values(answers ?? {}).includes("yes"))
-        ({ scan, inventory, walked } = await capture());
+      if (gaps.length) {
+        const { answers, waited } = await options.settleDependencies(
+          root,
+          gaps,
+        );
+        if (answers) request = { ...request, dependencyAnswers: answers };
+        // Whatever was read above may have changed meanwhile: the tree, what
+        // is ignored, the settings, the index.
+        if (waited) {
+          if (store) graphStore.close(store);
+          store = null;
+          const { settleDependencies, inventory, ...rest } = options;
+          void [settleDependencies, inventory];
+          return await executeGraphOnce(request, rest);
+        }
+      }
     }
     const captured = staleFilesOf(
       root,
@@ -558,7 +561,7 @@ async function executeGraphOnce(
         reader,
         route,
         metadata.contexts,
-        request.dependencyAnswers?.rust,
+        request,
         () => fingerprintOf(reader.projectId, inventory, metadata),
       );
     }
@@ -624,6 +627,7 @@ async function executeGraphOnce(
           path,
           registry,
           store,
+          tree,
           inventory,
           metadata,
           stale,

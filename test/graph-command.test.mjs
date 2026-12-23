@@ -440,6 +440,9 @@ test("mixed graph commands expose exact selections, certainty, failed files and 
       // reading its input. Rust runs: its lock is derived (no Cargo.lock),
       // which only its own run can check.
       const { counts } = graphWork;
+      // The run reads the edited file and the three context files, no
+      // other: the command's own listing has hashed the rest.
+      assert.equal(counts["index.filesRead"], 4);
       assert.deepEqual(
         ["go", "rust", "typescript"].map((id) => [
           counts[`analyze.${id}.unchanged`] ?? 0,
