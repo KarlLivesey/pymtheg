@@ -19,6 +19,8 @@ interface IndexRun {
   completedRevision?: number;
   state: "none" | "running" | "complete" | "error" | "cancelled";
   progress?: GraphProgress | null;
+  /** What the run said so far; also of one that ended without a result. */
+  notices?: string[];
   counts?: { files?: number; failed?: number; partial?: number };
   incomplete?: boolean;
   staleFileCount?: number;
@@ -395,6 +397,13 @@ export function ReindexCode({
         {retry}
       </span>
       {running && progressDetails(run.progress)}
+      {run &&
+        "notices" in run &&
+        run.notices?.map((notice) => (
+          <p key={notice} role="status" className="index-notice">
+            {notice}
+          </p>
+        ))}
     </div>
   );
 }

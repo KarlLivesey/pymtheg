@@ -53,6 +53,10 @@ function view(job: GraphJob | null) {
     id: job.id,
     state: job.exited ? job.state : ("running" as const),
     progress: job.progress,
+    // A result has its own warnings.
+    ...(job.notices.length && job.state !== "complete"
+      ? { notices: job.notices }
+      : {}),
     ...(job.exited &&
     job.state === "complete" &&
     sync?.complete &&

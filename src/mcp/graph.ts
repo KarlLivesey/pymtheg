@@ -65,20 +65,24 @@ function output(
     );
   return result;
 }
+/** What a run said that has no result yet, or never will. */
+const said = ({ notices }: GraphJob) => (notices.length ? { notices } : {});
 const state = (job: GraphJob) =>
   job.exited
-    ? { jobId: job.id, state: job.state }
+    ? { jobId: job.id, state: job.state, ...said(job) }
     : {
         jobId: job.id,
         state: "running",
         progress: job.progress,
+        ...said(job),
         next: "Still running: call graph_result again with this jobId. wait=true waits up to 45 seconds per call, with progress notifications.",
       };
-const failure = (error: unknown, jobId?: string) =>
+const failure = (error: unknown, jobId?: string, job?: GraphJob) =>
   output(
     {
       state: "error",
       jobId: jobId ?? null,
+      ...(job ? said(job) : {}),
       error: operationError(error, "GRAPH_REQUEST_FAILED"),
     },
     true,
@@ -102,7 +106,7 @@ function resultPage(
         ? { progress: { ...autoSync.progress, by: "auto-sync" } }
         : {}),
     });
-  if (job.state === "error") return failure(job.error, job.id);
+  if (job.state === "error") return failure(job.error, job.id, job);
   if (job.state !== "complete")
     return output(
       {
