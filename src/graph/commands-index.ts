@@ -176,7 +176,7 @@ export async function runCommandIndex(
             confirmRun(
               sessionRun,
               baseline?.fingerprint ?? null,
-              graphStore.baselineSequence(currentStore),
+              graphStore.baselineState(currentStore),
             );
           }
           const rust = baseline?.toolchain?.rust;
@@ -348,7 +348,7 @@ export async function runCommandIndex(
     // Files changed while it ran: the graph is what it read, and it has no
     // completion. The next run takes them, from what this one keeps.
     if (whole && sessionRun)
-      completeRun(sessionRun, null, graphStore.finishedSequence(currentStore));
+      completeRun(sessionRun, null, graphStore.finishedState(currentStore));
     // Any other run without a completion keeps nothing (see IndexSession).
     if (sessionRun) abandonRun(sessionRun);
     options.progress?.({ phase: "complete", done: total, total });

@@ -97,12 +97,15 @@ export interface PendingRun extends RunBaseline {
   readonly state: "pending";
   /** No index has finished: the run writes a whole graph. */
   readonly first: boolean;
-  /** `runSequence` as the run began. */
+  /** `runSequence` and `leftState` as the run began. */
   readonly sequence: number;
+  readonly left: string;
 }
 export interface LastRun {
   /** `runSequence` as it ended: the graph is the run's while it is this. */
   sequence: number;
+  /** `leftState` as it ended. */
+  left: string;
   readonly claimed: boolean;
   /** Its files changed after it read them. */
   readonly stale: boolean;

@@ -762,16 +762,18 @@ test("a kept value that holds a resource is disposed once the session no longer 
   completeRun(fourth, "c3");
   dropSession(session);
   assert.deepEqual(disposed.sort(), ["a", "b", "c", "d", "e"]);
-  // A run left without a completion is known by the store's sequence, which
-  // any other writer moves on.
+  // A run left without a completion is known by what the store says it was
+  // left at: another writer moves its number on, and a copy that went another
+  // way to the same number has another run's mark.
   for (const [found, kept] of [
-    [7, true],
-    [8, false],
+    ["7 a", true],
+    ["8 a", false],
+    ["7 b", false],
   ]) {
     const left = beginSessionRun(session, scope);
-    confirmRun(left, null, 6);
+    confirmRun(left, null, "6 a");
     runKept(left, "m", "1").set("f", "k", "f");
-    completeRun(left, null, 7);
+    completeRun(left, null, "7 a");
     const next = beginSessionRun(session, scope);
     confirmRun(next, null, found);
     assert.equal(runKept(next, "m", "1").get("f", "k") === "f", kept);
