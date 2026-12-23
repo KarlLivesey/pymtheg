@@ -274,7 +274,7 @@ export function graphView(
     fileHash: (path) => source(path)?.hash,
     writes: (path, name) =>
       !!source(path)
-        ?.text.match(/[\p{L}\p{N}_]+/gu)
+        ?.text.match(/[\p{L}\p{M}\p{N}_]+/gu)
         ?.includes(name),
     text: (symbol) => {
       const { start, end } = codeRange(symbol);
