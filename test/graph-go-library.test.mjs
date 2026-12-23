@@ -699,6 +699,27 @@ async function oneSavedGraph(modules) {
     const { counts, warnings } = await graph("index");
     assert.equal(counts.unresolved, 0);
     assert.deepEqual(warnings, []);
+    // The build records exactly the files on its list, and refuses to go on
+    // without one, or with a built file its manifest does not record.
+    const build = () =>
+      spawnSync(process.execPath, [resolve("scripts/module-hashes.mjs")], {
+        cwd: product,
+        encoding: "utf8",
+      });
+    const list = join(product, "dist/graph/languages/own-files.json");
+    const recorded = await readFile(list, "utf8");
+    const std = join(product, "src/graph/languages/rust/std");
+    await writeFile(join(std, ".DS_Store"), "");
+    assert.equal(build().status, 0);
+    assert.equal(await readFile(list, "utf8"), recorded);
+    await rm(join(std, "macros.txt"));
+    await flip(reader);
+    const { status, stderr } = build();
+    assert.equal(status, 1);
+    assert.match(
+      stderr,
+      /go-reader\.wasm is not the file .*manifest\.json records; .*macros\.txt is missing/,
+    );
   } finally {
     process.env.PYMTHEG_CACHE_HOME = kept;
     await rm(product, { recursive: true, force: true });
