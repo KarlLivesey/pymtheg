@@ -103,7 +103,7 @@ export function takeChecked(
   text: string,
   result: import("./types.js").ParseResult,
 ): boolean {
-  const known = checked.get(result) === text;
+  const known = checked.has(result) && checked.get(result) === text;
   checked.delete(result);
   return known;
 }
