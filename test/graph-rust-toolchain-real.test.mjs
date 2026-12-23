@@ -76,7 +76,7 @@ test(
           // prints for `other`, and through a type that is another one then.
           '#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\nmod kinds;\npub fn session() -> kinds::Context {\n    kinds::Context {}\n}\npub fn uses_session() {\n    session().value();\n}\npub fn handle() -> kinds::Handle {\n    kinds::Handle {}\n}\n#[cfg(all(feature = "other", not(feature = "third")))]\npub fn backend() {}\n#[cfg(any(not(feature = "other"), feature = "third"))]\npub fn backend() {}\npub fn plain(y: &Two) {\n    y.value();\n}\n' +
           // The same type by another name, and as a function pointer's argument.
-          "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n",
+          "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\npub struct Held {\n    #[cfg(test)]\n    pub kind: One,\n    #[cfg(not(test))]\n    pub kind: Two,\n}\npub fn uses_held(held: &Held) {\n    held.kind.value();\n}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n",
         // A type's name in another module, and a third feature that decides
         // between two versions of a function.
         "app/src/kinds.rs":
@@ -239,6 +239,7 @@ test(
       assert.deepEqual(calls(dump, "session().value"), [undefined]);
       assert.deepEqual(calls(dump, "opened().value"), [undefined]);
       assert.deepEqual(calls(dump, "h.value"), [undefined]);
+      assert.deepEqual(calls(dump, "held.kind.value"), [undefined]);
       // No answer of the default build's code goes, and none is replaced.
       const answers = (of) =>
         of.links

@@ -2,7 +2,7 @@
 /**
  * What the names and types written in declarations mean, in any build: every
  * item a name can stand for, what a type has inside it, and which members a
- * type has.
+ * type has of its own, of its traits and through `Deref`.
  */
 import {
   inScopeChain,
@@ -12,7 +12,7 @@ import {
   type SymbolFact,
 } from "./index-selection-facts.js";
 
-/** An item's graph id, `~crate::Name` outside, `#folder` of a crate. */
+/** An item's graph id, `~crate::Name` outside, `@file`, `#folder` of a crate. */
 export type Node = string;
 /** Something of which nothing is known, nor what it gives in turn. */
 export const ANY = "~*::*";
@@ -198,9 +198,26 @@ export function meanings(
       add(known, fact.name, fact.id);
     }
   }
-  /** A type's own members of a name; what one outside has is not known. */
-  const found = (node: Node, name: string): Node[] =>
-    outside(node) ? [ANY] : (members.get(node)?.get(name) ?? []);
+  /** A type's members of a name: its own, else a trait's, and through `*`. */
+  const found = (node: Node, name: string, depth = 2): Node[] => {
+    if (outside(node)) return [ANY];
+    const own = members.get(node)?.get(name) ?? [];
+    const lent = own.length
+      ? []
+      : (traits.get(node) ?? []).flatMap(({ trait }) =>
+          trait.flatMap((each) =>
+            outside(each) ? [] : (members.get(each)?.get(name) ?? []),
+          ),
+        );
+    const target = depth > 0 ? (members.get(node)?.get("Target") ?? []) : [];
+    const through = target.flatMap((id) => {
+      const fact = symbolFact.get(id)!;
+      return typed(fact.type ?? "", fact).is.flatMap((each) =>
+        outside(each) ? [] : found(each, name, depth - 1),
+      );
+    });
+    return [...own, ...lent, ...through];
+  };
 
   const inside = new Map<Node, Map<string, Node[]>>();
   const contents = (node: Node): Map<string, Node[]> => {
@@ -216,7 +233,9 @@ export function meanings(
           add(out, use.name, ...brought(use, at));
     };
     const fact = symbolFact.get(node);
-    if (node.startsWith("#")) {
+    if (fact?.identity === "$crate") take({ file: fact.file, scope: "" });
+    else if (node.startsWith("@")) take({ file: node.slice(1), scope: "" });
+    else if (node.startsWith("#")) {
       const folder = node.slice(1);
       for (const each of free)
         if (!folder || each.file.startsWith(`${folder}/`))
