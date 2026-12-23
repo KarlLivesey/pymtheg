@@ -629,6 +629,57 @@ test("projects of the same settings share a program where nothing tells them apa
   ];
   assert.deepEqual(second.failed, ["two/typed.js"]);
   assert.deepEqual(second.rows, first.rows);
+  // A file two programs use reaches the second as it was bound: where
+  // declarations of a `Kind.A` conflict in the first, its checker makes its
+  // own merged enum the member's. Also of an enum that only `export =` of its
+  // module gives out.
+  const settings = (options) =>
+    JSON.stringify({
+      compilerOptions: { types: [], lib: ["es5"], ...options },
+    });
+  const use = (first, kind) => `/// <reference path="../a/a.d.ts" />
+${first}
+interface X { run(): string }
+interface Y { run(): number }
+declare function choose(kind: ${kind}): X;
+declare function choose(kind: unknown): Y;
+function mode() { return ${kind}.A; }
+export const val = choose(mode()).run();
+`;
+  const script = {
+    "a/a.d.ts": "declare enum Kind { A = 0, B = 1 }\n",
+    "a/b.d.ts": "declare enum Kind { A = 0, C = 2 }\n",
+    "b/use.ts": use("", "Kind"),
+  };
+  const foo = 'import Foo = require("x");';
+  const exported = {
+    "a/a.d.ts": `declare module "x" {
+  function Foo(): void;
+  namespace Foo { enum Kind { A = 0, B = 1 } }
+  export = Foo;
+}
+`,
+    "a/b.d.ts": `${foo}\ndeclare module "x" { enum Kind { A = 0, C = 2 } }\n`,
+    "b/use.ts": use(foo, "Foo.Kind"),
+  };
+  for (const [a, b, files] of [
+    [{ strict: true }, { strict: true }, script],
+    [{ strict: true }, { strict: false }, script],
+    [{ baseUrl: "." }, { baseUrl: "." }, exported],
+  ])
+    await project(
+      {
+        "a/tsconfig.json": settings(a),
+        "b/tsconfig.json": settings(b),
+        ...files,
+      },
+      (graph) =>
+        assert.match(
+          graph.target(graph.link("b/use.ts", "run", "calls")) ?? "",
+          /X\.run$/,
+          files["a/b.d.ts"],
+        ),
+    );
 });
 
 test("unreadable sources are reported failed and never cleaned by analysis", async () => {

@@ -57,6 +57,7 @@ import {
 } from "./project-paths.js";
 import { statistics } from "./module-claims.js";
 import {
+  forgetParses,
   keptParses,
   libraryResolutions,
   sharedParses,
@@ -756,7 +757,7 @@ export function projectModel(
       return group;
     },
     startFrom: (group, answers) => void state.answers.set(group, answers),
-    forgetParses: () => void (state.parses.current = new Map()),
+    forgetParses: () => forgetParses(state.parses),
     keepParses(answers) {
       answers.parses = state.parses.current;
     },

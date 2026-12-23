@@ -62,6 +62,9 @@ const SourceFile = Object.getPrototypeOf(
   ts.createSourceFile("count.ts", "", ts.ScriptTarget.Latest),
 ).constructor;
 
+/** The checker's type objects, to count the live checkers. */
+const Type = ts.objectAllocator.getTypeConstructor();
+
 const graphAt = (root) => join(root, ".pymtheg/rebuildable/code-graph.sqlite");
 function tree(files) {
   const base = mkdtempSync(join(tmpdir(), "c45-session-"));
@@ -479,13 +482,15 @@ test("seeded edits through one production session each equal a cold index", asyn
     // and not once the session is dropped. Counted live (the count collects),
     // more than once if need be: a function that V8 optimizes on its other
     // thread just then holds what it was last called with until that is done.
-    const assertReleased = async (name) => {
+    const filesNamed = (name) =>
+      v8
+        .queryObjects(SourceFile, { format: "summary" })
+        .filter((summary) => summary.includes(name)).length;
+    const assertReleased = async (name, count = filesNamed) => {
       let left;
       for (let looks = 0; looks < 20 && left !== 0; looks++) {
         await new Promise((resolve) => setImmediate(resolve));
-        left = v8
-          .queryObjects(SourceFile, { format: "summary" })
-          .filter((summary) => summary.includes(name)).length;
+        left = count(name);
       }
       assert.equal(left, 0, name);
     };
@@ -496,6 +501,21 @@ test("seeded edits through one production session each equal a cold index", asyn
       "w.ts":
         "export const valid = WebAssembly.validate(new ArrayBuffer(8));\n",
     });
+    const merged = tree(
+      Object.fromEntries(
+        Array.from({ length: 6 }, (_, i) => [
+          [
+            `p${i}/tsconfig.json`,
+            JSON.stringify({ compilerOptions: { baseUrl: ".", types: [] } }),
+          ],
+          ...["one", "two"].map((name) => [
+            `p${i}/${name}.d.ts`,
+            "declare namespace Widget { const create: () => string; }\n",
+          ]),
+          [`p${i}/use.ts`, "export const result = Widget.create();\n"],
+        ]).flat(),
+      ),
+    );
     // An edit's scoped analysis reads the stored record of a file that
     // imports a failed one; the sync is cancelled at that read.
     const cancelled = tree({
@@ -545,9 +565,33 @@ test("seeded edits through one production session each equal a cold index", asyn
       assert.ok(analyzing);
       await assertReleased("lib.dom.d.ts");
       dropSession(session);
+      // Nor does a file that later programs use, or a session keeps, hold the
+      // checker of a program that merged conflicting declarations of it.
+      const checkers = () => v8.queryObjects(Type, { format: "count" });
+      const live = [];
+      let steps = 0;
+      const merging = indexSession();
+      const { sync } = await executeGraph(
+        { command: "index", root: merged.root },
+        {
+          session: merging,
+          progress: ({ phase }) => {
+            // In the first of its six projects, and in the last.
+            if (phase === "analyze" && [2, 17].includes(++steps))
+              live.push(checkers());
+          },
+        },
+      );
+      assert.equal(sync.complete, true);
+      assert.ok(live[0] > 0 && live[1] > 0 && live[1] < 3 * live[0], `${live}`);
+      merged.write("p1/use.ts", "export const result = Widget.create() + 1;\n");
+      assert.equal((await index(merged.root, merging)).sync.complete, true);
+      await assertReleased("checkers", checkers);
+      dropSession(merging);
     } finally {
       rmSync(wasm.base, { recursive: true, force: true });
       rmSync(cancelled.base, { recursive: true, force: true });
+      rmSync(merged.base, { recursive: true, force: true });
     }
   } finally {
     rmSync(base, { recursive: true, force: true });
