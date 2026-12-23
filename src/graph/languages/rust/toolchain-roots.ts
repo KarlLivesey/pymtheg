@@ -308,6 +308,7 @@ export function rootRequest(
   return {
     ...rest,
     root: join(request.root, dir),
+    ...(dir && { otherFiles: underRoot(request.otherFiles ?? [], dir) }),
     workDir: rootWorkDir(request.workDir, dir),
     note,
   };

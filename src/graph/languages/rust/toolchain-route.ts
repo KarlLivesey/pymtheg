@@ -107,13 +107,14 @@ export const setRunControls = (next: RunControls) => {
 /** Check the stored route key, observing payload reads that satisfy an index. */
 export function resolvedRustRouteKey(
   directory: string,
-  key: string,
+  { key, others }: Awaited<ReturnType<typeof routeKey>>,
   signal?: AbortSignal,
   expectedCacheIdentity?: string,
 ): Promise<string | null> {
   return resolvedKey(
     directory,
     key,
+    others,
     expectedCacheIdentity === undefined ? {} : controls,
     signal,
     expectedCacheIdentity,
@@ -289,6 +290,7 @@ async function route(
     rust.map((file) => ({ path: file.path, hash: file.hash })),
     contexts,
     prepared,
+    request.otherFiles ?? [],
     request.signal,
   );
   // The verified cache load reports its key and retains its exact bytes.

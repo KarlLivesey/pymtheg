@@ -11,22 +11,26 @@ import { hashParts } from "../../../shared/identity.js";
 import { ANALYZER_CONFIG, type RustInstallation } from "./toolchain-install.js";
 import { readCacheFile } from "./toolchain-cache.js";
 import type { PreparedRun } from "./toolchain-prepare.js";
+import type { OtherFiles } from "./toolchain-reads.js";
 import { skipped } from "./toolchain-run-folder.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-24";
+export const ROUTE_VERSION = "c43-25";
 
 /**
  * Every project file the index does not capture, by path, size and
  * modification time: build scripts, `include_str!` and `include!` read them.
- * A changed time only costs a re-run.
+ * A changed time only costs a re-run. Those that another language owns are
+ * kept apart: a run says which of them count (toolchain-reads.ts).
  */
 async function treeListing(
   root: string,
   captured: ReadonlySet<string>,
+  owned: ReadonlySet<string>,
   signal?: AbortSignal,
-): Promise<string> {
+): Promise<{ listing: string; others: OtherFiles }> {
   const lines: string[] = [];
+  const others = new Map<string, string>();
   const walk = async (dir: string, rel: string) => {
     signal?.throwIfAborted();
     let entries;
@@ -45,7 +49,10 @@ async function treeListing(
       } else if (!captured.has(relative)) {
         try {
           const info = await stat(path);
-          lines.push(`${relative}\u0000${info.size}\u0000${info.mtimeMs}`);
+          if (owned.has(relative))
+            others.set(relative, `${info.size}\u0000${info.mtimeMs}`);
+          else
+            lines.push(`${relative}\u0000${info.size}\u0000${info.mtimeMs}`);
         } catch {
           lines.push(`${relative}\u0000missing`);
         }
@@ -53,7 +60,7 @@ async function treeListing(
     }
   };
   await walk(root, "");
-  return lines.join("\n");
+  return { listing: lines.join("\n"), others };
 }
 
 /** Cargo can advance an offline Git dependency to a ref already in its cache. */
@@ -158,7 +165,8 @@ export async function crateCacheState(
  * configuration and build target, the Cargo configuration outside the
  * project (hashed), every captured manifest, lockfile and Cargo
  * configuration, every captured Rust file's path and content hash, every
- * other project file's path, size and time, and the crate cache state.
+ * other project file's path, size and time but for `owned` ones (another
+ * language's), and the crate cache state.
  */
 export async function routeKey(
   root: string,
@@ -166,6 +174,7 @@ export async function routeKey(
   sources: readonly { path: string; hash: string }[],
   contexts: readonly { path: string; text?: string | undefined }[],
   prepared: PreparedRun,
+  owned: readonly { path: string }[],
   signal?: AbortSignal,
 ) {
   const captured = new Set([
@@ -175,6 +184,12 @@ export async function routeKey(
   const manifest = prepared.manifest;
   const lock = contexts.find((file) => file.path === lockPath(manifest))?.text;
   const crateCache = await crateCacheState(install.cargoHome, lock, signal);
+  const { listing, others } = await treeListing(
+    root,
+    captured,
+    new Set(owned.map((file) => file.path)),
+    signal,
+  );
   const key = hashParts(
     ROUTE_VERSION,
     ...(manifest === undefined ? [] : ["c75-3", manifest]),
@@ -200,10 +215,10 @@ export async function routeKey(
     ...[...sources]
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((file) => `${file.path}\u0000${file.hash}`),
-    await treeListing(root, captured, signal),
+    listing,
     crateCache,
   );
-  return { key, crateCache, ...prepared };
+  return { key, crateCache, others, ...prepared };
 }
 
 export const lockPath = (manifest?: string) =>

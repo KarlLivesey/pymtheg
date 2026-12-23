@@ -315,6 +315,8 @@ export interface ToolchainRequest {
       }
     | { mode: "defer" }
     | { mode: "source-first" };
+  /** The project files that other languages own. */
+  otherFiles?: readonly { path: string }[];
   signal?: AbortSignal;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;

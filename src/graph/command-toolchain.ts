@@ -498,15 +498,21 @@ export async function rustToolchainKey(
     }
     // With the fingerprint of the inputs the recorded run resolved (Sol
     // review of 3d7fe37e, item 3), as the run reports it.
-    const { key } = await rustRouteKey(
+    const route = await rustRouteKey(
       real,
       install,
       sources,
       contexts,
       prepared,
+      inventory.filter((file) => file.module && file.module !== "rust"),
       signal,
     );
-    return await resolvedRustRouteKey(dir, key, signal, expectedCacheIdentity);
+    return await resolvedRustRouteKey(
+      dir,
+      route,
+      signal,
+      expectedCacheIdentity,
+    );
   } catch (error) {
     signal?.throwIfAborted();
     void error;

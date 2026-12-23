@@ -419,6 +419,10 @@ export async function analyzeModule(
   try {
     if (ownContexts.some((file) => file.status === "failed"))
       throw Error("Project context could not be captured");
+    const otherFiles = [...run.claims]
+      .filter(([, owner]) => owner.id !== module.id)
+      .map(([path, owner]) => ({ path, module: owner.id }))
+      .sort((a, b) => compare(a.path, b.path));
     const toolchain: ToolchainRequest | undefined =
       setting === undefined || setting === false || setting === null
         ? undefined
@@ -439,6 +443,7 @@ export async function analyzeModule(
               ? { toolsDir: options.toolsDirectory }
               : {}),
             environment: options.environment ?? process.env,
+            otherFiles,
             ...(options.signal ? { signal: options.signal } : {}),
             note: (note) =>
               (noted.toolchains ??= []).push({ module: module.id, note }),
@@ -468,10 +473,7 @@ export async function analyzeModule(
           ...(partial ? { fullRecords } : {}),
           contextFiles: ownContexts,
           runState: runStateOf(run.runStates, module.id),
-          otherFiles: [...run.claims]
-            .filter(([, owner]) => owner.id !== module.id)
-            .map(([path, owner]) => ({ path, module: owner.id }))
-            .sort((a, b) => compare(a.path, b.path)),
+          otherFiles,
           changedFiles: [...run.changed]
             .filter((path) => inputSet.has(path) || oldPaths.has(path))
             .sort(compare),

@@ -87,6 +87,7 @@ import {
   type Expansions,
 } from "./toolchain-expansions.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
+import { pathsRead } from "./toolchain-reads.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 
 export {
@@ -188,6 +189,7 @@ export async function runAnalyzer(
     outside,
     macroConfigs,
     inputs: declared,
+    others,
   } = route;
   const configChanged = {
     unavailable: "Cargo config changed during the selected Rust toolchain run",
@@ -223,7 +225,7 @@ export async function runAnalyzer(
       // Sol review of 3d7fe37e, item 3: a source Cargo resolved outside the
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
-      const now = record.inputs ? inputsFingerprint(record.inputs) : undefined;
+      const now = record.inputs ? inputsFingerprint(record.inputs, others) : undefined;
       const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
       signal?.throwIfAborted();
@@ -611,6 +613,12 @@ export async function runAnalyzer(
     const inputs: ResolvedInputs = {
       folders: [...resolvedFolders].sort(),
       files: [...resolvedFiles].sort(),
+      read: await pathsRead({
+        metadata: cargoRun.metadata,
+        copies: [project, await realpath(project)],
+        target,
+        sources,
+      }),
       ...(registry ? { registry } : {}),
     };
     if (registry && registryState(registry) !== registryAtResolve)
@@ -639,7 +647,7 @@ export async function runAnalyzer(
         unavailable:
           "the declared native inputs changed during the Rust toolchain run",
       };
-    const fingerprint = inputsFingerprint(inputs);
+    const fingerprint = inputsFingerprint(inputs, others);
     let cacheIdentity: string | undefined;
     // A package's checkout folders, relative to the project; a package
     // whose folder Cargo did not report cannot be scoped, so the whole
