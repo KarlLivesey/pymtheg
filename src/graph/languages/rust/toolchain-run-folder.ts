@@ -19,6 +19,7 @@ import {
   symlink,
 } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import type { Unavailable } from "./toolchain-install.js";
 import { pathDependencies } from "./toolchain-prepare.js";
 
@@ -89,23 +90,33 @@ export async function crateCacheOverlay(
 /** A lock the operating system owns, held while a run's folder is in use. */
 type RunLock = { close(): void };
 export function lockRun(path: string): RunLock | undefined {
+  const lock = tryLock(path);
+  return lock === "held" ? undefined : lock;
+}
+
+const SQLITE_BUSY = 5;
+/** The same, telling a lock another process holds from one that cannot be. */
+export function tryLock(path: string): RunLock | "held" | undefined {
+  let db: DatabaseSync | undefined;
+  const close = () => {
+    try {
+      if (db?.isTransaction) db.exec("ROLLBACK");
+      db?.close();
+    } catch {
+      /* closed */
+    }
+  };
   try {
     const { DatabaseSync } = process.getBuiltinModule("node:sqlite");
-    const db = new DatabaseSync(path);
+    db = new DatabaseSync(path);
     db.exec("PRAGMA busy_timeout=0");
     db.exec("BEGIN IMMEDIATE");
-    return {
-      close: () => {
-        try {
-          if (db.isTransaction) db.exec("ROLLBACK");
-          db.close();
-        } catch {
-          /* closed */
-        }
-      },
-    };
-  } catch {
-    return undefined;
+    return { close };
+  } catch (error) {
+    close();
+    return (error as { errcode?: number }).errcode === SQLITE_BUSY
+      ? "held"
+      : undefined;
   }
 }
 
