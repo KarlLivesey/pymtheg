@@ -31,7 +31,8 @@
  *   everything), so no earlier comparison is needed (C-55 review: an
  *   earlier one, when the run began, could not change any outcome).
  * - A confirmed run takes what was kept: a module reads it, and only what
- *   the run `set`s again (or anew) is kept after it. A module must treat a
+ *   the run `set`s again (or anew) is kept after it, or all of it for a
+ *   module that has nothing to do in the run (`keepAll`). A module must treat a
  *   kept value as immutable, or `set` the value it changed; a TAKEN value
  *   changed in place and not set again is not kept. A value is kept by
  *   reference, as the object stands when the run completes: a module must
@@ -85,6 +86,9 @@ export interface KeptState {
    * it lives only as long as the module keeps it (or sets it again).
    */
   take(name: string, key: string): unknown;
+  /** Keeps on all that was kept for the module: nothing that it reads has
+   * changed, so it does not run and sets nothing again. */
+  keepAll(): void;
   /**
    * The module has let go of what it took and starts work that must not
    * grow over it (a full analysis): the session collects the memory now,
@@ -339,6 +343,14 @@ export function runKept(
       own?.delete(name);
       run.taken?.get(module)?.delete(name);
       return entry && entry.key === key ? entry.value : undefined;
+    },
+    keepAll: () => {
+      const kept = !run.settled && run.taken?.get(module);
+      if (kept)
+        run.pending.set(
+          module,
+          new Map([...kept, ...(run.pending.get(module) ?? [])]),
+        );
     },
     release: () => run.session.collect?.(),
     set: (name, key, value, options) => {
