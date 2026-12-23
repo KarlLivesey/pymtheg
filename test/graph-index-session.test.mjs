@@ -476,12 +476,18 @@ test("seeded edits through one production session each equal a cold index", asyn
     // files among them (C-40): not after a completed sync, where libraries
     // whose declarations of one namespace conflict get the checker's merged
     // symbol attached; not after a sync cancelled before its analysis began;
-    // and not once the session is dropped. Counted live (the count collects).
-    const live = async (name) => {
-      await new Promise((resolve) => setImmediate(resolve));
-      return v8
-        .queryObjects(SourceFile, { format: "summary" })
-        .filter((summary) => summary.includes(name)).length;
+    // and not once the session is dropped. Counted live (the count collects),
+    // more than once if need be: a function that V8 optimizes on its other
+    // thread just then holds what it was last called with until that is done.
+    const assertReleased = async (name) => {
+      let left;
+      for (let looks = 0; looks < 20 && left !== 0; looks++) {
+        await new Promise((resolve) => setImmediate(resolve));
+        left = v8
+          .queryObjects(SourceFile, { format: "summary" })
+          .filter((summary) => summary.includes(name)).length;
+      }
+      assert.equal(left, 0, name);
     };
     const wasm = tree({
       "tsconfig.json": JSON.stringify({
@@ -502,11 +508,11 @@ test("seeded edits through one production session each equal a cold index", asyn
       const last = indexSession();
       const parsed = statistics.libraryParses;
       assert.equal((await index(wasm.root, last)).sync.complete, true);
-      assert.equal(await live("/w.ts"), 0);
+      await assertReleased("/w.ts");
       const once = statistics.libraryParses - parsed;
       assert.ok(once > 0);
       dropSession(last);
-      assert.equal(await live("/w.ts"), 0);
+      await assertReleased("/w.ts");
       // A second program, with other options and some of the same library
       // files, parses none of them again.
       wasm.write("old/tsconfig.json", '{"compilerOptions":{"lib":["es5"]}}');
@@ -515,7 +521,7 @@ test("seeded edits through one production session each equal a cold index", asyn
       assert.equal((await index(wasm.root)).sync.complete, true);
       assert.equal(statistics.programs - programs, 2);
       assert.equal(statistics.libraryParses - parsed, 2 * once);
-      assert.equal(await live("/w.ts"), 0);
+      await assertReleased("/w.ts");
       const session = indexSession();
       assert.equal((await index(cancelled.root, session)).sync.complete, true);
       cancelled.write("third.ts", "export const t = 2;\n");
@@ -537,7 +543,7 @@ test("seeded edits through one production session each equal a cold index", asyn
         ),
       );
       assert.ok(analyzing);
-      assert.equal(await live("lib.dom.d.ts"), 0);
+      await assertReleased("lib.dom.d.ts");
       dropSession(session);
     } finally {
       rmSync(wasm.base, { recursive: true, force: true });
