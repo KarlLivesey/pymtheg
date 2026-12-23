@@ -21,56 +21,76 @@ pub struct Lexer<'a> {
     pub names: Names<'a>,
 }
 
-/// Every operator and mark, a longer one before those it starts with.
+/// A place to come back to, for a spelling that is read twice.
+#[derive(Clone, Copy)]
+pub struct Place {
+    at: usize,
+    ends_statement: bool,
+}
+
+/// Every operator and mark, by first character, and a longer one before
+/// those it starts with.
 const MARKS: [(&str, Kind); 47] = [
-    ("<<=", Kind::OperatorAssign),
-    (">>=", Kind::OperatorAssign),
-    ("&^=", Kind::OperatorAssign),
-    ("...", Kind::Ellipsis),
-    ("&&", Kind::LogicalAnd),
-    ("||", Kind::LogicalOr),
-    ("<-", Kind::Arrow),
-    ("++", Kind::Increment),
-    ("--", Kind::Decrement),
-    ("==", Kind::Equal),
     ("!=", Kind::NotEqual),
-    ("<=", Kind::LessOrEqual),
-    (">=", Kind::GreaterOrEqual),
-    (":=", Kind::Define),
-    ("+=", Kind::OperatorAssign),
-    ("-=", Kind::OperatorAssign),
-    ("*=", Kind::OperatorAssign),
-    ("/=", Kind::OperatorAssign),
-    ("%=", Kind::OperatorAssign),
-    ("&=", Kind::OperatorAssign),
-    ("|=", Kind::OperatorAssign),
-    ("^=", Kind::OperatorAssign),
-    ("<<", Kind::ShiftLeft),
-    (">>", Kind::ShiftRight),
-    ("&^", Kind::AndNot),
-    ("+", Kind::Plus),
-    ("-", Kind::Minus),
-    ("*", Kind::Star),
-    ("/", Kind::Slash),
-    ("%", Kind::Percent),
-    ("&", Kind::And),
-    ("|", Kind::Or),
-    ("^", Kind::Xor),
-    ("<", Kind::Less),
-    (">", Kind::Greater),
-    ("=", Kind::Assign),
     ("!", Kind::Not),
-    ("~", Kind::Tilde),
-    (".", Kind::Dot),
-    (":", Kind::Colon),
+    ("%=", Kind::OperatorAssign),
+    ("%", Kind::Percent),
+    ("&^=", Kind::OperatorAssign),
+    ("&&", Kind::LogicalAnd),
+    ("&=", Kind::OperatorAssign),
+    ("&^", Kind::AndNot),
+    ("&", Kind::And),
     ("(", Kind::LeftParen),
     (")", Kind::RightParen),
+    ("*=", Kind::OperatorAssign),
+    ("*", Kind::Star),
+    ("++", Kind::Increment),
+    ("+=", Kind::OperatorAssign),
+    ("+", Kind::Plus),
+    (",", Kind::Comma),
+    ("--", Kind::Decrement),
+    ("-=", Kind::OperatorAssign),
+    ("-", Kind::Minus),
+    ("...", Kind::Ellipsis),
+    (".", Kind::Dot),
+    ("/=", Kind::OperatorAssign),
+    ("/", Kind::Slash),
+    (":=", Kind::Define),
+    (":", Kind::Colon),
+    ("<<=", Kind::OperatorAssign),
+    ("<-", Kind::Arrow),
+    ("<=", Kind::LessOrEqual),
+    ("<<", Kind::ShiftLeft),
+    ("<", Kind::Less),
+    ("==", Kind::Equal),
+    ("=", Kind::Assign),
+    (">>=", Kind::OperatorAssign),
+    (">=", Kind::GreaterOrEqual),
+    (">>", Kind::ShiftRight),
+    (">", Kind::Greater),
     ("[", Kind::LeftBracket),
     ("]", Kind::RightBracket),
+    ("^=", Kind::OperatorAssign),
+    ("^", Kind::Xor),
     ("{", Kind::LeftBrace),
+    ("||", Kind::LogicalOr),
+    ("|=", Kind::OperatorAssign),
+    ("|", Kind::Or),
     ("}", Kind::RightBrace),
-    (",", Kind::Comma),
+    ("~", Kind::Tilde),
 ];
+
+/// Where in `MARKS` those with each first character begin; its length for a
+/// character that begins none.
+const FIRST_MARK: [u8; 256] = {
+    let mut first = [MARKS.len() as u8; 256];
+    let mut index = MARKS.len();
+    while index > 0 {
+        index -= 1;
+        first[MARKS[index].0.as_bytes()[0] as usize] = index as u8;
+    }
+    first
+};
 
 impl<'a> Lexer<'a> {
     pub fn new(source: &'a str) -> Self {
@@ -89,6 +109,18 @@ impl<'a> Lexer<'a> {
             forbidden: first('\0').into_iter().chain(first(MARK)).min(),
             names: Names::new(source),
         }
+    }
+
+    pub fn place(&self) -> Place {
+        Place {
+            at: self.at,
+            ends_statement: self.ends_statement,
+        }
+    }
+
+    pub fn return_to(&mut self, place: Place) {
+        self.at = place.at;
+        self.ends_statement = place.ends_statement;
     }
 
     /// The next token, and then the file's end for ever.
@@ -142,6 +174,20 @@ impl<'a> Lexer<'a> {
         })
     }
 
+    /// Where the token after `end`, the end of one already read, starts.
+    pub fn token_after(&mut self, end: usize) -> usize {
+        let place = self.place();
+        self.return_to(Place {
+            at: end,
+            ends_statement: false,
+        });
+        // The blanks and comments there were read before, without a fault.
+        let _ = self.skip_space();
+        let start = self.at;
+        self.return_to(place);
+        start
+    }
+
     fn byte(&self, at: usize) -> Option<u8> {
         self.source.as_bytes().get(at).copied()
     }
@@ -185,21 +231,28 @@ impl<'a> Lexer<'a> {
     /// The length of the identifier or keyword at `start`, 0 when there is
     /// none.
     fn word(&self, start: usize) -> usize {
+        let rest = &self.source[start..];
+        let ascii = |byte: &u8| byte.is_ascii_alphanumeric() || *byte == b'_';
+        let length = rest.bytes().take_while(|byte| ascii(byte)).count();
+        // Most words are all ASCII. The caller has seen to it that no digit
+        // starts this one.
+        if rest.as_bytes().get(length).is_none_or(u8::is_ascii) {
+            return length;
+        }
         let part = |(at, character): &(usize, char)| {
             is_letter(*character) || (*at > 0 && is_digit(*character))
         };
-        self.source[start..]
-            .char_indices()
+        rest.char_indices()
             .take_while(part)
             .map(|(_, character)| character.len_utf8())
             .sum()
     }
 
     fn mark(&self, start: usize) -> Result<(Kind, usize), Fault> {
-        let rest = &self.source[start..];
-        MARKS
+        let rest = &self.source.as_bytes()[start..];
+        MARKS[usize::from(FIRST_MARK[usize::from(rest[0])])..]
             .iter()
-            .find(|(text, _)| rest.starts_with(text))
+            .find(|(text, _)| rest.starts_with(text.as_bytes()))
             .map(|(text, kind)| (*kind, start + text.len()))
             .ok_or_else(|| Fault::new(start, "a character Go does not use here"))
     }
