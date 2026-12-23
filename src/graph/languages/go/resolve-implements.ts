@@ -563,8 +563,7 @@ export function applyImplements(
     // Go type identity (counting methods promoted through embedding; any
     // part not known leaves `unknown`): the type implements the interface.
     // A generic interface is implemented only by instantiations: withheld.
-    const proven =
-      identity === "identical" && !isGeneric(r, iface.id);
+    const proven = identity === "identical" && !isGeneric(r, iface.id);
     added.push({
       key: `implements:${type.key}:${iface.id}`,
       file: type.file,
