@@ -87,9 +87,10 @@ export function analysedLinks(
 ): Draft<Omit<LinkDraft, "data">>[] {
   const undecided = undecidedDrafts(store, rows, file);
   if (undecided)
-    return undecided
-      .filter((link) => !kinds || kinds.includes(link.kind))
-      .map(({ data, ...fields }) => ({ fields, data: jsonColumn(data) }));
+    return ofKinds(undecided, kinds).map(({ data, ...fields }) => ({
+      fields,
+      data: jsonColumn(data),
+    }));
   return rowArrays(
     store,
     `SELECT source,name,kind,start,stop,data FROM link WHERE id>=? AND id<?
@@ -108,6 +109,22 @@ export function analysedLinks(
     },
     data: data as string | null,
   }));
+}
+
+const ofKinds = (links: readonly LinkDraft[], kinds?: readonly string[]) =>
+  links.filter((link) => !kinds || kinds.includes(link.kind));
+/** `analysedLinks` as objects: those outside `link` need no text for it. */
+export function analysedLinkDrafts(
+  store: NumberedStore,
+  rows: Rows,
+  file: number,
+  keyOf: (symbol: number) => string,
+  kinds?: readonly string[],
+): LinkDraft[] {
+  const undecided = undecidedDrafts(store, rows, file);
+  return undecided
+    ? ofKinds(undecided, kinds)
+    : draftObjects(analysedLinks(store, rows, file, keyOf, kinds));
 }
 
 /** A file's links while a first index has them outside `link`: as parsed for

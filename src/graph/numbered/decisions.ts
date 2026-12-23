@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // What a file's links point to: a decision sets a link's target and class,
 // and writes a row for each further target and each library target.
+import type { SQLInputValue } from "node:sqlite";
 import type { GraphLibrary, GraphLink, Json, LinkDraft } from "../types.js";
 import { count } from "../work.js";
 import { heldLinksOf } from "./held-links.js";
@@ -114,33 +115,36 @@ function insertDecided(
       .map((row) => [textOf(row.key), Number(row.id)]),
   );
   const decisions = new Map(decided.map((link) => [link.position, link]));
-  const rows = held.map((link, position) => {
+  const beside: Record<"candidate" | "library_use" | "link_data", Row[]> = {
+    candidate: [],
+    library_use: [],
+    link_data: [],
+  };
+  const rows = held.map((link, position): Row => {
     const key = parsedLinkKey(file, position);
-    const decision = decisions.get(position);
     const source =
       link.sourceKey === null ? null : sources.get(link.sourceKey)!;
-    const { target, state } = decision
-      ? insertReach(store, key, decision)
-      : OPEN;
+    const decision = decisions.get(position);
+    if (!decision) return linkRow(store, key, link, { ...OPEN, source }, null);
+    const { target, state, members, libraries } = decisionOf(store, decision);
+    for (const symbol of numbersIn(members))
+      beside.candidate.push([key, symbol]);
+    for (const library of numbersIn(libraries))
+      beside.library_use.push([key, library]);
+    if (Object.hasOwn(decision, "data"))
+      beside.link_data.push([key, jsonColumn(decision.data)]);
     return linkRow(store, key, link, { source, target, state }, null);
   });
   insertRows(store, "link", 10, rows);
+  for (const [table, added] of Object.entries(beside))
+    insertRows(store, table, 2, added);
   count("store.linkRowsInserted", rows.length);
   store.filesLinked.add(file);
   return rows.length + writeAdded(store, file, added, new Map());
 }
-/** Writes what a new link's decision has beside its row, and gives it. */
-function insertReach(
-  store: NumberedStore,
-  key: number,
-  link: Targets & Partial<DecidedLink>,
-): Decision {
-  const decision = decisionOf(store, link);
-  const beside = { ...decision, members: "", libraries: "" };
-  if (Object.hasOwn(link, "data")) decision.data = jsonColumn(link.data);
-  writeDecision(store, key, beside, decision);
-  return decision;
-}
+type Row = SQLInputValue[];
+const numbersIn = (list: string): number[] =>
+  list ? list.split(",").map(Number) : [];
 
 /** Most links have neither members nor libraries, or one library. */
 const list = <T>(items: readonly T[], numberOf: (item: T) => number) =>
@@ -203,11 +207,8 @@ function writeDecision(
     if (before === after) return;
     changed = true;
     if (before) statement(store, `DELETE FROM ${table} WHERE link=?`).run(key);
-    for (const number of after ? after.split(",") : [])
-      statement(store, `INSERT INTO ${table} VALUES (?,?)`).run(
-        key,
-        Number(number),
-      );
+    for (const number of numbersIn(after))
+      statement(store, `INSERT INTO ${table} VALUES (?,?)`).run(key, number);
   };
   replace("candidate", stored.members, wanted.members);
   replace("library_use", stored.libraries, wanted.libraries);
@@ -283,6 +284,7 @@ function writeAdded(
       insertRows(store, "link", 10, [
         linkRow(store, key, link, { source, target, state }, id),
       ]);
+      count("store.linkRowsInserted");
       writeDecision(
         store,
         key,
