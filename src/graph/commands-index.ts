@@ -13,7 +13,7 @@ import {
 import { type CapturedPath, type StaleFile } from "./command-snapshot.js";
 import { toolchainState, type ToolchainState } from "./command-toolchain.js";
 import type { GraphExecutionOptions, GraphRequest } from "./commands.js";
-import { inventoryOf } from "./live-inventory.js";
+import { inventoryOf, type TreeSource } from "./live-inventory.js";
 import { contextListing, staleFilesOf } from "./commands-freshness.js";
 import {
   analysisSettingsKey,
@@ -53,6 +53,8 @@ export interface CommandIndexInput {
   path: string;
   registry: LanguageRegistry;
   store: SqliteGraphStore;
+  /** Where the run and the check after it take the tree from. */
+  tree: TreeSource;
   inventory: CapturedPath[];
   metadata: CommandMetadata;
   stale: readonly StaleFile[];
@@ -222,22 +224,22 @@ export async function runCommandIndex(
     : undefined;
   const run = sessionRun;
   try {
-    // Auto-sync: the tree as the live inventory holds it (never with a
-    // toolchain route, which reads every source).
-    const live = toolchainOn ? undefined : options.inventory;
-    const snapshot = live ? await live.capture(signal) : undefined;
+    const { tree } = input;
     const indexed = await indexProject(root, tracked, adapter, {
       settingsUnchanged: () =>
         baselineSettings !== undefined &&
         baselineSettings === analysisSettingsKey(input.checkpointSettings),
-      ...(live && snapshot
-        ? {
+      // Never with a toolchain route, which reads every source.
+      ...(toolchainOn
+        ? {}
+        : {
             inventory: {
-              snapshot,
-              current: () => live.notices() === snapshot.notices,
+              capture: () => tree.capture(signal),
+              ...(tree.notices && {
+                current: (snapshot) => tree.notices!() === snapshot.notices,
+              }),
             },
-          }
-        : {}),
+          }),
       sourceFilter: input.sourceFilter,
       ...indexResultOptions({
         explicitIndex: request.command === "index",
@@ -293,7 +295,7 @@ export async function runCommandIndex(
         signal,
         scan.collect,
         input.sourceFilter,
-        options.inventory,
+        input.tree,
       ),
     );
     const { stale } = staleFilesOf(

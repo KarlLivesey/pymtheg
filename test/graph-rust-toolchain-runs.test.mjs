@@ -246,6 +246,14 @@ serial(
         assert.equal(first.sync.complete, true);
         assert.equal(first.toolchain.rust.state, "stale");
         assert.equal(first.toolchain.rust.pending, true);
+        // With only the route waiting, a second one answers from the first.
+        const again = await executeGraph({
+          command: "index",
+          root: project,
+          rustSourceFirst: true,
+        });
+        assert.equal(again.sync.durationMs, 0);
+        assert.equal(again.toolchain.rust.state, "stale");
         assert.equal(runs(tools), 0);
         const upgraded = await executeGraph({
           command: "index",

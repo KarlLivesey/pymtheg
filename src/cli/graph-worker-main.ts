@@ -4,6 +4,6 @@ import "./quiet-warnings.js";
 import { workerData } from "node:worker_threads";
 import { serveGraphRequest, type GraphWorkerData } from "./graph-worker.js";
 
-const { request, control, childGroups, progress } =
+const { request, control, childGroups, progress, settles } =
   workerData as GraphWorkerData;
-await serveGraphRequest(request, control, {}, childGroups, progress);
+await serveGraphRequest(request, control, {}, childGroups, progress, settles);

@@ -131,11 +131,14 @@ export interface IndexOptions {
   /** C-45: each module's kept state, when the index runs in a session. */
   kept?: (module: LanguageModule) => KeptState | undefined;
   /**
-   * Auto-sync (live-inventory.ts): the tree as a live inventory captured
-   * it, in place of a walk, and whether it still stands (no change noticed
-   * since). A file whose stored record the run keeps by its hash is not read.
+   * The tree as its source captures it (live-inventory.ts), in place of a
+   * walk, and whether a watched one still stands (no change noticed since).
+   * A file whose stored record the run keeps by its hash is not read.
    */
-  inventory?: { snapshot: InventorySnapshot; current: () => boolean };
+  inventory?: {
+    capture: () => Promise<InventorySnapshot>;
+    current?: (snapshot: InventorySnapshot) => boolean;
+  };
 }
 
 export async function indexProject(
@@ -189,16 +192,12 @@ async function indexStaged(
   };
   const paths: string[] = [];
   const excluded = excludedDirectories(options.excludeDirectories);
+  let snapshot: InventorySnapshot | undefined;
+  const current = options.inventory?.current;
   const walk = async () => {
     if (options.inventory) {
-      paths.push(
-        ...inventoryPaths(
-          options.inventory.snapshot,
-          excluded,
-          options,
-          report,
-        ),
-      );
+      snapshot = await options.inventory.capture();
+      paths.push(...inventoryPaths(snapshot, excluded, options, report));
       return;
     }
     paths.push(
@@ -231,12 +230,11 @@ async function indexStaged(
   const oldContexts = await stage("index.previous", () => store.contexts());
   const claims = claimPaths(paths, registry, report);
   for (const module of new Set(claims.values())) checkOwnFiles(module.id);
-  // Auto-sync: a file the live inventory hashes as its stored record, kept
+  // A file the inventory hashes as its stored record, kept
   // unchanged by this run (keptBySummary, parseChanged's first test), is not
   // read again; neither is a stored failure a sync keeps unretried.
-  const inventoryFiles = options.inventory
-    ? new Map(options.inventory.snapshot.files.map((f) => [f.path, f]))
-    : undefined;
+  const inventoryFiles =
+    snapshot && new Map(snapshot.files.map((f) => [f.path, f]));
   const unread = (path: string, module: LanguageModule) => {
     const file = inventoryFiles?.get(path);
     const rebuild =
@@ -374,7 +372,7 @@ async function indexStaged(
       filter: options.sourceFilter,
       excludeFiles: options.excludeFiles,
       paths,
-      ...(options.inventory ? { current: options.inventory.current } : {}),
+      ...(snapshot && current ? { current: () => current(snapshot!) } : {}),
     },
     heldPaths(staging),
     captures,
@@ -554,7 +552,7 @@ async function finishReport(
 }
 
 /**
- * The paths a walk with these exclusions would take of the tree a live
+ * The paths a walk with these exclusions would take of the tree an
  * inventory captured, with the links it would report.
  */
 function inventoryPaths(

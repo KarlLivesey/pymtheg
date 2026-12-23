@@ -27,18 +27,28 @@ import {
   releaseJobChildGroups,
 } from "../backends/child-groups.js";
 import type {
+  GraphExecutionOptions,
   GraphProgress,
   GraphRequest,
   GraphResponse,
 } from "../graph/commands.js";
+import type { DependencyGap } from "../project/dependencies.js";
 import { CONTROL, controlLength, SECTION } from "./graph-control.js";
-import type { GraphWorkerData, GraphWorkerMessage } from "./graph-worker.js";
+import type {
+  GraphCoordinatorMessage,
+  GraphWorkerData,
+  GraphWorkerMessage,
+  Settle,
+} from "./graph-worker.js";
 
 export interface GraphRunOptions {
   signal: AbortSignal;
   progress?: ((progress: GraphProgress) => void) | undefined;
   /** Detailed listeners receive every event unless they request tenths. */
   progressInterval?: "all" | "tenths";
+  /** An index: settles packages that are not downloaded, on this thread
+   * (it may ask on the terminal), while the worker waits. */
+  settleDependencies?: GraphExecutionOptions["settleDependencies"];
   /** Tests run the coordinator with their own worker (same protocol). */
   workerURL?: URL;
   workerData?: Record<string, unknown>;
@@ -77,6 +87,7 @@ export function runGraphInWorker(
           progress: options.progress
             ? (options.progressInterval ?? "all")
             : "none",
+          settles: options.settleDependencies !== undefined,
         } satisfies GraphWorkerData,
         resourceLimits: GRAPH_WORKER_LIMITS,
       },
@@ -108,8 +119,26 @@ export function runGraphInWorker(
       }
     };
     signal.addEventListener("abort", onAbort, { once: true });
+    const settle = async (
+      settleDependencies: Settle,
+      root: string,
+      gaps: readonly DependencyGap[],
+    ) => {
+      let message: GraphCoordinatorMessage;
+      try {
+        message = {
+          kind: "answers",
+          ...(await settleDependencies(root, gaps)),
+        };
+      } catch (error) {
+        message = { kind: "answers", error: asError(error).message };
+      }
+      worker.postMessage(message);
+    };
     worker.on("message", (message: GraphWorkerMessage) => {
       if (message.kind === "progress") options.progress?.(message.progress);
+      else if (message.kind === "dependencies")
+        void settle(options.settleDependencies!, message.root, message.gaps);
       else if (message.kind === "result")
         finish(() => resolve(message.response));
       else
