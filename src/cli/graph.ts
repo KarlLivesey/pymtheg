@@ -457,13 +457,13 @@ async function sourceFirstIndex(
     process.stderr.write(
       "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
     );
-    response = await run(request);
+    response = await run({ ...request, rustDefaultOnly: true });
   }
   // After an edit the second run is made only when asked for once more.
   const second = response.toolchain?.rust?.allFeatures;
   if (
     second?.state !== "pending" ||
-    (second.edited !== undefined && response !== before) ||
+    (second.edited !== undefined && response !== first) ||
     signal.aborted ||
     process.env[ONE_RUST_PASS]
   )

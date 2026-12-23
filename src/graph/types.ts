@@ -308,7 +308,8 @@ export interface ToolchainRequest {
   /**
    * Command policy for Rust, read from the index run's ownership baseline.
    * `source-first` uses a cached index and otherwise leaves the run for a
-   * later index (state `stale`, pending).
+   * later index (state `stale`, pending). `default-only` leaves the second
+   * pass to a later one.
    */
   rustRefresh?:
     | {
@@ -317,7 +318,8 @@ export interface ToolchainRequest {
         probe: import("./languages/rust/toolchain.js").RustProbe;
       }
     | { mode: "defer" }
-    | { mode: "source-first" };
+    | { mode: "source-first" }
+    | { mode: "default-only" };
   signal?: AbortSignal;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;

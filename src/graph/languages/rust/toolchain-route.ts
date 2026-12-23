@@ -429,7 +429,8 @@ async function route(
             cacheOnly:
               !run.cached ||
               !!previous ||
-              request.rustRefresh?.mode === "source-first",
+              request.rustRefresh?.mode === "source-first" ||
+              request.rustRefresh?.mode === "default-only",
             projectId,
             libraryImpls,
             configuration: (second, features) =>
