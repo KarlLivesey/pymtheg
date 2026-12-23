@@ -18,8 +18,6 @@
 // - "awaitchild": an async call that awaits a child process (with its
 //   grandchild, as above) and does not pass the abort signal to it, so only
 //   a kill of its process group ends the wait;
-// - "compiler": synchronous code that waits for an answer of a native
-//   compiler process that never comes ([2] holds its pid);
 // - with `workerData.folder` ("cleanup"): the module has an async project
 //   analysis instead, which creates that folder (as the Go toolchain route
 //   creates its run folder), then waits for its abort signal, removes the
@@ -29,7 +27,6 @@ import { workerData } from "node:worker_threads";
 import { runProcess } from "../dist/backends/process.js";
 import { serveGraphRequest } from "../dist/cli/graph-worker.js";
 import { languageRegistry } from "../dist/graph/index.js";
-import { startCompiler } from "../dist/graph/languages/typescript/compiler-process.js";
 import { synchronousStretch } from "../dist/graph/sections.js";
 import { fixtureModule } from "./graph-kill-fixture.ts";
 
@@ -82,14 +79,6 @@ const stuck = {
           for (;;);
         });
       })();
-    if (input.text.includes("compiler")) {
-      const { api, pid } = startCompiler();
-      process.kill(pid, "SIGSTOP");
-      Atomics.store(flag, 2, pid);
-      Atomics.store(flag, 0, 1);
-      Atomics.notify(flag, 0);
-      api.getDefaultFormatCodeSettings();
-    }
     if (input.text.includes("stuck")) {
       Atomics.store(flag, 2, 1);
       if (workerData.socket)

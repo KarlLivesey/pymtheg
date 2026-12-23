@@ -40,9 +40,9 @@ if (process.argv[1] && import.meta.filename === process.argv[1]) {
   };
   const steps = scripts["build:outputs"]!.split(" && ");
   for (const step of steps) {
-    const incremental = step.endsWith("/bin/tsc");
+    const incremental = step === "tsc";
     execSync(
-      incremental ? `${step} --incremental --tsBuildInfoFile ${INFO}` : step,
+      incremental ? `npx tsc --incremental --tsBuildInfoFile ${INFO}` : step,
       {
         stdio: "inherit",
         env: { ...process.env, PATH: `node_modules/.bin:${process.env.PATH}` },

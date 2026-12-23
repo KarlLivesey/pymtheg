@@ -72,8 +72,6 @@ export interface RenameContext {
   failedNames: ReadonlyMap<string, readonly string[]>;
   /** By name, the declarations those files merge into other files'. */
   failedMerges: ReadonlyMap<string, readonly FailedMerge[]>;
-  /** The checker answers names alone (native-extract.ts). */
-  namesOnly: boolean;
 }
 // program-reader: node-evidence (scoped-readers.ts PROGRAM_READERS)
 export const programNodeEvidence = new WeakMap<ts.Program, boolean>();

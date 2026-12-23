@@ -5,17 +5,14 @@
 // kills its process group) instead of hanging the test run. It prints one
 // JSON line per fact the test checks.
 //   node graph-cli-cancel-scenario.mjs <stuck|child|stretch|block|await-child|cleanup> <scratch>
-import { spawn, spawnSync } from "node:child_process";
-import { once } from "node:events";
 import { createServer } from "node:net";
-import { existsSync, openSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { runGraphInWorker } from "../dist/cli/graph-runner.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
 import { fixtureFiles, fixtureModule } from "./graph-kill-fixture.ts";
-import { until } from "./until.ts";
 import * as graphStore from "../dist/graph/store.js";
 
 const [scenario, scratch] = process.argv.slice(2);
@@ -69,152 +66,6 @@ if (scenario === "ts-children") {
   await gone;
   say({ rejected, childEnded: true });
   server.close();
-  process.exit(0);
-}
-if (scenario === "compiler") {
-  // The native TypeScript compiler as a child process. A stopped one stands
-  // for one that computes for ever: only a kill ends it.
-  const { inParts, startCompiler } = await import(
-    "../dist/graph/languages/typescript/compiler-process.js"
-  );
-  const { together } = await import(
-    "../dist/graph/languages/typescript/together.js"
-  );
-  /** Once `pid` has ended: a dead child of an ended thread stays listed
-   * until this process ends too. */
-  const gone = (pid) =>
-    until(() => {
-      const { stdout } = spawnSync("ps", ["-o", "stat=", "-p", String(pid)]);
-      return /^(?:Z|$)/.test(stdout.toString().trim());
-    });
-  // On the disk and not handed over: the compiler must not find it.
-  await writeFile(join(scratch, "unseen.ts"), "export const unseen = 1;\n");
-  const texts = new Map([
-    ["/a.ts", 'import { b } from "./b"; export const a = [b].map(String);'],
-    [
-      "/b.ts",
-      `import { unseen } from ${JSON.stringify(join(scratch, "unseen"))}; export const b = [unseen];`,
-    ],
-    // Nested past what the compiler's stack holds: it crashes.
-    ["/deep.ts", "x = " + "[".repeat(1e6)],
-  ]);
-  const pids = [];
-  /** Each file's variables, with their types, as asked of its walk. */
-  const types = ({ api, fileSystem, pid }, files) => {
-    pids.push(pid);
-    const { createdPrograms } = api.createSnapshot({
-      fileSystem: fileSystem(texts),
-      createPrograms: [
-        { rootFiles: files, compilerOptions: { strict: true, target: 99 } },
-      ],
-    }).operation;
-    const program = createdPrograms[0];
-    const { checker } = program.getProject();
-    const count = { rounds: 0, questions: 0 };
-    const found = together(
-      api,
-      files.map(function* (file) {
-        const { statements } = program.getSourceFile(file);
-        const { name } = statements.at(-1).declarationList.declarations[0];
-        const type = yield* checker.getTypeAtLocation.gen(name);
-        return `${file} ${yield* checker.typeToString.gen(type)}`;
-      }),
-      count,
-    );
-    return { rounds: count.rounds, types: found.map(({ value }) => value) };
-  };
-  const { answered, failed } = await inParts([...texts.keys()], types);
-  say({
-    types: answered.flatMap(({ result }) => result.types).sort(),
-    rounds: answered.map(({ result }) => result.rounds),
-    failed,
-    tooLittleMemory: startCompiler(100) === undefined,
-  });
-  // Killed from outside (as by a system out of memory): no file's fault.
-  say({
-    killed: await inParts(["/a.ts", "/b.ts"], (compiler) => {
-      process.kill(compiler.pid, "SIGKILL");
-      return types(compiler, ["/a.ts"]);
-    }).catch((error) => `${error.name} ${error.cancelled}`),
-  });
-
-  // An answer that cannot be read is told apart from an end.
-  const noise = join(scratch, "noise");
-  await writeFile(noise, "not a message");
-  const { compilerTransport } = await import(
-    "../dist/graph/languages/typescript/compiler-transport.js"
-  );
-  const garbled = compilerTransport(
-    { read: openSync(noise, "r"), write: openSync("/dev/null", "w") },
-    (unreadable) => Error(`unreadable ${unreadable}`),
-    () => {},
-  );
-  try {
-    garbled.requestSync("echo", "");
-  } catch (error) {
-    say({ garbled: error.message });
-  }
-
-  // The links a project gets from the native compiler's names: each as
-  // 5.9's checker gives it, or withheld where it rests on a type.
-  const names = join(scratch, "names");
-  await mkdir(names);
-  for (const [path, text] of Object.entries({
-    "tsconfig.json": '{"compilerOptions":{"strict":true}}',
-    "b.ts":
-      "export const b = (n: number) => n;\nexport class C { run() { return 1; } }\n",
-    "a.ts":
-      'import { b, C } from "./b";\nexport type T = C;\nconst { run } = new C();\nexport const one = () => b(1) + new C().run() + run();\nsetTimeout(b);\n',
-  }))
-    await writeFile(join(names, path), text);
-  const { status, stdout } = spawnSync(
-    process.execPath,
-    ["scripts/reindex/compilers.ts", names],
-    { encoding: "utf8" },
-  );
-  say({ compared: status, table: stdout });
-
-  // Our own process killed from outside while the compiler answers.
-  const parent = spawn(
-    process.execPath,
-    [
-      "--input-type=module",
-      "-e",
-      `const { startCompiler } = await import(${JSON.stringify(new URL("../dist/graph/languages/typescript/compiler-process.js", import.meta.url).href)});
-const { api, pid } = startCompiler();
-process.kill(pid, "SIGSTOP");
-(await import("node:fs")).writeSync(1, JSON.stringify({ pid }));
-api.getDefaultFormatCodeSettings();`,
-      scratch,
-    ],
-    { stdio: ["ignore", "pipe", "inherit"] },
-  );
-  const [first] = await once(parent.stdout, "data");
-  const orphan = JSON.parse(first).pid;
-  parent.kill("SIGKILL");
-  say({ orphanEnded: await gone(orphan) });
-
-  // A cancel while a graph worker waits for an answer.
-  const project = join(scratch, "project");
-  await mkdir(project);
-  await writeFile(join(project, "z.x"), "def compiler\n");
-  const flags = new SharedArrayBuffer(12);
-  const flag = new Int32Array(flags);
-  const controller = new AbortController();
-  const run = runGraphInWorker(
-    { command: "index", root: project },
-    {
-      signal: controller.signal,
-      workerURL: new URL("./graph-cli-stuck-worker.mjs", import.meta.url),
-      workerData: { flag: flags },
-    },
-  );
-  await Atomics.waitAsync(flag, 0, 0).value;
-  controller.abort();
-  const rejected = await run.catch((error) => error.name);
-  pids.push(Atomics.load(flag, 2));
-  const ended = await Promise.all(pids.map(gone));
-  say({ rejected, allEnded: ended.every(Boolean) });
   process.exit(0);
 }
 const root = join(scratch, "project");

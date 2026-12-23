@@ -4,7 +4,6 @@
 // a compiler exception to the file last asked about.
 import { isStackLimit } from "./nesting-limit.js";
 import ts from "typescript";
-import { CompilerEnded } from "./compiler-process.js";
 import { declareNamedTypes } from "./declared-types.js";
 import { nonReturningFlow } from "./flow.js";
 import {
@@ -150,8 +149,6 @@ export function openSession(
    * on there: they count toward this program's cap too.
    */
   inherited: () => number = () => 0,
-  /** The checker of a program, where it is not the program's own. */
-  otherChecker?: (program: ts.Program, host: ts.CompilerHost) => ts.TypeChecker,
 ): Session {
   let host = makeHost();
   /**
@@ -191,7 +188,6 @@ export function openSession(
       host,
       ...(projectReferences?.length ? { projectReferences } : {}),
     });
-    if (otherChecker) return { program, checker: otherChecker(program, host) };
     try {
       const checker = attributed(program.getTypeChecker(), hooks.checkerFault);
       return { program, checker };
@@ -217,13 +213,12 @@ export function openSession(
     try {
       return compile();
     } catch (error) {
-      if (error instanceof CompilerEnded) throw error;
       return thrown(error);
     }
   };
   let renewals = 0;
   /** Off once the compiler threw at it: the program is then built without. */
-  let namesFirst = !otherChecker;
+  let namesFirst = true;
   /** Files this session failed for compiler exceptions. */
   let compilerFailures = 0;
   /**
@@ -370,8 +365,7 @@ export function openSession(
     if (validate?.(compiled.program, failCompiler)) return undefined;
     // A file whose flow analysis would not return (flow.ts) fails before
     // any checker query reaches it, and the program is built without it.
-    // (The native compiler has a limit of its own there.)
-    if (!otherChecker && failNonReturning(compiled.program)) return undefined;
+    if (failNonReturning(compiled.program)) return undefined;
     if (namesFirst)
       try {
         declareNamedTypes(compiled.program, compiled.checker);

@@ -45,9 +45,9 @@ jobs:
       # The build regenerates the committed report validator from
       # docs/report.schema.json; the committed copy must be what it writes.
       - run: git diff --exit-code -- web/src/generated
-      - run: node node_modules/typescript/bin/tsc -p web/tsconfig.json
-      - run: node node_modules/typescript/bin/tsc -p test/tsconfig.json
-      - run: node node_modules/typescript/bin/tsc -p scripts/tsconfig.json
+      - run: npx tsc -p web/tsconfig.json
+      - run: npx tsc -p test/tsconfig.json
+      - run: npx tsc -p scripts/tsconfig.json
       - uses: actions/cache/save@v4
         with:
           path: |
@@ -68,7 +68,7 @@ jobs:
           cache: npm
       - run: npm ci
       # Scripts take the types of the build from its declarations.
-      - run: node node_modules/typescript/bin/tsc
+      - run: npx tsc
       - run: npm run lint
 
   test:

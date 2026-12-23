@@ -13,19 +13,9 @@ const compilerVersion = (
   }
 ).version;
 
-/**
- * Whether an analysis asks the native compiler (native-checker.ts) in place
- * of the 5.9 checker: for work on it, not for users, while it answers only
- * part of what an index needs. Its results are another version's, so a store
- * never holds both.
- */
-export const ASKS_NATIVE = process.env.PYMTHEG_TYPESCRIPT === "7.1";
-
 // The leading number is a readable label; bumping it is no longer required:
 // the module version carries a hash of its source (../module-version.ts).
-export const MODULE_VERSION = `${moduleVersion("typescript", "101")}+typescript-${compilerVersion}${
-  ASKS_NATIVE ? "+native" : ""
-}`;
+export const MODULE_VERSION = `${moduleVersion("typescript", "101")}+typescript-${compilerVersion}`;
 
 export const denoConfigNames = ["deno.json", "deno.jsonc"] as const;
 const denoConfigVariants = ["deno.*.json", "deno.*.jsonc"] as const;

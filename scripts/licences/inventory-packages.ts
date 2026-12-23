@@ -2,7 +2,6 @@
 // Installed package metadata: declared licences, licence files, copyrights
 // and the production dependency tree.
 
-import { existsSync } from "node:fs";
 import { readFile, readdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,10 +25,6 @@ export type LockEntry = {
   link?: boolean;
   optional?: boolean;
   devOptional?: boolean;
-  version?: string;
-  license?: string;
-  os?: string[];
-  cpu?: string[];
   dependencies?: Record<string, string>;
   optionalDependencies?: Record<string, string>;
 };
@@ -133,21 +128,8 @@ export async function dependencies(): Promise<Component[]> {
     await readFile(join(root, "package-lock.json"), "utf8"),
   ) as Lockfile;
   const out: Component[] = [];
-  const direct = lock.packages[""]!;
-  const perPlatform = new Map<string, [path: string, entry: LockEntry][]>();
   for (const [path, entry] of Object.entries(lock.packages)) {
     if (!path || entry.dev || entry.link) continue;
-    if (entry.os) {
-      // One program built for several platforms, of which npm installs one.
-      const name = path.replace("node_modules/", "");
-      if (!Object.hasOwn(direct.optionalDependencies ?? {}, name)) continue;
-      const family = name.replace(`-${entry.os[0]}-${entry.cpu?.[0]}`, "");
-      perPlatform.set(family, [
-        ...(perPlatform.get(family) ?? []),
-        [path, entry],
-      ]);
-      continue;
-    }
     const directory = join(root, path);
     const pkg = JSON.parse(
       await readFile(join(directory, "package.json"), "utf8"),
@@ -170,61 +152,7 @@ export async function dependencies(): Promise<Component[]> {
       location: path,
     });
   }
-  for (const [family, builds] of perPlatform)
-    out.push(await platformBuilds(family, builds));
   return out;
-}
-
-/**
- * One component for a program's builds: the same release under the same
- * licence, whose texts are read from the build installed here.
- */
-async function platformBuilds(
-  family: string,
-  builds: [path: string, entry: LockEntry][],
-): Promise<Component> {
-  const here = builds.find(([path]) => existsSync(join(root, path)));
-  if (!here) throw Error(`No build of ${family} is installed on this platform`);
-  for (const [path, { version, license }] of builds)
-    if (version !== here[1].version || license !== here[1].license)
-      throw Error(`${path} is another release or licence than ${here[0]}`);
-  const directory = join(root, here[0]);
-  const pkg = JSON.parse(
-    await readFile(join(directory, "package.json"), "utf8"),
-  ) as PackageJson;
-  const platforms = builds.map(([, { os, cpu }]) => `${os![0]}-${cpu![0]}`);
-  return {
-    name: `${family}-*`,
-    version: pkg.version,
-    shipped: "optional dependency",
-    direct: true,
-    declared: declaredLicence(pkg),
-    ...(await licenceFiles(directory)),
-    source: sourceUrl(pkg),
-    location: `node_modules/${family}-*`,
-    note: `a program; npm installs the one for the user's platform (${platforms.join(", ")})`,
-  };
-}
-
-/** Code of a development dependency that a build step writes into dist/. */
-export async function bundledInDist(): Promise<Component[]> {
-  const directory = join(root, "node_modules/typescript-native");
-  const pkg = JSON.parse(
-    await readFile(join(directory, "package.json"), "utf8"),
-  ) as PackageJson;
-  return [
-    {
-      name: `${pkg.name} (API client)`,
-      version: pkg.version,
-      shipped: "bundled in dist",
-      direct: false,
-      declared: declaredLicence(pkg),
-      ...(await licenceFiles(directory)),
-      source: sourceUrl(pkg),
-      location: "dist/typescript-native",
-      note: "bundled into dist/typescript-native/api.js by scripts/native-client.mjs",
-    },
-  ];
 }
 
 /**

@@ -17,7 +17,6 @@ import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { assets, bundled, goHelper, vendored } from "./inventory-bundled.ts";
 import {
-  bundledInDist,
   copyrights,
   dependencies,
   noticeFile,
@@ -118,7 +117,6 @@ export async function collect(): Promise<Inventory> {
   const components = [
     ...(await dependencies()),
     ...bundle.components,
-    ...(await bundledInDist()),
     ...(await vendored()),
   ] as Assessed[];
   for (const c of components) assess(c);
