@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: MIT
 // The compiled Go reader (readers/go): one WebAssembly file, loaded with the
 // first Go file it is asked for, so that a project without any pays nothing.
-import { createHash } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { InstallationError } from "../../installation-error.js";
+import { readOwnFile } from "../../own-files.js";
 import type { ParseResult } from "../../types.js";
 import { count } from "../../work.js";
 
-/** Resolved from this file: the same from dist/ and an installed package. */
-const FOLDER = new URL("../../../../readers/go/", import.meta.url);
-const FILE = fileURLToPath(new URL("go-reader.wasm", FOLDER));
 /**
  * The module's memory never shrinks. An instance that a large file made grow
  * past this is dropped after it, so a long run keeps no more.
@@ -29,21 +23,6 @@ let compiled: WebAssembly.Module | undefined;
 let reader: Reader | undefined;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
-
-/** The module, once its bytes are those the build recorded. */
-function load(): WebAssembly.Module {
-  try {
-    const bytes = readFileSync(FILE);
-    const { sha256 } = JSON.parse(
-      readFileSync(new URL("manifest.json", FOLDER), "utf8"),
-    ) as { sha256: string };
-    if (createHash("sha256").update(bytes).digest("hex") !== sha256)
-      throw Error("its sha256 is not the one in manifest.json");
-    return new WebAssembly.Module(bytes);
-  } catch (error) {
-    throw new InstallationError(FILE, error);
-  }
-}
 
 function start(module: WebAssembly.Module): Reader {
   const { exports } = new WebAssembly.Instance(module);
@@ -70,11 +49,12 @@ function read({ memory, ...module }: Reader, name: string, text: string) {
  * finish, such as one that needs more stack than there is, fails alone: it is
  * reported so, and the next file gets a new instance, as the memory of the
  * stopped one cannot be trusted. That failure is transient: how much stack
- * there is depends on the caller too. Throws an `InstallationError` when the
- * module itself cannot be loaded.
+ * there is depends on the caller too.
  */
 export function readDeclarations(path: string, text: string): ParseResult {
-  compiled ??= load();
+  compiled ??= new WebAssembly.Module(
+    new Uint8Array(readOwnFile("go", "readers/go/go-reader.wasm")),
+  );
   try {
     reader ??= start(compiled);
     const result = read(reader, path.slice(path.lastIndexOf("/") + 1), text);

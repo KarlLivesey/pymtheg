@@ -7,16 +7,10 @@
  * embedding depths, field and result types, first release), no source text.
  * The format is described in the generator.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { gunzipSync } from "node:zlib";
+import { readOwnFile } from "../../own-files.js";
 
-export const STDLIB_TABLE = fileURLToPath(
-  new URL(
-    "../../../../src/graph/languages/go/stdlib/table.txt.gz",
-    import.meta.url,
-  ),
-);
+const STDLIB_TABLE = "src/graph/languages/go/stdlib/table.txt.gz";
 
 /** A type as the table records it. */
 export type StdType =
@@ -255,7 +249,7 @@ export function parseTable(text: string): StdTable {
 let loaded: StdTable | undefined;
 /** The shipped table, read and parsed once, on first use. */
 export function stdTable(): StdTable {
-  loaded ??= parseTable(gunzipSync(readFileSync(STDLIB_TABLE)).toString());
+  loaded ??= parseTable(gunzipSync(readOwnFile("go", STDLIB_TABLE)).toString());
   return loaded;
 }
 

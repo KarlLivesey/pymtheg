@@ -26,20 +26,15 @@ import {
 } from "node:fs/promises";
 import { delimiter, dirname, isAbsolute, join } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
-import { fileURLToPath } from "node:url";
+import { readOwnFile } from "../../own-files.js";
 import {
   runProcess,
   type ProcessClock,
   type ProcessResult,
 } from "../../../backends/process.js";
 
-/** The helper's source, found from this file in dist/ and in the package. */
-export const HELPER_SOURCE = fileURLToPath(
-  new URL(
-    "../../../../src/graph/languages/go/toolchain/golinks.go",
-    import.meta.url,
-  ),
-);
+/** The helper's source, in the package. */
+const HELPER_SOURCE = "src/graph/languages/go/toolchain/golinks.go";
 /** go/types features the helper relies on (Config.GoVersion, generics). */
 const MINIMUM = [1, 22];
 const OUTPUT_LIMIT = 1024 * 1024 * 1024;
@@ -194,7 +189,7 @@ async function helper(
   workDir: string,
   signal?: AbortSignal,
 ): Promise<string | Unavailable> {
-  const source = await readFile(HELPER_SOURCE);
+  const source = readOwnFile("go", HELPER_SOURCE);
   const binary = join(
     workDir,
     `golinks-${hashParts(source, install.go, install.version).slice(0, 16)}`,
@@ -386,7 +381,7 @@ export async function runHelper(
     if (printed.kind !== "exited" || printed.code !== 0 || !fingerprint)
       return failure(printed);
     const key = hashParts(
-      await readFile(HELPER_SOURCE),
+      readOwnFile("go", HELPER_SOURCE),
       install.go,
       install.version,
       install.configuration,

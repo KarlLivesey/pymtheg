@@ -10,7 +10,7 @@ import {
   syntaxTree,
   type SyntaxNode as Node,
 } from "../../syntax-tree.js";
-import { fileURLToPath } from "node:url";
+import { readOwnFile } from "../../own-files.js";
 import { createTagsParser } from "../../tree-sitter.js";
 import { preludeDerives } from "./library-std.js";
 import { attributeRules } from "./parse-attribute-rules.js";
@@ -126,9 +126,7 @@ export type FileFacts = {
   failed: boolean;
 };
 
-const GRAMMAR = fileURLToPath(
-  new URL("../../../../grammars/rust/tree-sitter-rust.wasm", import.meta.url),
-);
+const GRAMMAR = "grammars/rust/tree-sitter-rust.wasm";
 type Helper = Awaited<ReturnType<typeof createTagsParser>>;
 let loading: Promise<Helper> | undefined;
 let helper: Helper | undefined;
@@ -137,7 +135,7 @@ let pending: ((root: TreeNode) => void) | undefined;
 /** Loads the grammar once per thread, before any synchronous `fileFacts`. */
 export async function prepareDependencyParser(): Promise<void> {
   loading ??= createTagsParser({
-    wasmPath: GRAMMAR,
+    grammar: readOwnFile("rust", GRAMMAR),
     secondPass: ({ tree }) => {
       pending?.(tree.rootNode);
     },

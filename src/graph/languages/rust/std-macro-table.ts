@@ -6,21 +6,17 @@
  * (`std/macros.txt`). Parsing reads it, since a parse result cannot depend
  * on the user's toolchain.
  */
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readOwnFile } from "../../own-files.js";
 
-export const RUST_STD_MACROS = fileURLToPath(
-  new URL(
-    "../../../../src/graph/languages/rust/std/macros.txt",
-    import.meta.url,
-  ),
-);
+const RUST_STD_MACROS = "src/graph/languages/rust/std/macros.txt";
 
 type Shape = "args" | "first" | "consume";
-/** The table's lines; none when it cannot be read (the macros withhold). */
+/** The table's lines; none when it cannot be read, which an index run reports
+ * before it parses (own-files.ts). */
 function readLines(): string[][] {
   try {
-    return readFileSync(RUST_STD_MACROS, "utf8")
+    return readOwnFile("rust", RUST_STD_MACROS)
+      .toString()
       .split("\n")
       .filter((line) => line && !line.startsWith("#"))
       .map((line) => line.split("\t"));

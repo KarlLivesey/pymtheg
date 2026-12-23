@@ -105,7 +105,10 @@ export async function useAndPrune(
   let usable = false;
   try {
     // Only plain folders, from the cache folder down, each made (one level)
-    // below a checked one when missing.
+    // below a checked one when missing. The cache folder itself is made with
+    // those above it: a user's first run has none.
+    if (!(await entry(cache)))
+      await mkdir(cache, { recursive: true, mode: 0o700 });
     if (!(await entry(cache))?.folder) return false;
     for (const folder of [root, current]) {
       const found = await entry(folder);

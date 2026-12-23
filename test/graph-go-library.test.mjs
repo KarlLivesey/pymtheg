@@ -22,6 +22,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
+import { pathToFileURL } from "node:url";
 import { deserialize } from "node:v8";
 import { dependencyReadsFolder } from "../dist/graph/languages/go/dependency-cache.js";
 import { pruneHooks } from "../dist/graph/cache-prune.js";
@@ -594,17 +595,15 @@ test("a dependency's package name comes from its verified module-cache source", 
 });
 
 /**
- * One project and its saved graph, all through: the reader's file goes and
- * comes back with one bit changed, which the command of a copy of the
- * product reports; then a dependency's file stops the reader and is put
- * right.
+ * One project and its saved graph, all through: a file of the product goes
+ * and one has a bit changed, which the command of a copy of the product
+ * reports; then a dependency's file stops the reader and is put right.
  */
 async function oneSavedGraph(modules) {
   const product = await mkdtemp(join(tmpdir(), "pymtheg-go-product-"));
   const kept = process.env.PYMTHEG_CACHE_HOME;
   try {
-    const table = "src/graph/languages/go/stdlib/table.txt.gz";
-    for (const part of ["dist", "grammars", "readers", "package.json", table])
+    for (const part of ["dist", "grammars", "readers", "src", "package.json"])
       cpSync(part, join(product, part), { recursive: true });
     await symlink(resolve("node_modules"), join(product, "node_modules"));
     const root = join(product, "project");
@@ -631,18 +630,42 @@ async function oneSavedGraph(modules) {
     const stopping = await readFile(dependency);
     const readable = lines("package deep", "type T struct{ F int }");
     await writeFile(dependency, readable);
-    // No cache folder: every analysis needs the reader.
+    // A file is no cache folder: every analysis needs the reader.
     process.env.PYMTHEG_CACHE_HOME = join(product, "none");
+    await writeFile(process.env.PYMTHEG_CACHE_HOME, "");
     const graph = (command, options) =>
       executeGraph({ command, root, ...options });
     const whole = (await graph("index")).counts;
     assert.equal(whole.unresolved, 0);
-    const reader = join(product, "readers/go/go-reader.wasm");
-    const bytes = await readFile(reader);
-    bytes[bytes.indexOf('"symbols"') + 1] ^= 1;
+    // Every file Pymtheg ships for a language is checked, by its bytes.
+    const flip = async (file) => {
+      const bytes = await readFile(file);
+      bytes[bytes.length >> 1] ^= 1;
+      await writeFile(file, bytes);
+    };
+    const { ownFiles, readOwnFile } = await import(
+      pathToFileURL(join(product, "dist/graph/own-files.js")).href
+    );
+    for (const [language, paths] of Object.entries(ownFiles()))
+      for (const path of Object.keys(paths)) {
+        readOwnFile(language, path);
+        await flip(join(product, path));
+        assert.throws(() => readOwnFile(language, path), {
+          message: new RegExp(`${path}.*Install Pymtheg again`),
+        });
+        await flip(join(product, path));
+      }
     await writeFile(join(root, "a/b.go"), "package a\n");
-    for (const damage of [() => rm(reader), () => writeFile(reader, bytes)]) {
-      await damage();
+    const [table, reader] = [
+      "src/graph/languages/go/stdlib/table.txt.gz",
+      "readers/go/go-reader.wasm",
+    ].map((path) => join(product, path));
+    for (const [damage, file] of [
+      [flip, table],
+      [rm, reader],
+    ]) {
+      const whole = await readFile(file);
+      await damage(file);
       const { stdout } = spawnSync(
         process.execPath,
         [join(product, "dist/cli/main.js"), "graph", "index", "--json"],
@@ -650,8 +673,9 @@ async function oneSavedGraph(modules) {
       );
       const { status, error } = JSON.parse(stdout);
       assert.equal(status, "error");
-      assert.ok(error.message.includes(reader), error.message);
+      assert.ok(error.message.includes(file), error.message);
       assert.match(error.message, /Install Pymtheg again/);
+      await writeFile(file, whole);
     }
     // What was stored stays, and is known to be behind.
     const stored = await graph("status", { noSync: true });
@@ -675,6 +699,27 @@ async function oneSavedGraph(modules) {
     const { counts, warnings } = await graph("index");
     assert.equal(counts.unresolved, 0);
     assert.deepEqual(warnings, []);
+    // The build records exactly the files on its list, and refuses to go on
+    // without one, or with a built file its manifest does not record.
+    const build = () =>
+      spawnSync(process.execPath, [resolve("scripts/module-hashes.mjs")], {
+        cwd: product,
+        encoding: "utf8",
+      });
+    const list = join(product, "dist/graph/languages/own-files.json");
+    const recorded = await readFile(list, "utf8");
+    const std = join(product, "src/graph/languages/rust/std");
+    await writeFile(join(std, ".DS_Store"), "");
+    assert.equal(build().status, 0);
+    assert.equal(await readFile(list, "utf8"), recorded);
+    await rm(join(std, "macros.txt"));
+    await flip(reader);
+    const { status, stderr } = build();
+    assert.equal(status, 1);
+    assert.match(
+      stderr,
+      /go-reader\.wasm is not the file .*manifest\.json records; .*macros\.txt is missing/,
+    );
   } finally {
     process.env.PYMTHEG_CACHE_HOME = kept;
     await rm(product, { recursive: true, force: true });
@@ -867,6 +912,10 @@ test("a member of a dependency type is its declaring owner, read from the module
       // one is inside the checkout.
       process.env.PYMTHEG_CACHE_HOME = join(cache, "linked", "not", "yet");
       assert.equal(await dependencyReadsFolder(checkout), undefined);
+      // One that is not made yet outside the checkout is made and used.
+      process.env.PYMTHEG_CACHE_HOME = join(cache, "first", "run");
+      const made = await dependencyReadsFolder(checkout);
+      assert.ok((await stat(made)).isDirectory());
       process.env.PYMTHEG_CACHE_HOME = previousCache;
       assert.ok(await dependencyReadsFolder(checkout));
       // Pruning, eight days on: an unused build's folder and an abandoned
