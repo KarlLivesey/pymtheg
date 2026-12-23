@@ -159,7 +159,11 @@ export function pathQuery(
       certainty: path?.certainty ?? null,
       symbols: path?.ids.map(symbol) ?? [],
       links: links(path?.edges ?? []),
-      observedLinks: links([...observed.values()].slice(0, limit)),
+      observedLinks: [...observed.values()]
+        .slice(0, limit)
+        .flatMap((link) =>
+          (suggested.has(link.id) ? possibleLinks : links)([link]),
+        ),
       depth,
       maxNodes: bound,
       maxEdges: bound,

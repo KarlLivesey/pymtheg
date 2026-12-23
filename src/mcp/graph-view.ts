@@ -334,6 +334,8 @@ export function createGraphView(response: GraphResponse): GraphView {
       if (row)
         view.tables.possible_callers!.push({
           ...row,
+          // A call can be definite to another symbol of the same answer.
+          certainty: l.certainty,
           frontier,
           matchKind: l.matchKind,
         });
