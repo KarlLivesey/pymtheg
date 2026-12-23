@@ -258,12 +258,7 @@ export async function runAnalysisInWorkers(
     files: inputs.files.map((file) => ({ ...file, result: undefined! })),
     contexts: [...contexts],
     root: dependencies?.paths.root,
-    shared: {
-      fresh: model.fresh,
-      renames: model.renames,
-      renameErrors: model.renameErrors,
-      inferred: model.inferred,
-    },
+    shared: model.share,
   };
   const test = testHooks();
   /** Every worker started, by its place (`id`). */
