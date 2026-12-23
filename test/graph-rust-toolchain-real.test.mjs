@@ -13,6 +13,7 @@ import {
 } from "../dist/architecture/code-links-graph.js";
 import { resolveOne } from "../dist/architecture/code-links-resolve.js";
 import { possibleCalls } from "../dist/graph/command-possible.js";
+import { queryGraph } from "../dist/graph/command-queries.js";
 import { heldCode } from "../dist/architecture/plan-code.js";
 import {
   close,
@@ -72,8 +73,60 @@ test(
         "app/src/fast.rs":
           "pub fn uses() {\n    crate::picked();\n    crate::single();\n}\n",
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\n`,
-        "app/src/steps.rs":
-          "pub struct Steps;\nimpl Iterator for Steps {\n    type Item = u8;\n    fn next(&mut self) -> Option<u8> {\n        None\n    }\n}\npub fn walk(steps: &mut dyn Iterator<Item = u8>) {\n    Some(1).map(|_| steps.next());\n}\n",
+        "app/src/steps.rs": [
+          "pub struct Steps;",
+          "impl Iterator for Steps {",
+          "    type Item = u8;",
+          "    fn next(&mut self) -> Option<u8> {",
+          "        None",
+          "    }",
+          "}",
+          "pub fn walk(steps: &mut dyn Iterator<Item = u8>) {",
+          "    Some(1).map(|_| steps.next());",
+          "}",
+          // A trait a macro makes, and an impl one makes.
+          "macro_rules! declare { ($t:ident, $m:ident) => { pub trait $t { fn $m(&self); } }; }",
+          "macro_rules! acts { ($m:ident) => { impl Act for Made { fn $m(&self) {} } }; }",
+          "declare!(Act, act);",
+          "pub struct Made;",
+          "acts!(act);",
+          "impl Act for Steps {",
+          "    fn act(&self) {}",
+          "}",
+          "pub fn run(x: &dyn Act) {",
+          "    x.act();",
+          "}",
+          // Two library traits of one name.
+          "impl std::fmt::Write for Steps {",
+          "    fn write_str(&mut self, _: &str) -> std::fmt::Result {",
+          "        Ok(())",
+          "    }",
+          "    fn write_fmt(&mut self, _: std::fmt::Arguments<'_>) -> std::fmt::Result {",
+          "        Ok(())",
+          "    }",
+          "}",
+          "pub fn io(w: &mut dyn std::io::Write) {",
+          '    w.write_fmt(format_args!("a")).ok();',
+          "}",
+          "pub fn text(out: &mut dyn std::fmt::Write) {",
+          '    out.write_fmt(format_args!("a")).ok();',
+          "}",
+          "mod named {",
+          "    pub trait Alias<T> {",
+          "        fn assembled(t: T) -> Self;",
+          "    }",
+          "}",
+          "use named::Alias as Other;",
+          "impl Other<u8> for Steps {",
+          "    fn assembled(_: u8) -> Self {",
+          "        Steps",
+          "    }",
+          "}",
+          "pub fn assemble<T: Other<u8>>() -> T {",
+          "    T::assembled(3)",
+          "}",
+          "",
+        ].join("\n"),
         // Items a macro makes of names written in its call.
         "app/src/made.rs": [
           "macro_rules! handler { ($name:ident, $kind:ident) => { pub fn $name() {} pub struct $kind; }; }",
@@ -232,9 +285,40 @@ test(
         assert.deepEqual(possible("impl Shape for Circle::area"), [
           ["interface-method", "s.area"],
         ]);
-        assert.deepEqual(possible("impl Iterator for Steps::next"), [
-          ["interface-method", "steps.next"],
-        ]);
+        for (const [identity, ...calls] of [
+          ["impl Iterator for Steps::next", ["interface-method", "steps.next"]],
+          ["impl Act for Steps::act", ["interface-method", "x.act"]],
+          // Its impl is no symbol: only the trait's name is known.
+          ["impl Act for Made::act", ["name-only", "x.act"]],
+          [
+            "impl std::fmt::Write for Steps::write_fmt",
+            ["interface-method", "out.write_fmt"],
+          ],
+        ])
+          assert.deepEqual(possible(identity), calls, identity);
+        // Followed because it is possible, a call is not counted as definite.
+        const made = "impl Other<u8> for Steps::assembled";
+        const { data: impact } = queryGraph(
+          store,
+          "impact",
+          [made],
+          5,
+          100,
+          false,
+          true,
+        );
+        assert.deepEqual(impact.classCounts, { definite: 0, unresolved: 1 });
+        assert.deepEqual(impact.links, []);
+        assert.deepEqual(
+          impact.possibleTraversalLinks.map((l) => l.certainty),
+          ["unresolved"],
+        );
+        const path = queryGraph(store, "path", ["assemble", made], 5, 100).data;
+        assert.deepEqual(path.classCounts, { definite: 0, unresolved: 1 });
+        assert.deepEqual(
+          path.possiblePath.links.map((l) => l.certainty),
+          ["unresolved"],
+        );
       } finally {
         close(store);
       }

@@ -19,8 +19,14 @@ export function impactQuery(
   limit: number,
   includePossible: boolean,
 ): QueryResult {
-  const { symbol, links, classCounts, displayPossible, possibleFrontier } =
-    view;
+  const {
+    symbol,
+    links,
+    classCounts,
+    displayPossible,
+    possibleFrontier,
+    possibleLinks,
+  } = view;
   const maxNodes = limit;
   type Certainty = "definite" | "unresolved";
   const strength = { definite: 1, unresolved: 0 };
@@ -38,6 +44,8 @@ export function impactQuery(
   ];
   const seenRoutes = new Map<string, number>([[`${start.id}:definite`, 0]]);
   const edges = new Map<string, GraphLink>();
+  // Those followed as definite. Any other is possible, however it is stored.
+  const definite = new Set<string>();
   const reports = new Map<
     string,
     {
@@ -88,6 +96,7 @@ export function impactQuery(
           continue;
         }
         edges.set(link.id, link);
+        if (!step.possible) definite.add(link.id);
         if (!link.sourceId) continue;
         const caller = symbol(link.sourceId);
         if (!caller) continue;
@@ -118,17 +127,19 @@ export function impactQuery(
     }
     frontier = next;
   }
+  const followed = [...edges.values()].filter((l) => definite.has(l.id));
+  const suggested = [...reports.values()]
+    .flatMap((report) => report.links.map((link) => link.id))
+    .filter((id) => !definite.has(id));
   return queryResult(
     {
       symbol: start,
       callers: [...visited.values()].filter(
         (item) => item.symbol.id !== start.id,
       ),
-      links: links(
-        [...edges.values()].filter((link) => link.resolution !== "unresolved"),
-      ),
-      possibleTraversalLinks: links(
-        [...edges.values()].filter((link) => link.resolution === "unresolved"),
+      links: links(followed),
+      possibleTraversalLinks: possibleLinks(
+        [...edges.values()].filter((link) => !definite.has(link.id)),
       ),
       maxPossibleLinks: limit,
       includePossible,
@@ -136,11 +147,7 @@ export function impactQuery(
       hasPossibleCallers: [...reports.values()].some(
         (item) => item.links.length > 0,
       ),
-      classCounts: classCounts(
-        [...edges.values()],
-        new Set([...reports.values()].flatMap((r) => r.links.map((l) => l.id)))
-          .size,
-      ),
+      classCounts: classCounts(followed, new Set(suggested).size),
       depth,
       maxNodes,
       maxEdges: limit,

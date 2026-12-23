@@ -36,6 +36,7 @@ import type {
   FactsText,
   FailedFile,
   GraphFile,
+  GraphLibrary,
   GraphLink,
   GraphSymbol,
   SymbolQuery,
@@ -428,11 +429,35 @@ export function libraryUses(
         ),
   );
 }
-/** Calls answered with a library trait's own method (`dispatch` on the link)
- * whose path ends in `member` (`Iterator::next`), in source order. */
-export function traitMethodUses(
+/** The library paths ending in `member` (`Iterator::next`). */
+export function libraryMembers(
   store: SqliteGraphStore,
   member: string,
+): Omit<GraphLibrary, "id">[] {
+  store.readCheckpoint?.();
+  return snapshot(store, () =>
+    !libraryTable(store)
+      ? []
+      : store.db
+          .prepare(
+            `SELECT DISTINCT ecosystem,unit,symbol,evidence FROM graph_library_targets
+             WHERE symbol=? OR substr(symbol,-length(?))=? ORDER BY ecosystem,unit,symbol,evidence`,
+          )
+          .all(member, `::${member}`, `::${member}`)
+          .map((row) => ({
+            ecosystem: String(row.ecosystem),
+            unit: String(row.unit),
+            symbol: String(row.symbol),
+            evidence: row.evidence as GraphLibrary["evidence"],
+          })),
+  );
+}
+/** Calls answered with a library trait's own method (`dispatch` on the
+ * link), in source order. */
+export function traitMethodUses(
+  store: SqliteGraphStore,
+  unit: string,
+  symbol: string,
   limit: number,
 ): GraphLink[] {
   store.readCheckpoint?.();
@@ -442,9 +467,9 @@ export function traitMethodUses(
       ? []
       : selectLinks(
           store,
-          `l.kind='calls' AND l.id IN (SELECT link FROM graph_library_targets WHERE symbol=? OR substr(symbol,-length(?))=?)
+          `l.kind='calls' AND l.id IN (SELECT link FROM graph_library_targets WHERE unit=? AND symbol=?)
            AND json_extract(l.body,'$.data.toolchainLibrary.dispatch') IS NOT NULL`,
-          [member, `::${member}`, `::${member}`],
+          [unit, symbol],
           limit,
           sourceOrder,
         ),

@@ -97,9 +97,13 @@ export function queryView(store: SqliteGraphStore, limit: number) {
     definite: items.filter((l) => l.resolution === "resolved").length,
     unresolved: possible,
   });
+  /** Links as the calls they may be: possible, however they are stored (a
+   * call of a trait's method is definite to that method only). */
+  const possibleLinks = (items: GraphLink[]) =>
+    links(items).map((link) => ({ ...link, certainty: "unresolved" }));
   const displayPossible = (items: PossibleCall[]) =>
     items.map((item) => ({
-      ...links([item.link])[0]!,
+      ...possibleLinks([item.link])[0]!,
       matchKind: item.matchKind,
     }));
   const possibleCache = new Map<
@@ -142,6 +146,7 @@ export function queryView(store: SqliteGraphStore, limit: number) {
     links,
     classCounts,
     displayPossible,
+    possibleLinks,
     possibleFrontier,
   };
 }

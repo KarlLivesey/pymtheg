@@ -5,7 +5,12 @@ import type { SQLInputValue } from "node:sqlite";
 import { toolchainCounts } from "../store-links.js";
 import { problemStatus } from "../store-schema.js";
 import { queryLimit } from "../store-symbols.js";
-import type { GraphLink, GraphSymbol, Neighbourhood } from "../types.js";
+import type {
+  GraphLibrary,
+  GraphLink,
+  GraphSymbol,
+  Neighbourhood,
+} from "../types.js";
 import { addedLinkKey, fileOfKey, firstKey, isAddedLink } from "./keys.js";
 import {
   byId,
@@ -357,11 +362,34 @@ export const hasLibraryUnit = (
       ).get(textColumn(unit), ecosystem),
   );
 
-/** Calls answered with a library trait's own method (`dispatch` on the link)
- * whose path ends in `member` (`Iterator::next`), in source order. */
-export const traitMethodUses = (
+/** The library paths ending in `member` (`Iterator::next`). */
+export const libraryMembers = (
   store: NumberedStore,
   member: string,
+): Omit<GraphLibrary, "id">[] =>
+  read(store, (rows) =>
+    rows.analysed
+      ? Array.from(
+          statement(
+            store,
+            `SELECT DISTINCT ecosystem,unit,symbol,evidence FROM library
+             WHERE symbol=? OR substr(symbol,-length(?))=? ORDER BY ecosystem,unit,symbol,evidence`,
+          ).iterate(member, `::${member}`, `::${member}`),
+          (row) => ({
+            ecosystem: String(row.ecosystem),
+            unit: textOf(row.unit),
+            symbol: textOf(row.symbol),
+            evidence: row.evidence as GraphLibrary["evidence"],
+          }),
+        )
+      : [],
+  );
+/** Calls answered with a library trait's own method (`dispatch` on the
+ * link), in source order. */
+export const traitMethodUses = (
+  store: NumberedStore,
+  unit: string,
+  symbol: string,
   limit: number,
 ): GraphLink[] =>
   read(store, (rows) => {
@@ -370,10 +398,9 @@ export const traitMethodUses = (
     return inSourceOrder(
       store,
       rows,
-      `l.kind=${wordOf} AND l.id IN (SELECT u.link FROM library y CROSS JOIN library_use u ON u.library=y.id
-         WHERE y.symbol=? OR substr(y.symbol,-length(?))=?)
+      `l.kind=${wordOf} AND l.id IN (SELECT u.link ${usesOf(symbol)})
        AND json_extract(l.data,'$.toolchainLibrary.dispatch') IS NOT NULL`,
-      ["calls", member, `::${member}`, `::${member}`],
+      ["calls", ...usesValues(unit, symbol)],
       limit,
     );
   });
