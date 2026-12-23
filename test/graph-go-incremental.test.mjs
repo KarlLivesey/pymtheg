@@ -101,6 +101,8 @@ const files = {
   // A call on a value of no known type lists each method of its name.
   "job/a.go": "package job\n\ntype First struct{}\n\nfunc (First) Wait() {}\n",
   "run/r.go": "package run\n\nfunc Run(j interface{ Wait() }) { j.Wait() }\n",
+  // The only file of a package; its interface is implemented and never named.
+  "con/c.go": "package con\n\ntype Waiter interface{ Wait() }\n",
   // A type may be called what JavaScript calls a missing name.
   "und/u.go":
     "package und\n\ntype A struct{}\n\nfunc (A) Go() {}\n\ntype B struct{}\n\nfunc (B) Go() {}\n\nvar Undefined = A{}\n",
@@ -292,6 +294,11 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
         write("new/n.go", "package new\n\nfunc New() {}\n");
       },
     ],
+    [
+      "a package goes whose interface others implement unnamed",
+      () => rmSync(join(root, "con/c.go")),
+    ],
+    ["that package comes back", () => write("con/c.go", files["con/c.go"])],
     [
       "another language gets a file",
       () => write("web/more.ts", "export const more = 2;\n"),

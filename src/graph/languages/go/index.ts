@@ -181,7 +181,9 @@ async function analyze(
     ? facts && affectedFiles(context, true)
     : affectedFiles(context);
   let scope = affected && new Set(affected);
-  if (!toolchain && scope?.size === 0)
+  // No Go file was edited, came or went. One that is gone leaves nothing in
+  // scope, and yet types that implemented its interfaces.
+  if (!toolchain && scope?.size === 0 && !context.removedFiles?.length)
     return { files: [], resolutionFiles: [] };
   const layout = readLayout(contextFiles);
   // Package-level names, to decide whether a predeclared identifier is shadowed.

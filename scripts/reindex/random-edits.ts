@@ -517,8 +517,10 @@ for (let step = 0; step < expectedSteps; step++) {
   else sourceByFile.delete(file);
   if (step < steps.length) continue;
   const path = join(root, file);
-  if (text !== undefined) writeFileSync(path, text);
-  else if (existsSync(path)) rmSync(path);
+  if (text !== undefined) {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text);
+  } else if (existsSync(path)) rmSync(path);
   if (edit.also) {
     mkdirSync(dirname(join(root, edit.also)), { recursive: true });
     writeFileSync(join(root, edit.also), sourceByFile.get(edit.also)!);
