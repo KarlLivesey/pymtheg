@@ -3,7 +3,6 @@ import claims from "./claims.js";
 import { parseInThreads } from "../../parse-pool.js";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
 import { docBlockAbove } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
 import { syntaxTokens, syntaxTree } from "../../syntax-tree.js";
@@ -22,7 +21,7 @@ import type {
 } from "../../types.js";
 import { count, stage } from "../../work.js";
 import { retryNextRun } from "../../dependency-inputs.js";
-import { InstallationError } from "../../installation-error.js";
+import { readOwnFile } from "../../own-files.js";
 import { readDeclarations } from "./compiled-reader.js";
 import { dependencyReadsFolder, type FailedRead } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
@@ -46,12 +45,9 @@ const PACKAGE_KEY = "package";
 
 /**
  * The vendored, patched grammar (grammars/go: upstream v0.25.0 + PRs #202 and
- * #198, see its manifest.json). Resolved from this
- * file so it works from dist/ and from the installed package alike.
+ * #198, see its manifest.json).
  */
-const GRAMMAR = fileURLToPath(
-  new URL("../../../../grammars/go/tree-sitter-go.wasm", import.meta.url),
-);
+const GRAMMAR = "grammars/go/tree-sitter-go.wasm";
 
 type Helper = { parse(text: string): ParseResult };
 let helper: Promise<Helper> | undefined;
@@ -64,7 +60,7 @@ let pending: SourceInput | undefined;
 function parser(): Promise<Helper> {
   helper ??= (async () => {
     return createTagsParser({
-      wasmPath: GRAMMAR,
+      grammar: readOwnFile("go", GRAMMAR),
       secondPass({ tree, result }) {
         const source = pending!;
         // A file that cannot be read is not valid code: it has failed and
@@ -135,27 +131,14 @@ function addNotes(
 async function dependencyParser({
   contextFiles,
   root,
-}: ProjectAnalysisContext): Promise<
-  (DependencySource & { broken?: InstallationError }) | undefined
-> {
+}: ProjectAnalysisContext): Promise<DependencySource | undefined> {
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
-  const source: DependencySource & { broken?: InstallationError } = {
-    parse(path, text) {
-      if (source.broken) throw source.broken;
-      try {
-        return readDeclarations(path, text);
-      } catch (error) {
-        // The resolver leaves the one link open and goes on, so the analysis
-        // looks here when it is done.
-        if (error instanceof InstallationError) source.broken = error;
-        throw error;
-      }
-    },
+  return {
+    parse: readDeclarations,
     readsFolder: await dependencyReadsFolder(root),
     unreadable: new Map(),
   };
-  return source;
 }
 
 /**
@@ -518,7 +501,6 @@ async function analyze(
       ),
     ),
   );
-  if (dependencySource?.broken) throw dependencySource.broken;
   reportUnreadable(context, dependencySource?.unreadable ?? []);
   for (const [path, group] of notes) {
     const result = next.get(path)!;

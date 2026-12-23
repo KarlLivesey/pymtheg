@@ -25,7 +25,7 @@ import { checkDesignText } from "../architecture/design-sync.js";
 import { privateDesignCheck } from "./doctor-private-design.js";
 import { analyseFile } from "../analysis/index.js";
 import { runBackend, type BackendOptions } from "../backends/adapter.js";
-import { discoverLanguages } from "../graph/registry.js";
+import { discoverLanguages, type LanguageRegistry } from "../graph/registry.js";
 import { indexProject } from "../graph/indexer.js";
 import { openSqliteGraphStore } from "../graph/store.js";
 import { graphDamageError } from "../graph/store-errors.js";
@@ -295,12 +295,12 @@ const graphProbes: Record<
   },
 };
 /**
- * Indexes the probe files through the production language registry, indexer
- * and graph store, so each module loads exactly the grammar (or compiler) the
- * code graph uses; nothing here names a grammar path.
+ * Indexes one probe file for each language through the production language
+ * registry, indexer and graph store, so each module loads exactly the files
+ * the code graph uses; nothing here names one of them. Each in a project of
+ * its own: a damaged file of one language ends its run, not the others'.
  */
 async function codeGraph(): Promise<Check[]> {
-  const name = (id: string) => `${graphProbes[id]?.label ?? id} code graph`;
   let registry;
   try {
     registry = await discoverLanguages();
@@ -313,69 +313,61 @@ async function codeGraph(): Promise<Check[]> {
       },
     ];
   }
-  const ids = registry.modules.map((m) => m.id);
-  const checks: Check[] = ids
-    .filter((id) => !graphProbes[id])
-    .map((id) => ({
-      name: name(id),
+  const checks: Check[] = [];
+  for (const { id } of registry.modules)
+    checks.push({
+      name: `${graphProbes[id]?.label ?? id} code graph`,
+      ...(await probeGraph(id, registry)),
+    });
+  return checks;
+}
+
+async function probeGraph(
+  id: string,
+  registry: LanguageRegistry,
+): Promise<Pick<Check, "status" | "detail">> {
+  const source = graphProbes[id];
+  if (!source)
+    return {
       status: "failed",
       detail: "doctor has no probe for this language module",
-    }));
-  const probed = ids.filter((id) => graphProbes[id]);
+    };
+  const path = source.file;
   const root = await mkdtemp(join(tmpdir(), "pymtheg-doctor-graph-"));
   const store = openSqliteGraphStore(":memory:", "doctor-probe");
   try {
-    for (const id of probed)
-      await writeFile(join(root, graphProbes[id]!.file), graphProbes[id]!.text);
-    let report;
-    try {
-      report = await indexProject(
-        root,
-        registry,
-        graphStore.graphStorage(store),
-      );
-    } catch (e) {
-      return [
-        ...checks,
-        ...probed.map((id) => ({
-          name: name(id),
-          status: "failed" as const,
-          detail: "Indexing failed: " + String(e),
-        })),
-      ];
-    }
-    const failed = new Map(
-      (graphStore.failedFiles(store) ?? []).map((f) => [f.path, f.reason]),
+    await writeFile(join(root, path), source.text);
+    const report = await indexProject(
+      root,
+      registry,
+      graphStore.graphStorage(store),
     );
-    const symbols = graphStore.findSymbols(store);
-    for (const id of probed) {
-      const path = graphProbes[id]!.file;
-      const file = graphStore.getFile(store, path);
-      const count = symbols.filter((s) => s.file === path).length;
-      const problem =
-        failed.get(path) ??
-        report.errors.find((e) => e.path === path)?.message ??
-        report.analysisErrors.find((e) => e.module === id)?.message ??
-        (!file
-          ? "probe file was not indexed"
-          : file.module !== id
-            ? `probe file was claimed by ${file.module}`
-            : file.result.status !== "clean"
-              ? `probe parsed ${file.result.status}: ${file.result.diagnostics[0]?.message ?? ""}`
-              : count === 0
-                ? "probe produced no symbols"
-                : null);
-      checks.push(
-        problem
-          ? { name: name(id), status: "failed", detail: problem }
-          : {
-              name: name(id),
-              status: "ready",
-              detail: `Indexed a one-line ${path} (${count} symbol${count === 1 ? "" : "s"})`,
-            },
-      );
-    }
-    return checks;
+    const failed = graphStore.failedFiles(store)?.find((f) => f.path === path);
+    const file = graphStore.getFile(store, path);
+    const count = graphStore
+      .findSymbols(store)
+      .filter((s) => s.file === path).length;
+    const problem =
+      failed?.reason ??
+      report.errors.find((e) => e.path === path)?.message ??
+      report.analysisErrors.find((e) => e.module === id)?.message ??
+      (!file
+        ? "probe file was not indexed"
+        : file.module !== id
+          ? `probe file was claimed by ${file.module}`
+          : file.result.status !== "clean"
+            ? `probe parsed ${file.result.status}: ${file.result.diagnostics[0]?.message ?? ""}`
+            : count === 0
+              ? "probe produced no symbols"
+              : null);
+    return problem
+      ? { status: "failed", detail: problem }
+      : {
+          status: "ready",
+          detail: `Indexed a one-line ${path} (${count} symbol${count === 1 ? "" : "s"})`,
+        };
+  } catch (e) {
+    return { status: "failed", detail: "Indexing failed: " + errorMessage(e) };
   } finally {
     graphStore.close(store);
     await rm(root, { recursive: true, force: true });
