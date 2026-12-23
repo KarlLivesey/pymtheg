@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: MIT
 import claims from "./claims.js";
-import { parseInThreads } from "../../parse-pool.js";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
 import { synchronousStretch } from "../../sections.js";
@@ -75,8 +74,7 @@ function reportUnreadable(
   }
 }
 
-/** A file's parse; exported for parse-pool.ts workers (`parseMany`). */
-export function parseGo({ path, text }: SourceInput): ParseResult {
+function parseGo({ path, text }: SourceInput): ParseResult {
   return readGoFile(path, text);
 }
 
@@ -534,15 +532,6 @@ const go: LanguageModule = {
   keepsInput: true,
   parse: parseGo,
   dependencyInputs: true,
-  // Each file's parse reads that file alone, so many are spread over worker
-  // threads (parse-pool.ts), with the outcomes a parse here gives.
-  parseMany: (sources, signal) =>
-    parseInThreads(
-      new URL("./index.js", import.meta.url),
-      "parseGo",
-      sources,
-      signal,
-    ),
   // It resolves its links too: the module has no resolve phase.
   analyze,
 };
