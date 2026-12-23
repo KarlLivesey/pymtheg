@@ -2,7 +2,7 @@
 //! Signatures: their types, and the type parameters around them.
 
 use super::Extractor;
-use super::model::{LocalType, Qualifier, Signature, Value, ValueId};
+use super::model::{LocalType, Qualifier, Signature, TypeReference, Value, ValueId};
 use crate::names::Name;
 use crate::tree::{Id, Role, Shape};
 
@@ -52,10 +52,13 @@ impl Extractor<'_> {
         }
     }
 
-    /// Walks the types of a signature. None of them sees the names it
-    /// declares, which are in scope in the body only (spec, "Declarations
-    /// and scope").
-    pub(super) fn walk_signature(&mut self, node: Id) {
+    /// Links the types of a signature and then, with `declare`, declares its
+    /// names. They are in scope in the body only (spec, "Declarations and
+    /// scope"), so every type is read first: in
+    /// `func f(status string, next status) status` both later uses are the
+    /// package's type.
+    pub(super) fn walk_signature(&mut self, node: Id, declare: bool) {
+        let mut declared = Vec::new();
         for role in [Role::Parameters, Role::Result] {
             let Some(list) = self.part(node, role) else {
                 continue;
@@ -66,7 +69,34 @@ impl Extractor<'_> {
             }
             for entry in self.children(list) {
                 self.walk_part(entry, Role::Type);
+                let names = self.parts(entry, Role::Name);
+                if !declare || names.is_empty() {
+                    continue;
+                }
+                let mut value = match self.part(entry, Role::Type) {
+                    Some(type_) => self.value_of_type(type_),
+                    None => self.value(Value::UNEVIDENT),
+                };
+                if self.shape(entry) == Shape::VariadicParameterDeclaration {
+                    value = self.value(Value::Container {
+                        element: value,
+                        key: None,
+                        channel: false,
+                    });
+                }
+                declared.extend(names.into_iter().map(|name| (name, value)));
             }
+        }
+        for (name, value) in declared {
+            self.declare_parameter(name, value);
+        }
+    }
+
+    pub(super) fn plain_type(name: Name) -> TypeReference {
+        TypeReference {
+            qualifier: Qualifier::None,
+            name,
+            local: None,
         }
     }
 }

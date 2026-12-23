@@ -9,6 +9,8 @@
 
 use std::cell::RefCell;
 
+use crate::facts::Extent;
+
 thread_local! {
     static INPUT: RefCell<Vec<u8>> = const { RefCell::new(Vec::new()) };
     static ANSWER: RefCell<String> = const { RefCell::new(String::new()) };
@@ -23,13 +25,19 @@ pub extern "C" fn room(size: usize) -> *mut u8 {
     })
 }
 
-/// Reads the file written since `room`.
+/// Reads the file written since `room`; with `declarations_only`, no bodies,
+/// notes or fingerprints.
 #[unsafe(no_mangle)]
-pub extern "C" fn read(name_size: usize, text_size: usize) -> *const u8 {
+pub extern "C" fn read(name_size: usize, text_size: usize, declarations_only: bool) -> *const u8 {
     let input = INPUT.take();
     let (name, rest) = input.split_at(name_size);
     let text = |bytes| std::str::from_utf8(bytes).expect("the host writes UTF-8");
-    ANSWER.set(crate::read(text(&rest[..text_size]), text(name)));
+    let extent = if declarations_only {
+        Extent::Declarations
+    } else {
+        Extent::Whole
+    };
+    ANSWER.set(crate::read(text(&rest[..text_size]), text(name), extent));
     ANSWER.with_borrow(|answer| answer.as_ptr())
 }
 

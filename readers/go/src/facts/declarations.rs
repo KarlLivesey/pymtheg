@@ -2,8 +2,11 @@
 //! A file's top level: its package, imports, functions, methods and values
 //! (extract-declarations.ts).
 
-use super::model::{Function, Import, LocalType, Receiver, Span, SymbolData, Value, ValueId};
-use super::{Extractor, constraints};
+use super::locals::LocalCallee;
+use super::model::{
+    FILE, Function, Import, Link, LinkData, LocalType, Receiver, Span, SymbolData, Target, Value,
+};
+use super::{Extent, Extractor, constraints};
 use crate::names::{Class, Names};
 use crate::tree::{Id, Role, Shape};
 
@@ -36,6 +39,31 @@ impl Extractor<'_> {
                 _ => {}
             }
         }
+        self.settle_local_calls();
+    }
+
+    /// Every write has been seen: a call of a local that provably holds one
+    /// function literal is the enclosing function's own, and one of a
+    /// parameter, result or receiver is the caller's to know.
+    fn settle_local_calls(&mut self) {
+        for (link, variable) in std::mem::take(&mut self.local_calls) {
+            let origin = self.facts.variables[variable.0 as usize].origin;
+            let callee = self.local_callee(variable);
+            let source = self.facts.links[link].source;
+            // A literal in a package's value has no function to belong to.
+            let in_function = matches!(self.facts.symbols[source.0].kind, "function" | "method");
+            let LinkData::Expression(expression) = &mut self.facts.links[link].data else {
+                continue;
+            };
+            match callee {
+                _ if origin == super::model::Origin::Parameter => {
+                    expression.parameter = Some(variable);
+                }
+                Some(LocalCallee::Value(value)) => expression.value = value,
+                Some(LocalCallee::Literal) if in_function => expression.literal = Some(variable),
+                _ => {}
+            }
+        }
     }
 
     fn imports(&mut self, declaration: Id) {
@@ -60,6 +88,14 @@ impl Extractor<'_> {
             }
             let alias = self.part(spec, Role::Name).map(|name| self.span(name));
             self.facts.imports.push(Import { path, alias });
+            let import = self.facts.imports.len() - 1;
+            self.facts.links.push(Link {
+                source: FILE,
+                kind: "imports",
+                target: Target::Import(import),
+                span: self.span(spec),
+                data: LinkData::Import(import),
+            });
         }
     }
 
@@ -75,14 +111,19 @@ impl Extractor<'_> {
             receiver: None,
             signature: self.signature(node, &scope),
             generic: !scope.is_empty(),
+            closures: Vec::new(),
         });
         let name = self.text(name);
         let span = self.span(node);
         let symbol = self.symbol("function", name.into(), name.into(), span, data);
+        self.record_body(symbol, node);
+        self.contains(FILE, symbol);
         self.within(symbol, |this| {
             this.open_with(&scope);
             this.walk_type_parameters(parameters);
-            this.walk_signature(node);
+            this.walk_signature(node, true);
+            // The body can write a parameter with `:=`: both are one scope.
+            this.walk_body(symbol, node);
             this.scopes.close();
         });
     }
@@ -126,13 +167,27 @@ impl Extractor<'_> {
             }),
             signature: self.signature(node, &scope),
             generic: parameters.is_some(),
+            closures: Vec::new(),
         });
         let name = self.text(name).into();
         let symbol = self.symbol("method", name, identity.into(), self.span(node), data);
+        self.record_body(symbol, node);
+        self.contains(FILE, symbol);
         self.within(symbol, |this| {
             this.open_with(&scope);
+            let reference = type_name.map(Self::plain_type);
+            if let (Some(type_), Some(reference)) = (type_, &reference) {
+                this.link("receiver", type_, LinkData::Type(reference.clone()));
+            }
             this.walk_type_parameters(parameters);
-            this.walk_signature(node);
+            this.walk_signature(node, true);
+            // After the signature, whose types do not see it either.
+            let name = receiver.and_then(|receiver| this.part(receiver, Role::Name));
+            if let (Some(name), Some(reference)) = (name, reference) {
+                let value = this.value(Value::Of(reference));
+                this.declare_parameter(name, value);
+            }
+            this.walk_body(symbol, node);
             this.scopes.close();
         });
     }
@@ -171,56 +226,44 @@ impl Extractor<'_> {
     fn package_value(&mut self, kind: &'static str, spec: Id) {
         let names = self.parts(spec, Role::Name);
         let type_ = self.part(spec, Role::Type);
-        let values = self.entries(self.part(spec, Role::Value));
+        let list = self.part(spec, Role::Value);
+        let values: Vec<Id> = list
+            .into_iter()
+            .flat_map(|list| self.children(list))
+            .collect();
         let described = self.declared_values(names.len(), type_, &values);
-        for (node, value) in names.into_iter().zip(described) {
-            let name = self.word(node).map(Names::class);
-            if name.is_none_or(|class| class == Class::Blank) {
+        let mut symbols = Vec::new();
+        for (node, value) in names.iter().zip(described) {
+            let blank = self
+                .word(*node)
+                .is_none_or(|name| Names::class(name) == Class::Blank);
+            if blank {
+                symbols.push(FILE);
                 continue;
             }
             let span = Span {
-                start: self.span(node).start,
+                start: self.span(*node).start,
                 end: self.span(spec).end,
             };
-            let name = self.text(node);
+            let name = self.text(*node);
             let data = SymbolData::Value(value);
-            self.symbol(kind, name.into(), name.into(), span, data);
+            symbols.push(self.symbol(kind, name.into(), name.into(), span, data));
         }
-    }
-
-    /// What is known of each declared name's value: from the written type,
-    /// its own value, or its place among the results of one call.
-    fn declared_values(&mut self, names: usize, type_: Option<Id>, values: &[Id]) -> Vec<ValueId> {
+        for symbol in symbols.iter().filter(|symbol| **symbol != FILE) {
+            self.contains(FILE, *symbol);
+        }
+        if self.extent == Extent::Declarations {
+            return;
+        }
+        let first = symbols.iter().copied().find(|symbol| *symbol != FILE);
+        let first = first.unwrap_or(FILE);
         if let Some(type_) = type_ {
-            return vec![self.value_of_type(type_); names];
+            self.within(first, |this| this.walk(type_));
         }
-        if values.len() == names {
-            return values.iter().map(|value| self.describe(*value)).collect();
+        for (index, value) in values.iter().enumerate() {
+            let own = values.len() == names.len();
+            let owner = if own { symbols[index] } else { first };
+            self.within(owner, |this| this.walk(*value));
         }
-        let only = match values {
-            [only] => Some(self.describe(*only)),
-            _ => None,
-        };
-        let mut result = |index: usize| {
-            let only = only?;
-            match self.read_value(only) {
-                Value::Call {
-                    callee, builtin, ..
-                } => {
-                    let (callee, builtin) = (*callee, *builtin);
-                    Some(self.value(Value::Call {
-                        callee,
-                        index,
-                        builtin,
-                    }))
-                }
-                _ => (index == 0).then_some(only),
-            }
-        };
-        let known: Vec<Option<ValueId>> = (0..names).map(&mut result).collect();
-        let known = known.into_iter();
-        known
-            .map(|value| value.unwrap_or_else(|| self.value(Value::UNEVIDENT)))
-            .collect()
     }
 }

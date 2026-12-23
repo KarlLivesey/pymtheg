@@ -3,10 +3,7 @@ import claims from "./claims.js";
 import { parseInThreads } from "../../parse-pool.js";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import { docBlockAbove } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
-import { syntaxTokens, syntaxTree } from "../../syntax-tree.js";
-import { createTagsParser } from "../../tree-sitter.js";
 import type {
   AnalyzedFile,
   Diagnostic,
@@ -21,14 +18,11 @@ import type {
 } from "../../types.js";
 import { count, stage } from "../../work.js";
 import { retryNextRun } from "../../dependency-inputs.js";
-import { readOwnFile } from "../../own-files.js";
-import { readDeclarations } from "./compiled-reader.js";
+import { readGoFile } from "./compiled-reader.js";
 import { dependencyReadsFolder, type FailedRead } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
-import { createGoExtractor, extractGoFile } from "./extract.js";
-import { syntaxFailure } from "./failure.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
-import { affectedFiles, surface } from "./incremental.js";
+import { affectedFiles } from "./incremental.js";
 import { GO_MODULE_VERSION, type FileFact } from "./model.js";
 import { resolveWithNotes } from "./link-notes.js";
 import { installation, runHelper } from "./toolchain.js";
@@ -44,87 +38,6 @@ const ID = claims.id;
 const PACKAGE_KEY = "package";
 
 /**
- * The vendored, patched grammar (grammars/go: upstream v0.25.0 + PRs #202 and
- * #198, see its manifest.json).
- */
-const GRAMMAR = "grammars/go/tree-sitter-go.wasm";
-
-type Helper = { parse(text: string): ParseResult };
-let helper: Promise<Helper> | undefined;
-let pending: SourceInput | undefined;
-
-/**
- * One reusable Tree-sitter parser for the process. The extraction walks the
- * whole tree, read as plain data, in the helper's second pass.
- */
-function parser(): Promise<Helper> {
-  helper ??= (async () => {
-    return createTagsParser({
-      grammar: readOwnFile("go", GRAMMAR),
-      secondPass({ tree, result }) {
-        const source = pending!;
-        // A file that cannot be read is not valid code: it has failed and
-        // contributes nothing (see W2-B.md, "Failed files").
-        const fail = (diagnostic: Diagnostic): void => {
-          result.status = "failed";
-          result.symbols = [];
-          result.links = [];
-          result.diagnostics = [diagnostic];
-          delete result.data;
-        };
-        const failure = syntaxFailure(tree.rootNode, source.text);
-        if (failure) return fail(failure);
-        const extractor = createGoExtractor(source.path, source.text);
-        const root = syntaxTree(tree.rootNode, source.text);
-        extractGoFile(extractor, root);
-        if (extractor.truncated) return fail(extractor.truncated);
-        result.status = "clean";
-        result.symbols = extractor.symbols;
-        result.links = extractor.links;
-        result.diagnostics = [...extractor.diagnostics];
-        result.data = {
-          go: extractor.fact as unknown as Json,
-          surface: surface(result, extractor.fact),
-          bodies: extractor.bodies,
-        };
-        // After the surface: a note never changes what other files resolve.
-        addNotes(extractor.symbols, source.text, extractor.fact.packageRange);
-        return syntaxTokens(root);
-      },
-    });
-  })().catch((error: unknown) => {
-    helper = undefined;
-    throw error;
-  });
-  return helper;
-}
-
-/** Go doc comments: line or block comments directly above, without directives. */
-const GO_DOC = {
-  line: ["//"],
-  skip: /^\/\/(?:line |extern |export |[a-z0-9]+:[a-z0-9])/,
-  block: "/*",
-};
-/**
- * Each declaration's doc comment as `data.doc`, and the package comment (above
- * the package clause) on the file. Declarations inside a body are skipped.
- */
-function addNotes(
-  symbols: SymbolDraft[],
-  text: string,
-  packageRange: { start: number } | undefined,
-): void {
-  for (const symbol of symbols) {
-    const data = symbol.data as { [key: string]: Json } | undefined;
-    if (data?.scoped) continue;
-    const at = symbol.key === "file" ? packageRange?.start : symbol.range.start;
-    const found =
-      at === undefined ? undefined : docBlockAbove(text, at, GO_DOC);
-    if (found) symbol.data = { ...data, doc: found.doc, docLines: found.lines };
-  }
-}
-
-/**
  * How the resolver reads a dependency's file (dependency-table.ts), when
  * the snapshot has a go.sum whose modules' source may be read.
  */
@@ -135,7 +48,7 @@ async function dependencyParser({
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
   return {
-    parse: readDeclarations,
+    parse: (path, text) => readGoFile(path, text, true),
     readsFolder: await dependencyReadsFolder(root),
     unreadable: new Map(),
   };
@@ -163,15 +76,8 @@ function reportUnreadable(
 }
 
 /** A file's parse; exported for parse-pool.ts workers (`parseMany`). */
-export async function parseGo(source: SourceInput): Promise<ParseResult> {
-  const tags = await parser();
-  pending = source;
-  try {
-    // C-50: synchronous work after an await is inside the module call.
-    return synchronousStretch(() => tags.parse(source.text));
-  } finally {
-    pending = undefined;
-  }
+export function parseGo({ path, text }: SourceInput): ParseResult {
+  return readGoFile(path, text);
 }
 
 /**

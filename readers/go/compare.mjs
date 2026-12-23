@@ -48,7 +48,7 @@ function refusal(text) {
     name + text,
     new Uint8Array(memory.buffer, start, size),
   );
-  const answer = read(name.length, written - name.length);
+  const answer = read(name.length, written - name.length, false);
   const result = JSON.parse(
     decoder.decode(new Uint8Array(memory.buffer, answer, answerSize())),
   );

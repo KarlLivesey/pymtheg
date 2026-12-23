@@ -32,6 +32,11 @@ impl Json {
         self.full
     }
 
+    /// Counts as too long from here on.
+    pub fn fill(&mut self) {
+        self.full = true;
+    }
+
     pub fn number(&mut self, number: usize) -> &mut Self {
         self.raw(&number.to_string())
     }

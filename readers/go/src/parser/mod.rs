@@ -34,6 +34,8 @@ struct Parser<'a> {
     in_head: bool,
     /// Where each `.(type)` is that no type switch has taken yet.
     guards: Vec<usize>,
+    /// The written tokens passed so far.
+    tokens: Vec<(usize, usize)>,
     fault: Option<Fault>,
 }
 
@@ -44,6 +46,8 @@ pub struct File<'a> {
     pub tree: Tree,
     /// The whole file's node.
     pub root: Id,
+    /// Where each token starts and ends that the source writes.
+    pub tokens: Vec<(usize, usize)>,
 }
 
 /// Reads a whole file, or finds its first fault.
@@ -57,6 +61,7 @@ pub fn parse(source: &str) -> Result<File<'_>, Fault> {
             names: parser.lexer.names,
             tree: parser.tree,
             root,
+            tokens: parser.tokens,
         }),
     }
 }
@@ -69,6 +74,7 @@ struct Attempt {
     depth: usize,
     nodes: usize,
     guards: usize,
+    tokens: usize,
 }
 
 impl<'a> Parser<'a> {
@@ -87,6 +93,7 @@ impl<'a> Parser<'a> {
             depth: 0,
             in_head: false,
             guards: Vec::new(),
+            tokens: Vec::new(),
             fault: None,
         };
         parser.advance();
@@ -103,6 +110,9 @@ impl<'a> Parser<'a> {
         self.end = self.token.end;
         if self.fault.is_some() {
             return;
+        }
+        if self.token.written() {
+            self.tokens.push((self.token.start, self.token.end));
         }
         match self.lexer.advance() {
             Ok(token) => self.token = token,
@@ -180,6 +190,7 @@ impl<'a> Parser<'a> {
             depth: self.depth,
             nodes: self.tree.len(),
             guards: self.guards.len(),
+            tokens: self.tokens.len(),
         }
     }
 
@@ -191,6 +202,7 @@ impl<'a> Parser<'a> {
         self.depth = attempt.depth;
         self.tree.forget(attempt.nodes);
         self.guards.truncate(attempt.guards);
+        self.tokens.truncate(attempt.tokens);
         self.fault = None;
     }
 
