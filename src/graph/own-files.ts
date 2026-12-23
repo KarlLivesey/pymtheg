@@ -18,7 +18,7 @@ const PACKAGE = new URL("../../", import.meta.url);
 export class InstallationError extends Error {
   constructor(file: string, cause: unknown) {
     super(
-      `Pymtheg's installation is damaged: ${file} cannot be loaded (${message(cause)}). Install Pymtheg again.`,
+      `Pymtheg's installation is damaged: ${file} cannot be loaded (${message(cause)}). Install Pymtheg again, or restart this program if Pymtheg was just upgraded.`,
       { cause },
     );
     this.name = "InstallationError";

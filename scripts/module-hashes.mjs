@@ -53,7 +53,6 @@ const roots = [
 /** What each language needs at run time beside its code; package.json ships it. */
 const shipped = {
   go: [
-    "grammars/go/tree-sitter-go.wasm",
     "readers/go/go-reader.wasm",
     "src/graph/languages/go/stdlib/table.txt.gz",
     "src/graph/languages/go/toolchain/golinks.go",

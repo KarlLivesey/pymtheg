@@ -5,7 +5,6 @@ import { resolve } from "node:path";
 import { synchronousStretch } from "../../sections.js";
 import type {
   AnalyzedFile,
-  Diagnostic,
   Json,
   LanguageModule,
   ParseResult,
@@ -13,7 +12,6 @@ import type {
   ResolvedAnalysis,
   ScopedAnalysis,
   SourceInput,
-  SymbolDraft,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
 import { retryNextRun } from "../../dependency-inputs.js";

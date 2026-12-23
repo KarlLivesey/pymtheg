@@ -48,11 +48,6 @@ const EXCLUDED = [
     why: "fixtures and sample projects that tests parse, index or copy as input; a tag would change the input",
   },
   {
-    path: "grammars/go/",
-    untagged: true,
-    why: "vendored third-party grammar (tree-sitter-go) and its patches",
-  },
-  {
     path: "grammars/rust/",
     untagged: true,
     why: "vendored third-party grammar (tree-sitter-rust) and its patches",

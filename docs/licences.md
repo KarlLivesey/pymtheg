@@ -17,11 +17,11 @@ All shipped third-party components are declared under MIT, Apache-2.0, BSD-3-Cla
 
 ## Summary
 
-105 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 2 vendored grammars, and 1 library compiled into the Go reader (`readers/go/`). Dev-only packages are not shipped and are listed separately at the end.
+104 third-party components are shipped: 10 installed npm dependencies (direct and transitive, production only; 0 optional), 87 packages bundled into `dist-web/`, 3 sources of code the build tools write into `dist-web/` themselves, 2 origins of code embedded inside bundled packages (their notices are in source-file headers that minification removes), 1 vendored grammars, and 1 library compiled into the Go reader (`readers/go/`). Dev-only packages are not shipped and are listed separately at the end.
 
 | Licence (as declared) | Components | What it asks of a redistributor |
 |---|---:|---|
-| MIT | 99 | keep the copyright notice and licence text with copies |
+| MIT | 98 | keep the copyright notice and licence text with copies |
 | Apache-2.0 | 3 | keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work |
 | (MIT OR Apache-2.0) AND Unicode-3.0 | 1 | keep the copyright notice and licence text with copies; keep the licence text and any NOTICE file; mark files you changed; includes a patent licence that ends for anyone who sues over patents in the work; keep the copyright and permission notice with copies |
 | BSD-3-Clause | 1 | keep the copyright notice, conditions and disclaimer; do not use the authors' names to endorse |
@@ -107,17 +107,6 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 | vite | 7.2.2 | MIT | module preload code: vite/modulepreload-polyfill.js, vite/preload-helper.js | LICENSE.md |
 
 ## Vendored code
-
-### tree-sitter-go (grammar, built to grammars/go/tree-sitter-go.wasm)
-
-- Upstream: https://github.com/tree-sitter/tree-sitter-go, v0.25.0 @ 1547678a9da59885853f5f5cc8a99cc203fa2e2c
-- Licence: MIT (file `grammars/go/LICENSE`, reads as MIT)
-- Copyright: Copyright (c) 2014 Max Brunsfeld
-- built with tree-sitter-cli 0.27.2, wasi-sdk 34.0, binaryen version_132; imports its libc functions from web-tree-sitter at load time
-- Patches applied before building:
-  - `patches/0001-pr202-new-accepts-expression.patch` — https://github.com/tree-sitter/tree-sitter-go/pull/202: Go 1.26: `new` takes an expression as well as a type (type reading preferred); also parses calls of user-declared `new`/`make` with value arguments
-  - `patches/0002-pr198-generic-methods.patch` — https://github.com/tree-sitter/tree-sitter-go/pull/198: Go 1.27: methods with their own type parameters (`func (T) M[U any]()`)
-  - `patches/0003-own-empty-statement-runs.patch` — own patch (Pymtheg): An empty statement is no token in Go, so a `;` run may start a statement list or follow any separator: `func() { ; run() }` and `a(); ; b()` parse (both failed the file before). Each `;` that is not the separator is an `empty_statement` node (`{ ;; }` now has two)
 
 ### tree-sitter-rust (grammar, built to grammars/rust/tree-sitter-rust.wasm)
 
@@ -230,7 +219,6 @@ built bundle's source maps independently, so emitted code from an unlisted origi
 | space-separated-tokens | 2.0.2 | bundled in dist-web | MIT | Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com> | https://github.com/wooorm/space-separated-tokens |
 | style-mod | 4.1.4 | bundled in dist-web | MIT | Copyright (C) 2018 by Marijn Haverbeke <marijn@haverbeke.berlin> and others | https://code.haverbeke.berlin/marijn/style-mod |
 | style-to-object | 2.0.2 | bundled in dist-web | MIT | Copyright (c) 2017 Menglin "Mark" Xu <mark@remarkablemark.org> | https://github.com/remarkablemark/style-to-object |
-| tree-sitter-go (grammar, built to grammars/go/tree-sitter-go.wasm) | v0.25.0 | vendored (compiled .wasm) | MIT | Copyright (c) 2014 Max Brunsfeld | https://github.com/tree-sitter/tree-sitter-go |
 | tree-sitter-rust (grammar, built to grammars/rust/tree-sitter-rust.wasm) | v0.24.2 | vendored (compiled .wasm) | MIT | Copyright (c) 2017 Maxim Sokolov | https://github.com/tree-sitter/tree-sitter-rust |
 | trim-lines | 3.0.1 | bundled in dist-web | MIT | Copyright (c) 2015 Titus Wormer <mailto:tituswormer@gmail.com> | https://github.com/wooorm/trim-lines |
 | trough | 2.2.0 | bundled in dist-web | MIT | Copyright (c) 2016 Titus Wormer <tituswormer@gmail.com> | https://github.com/wooorm/trough |
