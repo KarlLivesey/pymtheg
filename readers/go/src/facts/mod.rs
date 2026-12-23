@@ -54,7 +54,7 @@ pub enum Extent {
 pub enum Limit {
     /// The syntax at this place is nested too deep to walk.
     Depth(Span),
-    /// They say more than `json::most_for` the file.
+    /// They say more than `json::MOST`.
     Size,
 }
 
@@ -76,7 +76,6 @@ pub fn extract(file: &File, file_name: &str, extent: Extent) -> Result<Facts, Li
         outer_owner: None,
         depth: 0,
         too_deep: None,
-        most: json::most_for(file.source.len()),
         terms: 0,
         too_large: false,
     };
@@ -115,8 +114,6 @@ struct Extractor<'a> {
     outer_owner: Option<Rc<str>>,
     depth: usize,
     too_deep: Option<Span>,
-    /// How much may be said of the file.
-    most: usize,
     /// How much text the terms are together.
     terms: usize,
     too_large: bool,

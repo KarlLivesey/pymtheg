@@ -3,43 +3,30 @@
 
 use std::ops::Range;
 
-/// The most that is said of a file of this many bytes. A struct in which every
-/// field names two fields of the next one doubles with each level, so twenty
-/// lines of source would fill any memory. In 53,000 files of published
-/// modules the answer had up to 57 bytes for one of the source, and the
-/// longest 72 million.
-pub fn most_for(source_length: usize) -> usize {
-    const MIB: usize = 1024 * 1024;
-    (MIB + 64 * source_length).min(128 * MIB)
-}
+/// The most that is said of a file: a backstop, so that none takes all
+/// memory. A struct in which every field names two fields of the next one
+/// doubles with each level, and twenty lines of it would. The longest answer
+/// found for a file of a published module has 72 million bytes.
+pub const MOST: usize = 128 * 1024 * 1024;
 
 /// JSON text in the making.
+#[derive(Default)]
 pub struct Json {
     text: String,
-    most: usize,
     full: bool,
 }
 
 impl Json {
-    /// No text of more than `most` bytes is made.
-    pub fn up_to(most: usize) -> Self {
-        Json {
-            text: String::new(),
-            most,
-            full: false,
-        }
-    }
-
     /// Text that is JSON already. Every other text comes through here too.
     pub fn raw(&mut self, text: &str) -> &mut Self {
-        self.full |= self.text.len() + text.len() > self.most;
+        self.full |= self.text.len() + text.len() > MOST;
         if !self.full {
             self.text.push_str(text);
         }
         self
     }
 
-    /// Whether more would have been written than may be. The text is of no
+    /// Whether more than `MOST` would have been written. The text is of no
     /// use then, and whoever writes it stops.
     pub fn is_full(&self) -> bool {
         self.full
@@ -99,7 +86,7 @@ impl Json {
 
     /// Writes again what stands at a place already.
     pub fn repeat(&mut self, range: Range<usize>) {
-        self.full |= self.text.len() + range.len() > self.most;
+        self.full |= self.text.len() + range.len() > MOST;
         if !self.full {
             self.text.extend_from_within(range);
         }

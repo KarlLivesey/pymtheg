@@ -3,7 +3,7 @@
 //! the whole line's place in UTF-16 units, which JavaScript counts in.
 
 use crate::facts::Limit;
-use crate::facts::json::{Json, most_for};
+use crate::facts::json::{Json, MOST};
 use crate::facts::model::Span;
 use crate::token::Fault;
 
@@ -36,10 +36,7 @@ impl Failure {
         match limit {
             Limit::Depth(place) => Self::too_deep(source, *place),
             Limit::Size => Failure {
-                message: format!(
-                    "what it declares takes more than {} MiB",
-                    most_for(source.len()) >> 20
-                ),
+                message: format!("what it declares takes more than {} MiB", MOST >> 20),
                 start: 0,
                 end: utf16_length(source),
             },
@@ -61,7 +58,7 @@ impl Failure {
 
     /// The `ParseResult` of a file that cannot be read.
     pub fn to_json(&self) -> String {
-        let mut out = Json::up_to(usize::MAX);
+        let mut out = Json::default();
         out.raw(r#"{"status":"failed","diagnostics":[{"message":"#);
         out.string(&self.message);
         out.raw(r#","range":{"start":"#).number(self.start);
