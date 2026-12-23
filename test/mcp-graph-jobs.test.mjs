@@ -18,7 +18,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
 import { Worker } from "node:worker_threads";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { EventEmitter, once } from "node:events";
 import { DatabaseSync } from "node:sqlite";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -167,6 +167,22 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   assert.equal(holding.jobs.upgrade.child, undefined);
   // Another server's upgrade is waited for, and no longer once it is killed.
   const module = new URL("../dist/mcp/rust-upgrade.js", import.meta.url);
+  // A server that has nothing else to do waits for the one it stops.
+  const closing = `
+    import { spawn } from "node:child_process";
+    import * as rust from ${JSON.stringify(module.href)};
+    const hangs = ["-e", "setInterval(() => {}, 1000)"];
+    const upgrade = rust.createRustUpgrade("/", () =>
+      spawn(process.execPath, hangs, { stdio: "ignore", detached: true }));
+    rust.upgradeAfter(upgrade, "stale", false);
+    await rust.closeRustUpgrade(upgrade);
+    console.log("closed");`;
+  const { status, stdout, stderr } = spawnSync(
+    process.execPath,
+    ["--input-type=module", "-e", closing],
+    { encoding: "utf8" },
+  );
+  assert.deepEqual([status, stdout, stderr], [0, "closed\n", ""]);
   const other = spawn(
     process.execPath,
     [

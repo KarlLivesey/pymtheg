@@ -121,5 +121,7 @@ export async function closeRustUpgrade(upgrade: RustUpgrade): Promise<void> {
   } catch {
     child.kill("SIGTERM");
   }
+  // Now something waits for it: without this the process ends in that wait.
+  child.ref();
   await upgrade.exited;
 }
