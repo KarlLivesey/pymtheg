@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { GraphLink, GraphSymbol } from "../../types.js";
 import { TYPE_KINDS, type Desc, type TypeRef, type TypeTerm } from "./model.js";
+import type { Embed } from "./resolve.js";
 import { MAX_DEPTH, type Entity, type TypeValue } from "./resolver-types.js";
 
 /**
@@ -25,10 +26,7 @@ export interface CauseLookups {
     depth: number,
     fields?: boolean,
   ): Entity;
-  embedsBySource: ReadonlyMap<
-    string,
-    Pick<GraphLink, "file" | "range" | "data">[]
-  >;
+  embedsBySource: ReadonlyMap<string, readonly Embed[]>;
 }
 
 /**

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import type { GraphSymbol } from "../../types.js";
+import type { GraphSymbol, ResolutionContext } from "../../types.js";
 import { directoryOf, importPathOf } from "./gomod.js";
 import { type FileFact, TYPE_KINDS, type TypeTerm } from "./model.js";
 import { conventionalName } from "./import-names.js";
@@ -74,9 +74,8 @@ export function untrustedMembership(r: GoResolver): Set<string> {
   return out;
 }
 
-export function index(r: GoResolver): void {
-  // incremental.ts fingerprints the facts used by cross-file lookups here.
-  // New cross-file inputs must participate in that proof or force a full pass.
+/** Every folder that holds a file, of any language, and those that vendor. */
+export function indexFolders(r: GoResolver): void {
   for (const file of r.context.files) {
     r.fileDirectories.add(directoryOf(file.path));
     const parts = file.path.split("/");
@@ -84,6 +83,17 @@ export function index(r: GoResolver): void {
       if (parts[index] === "vendor")
         r.vendorRoots.add(parts.slice(0, index).join("/"));
   }
+}
+
+export function index(
+  r: GoResolver,
+  /** The object that the index holds for a symbol. */
+  held: (symbol: GraphSymbol) => GraphSymbol = (symbol) => symbol,
+): void {
+  // incremental.ts and `implementsKeyParts` fingerprint the facts used by
+  // cross-file lookups here. New cross-file inputs must participate in both
+  // proofs, or force a full pass.
+  indexFolders(r);
   const untrusted = untrustedMembership(r);
   // Files that failed (a file that cannot be read is not valid code): nothing
   // in them is a target; their directory's packages may hold unseen
@@ -104,9 +114,11 @@ export function index(r: GoResolver): void {
     // An untrusted clause (valid code, unprovable membership) counts as no
     // clause: the file joins no package and its directory's packages may hold
     // unseen declarations.
-    let fact: FileFact = parsed;
+    const { packageRange, predeclared, ...head } = parsed;
+    void [packageRange, predeclared];
+    let fact: FileInfo["fact"] = head;
     if (untrusted.has(file.path)) {
-      const { package: _package, ...rest } = parsed;
+      const { package: _package, ...rest } = head;
       void _package;
       fact = rest;
       unknownMembers.push({
@@ -169,8 +181,9 @@ export function index(r: GoResolver): void {
     receiver: string;
     symbol: GraphSymbol;
   }[] = [];
-  for (const symbol of r.context.symbols) {
-    if (symbol.module !== r.moduleId || !r.files.has(symbol.file)) continue;
+  for (const given of r.context.symbols) {
+    if (given.module !== r.moduleId || !r.files.has(given.file)) continue;
+    const symbol = held(given);
     r.symbolsById.set(symbol.id, symbol);
     if (
       TYPE_KINDS.has(symbol.kind) &&
@@ -209,25 +222,13 @@ export function index(r: GoResolver): void {
     // All embedding facts participate in method sets, including the ones
     // whose existing decisions are being reused. Only their parse facts
     // are needed, with the same source order as the complete input.
-    for (const file of r.context.files) {
-      if (file.module !== r.moduleId || !r.files.has(file.path)) continue;
-      const embeds = file.result.links.filter((link) => link.kind === "embeds");
-      embeds.sort(
-        (a, b) =>
-          a.range.start - b.range.start ||
-          a.range.end - b.range.end ||
-          compareText(a.targetName, b.targetName),
-      );
-      for (const link of embeds) {
-        const owner = r.byFileKey.get(`${file.path}\u0000${link.sourceKey}`);
-        if (owner)
-          push2(r.embedsBySource, owner.id, { ...link, file: file.path });
-      }
-    }
+    for (const file of r.context.files)
+      if (file.module === r.moduleId && r.files.has(file.path))
+        indexEmbeds(r, file);
   } else {
-    for (const link of r.context.links)
-      if (link.kind === "embeds" && link.sourceId)
-        push2(r.embedsBySource, link.sourceId, link);
+    for (const { kind, sourceId, file, range, data } of r.context.links)
+      if (kind === "embeds" && sourceId)
+        push2(r.embedsBySource, sourceId, { file, range, data });
   }
   for (const info of r.files.values())
     for (const item of info.fact.imports) {
@@ -255,6 +256,24 @@ export function index(r: GoResolver): void {
         for (const name of names) info.imports.set(name, entry);
       }
     }
+}
+
+/** Lists what each type of a file embeds, in source order. */
+export function indexEmbeds(
+  r: Pick<GoResolver, "byFileKey" | "embedsBySource">,
+  { path, result }: ResolutionContext["files"][number],
+): void {
+  const embeds = result.links.filter((link) => link.kind === "embeds");
+  embeds.sort(
+    (a, b) =>
+      a.range.start - b.range.start ||
+      a.range.end - b.range.end ||
+      compareText(a.targetName, b.targetName),
+  );
+  for (const { sourceKey, range, data } of embeds) {
+    const owner = r.byFileKey.get(`${path}\u0000${sourceKey}`);
+    if (owner) push2(r.embedsBySource, owner.id, { file: path, range, data });
+  }
 }
 
 /**
