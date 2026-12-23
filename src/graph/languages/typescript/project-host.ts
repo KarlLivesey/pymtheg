@@ -182,7 +182,8 @@ export function createHost(
             return undefined;
           }
         }
-        const key = options && parseKey(options, languageVersion);
+        const key =
+          options && parseKey(options, languageVersion, declarationPath(name));
         const reused = key ? reuseParse(parses, name, key, text) : undefined;
         if (reused) {
           sources.set(at, reused);
@@ -233,7 +234,8 @@ export function createHost(
           load.names.add(relative);
         }
       }
-      const key = options && parseKey(options, languageVersion);
+      const key =
+        options && parseKey(options, languageVersion, declarationPath(name));
       let file =
         sources.get(at) ??
         (key ? reuseParse(parses, name, key, text) : undefined);
