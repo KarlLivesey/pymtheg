@@ -15,7 +15,13 @@ import { existsSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { assets, bundled, goHelper, vendored } from "./inventory-bundled.ts";
+import {
+  assets,
+  bundled,
+  compiledIn,
+  goHelper,
+  vendored,
+} from "./inventory-bundled.ts";
 import {
   copyrights,
   dependencies,
@@ -118,6 +124,7 @@ export async function collect(): Promise<Inventory> {
     ...(await dependencies()),
     ...bundle.components,
     ...(await vendored()),
+    ...(await compiledIn()),
   ] as Assessed[];
   for (const c of components) assess(c);
   components.sort((a, b) =>

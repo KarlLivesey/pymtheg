@@ -34,8 +34,16 @@ const DEEPEST_VALUE: usize = 64;
 /// Syntax nested deeper than this is not walked: the file fails.
 const DEEPEST_WALK: usize = 500;
 
-/// A file's facts, or the place in it that is nested too deep to walk.
-pub fn extract(file: &File, file_name: &str) -> Result<Facts, Span> {
+/// Why the facts of a valid file are not given.
+pub enum Limit {
+    /// The syntax at this place is nested too deep to walk.
+    Depth(Span),
+    /// They say more than `json::MOST`.
+    Size,
+}
+
+/// A file's facts, unless they pass a limit.
+pub fn extract(file: &File, file_name: &str) -> Result<Facts, Limit> {
     let mut extractor = Extractor {
         file,
         tree: &file.tree,
@@ -49,10 +57,13 @@ pub fn extract(file: &File, file_name: &str) -> Result<Facts, Span> {
         outer_owner: None,
         depth: 0,
         too_deep: None,
+        terms: 0,
+        too_large: false,
     };
     extractor.file();
     match extractor.too_deep {
-        Some(place) => Err(place),
+        Some(place) => Err(Limit::Depth(place)),
+        None if extractor.too_large => Err(Limit::Size),
         None => Ok(extractor.facts),
     }
 }
@@ -77,6 +88,9 @@ struct Extractor<'a> {
     outer_owner: Option<Rc<str>>,
     depth: usize,
     too_deep: Option<Span>,
+    /// How much text the terms are together.
+    terms: usize,
+    too_large: bool,
 }
 
 /// Reading the tree: parentheses mean nothing, so every child is read

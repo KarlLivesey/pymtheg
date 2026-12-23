@@ -75,7 +75,7 @@ test("the tarball carries the notices and the inventory states Pymtheg's own lic
   assert.match(doc, /\*\*Pymtheg is MIT licensed;\*\* see `LICENSE`\./);
   assert.match(
     doc,
-    /All shipped third-party components are declared under MIT, Apache-2\.0, (BSD-3-Clause or ISC|ISC or BSD-3-Clause)\./,
+    /All shipped third-party components are declared under MIT, Apache-2\.0, (BSD-3-Clause, ISC|ISC, BSD-3-Clause) or Unicode-3\.0\./,
   );
 });
 
