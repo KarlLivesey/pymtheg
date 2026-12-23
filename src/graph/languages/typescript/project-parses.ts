@@ -17,6 +17,7 @@
 // (`KeptParses`): the next edit of the file builds the same programs, and
 // reuses each file whose text and parse key are the same, so it parses and
 // binds only what changed. A full run neither records nor reuses them.
+import { posix } from "node:path";
 import ts from "typescript";
 import { statistics } from "./module-claims.js";
 import type { ProjectGroup } from "./project.js";
@@ -109,18 +110,12 @@ const internals = ts as unknown as {
       computeValue?: (options: ts.CompilerOptions) => unknown;
     }
   >;
-  getKeyForCompilerOptions?: (
-    options: ts.CompilerOptions,
-    affecting: readonly unknown[],
-  ) => string;
 };
-const keyFor = internals.getKeyForCompilerOptions;
 const computed = internals.computedOptions;
 if (
   !internals.optionDeclarations ||
   !internals.sourceFileAffectingCompilerOptions ||
-  !computed ||
-  !keyFor
+  !computed
 )
   throw Error(
     "The pinned TypeScript compiler no longer exposes its source-file options",
@@ -246,9 +241,8 @@ export function keepParse(
   shared.recorded?.set(keptKey(key, name), parsed);
 }
 
-/** The compiler's library resolution and its module-resolution options. */
-const resolution = ts as unknown as {
-  moduleResolutionOptionDeclarations?: readonly unknown[];
+/** The compiler's own lookup of a `lib` file's replacement package. */
+const { resolveLibrary } = ts as unknown as {
   resolveLibrary?: (
     libraryName: string,
     resolveFrom: string,
@@ -256,26 +250,55 @@ const resolution = ts as unknown as {
     host: ts.ModuleResolutionHost,
   ) => ts.ResolvedModuleWithFailedLookupLocations;
 };
-const resolutionOptions = resolution.moduleResolutionOptionDeclarations;
-const resolveLibrary = resolution.resolveLibrary;
-if (!resolutionOptions || !resolveLibrary)
+if (!resolveLibrary)
   throw Error(
     "The pinned TypeScript compiler no longer exposes its library resolution",
   );
 
 /**
  * Library resolutions of one analysis, shared by its programs. Each program
- * looked for every `lib` file's replacement package (`@typescript/lib-*`)
- * up the directories from its config, through the snapshot's dependency
- * probes: on microsoft/TypeScript's thousands of inferred programs that was
- * a tenth of the index. The answer depends only on the library, the
- * directory it is resolved from, the module-resolution options and the
- * snapshot, which every program of an analysis shares.
+ * looks for every `lib` file's replacement package (`@typescript/lib-*`) in
+ * the `node_modules` of its config's folder and of each folder above. The
+ * compiler does that with options of its own, so the answer depends only on
+ * the library, the folder and the snapshot, which every program of an
+ * analysis shares; and a folder without a `node_modules` has its parent's.
  */
-export type LibraryResolutions = Map<
-  string,
-  ts.ResolvedModuleWithFailedLookupLocations
->;
+export interface LibraryResolutions {
+  answers: Map<string, ts.ResolvedModuleWithFailedLookupLocations>;
+  /** The folder a folder's lookups start from: itself or one above. */
+  starts: Map<string, string>;
+}
+export const libraryResolutions = (): LibraryResolutions => ({
+  answers: new Map(),
+  starts: new Map(),
+});
+
+/** The nearest folder, from `folder` up, that has a `node_modules`. */
+function lookupStart(
+  { starts }: LibraryResolutions,
+  host: ts.ModuleResolutionHost,
+  folder: string,
+): string {
+  const passed: string[] = [];
+  let start = folder;
+  for (;;) {
+    const known = starts.get(start);
+    if (known !== undefined) {
+      start = known;
+      break;
+    }
+    passed.push(start);
+    const parent = posix.dirname(start);
+    if (
+      parent === start ||
+      host.directoryExists?.(posix.join(start, "node_modules")) !== false
+    )
+      break;
+    start = parent;
+  }
+  for (const each of passed) starts.set(each, start);
+  return start;
+}
 
 /** `host.resolveLibrary`: the compiler's answer, once per analysis. */
 export function sharedLibraryResolution(
@@ -287,11 +310,15 @@ export function sharedLibraryResolution(
   options: ts.CompilerOptions,
 ) => ts.ResolvedModuleWithFailedLookupLocations {
   return (libraryName, resolveFrom, options) => {
-    const key = `${libraryName}\0${resolveFrom}\0${keyFor!(options, resolutionOptions!)}`;
-    let resolved = resolutions.get(key);
+    const from = posix.join(
+      lookupStart(resolutions, host, posix.dirname(resolveFrom)),
+      posix.basename(resolveFrom),
+    );
+    const key = `${libraryName}\0${from}`;
+    let resolved = resolutions.answers.get(key);
     if (!resolved) {
-      resolved = resolveLibrary!(libraryName, resolveFrom, options, host);
-      resolutions.set(key, resolved);
+      resolved = resolveLibrary!(libraryName, from, options, host);
+      resolutions.answers.set(key, resolved);
     }
     return resolved;
   };
