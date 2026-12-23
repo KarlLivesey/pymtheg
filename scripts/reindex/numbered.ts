@@ -256,6 +256,18 @@ function questionsFor(
         ? [[unit.unit, unit.symbol, 50] as [string, string, number]]
         : []),
     ],
+    traitMethodUses: [
+      ...some(
+        libraries.flatMap((l) => l.symbol ?? []),
+        8,
+      ),
+      "none::none",
+    ].flatMap((symbol) =>
+      limits.map((limit): [string, number] => [
+        symbol.split("::").slice(-2).join("::"),
+        limit,
+      ]),
+    ),
     libraryUseCount: [
       ...units.map((u): [string, undefined] => [u, undefined]),
       ...(unit ? [[unit.unit, unit.symbol] as [string, string]] : []),
