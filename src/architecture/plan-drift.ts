@@ -178,6 +178,9 @@ const targets = (link: GraphLink) =>
       ? [link.targetId]
       : link.candidates.map((c) => c.id);
 
+/** The most calls of records that drift keeps at once: some megabytes. */
+const CALLS_KEPT = 50_000;
+
 /** Test seam: drift walks every planned connection, as it did before it
  * read only those from records with code; the answer is the same. */
 export const driftHooks = { everyConnection: false };
@@ -462,32 +465,42 @@ export async function planDrift(
           ? answered(source, target)
           : undefined;
       };
-      // What the code of the latest two records calls, by target, and the
-      // names of that: a general connection is asked about from both ends.
+      // What the code of the latest records calls, by target, and the names
+      // of that: many connections ask about the same few records.
+      type Called = Parameters<typeof openReason>[0];
       const calling = new Map<
         string,
-        { calls: Map<string, GraphLink>; names: Set<string | undefined> }
+        { calls: Map<string, Called>; names: Set<string | undefined> }
       >();
+      let callsKept = 0;
       const callsOf = (record: string) => {
         let found = calling.get(record);
-        if (!found) {
-          const calls = new Map<string, GraphLink>();
+        if (found) calling.delete(record);
+        else {
+          const calls = new Map<string, Called>();
           for (const row of ownedBy.all(record)) {
             const id = String(row.symbol);
             if (!ownersOf(id).includes(record)) continue;
-            for (const link of graphStore.outgoing(graph, id, "calls"))
+            for (const link of graphStore.outgoing(graph, id, "calls")) {
+              const { kind, targetName, file } = link;
+              const call = { kind, targetName, file };
               for (const target of targets(link))
-                if (!calls.has(target)) calls.set(target, link);
+                if (!calls.has(target)) calls.set(target, call);
+            }
           }
           found = {
             calls,
             names: new Set([...calls.keys()].map((id) => symbolOf(id)?.name)),
           };
+          callsKept += calls.size;
         }
-        // The latest last, the one before it kept.
-        calling.delete(record);
-        if (calling.size > 1) calling.delete(calling.keys().next().value!);
+        // The latest last; the oldest go first.
         calling.set(record, found);
+        for (const [oldest, { calls }] of calling) {
+          if (callsKept <= CALLS_KEPT || oldest === record) break;
+          calling.delete(oldest);
+          callsKept -= calls.size;
+        }
         return found;
       };
       /** A call in `source`'s code of an interface's member that `target`'s
