@@ -31,17 +31,17 @@ import {
 export interface PlaceBuilds {
   /** Conditions that some build answers otherwise than the indexed one. */
   decides: (conditions: readonly string[], file: string) => boolean;
-  /** Conditions off in the index that some build has on, or may have. */
-  elsewhere: (conditions: readonly string[], file: string) => boolean;
-  /** Whether some build of the place has the other version. */
-  lives: Map<Cause, boolean>;
+  /** Whether some build is without the one version and has the other. */
+  swaps: (cause: Cause) => boolean;
+  /** What that was, for the causes asked so far. */
+  swapped: Map<Cause, boolean>;
 }
 
-/** The version that goes in another build, or the one that comes. */
+/** The conditions of a version and of the one that can be there instead. */
 export interface Cause {
-  conditions: readonly string[];
+  gone: readonly string[];
+  comes: readonly string[];
   file: string;
-  goes: boolean;
   /** The file of the only module that can come by it: through a private field. */
   inside?: string;
 }
@@ -90,8 +90,8 @@ export function exchanges(
   const open: { from: Node; to: Node; cause: Cause }[] = [];
   const all = new Map<string, Cause>();
   const once = (cause: Cause) => {
-    const { file, goes, inside, conditions } = cause;
-    const key = [file, goes, inside, ...conditions].join("\0");
+    const { file, inside, gone, comes } = cause;
+    const key = JSON.stringify([file, inside, gone, comes]);
     if (!all.has(key)) all.set(key, cause);
     return all.get(key)!;
   };
@@ -114,19 +114,15 @@ export function exchanges(
   const compare = (versions: readonly Version[]) => {
     for (const left of versions)
       for (const right of versions) {
-        const { conditions, file } = left.conditions.length ? left : right;
+        const [gone, comes] = [left.conditions, right.conditions];
         // `From<u8>` and `From<u16>` are not two versions of one method.
         const two =
           left.trait &&
           right.trait &&
           left.trait !== right.trait &&
           lastSegment(left.trait) === lastSegment(right.trait);
-        if (left !== right && conditions.length && !two)
-          unify(
-            left.is,
-            right.is,
-            once({ conditions, file, goes: conditions === left.conditions }),
-          );
+        if (left !== right && gone.length + comes.length && !two)
+          unify(left.is, right.is, once({ gone, comes, file: left.file }));
       }
   };
   const written = (conditions: readonly string[]) =>
@@ -348,14 +344,9 @@ export function exchanged(
   const live = (cause: Cause) => {
     if (cause.inside !== undefined && !inModule(file, cause.inside))
       return false;
-    let known = place.lives.get(cause);
-    if (known === undefined) {
-      known = (cause.goes ? place.decides : place.elsewhere)(
-        cause.conditions,
-        cause.file,
-      );
-      place.lives.set(cause, known);
-    }
+    let known = place.swapped.get(cause);
+    if (known === undefined)
+      place.swapped.set(cause, (known = place.swaps(cause)));
     return known;
   };
   const some = (node: Node, crate?: string) => {

@@ -11,6 +11,7 @@ import { alternatives, valueOf } from "./cfg.js";
 import type { SelectionFacts } from "./index-selection-facts.js";
 import {
   exchanged,
+  type Cause,
   type Exchanges,
   type PlaceBuilds,
 } from "./index-exchange.js";
@@ -254,13 +255,14 @@ function placeIn(
         .map((test) => ({ build, test })),
     );
   };
+  // What the place itself needs holds wherever the place is.
+  const beside = (written: readonly string[], there: typeof home) =>
+    there === home
+      ? written.filter((each) => !conditions.includes(each))
+      : written;
   const decides = (written: readonly string[], where: string): boolean => {
     const there = all.home(where);
-    // What the place itself needs holds wherever the place is.
-    const theirs =
-      there === home
-        ? written.filter((each) => !conditions.includes(each))
-        : written;
+    const theirs = beside(written, there);
     if (!theirs.length) return false;
     const { indexed } = of(there);
     // What rust-analyzer read: every feature some unit has, and `test`.
@@ -269,14 +271,18 @@ function placeIn(
       seen.add(value(theirs, build, test));
     return seen.size > 1;
   };
-  const elsewhere = (written: readonly string[], where: string): boolean => {
-    const there = all.home(where);
+  const swaps = ({ gone, comes, file }: Cause): boolean => {
+    const there = all.home(file);
+    const [one, other] = [beside(gone, there), beside(comes, there)];
     const { indexed } = of(there);
-    return (
-      value(written, indexed, true) === false &&
-      met(where).some(
-        ({ build, test }) => value(written, build, test) !== false,
-      )
+    // The index has the one; if that is always there, it can only be hidden,
+    // by another that the index lacks.
+    if (value(one, indexed, true) === false) return false;
+    if (!one.length && value(other, indexed, true) !== false) return false;
+    return met(file).some(
+      ({ build, test }) =>
+        (!one.length || value(one, build, test) !== true) &&
+        value(other, build, test) !== false,
     );
   };
   /** Whether a place can be in a build unlike the indexed one. */
@@ -289,7 +295,7 @@ function placeIn(
         [...build.flags].some((flag) => !indexed.flags.has(flag)),
     );
   };
-  return { decides, elsewhere, lives: new Map(), unlike };
+  return { decides, swaps, swapped: new Map(), unlike };
 }
 
 /** One place's builds, worked out once per set of conditions. */
