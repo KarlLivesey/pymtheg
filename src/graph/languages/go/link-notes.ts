@@ -87,8 +87,15 @@ export function resolveWithNotes(
   context: ProjectAnalysisContext,
   moduleId: string,
   files: readonly GraphFile[],
-  resolutionFiles?: ReadonlySet<string>,
+  resolutionFiles?: Set<string>,
   source?: DependencySource,
+  /**
+   * Told what the types of each file implement. Answers with the files
+   * outside `resolutionFiles` for which that has changed: they join it.
+   */
+  implementersFound?: (
+    found: ReadonlyMap<string, string>,
+  ) => readonly GraphFile[],
 ): {
   notes: Map<string, Map<number, LinkNote>>;
   resolution: ResolutionResult;
@@ -106,15 +113,9 @@ export function resolveWithNotes(
   // sources are keys of the same file's symbols.
   const ids = new Map<string, string>();
   const id = (path: string, key: string) => ids.get(`${path}\u0000${key}`)!;
-  for (const file of files) {
-    if (file.module !== moduleId || file.result.status === "failed") continue;
-    for (const symbol of notesSymbols(projectId, file)) {
-      ids.set(`${file.path}\u0000${symbol.key}`, symbol.id);
-      symbols.push(symbol);
-    }
-    if (resolutionFiles && !resolutionFiles.has(file.path)) continue;
-    file.result.links.forEach((link, index) =>
-      links.push({
+  const linksOf = (file: GraphFile) =>
+    file.result.links.map(
+      (link, index): GraphLink => ({
         ...link,
         id: `${file.path}\u0000${index}`,
         file: file.path,
@@ -129,6 +130,14 @@ export function resolveWithNotes(
         targetStatus: null,
       }),
     );
+  for (const file of files) {
+    if (file.module !== moduleId || file.result.status === "failed") continue;
+    for (const symbol of notesSymbols(projectId, file)) {
+      ids.set(`${file.path}\u0000${symbol.key}`, symbol.id);
+      symbols.push(symbol);
+    }
+    if (!resolutionFiles || resolutionFiles.has(file.path))
+      for (const link of linksOf(file)) links.push(link);
   }
   notesProbe.symbols?.(symbols);
   const resolver = createGoResolver(
@@ -153,6 +162,12 @@ export function resolveWithNotes(
     false,
     source,
   );
+  resolver.implementersFound = (found) => {
+    for (const file of implementersFound?.(found) ?? []) {
+      resolutionFiles?.add(file.path);
+      (resolver.context.links as GraphLink[]).push(...linksOf(file));
+    }
+  };
   const decided = runGoResolver(
     resolver,
     resolutionFiles ? undefined : context.linkProgress,
