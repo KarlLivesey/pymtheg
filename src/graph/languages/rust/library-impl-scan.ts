@@ -93,6 +93,7 @@ function pairs(list: readonly string[]): Map<number, number> | undefined {
   const open: number[] = [];
   for (let i = 0; i < list.length; i++) {
     const token = list[i]!;
+    if (token.length > 1) continue;
     if (token in CLOSE) open.push(i);
     else if (token === ")" || token === "]" || token === "}") {
       const at = open.pop();
