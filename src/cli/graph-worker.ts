@@ -21,6 +21,7 @@ import {
   type GraphRequest,
   type GraphProgress,
 } from "../graph/commands.js";
+import type { DependencyGap } from "../project/dependencies.js";
 
 import { CONTROL, SECTION } from "./graph-control.js";
 
@@ -31,13 +32,24 @@ export interface GraphWorkerData {
   control: SharedArrayBuffer;
   childGroups: SharedArrayBuffer;
   progress: "all" | "tenths" | "none";
+  /** The coordinator settles packages that are not downloaded. */
+  settles: boolean;
 }
 
 /** The messages a graph worker posts to its coordinator. */
 export type GraphWorkerMessage =
   | { kind: "progress"; progress: GraphProgress }
+  | { kind: "dependencies"; root: string; gaps: readonly DependencyGap[] }
   | { kind: "result"; response: Awaited<ReturnType<typeof executeGraph>> }
   | { kind: "error"; message: string; cancelled: boolean };
+
+export type Settle = NonNullable<GraphExecutionOptions["settleDependencies"]>;
+type Settled = Awaited<ReturnType<Settle>>;
+/** What the coordinator sends: `answers` settles `dependencies`. */
+export type GraphCoordinatorMessage =
+  | { kind: "cancel" }
+  | ({ kind: "answers" } & Settled)
+  | { kind: "answers"; error: string };
 
 /** Only send the events the coordinator will use. Each phase and module
  * has its own count, and a new worker starts with no lines shown. */
@@ -75,6 +87,7 @@ export async function serveGraphRequest(
   > = {},
   childGroups?: SharedArrayBuffer,
   progress: GraphWorkerData["progress"] = "all",
+  settles = false,
 ): Promise<void> {
   // Child process groups go into the coordinator's registry (C-54), so the
   // coordinator can kill them after terminating this worker.
@@ -83,8 +96,23 @@ export async function serveGraphRequest(
   const cancel = new AbortController();
   const post = (message: GraphWorkerMessage) =>
     parentPort!.postMessage(message);
-  const onMessage = (message: { kind?: string }) => {
-    if (message?.kind === "cancel") cancel.abort();
+  let settled: ((message: GraphCoordinatorMessage) => void) | undefined;
+  const onMessage = (message: GraphCoordinatorMessage) => {
+    if (message.kind === "cancel") cancel.abort();
+    // A cancel ends the wait for the answers too.
+    settled?.(message);
+  };
+  // Only the coordinator's thread can ask on the terminal.
+  const settleDependencies: Settle = async (root, gaps) => {
+    const answered = new Promise<GraphCoordinatorMessage>(
+      (resolve) => (settled = resolve),
+    );
+    post({ kind: "dependencies", root, gaps });
+    const message = await answered;
+    cancel.signal.throwIfAborted();
+    if ("error" in message) throw Error(message.error);
+    if (message.kind === "cancel") throw Error("Cancelled");
+    return message;
   };
   parentPort!.on("message", onMessage);
   // C-50 review: every checkpoint of the command (each abort check) also
@@ -109,6 +137,7 @@ export async function serveGraphRequest(
   try {
     const response = await executeGraph(request, {
       ...options,
+      ...(settles && { settleDependencies }),
       signal: cancel.signal,
       progress: progressReporter(progress, post),
       // Only a module's synchronous call is the module section: while its

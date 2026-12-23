@@ -247,6 +247,7 @@ export async function analyzeModule(
   // records: those are of one sort.
   const scoped = reuse && !changedOwnContexts(run, module).length;
   const kinds =
+    store.filesAt &&
     (setting === undefined || setting === false || setting === null) &&
     (scoped || keeping)
       ? module.analysisLinkKinds

@@ -2,6 +2,7 @@
 import ts from "typescript";
 import { anchorOf } from "./symbols-anchor.js";
 import { isStatementContainer, rootDeclaration } from "./symbols-syntax.js";
+import { walkedFile } from "./symbols-walk.js";
 
 /**
  * Local bindings: a parameter, a local variable or destructured name, or a
@@ -10,47 +11,15 @@ import { isStatementContainer, rootDeclaration } from "./symbols-syntax.js";
  * or names a type of that name, so plain locals never become symbols. The
  * test is syntax only, so every program gives a file the same keys. A local
  * binding never owns or contains another symbol.
+ *
+ * What a local binding is: its symbol kind, or undefined when it is not one.
  */
-interface UsedNames {
-  values: ReadonlySet<string>;
-  types: ReadonlySet<string>;
-}
-const usedNames = new WeakMap<ts.SourceFile, UsedNames>();
-
-function namesOf(file: ts.SourceFile): UsedNames {
-  const known = usedNames.get(file);
-  if (known) return known;
-  const values = new Set<string>();
-  const types = new Set<string>();
-  const value = (expression: ts.Node) => {
-    if (ts.isIdentifier(expression)) values.add(expression.text);
-  };
-  const walk = (node: ts.Node): void => {
-    if (ts.isCallExpression(node) || ts.isNewExpression(node))
-      value(node.expression);
-    else if (ts.isTaggedTemplateExpression(node)) value(node.tag);
-    else if (ts.isJsxOpeningElement(node) || ts.isJsxSelfClosingElement(node))
-      value(node.tagName);
-    else if (ts.isExpressionWithTypeArguments(node)) {
-      value(node.expression);
-      if (ts.isIdentifier(node.expression)) types.add(node.expression.text);
-    } else if (ts.isTypeReferenceNode(node) && ts.isIdentifier(node.typeName))
-      types.add(node.typeName.text);
-    ts.forEachChild(node, walk);
-  };
-  walk(file);
-  const names = { values, types };
-  usedNames.set(file, names);
-  return names;
-}
-
-/** What a local binding is: its symbol kind, or undefined when it is not one. */
 export function localBindingKind(node: ts.Node): string | undefined {
   if (
     (ts.isInterfaceDeclaration(node) || ts.isTypeAliasDeclaration(node)) &&
     !isStatementContainer(node.parent)
   )
-    return namesOf(node.getSourceFile()).types.has(node.name.text)
+    return walkedFile(node.getSourceFile()).types.has(node.name.text)
       ? ts.isInterfaceDeclaration(node)
         ? "interface"
         : "type"
@@ -64,7 +33,7 @@ export function localBindingKind(node: ts.Node): string | undefined {
     // A JSDoc function type's parameters can have no name.
     !node.name ||
     !ts.isIdentifier(node.name) ||
-    !namesOf(node.getSourceFile()).values.has(node.name.text) ||
+    !walkedFile(node.getSourceFile()).values.has(node.name.text) ||
     anchorOf(node)
   )
     return undefined;
