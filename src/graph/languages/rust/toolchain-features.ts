@@ -334,6 +334,19 @@ export async function chooseFeatures(
       why: `Cargo cannot turn it on with the others: ${why}`,
     });
   }
+  // One that is left out by itself can come with another package's.
+  const together =
+    taken.length && choice.left.length ? await metadata(all(), locked) : "";
+  if (typeof together !== "string") {
+    const on = new Map(
+      together.resolve?.nodes.map(({ id, features = [] }) => [id, features]),
+    );
+    choice.left = choice.left.flatMap(({ folder, features, why }) => {
+      const here = on.get(members.get(folder)?.id ?? "") ?? [];
+      const off = features.filter((name) => !here.includes(name));
+      return off.length ? [{ folder, features: off, why }] : [];
+    });
+  }
   choice.args = taken.length ? ["--features", all().join(",")] : [];
   choice.taken = taken.map(({ folder, name, features }) => ({
     folder,

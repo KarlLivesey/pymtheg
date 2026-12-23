@@ -12,6 +12,7 @@ import {
   markRun,
   recordFinish,
 } from "../store-run-state.js";
+import { linkRemaining } from "./decisions.js";
 import { emptyGraph, finishTables, givePagesBack } from "./schema.js";
 import {
   commitWrites,
@@ -45,6 +46,8 @@ export const claimFirstIndex = (
     emptyGraph(store.db);
     store.readsAnalysed = false;
     store.changedFiles = undefined;
+    for (const file of store.heldLinks?.files() ?? [])
+      store.heldLinks!.release(file);
     return true;
   });
 
@@ -70,6 +73,17 @@ export function claimEdits(store: NumberedStore, baseline: number): boolean {
  * Nobody writes a graph by number but in a run that took it. */
 export const runSequence = (store: NumberedStore): number =>
   indexRevision(store);
+
+/** `runSequence` with the last finished run's own mark: a copy of the store
+ * that went another way may have come to the same number, never to both. */
+export const leftState = (
+  store: NumberedStore,
+  sequence = runSequence(store),
+  run = statement(
+    store,
+    "SELECT value FROM graph_meta WHERE key='last-run'",
+  ).get()?.value,
+): string => `${sequence} ${String(run)}`;
 
 /** Marks the store as this run's in a transaction of its own, unless `take`
  * leaves it. */
@@ -111,6 +125,10 @@ function endRun(
     last();
     if (completed) recordFinish(store.db, completed);
     advanceSequence(store.db);
+    statement(
+      store,
+      "INSERT OR REPLACE INTO graph_meta VALUES ('last-run',?)",
+    ).run(store.run!);
     sequence = runSequence(store);
     return 0;
   });
@@ -143,6 +161,7 @@ export function finishFirstIndex(
   store: NumberedStore,
   completed: Completed = new Map(),
 ): number {
+  linkRemaining(store);
   const sequence = endRun(store, completed, () => {
     const open = statement(
       store,

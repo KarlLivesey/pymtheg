@@ -36,6 +36,8 @@ export interface PlaceBuilds {
 export interface Cause {
   gone: readonly string[];
   comes: readonly string[];
+  /** Both can be there at once, so the index must be without the other. */
+  apart?: true | undefined;
   file: string;
 }
 /** What another can stand for, and that other. */
@@ -74,7 +76,12 @@ export function exchanges(
   const open: { from: Node; to: Node; cause: Cause }[] = [];
   const all = new Map<string, Cause>();
   const once = (cause: Cause) => {
-    const key = JSON.stringify([cause.file, cause.gone, cause.comes]);
+    const key = JSON.stringify([
+      cause.file,
+      cause.gone,
+      cause.comes,
+      cause.apart,
+    ]);
     if (!all.has(key)) all.set(key, cause);
     return all.get(key)!;
   };
@@ -89,13 +96,20 @@ export function exchanges(
     is: Type;
     conditions: readonly string[];
     file: string;
+    /** Whether a glob brings it, or a trait. */
+    glob?: true;
+    trait?: true;
   }
   const compare = (versions: readonly Version[]) => {
     for (const left of versions)
       for (const right of versions) {
         const [gone, comes] = [left.conditions, right.conditions];
         if (left !== right && gone.length + comes.length)
-          unify(left.is, right.is, once({ gone, comes, file: left.file }));
+          unify(
+            left.is,
+            right.is,
+            once({ gone, comes, apart: left.trait, file: left.file }),
+          );
       }
   };
   const written = (conditions: readonly string[]) =>
@@ -103,13 +117,12 @@ export function exchanges(
   const groups = new Map<string, Version[]>();
   const keyOf = ({ file, scope }: Site, name: string, owner = "") =>
     [file, scope, owner, name].join("\0");
+  const conditionsOf = (fact: SymbolFact) =>
+    written([...fact.conditions, ...(moduleChain.get(fact.id) ?? [])]);
   for (const fact of symbolFact.values()) {
     if (fact.kind === "impl" || !fact.name) continue;
     const { file } = fact;
-    const conditions = written([
-      ...fact.conditions,
-      ...(moduleChain.get(fact.id) ?? []),
-    ]);
+    const conditions = conditionsOf(fact);
     const key = keyOf(fact, fact.name, fact.owner);
     add(groups, key, { is: whole([fact.id]), conditions, file });
     // One with conditions hides what its type else has by that name.
@@ -152,14 +165,26 @@ export function exchanges(
           file,
         })),
       );
-    compare(
-      fact.twiceTyped.map(({ text, conditions }) => ({
+    for (const { name, text, conditions } of fact.fieldVersions)
+      add(groups, [fact.id, name].join("\0"), {
         is: typed(text, fact),
         conditions,
         file,
-      })),
-    );
+      });
   }
+  // A type that has another trait in another build has that trait's methods.
+  for (const [type, impls] of traits)
+    for (const { trait, impl } of impls) {
+      const conditions = conditionsOf(impl);
+      for (const node of conditions.length ? trait : [])
+        for (const [name, nodes] of members.get(node) ?? [])
+          add(groups, ["", "", type, name].join("\0"), {
+            is: leaf(outside(node) ? [] : nodes),
+            conditions,
+            file: impl.file,
+            trait: true,
+          });
+    }
   for (const [file, uses] of importsByFile) {
     const globs = new Map<string, Version[]>();
     for (const use of uses) {
@@ -179,9 +204,17 @@ export function exchanges(
           file,
         });
     }
-    for (const versions of globs.values())
+    for (const [scope, versions] of globs) {
       if (versions.some(({ conditions }) => conditions.length))
         compare(versions);
+      // A name of the module's own hides what a glob brings, where it is there.
+      for (const { is, conditions } of versions)
+        for (const [name, nodes] of is.is.flatMap((n) => [...contents(n)])) {
+          const known = groups.get(keyOf({ file, scope }, name));
+          if (known?.every((each) => each.conditions.length || each.glob))
+            known.push({ is: whole(nodes), conditions, file, glob: true });
+        }
+    }
   }
   for (const versions of groups.values())
     if (versions.length > 1) compare(versions);
@@ -219,6 +252,8 @@ export function exchanges(
           b ? typed(b.type ?? "", b) : leaf([ANY]),
           cause,
         );
+      if (a.takes && b?.takes)
+        unify(typed(a.takes, a), typed(b.takes, b), cause);
       continue;
     }
     if (a?.kind === "macro") {

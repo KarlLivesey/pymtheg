@@ -47,6 +47,7 @@ export interface Metadata {
     source?: string | null;
     targets: MetadataTarget[];
     features?: Record<string, string[]>;
+    dependencies?: { name: string; kind: string | null; features?: string[] }[];
     edition?: string;
     repository?: string | null;
     authors?: string[];

@@ -24,6 +24,7 @@ import {
   finishEdits,
   finishFirstIndex,
   isFinished,
+  leftState,
   runSequence,
 } from "./run.js";
 import { inOneWrite, type NumberedStore } from "./store.js";
@@ -39,6 +40,7 @@ export function beginIndexRun(store: NumberedStore): boolean {
       state: "pending",
       first: !isFinished(store),
       sequence: runSequence(store),
+      left: leftState(store),
     };
   } finally {
     letGo();
@@ -61,12 +63,11 @@ export function verifyIndexCapture(
   store.verify = verify;
   store.staleGoesOn = goOn;
 }
-/** `runSequence` as this connection's index run began, and as its last
- * finished one left it: the graph is unchanged while it is that. */
-export const baselineSequence = ({ indexRun }: NumberedStore) =>
-  indexRun.state === "idle" ? undefined : indexRun.sequence;
-export const finishedSequence = ({ lastRun }: NumberedStore) =>
-  lastRun?.sequence;
+/** `leftState` as this connection's index run began, and as its last finished
+ * one left it: the graph is unchanged while it is that. */
+export const baselineState = ({ indexRun }: NumberedStore) =>
+  indexRun.state === "idle" ? undefined : indexRun.left;
+export const finishedState = ({ lastRun }: NumberedStore) => lastRun?.left;
 /** Takes the store for the run, unless it has it. */
 export function claimIndexRun(store: NumberedStore): void {
   const run = store.indexRun;
@@ -95,12 +96,15 @@ export function finishIndexRun(
   try {
     // An empty project has a finished graph too.
     if (incomplete || run.first) claimIndexRun(store);
-    const claimed = store.run !== undefined;
+    const mark = store.run;
+    const claimed = mark !== undefined;
     const finish = run.first ? finishFirstIndex : finishEdits;
+    const sequence = claimed
+      ? finish(store, incomplete ? null : completed)
+      : run.sequence;
     store.lastRun = {
-      sequence: claimed
-        ? finish(store, incomplete ? null : completed)
-        : run.sequence,
+      sequence,
+      left: claimed ? leftState(store, sequence, mark) : run.left,
       claimed,
       stale: incomplete || store.captureStale,
       observedCompletion: run.observedCompletion,
@@ -157,7 +161,9 @@ export function invalidateGraphCommandState(store: NumberedStore): void {
   if (run?.claimed || !hasCompletion(store)) return;
   inOneWrite(store, () => {
     withdrawCompletion(store, run?.observedCompletion);
-    if (run) run.sequence = runSequence(store);
+    if (!run) return;
+    run.sequence = runSequence(store);
+    run.left = leftState(store);
   });
 }
 /** Runs several reads on one state of the graph. */

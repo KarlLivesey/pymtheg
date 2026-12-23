@@ -38,6 +38,7 @@ import {
   heldRecord,
   heldRecords,
   releaseHeld,
+  releaseHeldAt,
   reviseStagedResults,
   stageResult,
   type ParseStaging,
@@ -76,6 +77,9 @@ export interface AnalysisRun {
   staging: ParseStaging;
   reusing: ReadonlySet<string>;
   previousFiles: Map<string, GraphFile>;
+  /** The records of reusing modules' files that are gone; present when any
+   * file came or went. */
+  removedFiles?: readonly GraphFile[];
   /** Each dependency-input module's stored input records. */
   dependencies: Map<string, ContextFile[]>;
   unreadable: ReadonlySet<string>;
@@ -130,6 +134,8 @@ async function unchangedModule(
 ): Promise<boolean> {
   if (!run.reusing.has(module.id) || run.options.settingsUnchanged?.() !== true)
     return false;
+  // Which files there are is something it reads.
+  if (run.removedFiles && !module.readsOwnFilesOnly) return false;
   const setting = run.options.toolchains?.[module.id];
   if (setting !== undefined && setting !== false && setting !== null)
     return false;
@@ -454,8 +460,19 @@ export async function analyzeModule(
           ...(reuse
             ? {
                 previousFiles: new Map(
-                  heldPaths.map((path) => [path, previousFiles.get(path)!]),
+                  heldPaths.flatMap((path) => {
+                    const file = previousFiles.get(path);
+                    return file ? [[path, file]] : [];
+                  }),
                 ),
+                ...(run.removedFiles && {
+                  removedFiles: run.removedFiles.filter(
+                    (file) => file.module === module.id,
+                  ),
+                  previousOtherFiles: run.oldFiles
+                    .filter((file) => file.module !== module.id)
+                    .sort((a, b) => compare(a.path, b.path)),
+                }),
                 ...(store.analysisLinksAt && {
                   previousLinks: async (paths: ReadonlySet<string>) =>
                     await store.analysisLinksAt!(
@@ -614,7 +631,7 @@ export async function analyzeModule(
       report.indexed += heldPaths.filter((path) =>
         analyzedPaths.has(path),
       ).length;
-      for (const page of results.pages()) {
+      for (const page of results.takePages()) {
         const records = await recordsAt(page);
         for (const answered of page) {
           const item =
@@ -644,6 +661,12 @@ export async function analyzeModule(
           report.analyzed++;
           await serveOthers();
         }
+        // Written: the links are held for their decisions (HeldLinks), and
+        // the parse is not needed beside them.
+        releaseHeldAt(
+          staging,
+          page.map((file) => file.path),
+        );
       }
     }),
   );

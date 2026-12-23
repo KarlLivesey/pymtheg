@@ -167,7 +167,10 @@ export function meanings(
 
   const members = new Map<Node, Map<string, Node[]>>();
   const methods = new Map<string, Node[]>();
-  const traits = new Map<Node, { trait: Node[]; written: Type }[]>();
+  const traits = new Map<
+    Node,
+    { trait: Node[]; written: Type; impl: SymbolFact }[]
+  >();
   for (const fact of symbolFact.values()) {
     const impl =
       fact.kind === "impl"
@@ -176,7 +179,7 @@ export function meanings(
     if (impl) {
       const written = typed(impl[1]!, fact);
       for (const node of typed(impl[2]!, fact).is)
-        add(traits, named(node), { trait: written.is, written });
+        add(traits, named(node), { trait: written.is, written, impl: fact });
     }
     const holders = fact.owner
       ? meant([fact.owner], fact)
@@ -231,6 +234,15 @@ export function meanings(
       for (const use of importsByFile.get(at.file) ?? [])
         if (use.scope === at.scope && !use.glob)
           add(out, use.name, ...brought(use, at));
+      for (const use of importsByFile.get(at.file) ?? [])
+        if (use.scope === at.scope && use.glob)
+          for (const module of meant(
+            use.path.replace(/::\*$/, "").split("::"),
+            at,
+            true,
+          ))
+            for (const [name, nodes] of contents(module))
+              if (!out.has(name)) out.set(name, nodes);
     };
     const fact = symbolFact.get(node);
     if (fact?.identity === "$crate") take({ file: fact.file, scope: "" });

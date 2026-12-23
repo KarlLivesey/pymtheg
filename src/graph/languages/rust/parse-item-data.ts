@@ -49,6 +49,15 @@ export type ProcMacroRole = {
   conditional: boolean;
 };
 
+/** What the functions and closures a function takes are given. */
+function takes(n: Node) {
+  const given = n.children
+    .filter((c) => /parameters|where_clause/.test(c.type))
+    .flatMap((c) => descendantsOfType(c, "function_type"))
+    .map((c) => field(c, "parameters")?.text ?? "()");
+  return given.length ? { takes: given.join() } : {};
+}
+
 export function itemData(
   cx: ParseContext,
   n: Node,
@@ -157,6 +166,7 @@ export function itemData(
     ...(actualKind === "function" || actualKind === "method"
       ? {
           returnType: field(n, "return_type")?.text ?? "",
+          ...takes(n),
           signatureGenerics: genericBindings(n),
           ...(n.namedChildren.some(
             (c) =>
@@ -233,9 +243,23 @@ export function itemData(
                 )
                 .map((c) => compact(field(c, "name")!.text))
             : [];
+          // One written once per build has a type for each.
+          const fieldVersions = (named?.namedChildren ?? []).flatMap((c) => {
+            const name = compact(field(c, "name")?.text ?? "");
+            return gatedFields.indexOf(name) !== gatedFields.lastIndexOf(name)
+              ? [
+                  {
+                    name,
+                    text: field(c, "type")?.text ?? "",
+                    conditions: conditionsOn(c),
+                  },
+                ]
+              : [];
+          });
           return {
             fields,
             ...(gatedFields.length ? { gatedFields } : {}),
+            ...(fieldVersions.length ? { fieldVersions } : {}),
             typeGenerics:
               field(
                 n.type === "enum_variant" ? (parentOf(parentOf(n)) ?? n) : n,

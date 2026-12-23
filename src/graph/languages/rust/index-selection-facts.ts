@@ -19,12 +19,14 @@ export type SymbolFact = {
   owner?: string;
   /** The type written of what it gives: a result, a value, an alias. */
   type?: string;
+  /** What the functions and closures it takes are given. */
+  takes?: string;
   /** The files a module may be, and those only some build has it in. */
   files: string[];
   alternatives: { files: string[]; conditions: string[] }[];
   otherwise: string[];
-  /** Types written in it for some builds only, where a field is written twice. */
-  twiceTyped: { text: string; conditions: string[] }[];
+  /** The types of its fields that are written once per build. */
+  fieldVersions: { name: string; text: string; conditions: string[] }[];
   /** The names a macro writes. */
   body: string[];
   file: string;
@@ -137,10 +139,9 @@ export const fileModule = (file: string) => {
   if (["mod", "lib", "main"].includes(parts.at(-1)!)) parts.pop();
   return parts.join("::");
 };
-/** The module path a glob names, from its file, scope and written path. */
-const globModule = (file: string, scope: string, written: string) => {
-  const path = (module: string) => (module ? module.split("::") : []);
-  let at = [...path(fileModule(file)), ...path(scope)];
+/** The module path a glob names, from its scope and written path. */
+const globModule = (scope: string, written: string) => {
+  let at = scope ? scope.split("::") : [];
   for (const segment of written.replace(/::\*$/, "").split("::")) {
     if (segment === "crate") at = [];
     else if (segment === "super") at = at.slice(0, -1);
@@ -173,12 +174,12 @@ function symbolFacts(
       const near = (path: string) =>
         posix.normalize(posix.join(posix.dirname(f.path), path));
       const base = f.path.replace(/(?:(?<=^|\/)(?:mod|lib|main))?\.rs$/, "");
-      const gated = ((data.gatedFields ?? []) as Json[]).map(String);
       symbolFact.set(id, {
         id,
         scope: typeof data.scope === "string" ? data.scope : "",
         ...(owner === undefined ? {} : { owner }),
         ...(type === undefined ? {} : { type }),
+        ...(typeof data.takes === "string" ? { takes: data.takes } : {}),
         files:
           symbol.kind === "module" && data.inline === false
             ? [
@@ -196,20 +197,8 @@ function symbolFacts(
         otherwise: [`${symbol.name}.rs`, `${symbol.name}/mod.rs`]
           .map((path) => posix.join(base, path))
           .filter((path) => byPath.has(path)),
-        twiceTyped:
-          new Set(gated).size < gated.length
-            ? byPath.get(f.path)!.result.links.flatMap((l) => {
-                const { conditions } = (l.data ?? {}) as {
-                  conditions?: string[];
-                };
-                return l.kind === "types" &&
-                  conditions?.length &&
-                  symbol.range.start <= l.range.start &&
-                  l.range.end <= symbol.range.end
-                  ? [{ text: l.targetName, conditions }]
-                  : [];
-              })
-            : [],
+        fieldVersions: (data.fieldVersions ??
+          []) as SymbolFact["fieldVersions"],
         body: (data.macroNames ?? []) as string[],
         file: f.path,
         kind: symbol.kind,
@@ -359,18 +348,24 @@ function importFacts(
         selectedImportNames.set(name, named);
       }
       if (conditions.length && glob) {
-        const module = globModule(f.path, selected.scope, l.targetName);
-        const list = selectedGlobsByModule.get(module) ?? [];
-        list.push(selected);
-        selectedGlobsByModule.set(module, list);
+        // As written, and from the file's own module.
+        const { scope } = selected;
+        const full = [fileModule(f.path), scope].filter(Boolean).join("::");
+        for (const module of new Set(
+          [scope, full].map((from) => globModule(from, l.targetName)),
+        )) {
+          const list = selectedGlobsByModule.get(module) ?? [];
+          list.push(selected);
+          selectedGlobsByModule.set(module, list);
+        }
       } else if (conditions.length)
         for (const target of [
-          ...(typeof data.tc === "string"
-            ? [data.tc]
-            : resolved
-              ? [resolved]
-              : []),
+          ...(resolved ? [resolved] : []),
           ...(resolution?.candidateIds ?? []),
+          // And what rust-analyzer says it is.
+          ...(typeof data.tc === "string" && data.tc !== resolved
+            ? [data.tc]
+            : []),
         ]) {
           const list = selectedImportsByTarget.get(target) ?? [];
           list.push(selected);

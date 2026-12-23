@@ -76,11 +76,14 @@ test(
           // prints for `other`, and through a type that is another one then.
           '#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\nmod kinds;\npub fn session() -> kinds::Context {\n    kinds::Context {}\n}\npub fn uses_session() {\n    session().value();\n}\npub fn handle() -> kinds::Handle {\n    kinds::Handle {}\n}\n#[cfg(all(feature = "other", not(feature = "third")))]\npub fn backend() {}\n#[cfg(any(not(feature = "other"), feature = "third"))]\npub fn backend() {}\npub fn plain(y: &Two) {\n    y.value();\n}\n' +
           // The same type by another name, and as a function pointer's argument.
-          "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\npub struct Held {\n    #[cfg(test)]\n    pub kind: One,\n    #[cfg(not(test))]\n    pub kind: Two,\n}\npub fn uses_held(held: &Held) {\n    held.kind.value();\n}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n" +
+          "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\npub struct Held {\n    #[cfg(test)]\n    pub kind: One,\n    #[cfg(not(test))]\n    pub kind: Two,\n}\npub fn uses_held(held: &Held) {\n    held.kind.value();\n}\nmod common {\n    pub fn fetch() {}\n}\nmod mock {\n    pub fn fetch() {}\n}\nuse common::*;\n#[cfg(test)]\nuse mock::fetch;\npub fn load() {\n    fetch();\n}\npub trait Mock {\n    fn go(&self) {}\n}\npub trait Live {\n    fn go(&self) {}\n}\npub struct Env;\n#[cfg(test)]\nimpl Mock for Env {}\n#[cfg(not(test))]\nimpl Live for Env {}\npub fn uses_env() {\n    Env.go();\n}\n#[cfg(test)]\npub fn apply(_: fn(One)) {}\n#[cfg(not(test))]\npub fn apply(_: fn(Two)) {}\npub fn uses_apply() {\n    apply(|v| v.value());\n}\n#[cfg(bundled)]\npub fn bundled() {}\n#[cfg(not(bundled))]\npub fn bundled() {}\nmod chooser;\nmod fake;\npub fn read() {}\npub trait Encode {\n    fn encode(&self);\n}\nimpl Encode for u64 {\n    fn encode(&self) {}\n}\nimpl Encode for u8 {\n    fn encode(&self) {}\n}\npub struct Message {\n    #[cfg(test)]\n    pub data: u64,\n    #[cfg(not(test))]\n    pub data: u8,\n}\npub fn send(m: &Message) {\n    m.data.encode();\n}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n" +
           // Two features the code refuses together, and one that code asks for.
           '#[cfg(all(feature = "fast", feature = "rival"))]\ncompile_error!("not both");\n#[cfg(feature = "rival")]\nfn rival() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n#[cfg(feature = "other")]\npub fn asks() {\n    by_other();\n}\n',
         // A type's name in another module, and a third feature that decides
         // between two versions of a function.
+        "app/src/fake.rs": "pub fn read() {}\n",
+        "app/src/chooser.rs":
+          "#[cfg(test)]\nuse crate::fake;\n#[cfg(test)]\nuse fake::*;\n#[cfg(not(test))]\nuse super::*;\npub fn load() {\n    read();\n}\n",
         "app/src/kinds.rs":
           '#[cfg(feature = "other")]\npub type Handle = crate::One;\n#[cfg(not(feature = "other"))]\npub type Handle = crate::Two;\n#[cfg(test)]\npub type Context = crate::One;\n#[cfg(not(test))]\npub type Context = crate::Two;\n',
         "app/build.rs": readFileSync(
@@ -88,10 +91,10 @@ test(
           "utf8",
         ).replace(
           "fn main() {",
-          'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }',
+          'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
         ),
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    platform::held().value();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
-        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nrival = []\nother = ["platform/alt"]\nthird = []\n`,
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
+        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nrival = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n`,
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
         "Cargo.lock": readFileSync(join(project, "Cargo.lock"), "utf8").replace(
@@ -99,9 +102,9 @@ test(
           ' "macros",\n "platform-core",\n]\n\n[[package]]\nname = "platform-core"\nversion = "0.1.0"\n',
         ),
         "platform/Cargo.toml":
-          '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\n',
+          '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\n',
         "platform/src/lib.rs":
-          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\npub fn held() -> Handle {\n    Handle {}\n}\n',
+          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\npub fn held() -> Handle {\n    Handle {}\n}\n',
         // One link behind a feature is not worth a second run.
         "macros/Cargo.toml": `${readFileSync(join(project, "macros/Cargo.toml"), "utf8")}\n[features]\nrare = []\n`,
         "macros/src/lib.rs": `${readFileSync(join(project, "macros/src/lib.rs"), "utf8")}#[cfg(feature = "rare")]\nfn rarely() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n`,
@@ -228,12 +231,13 @@ test(
           of.links
             .filter((l) => l.file === "app/src/fast.rs" && l.kind === "calls")
             .sort((a, b) => a.range.start - b.range.start)
-            .slice(0, 11)
+            .slice(0, 13)
             .map((l) => [l.targetName, l.targetSymbol?.identity])
             .sort(),
           [
             // Another version where only `fast` is on.
             ["crate::backend", undefined],
+            ["crate::bundled", undefined],
             ["crate::by_other", undefined],
             ["crate::flagged", undefined],
             ["crate::handle().value", undefined],
@@ -242,6 +246,8 @@ test(
             ["crate::picked", undefined],
             ["crate::single", "single"],
             // Through a dependency by the name `app` gives it.
+            // The tests are built with another feature of it than the program.
+            ["platform::choose", undefined],
             ["platform::held().value", undefined],
             ["platform::held", "held"],
             ["x.value", undefined],
@@ -288,6 +294,16 @@ test(
       assert.deepEqual(calls(dump, "opened().value"), [undefined]);
       assert.deepEqual(calls(dump, "h.value"), [undefined]);
       assert.deepEqual(calls(dump, "held.kind.value"), [undefined]);
+      assert.deepEqual(calls(dump, "m.data.encode"), [undefined]);
+      assert.deepEqual(calls(dump, "fetch"), [undefined]);
+      assert.deepEqual(
+        dump.links
+          .filter((l) => l.file === "app/src/chooser.rs" && l.kind === "calls")
+          .map((l) => l.targetSymbol?.identity),
+        [undefined],
+      );
+      assert.deepEqual(calls(dump, "Env.go"), [undefined]);
+      assert.deepEqual(calls(dump, "v.value"), [undefined]);
       // No answer of the default build's code goes, and none is replaced.
       const answers = (of) =>
         of.links

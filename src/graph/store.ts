@@ -4,11 +4,11 @@
 export { atSyntaxLevel } from "./numbered/read.js";
 export * from "./numbered/reads.js";
 export {
-  baselineSequence,
+  baselineState,
   beginIndexRun,
   claimIndexRun,
   completeGraphCommandState,
-  finishedSequence,
+  finishedState,
   finishIndexRun,
   invalidateGraphCommandState,
   readCommandSnapshot,

@@ -17,13 +17,9 @@ import {
 } from "./index-input.js";
 import { lastSegment, selectionFacts } from "./index-selection-facts.js";
 import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
-import {
-  differsByBuild,
-  narrowBuilds,
-  openBuilds,
-  type Builds,
-} from "./index-builds.js";
-import { exchanges } from "./index-exchange.js";
+import { differsAt, differsByBuild, openBuilds } from "./index-builds.js";
+import { narrowBuilds, openPlaces, type Places } from "./index-narrow.js";
+import { exchanged, exchanges } from "./index-exchange.js";
 import { offReason } from "./toolchain-features.js";
 import { wantedFeatures } from "./cfg.js";
 import {
@@ -249,6 +245,8 @@ export function decideToolchain(
   const off = switchedOffCode(toolchain.switchedOff, byPath, moduleOf);
   const modules = new Map(updated.map((f) => [f.path, moduleOf(f.path)]));
   const builds = openBuilds(toolchain.builds);
+  const allFeatures = openBuilds(toolchain.allFeaturesBuilds);
+  const places = openPlaces(toolchain.builds);
   const pairs = exchanges(
     checkout,
     new Map(
@@ -269,30 +267,48 @@ export function decideToolchain(
     target: string | undefined,
     library?: { unit: string; symbol: string },
   ) => {
-    const own = ((rest.conditions ?? []) as Json[]).map(String);
-    const differs = (from: Builds, module: readonly string[]) =>
+    const { configuration, enclosing } = (trace ?? {}) as {
+      configuration?: string;
+      enclosing?: string;
+    };
+    const second = configuration ?? toolchain.configurations?.[file];
+    const module = modules.get(file) ?? [];
+    // The builds Cargo makes for this run are asked first, by themselves.
+    if (
       differsByBuild(
         checkout,
-        pairs,
-        from,
+        second ? allFeatures : builds,
         file,
-        link.targetName.replace(/<.*>/, "").split(/::|\./).at(-1)!.trim(),
-        [...module, ...own],
-        (trace as { enclosing?: string } | undefined)?.enclosing,
+        link,
+        rest,
+        module,
+        trace,
         target,
-        library,
-      );
-    const module = modules.get(file) ?? [];
-    if (
-      !(trace as { configuration?: string } | undefined)?.configuration &&
-      !toolchain.configurations?.[file]
+      )
     )
-      return differs(builds, module);
+      return true;
+    const own = ((rest.conditions ?? []) as Json[]).map(String);
+    const called = link.targetName
+      .replace(/<.*>/, "")
+      .split(/::|\./)
+      .at(-1)!
+      .trim();
+    const turns = (at: ReturnType<Places>) =>
+      exchanged(pairs, at, file, target, library, called, enclosing);
+    if (!second) return turns(places(file, [...module, ...own]));
     // The second pass has every feature on: with those this code asks for,
     // whatever else is on, the answer must be the same.
     const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
     const ways = narrowed(file, [...outer, ...own]);
-    return !ways || ways.some((builds) => differs(builds, outer));
+    return (
+      !ways ||
+      ways.some((way) => {
+        const at = way(file, [...outer, ...own]);
+        return (
+          turns(at) || differsAt(checkout, at, file, link, rest, trace, target)
+        );
+      })
+    );
   };
   updated.forEach((f, i) => {
     const a = byPath.get(f.path);
