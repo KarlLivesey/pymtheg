@@ -631,8 +631,9 @@ async function oneSavedGraph(modules) {
     const stopping = await readFile(dependency);
     const readable = lines("package deep", "type T struct{ F int }");
     await writeFile(dependency, readable);
-    // No cache folder: every analysis needs the reader.
+    // A file is no cache folder: every analysis needs the reader.
     process.env.PYMTHEG_CACHE_HOME = join(product, "none");
+    await writeFile(process.env.PYMTHEG_CACHE_HOME, "");
     const graph = (command, options) =>
       executeGraph({ command, root, ...options });
     const whole = (await graph("index")).counts;
@@ -867,6 +868,10 @@ test("a member of a dependency type is its declaring owner, read from the module
       // one is inside the checkout.
       process.env.PYMTHEG_CACHE_HOME = join(cache, "linked", "not", "yet");
       assert.equal(await dependencyReadsFolder(checkout), undefined);
+      // One that is not made yet outside the checkout is made and used.
+      process.env.PYMTHEG_CACHE_HOME = join(cache, "first", "run");
+      const made = await dependencyReadsFolder(checkout);
+      assert.ok((await stat(made)).isDirectory());
       process.env.PYMTHEG_CACHE_HOME = previousCache;
       assert.ok(await dependencyReadsFolder(checkout));
       // Pruning, eight days on: an unused build's folder and an abandoned
