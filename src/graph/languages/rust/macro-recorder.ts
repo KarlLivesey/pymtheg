@@ -36,8 +36,6 @@ export type Span = [
 ];
 export type ExpansionRecord =
   | { protocol: number }
-  /** The package's folder in which a macro wrote code that names a file. */
-  | { leads: string }
   /** Nothing more is recorded: the record is incomplete. */
   | { over: string }
   /** A macro that gave no expansion, or a library that could not be read. */
@@ -387,7 +385,6 @@ export function macroRecorder(
   const kinds = new Map<string, string>();
   const requests: string[] = [];
   const failed = new Set<string>();
-  const leads = new Set<string>();
   const fail = (what: string, call?: { dir: string; names: WrittenName[] }) => {
     const key = `${what} ${call?.names.join() ?? ""}`;
     if (!failed.has(key)) record({ failed: what, ...call });
@@ -434,17 +431,6 @@ export function macroRecorder(
             { dir, names: writtenNames(macro_body, span_data_table) },
           );
         return;
-      }
-      // What the macro was given is read in the source (toolchain-made-of.ts).
-      const wrote = (word: string) =>
-        line.includes(`"${word}"`) && !request.includes(`"${word}"`);
-      if (wrote("include") || (wrote("path") && line.includes('"mod"'))) {
-        const { env } = (
-          JSON.parse(request) as { ExpandMacro: { env: [string, string][] } }
-        ).ExpandMacro;
-        const dir = env.find(([key]) => key === "CARGO_MANIFEST_DIR")?.[1];
-        if (inProject(dir) && !leads.has(dir)) record({ leads: dir });
-        if (dir) leads.add(dir);
       }
       const kind = kinds.get(`${library(request, "lib")}\0${name}`);
       if (kind !== "Attr" && kind !== "Bang") return;

@@ -396,7 +396,7 @@ export async function checkSelectedBinary(
 }
 
 /** The `rerun-if-changed` paths a build script printed in its `output`. */
-export function rerunIfChanged(output: string): string[] {
+function rerunIfChanged(output: string): string[] {
   return [...output.matchAll(/^cargo::?rerun-if-changed=(.+)$/gm)].map((m) =>
     m[1]!.trim(),
   );

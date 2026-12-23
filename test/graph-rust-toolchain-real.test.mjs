@@ -103,10 +103,8 @@ test(
         ),
         "platform/Cargo.toml":
           '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\nwin = []\n',
-        // A file of one package in the folder of another.
-        "macros/src/shared.rs": "pub fn shared() {}\n",
         "platform/src/lib.rs":
-          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\n#[path = "../../macros/src/shared.rs"]\npub mod shared;\npub fn held() -> Handle {\n    Handle {}\n}\n#[cfg(feature = "alt")]\npub fn counted() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
+          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\n#[cfg(feature = "alt")]\npub fn counted() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
         // One link behind a feature is not worth a second run.
         "macros/Cargo.toml": `${readFileSync(join(project, "macros/Cargo.toml"), "utf8")}\n[features]\nrare = []\n`,
         "macros/src/lib.rs": `${readFileSync(join(project, "macros/src/lib.rs"), "utf8")}#[cfg(feature = "rare")]\nfn rarely() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n`,
@@ -499,44 +497,29 @@ test(
       assert.ok(
         dump.links.some((l) => l.data?.toolchain?.selection === "seen"),
       );
-      // After an edit nothing that depends on it keeps an answer of the second
-      // run; a package that does not need the edited one does. Asked again,
-      // all are as they were.
+      // After an edit no answer of the second run stays; asked again, all
+      // are as they were.
       const edited = join(project, "app/src/fast.rs");
       writeFileSync(edited, `${readFileSync(edited, "utf8")}// edited\n`);
       const again = () =>
         index(project, root, { environment, store: "auto.sqlite" });
       const second = (of) =>
-        ["asks", "late", "counted"].map((name) => {
-          const call = name === "asks" ? "by_other" : "x.count_ones";
-          const link = called(of, name, call);
+        ["late", "counted"].map((name) => {
+          const link = called(of, name, "x.count_ones");
           return [link.resolution, link.data.featureGate?.split(",")[0]];
         });
-      // The source alone settles the first.
       const complete = [
-        ["resolved", undefined],
         ["library", undefined],
         ["library", undefined],
       ];
       assert.deepEqual(second(auto), complete);
       const after = await again();
-      assert.deepEqual(
-        [after.state.allFeatures.state, after.state.allFeatures.edited],
-        ["pending", 3],
-      );
+      assert.equal(after.state.allFeatures.state, "pending");
       const waits = "waits for the toolchain's second run";
-      const late = ["unresolved", `feature="other"; ${waits}`];
-      assert.deepEqual(second(dump), [
-        complete[0],
-        late,
+      assert.deepEqual(second(after), [
+        ["unresolved", `feature="other"; ${waits}`],
         ["unresolved", `feature="alt"; ${waits}`],
       ]);
-      assert.deepEqual(second(after), [complete[0], late, complete[2]]);
-      // One file more, which `platform` is made of though it lies elsewhere.
-      writeFileSync(join(project, "macros/src/shared.rs"), "// edited\n");
-      const none = await again();
-      assert.equal(none.state.allFeatures.edited, 0);
-      assert.deepEqual(second(none), second(dump));
       const whole = await again();
       assert.equal(whole.state.allFeatures.state, "used");
       assert.deepEqual(second(whole), complete);

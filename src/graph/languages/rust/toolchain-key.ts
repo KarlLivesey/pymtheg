@@ -14,7 +14,7 @@ import type { PreparedRun } from "./toolchain-prepare.js";
 import { skipped } from "./toolchain-run-folder.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-27";
+export const ROUTE_VERSION = "c43-28";
 
 /**
  * Every project file the index does not capture, by path, size and
@@ -25,10 +25,8 @@ async function treeListing(
   root: string,
   captured: ReadonlySet<string>,
   signal?: AbortSignal,
-): Promise<{ listing: string; linked: string[] }> {
+): Promise<string> {
   const lines: string[] = [];
-  /** Links to folders, whose files are not listed. */
-  const linked: string[] = [];
   const walk = async (dir: string, rel: string) => {
     signal?.throwIfAborted();
     let entries;
@@ -47,7 +45,6 @@ async function treeListing(
       } else if (!captured.has(relative)) {
         try {
           const info = await stat(path);
-          if (info.isDirectory()) linked.push(relative);
           lines.push(`${relative}\u0000${info.size}\u0000${info.mtimeMs}`);
         } catch {
           lines.push(`${relative}\u0000missing`);
@@ -56,7 +53,7 @@ async function treeListing(
     }
   };
   await walk(root, "");
-  return { listing: lines.join("\n"), linked };
+  return lines.join("\n");
 }
 
 /** Cargo can advance an offline Git dependency to a ref already in its cache. */
@@ -178,7 +175,7 @@ export async function routeKey(
   const manifest = prepared.manifest;
   const lock = contexts.find((file) => file.path === lockPath(manifest))?.text;
   const crateCache = await crateCacheState(install.cargoHome, lock, signal);
-  const before = [
+  const key = hashParts(
     ROUTE_VERSION,
     ...(manifest === undefined ? [] : ["c75-3", manifest]),
     ...(prepared.macroConfigs ? ["c80", prepared.macroConfigs] : []),
@@ -200,19 +197,13 @@ export async function routeKey(
         (file) =>
           `${file.path}\u0000${file.text === undefined ? "\u0000absent" : hashParts(file.text)}`,
       ),
-  ];
-  const { listing, linked } = await treeListing(root, captured, signal);
-  const after = [listing, crateCache];
-  const key = hashParts(
-    ...before,
     ...[...sources]
       .sort((a, b) => (a.path < b.path ? -1 : 1))
       .map((file) => `${file.path}\u0000${file.hash}`),
-    ...after,
+    await treeListing(root, captured, signal),
+    crateCache,
   );
-  // All of it but the Rust files' text (toolchain-kept.ts).
-  const rest = hashParts(...before, ...after);
-  return { key, rest, linked, crateCache, ...prepared };
+  return { key, crateCache, ...prepared };
 }
 
 export const lockPath = (manifest?: string) =>

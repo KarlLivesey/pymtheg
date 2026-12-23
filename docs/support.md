@@ -645,10 +645,9 @@ traits on a library type in a `let` written once per build, impls of one
 generic trait with other arguments per build, and a conditional `include!`.
 Each link records the configuration that supplied its answer. Only a first
 index makes both runs. After an edit `graph index` and an MCP server make the
-default one. Answers of the second run stay in packages whose files are all
-known and lie, like those of the packages they are built with, where nothing
-changed; the others wait (`toolchain.rust.allFeatures.state` is `pending`)
-until `graph index` is run once more. An item whose name is
+default one, and no answer of an earlier second run stays: that code waits
+(`toolchain.rust.allFeatures.state` is `pending`) until `graph index` is run
+once more. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a
 target, when rust-analyzer defines exactly that item there; without this route
 such an item has none. A call through a type parameter, `dyn Trait` or

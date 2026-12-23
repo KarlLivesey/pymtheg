@@ -74,8 +74,6 @@ export interface ToolchainModuleState {
     files: number;
     state: string;
     reason?: string;
-    /** Pending after an edit: how many files keep their answers from before. */
-    edited?: number;
     /** The features turned on, by package, and those left out. */
     features?: string[];
     left?: { folder: string; features: string[]; why: string }[];
@@ -237,14 +235,12 @@ function rustState(
             files,
             state,
             reason,
-            edited,
             features,
             left,
             degraded,
           }) => ({
             files,
             state,
-            ...(edited === undefined ? {} : { edited }),
             ...(reason === undefined ? {} : { reason }),
             ...(features ? { features } : {}),
             ...(left?.length ? { left: left.slice(0, 20) } : {}),

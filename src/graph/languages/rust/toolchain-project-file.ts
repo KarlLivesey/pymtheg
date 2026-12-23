@@ -192,18 +192,12 @@ export interface PackageBuilds {
   features?: Record<string, string[]>;
   /** The project's crates by the names code of this package has for them. */
   crates?: Record<string, string>;
-  /** The folders of all the project's packages it is built with. */
-  needs?: string[];
   /** The project's packages behind the names that its features ask by. */
   asks?: Record<string, string>;
   /** The features its tests ask of the project's packages, by folder. */
   tests?: Record<string, string[]>;
   /** A procedural macro: it and what it needs are built for the host. */
   host?: true;
-  /** Project paths its build script named as its input (toolchain-made-of.ts). */
-  reads?: string[];
-  /** Its generated code or macros lead to files that are not known. */
-  loose?: true;
   /** What its build script printed, if it has one. */
   printed?: string[];
 }
@@ -250,14 +244,6 @@ export function packageBuilds(
       source == null ? [[id, dirname(manifest_path ?? "")] as const] : [],
     ),
   );
-  /** Through other packages too: a registry's can need one of these. */
-  const needs = (id: string) => {
-    const met = new Set([id]);
-    for (const each of met)
-      for (const { pkg } of nodes.get(each)?.deps ?? []) met.add(pkg);
-    met.delete(id);
-    return [...met].flatMap((each) => homes.get(each) ?? []);
-  };
   const names = new Map(metadata.packages.map(({ id, name }) => [id, name]));
   const flagsHere = new Set(common);
   /** Whether a dependency written for a platform is one of this target. */
@@ -333,7 +319,6 @@ export function packageBuilds(
             homes.has(id) ? [[name, homes.get(id)!]] : [],
           ),
         ]) as Record<string, string>,
-        needs: needs(pkg.id),
         asks: Object.fromEntries(
           asked(pkg, null).map(({ name, rename, home }) => [
             rename ?? name,

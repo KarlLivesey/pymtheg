@@ -96,11 +96,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
               : "Toolchain rust: on, not indexed yet",
     );
   const second = rust?.allFeatures;
-  if (second?.edited !== undefined)
-    lines.push(
-      `  Code behind features: ${second.edited} files keep their answers from before the edit; the rest waits. Run graph index again to look at it.`,
-    );
-  else if (second?.state === "pending")
+  if (second?.state === "pending")
     lines.push(
       "  Code behind features: not looked at yet. Run graph index again to look at it.",
     );
