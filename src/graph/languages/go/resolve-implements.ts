@@ -132,6 +132,7 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
   // a kept one, by its key and `previousFor`, before anything is reused.
   kept?.set(name, RECORD, record, { save: true });
   const decisions = record.decisions;
+  r.implementersFound?.(implementersByFile(r, decisions));
   // Under the test suite the decisions cross JSON before they are used, so
   // every Go test shows they are plain data, as a kept value must be.
   applyImplements(
@@ -142,6 +143,32 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
     added,
   );
 }
+
+/**
+ * For each file with a type that implements an interface, a digest of what
+ * its types implement: all that its `implements` links say but for where the
+ * types stand. Stored with the file (index.ts), it tells the next run which
+ * files an edit elsewhere gives other links, whatever the edit was: a method
+ * can come to a type through any number of embedded ones, or from a library.
+ */
+function implementersByFile(
+  r: GoResolver,
+  decisions: ImplementsDecisions,
+): Map<string, string> {
+  const rows = new Map<string, unknown[]>();
+  for (const [typeId, ifaceId, ...how] of decisions.implementers) {
+    const type = r.symbolsById.get(typeId)!;
+    push2(rows, type.file, [typeId, ifaceId, ...how, isGeneric(r, ifaceId)]);
+  }
+  return new Map(
+    [...rows].map(([file, links]) => [
+      file,
+      contentHash(JSON.stringify(links)).slice(0, 32),
+    ]),
+  );
+}
+const isGeneric = (r: GoResolver, id: string): boolean =>
+  !!(r.symbolsById.get(id)!.data as { generic?: boolean } | undefined)?.generic;
 
 type KeyFile = GoResolver["context"]["files"][number];
 /**
@@ -537,8 +564,7 @@ export function applyImplements(
     // part not known leaves `unknown`): the type implements the interface.
     // A generic interface is implemented only by instantiations: withheld.
     const proven =
-      identity === "identical" &&
-      !(iface.data as { generic?: boolean } | undefined)?.generic;
+      identity === "identical" && !isGeneric(r, iface.id);
     added.push({
       key: `implements:${type.key}:${iface.id}`,
       file: type.file,

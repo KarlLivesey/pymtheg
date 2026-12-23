@@ -240,6 +240,8 @@ function spelling(names: ReadonlySet<string>): RegExp {
 
 /**
  * Files whose notes and link decisions need rebuilding. Undefined means all.
+ * Those whose types come to implement other interfaces are not among them:
+ * the resolver finds them (`implementersFound`).
  * With `toolchain`, stored toolchain records are expected: the caller adds
  * every file whose toolchain facts changed.
  */
@@ -435,16 +437,6 @@ export function affectedFiles(
           add(embedded, symbol.name, directoryOf(file.path));
         }
       }
-    // Whether a type implements such an interface is decided in the type's
-    // own package, whose files need not spell the method: every directory
-    // with a method of one of those names is decided again.
-    for (const file of files)
-      for (const symbol of file.result.symbols)
-        if (
-          methodData(symbol)?.receiver !== undefined &&
-          names.has(symbol.name)
-        )
-          changedDirectories.add(directoryOf(file.path));
   }
   // Embedding promotes members and method sets without naming them.
   if (

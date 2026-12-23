@@ -34,7 +34,8 @@ export function goEditor({
     "signature",
     "signature",
     "interface",
-    "interface",
+    "implemented",
+    "implemented",
     "embed",
     "embed",
     "import",
@@ -148,6 +149,23 @@ export function goEditor({
           text: source + `\ntype ${name} interface { String() string }\n`,
         };
       }
+      // An interface that types anywhere may implement, by methods of their
+      // own or by ones that come to them from an embedded type or a library.
+      case "implemented":
+        return {
+          file,
+          kind,
+          text:
+            source +
+            `\ntype ${name} interface { ${pick([
+              "String() string",
+              "Error() string",
+              "Close() error",
+              "Read(p []byte) (n int, err error)",
+              "Write(p []byte) (n int, err error)",
+              "Lock(); Unlock()",
+            ])} }\n`,
+        };
       case "embed":
         return {
           file,
