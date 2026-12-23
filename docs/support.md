@@ -643,8 +643,11 @@ Otherwise it is withheld (`differs-by-build`). Not noticed yet: a method of a
 library type reached through another library type, one of the project's own
 traits on a library type in a `let` written once per build, impls of one
 generic trait with other arguments per build, and a conditional `include!`.
-Each link records the configuration that supplied its answer. The run after an
-edit under an MCP server leaves that code waiting for the next `graph index`. An item whose name is
+Each link records the configuration that supplied its answer. After an edit,
+`graph index` and an MCP server make the default run only. Answers of the
+second run stay in packages that neither have the edited file nor are built
+with one that has; the others wait (`toolchain.rust.allFeatures.state` is
+`pending`) until `graph index` is run once more. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a
 target, when rust-analyzer defines exactly that item there; without this route
 such an item has none. A call through a type parameter, `dyn Trait` or

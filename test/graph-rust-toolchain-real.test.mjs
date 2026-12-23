@@ -78,7 +78,7 @@ test(
           // The same type by another name, and as a function pointer's argument.
           "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\npub struct Held {\n    #[cfg(test)]\n    pub kind: One,\n    #[cfg(not(test))]\n    pub kind: Two,\n}\npub fn uses_held(held: &Held) {\n    held.kind.value();\n}\nmod common {\n    pub fn fetch() {}\n}\nmod mock {\n    pub fn fetch() {}\n}\nuse common::*;\n#[cfg(test)]\nuse mock::fetch;\npub fn load() {\n    fetch();\n}\npub trait Mock {\n    fn go(&self) {}\n}\npub trait Live {\n    fn go(&self) {}\n}\npub struct Env;\n#[cfg(test)]\nimpl Mock for Env {}\n#[cfg(not(test))]\nimpl Live for Env {}\npub fn uses_env() {\n    Env.go();\n}\n#[cfg(test)]\npub fn apply(_: fn(One)) {}\n#[cfg(not(test))]\npub fn apply(_: fn(Two)) {}\npub fn uses_apply() {\n    apply(|v| v.value());\n}\n#[cfg(bundled)]\npub fn bundled() {}\n#[cfg(not(bundled))]\npub fn bundled() {}\nmod chooser;\nmod fake;\npub fn read() {}\npub trait Encode {\n    fn encode(&self);\n}\nimpl Encode for u64 {\n    fn encode(&self) {}\n}\nimpl Encode for u8 {\n    fn encode(&self) {}\n}\npub struct Message {\n    #[cfg(test)]\n    pub data: u64,\n    #[cfg(not(test))]\n    pub data: u8,\n}\npub fn send(m: &Message) {\n    m.data.encode();\n}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n" +
           // Two features the code refuses together, and one that code asks for.
-          '#[cfg(all(feature = "fast", feature = "rival"))]\ncompile_error!("not both");\n#[cfg(feature = "rival")]\nfn rival() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n#[cfg(feature = "other")]\npub fn asks() {\n    by_other();\n}\n',
+          '#[cfg(all(feature = "fast", feature = "rival"))]\ncompile_error!("not both");\n#[cfg(feature = "rival")]\nfn rival() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n#[cfg(feature = "other")]\npub fn asks() {\n    by_other();\n}\n#[cfg(feature = "other")]\npub fn late() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
         // A type's name in another module, and a third feature that decides
         // between two versions of a function.
         "app/src/fake.rs": "pub fn read() {}\n",
@@ -503,16 +503,15 @@ test(
       const again = () =>
         index(project, root, { environment, store: "auto.sqlite" });
       const second = (of) =>
-        ["asks", "counted"].map((name) => {
-          const link = called(
-            of,
-            name,
-            name === "asks" ? "by_other" : "x.count_ones",
-          );
+        ["asks", "late", "counted"].map((name) => {
+          const call = name === "asks" ? "by_other" : "x.count_ones";
+          const link = called(of, name, call);
           return [link.resolution, link.data.featureGate?.split(",")[0]];
         });
+      // The source alone settles the first.
       const complete = [
         ["resolved", undefined],
+        ["library", undefined],
         ["library", undefined],
       ];
       assert.deepEqual(second(auto), complete);
@@ -521,13 +520,14 @@ test(
         [after.state.allFeatures.state, after.state.allFeatures.edited],
         ["pending", 2],
       );
-      assert.deepEqual(second(after), [
-        [
-          "unresolved",
-          'feature="other"; waits for the toolchain\'s second run',
-        ],
-        ["library", undefined],
+      const waits = "waits for the toolchain's second run";
+      const late = ["unresolved", `feature="other"; ${waits}`];
+      assert.deepEqual(second(dump), [
+        complete[0],
+        late,
+        ["unresolved", `feature="alt"; ${waits}`],
       ]);
+      assert.deepEqual(second(after), [complete[0], late, complete[2]]);
       const whole = await again();
       assert.equal(whole.state.allFeatures.state, "used");
       assert.deepEqual(second(whole), complete);
