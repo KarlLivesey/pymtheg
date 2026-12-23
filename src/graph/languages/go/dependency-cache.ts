@@ -13,9 +13,9 @@
 // the reader, and all are read again after an upgrade that changes it.
 //
 // It lives in the user's cache folder like the Rust dependency facts (D22),
-// never in the
-// checkout: a cache folder that resolves inside the checkout is not used.
-// Folders of other builds and interrupted writes are pruned (cache-prune.ts).
+// never in the checkout: a cache folder that resolves inside the checkout is
+// not used. Folders of other builds and interrupted writes are pruned
+// (cache-prune.ts).
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
