@@ -44,13 +44,14 @@ export const KEPT_PARSE_BYTES_PER_CHARACTER = 32;
 /** Above this estimate nothing is kept. */
 export const KEPT_PARSE_BYTES = 512 * 1024 * 1024;
 /**
- * The most text of files kept for programs after the next: a fifth of the
+ * The most text of files kept for programs after the next: a twelfth of the
  * heap this process may use, by the estimate above, and no more than was
- * measured to help.
+ * measured to help. The current program's files count too, so beside a
+ * large program little else is kept.
  */
 const RECENT_CHARACTERS = Math.min(
   20_000_000,
-  getHeapStatistics().heap_size_limit / 5 / KEPT_PARSE_BYTES_PER_CHARACTER,
+  getHeapStatistics().heap_size_limit / 12 / KEPT_PARSE_BYTES_PER_CHARACTER,
 );
 
 /** The files the last program parsed and the files the current one has. */
