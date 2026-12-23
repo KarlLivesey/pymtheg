@@ -63,6 +63,9 @@ export function followedConfigs(
       posix.basename(file.path) === "package.json"
     )
       continue;
+    // The compiler is slow to load. Without the word, and without an escape
+    // that could spell it, a config has no such key, whether it parses or not.
+    if (!/extends|\\/.test(file.text)) continue;
     let parsed: { config?: unknown };
     try {
       parsed = compiler().parseConfigFileTextToJson(file.path, file.text);
