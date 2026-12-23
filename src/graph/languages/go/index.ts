@@ -14,6 +14,7 @@ import type {
   Json,
   LanguageModule,
   ParseResult,
+  ProjectAnalysisContext,
   ResolvedAnalysis,
   ScopedAnalysis,
   SourceInput,
@@ -129,15 +130,16 @@ function addNotes(
  * How the resolver reads a dependency's file (dependency-table.ts), when
  * the snapshot has a go.sum whose modules' source may be read.
  */
-async function dependencyParser(
-  contextFiles: readonly { path: string }[],
-  root: string | undefined,
-): Promise<DependencySource | undefined> {
+async function dependencyParser({
+  contextFiles,
+  root,
+}: ProjectAnalysisContext): Promise<DependencySource | undefined> {
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
   return {
     parse: readDeclarations,
     readsFolder: await dependencyReadsFolder(root),
+    unreadable: new Map(),
   };
 }
 
@@ -464,7 +466,7 @@ async function analyze(
   count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
-  const dependencySource = await dependencyParser(contextFiles, context.root);
+  const dependencySource = await dependencyParser(context);
   const { notes, resolution } = await stage("analyze.go.resolve", () =>
     synchronousStretch(() =>
       resolveWithNotes(
@@ -480,6 +482,12 @@ async function analyze(
       ),
     ),
   );
+  for (const [file, reason] of dependencySource?.unreadable ?? [])
+    context.notice?.({
+      code: "go-dependency-unreadable",
+      message: `Links to a dependency's package have no target, because ${file} cannot be read: ${reason}`,
+      files: [],
+    });
   for (const [path, group] of notes) {
     const result = next.get(path)!;
     result.links = result.links.map((link, index) => {

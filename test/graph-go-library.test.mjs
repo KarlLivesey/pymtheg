@@ -694,6 +694,75 @@ test("a member of a dependency type is its declaring owner, read from the module
     assert.equal(graphWork.counts["go.dependencyFilesKept"], undefined);
     assert.ok(graphWork.counts["go.dependencyFilesRead"] > 0);
     assert.deepEqual(changed.links, links);
+    // Files that stop the reader or pass its limit cost their own package:
+    // its links stay open and the reason is reported. The next package is
+    // read as ever, by a new instance.
+    const bad = {
+      deep: `var X = f[G[[${"1+".repeat(50_000)}1]int]]()`,
+      large: `type X ${"struct{ A, B ".repeat(40)}int${" }".repeat(40)}`,
+    };
+    for (const [name, source] of Object.entries(bad)) {
+      const module = `example.org/${name}`;
+      const download = join(cache, "cache/download", module, "@v");
+      await mkdir(download, { recursive: true });
+      await writeFile(join(download, "v1.0.0.ziphash"), `h1:${name}=\n`);
+      await mkdir(join(cache, `${module}@v1.0.0`));
+      await writeFile(
+        join(cache, `${module}@v1.0.0/${name}.go`),
+        lines(`package ${name}`, "type T struct{ F int }", source),
+      );
+    }
+    const names = Object.keys(bad);
+    const unreadable = {
+      "go.mod": files["go.mod"].replace(
+        ")",
+        names.map((name) => `\texample.org/${name} v1.0.0\n`).join("") + ")",
+      ),
+      "go.sum":
+        files["go.sum"] +
+        lines(...names.map((name) => `example.org/${name} v1.0.0 h1:${name}=`)),
+      "a/a.go": lines(
+        "package a",
+        'import ("example.org/deep"; "example.org/large")',
+        "func use(d deep.T, l large.T) { _ = d.F; _ = l.F }",
+      ),
+      "u/u.go": files["u/u.go"],
+    };
+    for (const kept of [false, true]) {
+      resetGraphWork();
+      const { links: beside, report } = await project(unreadable);
+      assert.deepEqual(
+        beside.filter((link) => link.file === "u/u.go"),
+        links.filter((link) => link.file === "u/u.go"),
+      );
+      for (const [text, name] of [
+        ["d.F", "deep"],
+        ["l.F", "large"],
+      ]) {
+        const link = at(beside, "a/a.go", text);
+        assert.equal(link.resolution, "unresolved");
+        assert.equal(link.data.uncertainty, "library-member-unproven");
+        assert.ok(
+          report.notices.some(
+            ({ code, message }) =>
+              code === "go-dependency-unreadable" &&
+              message.includes(`example.org/${name}@v1.0.0/${name}.go`) &&
+              message.includes(
+                name === "deep" ? "reader stopped" : "more than 64 MiB",
+              ),
+          ),
+          JSON.stringify(report.notices),
+        );
+      }
+      assert.equal(graphWork.counts["go.readerStopped"], 1);
+      // What stopped the reader is tried again by the next analysis, the
+      // rest is kept.
+      assert.equal(graphWork.counts["go.dependencyFilesRead"], kept ? 1 : 2);
+    }
+    // Without a dependency to read, the reader is not even loaded.
+    resetGraphWork();
+    await project({ "go.mod": MOD, "a.go": "package m\n" });
+    assert.equal(graphWork.counts["go.readerStarted"], undefined);
     // A cache folder that resolves inside the checkout is not used.
     const checkout = await mkdtemp(join(tmpdir(), "pymtheg-go-checkout-"));
     const previousCache = process.env.PYMTHEG_CACHE_HOME;
@@ -730,7 +799,8 @@ test("a member of a dependency type is its declaring owner, read from the module
       await mkdir(dirname(abandoned), { recursive: true });
       await writeFile(abandoned, "");
       await writeFile(fresh, "");
-      const before = kept.length;
+      // The reads of `dep` and that `large` has none.
+      const before = kept.length + 1;
       // Eight days after the files were written (their own time, not a clock).
       const written = (await stat(abandoned)).mtimeMs;
       const later = written + 8 * 24 * 60 * 60 * 1000;

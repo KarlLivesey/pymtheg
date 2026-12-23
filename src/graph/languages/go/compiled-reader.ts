@@ -6,10 +6,7 @@ import type { ParseResult } from "../../types.js";
 import { count } from "../../work.js";
 
 /** Resolved from this file: the same from dist/ and an installed package. */
-const FILE = new URL(
-  "../../../../readers/go/go-reader.wasm",
-  import.meta.url,
-);
+const FILE = new URL("../../../../readers/go/go-reader.wasm", import.meta.url);
 /**
  * The module's memory never shrinks. An instance that a large file made grow
  * past this is dropped after it, so a long run keeps no more.
@@ -32,6 +29,7 @@ const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 function start(): Reader {
   compiled ??= new WebAssembly.Module(readFileSync(FILE));
   const { exports } = new WebAssembly.Instance(compiled);
+  count("go.readerStarted");
   return exports as unknown as Reader;
 }
 

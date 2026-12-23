@@ -283,6 +283,7 @@ export function createGoResolver(
       contextFiles: context.contextFiles,
       ...(source ? { parse: source.parse } : {}),
       ...(source?.readsFolder ? { readsFolder: source.readsFolder } : {}),
+      unreadable: source?.unreadable ?? new Map<string, string>(),
       packages: new Map(),
       packageName: (origin, path) => {
         const found = dependencyName(r, origin, path);
@@ -568,6 +569,7 @@ function shadow(r: GoResolver, path: string): GoResolver {
       r.dependencies.parse && {
         parse: r.dependencies.parse,
         readsFolder: r.dependencies.readsFolder,
+        unreadable: r.dependencies.unreadable,
       },
     );
     indexGlobalFacts(r.shadowResolver, []);

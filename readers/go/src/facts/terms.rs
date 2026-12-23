@@ -4,7 +4,7 @@
 //! written as JSON at once. What cannot be said exactly is unknown, never a
 //! guess.
 
-use super::json::Json;
+use super::json::{Json, MOST};
 use super::model::LocalType;
 use super::{DEEPEST_VALUE, Extractor};
 use crate::names::{Class, Names};
@@ -19,16 +19,26 @@ struct Unsayable;
 impl Extractor<'_> {
     /// A signature: its types in order, without names, one for each name of
     /// a group.
-    pub(super) fn function_term(&self, parameters: Option<Id>, result: Option<Id>) -> String {
+    pub(super) fn function_term(&mut self, parameters: Option<Id>, result: Option<Id>) -> String {
         let mut out = Json::default();
         self.write_function(&mut out, parameters, result, 0);
-        out.into_string()
+        self.measured(out)
     }
 
-    pub(super) fn type_term(&self, type_: Id) -> String {
+    pub(super) fn type_term(&mut self, type_: Id) -> String {
         let mut out = Json::default();
         self.write_term(&mut out, Some(type_), 0);
-        out.into_string()
+        self.measured(out)
+    }
+
+    /// A finished term, when all of them together do not say too much.
+    fn measured(&mut self, term: Json) -> String {
+        self.terms += term.place();
+        self.too_large |= term.is_full() || self.terms > MOST;
+        if self.too_large {
+            return UNKNOWN.to_owned();
+        }
+        term.into_string()
     }
 
     fn write_function(
@@ -80,6 +90,9 @@ impl Extractor<'_> {
     }
 
     fn write_term(&self, out: &mut Json, type_: Option<Id>, depth: usize) {
+        if out.is_full() || self.too_large {
+            return;
+        }
         let start = out.place();
         let written = match type_ {
             Some(type_) if depth <= DEEPEST_VALUE => self.write_known(out, type_, depth),
@@ -197,6 +210,7 @@ impl Extractor<'_> {
             } else {
                 names.into_iter().map(|name| self.text(name)).collect()
             };
+            let mut term = None;
             for name in names {
                 out.comma(count);
                 count += 1;
@@ -206,12 +220,18 @@ impl Extractor<'_> {
                 } else {
                     r#","t":"#
                 });
-                if pointer {
-                    out.raw(r#"{"k":"ptr","e":"#);
-                }
-                self.write_term(out, field_type, depth + 1);
-                if pointer {
-                    out.raw("}");
+                let start = out.place();
+                if let Some(term) = term.clone() {
+                    out.repeat(term);
+                } else {
+                    if pointer {
+                        out.raw(r#"{"k":"ptr","e":"#);
+                    }
+                    self.write_term(out, field_type, depth + 1);
+                    if pointer {
+                        out.raw("}");
+                    }
+                    term = Some(start..out.place());
                 }
                 out.raw(r#","g":"#);
                 match &tag {

@@ -120,6 +120,7 @@
     "grammars/*/LICENSE",
     "grammars/README.md",
     "readers/*/*.wasm",
+    "readers/*/LICENSE-*",
     "readers/README.md"
   ],
   "publishConfig": {

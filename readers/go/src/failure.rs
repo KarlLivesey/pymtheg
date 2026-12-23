@@ -2,7 +2,8 @@
 //! A fault as the code graph stores it: a message that names the line, and
 //! the whole line's place in UTF-16 units, which JavaScript counts in.
 
-use crate::facts::json::Json;
+use crate::facts::Limit;
+use crate::facts::json::{Json, MOST};
 use crate::facts::model::Span;
 use crate::token::Fault;
 
@@ -29,8 +30,19 @@ impl Failure {
         }
     }
 
-    /// A file that is nested too deep, at `place`, to be walked.
-    pub fn too_deep(source: &str, place: Span) -> Self {
+    /// A valid file whose facts are not given.
+    pub fn limit(source: &str, limit: &Limit) -> Self {
+        match limit {
+            Limit::Depth(place) => Self::too_deep(source, *place),
+            Limit::Size => Failure {
+                message: format!("what it declares takes more than {} MiB", MOST >> 20),
+                start: 0,
+                end: utf16_length(source),
+            },
+        }
+    }
+
+    fn too_deep(source: &str, place: Span) -> Self {
         let before = &source[..place.start];
         let line = before.matches('\n').count() + 1;
         let line_start = before.rfind('\n').map_or(0, |end| end + 1);

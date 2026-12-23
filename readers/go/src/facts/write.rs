@@ -3,14 +3,15 @@
 //! with places in UTF-16 units. Fields come in the order the reader before
 //! this one gave them, so that stored records stay equal.
 
+use super::Limit;
 use super::constraints::FileName;
 use super::json::{Json, Places, boolean};
 use super::model::{Facts, Function, Signature, Span, Symbol, SymbolData, TypeFacts};
 use crate::parser::File;
 
-/// The `ParseResult` of a file that could be read. Links, notes and
-/// fingerprints are not part of it yet.
-pub fn write(file: &File, facts: &Facts, file_name: &str) -> String {
+/// The `ParseResult` of a file that could be read, unless it is longer than
+/// `json::MOST`. Links, notes and fingerprints are not part of it yet.
+pub fn write(file: &File, facts: &Facts, file_name: &str) -> Result<String, Limit> {
     let mut out = Writer::new(file, facts, file_name);
     out.raw(r#"{"status":"clean","diagnostics":[],"symbols":["#);
     for (index, symbol) in facts.symbols.iter().enumerate() {
@@ -20,7 +21,10 @@ pub fn write(file: &File, facts: &Facts, file_name: &str) -> String {
     out.raw(r#"],"links":[],"data":{"go":"#);
     out.file_facts();
     out.raw("}}");
-    out.json.into_string()
+    if out.json.is_full() {
+        return Err(Limit::Size);
+    }
+    Ok(out.json.into_string())
 }
 
 pub(super) struct Writer<'a> {

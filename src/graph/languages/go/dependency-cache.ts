@@ -31,6 +31,12 @@ export interface FileRead {
   symbols: ParseResult["symbols"];
   fact: FileFact;
 }
+/** Why a file has no read. */
+export interface FailedRead {
+  failed: string;
+  /** Another try may succeed: this is not kept. */
+  transient?: true;
+}
 
 /**
  * The folder kept reads live in, for this module version and serializer;
@@ -49,18 +55,18 @@ export async function dependencyReadsFolder(
 }
 
 /**
- * `read` of one dependency file (null: the file cannot be read as a table
- * input; undefined: not this time, which is not kept), from `folder` when it holds this name and text, kept there
- * otherwise. A kept entry records the hash of the text it was made from
- * and a digest of its own payload; it is used only when both match, and
- * one that cannot be read or does not match is made again.
+ * `read` of one dependency file, or why it has none, from `folder` when it
+ * holds this name and text, kept there otherwise. A kept entry records the
+ * hash of the text it was made from and a digest of its own payload; it is
+ * used only when both match, and one that cannot be read or does not match
+ * is made again.
  */
 export function keptFileRead(
   folder: string | undefined,
   name: string,
   text: string,
-  read: () => FileRead | null | undefined,
-): FileRead | null | undefined {
+  read: () => FileRead | FailedRead,
+): FileRead | FailedRead {
   if (!folder) return read();
   const textHash = contentHash(text);
   const key = contentHash(JSON.stringify([name, textHash]));
@@ -78,7 +84,9 @@ export function keptFileRead(
       kept.payload instanceof Uint8Array &&
       kept.digest === contentHash(kept.payload)
     ) {
-      const value = deserialize(kept.payload) as { read?: FileRead | null };
+      const value = deserialize(kept.payload) as {
+        read?: FileRead | FailedRead;
+      };
       if (value.read !== undefined) {
         count("go.dependencyFilesKept");
         return value.read;
@@ -89,7 +97,7 @@ export function keptFileRead(
   }
   const result = read();
   count("go.dependencyFilesRead");
-  if (result === undefined) return undefined;
+  if ("transient" in result) return result;
   try {
     mkdirSync(join(folder, key.slice(0, 2)), { recursive: true, mode: 0o700 });
     const payload = serialize({ read: result });

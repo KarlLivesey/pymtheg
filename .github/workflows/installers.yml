@@ -10,6 +10,7 @@ on:
       - install.sh
       - install.ps1
       - scripts/release/**
+      - readers/**/*.wasm
       - src/graph/usable-memory.ts
       - src/graph/languages/typescript/compiler-*.ts
       - src/cli/upgrade.ts

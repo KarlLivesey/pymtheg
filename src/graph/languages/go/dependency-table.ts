@@ -49,6 +49,11 @@ export interface DependencyPackage {
 export interface DependencySource {
   parse: (path: string, text: string) => ParseResult;
   readsFolder?: string | undefined;
+  /**
+   * The files found unreadable, and why: their packages have no table. A
+   * file here is not tried again, so one analysis agrees with itself.
+   */
+  unreadable: Map<string, string>;
 }
 /** Why a dependency package's source is not read. */
 export type SourceMissing = Extract<PackageDirectory, { missing: string }>;
@@ -63,6 +68,7 @@ export interface DependencyReader {
   parse?: (path: string, text: string) => ParseResult;
   /** Where file reads are kept between processes (dependency-cache.ts). */
   readsFolder?: string;
+  unreadable: DependencySource["unreadable"];
   /** By main-module directory and import path. */
   packages: Map<string, DependencyLookup>;
   sums?: { cache: string | undefined; sums: Map<string, string> };
@@ -176,13 +182,17 @@ function readPackage(
     if (header?.name !== name || header.build !== undefined) continue;
     const named = fileFacts(entry);
     if (named.goos !== undefined || named.goarch !== undefined) continue;
+    const place = `${origin.module}@${origin.version}${path.slice(origin.module.length)}/${entry}`;
+    if (reader.unreadable.has(place)) return { missing: "unreadable" };
     const parse = reader.parse;
     const read = keptFileRead(reader.readsFolder, entry, text, () => {
       const result = parse(entry, text);
-      if (result.failureKind === "transient") return undefined;
-      if (result.status !== "clean") return null;
-      const fact = (result.data as { go?: FileFact } | undefined)?.go;
-      if (!fact) return null;
+      if (result.status !== "clean")
+        return {
+          failed: result.diagnostics[0]?.message ?? "no reason given",
+          ...(result.failureKind === "transient" ? { transient: true } : {}),
+        };
+      const { go: fact } = result.data as unknown as { go: FileFact };
       // Only the package-level declarations the table reads: the file's
       // links and bodies are dropped at once, so memory holds one file's
       // parse.
@@ -193,7 +203,10 @@ function readPackage(
         fact,
       };
     });
-    if (!read) return { missing: "unreadable" };
+    if ("failed" in read) {
+      reader.unreadable.set(place, read.failed);
+      return { missing: "unreadable" };
+    }
     if (fileConstraint(read.fact)?.k !== "t") continue;
     files.push(read);
   }
