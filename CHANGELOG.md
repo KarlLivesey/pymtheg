@@ -6,18 +6,20 @@ This release answers much faster after several kinds of edit in Go projects, and
 
 Upgrading from 0.9.4 does not change your planning database. Your code is indexed again by the first query of the code graph after upgrading, or by `pymtheg graph index`, which can take a while on a large project.
 
+If you trust a Rust project, the answers from rust-analyzer that 0.9.4 kept are used again. If they are gone, or the command line says that the Rust toolchain is stale, run `pymtheg graph index` once. Until then, a requirement link to an item that a macro makes can read `unverifiable`.
+
 ### Faster answers after an edit
 
 Times are from an agent's MCP server on cli/cli, a Go project of 1,127 files, in our tests.
 
-- When you add, delete, rename or move a Go file, Pymtheg no longer checks every Go file of the project again. The answer after a new file came in about 2 seconds, where it took 10 to 18. Some changes still need the full check, for example a new file that does not parse, or a package that other files already import (#2597).
+- When you add, delete, rename or move a Go file, Pymtheg no longer checks every Go file of the project again. The answer after a new file came in about 2 seconds, where it took 10 to 18. Some changes still need the full check, for example a new file that does not parse, a file in a `vendor` folder, or when a package that other files import comes or goes (#2597).
 - When a file is saved while Pymtheg still takes in an earlier edit, the server keeps what it has in memory. The answer after the second save came in under 2 seconds, where it took 7 to 8. The change applies to every language; the times are from Go (#2596).
-- In a project that also has TypeScript or Rust, that code is not analysed again when only Go files come or go (#2597).
+- In a project that also has TypeScript or Rust, that code is not analysed again when only Go files come or go. The exception is a trusted Rust project with rust-analyzer: as in 0.9.4, its Rust answers then read as stale until the next `pymtheg graph index` (#2597).
 
 ### Less work and memory for a first index
 
-- Each link is written once. Before, all links were written, read back and most of them written again (#2598).
-- A first index of a TypeScript repository with many projects starts at most six worker processes. On nest with its packages installed, all processes together took 7.4 GB at their peak, where they took 10.5 (#2600).
+- Each link is written once. Before, all links were written, read back and most of them written again. The answers of rust-analyzer in a trusted project are still added afterwards (#2598).
+- A first index of a TypeScript repository with many projects runs at most six worker processes at a time. On nest with its packages installed, all processes together took 7.4 GB at their peak, where they took 10.5 (#2600).
 - With fewer workers, some repositories take a little longer to index than with 0.9.4, if the computer has many processors: nest about 6 seconds longer, of 44 (#2600).
 
 Processor work for a first index against 0.9.4, in our tests:
