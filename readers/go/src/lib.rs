@@ -4,6 +4,7 @@
 //! says why a file that has a wrong one cannot be read.
 
 pub mod failure;
+pub mod letters;
 pub mod lexer;
 pub mod literal;
 #[cfg(target_arch = "wasm32")]

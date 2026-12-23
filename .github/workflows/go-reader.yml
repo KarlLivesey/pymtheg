@@ -1,6 +1,7 @@
 # The compiled Go reader (readers/go): its Rust source is formatted and free
 # of warnings, the committed WebAssembly file is what it builds to, and that
-# file refuses the Go files that Go's own packages refuse.
+# file refuses the Go files that Go's own packages refuse and finds the tokens
+# of the others where they do.
 name: Go reader
 
 on:
@@ -55,7 +56,7 @@ jobs:
           echo "WASM_OPT=$RUNNER_TEMP/binaryen-$BINARYEN_VERSION/bin/wasm-opt" >> "$GITHUB_ENV"
       - run: cargo fmt --check
         working-directory: readers/go
-      - run: cargo clippy --locked -- -D warnings
+      - run: cargo clippy --locked --all-targets -- -D warnings
         working-directory: readers/go
       - run: node readers/go/build.mjs
       - run: node readers/go/compare.mjs

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 
-// Prints every Go file under the given folders, one a line: its path, a tab,
-// and what Go's own scanner first says is wrong with it, or nothing.
+// Prints every Go file under the given folders, one a line with tabs between:
+// its path, a hash of where its tokens start, and what Go's own scanner first
+// says is wrong with it, or nothing.
 package main
 
 import (
@@ -28,7 +29,8 @@ func main() {
 			if err != nil {
 				return err
 			}
-			fmt.Fprintf(out, "%s\t%s\n", path, fault(source))
+			places, fault := scan(source)
+			fmt.Fprintf(out, "%s\t%d\t%s\n", path, places, fault)
 			return nil
 		})
 		if err != nil {
@@ -37,18 +39,22 @@ func main() {
 	}
 }
 
-func fault(source []byte) string {
-	first := ""
+func scan(source []byte) (places uint64, fault string) {
 	var s scanner.Scanner
 	file := token.NewFileSet().AddFile("", -1, len(source))
 	s.Init(file, source, func(at token.Position, message string) {
-		if first == "" {
-			first = fmt.Sprintf("line %d: %s", at.Line, message)
+		// The reader keeps a file with a wrong line directive (src/lexer.rs).
+		directive := strings.HasPrefix(message, "invalid line number") ||
+			strings.HasPrefix(message, "invalid column number")
+		if fault == "" && !directive {
+			fault = fmt.Sprintf("line %d: %s", at.Line, message)
 		}
 	}, 0)
 	for {
-		if _, kind, _ := s.Scan(); kind == token.EOF {
-			return first
+		at, kind, _ := s.Scan()
+		if kind == token.EOF {
+			return places, fault
 		}
+		places = places*1_000_003 + uint64(file.Offset(at)) + 1
 	}
 }

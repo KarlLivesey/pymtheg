@@ -45,11 +45,8 @@ pub fn number(source: &str, start: usize) -> Result<(Kind, usize), Fault> {
         if count_digits(&source[power..at]) == 0 {
             return Err(Fault::new(at, "an exponent without digits"));
         }
-    } else if exponent == b'p' {
-        return Err(Fault::new(
-            at,
-            "a `p` exponent in a number that is not hexadecimal",
-        ));
+    } else if matches!(exponent, b'e' | b'p') {
+        return Err(Fault::new(at, "an exponent the number's base has not"));
     } else if base == 16 && kind == Kind::Float {
         return Err(Fault::new(start, "a hexadecimal fraction without a `p`"));
     }
@@ -58,22 +55,22 @@ pub fn number(source: &str, start: usize) -> Result<(Kind, usize), Fault> {
         at += 1;
     }
     let text = &source[start..at];
-    if !separated(text, base != 10) {
+    if !separated(text, base) {
         return Err(Fault::new(start, "`_` must separate digits"));
     }
-    // An integer that starts with 0 is octal; `08.5` and `08i` are decimal.
-    let octal = base == 8 || (base == 10 && kind == Kind::Integer && text.starts_with('0'));
+    // Only an integer's digits must fit its base, and one that starts with 0
+    // is octal: `08.5`, `08i` and, as Go has it, `0b2i` are fine.
     let largest = match base {
+        _ if kind != Kind::Integer => b'9',
         2 => b'1',
-        _ if octal => b'7',
-        _ => b'f',
+        8 => b'7',
+        10 if text.starts_with('0') => b'7',
+        _ => b'9',
     };
-    match source[digits..at]
-        .bytes()
-        .position(|digit| digit.is_ascii_digit() && digit > largest)
-    {
-        Some(wrong) => Err(Fault::new(
-            digits + wrong,
+    let wrong = |digit: u8| digit.is_ascii_digit() && digit > largest;
+    match source[digits..at].bytes().position(wrong) {
+        Some(index) => Err(Fault::new(
+            digits + index,
             "a digit the number's base has not",
         )),
         None => Ok((kind, at)),
@@ -96,13 +93,16 @@ fn count_digits(text: &str) -> usize {
     text.bytes().filter(|byte| *byte != b'_').count()
 }
 
-/// Whether every `_` stands between two digits, or between a base's prefix
-/// and a digit.
-fn separated(text: &str, prefixed: bool) -> bool {
-    let bytes = text.as_bytes();
-    let digit = |at: usize| bytes.get(at).is_some_and(u8::is_ascii_hexdigit);
-    bytes.iter().enumerate().all(|(at, byte)| {
-        *byte != b'_' || (((prefixed && at == 2) || (at > 0 && digit(at - 1))) && digit(at + 1))
+/// Whether every `_` stands between two digits of the number's base, or
+/// between the base's prefix and a digit.
+fn separated(text: &str, base: u32) -> bool {
+    let is_digit = |at: usize| {
+        let byte = text.as_bytes().get(at);
+        byte.is_some_and(|byte| char::from(*byte).is_digit(base.max(10)))
+    };
+    text.bytes().enumerate().all(|(at, byte)| {
+        let after_prefix = base != 10 && at == 2;
+        byte != b'_' || ((after_prefix || (at > 0 && is_digit(at - 1))) && is_digit(at + 1))
     })
 }
 
