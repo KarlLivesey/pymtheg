@@ -31,7 +31,8 @@
  *   everything), so no earlier comparison is needed (C-55 review: an
  *   earlier one, when the run began, could not change any outcome).
  * - A confirmed run takes what was kept: a module reads it, and only what
- *   the run `set`s again (or anew) is kept after it. A module must treat a
+ *   the run `set`s again (or anew) is kept after it, or all of it for a
+ *   module that has nothing to do in the run (`keepAll`). A module must treat a
  *   kept value as immutable, or `set` the value it changed; a TAKEN value
  *   changed in place and not set again is not kept. A value is kept by
  *   reference, as the object stands when the run completes: a module must
@@ -56,7 +57,7 @@
  * The session holds no store connection or lock between runs: every run is
  * an ordinary index run with its own ownership checks.
  */
-import { keptInputBytes } from "./kept-input.js";
+import { KEPT_INPUT, keptInputBytes } from "./kept-input.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 
 /** A module's view of the state kept for it. */
@@ -73,13 +74,21 @@ export interface KeptState {
     name: string,
     key: string,
     value: unknown,
-    options?: { save?: boolean },
+    options?: {
+      save?: boolean;
+      /** Only while the module's decoded inputs are kept too (kept-input.ts):
+       * the value shares data with them, and their size is what is measured. */
+      withInput?: boolean;
+    },
   ): void;
   /**
    * As `get`, and neither the session nor this run holds the value after:
    * it lives only as long as the module keeps it (or sets it again).
    */
   take(name: string, key: string): unknown;
+  /** Keeps on all that was kept for the module: nothing that it reads has
+   * changed, so it does not run and sets nothing again. */
+  keepAll(): void;
   /**
    * The module has let go of what it took and starts work that must not
    * grow over it (a full analysis): the session collects the memory now,
@@ -99,6 +108,8 @@ export interface Kept {
   value: unknown;
   /** Saved for the next session on the store (`KeptState.set`). */
   save?: true;
+  /** Dropped where the module's inputs are not kept (`KeptState.set`). */
+  withInput?: true;
 }
 type KeptMaps = Iterable<ReadonlyMap<string, Kept>>;
 const valuesOf = (maps: KeptMaps): unknown[] =>
@@ -283,6 +294,10 @@ function commitKept(
   for (const [module, values] of pending) {
     const map = new Map<string, Kept>();
     for (const [name, entry] of values) {
+      if (entry.withInput && !values.has(KEPT_INPUT)) {
+        discarded.push(entry.value);
+        continue;
+      }
       map.delete(name);
       map.set(name, entry);
       while (map.size > session.maxValues) {
@@ -329,11 +344,24 @@ export function runKept(
       run.taken?.get(module)?.delete(name);
       return entry && entry.key === key ? entry.value : undefined;
     },
+    keepAll: () => {
+      const kept = !run.settled && run.taken?.get(module);
+      if (kept)
+        run.pending.set(
+          module,
+          new Map([...kept, ...(run.pending.get(module) ?? [])]),
+        );
+    },
     release: () => run.session.collect?.(),
     set: (name, key, value, options) => {
       if (run.settled) return;
       const map = run.pending.get(module) ?? new Map<string, Kept>();
-      map.set(name, { key, value, ...(options?.save ? { save: true } : {}) });
+      map.set(name, {
+        key,
+        value,
+        ...(options?.save ? { save: true } : {}),
+        ...(options?.withInput ? { withInput: true } : {}),
+      });
       run.pending.set(module, map);
     },
     ...(run.session.programBytes !== undefined

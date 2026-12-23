@@ -723,6 +723,50 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
       assert.deepEqual(await run(), [true, 1], name);
       assert.deepEqual(await differencesFromCold(base, root, registry), []);
     }
+    // An edit of another language makes the session forget nothing of Go's.
+    write("web/other.ts", "export const other = 1;\n");
+    assert.equal((await index(root, session)).sync.complete, true);
+    for (const text of ["2", "3"]) {
+      write("web/other.ts", `export const other = ${text};\n`);
+      assert.equal((await index(root, session)).sync.complete, true);
+      write("c/c.go", `package c\n\nfunc C() int { return ${text} }\n`);
+      graphWork.counts = {};
+      assert.equal((await index(root, session)).sync.complete, true);
+      // At most the one that the last Go run wrote.
+      assert.ok(graphWork.counts["kept.input.recordsRead"] <= 1);
+      assert.ok(graphWork.counts["kept.input.recordsReused"] > 1);
+    }
+    assert.deepEqual(await differencesFromCold(base, root, registry), []);
+    // The resolver's index shares data with the records that a session keeps:
+    // it is kept with them or not at all, and holds nothing of a body, however
+    // long one is.
+    const cases = Array.from(
+      { length: 300 },
+      (_, i) => `case ${i}: return nil`,
+    );
+    write(
+      "a/long.go",
+      `package a\n\nfunc Long(x int) error {\n\tswitch x {\n${cases.join("\n")}\n}\nreturn nil\n}\n`,
+    );
+    for (const [keptInputBytes, both] of [
+      [2 ** 20, true],
+      [2 ** 10, false],
+    ]) {
+      const bounded = indexSession({
+        registry,
+        programBytes: 2 ** 24,
+        keptInputBytes,
+      });
+      assert.equal((await index(root, bounded)).sync.complete, true);
+      const [kept = new Map()] = [...bounded.kept.values()];
+      assert.deepEqual(
+        [kept.has("core:input"), kept.has("go:index")],
+        [both, both],
+      );
+      const files = kept.get("go:index")?.value.index.files.values() ?? [];
+      for (const { fact } of files) assert.ok(!("predeclared" in fact));
+      dropSession(bounded);
+    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -755,6 +799,12 @@ test("a kept value that holds a resource is disposed once the session no longer 
   state.set("a", "k", state.get("a", "k"));
   state.set("c", "k", value("c"));
   completeRun(second, "c2");
+  assert.deepEqual(disposed, ["b"]);
+  // A module with nothing to do in a run keeps all it had.
+  const idle = beginSessionRun(session, scope);
+  confirmRun(idle, "c2");
+  runKept(idle, "m", "1").keepAll();
+  completeRun(idle, "c2");
   assert.deepEqual(disposed, ["b"]);
   // A run that does not complete keeps nothing, taken or set.
   const third = beginSessionRun(session, scope);

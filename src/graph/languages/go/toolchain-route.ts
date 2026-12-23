@@ -34,7 +34,7 @@ export interface ToolchainNote {
 /** The toolchain route's inputs and the indexes it builds from them on first use. */
 export interface ToolchainRoute {
   /** The build's symbols by id; read once the resolver has indexed them. */
-  readonly symbolsById: ReadonlyMap<string, GraphSymbol>;
+  symbolsById: ReadonlyMap<string, GraphSymbol>;
   /** The build's files, in the resolver's order. */
   readonly files: readonly ResolutionFile[];
   readonly moduleId: string;
