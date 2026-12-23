@@ -15,10 +15,11 @@ const incomplete = (graph, file, at, kind) => {
 test("settings from a base config the extends chain names: paths alias", async () => {
   await project(
     {
+      // A key may be spelt with an escape.
       "tsconfig.json": JSON.stringify({
         extends: "./base.json",
         compilerOptions: { baseUrl: "." },
-      }),
+      }).replace("extends", "\\u0065xtends"),
       "base.json": JSON.stringify({
         compilerOptions: { paths: { service: ["right.ts"] } },
         files: ["use.ts", "right.ts", "service.ts"],

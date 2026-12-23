@@ -48,7 +48,7 @@ const isLimit = ({ limit }: { limit: number }) =>
  * could give. Node's own figure is the free pages alone (up to 24.15 and in
  * 25), or counts all inactive pages, programs' own data among them: 1.6 GB
  * on a Mac of 7 GB with 3.4 GB swapped out. None once macOS itself says it
- * is short of memory. Where this cannot be read, what is free.
+ * is short of memory. Where either cannot be read, what is free.
  */
 export function macMemory(run: (command: string) => string): number {
   const statistics = run("/usr/bin/vm_stat");
@@ -60,13 +60,23 @@ export function macMemory(run: (command: string) => string): number {
       pages("File-backed pages") +
       pages("Pages purgeable"));
   if (!(given > 0)) return freemem();
-  // 1 is normal; 2 and 4 are its warning and critical levels.
-  const level = run("/usr/sbin/sysctl -n kern.memorystatus_vm_pressure_level");
-  return Number(level) > 1 ? 0 : given;
+  const level = run(
+    "/usr/sbin/sysctl -n kern.memorystatus_vm_pressure_level",
+  ).trim();
+  // Its warning and critical levels, then the normal one.
+  if (level === "2" || level === "4") return 0;
+  return level === "1" ? given : freemem();
 }
+/** What a program says; nothing where it fails or takes more than a second:
+ * the thread that serves Studio or an MCP client waits for it. */
 const output = (command: string) => {
   const [program, ...args] = command.split(" ");
-  return spawnSync(program!, args, { encoding: "utf8" }).stdout ?? "";
+  const { status, stdout } = spawnSync(program!, args, {
+    encoding: "utf8",
+    timeout: 1000,
+    killSignal: "SIGKILL",
+  });
+  return status === 0 ? stdout : "";
 };
 
 function readings(): MemoryReadings {
