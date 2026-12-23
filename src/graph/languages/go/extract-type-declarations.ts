@@ -9,12 +9,12 @@ import {
   addLink,
   addSymbol,
   contains,
-  declareParameters,
   type GoExtractor,
   signatureData,
   scoped,
   typeParams,
   walkChildren,
+  walkSignature,
   walkTypeParams,
   within,
 } from "./extract-base.js";
@@ -237,10 +237,7 @@ function interfaceElements(
         },
       );
       contains(ex, ownerKey, key, range(element));
-      within(ex, key, () => {
-        declareParameters(ex, parameters, false);
-        declareParameters(ex, result, false);
-      });
+      within(ex, key, () => walkSignature(ex, element, false));
     } else if (
       element.type === "type_elem" &&
       named(element).length === 1 &&

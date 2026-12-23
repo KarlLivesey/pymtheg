@@ -18,6 +18,7 @@ import {
   fieldsOf,
   MAX_TERM_DEPTH,
   named,
+  parameterGroups,
   PENDING,
   tagValue,
   unparen,
@@ -50,16 +51,10 @@ export function functionTerm(
   depth = 0,
 ): TypeTerm {
   const list = (node: Node | null): TypeTerm[] =>
-    named(node).flatMap((parameter) => {
-      const type = fieldOf(parameter, "type");
+    parameterGroups(node).flatMap(({ names, type, variadic }) => {
       const item = type ? typeTerm(local, type, depth + 1) : UNKNOWN_TERM;
-      const term: TypeTerm =
-        parameter.type === "variadic_parameter_declaration"
-          ? { k: "sl", e: item }
-          : item;
-      return Array<TypeTerm>(
-        Math.max(1, fieldsOf(parameter, "name").length),
-      ).fill(term);
+      const term: TypeTerm = variadic ? { k: "sl", e: item } : item;
+      return Array<TypeTerm>(Math.max(1, names.length)).fill(term);
     });
   const variadic = named(parameters).some(
     (parameter) => parameter.type === "variadic_parameter_declaration",
@@ -218,12 +213,9 @@ export function resultDescs(
   if (!result) return [];
   if (result.type !== "parameter_list")
     return [typedValue(local, result, depth)];
-  return named(result).flatMap((parameter) => {
-    const type = fieldOf(parameter, "type");
+  return parameterGroups(result).flatMap(({ names, type }) => {
     const value: Desc = type ? typedValue(local, type, depth) : { k: "local" };
-    return Array<Desc>(Math.max(1, fieldsOf(parameter, "name").length)).fill(
-      value,
-    );
+    return Array<Desc>(Math.max(1, names.length)).fill(value);
   });
 }
 

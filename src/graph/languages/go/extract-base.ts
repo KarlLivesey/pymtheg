@@ -14,7 +14,14 @@ import type {
 } from "../../types.js";
 import { type Desc, type FileFact, KNOWN_GOARCH, KNOWN_GOOS } from "./model.js";
 import type { Binding, Declared, ReturnedValue } from "./extract-bindings.js";
-import { fieldOf, fieldsOf, named, range } from "./extract-syntax.js";
+import {
+  fieldOf,
+  fieldsOf,
+  named,
+  type ParameterGroup,
+  parameterGroups,
+  range,
+} from "./extract-syntax.js";
 import { walk } from "./extract.js";
 import {
   functionTerm,
@@ -275,31 +282,36 @@ export function walkTypeParams(ex: GoExtractor, list: Node | null): void {
   }
 }
 
-/** Declares parameters in the current scope (when `bind`) and links their types. */
-export function declareParameters(
-  ex: GoExtractor,
-  list: Node | null,
-  bind = true,
-): void {
-  if (!list) return;
-  if (list.type !== "parameter_list") {
-    // A single unnamed result type.
-    walk(ex, list);
-    return;
+/**
+ * Links the types of a signature, `node`'s parameters and result, and then
+ * (when `bind`) declares their names in the current scope. They are in scope
+ * in the function's body only (spec, "Declarations and scope"), so every type
+ * is read first: in `func f(status string, next status) status` both later
+ * uses are the package's type.
+ */
+export function walkSignature(ex: GoExtractor, node: Node, bind = true): void {
+  const declared: { group: ParameterGroup; value: Desc }[] = [];
+  for (const list of [fieldOf(node, "parameters"), fieldOf(node, "result")]) {
+    if (!list) continue;
+    if (list.type !== "parameter_list") {
+      // A single unnamed result type.
+      walk(ex, list);
+      continue;
+    }
+    for (const group of parameterGroups(list)) {
+      const { type, variadic } = group;
+      if (type) walk(ex, type);
+      if (!bind || !group.names.length) continue;
+      const value: Desc = type ? typedValue(ex.scopes, type) : { k: "local" };
+      declared.push({
+        group,
+        value: variadic ? { k: "cont", e: value } : value,
+      });
+    }
   }
-  for (const parameter of named(list)) {
-    const type = fieldOf(parameter, "type");
-    if (type) walk(ex, type);
-    if (!bind) continue;
-    const value: Desc = type ? typedValue(ex.scopes, type) : { k: "local" };
-    const variadic = parameter.type === "variadic_parameter_declaration";
-    for (const name of fieldsOf(parameter, "name"))
-      if (name)
-        declare(ex, name.text, variadic ? { k: "cont", e: value } : value, {
-          at: name,
-          parameter: true,
-        });
-  }
+  for (const { group, value } of declared)
+    for (const name of group.names)
+      declare(ex, name.text, value, { at: name, parameter: true });
 }
 
 export function signatureData(

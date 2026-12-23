@@ -141,12 +141,85 @@ test("a generic method is not an implementer; a generic type's plain method is",
   assert.equal(call(links, file, "m.Map").target, `${file}:method:Mapper.Map`);
 });
 
-test("empty statements before or between statements on one line are read", async () => {
-  const { report, links } = await project({
+test("empty statements on one line and long lists of names are read", async () => {
+  const names = "fixed/names/names.go";
+  const scopes = "fixed/scopes/scopes.go";
+  const { report, symbols, links } = await project({
     ...read("fixed/emptyblock"),
     ...read("fixed/emptybody"),
     ...read("fixed/emptyfunclit"),
+    [names]: `package names
+
+const Low, High = 1, 2
+
+type T struct{}
+
+func (T) M() {}
+
+type F func(a, b, c, d, e, f, g, h, i, j, k T)
+
+func Eleven(a, b, c, d, e, f, g, h, i, j, k T) { a.M() }
+`,
+    // Names of a signature that are types of the package as well: in scope
+    // in the body only.
+    [scopes]: `package scopes
+
+type status int
+
+func (status) Valid() bool { return true }
+
+func Import(status, id, name, email, street, city, region, zip, country, phone string, long status) bool {
+	return long.Valid()
+}
+
+func Next(status string, next status) (status, error) { return next.Valid(), nil }
+
+func Named(status string) (named status) { named.Valid(); return }
+
+type R struct{}
+
+func (status R) Method(param status) status { param.Valid(); return 0 }
+
+var Literal = func(status string, literal status) status { literal.Valid(); return 0 }
+
+func Body(status string) { status.Valid() }
+
+var Held interface{ Put(status string, take func(status int)) }
+`,
   });
+  assert.deepEqual(symbolsOf(symbols, names), [
+    "const:High",
+    "const:Low",
+    "function:Eleven",
+    "method:(T).M",
+    "struct:T",
+    "type:F",
+  ]);
+  // Every name is a parameter of type T, none a type of its own.
+  assert.equal(call(links, names, "a.M").target, `${names}:method:(T).M`);
+  assert.deepEqual(
+    links
+      .filter((link) => link.file === names && link.kind === "references")
+      .map((link) => link.at),
+    ["T", "T"],
+  );
+  for (const value of ["long", "next", "named", "param", "literal"])
+    assert.equal(
+      call(links, scopes, `${value}.Valid`).target,
+      `${scopes}:method:(status).Valid`,
+    );
+  assert.equal(call(links, scopes, "status.Valid").target, null);
+  // Each written type of a signature, and none of the names.
+  assert.equal(
+    links.filter(
+      (link) =>
+        link.file === scopes &&
+        link.kind === "references" &&
+        link.at === "status" &&
+        link.target === `${scopes}:type:status`,
+    ).length,
+    8,
+  );
   assert.deepEqual(report.failed, []);
   for (const name of ["emptyblock", "emptybody", "emptyfunclit"])
     assert.equal(

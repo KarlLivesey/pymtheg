@@ -17,19 +17,26 @@ import {
   returnedClosures,
 } from "./extract-bindings.js";
 import { describe } from "./extract-describe.js";
-import { fieldOf, fieldsOf, named, range, unparen } from "./extract-syntax.js";
+import {
+  fieldOf,
+  fieldsOf,
+  named,
+  parameterGroups,
+  range,
+  unparen,
+} from "./extract-syntax.js";
 import { lookupLocal, typedValue } from "./extract-types.js";
 import {
   addLink,
   addSymbol,
   contains,
   declare,
-  declareParameters,
   type GoExtractor,
   signatureData,
   scoped,
   typeParams,
   walkChildren,
+  walkSignature,
   walkTypeParams,
   within,
 } from "./extract-base.js";
@@ -217,7 +224,7 @@ function functionBody(
   // A named result can be assigned after `return` gave it a value (`defer`).
   const names =
     result?.type === "parameter_list"
-      ? named(result).flatMap((item) => fieldsOf(item, "name"))
+      ? parameterGroups(result).flatMap((group) => group.names)
       : [];
   const closures = returnedClosures(ex.returns).filter((index) => {
     const bound = names[index] && lookupLocal(ex.scopes, names[index].text);
@@ -248,8 +255,7 @@ function functionDeclaration(ex: GoExtractor, node: Node): void {
       ex,
       () => {
         walkTypeParams(ex, typeParameters);
-        declareParameters(ex, parameters);
-        declareParameters(ex, result);
+        walkSignature(ex, node);
         const body = fieldOf(node, "body");
         // A body-level := can write a parameter or named result.
         if (body && !ex.declarationsOnly) functionBody(ex, key, result, body);
@@ -304,6 +310,9 @@ function methodDeclaration(ex: GoExtractor, node: Node): void {
           addLink(ex, "receiver", receiverType, range(typeNode), {
             t: { n: receiverType },
           });
+        walkTypeParams(ex, typeParameters);
+        walkSignature(ex, node);
+        // After the signature, whose types do not see it either.
         const receiverName = fieldOf(declaration, "name");
         if (receiverName && receiverType !== "?")
           declare(
@@ -312,9 +321,6 @@ function methodDeclaration(ex: GoExtractor, node: Node): void {
             { k: "val", t: { n: receiverType } },
             { at: receiverName, parameter: true },
           );
-        walkTypeParams(ex, typeParameters);
-        declareParameters(ex, parameters);
-        declareParameters(ex, result);
         const body = fieldOf(node, "body");
         if (body && !ex.declarationsOnly) functionBody(ex, key, result, body);
       },
