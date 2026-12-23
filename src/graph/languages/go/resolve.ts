@@ -21,6 +21,7 @@ import {
   unresolvedReason,
   type UnresolvedReason,
 } from "./unresolved-reason.js";
+import type { FailedRead } from "./dependency-cache.js";
 import type { PackageName } from "./dependency-names.js";
 import type { DependencyReader, DependencySource } from "./dependency-table.js";
 import {
@@ -283,7 +284,7 @@ export function createGoResolver(
       contextFiles: context.contextFiles,
       ...(source ? { parse: source.parse } : {}),
       ...(source?.readsFolder ? { readsFolder: source.readsFolder } : {}),
-      unreadable: source?.unreadable ?? new Map<string, string>(),
+      unreadable: source?.unreadable ?? new Map<string, FailedRead>(),
       packages: new Map(),
       packageName: (origin, path) => {
         const found = dependencyName(r, origin, path);

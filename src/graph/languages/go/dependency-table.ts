@@ -16,7 +16,7 @@ import { join } from "node:path";
 import { contentHash } from "../../identity.js";
 import type { Json, ParseResult } from "../../types.js";
 import { fileConstraint } from "./constraints.js";
-import { keptFileRead } from "./dependency-cache.js";
+import { keptFileRead, type FailedRead } from "./dependency-cache.js";
 import {
   goHeader,
   goModCache,
@@ -53,7 +53,7 @@ export interface DependencySource {
    * The files found unreadable, and why: their packages have no table. A
    * file here is not tried again, so one analysis agrees with itself.
    */
-  unreadable: Map<string, string>;
+  unreadable: Map<string, FailedRead>;
 }
 /** Why a dependency package's source is not read. */
 export type SourceMissing = Extract<PackageDirectory, { missing: string }>;
@@ -204,7 +204,7 @@ function readPackage(
       };
     });
     if ("failed" in read) {
-      reader.unreadable.set(place, read.failed);
+      reader.unreadable.set(place, read);
       return { missing: "unreadable" };
     }
     if (fileConstraint(read.fact)?.k !== "t") continue;

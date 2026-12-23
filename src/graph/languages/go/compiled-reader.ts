@@ -2,11 +2,15 @@
 // The compiled Go reader (readers/go): one WebAssembly file, loaded with the
 // first Go file it is asked for, so that a project without any pays nothing.
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { InstallationError } from "../../installation-error.js";
 import type { ParseResult } from "../../types.js";
 import { count } from "../../work.js";
 
 /** Resolved from this file: the same from dist/ and an installed package. */
-const FILE = new URL("../../../../readers/go/go-reader.wasm", import.meta.url);
+const FILE = fileURLToPath(
+  new URL("../../../../readers/go/go-reader.wasm", import.meta.url),
+);
 /**
  * The module's memory never shrinks. An instance that a large file made grow
  * past this is dropped after it, so a long run keeps no more.
@@ -26,9 +30,16 @@ let reader: Reader | undefined;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
 
-function start(): Reader {
-  compiled ??= new WebAssembly.Module(readFileSync(FILE));
-  const { exports } = new WebAssembly.Instance(compiled);
+function load(): WebAssembly.Module {
+  try {
+    return new WebAssembly.Module(readFileSync(FILE));
+  } catch (error) {
+    throw new InstallationError(FILE, error);
+  }
+}
+
+function start(module: WebAssembly.Module): Reader {
+  const { exports } = new WebAssembly.Instance(module);
   count("go.readerStarted");
   return exports as unknown as Reader;
 }
@@ -52,11 +63,13 @@ function read({ memory, ...module }: Reader, name: string, text: string) {
  * finish, such as one that needs more stack than there is, fails alone: it is
  * reported so, and the next file gets a new instance, as the memory of the
  * stopped one cannot be trusted. That failure is transient: how much stack
- * there is depends on the caller too.
+ * there is depends on the caller too. Throws an `InstallationError` when the
+ * module itself cannot be loaded.
  */
 export function readDeclarations(path: string, text: string): ParseResult {
-  reader ??= start();
+  compiled ??= load();
   try {
+    reader ??= start(compiled);
     const result = read(reader, path.slice(path.lastIndexOf("/") + 1), text);
     if (reader.memory.buffer.byteLength > MOST_KEPT_MEMORY) reader = undefined;
     return result;

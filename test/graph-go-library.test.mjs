@@ -5,8 +5,9 @@
 // golang/tools' `gob.NewDecoder(r).Decode(v)`, samber/lo's `is.NoError(err)`
 // on `is := assert.New(t)`, esbuild's `t.Run(fmt.Sprintf(...), ...)`.
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import {
+  cp,
   lstat,
   mkdir,
   mkdtemp,
@@ -19,7 +20,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { deserialize } from "node:v8";
 import { dependencyReadsFolder } from "../dist/graph/languages/go/dependency-cache.js";
@@ -591,6 +592,105 @@ test("a dependency's package name comes from its verified module-cache source", 
   }
 });
 
+/**
+ * The command of a copy of the product on one project and its saved graph:
+ * the reader's file goes, comes back damaged and is restored, and a
+ * dependency's file stops the reader and is put right.
+ */
+async function oneSavedGraph(modules) {
+  const product = await mkdtemp(join(tmpdir(), "pymtheg-go-product-"));
+  try {
+    const table = "src/graph/languages/go/stdlib/table.txt.gz";
+    for (const part of ["dist", "grammars", "readers", "package.json", table])
+      await cp(part, join(product, part), { recursive: true });
+    await symlink(resolve("node_modules"), join(product, "node_modules"));
+    const root = join(product, "project");
+    await mkdir(join(root, "a"), { recursive: true });
+    await writeFile(
+      join(root, "go.mod"),
+      lines(
+        "module example.com/m",
+        "go 1.22",
+        "require example.org/deep v1.0.0",
+      ),
+    );
+    await writeFile(
+      join(root, "go.sum"),
+      lines("example.org/deep v1.0.0 h1:deep="),
+    );
+    await writeFile(
+      join(root, "a/a.go"),
+      lines(
+        "package a",
+        'import "example.org/deep"',
+        "func use(v deep.T) { _ = v.F }",
+      ),
+    );
+    const dependency = join(modules, "example.org/deep@v1.0.0/deep.go");
+    const stopping = await readFile(dependency);
+    const readable = lines("package deep", "type T struct{ F int }");
+    await writeFile(dependency, readable);
+    const graph = (...args) => {
+      const { stdout } = spawnSync(
+        process.execPath,
+        [join(product, "dist/cli/main.js"), "graph", ...args, "--json"],
+        {
+          cwd: root,
+          encoding: "utf8",
+          env: {
+            ...process.env,
+            GOMODCACHE: modules,
+            PYMTHEG_CACHE_HOME: join(product, "cache"),
+          },
+        },
+      );
+      return JSON.parse(stdout);
+    };
+    // Nothing kept, so that every analysis needs the reader.
+    const forget = () =>
+      rm(join(product, "cache"), { recursive: true, force: true });
+    await mkdir(join(product, "cache"));
+    const whole = graph("index").counts;
+    assert.equal(whole.unresolved, 0);
+    const reader = join(product, "readers/go/go-reader.wasm");
+    const bytes = await readFile(reader);
+    await writeFile(join(root, "a/b.go"), "package a\n");
+    for (const damage of [
+      () => rm(reader),
+      () => writeFile(reader, "not a wasm module"),
+    ]) {
+      await damage();
+      await forget();
+      const { status, error } = graph("index");
+      assert.equal(status, "error");
+      assert.ok(error.message.includes(reader), error.message);
+      assert.match(error.message, /Install Pymtheg again/);
+    }
+    // What was stored stays, and is known to be behind.
+    const stored = graph("status", "--no-sync");
+    assert.deepEqual(stored.counts, whole);
+    assert.ok(stored.warnings.some(({ code }) => code === "index-incomplete"));
+    // The reader is back, and stops at the dependency's file: every index
+    // warns and tries it again.
+    await writeFile(reader, bytes);
+    await writeFile(dependency, stopping);
+    for (const _ of ["read", "not changed"]) {
+      const { counts, warnings } = graph("index");
+      assert.equal(counts.unresolved, 1);
+      assert.deepEqual(
+        warnings.map(({ code }) => code),
+        ["go-dependency-unreadable"],
+      );
+    }
+    await writeFile(dependency, readable);
+    const { counts, warnings } = graph("index");
+    assert.equal(counts.unresolved, 0);
+    assert.deepEqual(warnings, []);
+  } finally {
+    await rm(product, { recursive: true, force: true });
+  }
+}
+
 test("a member of a dependency type is its declaring owner, read from the module's verified source", async () => {
   const cache = await mkdtemp(join(tmpdir(), "pymtheg-go-modcache-"));
   const dep = "example.org/dep";
@@ -763,6 +863,8 @@ test("a member of a dependency type is its declaring owner, read from the module
     resetGraphWork();
     await project({ "go.mod": MOD, "a.go": "package m\n" });
     assert.equal(graphWork.counts["go.readerStarted"], undefined);
+    // The same by the installed command, on one saved graph all through.
+    await oneSavedGraph(cache);
     // A cache folder that resolves inside the checkout is not used.
     const checkout = await mkdtemp(join(tmpdir(), "pymtheg-go-checkout-"));
     const previousCache = process.env.PYMTHEG_CACHE_HOME;

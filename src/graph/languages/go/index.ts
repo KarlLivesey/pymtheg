@@ -21,6 +21,7 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
+import { retryNextRun } from "../../dependency-inputs.js";
 import { readDeclarations } from "./compiled-reader.js";
 import { dependencyReadsFolder } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
@@ -133,14 +134,48 @@ function addNotes(
 async function dependencyParser({
   contextFiles,
   root,
-}: ProjectAnalysisContext): Promise<DependencySource | undefined> {
+}: ProjectAnalysisContext): Promise<
+  (DependencySource & { broken?: unknown }) | undefined
+> {
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
-  return {
-    parse: readDeclarations,
+  const source: DependencySource & { broken?: unknown } = {
+    parse(path, text) {
+      if (source.broken) throw source.broken;
+      try {
+        return readDeclarations(path, text);
+      } catch (error) {
+        // The resolver leaves the one link open and goes on, so the analysis
+        // looks here when it is done.
+        source.broken = error;
+        throw error;
+      }
+    },
     readsFolder: await dependencyReadsFolder(root),
     unreadable: new Map(),
   };
+  return source;
+}
+
+/**
+ * Warns of each dependency file that could not be read. One that may be read
+ * another time is recorded, so that the next index run tries it again; a run
+ * after such a record analyses everything, so its own records are complete.
+ */
+function reportUnreadable(
+  { notice, dependencyInputs }: ProjectAnalysisContext,
+  unreadable: DependencySource["unreadable"],
+): void {
+  if (dependencyInputs?.previous.size) dependencyInputs.refreshed = true;
+  for (const [file, { failed, transient }] of unreadable) {
+    notice?.({
+      code: "go-dependency-unreadable",
+      message: `Links to a dependency's package have no target, because ${file} cannot be read: ${failed}`,
+      files: [],
+    });
+    if (transient && dependencyInputs)
+      retryNextRun(dependencyInputs, `${file}#go-reader`);
+  }
 }
 
 /** A file's parse; exported for parse-pool.ts workers (`parseMany`). */
@@ -482,12 +517,8 @@ async function analyze(
       ),
     ),
   );
-  for (const [file, reason] of dependencySource?.unreadable ?? [])
-    context.notice?.({
-      code: "go-dependency-unreadable",
-      message: `Links to a dependency's package have no target, because ${file} cannot be read: ${reason}`,
-      files: [],
-    });
+  if (dependencySource?.broken) throw dependencySource.broken;
+  reportUnreadable(context, dependencySource?.unreadable ?? new Map());
   for (const [path, group] of notes) {
     const result = next.get(path)!;
     result.links = result.links.map((link, index) => {
@@ -613,6 +644,7 @@ const go: LanguageModule = {
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,
   parse: parseGo,
+  dependencyInputs: true,
   // Each file's parse reads that file alone, so many are spread over worker
   // threads (parse-pool.ts), with the outcomes a parse here gives.
   parseMany: (sources, signal) =>
