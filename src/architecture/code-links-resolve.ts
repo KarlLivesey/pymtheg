@@ -154,6 +154,16 @@ export function resolveOne(
       unverifiableFile: { path: ref.path, reason: status.reason },
       message: `File ${ref.path} parsed only partially (${status.reason}) and the symbol was not found in it; the link cannot be checked.`,
     };
+  if (ref.macroCall && !here.length && view.writes(ref.path, ref.name)) {
+    const reason =
+      "only the Rust toolchain can say what a macro call declares, and the last index has no answer from it";
+    return {
+      ...base,
+      state: "unverifiable",
+      unverifiableFile: { path: ref.path, reason },
+      message: `${ref.identity} in ${ref.path} cannot be checked: ${reason}. Run \`pymtheg graph index\` with the project trusted. If this stays, no macro call there declares ${ref.name} any more.`,
+    };
+  }
   // Not at its recorded path. Continuity must be established, never assumed
   // from a shared name: Go/TypeScript identities carry no package or file.
   const hidden = failed
