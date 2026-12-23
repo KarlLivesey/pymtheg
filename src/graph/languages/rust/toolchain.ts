@@ -225,7 +225,9 @@ export async function runAnalyzer(
       // Sol review of 3d7fe37e, item 3: a source Cargo resolved outside the
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
-      const now = record.inputs ? inputsFingerprint(record.inputs, others) : undefined;
+      const now = record.inputs
+        ? inputsFingerprint(record.inputs, others)
+        : undefined;
       const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
       signal?.throwIfAborted();

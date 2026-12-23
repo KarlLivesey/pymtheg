@@ -235,7 +235,8 @@ serial(
       await withTrustedTools(root, {}, undefined, async (project, tools) => {
         writeProject(project, {
           "src/lib.rs":
-            GATES["src/lib.rs"] + '\n#[cfg(feature = "x")] mod x;\n',
+            GATES["src/lib.rs"] +
+            '\n#[cfg(feature = "x")] mod x;\nconst T: &str = include_str!("read.ts");\n',
           "src/x.rs": "pub fn extra() {}\n",
         });
         const first = await executeGraph({
@@ -261,6 +262,20 @@ serial(
         });
         assert.equal(upgraded.toolchain.rust.state, "used");
         assert.equal(runs(tools), 1);
+        // Another language's file counts only where the build reads it.
+        for (const [path, state] of [
+          ["src/other.ts", "used"],
+          ["src/read.ts", "stale"],
+        ]) {
+          writeFileSync(join(project, path), "export const a = 1;\n");
+          const { toolchain } = await executeGraph({
+            command: "search",
+            args: ["caller"],
+            root: project,
+          });
+          assert.equal(toolchain.rust.state, state, path);
+          await rm(join(project, path));
+        }
         for (const suffix of ["", "-wal", "-shm"])
           await rm(storagePath(project, "graph") + suffix, { force: true });
         const cached = await executeGraph({

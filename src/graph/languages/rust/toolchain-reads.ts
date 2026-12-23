@@ -52,7 +52,9 @@ export async function pathsRead(run: {
   const inProject = (path: string) =>
     run.copies
       .map((copy) => relative(copy, path))
-      .find((at) => at !== ".." && !at.startsWith(`..${sep}`) && !isAbsolute(at))
+      .find(
+        (at) => at !== ".." && !at.startsWith(`..${sep}`) && !isAbsolute(at),
+      )
       ?.split(sep)
       .join("/");
   const found = new Set<string>();

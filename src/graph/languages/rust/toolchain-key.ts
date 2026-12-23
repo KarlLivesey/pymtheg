@@ -51,8 +51,7 @@ async function treeListing(
           const info = await stat(path);
           if (owned.has(relative))
             others.set(relative, `${info.size}\u0000${info.mtimeMs}`);
-          else
-            lines.push(`${relative}\u0000${info.size}\u0000${info.mtimeMs}`);
+          else lines.push(`${relative}\u0000${info.size}\u0000${info.mtimeMs}`);
         } catch {
           lines.push(`${relative}\u0000missing`);
         }
