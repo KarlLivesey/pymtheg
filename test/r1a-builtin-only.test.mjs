@@ -324,7 +324,7 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
   const root = await mkdtemp(join(tmpdir(), "pym-r1a-doctor-"));
   try {
     await cp("dist", join(root, "dist"), { recursive: true });
-    for (const folder of ["grammars", "readers"])
+    for (const folder of ["grammars", "readers", "src/graph/languages"])
       await cp(folder, join(root, folder), { recursive: true });
     await cp("package.json", join(root, "package.json"));
     await symlink(resolve("node_modules"), join(root, "node_modules"), "dir");
@@ -353,6 +353,10 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
     const { status, report } = await doctor({ main, cwd: project });
     const checks = byName(report);
     assert.equal(checks["Rust code graph"].status, "failed");
+    assert.match(
+      checks["Rust code graph"].detail,
+      /tree-sitter-rust\.wasm.*Install Pymtheg again/,
+    );
     assert.equal(checks["Go code graph"].status, "ready");
     assert.equal(checks["Project store"].status, "failed");
     assert.match(checks["Project store"].detail, /newer Pymtheg/);

@@ -4,7 +4,7 @@ import { join } from "node:path";
 export async function goMapKeyReader(createTagsParser, root) {
   let keys;
   const parser = await createTagsParser({
-    wasmPath: join(root, "grammars", "go", "tree-sitter-go.wasm"),
+    grammar: join(root, "grammars", "go", "tree-sitter-go.wasm"),
     query: "(composite_literal type: (map_type) body: (literal_value (keyed_element key: (_) @key)))",
     secondPass({ matches }) {
       keys = matches.flatMap((match) => match.captures.flatMap(({ node }) => {
