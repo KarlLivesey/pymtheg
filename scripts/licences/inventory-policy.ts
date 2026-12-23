@@ -13,6 +13,7 @@ export const allowed = new Set([
   "BlueOak-1.0.0",
   "CC0-1.0",
   "Unlicense",
+  "Unicode-3.0",
 ]);
 
 /** One-line obligations, plain words, not legal advice. */
@@ -29,6 +30,7 @@ export const obligations: Record<string, string> = {
   "BlueOak-1.0.0": "give each recipient the licence text or a link to it",
   "CC0-1.0": "no conditions (public-domain dedication)",
   Unlicense: "no conditions (public-domain dedication)",
+  "Unicode-3.0": "keep the copyright and permission notice with copies",
   "MPL-2.0":
     "file-level copyleft: changed MPL files must stay MPL and their source be available",
 };
@@ -110,11 +112,8 @@ export function classify(text: string): string[] {
     )
   )
     found.push("W3C");
-  if (
-    /UNICODE,? INC\.? LICENSE AGREEMENT|UNICODE LICENSE V3|Unicode License/i.test(
-      t,
-    )
-  )
+  if (/UNICODE LICENSE V3/i.test(t)) found.push("Unicode-3.0");
+  else if (/UNICODE,? INC\.? LICENSE AGREEMENT|Unicode License/i.test(t))
     found.push("Unicode");
   if (/GNU (LESSER|LIBRARY) GENERAL PUBLIC LICENSE/i.test(t))
     found.push("LGPL");

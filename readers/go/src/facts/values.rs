@@ -29,6 +29,10 @@ impl Writer<'_> {
     }
 
     pub fn value(&mut self, value: ValueId) {
+        // A value can hold another twice, and that one the next: it ends here.
+        if self.json.is_full() {
+            return;
+        }
         let facts = self.facts;
         let names = &self.file.names;
         match &facts.values[value.0 as usize] {

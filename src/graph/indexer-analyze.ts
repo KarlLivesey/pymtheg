@@ -25,6 +25,7 @@ import {
   runStateOf,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
+import { InstallationError } from "./installation-error.js";
 import {
   analysisInput,
   emittedResults,
@@ -573,6 +574,7 @@ export async function analyzeModule(
     // diagnostics follow the module's normal report path.
     if (options.signal?.aborted && Object.is(error, options.signal.reason))
       throw error;
+    if (error instanceof InstallationError) throw error;
     const detail = message(error);
     analysisFailed = true;
     scope = undefined;

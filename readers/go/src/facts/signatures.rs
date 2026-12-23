@@ -12,9 +12,10 @@ impl Extractor<'_> {
     pub(super) fn signature(&mut self, node: Id, scope: &[(Name, ValueId)]) -> Signature {
         let result = self.part(node, Role::Result);
         self.open_with(scope);
+        let parameters = self.part(node, Role::Parameters);
         let signature = Signature {
             results: self.results(result),
-            term: self.function_term(self.part(node, Role::Parameters), result),
+            term: self.function_term(parameters, result),
         };
         self.scopes.close();
         signature

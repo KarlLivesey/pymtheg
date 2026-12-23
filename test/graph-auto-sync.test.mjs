@@ -76,6 +76,70 @@ const write = (root, path, text) => {
   writeFileSync(join(root, path), text);
 };
 
+/**
+ * A sync that keeps failing waits twice as long each time, up to a minute;
+ * a change noticed, also during the sync, an explicit index and a success
+ * start at the short wait again. The timer is the test's: no wait is real.
+ */
+async function syncRetries(t, root, sync, failWith) {
+  const rested = async (ready) => {
+    while (sync.syncing || !ready()) await new Promise(setImmediate);
+  };
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  /** The sync that waits starts after `ms`, not before, and ends. */
+  const startsAfter = async (ms, ended = () => sync.timer) => {
+    const { timer } = sync;
+    if (ms) t.mock.timers.tick(ms - 1);
+    assert.equal(sync.timer, timer, `before ${ms} ms`);
+    assert.equal(sync.syncing, undefined);
+    t.mock.timers.tick(1);
+    assert.ok(sync.syncing, `after ${ms} ms`);
+    await rested(ended);
+  };
+  let edits = 0;
+  /** Edits a file that is there, and waits for its notice. */
+  const change = async () => {
+    const { timer } = sync;
+    write(root, "src/after.ts", `export const after = "${++edits}";\n`);
+    while (!sync.timer || sync.timer === timer) await new Promise(setImmediate);
+  };
+  const lasting = () => {
+    throw Error("disk full");
+  };
+  try {
+    failWith(lasting);
+    await change();
+    await startsAfter(0);
+    for (let ms = 100; ms < 60_000; ms *= 2) await startsAfter(ms);
+    await startsAfter(60_000);
+    await startsAfter(60_000);
+    await change();
+    await startsAfter(0);
+    await startsAfter(100);
+    await startsAfter(200);
+    (await holdAutoSync(sync))();
+    await startsAfter(0);
+    await startsAfter(100);
+    // Refused for a change during each run (C-62): no wait after it.
+    failWith(async () => {
+      await change();
+      throw Error("changed during the run");
+    });
+    await startsAfter(200);
+    await startsAfter(0);
+    await startsAfter(0);
+    // A success: the next failure is the first again.
+    failWith(undefined);
+    await startsAfter(0, () => !sync.pending);
+    failWith(lasting);
+    await change();
+    await startsAfter(0);
+    await startsAfter(100);
+  } finally {
+    t.mock.timers.reset();
+  }
+}
+
 test("a live inventory fed change notices captures what a full walk does", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "pym-live-"));
   try {
@@ -291,11 +355,12 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
     // followed, once the new watcher is ready, by one that reads the tree.
     let gate,
       runs = 0,
+      failing,
       synced;
     let watchable = false;
     const rewatched = startAutoSync(root, {
       ...options,
-      settleMs: 0,
+      settleMs: 100,
       maxWaitMs: 0,
       loadFilter: async () => {
         const held = gate;
@@ -305,6 +370,7 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
       },
       runSync: async (snapshot) => {
         runs++;
+        await failing?.();
         synced = snapshot;
       },
     });
@@ -351,6 +417,9 @@ if (process.argv[2]) fs.mkdirSync(p.join(process.argv[1], process.argv[2]));`,
             settled(),
         );
         assert.notEqual(forced(), added, "forced file's edit noticed");
+        await syncRetries(t, root, rewatched, (fail) => {
+          failing = fail;
+        });
       }
     } finally {
       stopAutoSync(rewatched);

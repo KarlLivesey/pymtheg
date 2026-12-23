@@ -14,13 +14,17 @@ import type {
   Json,
   LanguageModule,
   ParseResult,
+  ProjectAnalysisContext,
   ResolvedAnalysis,
   ScopedAnalysis,
   SourceInput,
   SymbolDraft,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
-import { dependencyReadsFolder } from "./dependency-cache.js";
+import { retryNextRun } from "../../dependency-inputs.js";
+import { InstallationError } from "../../installation-error.js";
+import { readDeclarations } from "./compiled-reader.js";
+import { dependencyReadsFolder, type FailedRead } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
 import { createGoExtractor, extractGoFile } from "./extract.js";
 import { syntaxFailure } from "./failure.js";
@@ -51,7 +55,7 @@ const GRAMMAR = fileURLToPath(
 
 type Helper = { parse(text: string): ParseResult };
 let helper: Promise<Helper> | undefined;
-let pending: (SourceInput & { declarationsOnly?: true }) | undefined;
+let pending: SourceInput | undefined;
 
 /**
  * One reusable Tree-sitter parser for the process. The extraction walks the
@@ -75,13 +79,7 @@ function parser(): Promise<Helper> {
         const failure = syntaxFailure(tree.rootNode, source.text);
         if (failure) return fail(failure);
         const extractor = createGoExtractor(source.path, source.text);
-        if (source.declarationsOnly) extractor.declarationsOnly = true;
-        const root = syntaxTree(
-          tree.rootNode,
-          source.text,
-          // Declarations only: no body is walked.
-          source.declarationsOnly && ((node) => node.type === "block"),
-        );
+        const root = syntaxTree(tree.rootNode, source.text);
         extractGoFile(extractor, root);
         if (extractor.truncated) return fail(extractor.truncated);
         result.status = "clean";
@@ -93,8 +91,6 @@ function parser(): Promise<Helper> {
           surface: surface(result, extractor.fact),
           bodies: extractor.bodies,
         };
-        // A dependency's table (dependency-table.ts) reads no notes or hashes.
-        if (source.declarationsOnly) return;
         // After the surface: a note never changes what other files resolve.
         addNotes(extractor.symbols, source.text, extractor.fact.packageRange);
         return syntaxTokens(root);
@@ -133,28 +129,54 @@ function addNotes(
 }
 
 /**
- * A synchronous, declarations-only parse of a dependency's file for the
- * resolver (dependency-table.ts), when the snapshot has a go.sum whose
- * modules' source may be read; the parser is loaded here, before resolution.
+ * How the resolver reads a dependency's file (dependency-table.ts), when
+ * the snapshot has a go.sum whose modules' source may be read.
  */
-async function dependencyParser(
-  contextFiles: readonly { path: string }[],
-  root: string | undefined,
-): Promise<DependencySource | undefined> {
+async function dependencyParser({
+  contextFiles,
+  root,
+}: ProjectAnalysisContext): Promise<
+  (DependencySource & { broken?: InstallationError }) | undefined
+> {
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
-  const tags = await parser();
-  return {
-    parse: (path, text) => {
-      pending = { path, text, declarationsOnly: true };
+  const source: DependencySource & { broken?: InstallationError } = {
+    parse(path, text) {
+      if (source.broken) throw source.broken;
       try {
-        return tags.parse(text);
-      } finally {
-        pending = undefined;
+        return readDeclarations(path, text);
+      } catch (error) {
+        // The resolver leaves the one link open and goes on, so the analysis
+        // looks here when it is done.
+        if (error instanceof InstallationError) source.broken = error;
+        throw error;
       }
     },
     readsFolder: await dependencyReadsFolder(root),
+    unreadable: new Map(),
   };
+  return source;
+}
+
+/**
+ * Warns of each dependency file that could not be read. One that may be read
+ * another time is recorded, so that the next index run tries it again; a run
+ * after such a record analyses everything, so its own records are complete.
+ */
+function reportUnreadable(
+  { notice, dependencyInputs }: ProjectAnalysisContext,
+  unreadable: Iterable<readonly [string, FailedRead]>,
+): void {
+  if (dependencyInputs?.previous.size) dependencyInputs.refreshed = true;
+  for (const [file, { failed, transient }] of unreadable) {
+    notice?.({
+      code: "go-dependency-unreadable",
+      message: `Links to a dependency's package have no target, because ${file} cannot be read: ${failed}`,
+      files: [],
+    });
+    if (transient && dependencyInputs)
+      retryNextRun(dependencyInputs, `${file}#go-reader`);
+  }
 }
 
 /** A file's parse; exported for parse-pool.ts workers (`parseMany`). */
@@ -480,7 +502,7 @@ async function analyze(
   count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
-  const dependencySource = await dependencyParser(contextFiles, context.root);
+  const dependencySource = await dependencyParser(context);
   const { notes, resolution } = await stage("analyze.go.resolve", () =>
     synchronousStretch(() =>
       resolveWithNotes(
@@ -496,6 +518,8 @@ async function analyze(
       ),
     ),
   );
+  if (dependencySource?.broken) throw dependencySource.broken;
+  reportUnreadable(context, dependencySource?.unreadable ?? []);
   for (const [path, group] of notes) {
     const result = next.get(path)!;
     result.links = result.links.map((link, index) => {
@@ -621,6 +645,7 @@ const go: LanguageModule = {
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,
   parse: parseGo,
+  dependencyInputs: true,
   // Each file's parse reads that file alone, so many are spread over worker
   // threads (parse-pool.ts), with the outcomes a parse here gives.
   parseMany: (sources, signal) =>
