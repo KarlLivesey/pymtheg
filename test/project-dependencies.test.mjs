@@ -14,6 +14,7 @@ import { PassThrough, Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { runGraphInWorker } from "../dist/cli/graph-runner.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -56,10 +57,12 @@ test("graph index names the packages that aren't downloaded and the command for 
       "tools/main.go": "package main\n\nfunc main() {}\n",
     });
     // A download can create a lockfile even when some packages remain
-    // missing. Model that write without running a package manager.
-    const response = await executeGraph(
+    // missing. Model that write without running a package manager. The
+    // index waits in its worker for the answer this thread gives.
+    const response = await runGraphInWorker(
       { command: "index", root },
       {
+        signal: new AbortController().signal,
         settleDependencies: async (_, gaps) => {
           assert.equal(
             gaps.find((gap) => gap.language === "typescript").command,

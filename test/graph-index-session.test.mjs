@@ -763,6 +763,13 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
         [kept.has("core:input"), kept.has("go:index")],
         [both, both],
       );
+      // Of an unchanged file's links Go reads what its types embed alone.
+      const records = kept.get("core:input")?.value.records.values() ?? [];
+      const links = [...records].flatMap((file) => file.result.links);
+      assert.deepEqual(
+        new Set(links.map(({ kind }) => kind)),
+        new Set(both ? ["embeds"] : []),
+      );
       const files = kept.get("go:index")?.value.index.files.values() ?? [];
       for (const { fact } of files) assert.ok(!("predeclared" in fact));
       dropSession(bounded);

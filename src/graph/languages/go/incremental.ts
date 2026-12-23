@@ -274,6 +274,16 @@ function spelling(names: ReadonlySet<string>): RegExp {
   );
 }
 
+/** The files with all their links: an unchanged one has only its `embeds`
+ * (`analysisLinkKinds`). */
+export const wholeRecords = async (
+  { fullRecords }: Pick<ProjectAnalysisContext, "fullRecords">,
+  files: readonly GraphFile[],
+): Promise<readonly GraphFile[]> =>
+  fullRecords && files.length
+    ? await fullRecords(files.map((file) => file.path))
+    : files;
+
 /** Whether a call in the file selects one of `names`. */
 const callsOne = (file: GraphFile, names: ReadonlySet<string>): boolean =>
   file.result.links.some(
@@ -335,10 +345,10 @@ function embeddedInInterfaces(sources: readonly GraphFile[]) {
  * With `toolchain`, stored toolchain records are expected: the caller adds
  * every file whose toolchain facts changed.
  */
-export function affectedFiles(
+export async function affectedFiles(
   context: ProjectAnalysisContext,
   toolchain = false,
-): ReadonlySet<string> | undefined {
+): Promise<ReadonlySet<string> | undefined> {
   const {
     files,
     previousFiles,
@@ -557,12 +567,15 @@ export function affectedFiles(
   count("go.incrementalNames", names.size);
   const spells = names.size ? spelling(new Set(names.keys())) : undefined;
   const calls = calledByName.size ? spelling(calledByName) : undefined;
+  const mayCall: GraphFile[] = [];
   for (const file of files)
     if (
       changedDirectories.has(directoryOf(file.path)) ||
-      spells?.test(file.text) ||
-      (calls?.test(file.text) && callsOne(file, calledByName))
+      spells?.test(file.text)
     )
       dirty.add(file.path);
+    else if (calls?.test(file.text)) mayCall.push(file);
+  for (const file of await wholeRecords(context, mayCall))
+    if (callsOne(file, calledByName)) dirty.add(file.path);
   return dirty;
 }

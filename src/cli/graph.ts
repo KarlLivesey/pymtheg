@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import {
   type GraphCommand,
+  type GraphExecutionOptions,
   type GraphProgress,
   type GraphRequest,
   type GraphResponse,
@@ -357,9 +358,10 @@ export async function graphCommand(
       depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
       limit: values.has("--limit") ? Number(values.get("--limit")) : undefined,
     };
-    const run = (next: GraphRequest) =>
+    const run: GraphRun = (next, settleDependencies) =>
       runGraphInWorker(next, {
         signal,
+        ...(settleDependencies && { settleDependencies }),
         progress: request.command === "index" ? writeProgress : undefined,
         progressInterval: "tenths",
       });
@@ -402,33 +404,36 @@ export async function graphCommand(
   }
 }
 
+type GraphRun = (
+  request: GraphRequest,
+  settleDependencies?: GraphExecutionOptions["settleDependencies"],
+) => Promise<GraphResponse>;
+
 /**
  * An index publishes source-only Rust answers first, then runs the Rust
  * toolchain route when its index is not cached, with progress, and then its
  * second pass, for code behind features, each stored before the next. A checkout
  * whose stored graph is current except for the route goes straight to it.
+ * Packages that aren't downloaded are asked about once, on a terminal,
+ * before anything is indexed; every run then knows the answers.
  */
 async function sourceFirstIndex(
   request: GraphRequest,
-  run: (request: GraphRequest) => Promise<GraphResponse>,
+  run: GraphRun,
   signal: AbortSignal,
 ): Promise<GraphResponse> {
   const pending = (response: GraphResponse) =>
     rustRouteWaits(response.toolchain?.rust);
-  const before = await run({
-    ...request,
-    command: "status",
-    dependencyCheck: true,
-  });
-  // Packages that aren't downloaded (from the status run's own walk): asked
-  // on a terminal, before the index, whose run then knows the answers.
-  if (before.dependencies?.length) {
+  const settle: GraphExecutionOptions["settleDependencies"] = async (
+    root,
+    gaps,
+  ) => {
     const { settleDependencies, askDependencies } = await import(
       "../project/dependency-answers.js"
     );
     const interactive = process.stdin.isTTY && process.stderr.isTTY;
-    const { answers } = await settleDependencies(before.root, {
-      gaps: before.dependencies,
+    const { answers } = await settleDependencies(root, {
+      gaps,
       ...(interactive && {
         ask: (gaps) =>
           askDependencies(gaps, process.stdin, process.stderr, signal),
@@ -437,14 +442,9 @@ async function sourceFirstIndex(
       signal,
     });
     request = { ...request, dependencyAnswers: answers };
-    // Something was downloaded: the status run no longer describes the tree.
-    if (Object.values(answers).some((answer) => answer !== "no"))
-      before.sync.complete = false;
-  }
-  const first =
-    pending(before) && before.sync.complete && !before.staleFiles.length
-      ? before
-      : await run({ ...request, rustSourceFirst: true });
+    return answers;
+  };
+  const first = await run({ ...request, rustSourceFirst: true }, settle);
   if (!pending(first) || signal.aborted) return first;
   let response = first;
   if (first.toolchain?.rust?.state === "stale") {
