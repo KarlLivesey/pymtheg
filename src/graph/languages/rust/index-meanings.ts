@@ -5,7 +5,6 @@
  * type has of its own, of its traits and through `Deref`.
  */
 import {
-  fileModule,
   inScopeChain,
   lastSegment,
   type FileImport,
@@ -31,7 +30,6 @@ export type Site = Pick<SymbolFact, "file" | "scope"> & Partial<SymbolFact>;
 
 const WORDS = new Set("mut dyn impl const static for where as fn".split(" "));
 const KEYWORD = new Set(["crate", "self", "super", "$crate", "Self", ""]);
-const PRIMITIVE = /^(?:bool|char|str|f\d+|[iu](?:\d+|size))$/;
 export const DEPTH = 4;
 export const outside = (node: Node) => node.startsWith("~");
 /** The standard library has one name for its crates, as its prelude has none. */
@@ -61,15 +59,6 @@ export function meanings(
     add(byName, fact.name, fact);
     add(bySite, `${fact.file}\0${fact.scope}`, fact);
   }
-  const renamed = new Map<
-    string,
-    { use: FileImport; file: string; scope: string }[]
-  >();
-  for (const [file, uses] of importsByFile)
-    for (const use of uses)
-      if (!use.glob && use.name !== lastSegment(use.path))
-        add(renamed, use.name, { use, file, scope: use.scope });
-
   /** Whether a path that starts so leads into the project. */
   const local = (first: string, at: Site) =>
     KEYWORD.has(first) ||
@@ -86,31 +75,14 @@ export function meanings(
       ?.some(
         ({ file, scope }) => file === at.file && inScopeChain(scope, at.scope),
       );
-  /** Whether a place is directly in the module or crate a path names. */
-  const within = (
-    { file, scope }: { file: string; scope: string },
-    module: readonly string[],
-  ) => {
-    const folder = module.length === 1 ? crates.get(module[0]!) : undefined;
-    return folder === undefined
-      ? `${fileModule(file)}::${scope}`.split("::").filter(Boolean).at(-1) ===
-          module.at(-1)
-      : !folder || file.startsWith(`${folder}/`);
-  };
   /** What a written path can mean. */
-  const meant = (
-    path: readonly string[],
-    at: Site,
-    use = false,
-    depth = DEPTH,
-  ): Node[] => {
+  const meant = (path: readonly string[], at: Site, use = false): Node[] => {
     const known = selection.written
       .get(at.file)
       ?.get(path.join("::"))
       ?.find((each) => at.start! <= each.at && each.at < at.end!);
     if (known && !known.ids.includes(at.id!)) return known.ids;
     const name = path.at(-1)!;
-    if (KEYWORD.has(name) && path.length > 1) return [];
     const visible = ({ scope }: { scope: string }) =>
       inScopeChain(scope, at.scope);
     const all = byName.get(name) ?? [];
@@ -119,45 +91,21 @@ export function meanings(
       const own = all.filter((fact) => fact.file === at.file && visible(fact));
       if (own.length) return own.map(({ id }) => id);
       const bound = uses.filter((each) => !each.glob && each.name === name);
-      if (bound.length)
-        return bound.flatMap((each) => brought(each, at, depth - 1));
-      // What a glob of a project's module brings; the language's own are not.
-      const globs = PRIMITIVE.test(name)
-        ? []
-        : uses
-            .filter((each) => each.glob)
-            .map((each) => each.path.replace(/::\*$/, "").split("::"))
-            .filter((each) => local(each[0]!, at));
-      const near = all.filter((fact) =>
-        globs.some((each) => KEYWORD.has(each.at(-1)!) || within(fact, each)),
+      if (bound.length) return bound.flatMap((each) => brought(each, at));
+      // What a glob of a project's module can bring.
+      const globs = uses.some(
+        (each) => each.glob && local(each.path.split("::")[0]!, at),
       );
-      const brings = near.length || !globs.length ? near : all;
-      return brings.length ? brings.map(({ id }) => id) : [`~::${name}`];
+      return globs && all.length ? all.map(({ id }) => id) : [`~::${name}`];
     }
     const first = path[0]!;
     const folder = crates.get(first);
     if (path.length === 1 && folder !== undefined) return [`#${folder}`];
     if (!local(first, at)) return [beyond(first, name)];
-    // Those of the module the path names, if it declares or renames any.
-    const others = depth > 0 ? (renamed.get(name) ?? []) : [];
-    const module = path.slice(0, -1);
-    const near = [
-      all.filter((each) => within(each, module)),
-      others.filter((each) => within(each, module)),
-    ] as const;
-    const [items, renames] = near.some(({ length }) => length)
-      ? near
-      : [all, others];
-    const ids = [
-      ...items.map(({ id }) => id),
-      ...renames.flatMap((each) => brought(each.use, each, depth - 1)),
-    ];
-    return ids.length ? ids : [beyond(first, name)];
+    return all.length ? all.map(({ id }) => id) : [beyond(first, name)];
   };
-  const brought = (use: FileImport, at: Site, depth = DEPTH): Node[] =>
-    use.targets.length || depth < 0
-      ? use.targets
-      : meant(use.path.split("::"), at, true, depth);
+  const brought = (use: FileImport, at: Site): Node[] =>
+    use.targets.length ? use.targets : meant(use.path.split("::"), at, true);
 
   /** What a name is, with what is written for its parameters. An alias is the type it names. */
   const whole = (nodes: Node[], args: Type[] = [], depth = DEPTH): Type => {
@@ -250,17 +198,10 @@ export function meanings(
       add(known, fact.name, fact.id);
     }
   }
-  /** A type's members of a name: its own, else a trait's, and through `*`. */
+  /** A type's own members of a name, and those through `*`. */
   const found = (node: Node, name: string, depth = 2): Node[] => {
     if (outside(node)) return [ANY];
     const own = members.get(node)?.get(name) ?? [];
-    const lent = own.length
-      ? []
-      : (traits.get(node) ?? []).flatMap(({ trait }) =>
-          trait.flatMap((each) =>
-            outside(each) ? [] : (members.get(each)?.get(name) ?? []),
-          ),
-        );
     const target = depth > 0 ? (members.get(node)?.get("Target") ?? []) : [];
     const through = target.flatMap((id) => {
       const fact = symbolFact.get(id)!;
@@ -268,7 +209,7 @@ export function meanings(
         outside(each) ? [] : found(each, name, depth - 1),
       );
     });
-    return [...own, ...lent, ...through];
+    return [...own, ...through];
   };
 
   const inside = new Map<Node, Map<string, Node[]>>();

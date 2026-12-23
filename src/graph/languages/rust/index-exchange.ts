@@ -12,7 +12,6 @@ import {
   add,
   ANY,
   beyond,
-  DEPTH,
   leaf,
   meanings,
   named,
@@ -21,11 +20,7 @@ import {
   type Site,
   type Type,
 } from "./index-meanings.js";
-import {
-  lastSegment,
-  type SelectionFacts,
-  type SymbolFact,
-} from "./index-selection-facts.js";
+import type { SelectionFacts, SymbolFact } from "./index-selection-facts.js";
 
 /** What one place asks of the builds it is in (index-builds.ts). */
 export interface PlaceBuilds {
@@ -42,8 +37,6 @@ export interface Cause {
   gone: readonly string[];
   comes: readonly string[];
   file: string;
-  /** The file of the only module that can come by it: through a private field. */
-  inside?: string;
 }
 /** What another can stand for, and that other. */
 interface Pair {
@@ -60,15 +53,6 @@ export interface Exchanges {
 }
 
 const RESULT = new Set(["function", "method", "const", "static"]);
-/** Whether a file is a module's own or one of those under it. */
-const inModule = (file: string, module: string) =>
-  file === module ||
-  file.startsWith(
-    module.replace(/(?<=^|\/)(?:mod|lib|main)\.rs$|\.rs$/, (end) =>
-      end === ".rs" ? "/" : "",
-    ),
-  );
-
 export function exchanges(
   selection: SelectionFacts,
   /** The project's crates, as a path names them, with their folders. */
@@ -90,24 +74,19 @@ export function exchanges(
   const open: { from: Node; to: Node; cause: Cause }[] = [];
   const all = new Map<string, Cause>();
   const once = (cause: Cause) => {
-    const { file, inside, gone, comes } = cause;
-    const key = JSON.stringify([file, inside, gone, comes]);
+    const key = JSON.stringify([cause.file, cause.gone, cause.comes]);
     if (!all.has(key)) all.set(key, cause);
     return all.get(key)!;
   };
   const unify = (a: Type, b: Type, cause: Cause) => {
     for (const from of a.is)
       for (const to of b.is) if (from !== to) open.push({ from, to, cause });
-    const unknown = b.is.includes(ANY) ? b : undefined;
     a.args.forEach((each, i) => {
-      const other = b.args[i] ?? unknown;
-      if (other) unify(each, other, cause);
+      if (b.args[i]) unify(each, b.args[i], cause);
     });
   };
   interface Version {
     is: Type;
-    /** The trait, with its arguments, that a method is of. */
-    trait?: string | undefined;
     conditions: readonly string[];
     file: string;
   }
@@ -115,20 +94,12 @@ export function exchanges(
     for (const left of versions)
       for (const right of versions) {
         const [gone, comes] = [left.conditions, right.conditions];
-        // `From<u8>` and `From<u16>` are not two versions of one method.
-        const two =
-          left.trait &&
-          right.trait &&
-          left.trait !== right.trait &&
-          lastSegment(left.trait) === lastSegment(right.trait);
-        if (left !== right && gone.length + comes.length && !two)
+        if (left !== right && gone.length + comes.length)
           unify(left.is, right.is, once({ gone, comes, file: left.file }));
       }
   };
   const written = (conditions: readonly string[]) =>
     conditions.filter((each) => !each.startsWith("?"));
-  const traitOf = ({ identity }: SymbolFact) =>
-    /\bimpl\b(?:\s*<.*?>)?\s+(.+?)\s+for\s/s.exec(identity)?.[1];
   const groups = new Map<string, Version[]>();
   const keyOf = ({ file, scope }: Site, name: string, owner = "") =>
     [file, scope, owner, name].join("\0");
@@ -140,10 +111,13 @@ export function exchanges(
       ...(moduleChain.get(fact.id) ?? []),
     ]);
     const key = keyOf(fact, fact.name, fact.owner);
-    const trait = traitOf(fact);
-    add(groups, key, { is: whole([fact.id]), conditions, file, trait });
+    add(groups, key, { is: whole([fact.id]), conditions, file });
     // One with conditions hides what its type else has by that name.
-    if (fact.owner && conditions.length && !trait)
+    if (
+      fact.owner &&
+      conditions.length &&
+      !/\bimpl\b.*\sfor\s/s.test(fact.identity)
+    )
       for (const holder of meant([fact.owner], fact))
         for (const { trait } of [
           { trait: [holder] },
@@ -161,7 +135,6 @@ export function exchanges(
                 is: leaf([each]),
                 conditions: [],
                 file,
-                trait: traitOf(symbolFact.get(each)!),
               });
     if (fact.alternatives.length)
       compare(
@@ -179,16 +152,12 @@ export function exchanges(
           file,
         })),
       );
-    // A type of the language itself has no link.
-    const types = fact.twiceTyped.map(({ text, conditions }) => ({
-      is: typed(text, fact),
-      conditions,
-      file,
-    }));
     compare(
-      types.length === 1
-        ? [...types, { is: leaf([ANY]), conditions: [], file }]
-        : types,
+      fact.twiceTyped.map(({ text, conditions }) => ({
+        is: typed(text, fact),
+        conditions,
+        file,
+      })),
     );
   }
   for (const [file, uses] of importsByFile) {
@@ -203,29 +172,16 @@ export function exchanges(
           conditions,
           file,
         });
-      else if (use.name !== "_")
+      else
         add(groups, keyOf(at, use.name), {
           is: whole(brought(use, at)),
           conditions,
           file,
         });
     }
-    for (const [scope, versions] of globs) {
+    for (const versions of globs.values())
       if (versions.some(({ conditions }) => conditions.length))
         compare(versions);
-      // A name of the module itself hides what a glob brings.
-      for (const { is, conditions } of versions)
-        for (const node of is.is)
-          for (const [name, nodes] of contents(node)) {
-            const known = groups.get(keyOf({ file, scope }, name));
-            if (
-              known &&
-              (conditions.length ||
-                known.some((each) => each.conditions.length))
-            )
-              known.push({ is: whole(nodes), conditions, file });
-          }
-    }
   }
   for (const versions of groups.values())
     if (versions.length > 1) compare(versions);
@@ -266,15 +222,10 @@ export function exchanges(
       continue;
     }
     if (a?.kind === "macro") {
-      const body = (macro: SymbolFact, depth = DEPTH): Node[] =>
-        macro.body.flatMap((name) =>
-          meant([name], macro).flatMap((node) => {
-            const inner = symbolFact.get(node);
-            if (inner?.kind === "macro" && inner !== macro)
-              return depth > 0 ? body(inner, depth - 1) : [];
-            return outside(node) && !/^[A-Z]/.test(name) ? [] : [node];
-          }),
-        );
+      const body = (macro: SymbolFact): Node[] =>
+        macro.body
+          .flatMap((name) => meant([name], macro))
+          .filter((node) => !outside(node));
       if (b) unify(leaf(body(a)), leaf(body(b)), cause);
       continue;
     }
@@ -287,13 +238,7 @@ export function exchanges(
       unify(leaf(nodes), leaf(found(to, name)), cause);
     for (const [name, text] of a?.fieldTypes ?? [])
       if (b?.fieldTypes.has(name))
-        unify(
-          typed(text, a!),
-          typed(b.fieldTypes.get(name)!, b),
-          a!.privateFields.has(name)
-            ? once({ ...cause, inside: cause.inside ?? a!.file })
-            : cause,
-        );
+        unify(typed(text, a!), typed(b.fieldTypes.get(name)!, b), cause);
     for (const one of traits.get(named(from)) ?? [])
       for (const other of traits.get(named(to)) ?? [])
         if (one.trait.some((node) => other.trait.includes(node)))
@@ -342,8 +287,6 @@ export function exchanged(
   enclosing: string | undefined,
 ): boolean {
   const live = (cause: Cause) => {
-    if (cause.inside !== undefined && !inModule(file, cause.inside))
-      return false;
     let known = place.swapped.get(cause);
     if (known === undefined)
       place.swapped.set(cause, (known = place.swaps(cause)));

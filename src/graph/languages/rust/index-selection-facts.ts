@@ -44,8 +44,6 @@ export type SymbolFact = {
   gatedFields: string[];
   /** Named fields (not cfg-gated): name and declared type text. */
   fieldTypes: Map<string, string>;
-  /** Those of them that only its module can name. */
-  privateFields: Set<string>;
 };
 
 export type FileImport = {
@@ -237,13 +235,6 @@ function symbolFacts(
             typeof x[0] === "string" &&
             typeof x[1] === "string"
               ? [[x[0], x[1]] as [string, string]]
-              : [],
-          ),
-        ),
-        privateFields: new Set(
-          ((data.fields ?? []) as Json[]).flatMap((x) =>
-            Array.isArray(x) && typeof x[0] === "string" && x[2] === "private"
-              ? [x[0]]
               : [],
           ),
         ),
