@@ -410,6 +410,14 @@ export interface ProjectAnalysisContext {
   /** Prior facts for every edited file. Present only when a scoped result can be used. */
   previousFiles?: ReadonlyMap<string, GraphFile>;
   /**
+   * With `previousFiles`, for a module that declares `scopesFileChanges`,
+   * when files came or went: the stored records of its own that are gone,
+   * and the other modules' files as the last index had them. A changed file
+   * without prior facts is new.
+   */
+  removedFiles?: readonly GraphFile[];
+  previousOtherFiles?: readonly { path: string; module: string }[];
+  /**
    * With `previousFiles`: the stored links of some of those files, parsed
    * and added, with the decisions the last index stored for them. Their
    * writes wait for this analysis, so these are the last index's rows.
@@ -534,6 +542,11 @@ export interface LanguageModule {
   dependencyInputs?: true;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
   incrementalAnalysis?: true;
+  /** Proves it also when files came or went (`removedFiles`). */
+  scopesFileChanges?: true;
+  /** Reads nothing of other modules' files, not even which there are: its
+   * earlier analysis holds whichever of them come or go. */
+  readsOwnFilesOnly?: true;
   /**
    * Reads its analysis input by path from `context.input`, a page at a
    * time, instead of being handed every record in `context.files`.
@@ -707,8 +720,21 @@ export interface ValidatedAnalysis {
   current: readonly GraphLink[];
   desired: readonly GraphLink[];
 }
+/**
+ * The analysed links of a first index until they are decided, by the store's
+ * number of their file. They are read as they were put, and never changed.
+ */
+export interface HeldLinks {
+  put(file: number, links: readonly LinkDraft[]): void;
+  at(file: number): readonly LinkDraft[] | undefined;
+  release(file: number): void;
+  /** The files that have links here. */
+  files(): number[];
+}
 export interface GraphStorage {
   readonly projectId: string;
+  /** Optional: where a run that writes a whole graph is to hold its links. */
+  holdLinksIn?(held: HeldLinks | undefined): void;
   /**
    * Declared by a store whose six record reads (files, getFile, filesAt,
    * findSymbols, links, moduleLinks) return freshly decoded records that share
@@ -832,7 +858,7 @@ export interface GraphStorage {
    * under its write lock, before it publishes anything: false means the
    * capture is stale, and the run writes nothing.
    */
-  verifyIndexCapture?(verify: () => boolean): void;
+  verifyIndexCapture?(verify: () => boolean, goOn?: boolean): void;
   /**
    * C-38A: whether a run finished completely before this one began (kept
    * across later runs, including a run taken over). Read in the run's

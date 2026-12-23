@@ -26,7 +26,7 @@ import {
   indexRunMark,
   type RunBaseline,
 } from "../store-run-state.js";
-import type { ContextFile } from "../types.js";
+import type { ContextFile, HeldLinks } from "../types.js";
 import {
   byPublicId,
   createTables,
@@ -54,6 +54,8 @@ export interface NumberedStore extends WriteTurns {
   /** Whether what the run read is still what is on disk: asked once, under
    * the lock of the first rows its claim is followed by. */
   verify: (() => boolean) | undefined;
+  /** A run whose files changed goes on, also when that costs a completion. */
+  staleGoesOn: boolean;
   /** The mark of this connection's index run, while it has one. */
   run: string | undefined;
   /** The run's claim, until its first rows are committed (run.ts). */
@@ -64,6 +66,10 @@ export interface NumberedStore extends WriteTurns {
   /** The files whose links the open transaction of an edit changed; undefined
    * in a first index, which counts its links as it finishes. */
   changedFiles: Set<number> | undefined;
+  /** A first index's links that are not decided yet (held-links.ts), and the
+   * files whose links the open transaction wrote: held until it commits. */
+  heldLinks: HeldLinks | undefined;
+  readonly filesLinked: Set<number>;
   /** An edit removed a link to a library that nothing else may use. */
   librariesFreed: boolean;
   /** Rows written in the open transaction; undefined when none is open. */
@@ -95,12 +101,15 @@ export interface PendingRun extends RunBaseline {
   readonly state: "pending";
   /** No index has finished: the run writes a whole graph. */
   readonly first: boolean;
-  /** `runSequence` as the run began. */
+  /** `runSequence` and `leftState` as the run began. */
   readonly sequence: number;
+  readonly left: string;
 }
 export interface LastRun {
   /** `runSequence` as it ended: the graph is the run's while it is this. */
   sequence: number;
+  /** `leftState` as it ended. */
+  left: string;
   readonly claimed: boolean;
   /** Its files changed after it read them. */
   readonly stale: boolean;
@@ -142,10 +151,13 @@ export function openNumberedStore(
       publishedSequence: undefined,
       pathWrites: [],
       verify: undefined,
+      staleGoesOn: false,
       run: undefined,
       claim: undefined,
       captureStale: false,
       changedFiles: undefined,
+      heldLinks: undefined,
+      filesLinked: new Set(),
       librariesFreed: false,
       openRows: undefined,
       statements: new Map(),
@@ -256,7 +268,7 @@ function firstWrite(store: NumberedStore, claim: Claim): void {
   store.verify = undefined;
   stopPoints.reached?.("capture", store);
   if (verify && !verify()) {
-    if (claim.guarded) throw new GraphIndexStale();
+    if (claim.guarded && !store.staleGoesOn) throw new GraphIndexStale();
     store.captureStale = true;
   }
   stopPoints.reached?.("captured", store);
@@ -313,6 +325,8 @@ export function commitWrites(store: NumberedStore): void {
       refreshPairs((sql) => statement(store, sql), file);
     store.changedFiles?.clear();
     store.db.exec("COMMIT");
+    for (const file of store.filesLinked) store.heldLinks?.release(file);
+    store.filesLinked.clear();
     stopPoints.reached?.("committed", store);
     // The graph is no longer as the claim found it, however few rows changed.
     store.claim = undefined;
@@ -328,6 +342,7 @@ export function undoWrites(store: NumberedStore): void {
   store.openRows = undefined;
   store.readsAnalysed = false;
   store.changedFiles?.clear();
+  store.filesLinked.clear();
   // Some of these may have been given in the transaction.
   for (const known of Object.values(store.numbers)) known.clear();
   store.words.clear();

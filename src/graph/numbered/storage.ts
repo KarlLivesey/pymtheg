@@ -24,6 +24,7 @@ import {
   finishIndexRun,
   verifyIndexCapture,
 } from "./index-run.js";
+import { heldLinksOf } from "./held-links.js";
 import { firstKey } from "./keys.js";
 import {
   finishParsedFiles,
@@ -65,6 +66,11 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
   return {
     projectId: store.projectId,
     independentReads: true,
+    holdLinksIn: (held) => {
+      store.heldLinks = held;
+      // A stopped run's analysed files are of no use without their links.
+      store.readsAnalysed = false;
+    },
     files: () => stored([], () => reads.files(store)),
     getFile: (path) => stored(undefined, () => reads.getFile(store, path)),
     filesAt: (paths) => stored([], () => reads.filesAt(store, paths)),
@@ -111,7 +117,8 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
     },
     indexedBefore: () => indexedBefore(store),
     completedAnalysis: () => completedAnalysis(store),
-    verifyIndexCapture: (verify) => verifyIndexCapture(store, verify),
+    verifyIndexCapture: (verify, goOn) =>
+      verifyIndexCapture(store, verify, goOn),
     claimIndexRun: claim,
     writeBatch: async (action) => {
       if (batching) return await action();
@@ -180,7 +187,10 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
       const before = byFile(current);
       for (const path of new Set([...before.keys(), ...wanted.keys()])) {
         const [old, now] = [before.get(path) ?? [], wanted.get(path) ?? []];
-        if (!sameLinks(old, now))
+        if (
+          heldLinksOf(store, fileNumber(store, path)!) ||
+          !sameLinks(old, now)
+        )
           write(() => decideFile(store, path, old, now));
       }
     },
@@ -225,15 +235,19 @@ function decideFile(
       .all(firstKey(file ?? 0), firstKey((file ?? 0) + 1))
       .map((row) => Number(row.link) - firstKey(file ?? 0)),
   );
+  const held = heldLinksOf(store, file!);
   const analysed = statement(store, "SELECT data FROM link WHERE id=?");
+  const analysedData = (position: number) =>
+    held
+      ? jsonColumn(held[position]!.data)
+      : analysed.get(firstKey(file!) + position)!.data;
   const decided = desired
     .filter((link) => link.origin === "parse")
     .map((link): DecidedLink => {
       const position = positions.get(link.id)!;
       const own =
         (changed.has(position) || link.data !== known.get(link.id)!.data) &&
-        analysed.get(firstKey(file!) + position)!.data !==
-          jsonColumn(link.data);
+        analysedData(position) !== jsonColumn(link.data);
       const { data, ...targets } = link;
       return { ...targets, position, ...(own ? { data } : {}) };
     });

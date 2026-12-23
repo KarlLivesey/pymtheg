@@ -89,6 +89,25 @@ const files = {
   "prt/t.go":
     'package prt\n\nimport "example.com/m/pro"\n\ntype T struct{ pro.Base }\n',
   "pri/i.go": "package pri\n\ntype N = string\n",
+  // What an interface has from one it embeds, read through two packages.
+  "sel/s.go":
+    "package sel\n\ntype Old struct{ Kept int }\n\ntype New struct{ Kept int }\n\ntype Source interface{ Pick() Old }\n",
+  "sem/m.go":
+    'package sem\n\nimport "example.com/m/sel"\n\ntype Wider interface{ sel.Source }\n\nfunc Open() Wider { return nil }\n',
+  "sev/v.go":
+    'package sev\n\nimport "example.com/m/sem"\n\nvar Picked = sem.Open().Pick()\n',
+  "sew/w.go":
+    'package sew\n\nimport "example.com/m/sev"\n\nfunc Use() int { return sev.Picked.Kept }\n',
+  // A call on a value of no known type lists each method of its name.
+  "job/a.go": "package job\n\ntype First struct{}\n\nfunc (First) Wait() {}\n",
+  "run/r.go": "package run\n\nfunc Run(j interface{ Wait() }) { j.Wait() }\n",
+  // The only file of a package; its interface is implemented and never named.
+  "contract/c.go": "package contract\n\ntype Waiter interface{ Wait() }\n",
+  // A type may be called what JavaScript calls a missing name.
+  "und/u.go":
+    "package und\n\ntype A struct{}\n\nfunc (A) Go() {}\n\ntype B struct{}\n\nfunc (B) Go() {}\n\nvar Undefined = A{}\n",
+  "unu/u.go":
+    'package unu\n\nimport "example.com/m/und"\n\nfunc Use() { und.Undefined.Go() }\n',
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
   "zz/present.go": "package box\n\nfunc Present() {}\n",
 };
@@ -230,6 +249,64 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
         write("pri/i.go", `${files["pri/i.go"]}\ntype M = int\n\n${text}\n`),
     ]),
     [
+      "the result of an embedded interface's method changes",
+      () => edit("sel/s.go", "Pick() Old", "Pick() New"),
+    ],
+    [
+      "an embedded interface goes",
+      () => edit("sel/s.go", "type Source interface{ Pick() Old }\n", ""),
+    ],
+    ["and comes back", () => write("sel/s.go", files["sel/s.go"])],
+    ...["Second", "Renamed"].map((type) => [
+      `a type ${type} has the method a value of no known type is called with`,
+      () =>
+        write(
+          "job/a.go",
+          `${files["job/a.go"]}\ntype ${type} struct{}\n\nfunc (${type}) Wait() {}\n`,
+        ),
+    ]),
+    [
+      "it goes, and one called undefined comes",
+      () => {
+        write("job/a.go", files["job/a.go"]);
+        edit("und/u.go", "= A{}\n", "= B{}\n\ntype undefined struct{}\n");
+      },
+    ],
+    // The first file of a package holds its symbol, which importers link to.
+    [
+      "a new file comes first in an imported package",
+      () =>
+        write(
+          "shape/a.go",
+          "package shape\n\ntype Also struct{}\n\nfunc (Also) Area() int { return 2 }\n\nfunc (Also) Wait() {}\n",
+        ),
+    ],
+    [
+      "it is renamed to come last",
+      () => {
+        renameSync(join(root, "shape/a.go"), join(root, "shape/z.go"));
+      },
+    ],
+    [
+      "a new package comes with it gone",
+      () => {
+        rmSync(join(root, "shape/z.go"));
+        write("new/n.go", "package new\n\nfunc New() {}\n");
+      },
+    ],
+    [
+      "a package goes whose interface others implement unnamed",
+      () => rmSync(join(root, "contract/c.go")),
+    ],
+    [
+      "that package comes back",
+      () => write("contract/c.go", files["contract/c.go"]),
+    ],
+    [
+      "another language gets a file",
+      () => write("web/more.ts", "export const more = 2;\n"),
+    ],
+    [
       "go.mod's module path changes",
       () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),
     ],
@@ -239,6 +316,10 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
   const ownDirectory = new Map([
     ["an import no declaration reads is added", [1, 3]],
     ["an import and its uses are renamed", [1, 3]],
+    // `Text` of another package's interface is no business of this one's.
+    ["an interface that a promoted method satisfies is added", [2, 2]],
+    // Its package (1 file), its importer and the call of `Wait`.
+    ["a new file comes first in an imported package", [2, 4]],
   ]);
   try {
     const registry = await discoverLanguages();
@@ -284,6 +365,8 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
           ownDirectory.get(name),
           `${name}: ${JSON.stringify(graphWork.counts)}`,
         );
+      if (/^a new |^it is renamed to come/.test(name))
+        assert.equal(graphWork.counts["analyze.go.scoped"], 1, name);
       const rows = storeRows(
         join(root, ".pymtheg/rebuildable/code-graph.sqlite"),
       );

@@ -1,16 +1,10 @@
 // SPDX-License-Identifier: MIT
-// A file's analysed rows, each written once: its links are open until their
-// decisions set what they point to.
+// A file's analysed rows, each written once. Its links wait for their
+// decisions (held-links.ts).
 import { validateFile } from "../store-files.js";
 import type { GraphFile } from "../types.js";
-import { parsedLinkKey } from "./keys.js";
-import {
-  insertRows,
-  insertSymbols,
-  linkRow,
-  resultRow,
-  writeFile,
-} from "./rows.js";
+import { holdLinks } from "./held-links.js";
+import { insertSymbols, resultRow, writeFile } from "./rows.js";
 import { indexSymbolIds } from "./schema.js";
 import { statement, write, type NumberedStore } from "./store.js";
 
@@ -27,25 +21,8 @@ export function writeAnalysedFile(
     validateFile(file);
     const { status, failureKind, symbols, links } = file.result;
     const id = writeFile(store, file);
-    const keys = insertSymbols(store, "symbol", id, file);
-    insertRows(
-      store,
-      "link",
-      10,
-      links.map((link, position) =>
-        linkRow(
-          store,
-          parsedLinkKey(id, position),
-          link,
-          {
-            source: link.sourceKey === null ? null : keys.get(link.sourceKey)!,
-            target: null,
-            state: 0,
-          },
-          null,
-        ),
-      ),
-    );
+    insertSymbols(store, "symbol", id, file);
+    holdLinks(store, id, links);
     statement(store, "INSERT INTO result VALUES (?,?,?,?,?,?,?)").run(
       ...resultRow(
         id,
@@ -56,7 +33,7 @@ export function writeAnalysedFile(
         symbols.length,
       ),
     );
-    return symbols.length + links.length + 1;
+    return symbols.length + 1;
   });
 }
 

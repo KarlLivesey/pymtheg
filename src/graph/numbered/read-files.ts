@@ -12,6 +12,7 @@ import type {
   ResolutionFile,
 } from "../types.js";
 import {
+  analysedLinkDrafts,
   analysedLinks,
   analysedSymbols,
   draftObjects,
@@ -38,11 +39,18 @@ const failureOf = (failure: unknown) =>
     : { failureKind: failure as NonNullable<ParseResult["failureKind"]> };
 const statusOf = (row: Row) => row.status as ParseResult["status"];
 
-/** A file's symbols and links as analysed. */
-function draftsOf(store: NumberedStore, rows: Rows, file: number) {
+/** A file's symbols as analysed, and its links as `links` reads them. */
+function draftsOf<Link>(
+  store: NumberedStore,
+  rows: Rows,
+  file: number,
+  linksOf: (
+    ...of: [NumberedStore, Rows, number, (symbol: number) => string]
+  ) => Link[],
+) {
   const symbols = analysedSymbols(store, rows, file);
   const keyOf = (symbol: number) => symbols.get(symbol)!.fields.key;
-  const links = analysedLinks(store, rows, file, keyOf);
+  const links = linksOf(store, rows, file, keyOf);
   return { symbols: [...symbols.values()], links };
 }
 function resultOf(
@@ -53,19 +61,24 @@ function resultOf(
 ): ParseResult {
   const { symbols, links } = light
     ? { symbols: [], links: [] }
-    : draftsOf(store, rows, Number(row.id));
+    : draftsOf(store, rows, Number(row.id), analysedLinkDrafts);
   return {
     status: statusOf(row),
     ...failureOf(row.failure),
     diagnostics: JSON.parse(row.diagnostics as string) as Diagnostic[],
     symbols: draftObjects(symbols),
-    links: draftObjects(links),
+    links,
     ...dataOf(row.facts),
   };
 }
 /** The same result as JSON text, taking what is stored as JSON as it is. */
 function resultText(store: NumberedStore, rows: Rows, row: Row): string {
-  const { symbols, links } = draftsOf(store, rows, Number(row.id));
+  const { symbols, links } = draftsOf(
+    store,
+    rows,
+    Number(row.id),
+    analysedLinks,
+  );
   const withData = (fields: object, data: unknown) => {
     const text = JSON.stringify(fields);
     return data === null
@@ -174,9 +187,7 @@ export const resolutionFiles = (
         result: {
           status: statusOf(row),
           diagnostics: JSON.parse(row.diagnostics as string) as Diagnostic[],
-          links: draftObjects(
-            analysedLinks(store, rows, file, keyOf, linkKinds),
-          ),
+          links: analysedLinkDrafts(store, rows, file, keyOf, linkKinds),
           ...dataOf(row.facts),
         },
       };
