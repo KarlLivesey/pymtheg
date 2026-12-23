@@ -54,6 +54,8 @@ export interface NumberedStore extends WriteTurns {
   /** Whether what the run read is still what is on disk: asked once, under
    * the lock of the first rows its claim is followed by. */
   verify: (() => boolean) | undefined;
+  /** A run whose files changed goes on, also when that costs a completion. */
+  staleGoesOn: boolean;
   /** The mark of this connection's index run, while it has one. */
   run: string | undefined;
   /** The run's claim, until its first rows are committed (run.ts). */
@@ -99,12 +101,15 @@ export interface PendingRun extends RunBaseline {
   readonly state: "pending";
   /** No index has finished: the run writes a whole graph. */
   readonly first: boolean;
-  /** `runSequence` as the run began. */
+  /** `runSequence` and `leftState` as the run began. */
   readonly sequence: number;
+  readonly left: string;
 }
 export interface LastRun {
   /** `runSequence` as it ended: the graph is the run's while it is this. */
   sequence: number;
+  /** `leftState` as it ended. */
+  left: string;
   readonly claimed: boolean;
   /** Its files changed after it read them. */
   readonly stale: boolean;
@@ -146,6 +151,7 @@ export function openNumberedStore(
       publishedSequence: undefined,
       pathWrites: [],
       verify: undefined,
+      staleGoesOn: false,
       run: undefined,
       claim: undefined,
       captureStale: false,
@@ -262,7 +268,7 @@ function firstWrite(store: NumberedStore, claim: Claim): void {
   store.verify = undefined;
   stopPoints.reached?.("capture", store);
   if (verify && !verify()) {
-    if (claim.guarded) throw new GraphIndexStale();
+    if (claim.guarded && !store.staleGoesOn) throw new GraphIndexStale();
     store.captureStale = true;
   }
   stopPoints.reached?.("captured", store);

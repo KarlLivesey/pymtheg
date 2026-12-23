@@ -20,6 +20,7 @@ import { readGoFile } from "./compiled-reader.js";
 import { dependencyReadsFolder, type FailedRead } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
+import { packageHosts } from "./file-changes.js";
 import { affectedFiles } from "./incremental.js";
 import { GO_MODULE_VERSION, type FileFact } from "./model.js";
 import { resolveWithNotes } from "./link-notes.js";
@@ -190,9 +191,9 @@ async function analyze(
     {
       plain: Set<string>;
       test: Set<string>;
-      host?: { path: string; rank: number };
     }
   >();
+  const hosts = packageHosts(files);
   for (const file of files) {
     if (file.result.status === "failed") continue;
     const fact = (file.result.data as unknown as { go?: FileFact } | undefined)
@@ -203,20 +204,6 @@ async function analyze(
     if (!names) {
       names = { plain: new Set(), test: new Set() };
       packages.set(key, names);
-    }
-    // Choose the package symbol's host without keeping or sorting its files.
-    // Prefer non-test files, then clean parses, then the earliest path.
-    if (fact.packageRange) {
-      const rank =
-        (file.path.endsWith("_test.go") ? 2 : 0) +
-        (file.result.status === "clean" ? 0 : 1);
-      const current = names.host;
-      if (
-        !current ||
-        rank < current.rank ||
-        (rank === current.rank && file.path < current.path)
-      )
-        names.host = { path: file.path, rank };
     }
     for (const symbol of file.result.symbols)
       if (
@@ -248,7 +235,7 @@ async function analyze(
     if (
       fact?.package !== undefined &&
       fact.packageRange &&
-      packageScope?.host?.path === file.path
+      hosts.get(`${directory}\u0000${fact.package}`) === file.path
     ) {
       const importPath = fact.package.endsWith("_test")
         ? undefined
@@ -564,6 +551,7 @@ const go: LanguageModule = {
   // The go tool builds a `_test.go` file only into a package's tests.
   testFile: (path) => path.endsWith("_test.go"),
   incrementalAnalysis: true,
+  scopesFileChanges: true,
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,
   parse: parseGo,

@@ -1,5 +1,32 @@
 # Changes
 
+## 0.9.4
+
+This release makes first indexes of Go and TypeScript code cheaper, and answers faster after an edit to a Go interface.
+
+Upgrading from 0.9.3 does not change your planning database. Your code is indexed again by the first query of the code graph after upgrading, or by `pymtheg graph index`, which can take a while on a large project. `pymtheg graph status` only says that the graph is out of date.
+
+### Less work for a first index
+
+Processor work for a first index against 0.9.3, in our tests:
+
+- **Go:** 24% less on bbolt and 32% less on restic and cli/cli. All Go code is now read by the reader that 0.9.3 used for dependencies only (#2590).
+- **TypeScript:** 36% less on nest, 23% less on vite, 17% less on excalidraw and 9% less on mermaid. Projects with the same settings now share one compiler program where the results stay the same (#2589), worker processes are given projects that belong together (#2594), and they spend less on preparing the TypeScript compiler (#2591). A repository of one TypeScript project gains little or nothing.
+
+The waiting time changes less than the work, because much of the work saved was done side by side.
+
+### Go
+
+- After you add an interface with a common method name, such as `String`, to an existing Go file, or change one there, Pymtheg no longer checks every file of the project again. On cli/cli, an agent's MCP server answered in about 2 seconds after such an edit, where it took 9 to 15. After you add another type with such a method to an existing file, it checks fewer files than before: 432 of 1,127 there. A new Go file still makes it check all of them (#2593).
+- After an edit, a type could miss its link to an interface that it implements, or keep one that no longer held, when the method comes from an embedded type of another package. Indexing from the start was right. Both are now the same (#2592).
+- Some valid Go files that were refused as broken are now read, and a few calls that had no target have one, such as `m.entries[m.filtered[m.cursor]].Name()` (#2590).
+- Some invalid Go files that were read before are now reported as failed, for example when a comma is missing at the end of a line. A requirement link to code in such a file reads `unverifiable` until the file is valid (#2590).
+- A message about a Go syntax error now names one line, usually the one that `gofmt` names (#2590).
+
+### If something goes wrong
+
+- Before it indexes Go or Rust code, Pymtheg now checks the files it ships for that language. If one is missing or damaged, `pymtheg graph index` stops with an error that names it and says to install Pymtheg again, and the stored graph stays as it was. Before, a damaged file could remove links or go unnoticed. A graph that is already up to date is not checked, nor are the files of the TypeScript compiler (#2588).
+
 ## 0.9.3
 
 This release gives calls through Rust traits a target, reads Go dependencies with a new and faster reader, and stops two kinds of needless background work.

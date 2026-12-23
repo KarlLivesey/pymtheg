@@ -117,7 +117,8 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
     },
     indexedBefore: () => indexedBefore(store),
     completedAnalysis: () => completedAnalysis(store),
-    verifyIndexCapture: (verify) => verifyIndexCapture(store, verify),
+    verifyIndexCapture: (verify, goOn) =>
+      verifyIndexCapture(store, verify, goOn),
     claimIndexRun: claim,
     writeBatch: async (action) => {
       if (batching) return await action();
