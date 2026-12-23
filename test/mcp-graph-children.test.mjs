@@ -95,8 +95,9 @@ process.exit(2);
   return realpathSync(go);
 }
 
-/** A fake `rustc`, first on PATH, that starts a child and never answers. */
-function fakeRustc(dir) {
+/** A fake `rustc`, first on PATH, that starts a child and never answers; or,
+ * with `probes`, only where it is to expand a macro, of which it has two. */
+function fakeRustc(dir, probes) {
   const bin = join(dir, "bin");
   mkdirSync(bin, { recursive: true });
   const rustc = join(bin, "rustc");
@@ -105,6 +106,8 @@ function fakeRustc(dir) {
     rustc,
     `#!${process.execPath}
 const fs = require("fs"), cp = require("child_process");
+const said = { "-vV": "rustc 1.0.0 (fake)", "--print": ${JSON.stringify(dir)} }[process.argv[2]];
+if (${!!probes} && said) return void console.log(said);
 const child = cp.spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
 fs.writeFileSync(${JSON.stringify(ready)} + ".tmp", JSON.stringify({ go: process.pid, child: child.pid }));
 fs.renameSync(${JSON.stringify(ready)} + ".tmp", ${JSON.stringify(ready)});
@@ -112,6 +115,11 @@ setInterval(() => {}, 1000);
 `,
   );
   chmodSync(rustc, 0o755);
+  const core = join(dir, "lib/rustlib/src/rust/library/core/src");
+  mkdirSync(core, { recursive: true });
+  const macro = (name) =>
+    `#[rustc_builtin_macro]\n#[macro_export]\nmacro_rules! ${name} { () => {}; }\n`;
+  writeFileSync(join(core, "lib.rs"), macro("one") + macro("two"));
   return `${bin}${delimiter}${process.env.PATH}`;
 }
 
@@ -241,12 +249,13 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"])
     const root = await mkdtemp(join(tmpdir(), "pym-cli-children-"));
     let cli;
     try {
-      // One of them while the Rust reader asks the toolchain its version.
-      const rust = signal === "SIGINT";
+      // Two of them while the Rust reader asks the toolchain: its version, or
+      // how its macros expand, one after the other.
+      const rust = signal !== "SIGTERM";
       const { project, ready } = await trustedProject(root, rust);
       const env = { ...process.env };
       if (rust) {
-        env.PATH = fakeRustc(join(root, "tools"));
+        env.PATH = fakeRustc(join(root, "tools"), signal === "SIGHUP");
         renameSync(join(project, "a.go"), join(project, "a.rs"));
         writeFileSync(join(project, "a.rs"), "pub fn a() {}\n");
         writeFileSync(
