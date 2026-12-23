@@ -149,8 +149,9 @@ export async function indexProject(
   try {
     return await indexStaged(root, registry, store, options, staging);
   } finally {
-    store.holdLinksIn?.(undefined);
+    // First: after a cancel the store refuses the call below.
     closeStaging(staging);
+    store.holdLinksIn?.(undefined);
   }
 }
 

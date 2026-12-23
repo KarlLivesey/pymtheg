@@ -22,6 +22,13 @@ export const heldLinksOf = (
 ): readonly LinkDraft[] | undefined =>
   store.filesLinked.has(file) ? undefined : store.heldLinks?.at(file);
 
+/** Refuses a question about any link while some are outside `link`: a run
+ * reads its links by module until it has written them all. */
+export function needAllLinked(store: NumberedStore): void {
+  if (store.heldLinks?.files().some((file) => heldLinksOf(store, file)))
+    throw Error("The links of this index are not all written yet");
+}
+
 /** What an indexer that gives no other place has its links held in. */
 function linksInMemory(): HeldLinks {
   const held = new Map<number, readonly LinkDraft[]>();

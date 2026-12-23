@@ -184,6 +184,8 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   assert.throws(() => run.finishFirstIndex(store), /has not been analysed/);
   analysed.writeAnalysedFile(store, files[0].file, files[0].parseFailed);
   analysed.finishAnalysedFiles(store);
+  // The run's own links are not all in the graph yet, and it says so.
+  assert.throws(() => reads.links(store), /not all written/);
   // A decision that changes a link's data leaves the analysed data in place,
   // and one written again replaces the one before, its data with it.
   const changedData = () =>
