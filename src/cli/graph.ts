@@ -95,10 +95,15 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
               : "Toolchain rust: on, not indexed yet",
     );
   const second = rust?.allFeatures;
-  if (second)
+  if (second) {
     lines.push(
-      `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}`,
+      `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}${second.features?.length ? `, with ${second.features.join("; ")}` : ""}`,
     );
+    for (const { folder, features, why } of second.left ?? [])
+      lines.push(
+        `    left out in ${folder || "."}: ${features.join(", ")}: ${why}`,
+      );
+  }
   // C-109: the declared compiler inputs the route verified and used.
   const declared = rust?.inputs as { gitlinks?: unknown[] } | undefined;
   if (declared)

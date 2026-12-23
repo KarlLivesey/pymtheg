@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: MIT
 /**
  * The Rust route's second pass. rust-analyzer compiles one configuration,
- * default features, so code behind another feature gets no answer. With
- * `graph.rustAllFeatures`, once the default answers are stored the route
- * runs again with every feature on and fills in what the first pass did not
- * index or had switched off, each answer recording that configuration (D17
+ * default features, so code behind another feature gets no answer. After the
+ * default answers are stored the route runs again with the features that
+ * code waits for (toolchain-features.ts), or with every one
+ * (`graph.rustAllFeatures`), and fills in what the first pass did not index
+ * or had switched off, each answer recording that configuration (D17
  * clarified: an answer holds for the configuration it records). Features
  * that cannot be on together may make a build script fail; that withholds
  * only what depends on it (#349), and anything else that makes this pass
@@ -23,6 +24,7 @@ import {
   type RustInstallation,
 } from "./toolchain.js";
 import type { routeKey } from "./toolchain-key.js";
+import { packageOf } from "./toolchain-inactive.js";
 
 type Files = readonly GraphFile[];
 
@@ -143,7 +145,7 @@ function fillMissingSites(
   joined: JoinOutcome,
   extra: JoinOutcome,
   missing: ReadonlyMap<string, readonly number[]>,
-  configuration: string,
+  configuration: (file: string) => string,
   links: ReadonlyMap<string, GraphFile["result"]["links"]>,
 ) {
   for (const [file, indices] of missing) {
@@ -177,7 +179,7 @@ function fillMissingSites(
       if (fn && functionKey) joined.functionTraces.set(functionKey, fn);
       group(joined.traces, file, () => new Map()).set(index, {
         ...trace,
-        configuration,
+        configuration: configuration(file),
         ...(functionKey ? { functionKey } : {}),
       });
     }
@@ -204,6 +206,8 @@ export async function allFeaturesPass(
     rust: Files;
     files: Files;
     missingSites: ReadonlyMap<string, readonly number[]>;
+    /** Only what these packages wait for; every feature when absent. */
+    waiting: RunControls["waiting"];
     contexts: readonly { path: string; text?: string | undefined }[];
     workDir: string;
     base: Awaited<ReturnType<typeof routeKey>>;
@@ -212,7 +216,7 @@ export async function allFeaturesPass(
     cacheOnly: boolean;
     projectId: string;
     libraryImpls: LibraryImpls;
-    configuration: (run: AnalyzerRun) => string;
+    configuration: (run: AnalyzerRun, features: string) => string;
   },
   joined: JoinOutcome,
   /** The default pass's; this one adds those of the files it answers. */
@@ -238,7 +242,10 @@ export async function allFeaturesPass(
       args.workDir,
       args.base,
       request.signal,
-      { ...args.controls, allFeatures: true },
+      {
+        ...args.controls,
+        ...(args.waiting ? { waiting: args.waiting } : { allFeatures: true }),
+      },
       undefined,
       undefined,
       args.cacheOnly,
@@ -254,7 +261,25 @@ export async function allFeaturesPass(
   if ("pending" in run) return { ...entry, state: "pending" };
   if ("unavailable" in run)
     return { ...entry, state: "unavailable", reason: run.unavailable };
-  const configuration = args.configuration(run);
+  const { choice } = run;
+  const configuration = (file: string) => {
+    const pkg = choice && packageOf(choice.taken, file);
+    return args.configuration(
+      run,
+      pkg
+        ? `default features and ${pkg.features.join(", ")} of ${pkg.name}`
+        : choice
+          ? "default features and those other packages need"
+          : "all features",
+    );
+  };
+  if (choice) {
+    entry.features = choice.taken.map(
+      ({ name, features }) => `${name}: ${features.join(", ")}`,
+    );
+    entry.left = choice.left as unknown as Json;
+    if (!choice.taken.length) return { ...entry, state: "none" };
+  }
   const indexed = new Set(run.documents.map((doc) => doc.path));
   const partial = [
     ...run.partial,
@@ -264,7 +289,6 @@ export async function allFeaturesPass(
   ];
   const common = {
     ...entry,
-    configuration,
     cached: run.cached,
     ...(degraded(run).length ? { degraded: degraded(run) } : {}),
   };
@@ -285,12 +309,12 @@ export async function allFeaturesPass(
   for (const [file, group] of pass.joined.answers)
     if (answered.has(file)) {
       joined.answers.set(file, group);
-      configurations.set(file, configuration);
+      configurations.set(file, configuration(file));
     }
   for (const [file, group] of pass.joined.libraryAnswers)
     if (answered.has(file)) {
       joined.libraryAnswers.set(file, group);
-      configurations.set(file, configuration);
+      configurations.set(file, configuration(file));
     }
   for (const [file, set] of pass.joined.localAnswers)
     if (answered.has(file)) joined.localAnswers.set(file, set);

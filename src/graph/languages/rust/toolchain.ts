@@ -42,6 +42,7 @@ import {
   sep,
 } from "node:path";
 import { hashParts } from "../../../shared/identity.js";
+import { contentHash } from "../../identity.js";
 import type { ScipDocument } from "./scip.js";
 import { applyRustInputs, nativeUnchanged } from "./toolchain-inputs.js";
 import { analyzerDocuments, analyzerIndex } from "./toolchain-analyzer.js";
@@ -79,6 +80,7 @@ import {
   checkSelectedBinary,
 } from "./toolchain-cargo-run.js";
 import { builtProject } from "./toolchain-build.js";
+import { chooseFeatures, type FeatureChoice } from "./toolchain-features.js";
 import type { ConditionalSource } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
@@ -143,6 +145,8 @@ export interface AnalyzerRun {
   expansions: Expansions;
   /** How Cargo builds each package, when the run built them itself. */
   builds?: PackageBuilds[];
+  /** The features a second run turned on, and those left out. */
+  choice?: FeatureChoice;
   /** The build target the run used: the host, or `[build] target`. */
   target: string;
   /**
@@ -160,6 +164,42 @@ export interface AnalyzerRun {
   elapsedMs: number;
   /** Observations only: each step of a fresh run, in milliseconds. */
   stages?: Record<string, number>;
+}
+
+/** A second run that has nothing to do, kept so that it is not asked again. */
+async function nothingChosen(
+  workDir: string,
+  stem: string,
+  key: string,
+  target: string,
+  choice: FeatureChoice,
+): Promise<AnalyzerRun> {
+  const scip = new Uint8Array(0);
+  const run = {
+    partial: [],
+    withheld: {},
+    scriptGaps: [],
+    expansions: { files: {} },
+    choice,
+    target,
+    cfgFlags: [],
+    facts: { procMacroPackages: [], procMacroTargets: [], libraryRoots: [] },
+  };
+  const cacheIdentity = await writeAnalyzerCache(
+    workDir,
+    stem,
+    { ...run, inactive: {}, scipHash: contentHash(scip) },
+    scip,
+  );
+  return {
+    ...run,
+    scip,
+    documents: [],
+    cached: false,
+    cacheIdentity,
+    key,
+    elapsedMs: 0,
+  };
 }
 
 /** rust-analyzer's SCIP index of this snapshot, from the cache or a fresh run. */
@@ -213,7 +253,7 @@ export async function runAnalyzer(
         : ANALYZER_CONFIG;
   const stem = join(
     workDir,
-    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? "-allfeatures" : ""}`,
+    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? "-allfeatures" : controls.waiting ? "-features" : ""}`,
   );
   const entry = await readAnalyzerCache(stem, true, signal, controls);
   if (!entry) noteKey?.(key);
@@ -251,6 +291,7 @@ export async function runAnalyzer(
           scriptGaps: record.scriptGaps ?? [],
           expansions: record.expansions ?? { files: {} },
           ...(record.builds ? { builds: record.builds } : {}),
+          ...(record.choice ? { choice: record.choice } : {}),
           target: record.target,
           cfgFlags: record.cfgFlags ?? [],
           facts: record.facts,
@@ -452,9 +493,21 @@ export async function runAnalyzer(
       ? new Map(sources.map((file) => [file.path, file.text]))
       : undefined;
     mark("cargoFacts");
+    const choice =
+      controls.waiting &&
+      (await chooseFeatures(install.cargo, options, {
+        project,
+        buildFor,
+        locked: contexts.some(
+          ({ path, text }) => path === "Cargo.lock" && text !== undefined,
+        ),
+        ...controls.waiting,
+      }));
+    if (choice && !choice.taken.length)
+      return await nothingChosen(workDir, stem, key, buildFor, choice);
     const features = [
       ...(controls.noDefaultFeatures ? ["--no-default-features"] : []),
-      ...(controls.allFeatures ? ["--all-features"] : []),
+      ...(controls.allFeatures ? ["--all-features"] : (choice?.args ?? [])),
     ];
     const cargoRun = await cargoRunFacts(install, env, options, {
       root,
@@ -511,6 +564,7 @@ export async function runAnalyzer(
             sysroot: recording.sysroot,
             target: manifest ? buildFor : undefined,
             features,
+            only: choice && new Set(choice.taken.map(({ folder }) => folder)),
           })
         : undefined;
     const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");
@@ -519,6 +573,17 @@ export async function runAnalyzer(
         unavailable:
           "the project has a rust-project.json, which rust-analyzer would read instead of Cargo.toml",
       };
+    if (choice && !built)
+      return { unavailable: "Cargo's own build gave no project file" };
+    // Only what the file has can be in the index.
+    if (choice && built) {
+      const roots = new Set(
+        built.file.crates.map((crate) => crate.root_module),
+      );
+      facts.libraryRoots = facts.libraryRoots.filter((path) =>
+        roots.has(join(project, path)),
+      );
+    }
     mark("analyzer");
     const indexed = await analyzerIndex(install.analyzer, options, limitMs, {
       run,
@@ -546,7 +611,10 @@ export async function runAnalyzer(
     if ("unavailable" in indexed) return indexed;
     const { scip, scipHash, missing, failures, inactive, elapsedMs } = indexed;
     const { withheld, expansions } = indexed;
-    const builds = indexed.builds ? { builds: indexed.builds } : {};
+    const builds = {
+      ...(indexed.builds ? { builds: indexed.builds } : {}),
+      ...(choice ? { choice } : {}),
+    };
     // Only an index made from our project file has its marked versions.
     const indexedFacts: CargoFacts =
       built && indexed.builds

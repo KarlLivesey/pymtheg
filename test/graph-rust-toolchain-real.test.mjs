@@ -70,10 +70,14 @@ test(
         "app/src/lib.rs":
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
           'mod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n' +
-          // One that changes what a name means to code that does not ask for it.
-          '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n',
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
-        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\nother = []\n`,
+          // Two features the code refuses together, and one that changes
+          // what a name means to code that does not ask for it.
+          '#[cfg(all(feature = "fast", feature = "rival"))]\ncompile_error!("not both");\n#[cfg(feature = "rival")]\nfn rival() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n#[cfg(feature = "other")]\npub fn asks() {\n    by_other();\n}\n',
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(100)}}\n`,
+        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\nrival = []\nother = []\n`,
+        // One link behind a feature is not worth a second run.
+        "macros/Cargo.toml": `${readFileSync(join(project, "macros/Cargo.toml"), "utf8")}\n[features]\nrare = []\n`,
+        "macros/src/lib.rs": `${readFileSync(join(project, "macros/src/lib.rs"), "utf8")}#[cfg(feature = "rare")]\nfn rarely() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n`,
         "app/src/steps.rs": [
           "pub struct Steps;",
           "impl Iterator for Steps {",
@@ -174,21 +178,64 @@ test(
       // name than the one that is kept: no answer, not the kept one.
       const every = await index(project, root, {
         environment,
-        store: "every.sqlite",
         rustAllFeatures: true,
       });
+      // By itself the second run turns on what enough links wait for, in a
+      // later index than the one that stored the default answers.
+      assert.equal(dump.state.allFeatures.state, "pending");
+      const auto = await index(project, root, {
+        environment,
+        store: "auto.sqlite",
+      });
+      const { state, features, left } = auto.state.allFeatures;
+      assert.deepEqual([state, features], ["used", ["app: fast, other"]]);
       assert.deepEqual(
-        every.links
-          .filter((l) => l.file === "app/src/fast.rs" && l.kind === "calls")
-          .sort((a, b) => a.range.start - b.range.start)
-          .map((l) => [l.targetName, l.targetSymbol?.identity])
-          .sort(),
+        left.map((each) => [each.folder, each.features.join()]).sort(),
         [
-          // Another version where only `fast` is on.
-          ["crate::by_other", undefined],
-          ["crate::picked", undefined],
-          ["crate::single", "single"],
+          ["app", "rival"],
+          ["macros", "rare"],
         ],
+      );
+      for (const of of [every, auto])
+        assert.deepEqual(
+          of.links
+            .filter((l) => l.file === "app/src/fast.rs" && l.kind === "calls")
+            .sort((a, b) => a.range.start - b.range.start)
+            .slice(0, 4)
+            .map((l) => [l.targetName, l.targetSymbol?.identity])
+            .sort(),
+          [
+            // Another version where only `fast` is on.
+            ["crate::by_other", undefined],
+            ["crate::picked", undefined],
+            ["crate::single", "single"],
+            ["crate::single", "single"],
+          ],
+        );
+      const called = (of, identity, name) =>
+        of.links.find(
+          (l) =>
+            l.targetName === name &&
+            of.links.some(
+              (c) =>
+                c.kind === "contains" &&
+                c.targetSymbol?.identity === identity &&
+                c.file === l.file &&
+                c.range.start < l.range.start &&
+                l.range.end <= c.targetSymbol.range.end,
+            ),
+        );
+      assert.equal(
+        called(auto, "asks", "by_other").targetSymbol?.identity,
+        "by_other",
+      );
+      assert.match(
+        called(auto, "rival", "x.count_ones").data.featureGate,
+        /^feature="rival"; left out, .*"rustAllFeatures": true/,
+      );
+      assert.match(
+        called(auto, "rarely", "x.count_ones").data.featureGate,
+        /^feature="rare"; left out, only \d links? there /,
       );
       // No default answer goes, and none is replaced.
       const answers = (of) =>
@@ -202,7 +249,7 @@ test(
             l.kind,
             l.targetSymbol?.identity,
           ]);
-      assert.deepEqual(answers(every), answers(dump));
+      assert.deepEqual(answers(auto), answers(dump));
       // A requirement on an item a macro makes in such code is waiting, not
       // missing, until the second run has answered.
       const read = (file, use) => {
@@ -213,7 +260,7 @@ test(
           close(store);
         }
       };
-      const flash = read("every.sqlite", (store, view) => {
+      const flash = read("auto.sqlite", (store, view) => {
         const [symbol] = findSymbols(store, { name: "flash" });
         return {
           symbol: symbolReference(view, symbol),
@@ -222,7 +269,7 @@ test(
         };
       });
       assert.deepEqual(
-        ["every.sqlite", "basic.sqlite"].map((file) =>
+        ["auto.sqlite", "basic.sqlite"].map((file) =>
           read(file, (_, view) => resolveOne(flash, view, [], true).state),
         ),
         ["ok", "unverifiable"],

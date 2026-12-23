@@ -41,7 +41,12 @@ import {
   featureGates,
   fileConditions,
 } from "./toolchain-feature-gates.js";
-import { waitingPackages, whyOff } from "./toolchain-features.js";
+import {
+  enoughWaits,
+  offReasons,
+  waitingPackages,
+  type OffReason,
+} from "./toolchain-features.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
@@ -89,7 +94,7 @@ export interface RouteAnswers {
   /** The conditions of the files the default pass did not index. */
   fileConditions?: ReadonlyMap<string, string[]>;
   /** Why links that wait for a feature have no answer. */
-  whyOff?: string;
+  offReasons?: OffReason[];
 }
 
 /**
@@ -373,9 +378,8 @@ async function route(
   // Files where a proc macro failed to expand give no answers, nor do the
   // files of a package whose build script did not finish.
   const libraryImpls = await openLibrary(install.sysroot);
-  const missingSites = request.rustAllFeatures
-    ? new Map<string, number[]>()
-    : undefined;
+  const missingSites =
+    request.rustAllFeatures === false ? undefined : new Map<string, number[]>();
   const { joined, items, withheld, scriptWithheld } = joinPass(
     run,
     rust,
@@ -404,8 +408,10 @@ async function route(
     !partial.length && !plan.manifest
       ? waitingPackages(rust, builds, conditions)
       : [];
+  const every = request.rustAllFeatures === true;
   const allFeatures =
-    missingSites && (gates.size || waiting.length)
+    missingSites &&
+    (every ? gates.size || waiting.length : enoughWaits(waiting))
       ? await allFeaturesPass(
           request,
           {
@@ -414,6 +420,7 @@ async function route(
             rust,
             files: unindexed,
             missingSites,
+            waiting: every ? undefined : { waiting, rust, builds },
             contexts,
             workDir,
             base,
@@ -424,10 +431,10 @@ async function route(
               request.rustRefresh?.mode === "source-first",
             projectId,
             libraryImpls,
-            configuration: (second) =>
+            configuration: (second, features) =>
               configurationFor(install, second.target, second.cfgFlags).replace(
                 "default features",
-                "all features",
+                features,
               ),
           },
           joined,
@@ -436,6 +443,7 @@ async function route(
           (second) => (allFeaturesBuilds = second),
         )
       : undefined;
+  const offWhy = offReasons(waiting, allFeatures, !missingSites);
   request.note({
     status: "available",
     rustAnalyzer: install.analyzer,
@@ -480,7 +488,7 @@ async function route(
       configuration,
       configurations,
     ),
-    whyOff: whyOff(allFeatures),
+    offReasons: offWhy,
     fileConditions: conditions,
     ...(run.builds ? { builds: run.builds } : {}),
     ...(allFeaturesBuilds ? { allFeaturesBuilds } : {}),

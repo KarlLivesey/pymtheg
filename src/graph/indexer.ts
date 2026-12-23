@@ -102,7 +102,7 @@ export interface IndexOptions {
    */
   settingsUnchanged?: () => boolean;
   rustManifest?: string;
-  /** `graph.rustAllFeatures`: the Rust route's opt-in all-features pass. */
+  /** `graph.rustAllFeatures`: the Rust route's second pass (types.ts). */
   rustAllFeatures?: boolean;
   /** Whether modules may download missing dependencies into a shared cache (default true). */
   fetchDependencies?: boolean;

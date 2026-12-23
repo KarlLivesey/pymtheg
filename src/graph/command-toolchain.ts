@@ -67,13 +67,16 @@ export interface ToolchainModuleState {
   degraded?: string[];
   /**
    * Rust: the second pass, over code the default configuration does not
-   * compile: the files it leaves out whole, and whether the pass was used
-   * or is pending (the next index makes it).
+   * compile: the files it leaves out whole, and whether the pass was used,
+   * is pending (the next index makes it) or found no package worth it.
    */
   allFeatures?: {
     files: number;
     state: string;
     reason?: string;
+    /** The features turned on, by package, and those left out. */
+    features?: string[];
+    left?: { folder: string; features: string[]; why: string }[];
     degraded?: string[];
   };
   /**
@@ -236,10 +239,19 @@ function rustState(
       : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
-          allFeatures: (({ files, state, reason, degraded }) => ({
+          allFeatures: (({
+            files,
+            state,
+            reason,
+            features,
+            left,
+            degraded,
+          }) => ({
             files,
             state,
             ...(reason === undefined ? {} : { reason }),
+            ...(features ? { features } : {}),
+            ...(left?.length ? { left: left.slice(0, 20) } : {}),
             ...(degraded ? { degraded: degraded.slice(0, 20) } : {}),
           }))(
             available.allFeatures as NonNullable<

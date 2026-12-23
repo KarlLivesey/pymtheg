@@ -627,16 +627,18 @@ answers to the parsed links. It is offline (`CARGO_NET_OFFLINE`) and uses one
 configuration: the host or configured build target with default features, all
 targets and `cfg(test)`. **Links are per configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
-`selection: "seen"` or `"none-seen"`. Code only a non-default feature
-compiles gets no route answer, and its links say which feature
-(`featureGate`). `"rustAllFeatures": true` under `graph` has `graph index` run
-again with every feature on, once the default answers are stored, for that
-code and for names the default index skipped. That runs the build scripts and
-proc macros of those features' dependencies too; nothing is downloaded. An
-answer that would differ with only the features its code asks for is
-withheld. Each link records the configuration that supplied its answer. The
-run after an edit under an MCP server leaves that code waiting for the next
-`graph index`. An item whose name is
+`selection: "seen"` or `"none-seen"`. Once the default answers are
+stored, `graph index` runs again for code behind other features, with those
+that enough of a package's links wait for and that bring few new packages;
+`toolchain.rust.allFeatures` lists them and what is left out. That runs the
+build scripts and proc macros of those features' dependencies too; nothing
+is downloaded and the lockfile stays as it is. `"rustAllFeatures": true`
+under `graph` turns every feature on, `false` makes no second run. A link
+there without an answer says which feature it waits for and why
+(`featureGate`). An answer that would differ with only the features its code
+asks for is withheld. The run after an edit under an MCP server leaves that
+code waiting for the next `graph index`. Each link records the configuration
+that supplied its answer. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a
 target, when rust-analyzer defines exactly that item there; without this route
 such an item has none. A call through a type parameter, `dyn Trait` or

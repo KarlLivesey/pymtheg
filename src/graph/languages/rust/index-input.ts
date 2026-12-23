@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // The Rust phases' inputs: the analysis pass's starting facts, the resolve
 // phase's records, and the link data both read.
+import type { OffReason } from "./toolchain-features.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ContextFile, FactsText, GraphFile, Json } from "../../types.js";
 import { crates, type Crate } from "./cargo.js";
@@ -55,7 +56,7 @@ export type RustAnalysisInput = {
     /** The conditions of the files the default pass did not index. */
     fileConditions?: Record<string, string[]>;
     /** Why links that wait for a feature have no answer. */
-    whyOff?: string;
+    offReasons?: OffReason[];
   };
   /** C-36: annotate only these files; every file still supplies facts. */
   scope?: readonly string[];

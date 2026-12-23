@@ -23,6 +23,7 @@ import {
   openBuilds,
   type Builds,
 } from "./index-builds.js";
+import { offReason } from "./toolchain-features.js";
 import { wantedFeatures } from "./cfg.js";
 import {
   isSwitchedOff,
@@ -281,10 +282,10 @@ export function decideToolchain(
           : toolchain.fileConditions?.[f.path];
         const own = ((data.conditions ?? []) as Json[]).map(String);
         const gate = outer?.some((each) => wantedFeatures(each).length);
-        const waits = [...(outer ?? []), ...own].find(
-          (each) => wantedFeatures(each).length,
-        );
-        const featureGate = waits && `${waits}; ${toolchain.whyOff}`;
+        const featureGate = offReason(toolchain.offReasons ?? [], f.path, [
+          ...(outer ?? []),
+          ...own,
+        ]);
         const known = resolutions.get(facts[i]!.links[j]!.id);
         if (
           !gate &&
