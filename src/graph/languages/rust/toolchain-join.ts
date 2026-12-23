@@ -15,7 +15,10 @@
  *               declaration
  *   proc-macro  a non-macro item of a proc-macro crate, referenced from
  *               another package, is not credited
- *   trait       a trait-method declaration (dispatch) is not a single target
+ *   trait       a method named under its trait (`x.go()` with `T: Go`,
+ *               `&dyn Go`, or a default body) is answered with that
+ *               declaration, as a call through an interface is in Go and
+ *               TypeScript, and marked: an impl may run instead
  *   local       a value or type reference needs its exact captured binding
  *               and existing owner (C-77)
  * The gates that need the source-only answer and the cfg conditions run in
@@ -117,6 +120,8 @@ export type TraceEntry =
 export interface LinkTrace {
   /** A method call or field through an inferred type (`x.m`, `a.b().c`). */
   receiver: boolean;
+  /** The answer is a trait's own method: which impl runs is not said. */
+  dispatch?: true;
   /** Receiver-typed: the graph id of the enclosing function, when known. */
   enclosing?: string;
   /** A second pass can fill one missing site in an otherwise indexed file. */
@@ -239,10 +244,17 @@ export function joinScip(
     const list = occurrences.get(f.path);
     let ownerIndices: Map<string, number> | undefined;
     const kept = keptNames(f, t, facts.expansions?.[f.path]);
-    const trace = (index: number, siteStart: number, end: number) => {
+    const trace = (
+      index: number,
+      siteStart: number,
+      end: number,
+      dispatch = false,
+    ) => {
       recordTrace(tracer, f, f.result.links[index]!, index, siteStart, end);
+      const recorded = tracer.traces.get(f.path)!.get(index)!;
       const keptBy = kept.get(textByte(t, siteStart));
-      if (keptBy) tracer.traces.get(f.path)!.get(index)!.keptBy = keptBy;
+      if (keptBy) recorded.keptBy = keptBy;
+      if (dispatch) recorded.dispatch = true;
     };
     f.result.links.forEach((link, index) => {
       const why = ((): string => {
@@ -374,12 +386,10 @@ export function joinScip(
         const n = p.kinds.length;
         // A method named under its trait (`Trait#m().`, not
         // `impl#[T][Trait]m().`): dispatch, or a default body.
-        if (
+        const dispatch =
           p.kinds[n - 1] === "method" &&
           p.kinds[n - 2] === "type" &&
-          p.path[n - 2] !== "impl"
-        )
-          return "none:trait-declaration";
+          p.path[n - 2] !== "impl";
         if (ambiguous(f.path, `${p.crate} ${p.version}`))
           return "none:ambiguous-package";
         if (!def) {
@@ -419,7 +429,7 @@ export function joinScip(
             scipVersion: cargoVersion(p.version),
           });
           // Design B governs library answers too.
-          trace(index, site.s, e);
+          trace(index, site.s, e, dispatch);
           return "library";
         }
         const name = textSlice(texts.get(def.path)!, def.s, def.e).replace(
@@ -435,7 +445,8 @@ export function joinScip(
         );
         if (!found) return "none:no-graph-symbol";
         offer(f.path, index, found.id);
-        trace(index, site.s, e);
+        trace(index, site.s, e, dispatch);
+        if (dispatch) return "answer:trait-method";
         // C-43 review: an associated type or const named through a trait
         // (`S::Error`, `Self::SIDES` in generic code) is answered with the
         // trait's declaration, which is what the code names; counted apart.

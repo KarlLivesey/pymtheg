@@ -8,6 +8,7 @@ import { delimiter, join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { fileURLToPath } from "node:url";
 import { graphView } from "../dist/architecture/code-links-graph.js";
+import { possibleCalls } from "../dist/graph/command-possible.js";
 import { heldCode } from "../dist/architecture/plan-code.js";
 import {
   close,
@@ -63,10 +64,12 @@ test(
           'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
         "app/src/lib.rs":
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
-          'mod configured;\nmod made;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n',
+          'mod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n',
         "app/src/fast.rs":
           "pub fn uses() {\n    crate::picked();\n    crate::single();\n}\n",
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\n`,
+        "app/src/steps.rs":
+          "pub struct Steps;\nimpl Iterator for Steps {\n    type Item = u8;\n    fn next(&mut self) -> Option<u8> {\n        None\n    }\n}\npub fn walk(steps: &mut dyn Iterator<Item = u8>) {\n    Some(1).map(|_| steps.next());\n}\n",
         // Items a macro makes of names written in its call.
         "app/src/made.rs": [
           "macro_rules! handler { ($name:ident, $kind:ident) => { pub fn $name() {} pub struct $kind; }; }",
@@ -96,7 +99,10 @@ test(
         ].join("\n"),
       });
       const before = treeContents(project);
-      const dump = await index(project, root, { environment });
+      const dump = await index(project, root, {
+        environment,
+        store: "basic.sqlite",
+      });
       if (
         dump.state.state === "unavailable" &&
         /rust-src/.test(dump.state.reason)
@@ -195,11 +201,37 @@ test(
       );
       assert.equal(derive?.targetSymbol?.identity, "derive_hello");
       assert.equal(derive.data.toolchain.selection, "none-seen");
-      // Dispatch on a trait object stays open: the toolchain names the declaration.
+      // A call on a trait object names the trait's method, and says so. To the
+      // impls' methods it is a possible call, of a library trait's too.
       const dispatch = dump.links.find(
         (l) => l.file === "app/src/lib.rs" && l.targetName === "s.area",
       );
-      assert.notEqual(dispatch.resolution, "resolved");
+      assert.equal(dispatch.targetSymbol?.identity, "Shape::area");
+      assert.equal(dispatch.data.toolchain.dispatch, "trait-method");
+      const own = dump.links.find(
+        (l) => l.file === "app/src/lib.rs" && l.targetName === "c.area",
+      );
+      assert.equal(own.targetSymbol?.identity, "impl Shape for Circle::area");
+      assert.equal(own.data.toolchain.dispatch, undefined);
+      const store = openSqliteGraphStore(join(root, "basic.sqlite"), "tc");
+      try {
+        const possible = (identity) => {
+          const [symbol] = findSymbols(store, { identity });
+          assert.ok(symbol, identity);
+          return possibleCalls(store, symbol, 10).map((call) => [
+            call.matchKind,
+            call.link.targetName,
+          ]);
+        };
+        assert.deepEqual(possible("impl Shape for Circle::area"), [
+          ["interface-method", "s.area"],
+        ]);
+        assert.deepEqual(possible("impl Iterator for Steps::next"), [
+          ["interface-method", "steps.next"],
+        ]);
+      } finally {
+        close(store);
+      }
       // D24: standard-library answers are applied as library targets.
       const library = dump.links.filter(
         (l) => l.libraries?.[0]?.evidence === "toolchain-declaring-path",

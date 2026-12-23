@@ -261,7 +261,12 @@ pub fn results(xs: &mut [u8]) {
       const iterator = calls.find(
         (link) => link.targetName === "pair().into_iter().map",
       );
-      assert.equal(iterator?.resolution, "unresolved");
+      assert.equal(
+        iterator?.libraries?.[0].symbol,
+        "iter::traits::iterator::Iterator::map",
+      );
+      assert.equal(iterator.data.toolchainLibrary.dispatch, "trait-method");
+      assert.equal(array.data.toolchainLibrary.dispatch, undefined);
       for (const [name, symbol] of [
         ["xs.is_ascii", "slice::ascii::[u8]::is_ascii"],
         ["xs.as_ptr().wrapping_add", "ptr::const_ptr::*const T::wrapping_add"],

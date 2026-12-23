@@ -428,6 +428,28 @@ export function libraryUses(
         ),
   );
 }
+/** Calls answered with a library trait's own method (`dispatch` on the link)
+ * whose path ends in `member` (`Iterator::next`), in source order. */
+export function traitMethodUses(
+  store: SqliteGraphStore,
+  member: string,
+  limit: number,
+): GraphLink[] {
+  store.readCheckpoint?.();
+  symbolRows.queryLimit(limit);
+  return snapshot(store, () =>
+    !libraryTable(store)
+      ? []
+      : selectLinks(
+          store,
+          `l.kind='calls' AND l.id IN (SELECT link FROM graph_library_targets WHERE symbol=? OR substr(symbol,-length(?))=?)
+           AND json_extract(l.body,'$.data.toolchainLibrary.dispatch') IS NOT NULL`,
+          [member, `::${member}`, `::${member}`],
+          limit,
+          sourceOrder,
+        ),
+  );
+}
 /** Whether any link targets library unit `unit` of this ecosystem. */
 export function hasLibraryUnit(
   store: SqliteGraphStore,

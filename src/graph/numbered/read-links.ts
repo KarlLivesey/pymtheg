@@ -357,6 +357,27 @@ export const hasLibraryUnit = (
       ).get(textColumn(unit), ecosystem),
   );
 
+/** Calls answered with a library trait's own method (`dispatch` on the link)
+ * whose path ends in `member` (`Iterator::next`), in source order. */
+export const traitMethodUses = (
+  store: NumberedStore,
+  member: string,
+  limit: number,
+): GraphLink[] =>
+  read(store, (rows) => {
+    queryLimit(limit);
+    if (!rows.analysed) return [];
+    return inSourceOrder(
+      store,
+      rows,
+      `l.kind=${wordOf} AND l.id IN (SELECT u.link FROM library y CROSS JOIN library_use u ON u.library=y.id
+         WHERE y.symbol=? OR substr(y.symbol,-length(?))=?)
+       AND json_extract(l.data,'$.toolchainLibrary.dispatch') IS NOT NULL`,
+      ["calls", member, `::${member}`, `::${member}`],
+      limit,
+    );
+  });
+
 /** The symbols and links within `depth` links of a symbol. */
 export const neighbourhood = (
   store: NumberedStore,

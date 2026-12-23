@@ -118,12 +118,24 @@ export function possibleCallsOf(
 }
 
 /**
+ * A resolved call that names a trait's own method: an impl may run instead.
+ * Its data as it was before the toolchain's answer says what that may be.
+ */
+export function dispatchedFrom(link: GraphLink): GraphLink["data"] {
+  const data = object(link.data);
+  const answer = object(data.toolchain ?? data.toolchainLibrary);
+  return answer.dispatch ? (answer.routeOff as GraphLink["data"]) : undefined;
+}
+
+/**
  * Calls of a declared member the target may answer at run time, through an
  * `implements` link in any language: the target itself implements a member
  * (a TypeScript object literal's function value), or the type that holds it
  * (its container, or a Go method's receiver type) implements an interface or
  * trait with a member of the target's name. The calls link to the declared
- * member; to the target they are possible, never definite.
+ * member; to the target they are possible, never definite. A library trait's
+ * member is found by the trait's name and its own: a trait has several paths
+ * (`fmt::Display` in std and in core).
  */
 function interfaceCalls(
   store: SqliteGraphStore,
@@ -166,8 +178,11 @@ function interfaceCalls(
       .outgoing(store, target.id, "receiver")
       .map((link) => link.targetId),
   ].filter((id): id is string => !!id);
+  const libraryMembers = new Set<string>();
   for (const holder of new Set(holders))
-    for (const pair of graphStore.outgoing(store, holder, "implements"))
+    for (const pair of graphStore.outgoing(store, holder, "implements")) {
+      const trait = pair.libraries?.[0]?.symbol?.split("::").at(-1);
+      if (trait) libraryMembers.add(`${trait}::${target.name}`);
       for (const declared of implemented(pair))
         for (const member of graphStore.outgoing(store, declared, "contains")) {
           const method = member.targetId
@@ -175,5 +190,11 @@ function interfaceCalls(
             : undefined;
           if (method?.name === target.name && callsOf(method.id)) return found;
         }
+    }
+  for (const member of libraryMembers) {
+    const left = limit - found.length;
+    if (left <= 0) break;
+    found.push(...graphStore.traitMethodUses(store, member, left));
+  }
   return found;
 }
