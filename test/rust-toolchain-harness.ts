@@ -213,6 +213,11 @@ if (a[0] === "scip") {
     fs.writeFileSync(path.join(d, "invoked.timestamp"), "");
     if (o.output) fs.writeFileSync(path.join(d, "output"), "");
   }
+  if (b.recorded) {
+    const d = path.join(process.env.CARGO_TARGET_DIR, "debug", "deps");
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, "unit-0123456789abcdef.d"), "unit: " + b.recorded + "\\n");
+  }
   // The all-features pass gets its own index when the test gives one.
   const all = JSON.parse(fs.readFileSync(a[a.indexOf("--config-path") + 1], "utf8")).cargo?.features === "all";
   fs.copyFileSync(all && b.scipAll ? b.scipAll : b.scip, a[a.indexOf("--output") + 1]);

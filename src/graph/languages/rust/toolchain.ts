@@ -621,6 +621,7 @@ export async function runAnalyzer(
         project,
         target,
         sources,
+        others,
       }),
       ...(registry ? { registry } : {}),
     };

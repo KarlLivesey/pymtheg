@@ -5,17 +5,17 @@
 // that a run names here count. What cannot be read exactly makes all of them
 // count. A procedural macro that reads one without telling Cargo is not seen,
 // by Cargo either.
-import { readFile, realpath } from "node:fs/promises";
+import { readdir, readFile, realpath } from "node:fs/promises";
 import {
+  basename,
   dirname,
   isAbsolute,
   join,
-  posix,
   relative,
   resolve,
   sep,
 } from "node:path";
-import { cargoArtifacts } from "./cargo-units.js";
+import { cargoArtifacts, depInfoFiles } from "./cargo-units.js";
 import type { Metadata } from "./toolchain-cargo.js";
 import { rerunIfChanged } from "./toolchain-cargo-run.js";
 
@@ -29,10 +29,10 @@ const ALL = [""];
  * that does not end. */
 const PIECE =
   /\/\/[^\n]*|\/\*|\b(?:r|br|cr)(#*)"[^]*?"\1|"(?:[^"\\]|\\[^])*"|'(?:[^'\\]|\\(?:u\{[^}]*\}|x..|[^]))'|"/gu;
-const NAMED = /\binclude_(?:str|bytes)\b|\binclude\s*!/;
+const CALLED = /\binclude\s*!/;
 /**
  * A source without its comments. Undefined where it does not read to its end,
- * or where a string names one of the macros: that is code for another place.
+ * or where a string calls `include!`: that is code for another place.
  */
 function code(text: string): string | undefined {
   let out = "";
@@ -42,7 +42,7 @@ function code(text: string): string | undefined {
     const [found] = piece;
     if (found === '"') return undefined;
     if (!found.startsWith("/")) {
-      if (NAMED.test(found)) return undefined;
+      if (CALLED.test(found)) return undefined;
       continue;
     }
     out += text.slice(from, piece.index) + " ";
@@ -61,49 +61,81 @@ function code(text: string): string | undefined {
   return out + text.slice(from);
 }
 
-const spaced = (...parts: string[]) =>
-  new RegExp(parts.join(String.raw`\s*`), "y");
+const spaced = (...parts: string[]) => parts.join(String.raw`\s*`);
 const OPEN = String.raw`[([{]`;
 const CLOSE = String.raw`,?\s*[)\]}]`;
-const TEXT = String.raw`"([^"\\]*)"`;
-const MACRO = [String.raw`include(?:_str|_bytes)?`, "!", OPEN];
-const LITERAL = spaced(...MACRO, `(?:${TEXT}|r"([^"]*)"|r#"([^]*?)"#)`, CLOSE);
-const FOLDER = ["concat", "!", OPEN, "env", "!", OPEN];
-const IN_PACKAGE = spaced(
-  ...[...MACRO, ...FOLDER, '"CARGO_MANIFEST_DIR"', CLOSE, ","],
-  ...[TEXT, CLOSE, CLOSE],
+const SOURCE = String.raw`"[^"\\]*\.rs"`;
+const IN_FOLDER = ["concat", "!", OPEN, "env", "!", OPEN];
+const READABLE = new RegExp(
+  spaced(
+    ...["include", "!", OPEN],
+    `(?:${[
+      spaced(String.raw`(?:${SOURCE}|r"[^"]*\.rs")`, CLOSE),
+      spaced(
+        ...IN_FOLDER,
+        '"CARGO_MANIFEST_DIR"',
+        CLOSE,
+        ",",
+        SOURCE,
+        CLOSE,
+        CLOSE,
+      ),
+      spaced(...IN_FOLDER, '"OUT_DIR"', CLOSE, ","),
+    ].join("|")})`,
+  ),
+  "y",
 );
-const IN_OUT_DIR = spaced(...MACRO, ...FOLDER, '"OUT_DIR"', CLOSE, ",");
-/** Where a source names one of the three macros, called or not. */
+/** Where a source calls `include!` or gives it another name. */
 const MENTION =
-  /\binclude_(?:str|bytes)\b|\binclude\b(?=\s*!)|\buse\b[^;]*?(?:::|[{,])\s*include\b/g;
+  /\binclude\b(?=\s*!)|\buse\b[\w\s:{},*#]*?(?:::|[{,])\s*(?:r#)?include\b/g;
 
 /**
- * The names of the files that a source includes; undefined where one cannot
- * be read: anything but one literal, alone or below `CARGO_MANIFEST_DIR`. The
- * folder is not asked: a macro's code reads from the folder of its caller,
- * and a shared source belongs to several packages. What lies in `OUT_DIR` was
- * made by a build script, whose own inputs count.
+ * Whether what a source includes as code is Rust source, which the key holds,
+ * or lies in `OUT_DIR`: made by a build script, whose own inputs count. Code
+ * of another kind may include more, which is not seen.
  */
-export function included(source: string): string[] | undefined {
-  if (!source.includes("include")) return [];
+export function includesSources(source: string): boolean {
+  if (!source.includes("include")) return true;
   const text = code(source);
-  if (text === undefined) return undefined;
-  const found: string[] = [];
-  const at = (pattern: RegExp, index: number) => {
-    pattern.lastIndex = index;
-    return pattern.exec(text);
-  };
-  for (const { index } of text.matchAll(MENTION)) {
-    if (at(IN_OUT_DIR, index)) continue;
-    const exact = at(LITERAL, index) ?? at(IN_PACKAGE, index);
-    const path = exact?.slice(1).find((one) => one !== undefined);
-    // The code of an included file is seen only where it is a source.
-    const isCode = /^include\s*!/.test(text.slice(index));
-    if (!path || (isCode && !path.endsWith(".rs"))) return undefined;
-    found.push(posix.basename(path));
+  if (text === undefined) return false;
+  return [...text.matchAll(MENTION)].every(({ index }) => {
+    READABLE.lastIndex = index;
+    return READABLE.test(text);
+  });
+}
+
+/** A library or program as rustc names it, but for its ending. */
+const ARTIFACT =
+  /^(?:lib)?(.+-[0-9a-f]{16})(?:\.(?:rlib|rmeta|so|dylib|dll|exe))?$/;
+
+/**
+ * The files that rustc read for what it compiled into `target`, by its own
+ * records: sources, and whatever `include_str!` and `include_bytes!` read,
+ * however they were called. Only what runs during the build is compiled
+ * there, now or in an earlier run. Undefined where a record is missing.
+ */
+async function recordedReads(target: string): Promise<string[] | undefined> {
+  const read = new Set<string>();
+  const entries = await readdir(target, {
+    recursive: true,
+    withFileTypes: true,
+  });
+  const files = new Set(
+    entries
+      .filter((entry) => entry.isFile())
+      .map((entry) => join(entry.parentPath, entry.name)),
+  );
+  for (const file of files) {
+    if (file.endsWith(".d")) {
+      const named = depInfoFiles(file);
+      if (!named) return undefined;
+      for (const one of named) read.add(one);
+      continue;
+    }
+    const made = ARTIFACT.exec(basename(file))?.[1];
+    if (made && !files.has(join(dirname(file), `${made}.d`))) return undefined;
   }
-  return found;
+  return [...read];
 }
 
 /** Where a path leads, through the links on the way, also when its end is
@@ -120,10 +152,11 @@ async function real(path: string): Promise<string> {
 }
 
 /**
- * The project paths (a file or a folder, there or not; "" for all, and a
- * file's name in any folder) whose files of other languages this run's answers
- * rest on: those that a source includes, and those that a build script names with `rerun-if-changed`, or
- * its package's folder when it names none.
+ * The project paths (a file or a folder, there or not; "" for all) whose
+ * files of other languages this run's answers rest on: what rustc read for
+ * the code that runs during the build, and what a build script names with
+ * `rerun-if-changed`, or its package's folder when it names nothing. In other
+ * code an included text is data, and no name or type depends on it.
  */
 export async function pathsRead(run: {
   metadata: Metadata | undefined;
@@ -131,9 +164,13 @@ export async function pathsRead(run: {
   root: string;
   project: string;
   target: string;
-  sources: readonly { path: string; text: string }[];
+  sources: readonly { text: string }[];
+  others: OtherFiles;
 }): Promise<string[]> {
   if (!run.metadata) return ALL;
+  if (!run.sources.every(({ text }) => includesSources(text))) return ALL;
+  const recorded = await recordedReads(run.target).catch(() => undefined);
+  if (!recorded) return ALL;
   const bases = [run.project, run.root];
   for (const base of [...bases]) bases.push(await real(base));
   const inProject = (path: string) =>
@@ -146,12 +183,18 @@ export async function pathsRead(run: {
       .join("/");
   const found = new Set<string>();
   /** A path as written, and where it leads. */
+  const places = async (path: string) =>
+    [path, await real(path)].map(inProject).filter((at) => at !== undefined);
   const add = async (path: string) => {
-    for (const one of [path, await real(path)]) {
-      const at = inProject(one);
-      if (at !== undefined) found.add(at);
-    }
+    for (const at of await places(path)) found.add(at);
   };
+  // rustc names a file from the workspace's folder, or in full.
+  const workspace = run.metadata.workspace_root ?? run.project;
+  for (const file of recorded) {
+    const path = resolve(workspace, file);
+    if (inProject(path) === undefined) continue;
+    for (const at of await places(path)) if (run.others.has(at)) found.add(at);
+  }
   const { outputs } = await cargoArtifacts(run.target);
   for (const { name, manifest_path, targets } of run.metadata.packages) {
     const folder = manifest_path && dirname(manifest_path);
@@ -167,16 +210,8 @@ export async function pathsRead(run: {
       for (const path of named) await add(resolve(folder, path));
     }
   }
-  for (const { text } of run.sources) {
-    const names = included(text);
-    if (!names) return ALL;
-    for (const name of names) found.add(anywhere(name));
-  }
   return [...found].sort();
 }
-
-/** A file of this name in any folder; some file systems ignore its case. */
-const anywhere = (name: string) => `*/${name.toLowerCase()}`;
 
 /** The state of the files of other languages at or below `paths`. */
 export function statesRead(
@@ -188,9 +223,7 @@ export function statesRead(
     read.has(path) ||
     (path !== "" && counts(path.slice(0, Math.max(0, path.lastIndexOf("/")))));
   return [...others]
-    .filter(
-      ([path]) => counts(path) || read.has(anywhere(posix.basename(path))),
-    )
+    .filter(([path]) => counts(path))
     .map(([path, state]) => `${path}\u0000${state}`)
     .sort();
 }

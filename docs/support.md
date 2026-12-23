@@ -658,8 +658,9 @@ not finish; no answer is used), `unavailable` with the reason (no root
 run) or `stale` (inputs changed; the next explicit index
 refreshes it). The result is cached in your cache folder and keyed by the
 tools, configuration and project inputs. A Go or TypeScript file is an input
-where a build script or an `include!` reads it; a procedural macro that reads
-one without telling Cargo is not noticed. Without a root `Cargo.toml`,
+where code that runs during the build reads it. Not noticed: a procedural macro
+that reads one without telling Cargo, and a type computed from the content of
+an included file. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust
 --rust-inputs FILE` can declare prepared contents for unpopulated Git
 submodules (verified against their commits). Not yet: using partial indexes,

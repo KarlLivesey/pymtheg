@@ -105,8 +105,8 @@ function scriptBuildHashes(json: string, crate: string) {
 }
 
 /**
- * The crate root rustc compiled, from its dep-info, or undefined without one.
- * rustc writes the files in the order its source map loaded them, so the
+ * The files rustc read for a unit, from its dep-info, or undefined without
+ * one. rustc writes them in the order its source map loaded them: the crate
  * root comes first; modules, `#[path]` files, `include_str!` inputs (another
  * package's root among them) and generated files follow. Read as Cargo's
  * own parser reads it: the first rule line (`: `) that is not an `env-dep`
@@ -114,7 +114,7 @@ function scriptBuildHashes(json: string, crate: string) {
  * with a space. rustc escapes only spaces, so other backslashes are part of
  * the path.
  */
-function depInfoRoot(path: string) {
+export function depInfoFiles(path: string): string[] | undefined {
   try {
     const info = lstatSync(path, { throwIfNoEntry: false });
     if (!info?.isFile() || info.size > 64 * 1024 * 1024) return undefined;
@@ -122,22 +122,23 @@ function depInfoRoot(path: string) {
       if (line.startsWith("# env-dep:")) continue;
       const separator = line.indexOf(": ");
       if (separator < 0) continue;
-      const files = line
-        .slice(separator + 2)
-        .split(/\s+/)
-        .filter((file) => file !== "");
-      let root = files.shift();
-      while (root?.endsWith("\\")) {
-        const next = files.shift();
-        root = next === undefined ? undefined : `${root.slice(0, -1)} ${next}`;
+      const files: string[] = [];
+      let open = "";
+      for (const part of line.slice(separator + 2).split(/\s+/)) {
+        if (part.endsWith("\\")) open += `${part.slice(0, -1)} `;
+        else if (part || open) {
+          files.push(open + part);
+          open = "";
+        }
       }
-      return root;
+      return open ? undefined : files;
     }
     return undefined;
   } catch {
     return undefined;
   }
 }
+const depInfoRoot = (path: string) => depInfoFiles(path)?.[0];
 
 /** A unit Cargo proved complete, with its package and the root rustc compiled. */
 interface ProvenUnit {

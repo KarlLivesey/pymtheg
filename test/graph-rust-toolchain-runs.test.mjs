@@ -16,6 +16,7 @@ import {
   readFileSync,
   readdirSync,
   writeFileSync,
+  utimesSync,
 } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
@@ -232,13 +233,22 @@ serial(
   "source first: an uncached route leaves source-only answers pending, index runs it, and a cached index answers at once; removing all Rust source deactivates its route and never serves old toolchain facts (C-43)",
   async () => {
     await scratch(async (root) => {
-      await withTrustedTools(root, {}, undefined, async (project, tools) => {
+      // As rustc's record of what runs during the build says.
+      const recorded = "src/read.ts";
+      const behaviour = { recorded };
+      await withTrustedTools(root, behaviour, undefined, async (project, tools) => {
+        const others = { "src/other.ts": "used", [recorded]: "stale" };
+        const write = (path, text) => {
+          writeFileSync(join(project, path), text);
+          utimesSync(join(project, path), 1e9, 1e9);
+        };
         writeProject(project, {
           "src/lib.rs":
             GATES["src/lib.rs"] +
-            '\n#[cfg(feature = "x")] mod x;\nconst T: &str = include_str!("read.ts");\n',
+            '\n#[cfg(feature = "x")] mod x;\nconst T: &str = include_str!("other.ts");\n',
           "src/x.rs": "pub fn extra() {}\n",
         });
+        for (const path of Object.keys(others)) write(path, "");
         const first = await executeGraph({
           command: "index",
           root: project,
@@ -263,18 +273,15 @@ serial(
         assert.equal(upgraded.toolchain.rust.state, "used");
         assert.equal(runs(tools), 1);
         // Another language's file counts only where the build reads it.
-        for (const [path, state] of [
-          ["src/other.ts", "used"],
-          ["src/read.ts", "stale"],
-        ]) {
-          writeFileSync(join(project, path), "export const a = 1;\n");
+        for (const [path, state] of Object.entries(others)) {
+          write(path, "export const a = 1;\n");
           const { toolchain } = await executeGraph({
             command: "search",
             args: ["caller"],
             root: project,
           });
           assert.equal(toolchain.rust.state, state, path);
-          await rm(join(project, path));
+          write(path, "");
         }
         for (const suffix of ["", "-wal", "-shm"])
           await rm(storagePath(project, "graph") + suffix, { force: true });
