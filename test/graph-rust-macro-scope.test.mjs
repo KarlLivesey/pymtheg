@@ -4,7 +4,11 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { RustResolver } from "../dist/graph/languages/rust/resolve-state.js";
+import { setUpResolver } from "../dist/graph/languages/rust/resolve.js";
+import { decideLinks } from "../dist/graph/languages/rust/resolve-decide.js";
 import { graph, observe } from "./rust-graph-harness.ts";
+import { graph as sourceGraph, pkg } from "./rust-source-graph.ts";
 
 const proved = (target) => ({ target, assumes: [] });
 const manifestWith = (dependencies) =>
@@ -466,6 +470,37 @@ async function sharedMacroFixture(name, paths) {
   return projectObservations(sources, manifest);
 }
 
+/** Name lookups to decide every link when `programs` tests share `common`. */
+async function sharedModuleLookups(programs) {
+  const sources = {
+    "tests/common/mod.rs": "pub mod process;pub mod named;pub mod glob;",
+    "tests/common/process.rs": "pub mod unix{pub struct Guard;}",
+    "tests/common/named.rs":
+      "use super::process::unix::Guard;pub fn run(_:Guard){}",
+    "tests/common/glob.rs":
+      "use super::process::*;use super::process::unix::*;pub fn run(_:Guard){}",
+  };
+  for (let i = 0; i < programs; i++)
+    sources[`tests/p${i}.rs`] =
+      "mod common;fn t(){common::named::run(common::process::unix::Guard)}";
+  const g = await sourceGraph(sources);
+  g.one("Guard", "unix::Guard", "types");
+  const st = new RustResolver({
+    projectId: "rust-test",
+    files: g.files,
+    contextFiles: [{ path: "Cargo.toml", text: pkg("app"), status: "clean" }],
+    symbols: g.symbols,
+    links: g.links,
+  });
+  setUpResolver(st);
+  // Every name lookup asks the memo once.
+  const get = st.memo.get.bind(st.memo);
+  let lookups = 0;
+  st.memo.get = (key) => (lookups++, get(key));
+  decideLinks(st);
+  return lookups;
+}
+
 test("$crate in a macro in a module shared by two crates is not one crate's", async () => {
   for (const [name, paths, shared, single] of [
     [
@@ -496,4 +531,33 @@ test("$crate in a macro in a module shared by two crates is not one crate's", as
       proved("option::Option"),
     );
   }
+  // `crate` in a shared file is each program: a path from one reaches only
+  // its own items, and a link in the file itself those of both.
+  const program =
+    "mod common;mod backend{pub fn connect(){}}fn t(){common::prelude::connect();common::direct::connect()}";
+  const g = await sourceGraph({
+    "tests/common/mod.rs":
+      "pub mod prelude{pub use crate::backend::*;}pub mod direct{pub use crate::backend::connect;}pub fn dial(){crate::backend::connect()}",
+    "tests/first.rs": program,
+    "tests/second.rs": program,
+  });
+  const files = (name) =>
+    g.targets(name).map((found) => found.map(({ file }) => file).sort());
+  for (const name of ["common::prelude::connect", "common::direct::connect"])
+    assert.deepEqual(files(name).sort(), [
+      ["tests/first.rs"],
+      ["tests/second.rs"],
+    ]);
+  assert.deepEqual(files("crate::backend::connect"), [
+    ["tests/first.rs", "tests/second.rs"],
+  ]);
+  // Each further program costs the same: a path is looked up in its own
+  // crate, not in every crate that has the file (that grew with the cube).
+  const [three, six, nine] = [
+    await sharedModuleLookups(3),
+    await sharedModuleLookups(6),
+    await sharedModuleLookups(9),
+  ];
+  assert.ok(three > 0);
+  assert.equal(nine - six, six - three);
 });
