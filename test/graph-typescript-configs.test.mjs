@@ -5,6 +5,7 @@ import { project, clean } from "./graph-typescript-fixture.ts";
 import * as graphStore from "../dist/graph/store.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { GRAPH_HEAP_MB } from "../dist/graph/worker-heap.js";
+import { statistics } from "../dist/graph/languages/typescript/index.js";
 
 test("a broken config fails only the files it governs and is never silently ignored", async () => {
   await project(
@@ -212,6 +213,18 @@ test("a config extending an external package is reported as a limitation on its 
   );
 });
 
+/** Everything stored of a graph: files, symbols, links, context files. */
+const rows = (graph) =>
+  [
+    graphStore.files(graph.store),
+    graphStore.findSymbols(graph.store, {}),
+    graphStore.links(graph.store),
+    // Stamps name each run's own files; the bytes read must agree.
+    graphStore
+      .contexts(graph.store)
+      .map(({ path, hash, status, text }) => ({ path, hash, status, text })),
+  ].map((list) => list.map((row) => JSON.stringify(row)).sort());
+
 const severalProjects = {
   "tsconfig.json": JSON.stringify({
     files: [],
@@ -317,16 +330,6 @@ test("several tsconfig projects in one repository each resolve by their own sett
       ]),
     ),
   };
-  const rows = (graph) =>
-    [
-      graphStore.files(graph.store),
-      graphStore.findSymbols(graph.store, {}),
-      graphStore.links(graph.store),
-      // Stamps name each run's own files; the bytes read must agree.
-      graphStore
-        .contexts(graph.store)
-        .map(({ path, hash, status, text }) => ({ path, hash, status, text })),
-    ].map((list) => list.map((row) => JSON.stringify(row)).sort());
   let inOneThread;
   await project(withInstalled, async (graph) => {
     inOneThread = rows(graph);
@@ -376,6 +379,256 @@ test("several tsconfig projects in one repository each resolve by their own sett
   } finally {
     delete process.env.PYMTHEG_TEST_TS_KILL_STARTING;
   }
+});
+
+/** Projects of the same settings; `apart` gives each another value of an
+ * option none of their answers depends on, so none shares a program. */
+const alikeProjects = (apart) => {
+  let count = 0;
+  const config = (options = {}) =>
+    JSON.stringify({
+      compilerOptions: {
+        allowJs: true,
+        ...(apart ? { jsxFactory: `h${++count}` } : {}),
+        ...options,
+      },
+    });
+  const model = "../shared/model";
+  const own = (name, from, to) => ({
+    [`${name}/tsconfig.json`]: config({
+      module: "nodenext",
+      rootDir: from,
+      outDir: to,
+    }),
+    [`${name}/package.json`]: JSON.stringify({
+      name,
+      type: "module",
+      exports: { ".": `./${to}/index.js` },
+    }),
+    [`${name}/${from}/index.ts`]: "export function self(): void {}\n",
+    [`${name}/${from}/use.ts`]: `import { self } from "${name}";\nself();\n`,
+  });
+  const kit = (name, options) => ({
+    [`${name}/tsconfig.json`]: config({
+      module: "esnext",
+      moduleResolution: "bundler",
+      ...options,
+    }),
+    [`${name}/use.ts`]: 'import { viaExports } from "kit";\nviaExports();\n',
+  });
+  const alias = (name) => ({
+    [`${name}/tsconfig.json`]: config({ paths: { "~/*": ["./src/*"] } }),
+    [`${name}/src/dep.ts`]: "export function dep(): void {}\n",
+    [`${name}/src/use.ts`]: 'import { dep } from "~/dep";\ndep();\n',
+  });
+  // Both install one version of a package, which re-exports another one that
+  // each has in a version of its own.
+  const copies = (name, version) => ({
+    [`${name}/tsconfig.json`]: config(),
+    [`${name}/use.ts`]: 'import { call } from "adapter";\ncall().answer();\n',
+    ...Object.fromEntries(
+      [
+        ["adapter", "1.0.0", 'export * from "api";\n'],
+        [
+          "api",
+          version,
+          "export interface Answer { answer(): void }\nexport declare function call(): Answer;\n",
+        ],
+      ].flatMap(([kind, at, text]) => [
+        [
+          `${name}/node_modules/${kind}/package.json`,
+          JSON.stringify({ name: kind, version: at, types: "index.d.ts" }),
+        ],
+        [`${name}/node_modules/${kind}/index.d.ts`, text],
+      ]),
+    ),
+  });
+  // Overloads of a global merge in the order a project loads their files.
+  const overload = (name) =>
+    `export {};\ndeclare global {\n  interface ${name} { go(): void }\n  function select(n: number): ${name};\n}\n`;
+  const ordered = (name, first, second) => ({
+    [`${name}/tsconfig.json`]: config(),
+    [`${name}/use.ts`]: `import "../order/${first}";\nimport "../order/${second}";\nselect(1).go();\n`,
+  });
+  const beside = (name) => ({
+    [`${name}/tsconfig.json`]: JSON.stringify({
+      ...JSON.parse(config({ types: ["./local"] })),
+      files: ["use.ts"],
+    }),
+    [`${name}/local.d.ts`]: "declare function local(): void;\n",
+    [`${name}/use.ts`]: "export {};\nlocal();\n",
+  });
+  // Type packages merge in the order of `types`, whatever names one earlier.
+  const typed = (name, type) => ({
+    [`typed/node_modules/@types/${name}/package.json`]: JSON.stringify({
+      name: `@types/${name}`,
+      version: "1.0.0",
+      types: "index.d.ts",
+    }),
+    [`typed/node_modules/@types/${name}/index.d.ts`]: overload(type),
+  });
+  const packaged = (name, before) => ({
+    [`${name}/tsconfig.json`]: config({ types: ["first", "second"] }),
+    [`${name}/use.ts`]: `${before}export {};\nselect(1).go();\n`,
+  });
+  return {
+    ...typed("first", "First"),
+    ...typed("second", "Second"),
+    ...packaged("typed/a", '/// <reference types="second" />\n'),
+    ...packaged("typed/b", ""),
+    // A global read by a key, which a package can hold, also escaped.
+    "app/tsconfig.json": config(),
+    "app/declare.ts":
+      "export {};\ndeclare global { var __APP__: { start(): void } }\n",
+    "keyed/tsconfig.json": config(),
+    "keyed/use.ts": 'import { key } from "sdk";\nglobalThis[key].start();\n',
+    "keyed/node_modules/sdk/package.json": JSON.stringify({
+      name: "sdk",
+      version: "1.0.0",
+      types: "index.d.ts",
+    }),
+    "keyed/node_modules/sdk/index.d.ts":
+      'export declare const key = "\\u005f_APP__";\n',
+    ...copies("copy-a", "1.0.0"),
+    ...copies("copy-b", "2.0.0"),
+    "order/tsconfig.json": config(),
+    "order/one.ts": overload("One"),
+    "order/two.ts": overload("Two"),
+    ...ordered("order-a", "one", "two"),
+    ...ordered("order-b", "two", "one"),
+    // Turns the default libraries off, for its own project only.
+    "bare/tsconfig.json": config(),
+    "bare/use.ts":
+      '/// <reference no-default-lib="true"/>\nexport const bare = "a".trim();\n',
+    "library/tsconfig.json": config(),
+    "library/use.ts": 'export const trimmed = "a".trim();\n',
+    // An element is typed by a global no file has to name.
+    "jsx-a/tsconfig.json": config(),
+    "jsx-a/types.ts":
+      "export {};\ndeclare global {\n  namespace JSX { interface Element { close(): void } interface IntrinsicElements { box: { wide: boolean } } }\n}\n",
+    "jsx-b/tsconfig.json": config(),
+    "jsx-b/use.tsx": "export {};\n(<box wide />).close();\n",
+    ...beside("beside-a"),
+    ...beside("beside-b"),
+    "shared/tsconfig.json": config(),
+    "shared/model.ts":
+      "export interface Model { base(): void }\nexport declare const model: Model;\n",
+    "one/tsconfig.json": config(),
+    "one/use.ts": `import { model } from "${model}";\nmodel.base();\n`,
+    "two/tsconfig.json": config(),
+    "two/use.ts": `import { model } from "${model}";\nmodel.base();\n`,
+    // Sees neither the script's name nor the member another project adds.
+    "three/tsconfig.json": config(),
+    "three/use.ts": `import { model } from "${model}";\nmodel.added();\nmarker();\nglobal.flag();\n`,
+    "script/tsconfig.json": config(),
+    "script/names.ts": "function marker(): void {}\n",
+    "script/use.ts": "export {};\nmarker();\n",
+    "adds/tsconfig.json": config(),
+    "adds/more.ts": `import "${model}";\ndeclare module "${model}" { interface Model { added(): void } }\n`,
+    "adds/use.ts": `import "./more";\nimport { model } from "${model}";\nmodel.added();\n`,
+    "writes/tsconfig.json": config(),
+    "writes/set.js": "export {};\nglobal.flag = () => 1;\n",
+    // The package gives its types to a compiler that reads its exports only.
+    "node_modules/kit/package.json": JSON.stringify({
+      name: "kit",
+      version: "1.0.0",
+      types: "main.d.ts",
+      exports: { ".": { types: "./exported.d.ts" } },
+    }),
+    "node_modules/kit/main.d.ts": "export declare function viaMain(): void;\n",
+    "node_modules/kit/exported.d.ts":
+      "export declare function viaExports(): void;\n",
+    ...kit("kit-a", {}),
+    ...kit("kit-b", { resolvePackageJsonExports: false }),
+    ...own("own-a", "src", "dist"),
+    ...own("own-b", "lib", "out"),
+    ...alias("alias-a"),
+    ...alias("alias-b"),
+  };
+};
+
+test("projects of the same settings share a program where nothing tells them apart, and each resolves as in its own", async () => {
+  const analysed = async (files) => {
+    const before = statistics.programs;
+    let result;
+    await project(files, async (graph, report) => {
+      result = {
+        failed: report.failed,
+        programs: statistics.programs - before,
+        // But for the configs themselves, which differ.
+        rows: rows(graph).slice(0, 3),
+        target: (file, name) => graph.target(graph.link(file, name, "calls")),
+      };
+      result.versions = ["copy-a", "copy-b"].map(
+        (name) =>
+          graph.link(`${name}/use.ts`, "answer", "calls").libraries[0].version,
+      );
+      result.packages = ["typed/a", "typed/b"].map(
+        (name) =>
+          graph.link(`${name}/use.ts`, "go", "calls").libraries[0].symbol,
+      );
+      result.trims = ["bare", "library"].map(
+        (name) => graph.link(`${name}/use.ts`, "trim", "calls").resolution,
+      );
+      result.kits = ["kit-a", "kit-b"].map(
+        (name) =>
+          graph.link(`${name}/use.ts`, "viaExports", "calls").resolution,
+      );
+      result.targets = [
+        ["one/use.ts", "base"],
+        ["three/use.ts", "added"],
+        ["three/use.ts", "marker"],
+        ["script/use.ts", "marker"],
+        ["adds/use.ts", "added"],
+        ["own-a/src/use.ts", "self"],
+        ["own-b/lib/use.ts", "self"],
+        ["alias-a/src/use.ts", "dep"],
+        ["alias-b/src/use.ts", "dep"],
+        ["order-a/use.ts", "go"],
+        ["order-b/use.ts", "go"],
+        ["keyed/use.ts", "start"],
+        ["beside-a/use.ts", "local"],
+        ["beside-b/use.ts", "local"],
+      ].map(([file, name]) => result.target(file, name));
+    });
+    return result;
+  };
+  const alone = await analysed(alikeProjects(true));
+  assert.equal(alone.programs, 30);
+  const shared = await analysed(alikeProjects(false));
+  assert.ok(shared.programs < alone.programs - 2, `${shared.programs}`);
+  assert.deepEqual(shared.targets, [
+    "shared/model.ts#Model.base",
+    null,
+    null,
+    "script/names.ts#marker",
+    'adds/more.ts#"../shared/model".Model.added',
+    "own-a/src/index.ts#self",
+    "own-b/lib/index.ts#self",
+    "alias-a/src/dep.ts#dep",
+    "alias-b/src/dep.ts#dep",
+    // The overloads of the file loaded last come first.
+    "order/two.ts#global.Two.go",
+    "order/one.ts#global.One.go",
+    null,
+    "beside-a/local.d.ts#local",
+    "beside-b/local.d.ts#local",
+  ]);
+  assert.deepEqual(shared.rows, alone.rows);
+  assert.deepEqual(shared.kits, ["library", "unresolved"]);
+  assert.deepEqual(shared.versions, ["1.0.0", "2.0.0"]);
+  assert.deepEqual(shared.trims, ["unresolved", "library"]);
+  assert.deepEqual(shared.packages, alone.packages);
+  assert.notEqual(shared.packages[0], shared.packages[1]);
+  // A file only the compiler's later syntax phase refuses is found once the
+  // program is built: the projects are then analysed each in its own.
+  const refused = { "two/typed.js": "export const n: number = 1;\n" };
+  const [first, second] = [
+    await analysed({ ...alikeProjects(true), ...refused }),
+    await analysed({ ...alikeProjects(false), ...refused }),
+  ];
+  assert.deepEqual(second.failed, ["two/typed.js"]);
+  assert.deepEqual(second.rows, first.rows);
 });
 
 test("unreadable sources are reported failed and never cleaned by analysis", async () => {
