@@ -601,6 +601,7 @@ export function projectModel(
     // Node's own declarations, for a program that shows Node evidence
     // without them (extract-checked.ts): one read per installed package.
     const nodeGlobals = new Map<string, NodeGlobals | undefined>();
+    const packages = new Map<string, NodeGlobals | undefined>();
     const host = {
       fileExists: access.fileExists,
       readFile: access.readFile,
@@ -611,7 +612,7 @@ export function projectModel(
       if (!group.roots.length) continue;
       const directory = posix.join("/", group.directory);
       if (!nodeGlobals.has(directory))
-        nodeGlobals.set(directory, readNodeGlobals(host, directory));
+        nodeGlobals.set(directory, readNodeGlobals(host, directory, packages));
       const found = nodeGlobals.get(directory);
       if (found) group.nodeGlobals = found;
     }

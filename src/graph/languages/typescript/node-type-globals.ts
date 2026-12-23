@@ -40,10 +40,15 @@ export function memberKey(member: ts.Node): string {
     : "?";
 }
 
-/** The `node` type package the compiler resolves from `directory`, read for its globals. */
+/**
+ * The `node` type package the compiler resolves from `directory`, read for
+ * its globals. Most folders lead to the same one: `known` keeps what each
+ * holds, by its entry file, for the folders that follow.
+ */
 export function readNodeGlobals(
   host: NodeTypesHost,
   directory: string,
+  known: Map<string, NodeGlobals | undefined>,
 ): NodeGlobals | undefined {
   const resolved = ts.resolveTypeReferenceDirective(
     "node",
@@ -59,6 +64,14 @@ export function readNodeGlobals(
   ).resolvedTypeReferenceDirective;
   const entry = resolved?.resolvedFileName;
   if (!entry || !resolved.isExternalLibraryImport) return undefined;
+  if (!known.has(entry)) known.set(entry, packageGlobals(host, entry));
+  return known.get(entry);
+}
+
+function packageGlobals(
+  host: NodeTypesHost,
+  entry: string,
+): NodeGlobals | undefined {
   const root = posix.dirname(entry);
   const owners = new Map<string, Set<string>>();
   const add = (owner: string, member?: string) => {
