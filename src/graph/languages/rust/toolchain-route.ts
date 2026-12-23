@@ -43,6 +43,7 @@ import {
 } from "./toolchain-feature-gates.js";
 import {
   enoughWaits,
+  offFiles,
   offReasons,
   waitingPackages,
   type OffReason,
@@ -91,7 +92,7 @@ export interface RouteAnswers {
   allFeaturesBuilds?: PackageBuilds[];
   /** Files answered by the all-features pass, with its configuration. */
   configurations?: ReadonlyMap<string, string>;
-  /** The conditions of the files the default pass did not index. */
+  /** The conditions of the files the default pass has off as a whole. */
   fileConditions?: ReadonlyMap<string, string[]>;
   /** Why links that wait for a feature have no answer. */
   offReasons?: OffReason[];
@@ -398,12 +399,12 @@ async function route(
       !indexed.has(file.path) &&
       !(file.path in withheld),
   );
+  const builds = run.builds ?? [];
   const conditions =
     !partial.length && !plan.manifest
-      ? fileConditions(unindexed, rust, contexts)
+      ? offFiles(fileConditions(rust, contexts), rust, unindexed, builds)
       : new Map<string, string[]>();
   const gates = featureGates(conditions);
-  const builds = run.builds ?? [];
   const waiting =
     !partial.length && !plan.manifest
       ? waitingPackages(rust, builds, conditions)

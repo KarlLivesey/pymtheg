@@ -53,7 +53,7 @@ export type RustAnalysisInput = {
     allFeaturesBuilds?: PackageBuilds[];
     /** Files the all-features pass answered, with its configuration. */
     configurations?: Record<string, string>;
-    /** The conditions of the files the default pass did not index. */
+    /** The conditions of the files the default pass has off as a whole. */
     fileConditions?: Record<string, string[]>;
     /** Why links that wait for a feature have no answer. */
     offReasons?: OffReason[];

@@ -14,7 +14,7 @@ import { holds, wantedFeatures } from "./cfg.js";
 import type { Metadata } from "./toolchain-cargo.js";
 import type { RunOptions } from "./toolchain-cargo-run.js";
 import { cancelled, firstLine } from "./toolchain-install.js";
-import { packageOf } from "./toolchain-inactive.js";
+import { moduleFiles, packageOf } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 
 /**
@@ -85,6 +85,32 @@ function isOff(conditions: readonly string[], flags: ReadonlySet<string>) {
     conditions.some((condition) => holds(condition, set) === false),
   );
 }
+
+/**
+ * The files the first run left out or built without: rust-analyzer indexes
+ * a target even when it needs a feature that is off. A file that a target
+ * which is built has too is not off.
+ */
+export const offFiles = (
+  conditions: ReadonlyMap<string, string[]>,
+  rust: readonly GraphFile[],
+  unindexed: readonly GraphFile[],
+  builds: readonly PackageBuilds[],
+): Map<string, string[]> => {
+  const left = new Set(unindexed.map(({ path }) => path));
+  const built = moduleFiles(
+    builds.flatMap(({ on }) => on),
+    new Map(rust.map((file) => [file.path, file])),
+  );
+  return new Map(
+    [...conditions].filter(
+      ([path, own]) =>
+        left.has(path) ||
+        (!built.has(path) &&
+          isOff(own, new Set(packageOf(builds, path)?.flags ?? own))),
+    ),
+  );
+};
 
 const named = (features: Iterable<string>) =>
   [...features].map((name) => `feature=${JSON.stringify(name)}`);
