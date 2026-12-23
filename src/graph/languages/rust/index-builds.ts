@@ -20,6 +20,7 @@ import {
   methodDiffers,
   pathDiffers,
   type FunctionVersions,
+  type PlaceBuilds,
 } from "./index-versions.js";
 import { packageOf } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
@@ -32,9 +33,19 @@ interface Build {
   unknown: (flag: string) => boolean;
 }
 
+/** What one place asks of the builds it is in. */
+interface Place extends PlaceBuilds {
+  /** Whether a place can be in a build unlike the indexed one. */
+  unlike: (where: string) => boolean;
+  /** By function, where its trace meets another version. */
+  versions: Map<string, FunctionVersions>;
+}
+
 export interface Builds {
   /** The project's crates, as a path names them; unknown without a build. */
   crates: ReadonlySet<string>;
+  /** What places ask of these builds, worked out once each (`placeOf`). */
+  places: Map<string, Place>;
   packages: readonly {
     folder: string;
     indexed: Build;
@@ -59,6 +70,7 @@ export const openBuilds = (
   crates: new Set(
     packages.flatMap(({ name }) => (name ? [name.replaceAll("-", "_")] : [])),
   ),
+  places: new Map(),
   packages: packages.map(({ folder, flags, units, shipped, unsure, dev }) => ({
     folder,
     dev,
@@ -194,7 +206,11 @@ const nothing: Build = {
 const UNKNOWN = { indexed: nothing, builds: [nothing], shipped: [], dev: [] };
 
 /** Whether conditions decide between the builds a place is in. */
-function placeIn(all: Builds, file: string, conditions: readonly string[]) {
+function placeIn(
+  all: Builds,
+  file: string,
+  conditions: readonly string[],
+): Place {
   const home = packageOf(all.packages, file);
   const value = (each: readonly string[], build: Build, test: boolean) =>
     valueOf(each, build.flags, test, build.unknown);
@@ -261,17 +277,13 @@ function placeIn(all: Builds, file: string, conditions: readonly string[]) {
   return { decides, elsewhere, local, unlike, versions };
 }
 
-type Place = ReturnType<typeof placeIn>;
-const places = new WeakMap<Builds, Map<string, Place>>();
 /** One place's builds, worked out once per set of conditions. */
 function placeOf(builds: Builds, file: string, site: readonly string[]): Place {
-  let known = places.get(builds);
-  if (!known) places.set(builds, (known = new Map<string, Place>()));
   const home = packageOf(builds.packages, file);
   const dev = home?.dev.find((folder) => file.startsWith(`${folder}/`));
   const key = JSON.stringify([home?.folder, dev, site]);
-  let place = known.get(key);
-  if (!place) known.set(key, (place = placeIn(builds, file, site)));
+  let place = builds.places.get(key);
+  if (!place) builds.places.set(key, (place = placeIn(builds, file, site)));
   return place;
 }
 
