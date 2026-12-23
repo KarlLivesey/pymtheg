@@ -47,7 +47,14 @@ export interface Metadata {
     source?: string | null;
     targets: MetadataTarget[];
     features?: Record<string, string[]>;
-    dependencies?: { name: string; kind: string | null; features?: string[] }[];
+    dependencies?: {
+      name: string;
+      kind: string | null;
+      rename?: string | null;
+      /** The platform it is for: `cfg(…)` or a target's name. */
+      target?: string | null;
+      features?: string[];
+    }[];
     edition?: string;
     repository?: string | null;
     authors?: string[];

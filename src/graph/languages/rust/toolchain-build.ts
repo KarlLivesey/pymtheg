@@ -6,13 +6,14 @@
  * (an older Cargo, unreadable output) rust-analyzer reads and builds the
  * project itself, as it always did.
  */
-import { rm, writeFile } from "node:fs/promises";
+import { realpath, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { runProcess } from "../../../backends/process.js";
 import { readToml, table } from "./toml.js";
 import type { ExpectedUnits } from "./cargo-units.js";
 import { markedVersion, sharedKeys, type Metadata } from "./toolchain-cargo.js";
 import type { CargoRunFacts, RunOptions } from "./toolchain-cargo-run.js";
+import { scriptReads } from "./toolchain-made-of.js";
 import { cancelled, type RustInstallation } from "./toolchain-install.js";
 import {
   buildOutputs,
@@ -86,6 +87,8 @@ export async function builtProject(
     sysroot: string;
     /** Only a selected manifest names its target to Cargo. */
     target: string | undefined;
+    /** The target it builds for in any case. */
+    buildFor: string;
     features: readonly string[];
     /** Only these packages' crates, by folder, and what they depend on. */
     only: ReadonlySet<string> | undefined;
@@ -133,6 +136,29 @@ export async function builtProject(
     cfgFlags,
     env: configured,
   };
+  const project = [
+    run.project,
+    await realpath(run.project).catch(() => run.project),
+  ];
+  const inside = (path: string) => {
+    const at = project
+      .map((base) => relative(base, path))
+      .find((each) => each.split(sep)[0] !== ".." && !isAbsolute(each));
+    return at?.split(sep).join("/");
+  };
+  const scripts = await Promise.all(
+    metadata.packages
+      .filter(({ source }) => source == null)
+      .map(async ({ id, manifest_path }) => {
+        const { outDir } = workspace.outputs.get(id) ?? {};
+        if (!outDir) return { reads: [], loose: false };
+        const folder = dirname(manifest_path ?? "");
+        return await scriptReads(outDir, folder, inside, project).catch(() => ({
+          reads: [],
+          loose: true,
+        }));
+      }),
+  );
   return {
     file: projectFile(
       [workspace],
@@ -144,23 +170,31 @@ export async function builtProject(
     packages: packageBuilds(
       workspace,
       [...cfg, "rust_analyzer"],
+      run.buildFor,
       run.cargoRun.unitFeatures,
-    ).map((pkg) => ({
+    ).map((pkg, at) => ({
       ...pkg,
+      reads: scripts[at]!.reads,
+      ...(scripts[at]!.loose ? { loose: true as const } : {}),
       folder: within(pkg.folder),
       off: pkg.off.map(within),
       on: pkg.on.map(within),
       dev: pkg.dev.map(within),
       needs: (pkg.needs ?? []).map(within),
-      crates: Object.fromEntries(
-        Object.entries(pkg.crates ?? {}).map(([name, folder]) => [
-          name,
-          within(folder),
-        ]),
-      ),
+      crates: named(pkg.crates, (name, folder) => [name, within(folder)]),
+      asks: named(pkg.asks, (name, folder) => [name, within(folder)]),
+      tests: named(pkg.tests, (folder, features) => [within(folder), features]),
     })),
   };
 }
+
+const named = <T>(
+  record: Record<string, T> | undefined,
+  each: (key: string, value: T) => [string, T],
+): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(record ?? {}).map(([key, value]) => each(key, value)),
+  );
 
 /**
  * The build scripts and proc macros this build left out, by its own

@@ -93,8 +93,8 @@ test(
           "fn main() {",
           'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
         ),
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
-        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nrival = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n`,
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
+        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nrival = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n\n[target.'cfg(windows)'.dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["win"] }\n`,
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
         "Cargo.lock": readFileSync(join(project, "Cargo.lock"), "utf8").replace(
@@ -102,9 +102,11 @@ test(
           ' "macros",\n "platform-core",\n]\n\n[[package]]\nname = "platform-core"\nversion = "0.1.0"\n',
         ),
         "platform/Cargo.toml":
-          '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\n',
+          '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\nwin = []\n',
+        // A file of one package in the folder of another.
+        "macros/src/shared.rs": "pub fn shared() {}\n",
         "platform/src/lib.rs":
-          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\npub fn held() -> Handle {\n    Handle {}\n}\n#[cfg(feature = "alt")]\npub fn counted() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
+          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\n#[path = "../../macros/src/shared.rs"]\npub mod shared;\npub fn held() -> Handle {\n    Handle {}\n}\n#[cfg(feature = "alt")]\npub fn counted() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
         // One link behind a feature is not worth a second run.
         "macros/Cargo.toml": `${readFileSync(join(project, "macros/Cargo.toml"), "utf8")}\n[features]\nrare = []\n`,
         "macros/src/lib.rs": `${readFileSync(join(project, "macros/src/lib.rs"), "utf8")}#[cfg(feature = "rare")]\nfn rarely() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n`,
@@ -231,7 +233,7 @@ test(
           of.links
             .filter((l) => l.file === "app/src/fast.rs" && l.kind === "calls")
             .sort((a, b) => a.range.start - b.range.start)
-            .slice(0, 13)
+            .slice(0, 14)
             .map((l) => [l.targetName, l.targetSymbol?.identity])
             .sort(),
           [
@@ -250,6 +252,8 @@ test(
             ["platform::choose", undefined],
             ["platform::held().value", undefined],
             ["platform::held", "held"],
+            // Asked for on another platform only.
+            ["platform::on_windows", undefined],
             ["x.value", undefined],
           ],
         );
@@ -518,7 +522,7 @@ test(
       const after = await again();
       assert.deepEqual(
         [after.state.allFeatures.state, after.state.allFeatures.edited],
-        ["pending", 2],
+        ["pending", 3],
       );
       const waits = "waits for the toolchain's second run";
       const late = ["unresolved", `feature="other"; ${waits}`];
@@ -528,6 +532,11 @@ test(
         ["unresolved", `feature="alt"; ${waits}`],
       ]);
       assert.deepEqual(second(after), [complete[0], late, complete[2]]);
+      // One file more, which `platform` is made of though it lies elsewhere.
+      writeFileSync(join(project, "macros/src/shared.rs"), "// edited\n");
+      const none = await again();
+      assert.equal(none.state.allFeatures.edited, 0);
+      assert.deepEqual(second(none), second(dump));
       const whole = await again();
       assert.equal(whole.state.allFeatures.state, "used");
       assert.deepEqual(second(whole), complete);

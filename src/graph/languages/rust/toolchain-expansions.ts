@@ -50,6 +50,8 @@ export interface Expansions {
   unavailable?: string;
   /** The project's macros that gave no expansion, with the server's answer. */
   failed?: FailedMacro[];
+  /** Packages, by folder, in which a macro wrote code that names a file. */
+  leads?: string[];
   /** The proc-macro server ran under the recorder. */
   recorded?: true;
 }
@@ -309,8 +311,14 @@ export async function recordedExpansions(
     project,
     sources,
   );
+  const leads = entries.flatMap((entry) =>
+    "leads" in entry
+      ? [relative(project, entry.leads).split(sep).join("/")]
+      : [],
+  );
   return {
     recorded: true,
+    ...(leads.length ? { leads } : {}),
     ...(failed.length
       ? {
           failed: failed.map(({ failed: what, names = [] }) => {

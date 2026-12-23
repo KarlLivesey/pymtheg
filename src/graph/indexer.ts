@@ -55,6 +55,8 @@ export interface IndexReport {
   indexed: number;
   unchanged: number;
   removed: number;
+  /** No index was complete before this one. */
+  firstIndex?: true;
   analyzed: number;
   symbols: number;
   links: number;
@@ -224,6 +226,7 @@ async function indexStaged(
   );
   const indexedBefore =
     (await stage("store.beginRun", () => store.indexedBefore?.())) === true;
+  if (!indexedBefore) report.firstIndex = true;
   // Storage reads are deliberately outside all source/module error catches, before any writes.
   const oldFiles = await stage("index.previous", () => summaries(store));
   const oldFileByPath = new Map(oldFiles.map((file) => [file.path, file]));

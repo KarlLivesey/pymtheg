@@ -580,6 +580,7 @@ export async function runAnalyzer(
             project,
             sysroot: recording.sysroot,
             target: manifest ? buildFor : undefined,
+            buildFor,
             features,
             only: choice && new Set(choice.taken.map(({ folder }) => folder)),
           })

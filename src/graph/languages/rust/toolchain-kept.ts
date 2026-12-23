@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 /**
  * What the second pass answered before an edit and still holds after it. A
- * package's answers depend on its own files and on those of the packages it
- * is built with, so an edit leaves the others as they were. Anything but a
+ * package's answers depend on the files it is made of (toolchain-made-of.ts)
+ * and on those of the packages it is built with. Where all of these are known
+ * and none is in a package that changed, an edit leaves them as they were. Anything but a
  * Rust file's text that changed (a manifest, the lockfile, a file a build
  * script reads, the tools) keeps nothing.
  */
@@ -14,6 +15,7 @@ import {
   type RunControls,
 } from "./toolchain-cache.js";
 import { packageOf } from "./toolchain-inactive.js";
+import { madeOf } from "./toolchain-made-of.js";
 import {
   indexStem,
   keptDocuments,
@@ -30,7 +32,7 @@ interface Snapshot {
   differs: string[];
 }
 type Sources = readonly { path: string; hash: string; text: string }[];
-type Route = { key: string; rest: string };
+type Route = { key: string; rest: string; linked: readonly string[] };
 
 /** Notes what a finished pass was made of, beside its index. */
 export async function noteSnapshot(
@@ -50,9 +52,6 @@ export async function noteSnapshot(
     JSON.stringify(snapshot),
   );
 }
-
-/** Code of a file outside its package, which its folder does not tell. */
-const FROM_OUTSIDE = /\b(?:path\s*=|include\s*!)[^;\]]*\.\.\//;
 
 /**
  * The newest pass before this edit, and the files whose answers it still
@@ -87,6 +86,7 @@ export async function passBeforeEdit(
     const { inputs, inputsFingerprint: then } = entry?.record ?? {};
     if (
       !builds ||
+      entry.record.expansions?.unavailable ||
       was.rest !== route.rest ||
       (inputs && inputsFingerprint(inputs) !== then)
     )
@@ -94,23 +94,37 @@ export async function passBeforeEdit(
     const now = new Map(sources.map(({ path, hash }) => [path, hash]));
     const changed = [...new Set([...now.keys(), ...Object.keys(was.files)])]
       .filter((path) => now.get(path) !== was.files[path])
-      .concat(
-        sources.flatMap(({ path, text }) =>
-          FROM_OUTSIDE.test(text) ? [path] : [],
-        ),
-      );
-    const touched = new Set(
-      changed.map((path) => packageOf(builds, path)?.folder),
+      .map((path) => packageOf(builds, path)?.folder);
+    if (changed.includes(undefined)) return nothing;
+    const touched = new Set(changed);
+    const leads = new Set(entry.record.expansions?.leads);
+    const made = madeOf(
+      builds.map((pkg) =>
+        leads.has(pkg.folder) ? { ...pkg, loose: true as const } : pkg,
+      ),
+      sources,
+      route.linked,
     );
-    if (touched.has(undefined)) return nothing;
-    const files = new Set(
-      [...now.keys()].filter((path) => {
-        const pkg = packageOf(builds, path);
-        return (
-          pkg?.needs &&
-          ![pkg.folder, ...pkg.needs].some((folder) => touched.has(folder))
-        );
+    /** Whether all that a package is made of and built with is as it was. */
+    const stands = new Map(
+      builds.map(({ folder }) => {
+        const met = new Set([folder]);
+        for (const each of met)
+          for (const other of [
+            ...(builds.find((pkg) => pkg.folder === each)?.needs ?? [each]),
+            ...(made.get(each) ?? []),
+          ])
+            met.add(other);
+        return [
+          folder,
+          [...met].every((each) => made.get(each) && !touched.has(each)),
+        ];
       }),
+    );
+    const files = new Set(
+      [...now.keys()].filter((path) =>
+        stands.get(packageOf(builds, path)?.folder ?? "?"),
+      ),
     );
     if (!files.size) return nothing;
     const documents = keptDocuments(entry).filter(({ path }) =>

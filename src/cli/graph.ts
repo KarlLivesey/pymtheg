@@ -100,6 +100,10 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
     lines.push(
       `  Code behind features: ${second.edited} files keep their answers from before the edit; the rest waits. Run graph index again to look at it.`,
     );
+  else if (second?.state === "pending")
+    lines.push(
+      "  Code behind features: not looked at yet. Run graph index again to look at it.",
+    );
   else if (second) {
     lines.push(
       `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}${second.features?.length ? `, with ${second.features.join("; ")}` : ""}`,
@@ -459,11 +463,13 @@ async function sourceFirstIndex(
     );
     response = await run({ ...request, rustDefaultOnly: true });
   }
-  // After an edit the second run is made only when asked for once more.
-  const second = response.toolchain?.rust?.allFeatures;
+  // Only a first index makes both runs, and one that finds nothing changed
+  // the second: after an edit it is made when asked for once more.
+  const { indexed, removed, firstIndex } = first.sync.report ?? {};
+  const asked = response === first && !indexed && !removed;
   if (
-    second?.state !== "pending" ||
-    (second.edited !== undefined && response !== first) ||
+    response.toolchain?.rust?.allFeatures?.state !== "pending" ||
+    (!firstIndex && !asked) ||
     signal.aborted ||
     process.env[ONE_RUST_PASS]
   )

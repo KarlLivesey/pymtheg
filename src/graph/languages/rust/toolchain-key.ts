@@ -14,7 +14,7 @@ import type { PreparedRun } from "./toolchain-prepare.js";
 import { skipped } from "./toolchain-run-folder.js";
 
 /** Bumped whenever the route's run or its records change: old caches are not read. */
-export const ROUTE_VERSION = "c43-26";
+export const ROUTE_VERSION = "c43-27";
 
 /**
  * Every project file the index does not capture, by path, size and
@@ -25,8 +25,10 @@ async function treeListing(
   root: string,
   captured: ReadonlySet<string>,
   signal?: AbortSignal,
-): Promise<string> {
+): Promise<{ listing: string; linked: string[] }> {
   const lines: string[] = [];
+  /** Links to folders, whose files are not listed. */
+  const linked: string[] = [];
   const walk = async (dir: string, rel: string) => {
     signal?.throwIfAborted();
     let entries;
@@ -45,6 +47,7 @@ async function treeListing(
       } else if (!captured.has(relative)) {
         try {
           const info = await stat(path);
+          if (info.isDirectory()) linked.push(relative);
           lines.push(`${relative}\u0000${info.size}\u0000${info.mtimeMs}`);
         } catch {
           lines.push(`${relative}\u0000missing`);
@@ -53,7 +56,7 @@ async function treeListing(
     }
   };
   await walk(root, "");
-  return lines.join("\n");
+  return { listing: lines.join("\n"), linked };
 }
 
 /** Cargo can advance an offline Git dependency to a ref already in its cache. */
@@ -198,7 +201,8 @@ export async function routeKey(
           `${file.path}\u0000${file.text === undefined ? "\u0000absent" : hashParts(file.text)}`,
       ),
   ];
-  const after = [await treeListing(root, captured, signal), crateCache];
+  const { listing, linked } = await treeListing(root, captured, signal);
+  const after = [listing, crateCache];
   const key = hashParts(
     ...before,
     ...[...sources]
@@ -208,7 +212,7 @@ export async function routeKey(
   );
   // All of it but the Rust files' text (toolchain-kept.ts).
   const rest = hashParts(...before, ...after);
-  return { key, rest, crateCache, ...prepared };
+  return { key, rest, linked, crateCache, ...prepared };
 }
 
 export const lockPath = (manifest?: string) =>

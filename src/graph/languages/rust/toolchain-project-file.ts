@@ -9,6 +9,7 @@
  */
 import { dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
+import { holds } from "./cfg.js";
 import {
   markedVersion,
   type Metadata,
@@ -193,8 +194,16 @@ export interface PackageBuilds {
   crates?: Record<string, string>;
   /** The folders of all the project's packages it is built with. */
   needs?: string[];
-  /** The features its tests ask of other packages, by their names. */
+  /** The project's packages behind the names that its features ask by. */
+  asks?: Record<string, string>;
+  /** The features its tests ask of the project's packages, by folder. */
   tests?: Record<string, string[]>;
+  /** A procedural macro: it and what it needs are built for the host. */
+  host?: true;
+  /** Project paths its build script named as its input (toolchain-made-of.ts). */
+  reads?: string[];
+  /** Its generated code or macros lead to files that are not known. */
+  loose?: true;
   /** What its build script printed, if it has one. */
   printed?: string[];
 }
@@ -231,6 +240,8 @@ function devFolders(targets: readonly MetadataTarget[]): string[] {
 export function packageBuilds(
   { metadata, outputs }: BuiltWorkspace,
   common: readonly string[],
+  /** The target's name, which `common` has the flags of. */
+  target: string,
   unitFeatures: UnitFeatures,
 ): PackageBuilds[] {
   const nodes = new Map(metadata.resolve?.nodes.map((node) => [node.id, node]));
@@ -246,6 +257,29 @@ export function packageBuilds(
       for (const { pkg } of nodes.get(each)?.deps ?? []) met.add(pkg);
     met.delete(id);
     return [...met].flatMap((each) => homes.get(each) ?? []);
+  };
+  const names = new Map(metadata.packages.map(({ id, name }) => [id, name]));
+  const flagsHere = new Set(common);
+  /** Whether a dependency written for a platform is one of this target. */
+  const here = (platform: string | null | undefined) =>
+    platform == null ||
+    platform === target ||
+    holds(/^cfg\((.*)\)$/s.exec(platform)?.[1] ?? "?", flagsHere) === true;
+  /** The dependencies of a kind that Cargo resolved to a package here. */
+  const asked = (pkg: Package, kind: string | null) =>
+    (pkg.dependencies ?? []).flatMap((dependency) => {
+      if (dependency.kind !== kind || !here(dependency.target)) return [];
+      const found = (nodes.get(pkg.id)?.deps ?? []).filter(
+        ({ pkg: id }) => names.get(id) === dependency.name,
+      );
+      const home = found.length === 1 ? homes.get(found[0]!.pkg) : undefined;
+      return home === undefined ? [] : [{ ...dependency, home }];
+    });
+  const tests = (pkg: Package) => {
+    const byHome: Record<string, string[]> = {};
+    for (const { home, features = [] } of asked(pkg, "dev"))
+      (byHome[home] ??= []).push(...features);
+    return byHome;
   };
   return metadata.packages
     .filter((pkg) => pkg.source == null)
@@ -272,7 +306,11 @@ export function packageBuilds(
       return {
         folder: dirname(pkg.manifest_path ?? ""),
         flags: flags(features),
-        ...(units.length && units.length + shipped.length > 1
+        // The metadata also has the features that another platform asks for.
+        ...(units.length &&
+        (units.length + shipped.length > 1 ||
+          units[0]!.length !== features.length ||
+          !units[0]!.every((each) => features.includes(each)))
           ? {
               units: units.map(flags),
               shipped: shipped.map(flags),
@@ -296,11 +334,16 @@ export function packageBuilds(
           ),
         ]) as Record<string, string>,
         needs: needs(pkg.id),
-        tests: Object.fromEntries(
-          (pkg.dependencies ?? []).flatMap(({ name, kind, features }) =>
-            kind === "dev" && features?.length ? [[name, features]] : [],
-          ),
+        asks: Object.fromEntries(
+          asked(pkg, null).map(({ name, rename, home }) => [
+            rename ?? name,
+            home,
+          ]),
         ),
+        tests: tests(pkg),
+        ...(pkg.targets.some(({ kind }) => kind.includes("proc-macro"))
+          ? { host: true as const }
+          : {}),
         ...(pkg.targets.some(({ kind }) => kind.includes("custom-build"))
           ? { printed: outputs.get(pkg.id)?.cfgs ?? [] }
           : {}),
