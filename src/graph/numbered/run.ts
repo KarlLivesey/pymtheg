@@ -71,6 +71,17 @@ export function claimEdits(store: NumberedStore, baseline: number): boolean {
 export const runSequence = (store: NumberedStore): number =>
   indexRevision(store);
 
+/** `runSequence` with the last finished run's own mark: a copy of the store
+ * that went another way may have come to the same number, never to both. */
+export const leftState = (
+  store: NumberedStore,
+  sequence = runSequence(store),
+  run = statement(
+    store,
+    "SELECT value FROM graph_meta WHERE key='last-run'",
+  ).get()?.value,
+): string => `${sequence} ${String(run)}`;
+
 /** Marks the store as this run's in a transaction of its own, unless `take`
  * leaves it. */
 function claim(
@@ -111,6 +122,10 @@ function endRun(
     last();
     if (completed) recordFinish(store.db, completed);
     advanceSequence(store.db);
+    statement(
+      store,
+      "INSERT OR REPLACE INTO graph_meta VALUES ('last-run',?)",
+    ).run(store.run!);
     sequence = runSequence(store);
     return 0;
   });

@@ -33,7 +33,8 @@ export interface ParseInput {
   oldFileByPath: ReadonlyMap<string, StoredSummary>;
   /** The analysis completion: each trusted module's version. */
   completed: ReadonlyMap<string, string> | undefined;
-  canReuse: boolean;
+  /** Whether a module may reuse its earlier analysis. */
+  reuses: (module: LanguageModule) => boolean;
   unfinished: boolean;
   /** False for a sync: a stored failure that is retried stays while its
    * file is unchanged; the next explicit index retries it (#926). */
@@ -57,7 +58,7 @@ export async function parseChanged(
   input: ParseInput,
   report: IndexReport,
 ): Promise<ParseOutput> {
-  const { store, completed, canReuse } = input;
+  const { store, completed } = input;
   const cacheableFailures = new Set<string>();
   const changed = new Set<string>();
   const previousFiles = new Map<string, GraphFile>();
@@ -75,7 +76,7 @@ export async function parseChanged(
     const source = input.captures.get(path)!;
     input.onFileCompared?.(path);
     const trusted = completed?.get(module.id) === module.version;
-    const reuse = canReuse && module.incrementalAnalysis === true && trusted;
+    const reuse = input.reuses(module);
     // A direct store write can remove parsed links even while the source hash
     // still matches. Rebuild parse facts as well when the completion is gone.
     const rebuild =
@@ -95,7 +96,7 @@ export async function parseChanged(
     }
     if (reuse) {
       if (previous.file) previousFiles.set(path, previous.file);
-      else {
+      else if (input.oldFileByPath.has(path) || !module.scopesFileChanges) {
         incompatible.add(module.id);
         count(`index.incompatible.${module.id}`);
       }

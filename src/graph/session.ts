@@ -19,9 +19,9 @@
  *   record differs, or the project, store or configuration does, everything
  *   kept is dropped.
  * - A run whose files changed while it ran finishes and publishes no
- *   completion. The session then records the store's sequence as that run
- *   left it: every write by anyone moves it on, and none back, so a store
- *   without a completion that has the same is still as that run left it.
+ *   completion. The session then records what the store says it was left at
+ *   (its sequence, which every write by anyone moves on, and that run's
+ *   mark): a store without a completion that says the same is as it was.
  * - The completion record is compared once, as the run's ownership baseline
  *   read it (`confirmRun`), in the same snapshot as the data version and mark
  *   its ownership checks start from. A run by another process that
@@ -133,10 +133,10 @@ export interface IndexSession {
   readonly injectedRegistry: boolean;
   loaded: Promise<LanguageRegistry> | undefined;
   scopeKey: string | undefined;
-  /** The completion its last run published; null: none, and the store's
-   * sequence says what it left. */
+  /** The completion its last run published; null: none, and `left` is what
+   * the store said after it. */
   completion: string | null | undefined;
-  sequence: number | undefined;
+  left: string | undefined;
   readonly kept: Map<string, Map<string, Kept>>;
   readonly maxValues: number;
   /** C-55: the limit on kept module inputs, when not the default. */
@@ -193,7 +193,7 @@ export function indexSession(
     loaded: options.registry ? Promise.resolve(options.registry) : undefined,
     scopeKey: undefined,
     completion: undefined,
-    sequence: undefined,
+    left: undefined,
     kept: new Map(),
     // C-56: Go keeps five names (its inputs, and the implements decisions
     // of two builds in two resolver modes).
@@ -224,7 +224,7 @@ export function dropSession(session: IndexSession): void {
   session.kept.clear();
   session.scopeKey = undefined;
   session.completion = undefined;
-  session.sequence = undefined;
+  session.left = undefined;
   release(gone, new Set());
 }
 /** Every value the session keeps now. */
@@ -252,18 +252,17 @@ export function beginSessionRun(
 }
 /**
  * Confirms a run against the completion record its baseline read, or without
- * one against the store's sequence: drops everything unless it is what the
+ * one against what the store was left at: drops everything unless it is what the
  * last completed run left, then hands what was kept to the run.
  */
 function takeKept(
   session: IndexSession,
   completion: string | null,
-  sequence: number | undefined,
+  left: string | undefined,
 ): Map<string, Map<string, Kept>> {
   if (
     session.completion !== completion ||
-    (completion === null &&
-      (sequence === undefined || session.sequence !== sequence))
+    (completion === null && (left === undefined || session.left !== left))
   )
     dropSession(session);
   const taken = new Map(session.kept);
@@ -274,7 +273,7 @@ function commitKept(
   session: IndexSession,
   scopeKey: string,
   completion: string | null,
-  sequence: number | undefined,
+  left: string | undefined,
   pending: ReadonlyMap<string, ReadonlyMap<string, Kept>>,
 ): void {
   if (session.scopeKey !== undefined && session.scopeKey !== scopeKey)
@@ -296,7 +295,7 @@ function commitKept(
   }
   session.scopeKey = scopeKey;
   session.completion = completion;
-  session.sequence = sequence;
+  session.left = left;
   release(discarded, keptValues(session));
 }
 
@@ -344,29 +343,29 @@ export function runKept(
 }
 /**
  * The completion record as the run's ownership baseline read it (null for
- * none), and the store's sequence then. Until this is called nothing kept is
- * readable; called again, it changes nothing.
+ * none), and what the store was left at. Until this is called nothing kept
+ * is readable; called again, it changes nothing.
  */
 export function confirmRun(
   run: SessionRun,
   completion: string | null,
-  sequence?: number,
+  left?: string,
 ): void {
   if (run.settled || run.taken) return;
-  run.taken = takeKept(run.session, completion, sequence);
+  run.taken = takeKept(run.session, completion, left);
 }
 /** The run completed with this completion record, or with none and the store
- * left at `sequence` (see above): its values are kept. */
+ * as `left` says (see above): its values are kept. */
 export function completeRun(
   run: SessionRun,
   completion: string | null,
-  sequence?: number,
+  left?: string,
 ): void {
   if (run.settled) return;
   run.settled = true;
   // What the run took and did not set again is not kept after it.
   const taken = valuesOf(run.taken?.values() ?? []);
-  commitKept(run.session, run.scopeKey, completion, sequence, run.pending);
+  commitKept(run.session, run.scopeKey, completion, left, run.pending);
   run.pending.clear();
   run.taken = undefined;
   release(taken, keptValues(run.session));

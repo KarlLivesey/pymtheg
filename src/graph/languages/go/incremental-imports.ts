@@ -23,7 +23,7 @@ import { reachSet } from "./resolve-reach.js";
 import { createGoResolver, type GoResolver } from "./resolve.js";
 import { exported } from "./resolver-types.js";
 
-/** A project's imports before and after an edit (its packages are the same). */
+/** A project's imports before and after an edit. */
 export interface ImportSides {
   before: GoResolver;
   after: GoResolver;
@@ -58,12 +58,16 @@ function importsOf(
 
 export function importSides(
   context: ProjectAnalysisContext,
-  previousFiles: ReadonlyMap<string, GraphFile>,
+  filesBefore: readonly GraphFile[],
 ): ImportSides {
+  const { otherFiles, previousOtherFiles = otherFiles } = context;
   return {
     before: importsOf(
-      context,
-      context.files.map((file) => previousFiles.get(file.path) ?? file),
+      {
+        ...context,
+        ...(previousOtherFiles && { otherFiles: previousOtherFiles }),
+      },
+      filesBefore,
     ),
     after: importsOf(context, context.files),
   };
@@ -172,12 +176,12 @@ function throughImports(
  * own files select on a type of the reaching package, which they can name
  * only by reaching that package themselves.
  */
-function reachMayMatter(
+export function reachMayMatter(
   { before, after }: ImportSides,
   path: string,
   files: readonly GraphFile[],
 ): boolean {
-  const from = after.files.get(path)?.pkg?.key;
+  const from = (after.files.get(path) ?? before.files.get(path))?.pkg?.key;
   // A file of no known package adds nothing to any package's reach.
   if (from === undefined) return false;
   const earlier = reachSet(before, from);
