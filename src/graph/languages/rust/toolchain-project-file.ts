@@ -162,6 +162,10 @@ export interface PackageBuilds {
   /** Its name and its features with what each turns on, as in its manifest. */
   name?: string;
   features?: Record<string, string[]>;
+  /** The project's crates by the names code of this package has for them. */
+  crates?: Record<string, string>;
+  /** Whether it has a build script. */
+  script?: boolean;
 }
 
 /** A package's own cfgs: its features and what its build script set. */
@@ -199,6 +203,11 @@ export function packageBuilds(
   unitFeatures: UnitFeatures,
 ): PackageBuilds[] {
   const nodes = new Map(metadata.resolve?.nodes.map((node) => [node.id, node]));
+  const homes = new Map(
+    metadata.packages.flatMap(({ id, source, manifest_path }) =>
+      source == null ? [[id, dirname(manifest_path ?? "")] as const] : [],
+    ),
+  );
   return metadata.packages
     .filter((pkg) => pkg.source == null)
     .map((pkg) => {
@@ -236,6 +245,18 @@ export function packageBuilds(
         dev: devFolders(pkg.targets),
         name: pkg.name,
         features: pkg.features ?? {},
+        crates: Object.fromEntries([
+          ...pkg.targets.flatMap(({ kind, name }) =>
+            kind.some((each) => LIBRARIES.has(each)) ||
+            kind.includes("proc-macro")
+              ? [[name.replaceAll("-", "_"), dirname(pkg.manifest_path ?? "")]]
+              : [],
+          ),
+          ...(nodes.get(pkg.id)?.deps ?? []).flatMap(({ name, pkg: id }) =>
+            homes.has(id) ? [[name, homes.get(id)!]] : [],
+          ),
+        ]) as Record<string, string>,
+        script: pkg.targets.some(({ kind }) => kind.includes("custom-build")),
       };
     });
 }

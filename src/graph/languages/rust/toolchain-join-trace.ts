@@ -178,15 +178,8 @@ function entryOf(
   if (o.symbol.startsWith("local "))
     return { k: "local", defined: defs.has(o.key) };
   const p = parseSymbol(o.symbol);
-  // A crate root (`crate::`, `self::` at the root) always exists, but a
-  // `use` can give the crate another name.
-  if (category(p) === "crate-root") {
-    const written = textSlice(rec.texts.get(path)!, o.s, o.e);
-    return ["crate", "self", "super", "$crate"].includes(written) ||
-      written === p.crate.replaceAll("-", "_")
-      ? null
-      : { k: "root", written };
-  }
+  // A crate root (`crate::`, `self::` at the root) always exists.
+  if (category(p) === "crate-root") return null;
   // Which package an ambiguous key names cannot be told: unseen.
   if (rec.ambiguous(path, `${p.crate} ${p.version}`)) return { k: "generated" };
   if (!checkoutCrates.has(`${p.crate} ${p.version}`))

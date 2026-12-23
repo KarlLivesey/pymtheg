@@ -15,8 +15,6 @@ const STANDARD = new Set(["std", "core", "alloc"]);
 export type Entry =
   | { k: "item"; id: string; written?: string }
   | { k: "generated" }
-  /** A crate, by another name than its own. */
-  | { k: "root"; written: string }
   | { k: "field"; owner: string; name: string }
   | { k: "local"; defined: boolean }
   | { k: "library"; crate: string };
@@ -65,6 +63,7 @@ const typeNamesSelected = (
  */
 // The module identity that declares an item (`ga::gf8` -> `ga`, `ga::impl
 // E8::mk8` -> `ga`), and the module symbols by identity.
+// Symbol identities are relative to their file.
 const moduleOfIdentity = (identity: string) => {
   const at = identity.indexOf("impl ");
   const head = at >= 0 ? identity.slice(0, at).replace(/::$/, "") : identity;
@@ -98,26 +97,15 @@ export const importSelects = (
       )
     )
       return true;
-    return globSelects(selection, entry, file, scope, selects);
+    // A selected glob re-export of the module that declares the item.
+    const fact = selection.symbolFact.get(entry.id);
+    if (!fact || entry.written !== fact.name) return false;
+    const inline = moduleOfIdentity(fact.identity);
+    const module = [fileModule(fact.file), inline].filter(Boolean).join("::");
+    return (selection.selectedGlobsByModule.get(module) ?? []).some(
+      (x) => selects(x.conditions, x.file) && reaches(x, file, scope),
+    );
   });
-
-/** Whether a selected glob brings the item: one of the module declaring it. */
-export const globSelects = (
-  selection: SelectionFacts,
-  entry: Entry,
-  file: string,
-  scope: string,
-  selects: (conditions: readonly string[], file: string) => boolean,
-): boolean => {
-  if (entry.k !== "item") return false;
-  const fact = selection.symbolFact.get(entry.id);
-  if (!fact || entry.written !== fact.name) return false;
-  const inline = moduleOfIdentity(fact.identity);
-  const module = [fileModule(fact.file), inline].filter(Boolean).join("::");
-  return (selection.selectedGlobsByModule.get(module) ?? []).some(
-    (x) => selects(x.conditions, x.file) && reaches(x, file, scope),
-  );
-};
 
 /**
  * The site lies inside an item under an attribute macro, and no recorded
@@ -172,8 +160,7 @@ const traceVerdict = (
         return selected;
     } else if (entry.k === "local") {
       if (!entry.defined) return "trace-incomplete";
-    } else if (entry.k === "library" && !STANDARD.has(entry.crate))
-      dependency = true;
+    } else if (!STANDARD.has(entry.crate)) dependency = true;
   }
   return dependency ? "dependency-on-trace" : null;
 };

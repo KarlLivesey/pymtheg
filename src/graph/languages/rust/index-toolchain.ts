@@ -23,6 +23,7 @@ import {
   openBuilds,
   type Builds,
 } from "./index-builds.js";
+import { exchanges } from "./index-exchange.js";
 import { wantedFeatures } from "./cfg.js";
 import {
   isSwitchedOff,
@@ -167,7 +168,16 @@ export function decideToolchain(
         data: { ...rest, toolchainOutcome: "library:withheld:switched-off" },
       };
     }
-    if (buildDiffers(file, l, rest, tcTrace, undefined)) {
+    if (
+      buildDiffers(
+        file,
+        l,
+        rest,
+        tcTrace,
+        undefined,
+        tcl as unknown as { unit: string; symbol: string },
+      )
+    ) {
       bump("library:withheld:differs-by-build");
       return {
         ...l,
@@ -238,6 +248,14 @@ export function decideToolchain(
   const off = switchedOffCode(toolchain.switchedOff, byPath, moduleOf);
   const modules = new Map(updated.map((f) => [f.path, moduleOf(f.path)]));
   const builds = openBuilds(toolchain.builds);
+  const pairs = exchanges(
+    checkout,
+    new Map(
+      (toolchain.builds ?? []).flatMap(({ crates }) =>
+        Object.entries(crates ?? {}),
+      ),
+    ),
+  );
   const narrowed = narrowBuilds(
     toolchain.builds ?? [],
     toolchain.allFeaturesBuilds ?? [],
@@ -248,18 +266,20 @@ export function decideToolchain(
     rest: Record<string, Json>,
     trace: Json | undefined,
     target: string | undefined,
+    library?: { unit: string; symbol: string },
   ) => {
+    const own = ((rest.conditions ?? []) as Json[]).map(String);
     const differs = (from: Builds, module: readonly string[]) =>
       differsByBuild(
         checkout,
+        pairs,
         from,
         file,
-        link,
-        rest,
-        module,
-        trace,
+        link.targetName.replace(/<.*>/, "").split(/::|\./).at(-1)!.trim(),
+        [...module, ...own],
+        (trace as { enclosing?: string } | undefined)?.enclosing,
         target,
-        toolchain.functionTraces,
+        library,
       );
     const module = modules.get(file) ?? [];
     if (
@@ -270,7 +290,6 @@ export function decideToolchain(
     // The second pass has every feature on: with those this code asks for,
     // whatever else is on, the answer must be the same.
     const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
-    const own = ((rest.conditions ?? []) as Json[]).map(String);
     const ways = narrowed(file, [...outer, ...own]);
     return !ways || ways.some((builds) => differs(builds, outer));
   };

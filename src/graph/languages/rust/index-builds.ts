@@ -7,25 +7,15 @@
  * every build of the place what they are in the indexed one. A place in another package only ever meets
  * a package built without `test`.
  */
-import type { AnalyzedFile, Json } from "../../types.js";
 import { alternatives, valueOf } from "./cfg.js";
-import { inScopeChain, type SelectionFacts } from "./index-selection-facts.js";
+import type { SelectionFacts } from "./index-selection-facts.js";
 import {
-  importSelects,
-  type Entry,
-  type FunctionTraces,
-} from "./index-selection.js";
-import {
-  functionVersions,
-  methodDiffers,
-  pathDiffers,
-  type FunctionVersions,
+  exchanged,
+  type Exchanges,
   type PlaceBuilds,
-} from "./index-versions.js";
+} from "./index-exchange.js";
 import { packageOf } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
-
-type Link = AnalyzedFile["result"]["links"][number];
 
 /** One build of a package. */
 interface Build {
@@ -37,9 +27,6 @@ interface Build {
 interface Place extends PlaceBuilds {
   /** Whether a place can be in a build unlike the indexed one. */
   unlike: (where: string) => boolean;
-  /** By function of the file asked last, where its trace meets another version. */
-  versions: Map<string, FunctionVersions>;
-  file: string;
 }
 
 /** The builds of one package: the indexed one and all that places meet. */
@@ -51,13 +38,8 @@ interface PackageBuild {
 }
 
 export interface Builds {
-  /** The project's crates, as a path names them; unknown without a build. */
-  crates: ReadonlySet<string>;
-  packages: readonly {
-    folder: string;
-    /** Folders with only tests, benches and examples. */
-    dev: readonly string[];
-  }[];
+  /** The package a file is in. */
+  home: (file: string) => PackageBuilds | undefined;
   /** A package's builds, made when a place first meets it. */
   of: (folder: string) => PackageBuild;
   /** What places ask of these builds, worked out once each (`placeOf`). */
@@ -76,11 +58,10 @@ function buildsOf(
   packages: readonly PackageBuilds[],
 ): (make: (pkg: PackageBuilds) => PackageBuild) => Builds {
   const byFolder = new Map(packages.map((pkg) => [pkg.folder, pkg]));
-  const shared = {
-    crates: new Set(
-      packages.flatMap(({ name }) => (name ? [name.replaceAll("-", "_")] : [])),
-    ),
-    packages: packages.map(({ folder, dev }) => ({ folder, dev })),
+  const homes = new Map<string, PackageBuilds | undefined>();
+  const home = (file: string) => {
+    if (!homes.has(file)) homes.set(file, packageOf(packages, file));
+    return homes.get(file);
   };
   return (make) => {
     const made = new Map<string, PackageBuild>();
@@ -89,7 +70,7 @@ function buildsOf(
       if (!known) made.set(folder, (known = make(byFolder.get(folder)!)));
       return known;
     };
-    return { ...shared, of, places: new Map() };
+    return { home, of, places: new Map() };
   };
 }
 export const openBuilds = (packages: readonly PackageBuilds[] = []): Builds =>
@@ -100,6 +81,9 @@ export const openBuilds = (packages: readonly PackageBuilds[] = []): Builds =>
   }));
 
 const FEATURE = /^feature="(.*)"$/;
+/** The conditions rustc itself sets. */
+const BUILT_IN =
+  /^(?:test|doc|doctest|unix|windows|miri|proc_macro|panic|debug_assertions|overflow_checks|ub_checks|contract_checks|relocation_model|fmt_debug|sanitize|sanitizer_cfi_\w+|target_\w+)(?:=|$)/;
 
 const featuresOf = (flags: readonly string[] = []) =>
   flags.flatMap((flag) => FEATURE.exec(flag)?.[1] ?? []);
@@ -199,10 +183,19 @@ export function narrowBuilds(
             : [...before].filter((flag) => !pkg.flags.includes(flag))),
           ...(pkg.unsure ?? []),
         ]);
+        // Nor which others it has than the two runs printed.
+        const unprinted =
+          !!pkg.script &&
+          !every &&
+          Object.keys(pkg.features ?? {}).some(
+            (name) =>
+              has(name) !== before.has(`feature=${JSON.stringify(name)}`),
+          );
         const unknown = (flag: string) => {
           const name = FEATURE.exec(flag)?.[1];
           return name === undefined
-            ? unsure.has(flag)
+            ? unsure.has(flag) ||
+                (unprinted && !printed.includes(flag) && !BUILT_IN.test(flag))
             : !has(name) && !(pkg === home && without.has(name));
         };
         return {
@@ -239,7 +232,7 @@ function placeIn(
   file: string,
   conditions: readonly string[],
 ): Place {
-  const home = packageOf(all.packages, file);
+  const home = all.home(file);
   const of = (pkg: typeof home) => (pkg ? all.of(pkg.folder) : UNKNOWN);
   const value = (each: readonly string[], build: Build, test: boolean) =>
     valueOf(each, build.flags, test, build.unknown);
@@ -249,7 +242,7 @@ function placeIn(
     of(home).builds.every((each) => value(conditions, each, false) === false);
   /** The builds a place meets those of the item's package in. */
   const met = (where: string) => {
-    const there = packageOf(all.packages, where);
+    const there = all.home(where);
     const { builds, shipped } = of(there);
     return (tests ? builds : [...builds, ...shipped]).flatMap((build) =>
       [false, true]
@@ -262,7 +255,7 @@ function placeIn(
     );
   };
   const decides = (written: readonly string[], where: string): boolean => {
-    const there = packageOf(all.packages, where);
+    const there = all.home(where);
     // What the place itself needs holds wherever the place is.
     const theirs =
       there === home
@@ -277,7 +270,7 @@ function placeIn(
     return seen.size > 1;
   };
   const elsewhere = (written: readonly string[], where: string): boolean => {
-    const there = packageOf(all.packages, where);
+    const there = all.home(where);
     const { indexed } = of(there);
     return (
       value(written, indexed, true) === false &&
@@ -288,7 +281,7 @@ function placeIn(
   };
   /** Whether a place can be in a build unlike the indexed one. */
   const unlike = (where: string): boolean => {
-    const { indexed } = of(packageOf(all.packages, where));
+    const { indexed } = of(all.home(where));
     return met(where).some(
       ({ build, test }) =>
         !test ||
@@ -296,17 +289,12 @@ function placeIn(
         [...build.flags].some((flag) => !indexed.flags.has(flag)),
     );
   };
-  const local = (crate: string) =>
-    !all.crates.size ||
-    all.crates.has(crate) ||
-    ["crate", "self", "super", "$crate"].includes(crate);
-  const versions = new Map<string, FunctionVersions>();
-  return { decides, elsewhere, local, unlike, versions, file };
+  return { decides, elsewhere, lives: new Map(), unlike };
 }
 
 /** One place's builds, worked out once per set of conditions. */
 function placeOf(builds: Builds, file: string, site: readonly string[]): Place {
-  const home = packageOf(builds.packages, file);
+  const home = builds.home(file);
   const dev = home?.dev.find((folder) => file.startsWith(`${folder}/`));
   const key = JSON.stringify([home?.folder, dev, site]);
   let place = builds.places.get(key);
@@ -314,87 +302,29 @@ function placeOf(builds: Builds, file: string, site: readonly string[]): Place {
   return place;
 }
 
-/** Whether what an answer names is there in only some of those builds. */
+/** Whether another build of the place gives another answer than the indexed. */
 export function differsByBuild(
   selection: SelectionFacts,
+  exchanges: Exchanges,
   builds: Builds,
   file: string,
-  link: Link,
-  rest: Record<string, Json>,
-  /** The conditions of the module the file is. */
-  module: readonly string[],
-  tcTrace: Json | undefined,
+  called: string,
+  site: readonly string[],
+  enclosing: string | undefined,
   target: string | undefined,
-  functionTraces: FunctionTraces,
+  library: { unit: string; symbol: string } | undefined,
 ): boolean {
-  const trace = (tcTrace ?? {}) as {
-    receiver?: boolean;
-    entries?: Entry[];
-    enclosing?: string;
-    functionKey?: string;
-    upTo?: number;
-  };
-  const site = [...((rest.conditions ?? []) as Json[]).map(String), ...module];
   const place = placeOf(builds, file, site);
-  const { decides, unlike } = place;
-  // A method is judged by the one it names. What the function mentions on
-  // the way to a value says too much: most of it has no part in its type.
-  const entries = trace.receiver ? [] : (trace.entries ?? []);
-  const items = [
-    ...entries.filter((entry) => entry.k === "item"),
-    ...(target ? [{ k: "item" as const, id: target }] : []),
-  ];
-  if (
-    items.some(({ id }) => {
-      const fact = selection.symbolFact.get(id);
-      return (
-        !!fact &&
-        (decides(
-          [...fact.conditions, ...(selection.moduleChain.get(id) ?? [])],
-          fact.file,
-        ) ||
-          fact.macroConditions.some((each) => decides([each], fact.file)) ||
-          (fact.macroUnread && unlike(fact.file)))
-      );
-    })
-  )
-    return true;
-  const scope = typeof rest.scope === "string" ? rest.scope : "";
-  if (trace.receiver) {
-    const key = trace.functionKey ?? trace.enclosing;
-    const recorded = key === undefined ? undefined : functionTraces?.[key];
-    if (!recorded) return false;
-    if (place.file !== file) place.versions.clear();
-    place.file = file;
-    let versions = place.versions.get(key!);
-    if (!versions) {
-      versions = functionVersions(
-        selection,
-        place,
-        { file, scope },
-        trace.enclosing!,
-        recorded.entries as Entry[],
-      );
-      place.versions.set(key!, versions);
-    }
-    return (
-      versions.first < (trace.upTo ?? 0) ||
-      (!versions.first && !trace.upTo) ||
-      methodDiffers(selection, place, versions, link.targetName)
-    );
-  }
-  const written =
-    typeof rest.pathSyntax === "string" ? rest.pathSyntax : link.targetName;
-  if (pathDiffers(selection, place, { file, scope }, items, written))
-    return true;
-  const first = /^\s*(?:r#)?([\w$]+)/.exec(written)?.[1];
+  const fact =
+    target === undefined ? undefined : selection.symbolFact.get(target);
   return (
-    (selection.importsByFile.get(file) ?? []).some(
-      (use) =>
-        !use.glob &&
-        use.name === first &&
-        inScopeChain(use.scope, scope) &&
-        decides(use.conditions, file),
-    ) || importSelects(selection, items, file, scope, decides)
+    (!!fact &&
+      (place.decides(
+        [...fact.conditions, ...(selection.moduleChain.get(fact.id) ?? [])],
+        fact.file,
+      ) ||
+        fact.macroConditions.some((each) => place.decides([each], fact.file)) ||
+        (fact.macroUnread && place.unlike(fact.file)))) ||
+    exchanged(exchanges, place, file, target, library, called, enclosing)
   );
 }
