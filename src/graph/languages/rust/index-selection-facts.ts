@@ -139,10 +139,9 @@ export const fileModule = (file: string) => {
   if (["mod", "lib", "main"].includes(parts.at(-1)!)) parts.pop();
   return parts.join("::");
 };
-/** The module path a glob names, from its file, scope and written path. */
-const globModule = (file: string, scope: string, written: string) => {
-  const path = (module: string) => (module ? module.split("::") : []);
-  let at = [...path(fileModule(file)), ...path(scope)];
+/** The module path a glob names, from its scope and written path. */
+const globModule = (scope: string, written: string) => {
+  let at = scope ? scope.split("::") : [];
   for (const segment of written.replace(/::\*$/, "").split("::")) {
     if (segment === "crate") at = [];
     else if (segment === "super") at = at.slice(0, -1);
@@ -362,18 +361,24 @@ function importFacts(
         selectedImportNames.set(name, named);
       }
       if (conditions.length && glob) {
-        const module = globModule(f.path, selected.scope, l.targetName);
-        const list = selectedGlobsByModule.get(module) ?? [];
-        list.push(selected);
-        selectedGlobsByModule.set(module, list);
+        // As written, and from the file's own module.
+        const { scope } = selected;
+        const full = [fileModule(f.path), scope].filter(Boolean).join("::");
+        for (const module of new Set(
+          [scope, full].map((from) => globModule(from, l.targetName)),
+        )) {
+          const list = selectedGlobsByModule.get(module) ?? [];
+          list.push(selected);
+          selectedGlobsByModule.set(module, list);
+        }
       } else if (conditions.length)
         for (const target of [
-          ...(typeof data.tc === "string"
-            ? [data.tc]
-            : resolved
-              ? [resolved]
-              : []),
+          ...(resolved ? [resolved] : []),
           ...(resolution?.candidateIds ?? []),
+          // And what rust-analyzer says it is.
+          ...(typeof data.tc === "string" && data.tc !== resolved
+            ? [data.tc]
+            : []),
         ]) {
           const list = selectedImportsByTarget.get(target) ?? [];
           list.push(selected);
