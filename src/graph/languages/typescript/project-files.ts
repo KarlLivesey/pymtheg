@@ -150,6 +150,8 @@ export function virtualEntries(fs: VirtualFileSystem, path: string) {
 export function snapshotAccess(
   fs: VirtualFileSystem,
   dependencies: DependencyInputs | undefined,
+  /** The files each `readDirectory` found, by its arguments. */
+  matched: Map<string, readonly string[]> = new Map(),
 ) {
   const matchFiles = (
     ts as unknown as {
@@ -215,18 +217,26 @@ export function snapshotAccess(
         configRead.installed = true;
       return text;
     },
-    readDirectory: (root, extensions, excludes, includes, depth) =>
-      matchFiles(
-        root,
-        extensions,
-        excludes,
-        includes,
-        true,
-        "/",
-        depth,
-        (path) => virtualEntries(fs, path),
-        (path) => path,
-      ),
+    readDirectory(root, extensions, excludes, includes, depth) {
+      const asked = [root, extensions, excludes, includes, depth];
+      const key = JSON.stringify(asked);
+      let found = matched.get(key);
+      if (!found) {
+        found = matchFiles(
+          root,
+          extensions,
+          excludes,
+          includes,
+          true,
+          "/",
+          depth,
+          (path) => virtualEntries(fs, path),
+          (path) => path,
+        );
+        matched.set(key, found);
+      }
+      return found;
+    },
   };
   const physicalWorkspace = (link: string): string | false | undefined => {
     const physical =
