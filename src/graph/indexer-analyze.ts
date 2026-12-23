@@ -10,12 +10,7 @@ import {
   dependencyRecords,
   verifiedOnlyByModule,
 } from "./dependency-inputs.js";
-import {
-  compare,
-  contentHash,
-  resultText,
-  validateResult,
-} from "./identity.js";
+import { checkForWrite, compare, contentHash, resultText } from "./identity.js";
 import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   failure,
@@ -593,7 +588,7 @@ export async function analyzeModule(
           throw Error("Project analysis returned a duplicate or foreign file");
         if (run.unreadable.has(item.path))
           throw Error("Project analysis cannot clean an unreadable source");
-        validateResult(file.text, item.result);
+        checkForWrite(file.text, item.result);
         seen.add(item.path);
         if (placeholder(item.result)) placeholders++;
         else if (item.result.diagnostics[0]?.message === detail) named++;
