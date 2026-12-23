@@ -354,13 +354,7 @@ export async function allFeaturesPass(
     before?.differs,
   );
   if (!before && !run.cached)
-    await noteSnapshot(
-      args.workDir,
-      args.base,
-      controls,
-      args.rust,
-      differs,
-    );
+    await noteSnapshot(args.workDir, args.base, controls, args.rust, differs);
   for (const [file, group] of pass.joined.answers)
     if (answered.has(file)) {
       joined.answers.set(file, group);
