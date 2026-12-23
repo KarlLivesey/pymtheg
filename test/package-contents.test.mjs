@@ -56,8 +56,10 @@ test("the package ships only user documentation from docs/", () => {
     assert.ok(files().includes(needed), needed);
   const own = readFileSync("dist/graph/languages/own-files.json", "utf8");
   for (const language of Object.values(JSON.parse(own)))
+    // The compiler's files come with the dependency.
     for (const path of Object.keys(language))
-      assert.ok(files().includes(path), path);
+      if (!path.startsWith("node_modules/typescript/"))
+        assert.ok(files().includes(path), path);
 });
 /**
  * Private network details: RFC 1918 IPv4 addresses (10/8, 172.16/12,

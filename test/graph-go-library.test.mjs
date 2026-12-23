@@ -606,7 +606,15 @@ async function oneSavedGraph(modules) {
   try {
     for (const part of ["dist", "grammars", "readers", "src", "package.json"])
       cpSync(part, join(product, part), { recursive: true });
-    await symlink(resolve("node_modules"), join(product, "node_modules"));
+    // The compiler's own files are damaged too: a copy of it.
+    await mkdir(join(product, "node_modules"));
+    for (const name of await readdir("node_modules")) {
+      const [from, to] = [".", product].map((at) =>
+        resolve(at, "node_modules", name),
+      );
+      if (name === "typescript") cpSync(from, to, { recursive: true });
+      else await symlink(from, to);
+    }
     const root = join(product, "project");
     await mkdir(join(root, "a"), { recursive: true });
     const goMod = lines(
@@ -627,6 +635,7 @@ async function oneSavedGraph(modules) {
         "func use(v deep.T) { _ = v.F }",
       ),
     );
+    await writeFile(join(root, "a/t.ts"), "export const t = 1;\n");
     const dependency = join(modules, "example.org/deep@v1.0.0/deep.go");
     const stopping = await readFile(dependency);
     const readable = lines("package deep", "type T struct{ F int }");
@@ -648,8 +657,9 @@ async function oneSavedGraph(modules) {
       pathToFileURL(join(product, "dist/graph/own-files.js")).href
     );
     for (const [language, paths] of Object.entries(ownFiles()))
-      for (const path of Object.keys(paths)) {
+      for (const [path, sha256] of Object.entries(paths)) {
         readOwnFile(language, path);
+        if (sha256 === null) continue;
         await flip(join(product, path));
         assert.throws(() => readOwnFile(language, path), {
           message: new RegExp(`${path}.*Install Pymtheg again`),
@@ -657,13 +667,17 @@ async function oneSavedGraph(modules) {
         await flip(join(product, path));
       }
     await writeFile(join(root, "a/b.go"), "package a\n");
-    const [table, reader] = [
+    const [table, reader, library, compiler] = [
       "src/graph/languages/go/stdlib/table.txt.gz",
       "readers/go/go-reader.wasm",
+      "node_modules/typescript/lib/lib.es5.d.ts",
+      "node_modules/typescript/lib/typescript.js",
     ].map((path) => join(product, path));
     for (const [damage, file] of [
       [flip, table],
       [rm, reader],
+      [rm, library],
+      [rm, compiler],
     ]) {
       const whole = await readFile(file);
       await damage(file);

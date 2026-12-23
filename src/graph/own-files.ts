@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: MIT
 // The files Pymtheg ships for reading a language, beside its own code: the
-// grammars, the compiled Go reader and the tables of the standard libraries.
+// grammars, the compiled Go reader, the tables of the standard libraries and
+// the library files of the TypeScript compiler, a pinned dependency.
 // The build records the sha256 of each (scripts/module-hashes.mjs). One that
 // is missing or has other bytes is a damaged installation. It says nothing
 // about the project, so it is never a reason to store fewer links: a run
 // checks the files of each language it reads before it writes anything
-// (`checkOwnFiles`), and each is checked again as it is loaded.
+// (`checkOwnFiles`), and each but the compiler's is checked again as it is
+// loaded.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { message } from "./indexer-common.js";
 
@@ -25,8 +29,9 @@ export class InstallationError extends Error {
   }
 }
 
-/** By language, the path in the package and the sha256 of each file. */
-type OwnFiles = Record<string, Record<string, string>>;
+/** By language, the path in the package and the sha256 of each file; null for
+ * one that only has to be there. */
+type OwnFiles = Record<string, Record<string, string | null>>;
 let recorded: OwnFiles | undefined;
 export const ownFiles = (): OwnFiles =>
   (recorded ??= JSON.parse(
@@ -36,13 +41,25 @@ export const ownFiles = (): OwnFiles =>
     ),
   ) as OwnFiles);
 
+/** Where a file is: a dependency's, wherever the package manager put it. */
+function placeOf(path: string): string {
+  const [folder, name, ...rest] = path.split("/");
+  if (folder !== "node_modules") return fileURLToPath(new URL(path, PACKAGE));
+  const manifest = createRequire(import.meta.url).resolve(
+    `${name}/package.json`,
+  );
+  return join(dirname(manifest), ...rest);
+}
+
 /** The bytes of a language's own file, by its path in the package. */
 export function readOwnFile(language: string, path: string): Buffer {
-  const file = fileURLToPath(new URL(path, PACKAGE));
+  let file = path;
   try {
+    file = placeOf(path);
     const bytes = readFileSync(file);
-    const sha256 = createHash("sha256").update(bytes).digest("hex");
-    if (sha256 !== ownFiles()[language]?.[path])
+    const sha256 = ownFiles()[language]?.[path];
+    const found = () => createHash("sha256").update(bytes).digest("hex");
+    if (sha256 !== null && sha256 !== found())
       throw Error("its bytes are not the ones this version was built with");
     return bytes;
   } catch (error) {
