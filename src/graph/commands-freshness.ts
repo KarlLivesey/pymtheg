@@ -63,10 +63,7 @@ export function staleFilesOf(
   registry: LanguageRegistry,
   arrivals: string[],
 ): { stale: StaleFile[]; restamped: boolean } {
-  const inputs = checkDependencyInputs(root, metadata.contexts, {
-    cacheOf: (id) =>
-      registry.modules.find((module) => module.id === id)?.dependencyCache?.(),
-  });
+  const inputs = checkDependencyInputs(root, metadata.contexts);
   // A followed context file (a config another names) matches no pattern:
   // compare its bytes now with the captured ones. Previously absent files
   // are reported separately by the walk.

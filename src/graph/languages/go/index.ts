@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import claims from "./claims.js";
 import { realpath } from "node:fs/promises";
-import { resolve } from "node:path";
+import { join, resolve } from "node:path";
 import type {
   AnalyzedFile,
   GraphFile,
@@ -78,7 +78,11 @@ function recordDependencies(
   const cache = goModCache(process.env);
   if (dependencyInputs && cache)
     for (const path of [...absent].sort(compare))
-      absentInput(dependencyInputs, `go-module-cache:${path}`, cache, path);
+      absentInput(
+        dependencyInputs,
+        `go-module-cache:${path}`,
+        join(cache, path),
+      );
   for (const [file, { failed, transient }] of unreadable) {
     notice?.({
       code: "go-dependency-unreadable",
@@ -584,7 +588,6 @@ const go: LanguageModule = {
   analysisLinkKinds: ["embeds"],
   parse: parseGo,
   dependencyInputs: true,
-  dependencyCache: () => goModCache(process.env),
   // It resolves its links too: the module has no resolve phase.
   analyze,
 };

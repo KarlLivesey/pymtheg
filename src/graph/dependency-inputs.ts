@@ -293,15 +293,8 @@ export function checkDependencyInputs<
 >(
   root: string,
   inputs: readonly T[],
-  {
-    retry = false,
-    cacheOf,
-  }: {
-    /** An index run retries what a run could not get; a query does not. */
-    retry?: boolean;
-    /** Where a module looks for dependencies now (`dependencyCache`). */
-    cacheOf?: (module: string) => string | undefined;
-  } = {},
+  /** An index run retries what a run could not get; a query does not. */
+  { retry = false }: { retry?: boolean } = {},
 ): { changed: string[]; current: T[]; restamped: boolean } {
   const changed: string[] = [];
   let restamped = false;
@@ -318,9 +311,7 @@ export function checkDependencyInputs<
     if (dependency.stamp.startsWith(DERIVED)) return entry;
     if (dependency.stamp.startsWith(ABSENT)) {
       count("index.absentInputsChecked");
-      const [place, within] = dependency.stamp.slice(ABSENT.length).split("\0");
-      const cache = within && cacheOf?.(dependency.module);
-      if (existsSync(cache ? join(cache, within) : place!)) changed.push(path);
+      if (existsSync(dependency.stamp.slice(ABSENT.length))) changed.push(path);
       return entry;
     }
     if (dependency.stamp.startsWith(TRACE)) {
@@ -480,19 +471,16 @@ export function retryNextRun(inputs: DependencyInputs, path: string): void {
 }
 
 /**
- * What this run looked for in `cache`, a folder outside the checkout, and did
- * not find: once something is there, the module runs again and decides
- * everything anew. It is looked for in the cache that the module uses then,
- * as another process, or the next one, can have another. `path` names it and
- * must not be a captured file.
+ * What this run looked for at `place`, outside the checkout, and did not
+ * find: once something is there, the module runs again and decides everything
+ * anew. `path` names it and must not be a captured file.
  */
 export function absentInput(
   inputs: DependencyInputs,
   path: string,
-  cache: string,
-  within: string,
+  place: string,
 ): void {
-  record(inputs, path, `${ABSENT}${join(cache, within)}\0${within}`);
+  record(inputs, path, ABSENT + place);
 }
 
 /** Keeps the absent inputs of the previous run, for the links that a scoped
