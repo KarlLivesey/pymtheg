@@ -347,7 +347,6 @@ Run `pymtheg history status` to see how much history you have, your soft and har
 - Choose **This folder** to search names and notes in a folder and its subfolders. **Files in this folder** also finds files with no declarations and marks indexing problems. Searches in large folders do less work for common names and short notes (#2330, #2331, #2333).
 - Jump to a declaration on the current page without reloading it. Moving between pages of a file reuses its plan. Keyboard focus stays in the graph when you retry a plan read or a failed read recovers automatically (#2328, #2329, #2332, #2334).
 
-
 ## 0.8.6
 
 **Browse large code graphs in Studio.** Page through folders and file declarations, or jump to a page by number. Opening a search result takes you to the declaration’s page. Choose **This file** to search names and notes across every page of the file you’re viewing (#2310, #2314, #2316, #2325, #2326).
