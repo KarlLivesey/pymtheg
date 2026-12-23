@@ -51,13 +51,22 @@ export function beginIndexRun(store: NumberedStore): boolean {
   return store.indexRun.takeOver;
 }
 /** Sets what the run checks under the lock of its first rows: that what it
- * read is still what is on disk. */
+ * read is still what is on disk. A run that would read the same again if it
+ * stopped is to `goOn`: the next one takes what changed. */
 export function verifyIndexCapture(
   store: NumberedStore,
   verify: () => boolean,
+  goOn = false,
 ): void {
   store.verify = verify;
+  store.staleGoesOn = goOn;
 }
+/** `runSequence` as this connection's index run began, and as its last
+ * finished one left it: the graph is unchanged while it is that. */
+export const baselineSequence = ({ indexRun }: NumberedStore) =>
+  indexRun.state === "idle" ? undefined : indexRun.sequence;
+export const finishedSequence = ({ lastRun }: NumberedStore) =>
+  lastRun?.sequence;
 /** Takes the store for the run, unless it has it. */
 export function claimIndexRun(store: NumberedStore): void {
   const run = store.indexRun;
@@ -146,7 +155,10 @@ export function invalidateGraphCommandState(store: NumberedStore): void {
   stopPoints.reached?.("withdraw", store);
   const run = store.lastRun;
   if (run?.claimed || !hasCompletion(store)) return;
-  inOneWrite(store, () => withdrawCompletion(store, run?.observedCompletion));
+  inOneWrite(store, () => {
+    withdrawCompletion(store, run?.observedCompletion);
+    if (run) run.sequence = runSequence(store);
+  });
 }
 /** Runs several reads on one state of the graph. */
 export function readCommandSnapshot<T>(store: NumberedStore, read: () => T): T {
