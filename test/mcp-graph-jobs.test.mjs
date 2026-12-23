@@ -177,7 +177,7 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   );
   try {
     await once(other.stdout, "data");
-    await assert.rejects(upgradeTurn(root, AbortSignal.timeout(300)));
+    await assert.rejects(upgradeTurn(root, AbortSignal.abort()));
   } finally {
     other.kill("SIGKILL");
   }
