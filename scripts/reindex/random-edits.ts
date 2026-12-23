@@ -383,6 +383,31 @@ if (repo.language === "go" || repo.language === "rust") {
     readFileSync(signatureTargetPath, "utf8"),
   ) as typeof signatureTargets;
 }
+// The Go methods called somewhere on a value of no known type.
+const looseCallPath = join(base, "loose-calls.json");
+let looseCalls: string[] = [];
+if (repo.language === "go") {
+  if (!existsSync(looseCallPath)) {
+    const names = reading((store) => {
+      const methods = new Set(
+        graphStore
+          .findSymbols(store, { kind: "method" })
+          .map(({ name }) => name),
+      );
+      return graphStore
+        .links(store)
+        .filter(
+          ({ kind, data }) =>
+            kind === "calls" &&
+            JSON.stringify(data ?? null).includes('"receiver-type-unknown"'),
+        )
+        .map(({ targetName }) => targetName.split(".").at(-1)!)
+        .filter((name) => methods.has(name));
+    });
+    writeFileSync(looseCallPath, JSON.stringify([...new Set(names)].sort()));
+  }
+  looseCalls = JSON.parse(readFileSync(looseCallPath, "utf8")) as string[];
+}
 // Edits that keep, move or break code: a comment line, a blank line, a
 // duplicated line, a deleted line, a no-op statement after an opening brace.
 const kinds = ["comment", "blank", "duplicate", "delete", "statement"];
@@ -436,6 +461,7 @@ const goEdit = goEditor({
   goModMeaning,
   nameDelta,
   signatureTargets,
+  looseCalls,
   sourceOf,
   sourceByFile,
 });

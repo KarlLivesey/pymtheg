@@ -18,6 +18,7 @@ import {
 } from "./incremental-imports.js";
 import { type FileFact, TYPE_KINDS } from "./model.js";
 import { receiverBase } from "./resolve-index.js";
+import { exported } from "./resolver-types.js";
 
 type Surface = { global: string; functions: string };
 type GoData = { go?: FileFact; surface?: Surface; toolchain?: unknown };
@@ -51,14 +52,43 @@ function symbolsByName(
   chosen: (symbol: SymbolDraft) => boolean,
   meant?: (data: Json) => Json,
 ) {
-  const byName = new Map<string, Json[][]>();
+  const byName = new Map<string, Declared[]>();
   for (const symbol of file.result.symbols) {
     if (symbol.kind === "package" || !chosen(symbol)) continue;
     const group = byName.get(symbol.name) ?? [];
-    group.push(symbolFacts(symbol, meant));
+    group.push({ symbol, facts: JSON.stringify(symbolFacts(symbol, meant)) });
     byName.set(symbol.name, group);
   }
   return byName;
+}
+interface Declared {
+  symbol: SymbolDraft;
+  facts: string;
+}
+
+/**
+ * The declarations of one name in a file that the edit changed, as they were
+ * and as they are. All of them where one identity is declared twice or their
+ * order changed: which is meant depends on the others then.
+ */
+function changedDeclarations(
+  before: readonly Declared[],
+  after: readonly Declared[],
+): SymbolDraft[] {
+  const facts = (group: readonly Declared[]) => group.map((one) => one.facts);
+  if (facts(before).join() === facts(after).join()) return [];
+  const missing = (from: readonly Declared[], other: ReadonlySet<string>) =>
+    from.filter((one) => !other.has(one.facts));
+  const changed = [
+    ...missing(before, new Set(facts(after))),
+    ...missing(after, new Set(facts(before))),
+  ];
+  const twice = [before, after].some(
+    (group) =>
+      new Set(group.map(({ symbol }) => symbol.identity)).size < group.length,
+  );
+  const all = twice || !changed.length ? [...before, ...after] : changed;
+  return all.map(({ symbol }) => symbol);
 }
 
 /**
@@ -238,6 +268,63 @@ function spelling(names: ReadonlySet<string>): RegExp {
   );
 }
 
+/** Whether a call in the file selects one of `names`. */
+const callsOne = (file: GraphFile, names: ReadonlySet<string>): boolean =>
+  file.result.links.some(
+    (link) => link.kind === "calls" && selects(link.data, names),
+  );
+function selects(data: unknown, names: ReadonlySet<string>): boolean {
+  if (!data || typeof data !== "object") return false;
+  const { k, n } = data as { k?: unknown; n?: unknown };
+  return (
+    (k === "sel" && typeof n === "string" && names.has(n)) ||
+    Object.values(data).some((value) => selects(value, names))
+  );
+}
+
+/** Types declared in a package on one side of the edit only. */
+function addedOrRemovedTypes(
+  files: readonly GraphFile[],
+  previousFiles: ReadonlyMap<string, GraphFile>,
+): Set<string> {
+  const typesOf = (side: readonly GraphFile[]) =>
+    new Set(
+      side.flatMap((file) =>
+        file.result.symbols
+          .filter((symbol) => TYPE_KINDS.has(symbol.kind))
+          .map((symbol) => `${directoryOf(file.path)}\u0000${symbol.name}`),
+      ),
+    );
+  const after = typesOf(files);
+  const before = typesOf([
+    ...files.filter((file) => !previousFiles.has(file.path)),
+    ...previousFiles.values(),
+  ]);
+  return new Set([
+    ...[...after].filter((type) => !before.has(type)),
+    ...[...before].filter((type) => !after.has(type)),
+  ]);
+}
+
+/**
+ * What interfaces embed, on both sides of the edit. Their facts do not say
+ * it, where a struct has a field for each type that it embeds.
+ */
+function embeddedInInterfaces(sources: readonly GraphFile[]) {
+  return sources.flatMap((file) => {
+    const links = file.result.links.filter((link) => link.kind === "embeds");
+    if (!links.length) return [];
+    const scope = scopeOf(file);
+    const byKey = new Map(file.result.symbols.map((item) => [item.key, item]));
+    return links.flatMap((link) => {
+      const embedder = byKey.get(link.sourceKey ?? "");
+      return embedder?.kind === "interface"
+        ? [{ embedder, data: embedFacts(link.data), scope }]
+        : [];
+    });
+  });
+}
+
 /**
  * Files whose notes and link decisions need rebuilding. Undefined means all.
  * Those whose types come to implement other interfaces are not among them:
@@ -258,7 +345,8 @@ export function affectedFiles(
     return;
   const dirty = new Set(previousFiles.keys());
   const changedDirectories = new Set<string>();
-  const edited = new Set<string>();
+  /** The declarations that the edits changed, by the names they give. */
+  const seeds: { symbol: SymbolDraft; directory: string }[] = [];
   const names: Changed = new Map();
   let sides: ImportSides | undefined;
   for (const file of files) {
@@ -307,17 +395,36 @@ export function affectedFiles(
       // Any unqualified name may now be another package's.
       if (edit.dots)
         for (const symbol of [...old.result.symbols, ...file.result.symbols])
-          add(names, symbol.name, directory);
+          seeds.push({ symbol, directory });
     }
     const earlier = symbolsByName(old, chosen, edit?.before);
     const later = symbolsByName(file, chosen, edit?.after);
     for (const name of new Set([...earlier.keys(), ...later.keys()]))
-      if (JSON.stringify(earlier.get(name)) !== JSON.stringify(later.get(name)))
-        add(names, name, directory);
+      for (const symbol of changedDeclarations(
+        earlier.get(name) ?? [],
+        later.get(name) ?? [],
+      ))
+        seeds.push({ symbol, directory });
     changedDirectories.add(directory);
-    edited.add(file.path);
   }
   if (!changedDirectories.size) return dirty;
+  // A member of a type that the edit adds or takes away is read on a value of
+  // that type, whose name every declaration that yields one brings: `String`
+  // of a new interface changes no other `String`. But a call on a value of no
+  // known type lists every method of its name written on a type (`byName`),
+  // in any package if it is exported. Nothing else is found that way.
+  const oneSided = addedOrRemovedTypes(files, previousFiles);
+  const calledByName = new Set<string>();
+  for (const { symbol, directory } of seeds) {
+    const owner = ownerOf(symbol);
+    if (owner === undefined || !oneSided.has(`${directory}\u0000${owner}`))
+      add(names, symbol.name, directory);
+    else if (
+      methodData(symbol)?.receiver !== undefined &&
+      exported(symbol.name)
+    )
+      calledByName.add(symbol.name);
+  }
   // Names declared as aliases, before or after the edit. A changed one, in a
   // package with a method written on an alias, may move methods from one type
   // to another that nothing here names: the full pass.
@@ -370,16 +477,17 @@ export function affectedFiles(
       else add(names, base, directory);
     }
   };
-  for (const path of edited)
-    for (const file of [
-      previousFiles.get(path)!,
-      files.find((item) => item.path === path)!,
-    ])
-      for (const symbol of file.result.symbols)
-        if (names.get(symbol.name)?.has(directoryOf(path)))
-          join(symbol, directoryOf(path));
+  for (const { symbol, directory } of seeds) join(symbol, directory);
+  const embeds = embeddedInInterfaces(sources);
   for (let grew = true; grew; ) {
     grew = false;
+    // An interface has the methods of those it embeds.
+    for (const { embedder, data, scope } of embeds) {
+      if (joined.has(embedder) || !reads(data, names, scope)) continue;
+      add(names, embedder.name, scope.directory);
+      join(embedder, scope.directory);
+      grew = true;
+    }
     for (const file of files) {
       const scope = scopeOf(file);
       for (const symbol of file.result.symbols) {
@@ -396,60 +504,16 @@ export function affectedFiles(
     }
   }
   if (unfollowed) return;
-  // A changed method changes its receiver's method set, and a changed
-  // interface method its interface's. A method set is read without naming
-  // the method when it is promoted through embedding (then the full pass),
-  // or when an interface is matched: a call on that interface names one of
-  // its methods, so every method name of an interface that has a changed
-  // method name, or whose methods changed, joins the names.
-  // Receivers and interfaces join, with their directories, what embeds
-  // are checked against below.
-  const embedded: Changed = new Map(
-    [...names].map(([name, directories]) => [name, new Set(directories)]),
-  );
-  const interfaces = new Set<string>();
-  const changedMethods = new Set<string>();
-  for (const { symbol, directory } of changed) {
+  // A method whose receiver cannot be told may be any type's.
+  for (const { symbol } of changed) {
     const method = methodData(symbol);
-    if (!method) continue;
-    changedMethods.add(symbol.name);
-    if (method.owner !== undefined) {
-      interfaces.add(method.owner);
-      add(embedded, method.owner, directory);
-    } else if (method.receiver && method.receiver !== "?")
-      add(embedded, method.receiver, directory);
-    else return;
+    if (
+      method &&
+      method.owner === undefined &&
+      (!method.receiver || method.receiver === "?")
+    )
+      return;
   }
-  if (changedMethods.size) {
-    for (const file of files)
-      for (const symbol of file.result.symbols) {
-        const owner = methodData(symbol)?.owner;
-        if (owner !== undefined && changedMethods.has(symbol.name)) {
-          interfaces.add(owner);
-          add(embedded, owner, directoryOf(file.path));
-        }
-      }
-    for (const file of files)
-      for (const symbol of file.result.symbols) {
-        const owner = methodData(symbol)?.owner;
-        if (owner !== undefined && interfaces.has(owner)) {
-          add(names, symbol.name, directoryOf(file.path));
-          add(embedded, symbol.name, directoryOf(file.path));
-        }
-      }
-  }
-  // Embedding promotes members and method sets without naming them.
-  if (
-    files.some((file) => {
-      const scope = scopeOf(file);
-      return file.result.links.some(
-        (link) =>
-          link.kind === "embeds" &&
-          reads(embedFacts(link.data), embedded, scope),
-      );
-    })
-  )
-    return;
 
   // What is left is read only through its name: by the files of its own
   // directory (package scope and predeclared shadowing), and by a file
@@ -459,10 +523,12 @@ export function affectedFiles(
   // alternation would match every file).
   count("go.incrementalNames", names.size);
   const spells = names.size ? spelling(new Set(names.keys())) : undefined;
+  const calls = calledByName.size ? spelling(calledByName) : undefined;
   for (const file of files)
     if (
       changedDirectories.has(directoryOf(file.path)) ||
-      spells?.test(file.text)
+      spells?.test(file.text) ||
+      (calls?.test(file.text) && callsOne(file, calledByName))
     )
       dirty.add(file.path);
   return dirty;
