@@ -236,123 +236,128 @@ serial(
       // As rustc's record of what runs during the build says.
       const recorded = "src/read.ts";
       const behaviour = { recorded };
-      await withTrustedTools(root, behaviour, undefined, async (project, tools) => {
-        const others = { "src/other.ts": "used", [recorded]: "stale" };
-        const write = (path, text) => {
-          writeFileSync(join(project, path), text);
-          utimesSync(join(project, path), 1e9, 1e9);
-        };
-        writeProject(project, {
-          "src/lib.rs":
-            GATES["src/lib.rs"] +
-            '\n#[cfg(feature = "x")] mod x;\nconst T: &str = include_str!("other.ts");\n',
-          "src/x.rs": "pub fn extra() {}\n",
-        });
-        for (const path of Object.keys(others)) write(path, "");
-        const first = await executeGraph({
-          command: "index",
-          root: project,
-          rustSourceFirst: true,
-        });
-        assert.equal(first.sync.complete, true);
-        assert.equal(first.toolchain.rust.state, "stale");
-        assert.equal(first.toolchain.rust.pending, true);
-        // With only the route waiting, a second one answers from the first.
-        const again = await executeGraph({
-          command: "index",
-          root: project,
-          rustSourceFirst: true,
-        });
-        assert.equal(again.sync.durationMs, 0);
-        assert.equal(again.toolchain.rust.state, "stale");
-        assert.equal(runs(tools), 0);
-        const upgraded = await executeGraph({
-          command: "index",
-          root: project,
-        });
-        assert.equal(upgraded.toolchain.rust.state, "used");
-        assert.equal(runs(tools), 1);
-        // Another language's file counts only where the build reads it.
-        for (const [path, state] of Object.entries(others)) {
-          write(path, "export const a = 1;\n");
-          const { toolchain } = await executeGraph({
-            command: "search",
-            args: ["caller"],
+      await withTrustedTools(
+        root,
+        behaviour,
+        undefined,
+        async (project, tools) => {
+          const others = { "src/other.ts": "used", [recorded]: "stale" };
+          const write = (path, text) => {
+            writeFileSync(join(project, path), text);
+            utimesSync(join(project, path), 1e9, 1e9);
+          };
+          writeProject(project, {
+            "src/lib.rs":
+              GATES["src/lib.rs"] +
+              '\n#[cfg(feature = "x")] mod x;\nconst T: &str = include_str!("other.ts");\n',
+            "src/x.rs": "pub fn extra() {}\n",
+          });
+          for (const path of Object.keys(others)) write(path, "");
+          const first = await executeGraph({
+            command: "index",
+            root: project,
+            rustSourceFirst: true,
+          });
+          assert.equal(first.sync.complete, true);
+          assert.equal(first.toolchain.rust.state, "stale");
+          assert.equal(first.toolchain.rust.pending, true);
+          // With only the route waiting, a second one answers from the first.
+          const again = await executeGraph({
+            command: "index",
+            root: project,
+            rustSourceFirst: true,
+          });
+          assert.equal(again.sync.durationMs, 0);
+          assert.equal(again.toolchain.rust.state, "stale");
+          assert.equal(runs(tools), 0);
+          const upgraded = await executeGraph({
+            command: "index",
             root: project,
           });
-          assert.equal(toolchain.rust.state, state, path);
-          write(path, "");
-        }
-        for (const suffix of ["", "-wal", "-shm"])
-          await rm(storagePath(project, "graph") + suffix, { force: true });
-        const cached = await executeGraph({
-          command: "index",
-          root: project,
-          rustSourceFirst: true,
-        });
-        assert.equal(cached.toolchain.rust.state, "used");
-        assert.equal(cached.toolchain.rust.cached, true);
-        assert.equal(runs(tools), 1);
-        // Only the default pass is cached when the user enables all features.
-        writeFileSync(
-          join(project, ".pymtheg/settings.json"),
-          JSON.stringify({
-            version: 1,
-            scenarios: {},
-            graph: { rustAllFeatures: true },
-          }),
-        );
-        const request = { command: "index", root: project };
-        const pending = await executeGraph({
-          ...request,
-          rustSourceFirst: true,
-        });
-        assert.equal(pending.toolchain.rust.state, "used");
-        assert.equal(pending.toolchain.rust.allFeatures.state, "pending");
-        assert.equal(runs(tools), 1);
-        const all = await executeGraph(request);
-        assert.equal(all.toolchain.rust.allFeatures.state, "used");
-        assert.equal(runs(tools), 2);
-        const before = readFileSync(tools.processCalls, "utf8");
-        await rm(join(project, "src"), { recursive: true });
-        // A Go-only checkout with Go explicitly off has no active route.
-        writeFileSync(
-          join(project, "main.go"),
-          "package main\nfunc main() {}\n",
-        );
-        const query = { command: "search", args: ["caller"], root: project };
-        const old = await executeGraph({ ...query, noSync: true });
-        assert.equal(old.toolchain, undefined);
-        assert.equal(old.sync.complete, false);
-        assert.equal(old.data, null);
-        assert.ok(
-          old.warnings.some((w) => w.code === "rust-toolchain-rows-stale"),
-        );
-        for (let i = 0; i < 2; i++) {
-          const current = await executeGraph(query);
-          assert.equal(current.toolchain, undefined);
-          assert.equal(current.sync.complete, true);
-          assert.deepEqual(current.data.matches, []);
-          assert.equal(current.modules.find((m) => m.id === "rust").files, 0);
-        }
-        const store = openSqliteGraphStore(storagePath(project, "graph"));
-        try {
-          assert.deepEqual(graphStore.moduleLinks(store, "rust"), []);
-          assert.equal(
-            graphStore.findSymbols(store).some((s) => s.module === "rust"),
-            false,
+          assert.equal(upgraded.toolchain.rust.state, "used");
+          assert.equal(runs(tools), 1);
+          // Another language's file counts only where the build reads it.
+          for (const [path, state] of Object.entries(others)) {
+            write(path, "export const a = 1;\n");
+            const { toolchain } = await executeGraph({
+              command: "search",
+              args: ["caller"],
+              root: project,
+            });
+            assert.equal(toolchain.rust.state, state, path);
+            write(path, "");
+          }
+          for (const suffix of ["", "-wal", "-shm"])
+            await rm(storagePath(project, "graph") + suffix, { force: true });
+          const cached = await executeGraph({
+            command: "index",
+            root: project,
+            rustSourceFirst: true,
+          });
+          assert.equal(cached.toolchain.rust.state, "used");
+          assert.equal(cached.toolchain.rust.cached, true);
+          assert.equal(runs(tools), 1);
+          // Only the default pass is cached when the user enables all features.
+          writeFileSync(
+            join(project, ".pymtheg/settings.json"),
+            JSON.stringify({
+              version: 1,
+              scenarios: {},
+              graph: { rustAllFeatures: true },
+            }),
           );
-          assert.equal(
-            graphStore
-              .links(store)
-              .some((l) => l.data?.toolchain || l.data?.toolchainLibrary),
-            false,
+          const request = { command: "index", root: project };
+          const pending = await executeGraph({
+            ...request,
+            rustSourceFirst: true,
+          });
+          assert.equal(pending.toolchain.rust.state, "used");
+          assert.equal(pending.toolchain.rust.allFeatures.state, "pending");
+          assert.equal(runs(tools), 1);
+          const all = await executeGraph(request);
+          assert.equal(all.toolchain.rust.allFeatures.state, "used");
+          assert.equal(runs(tools), 2);
+          const before = readFileSync(tools.processCalls, "utf8");
+          await rm(join(project, "src"), { recursive: true });
+          // A Go-only checkout with Go explicitly off has no active route.
+          writeFileSync(
+            join(project, "main.go"),
+            "package main\nfunc main() {}\n",
           );
-        } finally {
-          graphStore.close(store);
-        }
-        assert.equal(readFileSync(tools.processCalls, "utf8"), before);
-      });
+          const query = { command: "search", args: ["caller"], root: project };
+          const old = await executeGraph({ ...query, noSync: true });
+          assert.equal(old.toolchain, undefined);
+          assert.equal(old.sync.complete, false);
+          assert.equal(old.data, null);
+          assert.ok(
+            old.warnings.some((w) => w.code === "rust-toolchain-rows-stale"),
+          );
+          for (let i = 0; i < 2; i++) {
+            const current = await executeGraph(query);
+            assert.equal(current.toolchain, undefined);
+            assert.equal(current.sync.complete, true);
+            assert.deepEqual(current.data.matches, []);
+            assert.equal(current.modules.find((m) => m.id === "rust").files, 0);
+          }
+          const store = openSqliteGraphStore(storagePath(project, "graph"));
+          try {
+            assert.deepEqual(graphStore.moduleLinks(store, "rust"), []);
+            assert.equal(
+              graphStore.findSymbols(store).some((s) => s.module === "rust"),
+              false,
+            );
+            assert.equal(
+              graphStore
+                .links(store)
+                .some((l) => l.data?.toolchain || l.data?.toolchainLibrary),
+              false,
+            );
+          } finally {
+            graphStore.close(store);
+          }
+          assert.equal(readFileSync(tools.processCalls, "utf8"), before);
+        },
+      );
     });
   },
 );
