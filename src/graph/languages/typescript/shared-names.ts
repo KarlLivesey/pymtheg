@@ -138,23 +138,25 @@ function additionsOf(program: ts.Program, file: Source): Additions | undefined {
 }
 
 const strings = new WeakMap<ts.SourceFile, ReadonlySet<string>>();
+const QUOTED = /(["'`])(?=((?:[^"'`\\\n]|\\[ux])+)\1)/g;
+const ESCAPED =
+  /\\(?:u([\da-f]{4})|u\{0*([\da-f]{1,5}|10[\da-f]{4})\}|x([\da-f]{2}))/gi;
 /**
- * What a file of the checkout writes between two quotes of one kind: every
- * plain string it holds, so every key it could read a global by. (Text of a
- * comment can be among it. An installed package's file is left out.)
+ * What a file writes between two quotes of one kind: every plain string it
+ * holds, so every key it or a file that imports it could read a global by.
+ * (Text of a comment can be among it.) The default libraries hold no keys.
  */
 function quoted(file: ts.SourceFile): ReadonlySet<string> {
   let known = strings.get(file);
   if (!known) {
     const found = new Set<string>();
-    if (
-      !file.fileName.startsWith(`${LIB_ROOT}/`) &&
-      !file.fileName.includes("/node_modules/")
-    )
-      for (const [, , text] of file.text.matchAll(
-        /(["'`])(?=([^"'`\\\n]+)\1)/g,
-      ))
-        found.add(text!);
+    if (!file.fileName.startsWith(`${LIB_ROOT}/`))
+      for (const [, , text] of file.text.matchAll(QUOTED))
+        found.add(
+          text!.replace(ESCAPED, (_, ...code: string[]) =>
+            String.fromCodePoint(parseInt(code[0] ?? code[1] ?? code[2]!, 16)),
+          ),
+        );
     strings.set(file, (known = found));
   }
   return known;

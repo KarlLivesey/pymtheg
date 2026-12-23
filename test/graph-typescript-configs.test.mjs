@@ -476,13 +476,19 @@ const alikeProjects = (apart) => {
     ...typed("second", "Second"),
     ...packaged("typed/a", '/// <reference types="second" />\n'),
     ...packaged("typed/b", ""),
-    // A global read by a key, which another file of the project can hold.
+    // A global read by a key, which a package can hold, also escaped.
     "app/tsconfig.json": config(),
     "app/declare.ts":
       "export {};\ndeclare global { var __APP__: { start(): void } }\n",
     "keyed/tsconfig.json": config(),
-    "keyed/key.ts": 'export const key = "__APP__";\n',
-    "keyed/use.ts": 'import { key } from "./key";\nglobalThis[key].start();\n',
+    "keyed/use.ts": 'import { key } from "sdk";\nglobalThis[key].start();\n',
+    "keyed/node_modules/sdk/package.json": JSON.stringify({
+      name: "sdk",
+      version: "1.0.0",
+      types: "index.d.ts",
+    }),
+    "keyed/node_modules/sdk/index.d.ts":
+      'export declare const key = "\\u005f_APP__";\n',
     ...copies("copy-a", "1.0.0"),
     ...copies("copy-b", "2.0.0"),
     "order/tsconfig.json": config(),
