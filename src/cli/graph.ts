@@ -5,6 +5,8 @@ import {
   type GraphRequest,
   type GraphResponse,
 } from "../graph/commands.js";
+import { rustRouteWaits } from "../graph/command-toolchain.js";
+import { ONE_RUST_PASS } from "../mcp/rust-upgrade.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import { graphActionNames } from "./help.js";
 import { identity } from "../shared/identity.js";
@@ -91,6 +93,11 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
             : rust.state === "stale"
               ? `Toolchain rust: stale (${rust.reason}). Run graph index to refresh.`
               : "Toolchain rust: on, not indexed yet",
+    );
+  const second = rust?.allFeatures;
+  if (second)
+    lines.push(
+      `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}`,
     );
   // C-109: the declared compiler inputs the route verified and used.
   const declared = rust?.inputs as { gitlinks?: unknown[] } | undefined;
@@ -397,7 +404,8 @@ export async function graphCommand(
 
 /**
  * An index publishes source-only Rust answers first, then runs the Rust
- * toolchain route when its index is not cached, with progress. A checkout
+ * toolchain route when its index is not cached, with progress, and then its
+ * second pass, for code behind features, each stored before the next. A checkout
  * whose stored graph is current except for the route goes straight to it.
  */
 async function sourceFirstIndex(
@@ -406,7 +414,7 @@ async function sourceFirstIndex(
   signal: AbortSignal,
 ): Promise<GraphResponse> {
   const pending = (response: GraphResponse) =>
-    response.toolchain?.rust?.state === "stale";
+    rustRouteWaits(response.toolchain?.rust);
   const before = await run({
     ...request,
     command: "status",
@@ -438,8 +446,21 @@ async function sourceFirstIndex(
       ? before
       : await run({ ...request, rustSourceFirst: true });
   if (!pending(first) || signal.aborted) return first;
+  let response = first;
+  if (first.toolchain?.rust?.state === "stale") {
+    process.stderr.write(
+      "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+    );
+    response = await run(request);
+  }
+  if (
+    response.toolchain?.rust?.allFeatures?.state !== "pending" ||
+    signal.aborted ||
+    process.env[ONE_RUST_PASS]
+  )
+    return response;
   process.stderr.write(
-    "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
+    "graph rust toolchain: links with default features are ready; running cargo and rust-analyzer again for code behind other features\n",
   );
   return run(request);
 }

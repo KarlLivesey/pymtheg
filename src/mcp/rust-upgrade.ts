@@ -12,6 +12,9 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
+/** Set for a `graph index` that makes the route's default pass only. */
+export const ONE_RUST_PASS = "PYMTHEG_ONE_RUST_PASS";
+
 export interface RustUpgrade {
   readonly root: string;
   readonly launch: (root: string) => ChildProcess;
@@ -37,7 +40,14 @@ export function createRustUpgrade(
         spawn(
           process.execPath,
           [cliMain(), "graph", "index", "--root", at, "--json"],
-          { cwd: at, stdio: "ignore", detached: true },
+          {
+            cwd: at,
+            stdio: "ignore",
+            detached: true,
+            // An edit waits for this process: the second pass, for code
+            // behind features, is left to an explicit index.
+            env: { ...process.env, [ONE_RUST_PASS]: "1" },
+          },
         )),
     child: undefined,
     failed: false,

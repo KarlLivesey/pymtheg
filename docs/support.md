@@ -627,12 +627,22 @@ answers to the parsed links. It is offline (`CARGO_NET_OFFLINE`) and uses one
 configuration: the host or configured build target with default features, all
 targets and `cfg(test)`. **Links are per configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
-`selection: "seen"` or `"none-seen"`. A file only a non-default feature
-compiles gets no route answer (`toolchainOutcome: "none:feature-off"`, naming
-the feature); `"rustAllFeatures": true` under `graph` adds a second run with
-every feature on for those files. That pass can also fill gaps where the
-default index had no occurrence at a name in an indexed file. Each link
-records the configuration that supplied its answer. An item whose name is
+`selection: "seen"` or `"none-seen"`. Code only a non-default feature
+compiles gets no route answer, and its links say which feature
+(`featureGate`). `"rustAllFeatures": true` under `graph` has `graph index` run
+again with every feature on, once the default answers are stored, for that
+code and for names the default index skipped. That runs the build scripts and
+proc macros of those features' dependencies too; nothing is downloaded. An
+answer stands only if every build of its code gives the same one: with and
+without `test`, and for code behind a feature with the default features, those
+it needs, and any others. That includes a call on a type whose place another
+type takes there, however the code names it. Otherwise it is withheld
+(`differs-by-build`). Not noticed yet: a method of a library type reached
+through another library type, one of the project's own traits on a library type
+in a field or a `let` written once per build, impls of one generic trait with
+other arguments per build, and a conditional `include!`. Each link records the
+configuration that supplied its answer. The run after an edit under an MCP
+server leaves that code waiting for the next `graph index`. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a
 target, when rust-analyzer defines exactly that item there; without this route
 such an item has none. A call through a type parameter, `dyn Trait` or

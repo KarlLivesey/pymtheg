@@ -711,7 +711,7 @@ test("build scripts: an unfinished one withholds only the answers in or through 
   }
 });
 
-test("a module behind a non-default feature: off by default its links name the feature and setting; opted in, an all-features pass answers it and each answer records its configuration", async () => {
+test("a module behind a non-default feature: by itself its links name the feature and setting; opted in, a later run's all-features pass answers it and each answer records its configuration", async () => {
   await scratch(async (root) => {
     const project = join(root, "project");
     const extra = "use crate::a;\n\npub fn extra() {\n    a::helper();\n}\n";
@@ -756,7 +756,7 @@ test("a module behind a non-default feature: off by default its links name the f
           )
           .join("") + "diagnostic scan complete\n",
     });
-    // Off by default: the default pass alone, and the link says why.
+    // Not by itself: how many links wait is not known here.
     const off = await index(project, root, {
       environment: environment(tools),
       store: "features.sqlite",
@@ -776,13 +776,25 @@ test("a module behind a non-default feature: off by default its links name the f
     assert.equal(gated.data.toolchainOutcome, "none:feature-off");
     assert.equal(
       gated.data.featureGate,
-      'feature="x"; set graph.rustAllFeatures to answer it',
+      'feature="x"; "rustAllFeatures": true under graph answers it',
     );
-    const dump = await index(project, root, {
+    const every = {
       environment: environment(tools),
       store: "features.sqlite",
       rustAllFeatures: true,
-    });
+    };
+    // One pass a run, the default's answers first.
+    const first = await index(project, root, every);
+    assert.equal(first.state.state, "used", JSON.stringify(first.state));
+    assert.deepEqual(first.state.allFeatures, { files: 1, state: "pending" });
+    assert.match(
+      first.links.find(
+        (l) => l.file === "src/x.rs" && l.targetName === "a::helper",
+      ).data.featureGate,
+      /^feature="x"; waits for the toolchain's second run/,
+    );
+    assert.equal(runs(tools), 2);
+    const dump = await index(project, root, every);
     assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
     assert.deepEqual(dump.state.allFeatures, { files: 1, state: "used" });
     // Both passes are kept: unchanged inputs run rust-analyzer no more.
