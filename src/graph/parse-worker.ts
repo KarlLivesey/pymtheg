@@ -2,6 +2,7 @@
 // A parse-pool.ts worker, a thread or a process: calls the module's function
 // on each file it is sent and replies with its outcome, in the order sent.
 import "../shared/quiet-warnings.js";
+import "./optimize-later.js";
 import { parentPort, workerData } from "node:worker_threads";
 import type {
   ParseReply,
