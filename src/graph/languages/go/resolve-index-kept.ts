@@ -40,13 +40,14 @@ interface KeptIndex {
 
 /**
  * An index is kept only where a program may be (`KeptState.programBytes`),
- * and up to an eighth of its bound: a symbol takes about this many bytes in
- * the index's maps, its own data shared with the kept records.
+ * and up to a quarter of that bound. It takes about this many bytes for each
+ * symbol, whose data it shares with the kept records (cli/cli: 14 MiB for
+ * 26,900 symbols). A quarter is 130,000 symbols on a machine with 16 GiB.
  */
-const SYMBOL_BYTES = 1024;
+const SYMBOL_BYTES = 512;
 const mayKeep = (r: GoResolver) =>
   r.context.kept?.programBytes !== undefined &&
-  r.context.symbols.length * SYMBOL_BYTES <= r.context.kept.programBytes / 8;
+  r.context.symbols.length * SYMBOL_BYTES <= r.context.kept.programBytes / 4;
 
 const nameOf = (r: GoResolver) =>
   r.ignoreLossy ? "go:index-lossless" : "go:index";
