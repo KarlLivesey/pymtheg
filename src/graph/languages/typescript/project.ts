@@ -46,6 +46,7 @@ import {
   createHost,
   type HostState,
   type ProgramLoad,
+  type SharedAnswers,
 } from "./project-host.js";
 import {
   depthOf,
@@ -190,6 +191,20 @@ export interface ProjectModel {
   /** The parses a scoped run keeps for the next, if any (`KeptParses`). */
   keptParses: () => KeptParses | undefined;
   dependencyLimit(group: ProjectGroup): boolean;
+  /** The folders with a `node_modules`, from a checkout folder up. */
+  packageFolders(directory: string): readonly string[];
+  /** The characters of source a group's own files hold. */
+  sourceSize(group: ProjectGroup): number;
+  /** One group of several projects of the same settings, whose program
+   * starts from what is known already (`SharedAnswers`). */
+  sharedGroup(
+    groups: readonly ProjectGroup[],
+    answers: SharedAnswers,
+  ): ProjectGroup;
+  /** Lets a group's next program start from `answers`. */
+  startFrom(group: ProjectGroup, answers: SharedAnswers): void;
+  /** Keeps the last program's parses for the programs that share `answers`. */
+  keepParses(answers: SharedAnswers): void;
   groups: ProjectGroup[];
   manifests: readonly Manifest[];
   workspaceRoots: ReadonlySet<string>;
@@ -684,7 +699,9 @@ export function projectModel(
     libraries: libraryResolutions(),
     asked,
     redirects,
+    answers: new WeakMap(),
   };
+  const packageFolders = new Map<string, readonly string[]>();
   const host = (group: ProjectGroup): ts.CompilerHost =>
     createHost(state, group);
   // The memo's own objects and its maps' tables: a fixed 64 KiB.
@@ -700,6 +717,36 @@ export function projectModel(
       bytes: memoBytes,
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
+    packageFolders(directory) {
+      const known = packageFolders.get(directory);
+      if (known) return known;
+      const above =
+        directory === "." ? [] : this.packageFolders(posix.dirname(directory));
+      const found = access.directoryExists(
+        posix.join("/", directory, "node_modules"),
+      )
+        ? [directory, ...above]
+        : above;
+      packageFolders.set(directory, found);
+      return found;
+    },
+    sourceSize: (group) =>
+      group.roots.reduce(
+        (sum, root) => sum + (originals.get(root.slice(1))?.length ?? 0),
+        0,
+      ),
+    sharedGroup(shared, answers) {
+      const group: ProjectGroup = {
+        ...shared[0]!,
+        roots: [...new Set(shared.flatMap(({ roots }) => roots))],
+      };
+      state.answers.set(group, answers);
+      return group;
+    },
+    startFrom: (group, answers) => void state.answers.set(group, answers),
+    keepParses(answers) {
+      answers.parses = state.parses.current;
+    },
     groups,
     manifests,
     workspaceRoots: new Set(workspace.links.values()),

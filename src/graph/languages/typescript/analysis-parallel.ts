@@ -27,6 +27,7 @@ import {
   type UsedInput,
 } from "../../dependency-inputs.js";
 import { groupName } from "./analysis-common.js";
+import { inGroupOrder } from "./analysis-order.js";
 import { operationalFailure } from "./analysis-results.js";
 import {
   openAnalysis,
@@ -36,12 +37,12 @@ import {
 // Types only: the worker module runs only in a worker process.
 import type {
   CoordinatorMessage,
-  GroupEvent,
   WorkerInput,
   WorkerMessage,
 } from "./analysis-worker.js";
-import type { ProjectGroup, ProjectModel } from "./project.js";
+import type { ProjectModel } from "./project.js";
 import type { SyntaxFailure } from "./project-syntax.js";
+import { projectRuns, SHARED_SOURCE } from "./shared-projects.js";
 
 const MIB = 1024 * 1024;
 /**
@@ -133,45 +134,48 @@ interface Running {
   given: boolean;
   /** Its heap, in MiB. */
   readonly limit: number;
-  /** The group it is analysing, if any. */
-  group: number | undefined;
+  /** The groups it was handed whose results have not arrived. */
+  groups: readonly number[];
   /** Whether it has built its model. */
   ready: boolean;
   /** Its memory, as it last said. */
   rss: number;
 }
-/** The groups not yet handed out: `take` gives the index of the next one, in
- * the model's order or, asked for the largest, of the one with most source. */
+/** The runs of groups not yet handed out: `take` gives the next one, in the
+ * model's order or, asked for the largest, the one with most source. */
 function groupQueue(
-  groups: readonly ProjectGroup[],
-  files: RunInputs["files"],
-): { left: number; take: (largest: boolean) => number } {
-  const lengths = new Map(files.map((file) => [file.path, file.text.length]));
-  const sizes = groups.map((group) =>
-    group.roots.reduce(
-      (sum, root) => sum + (lengths.get(root.slice(1)) ?? 0),
-      0,
-    ),
+  model: ProjectModel,
+  runs: readonly (readonly number[])[],
+): { left: number; take: (largest: boolean) => readonly number[] } {
+  const sizes = runs.map((run) =>
+    run.reduce((sum, at) => sum + model.sourceSize(model.groups[at]!), 0),
   );
-  const inOrder = groups.map((_, at) => at);
+  const inOrder = runs.map((_, at) => at);
   const bySize = [...inOrder].sort((a, b) => sizes[b]! - sizes[a]!);
   const taken = new Set<number>();
   const next = { order: 0, size: 0 };
   const queue = {
-    left: groups.length,
+    left: runs.length,
     take(largest: boolean) {
       let index: number;
       do index = largest ? bySize[next.size++]! : inOrder[next.order++]!;
       while (taken.has(index));
       taken.add(index);
       queue.left--;
-      return index;
+      return runs[index]!;
     },
   };
   return queue;
 }
-/** Room for every event of one group within its order key. */
-const EVENTS_PER_GROUP = 2 ** 21;
+/** The most source of projects a worker is handed at once: little enough
+ * that the last ones to run do not leave the other workers idle. */
+const runSource = (model: ProjectModel, workers: number) =>
+  Math.min(
+    SHARED_SOURCE,
+    model.groups.reduce((sum, group) => sum + model.sourceSize(group), 0) /
+      (workers * RUNS_PER_WORKER),
+  );
+const RUNS_PER_WORKER = 2;
 
 export async function runAnalysisInWorkers(
   inputs: RunInputs,
@@ -184,51 +188,8 @@ export async function runAnalysisInWorkers(
   reserved = 0,
 ): Promise<AnalyzedFile[]> {
   const analysis = openAnalysis(inputs, model, undefined, sink);
-  const { run } = analysis;
+  const arrive = inGroupOrder(analysis.run, !!sink);
   const groups = model.groups;
-  /**
-   * What each group still has to apply in group order, by group index: its
-   * other events with their places, and the files its program loaded or
-   * asked for. Results emitted on arrival are not kept here, so a slow
-   * early group never holds back the later groups' results in memory.
-   */
-  const pending = new Map<
-    number,
-    {
-      readonly name: string;
-      readonly events: [number, GroupEvent][];
-      readonly loaded: string[] | undefined;
-      readonly asked: string[] | undefined;
-    }
-  >();
-  let next = 0;
-  const applyInOrder = () => {
-    for (
-      let message = pending.get(next);
-      message;
-      message = pending.get(next)
-    ) {
-      pending.delete(next);
-      const group = groups[next]!;
-      if (groupName(group) !== message.name)
-        throw Error(
-          `A TypeScript analysis worker built a different project group ${next}`,
-        );
-      for (const [at, event] of message.events) {
-        const order = next * EVENTS_PER_GROUP + at;
-        if ("retract" in event) run.retract(...event.retract, order);
-        else run.deliver(...event.deliver, order);
-      }
-      if (message.loaded) run.loadedBy.set(group, new Set(message.loaded));
-      if (message.asked) run.askedBy.set(group, new Set(message.asked));
-      next++;
-    }
-  };
-  const emitsAtOnce = (event: GroupEvent) =>
-    "deliver" in event &&
-    !!sink &&
-    event.deliver[1].status !== "failed" &&
-    !model.ties.has(event.deliver[0]);
   const workerInput: WorkerInput = {
     // A stored result is not an input of a full analysis.
     files: inputs.files.map((file) => ({ ...file, result: undefined! })),
@@ -271,7 +232,10 @@ export async function runAnalysisInWorkers(
   );
   /** The groups to hand out, and how many workers may take them: a worker
    * whose place is not below it is told to stop. */
-  const queue = groupQueue(groups, inputs.files);
+  const queue = groupQueue(
+    model,
+    projectRuns(model, runSource(model, workers)),
+  );
   let allowed = Infinity;
   /** Groups whose worker ended on them, to retry alone. */
   const retry: number[] = [];
@@ -397,10 +361,10 @@ export async function runAnalysisInWorkers(
   /** Hands a worker its next group, or tells it to stop: a worker past the
    * ones allowed, a retried group's worker once it is done, or none left. */
   const assign = (worker: Running) => {
-    if (worker.group !== undefined) return;
+    if (worker.groups.length) return;
     if (worker.only !== undefined && !worker.given) {
       worker.given = true;
-      worker.group = worker.only;
+      worker.groups = [worker.only];
     } else if (
       worker.only === undefined &&
       !failed &&
@@ -412,11 +376,11 @@ export async function runAnalysisInWorkers(
       // alone: only while the running workers' caps together fit the
       // budget, as the largest then run at once. A worker's first group is
       // the next in order, so its cost is soon seen (`fits`).
-      worker.group = queue.take(
+      worker.groups = queue.take(
         !unmeasured.has(worker) && running.size * cap * MIB <= budget,
       );
     else return worker.child.send({ kind: "stop" });
-    worker.child.send({ kind: "group", index: worker.group });
+    worker.child.send({ kind: "groups", indexes: worker.groups });
   };
   /**
    * Starts a worker: one taking groups as they are handed out, under the
@@ -434,7 +398,7 @@ export async function runAnalysisInWorkers(
       only,
       given: false,
       limit,
-      group: undefined,
+      groups: [],
       ready: false,
       rss: 0,
       child: undefined!,
@@ -500,11 +464,11 @@ export async function runAnalysisInWorkers(
         grow();
         return;
       }
-      if (message.index !== worker.group)
+      if (!worker.groups.includes(message.index))
         throw Error(
-          `A TypeScript analysis worker answered for group ${message.index}, not the group it was given`,
+          `A TypeScript analysis worker answered for group ${message.index}, not one it was given`,
         );
-      worker.group = undefined;
+      worker.groups = worker.groups.filter((at) => at !== message.index);
       // A group retried after its result was sent after all is applied
       // once (a worker's results are all read before it counts as ended).
       if (arrived.has(message.index)) return assign(worker);
@@ -512,19 +476,11 @@ export async function runAnalysisInWorkers(
       unmeasured.delete(worker);
       arrived.add(message.index);
       merge(message.added);
-      const rest: [number, GroupEvent][] = [];
-      message.events.forEach((event, at) => {
-        if (emitsAtOnce(event) && "deliver" in event)
-          run.deliver(...event.deliver, message.index * EVENTS_PER_GROUP + at);
-        else rest.push([at, event]);
-      });
-      pending.set(message.index, {
-        name: message.name,
-        events: rest,
-        loaded: message.loaded,
-        asked: message.asked,
-      });
-      applyInOrder();
+      if (message.name !== groupName(groups[message.index]!))
+        throw Error(
+          `A TypeScript analysis worker built a different project group ${message.index}`,
+        );
+      arrive(message.index, message);
       // A group's measured peak decides whether another worker fits, or
       // whether one must stop.
       shrink();
@@ -542,16 +498,13 @@ export async function runAnalysisInWorkers(
   const failGroup = (index: number, message: string) => {
     const group = groups[index]!;
     arrived.add(index);
-    pending.set(index, {
-      name: groupName(group),
-      events: group.roots.map((root, at) => [
-        at,
-        { deliver: [root.slice(1), operationalFailure(message)] },
-      ]),
+    arrive(index, {
+      events: group.roots.map((root) => ({
+        deliver: [root.slice(1), operationalFailure(message)],
+      })),
       loaded: undefined,
       asked: undefined,
     });
-    applyInOrder();
   };
   /**
    * A worker has ended. One that ended on a group, however it ended (its
@@ -580,13 +533,13 @@ export async function runAnalysisInWorkers(
       return;
     }
     const how = code !== null ? `code ${code}` : `signal ${signalName}`;
-    if (worker.group !== undefined) {
-      if (worker.only === undefined) retry.push(worker.group);
+    if (worker.groups.length) {
+      if (worker.only === undefined) retry.push(...worker.groups);
       else
         try {
           failGroup(
-            worker.group,
-            `The TypeScript analysis of ${groupName(groups[worker.group]!)} ended its worker (${how}), alone with the full heap`,
+            worker.only,
+            `The TypeScript analysis of ${groupName(groups[worker.only]!)} ended its worker (${how}), alone with the full heap`,
           );
         } catch (error) {
           return fail(error instanceof Error ? error : Error(String(error)));
@@ -631,7 +584,7 @@ export async function runAnalysisInWorkers(
     signal?.removeEventListener("abort", stop);
   }
   signal?.throwIfAborted();
-  if (next !== groups.length)
+  if (arrived.size !== groups.length)
     throw Error("A parallel TypeScript analysis did not finish every group");
   return analysis.close();
 }

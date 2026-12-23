@@ -336,3 +336,77 @@ export function installResolvers(
     }
   }
 }
+
+/** What programs of the same settings resolved: by file, then its names. */
+export interface ResolutionMemo {
+  readonly modules: ByFile<ts.ResolvedModuleWithFailedLookupLocations>;
+  readonly types: ByFile<ts.ResolvedTypeReferenceDirectiveWithFailedLookupLocations>;
+}
+type ByFile<T> = Map<string, ReadonlyMap<string, readonly T[]>>;
+
+/** The answer for `names` in `file`: the known one, or `ask`'s, kept. */
+function once<T>(
+  known: ByFile<T>,
+  file: string,
+  names: readonly string[],
+  ask: () => readonly T[],
+): readonly T[] {
+  const key = JSON.stringify(names);
+  const answers = known.get(file);
+  let found = answers?.get(key);
+  if (!found) {
+    found = ask();
+    known.set(file, new Map([...(answers ?? []), [key, found]]));
+  }
+  return found;
+}
+
+/** Makes a host answer from `memo` what one of the same settings has. */
+export function rememberResolutions(
+  memo: ResolutionMemo,
+  created: ts.CompilerHost,
+  group: ProjectGroup,
+): void {
+  const cache = ts.createModuleResolutionCache(
+    created.getCurrentDirectory(),
+    (name) => name,
+    group.options,
+  );
+  const modules: NonNullable<ts.CompilerHost["resolveModuleNameLiterals"]> =
+    created.resolveModuleNameLiterals?.bind(created) ??
+    // As the compiler does for a host without a resolver of its own.
+    ((literals, file, redirected, options, source) =>
+      literals.map((literal) =>
+        ts.resolveModuleName(
+          literal.text,
+          file,
+          options,
+          created,
+          cache,
+          redirected,
+          ts.getModeForUsageLocation(source, literal, options),
+        ),
+      ));
+  created.resolveModuleNameLiterals = (literals, file, ...rest) =>
+    once(
+      memo.modules,
+      file,
+      literals.map(({ text }) => text),
+      () => modules(literals, file, ...rest),
+    );
+  const types = created.resolveTypeReferenceDirectiveReferences?.bind(created);
+  if (!types) return;
+  created.resolveTypeReferenceDirectiveReferences = (
+    references,
+    file,
+    ...rest
+  ) =>
+    once(
+      memo.types,
+      file,
+      references.map((each) =>
+        typeof each === "string" ? each : each.fileName,
+      ),
+      () => types(references, file, ...rest),
+    );
+}

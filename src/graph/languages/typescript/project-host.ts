@@ -29,7 +29,11 @@ import {
   type LibraryResolutions,
   type SharedParses,
 } from "./project-parses.js";
-import { installResolvers } from "./project-resolution.js";
+import {
+  installResolvers,
+  rememberResolutions,
+  type ResolutionMemo,
+} from "./project-resolution.js";
 import {
   heritageErrors,
   syntaxFailure,
@@ -46,6 +50,40 @@ export interface ProgramLoad {
   characters: number;
   names: Set<string>;
   refused: Map<string, string>;
+}
+
+/**
+ * What a program of several projects parsed and resolved, for the programs
+ * built from the same projects after it (shared-projects.ts): their files
+ * and settings are the same, so their answers are.
+ */
+export interface SharedAnswers {
+  parses: SharedParses["previous"] | undefined;
+  readonly resolutions: ResolutionMemo;
+  /** The unbuilt entries its resolutions were led to. */
+  readonly redirects: Map<ts.ResolvedModuleFull, UnbuiltEntry>;
+}
+export const sharedAnswers = (): SharedAnswers => ({
+  parses: undefined,
+  resolutions: { modules: new Map(), types: new Map() },
+  redirects: new Map(),
+});
+/** `answers` but for what these files' names resolved to. */
+export function answersWithout(
+  { parses, resolutions, redirects }: SharedAnswers,
+  files: readonly string[],
+): SharedAnswers {
+  const modules = new Map(resolutions.modules);
+  const types = new Map(resolutions.types);
+  for (const file of files) {
+    modules.delete(file);
+    types.delete(file);
+  }
+  return {
+    parses,
+    resolutions: { modules, types },
+    redirects: new Map(redirects),
+  };
 }
 
 /** The model state every compiler host reads and records into. */
@@ -76,6 +114,8 @@ export interface HostState {
   libraries: LibraryResolutions;
   asked: WeakMap<ts.CompilerHost, Set<string>>;
   redirects: WeakMap<ts.CompilerHost, Map<ts.ResolvedModuleFull, UnbuiltEntry>>;
+  /** The answers a group's program starts from, of a group that shares. */
+  answers: WeakMap<ProjectGroup, SharedAnswers>;
 }
 
 /** A compiler host over the snapshot. */
@@ -115,6 +155,8 @@ export function createHost(
   budgets.set(group, budget);
   const sources = new Map<string, ts.SourceFile>();
   beginProgram(parses, group);
+  const answers = state.answers.get(group);
+  if (answers?.parses) parses.previous = answers.parses;
   const options = optionsKey(group);
   const requested = new Set<string>();
   const created: ts.CompilerHost & {
@@ -279,7 +321,9 @@ export function createHost(
   // through it when it is present.
   (created as { resolveLibrary?: unknown }).resolveLibrary =
     sharedLibraryResolution(state.libraries, created);
+  if (answers) state.redirects.set(created, answers.redirects);
   installResolvers(state, created, group);
+  if (answers) rememberResolutions(answers.resolutions, created, group);
   asked.set(created, requested);
   return created;
 }
