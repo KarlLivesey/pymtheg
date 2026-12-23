@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: MIT
 //! A Go file's tokens, one at a time, with the semicolons that line ends
 //! stand for (spec, "Semicolons").
+//!
+//! It refuses the files Go's own scanner refuses, but for one kind: a wrong
+//! line directive, as in `//line x.go:0`, stays a comment here. Refusing the
+//! whole file would only lose its links.
 
+use crate::letters::{is_digit, is_letter};
 use crate::literal;
 use crate::names::Names;
 use crate::token::{Fault, Kind, Token};
@@ -11,6 +16,8 @@ pub struct Lexer<'a> {
     at: usize,
     /// The last token was one a line's end turns into a semicolon.
     ends_statement: bool,
+    /// The first character no Go file may hold, not even in a comment.
+    forbidden: Option<usize>,
     pub names: Names<'a>,
 }
 
@@ -74,11 +81,19 @@ const MARKS: [(&str, Kind); 47] = [
 
 impl<'a> Lexer<'a> {
     pub fn new(source: &'a str) -> Self {
+        // A byte order mark may start a file and stand nowhere else.
+        const MARK: char = '\u{feff}';
+        let start = if source.starts_with(MARK) {
+            MARK.len_utf8()
+        } else {
+            0
+        };
+        let first = |character: char| source[start..].find(character).map(|at| start + at);
         Lexer {
             source,
-            // A byte order mark may start a file and stand nowhere else.
-            at: if source.starts_with('\u{feff}') { 3 } else { 0 },
+            at: start,
             ends_statement: false,
+            forbidden: first('\0').into_iter().chain(first(MARK)).min(),
             names: Names::new(source),
         }
     }
@@ -132,6 +147,10 @@ impl<'a> Lexer<'a> {
                 }
             },
         };
+        if let Some(forbidden) = self.forbidden.filter(|at| *at < end) {
+            let message = "a NUL or a byte order mark inside the file";
+            return Err(Fault::new(forbidden, message));
+        }
         self.at = end;
         self.ends_statement = kind.ends_statement();
         Ok(Token {
@@ -170,8 +189,10 @@ impl<'a> Lexer<'a> {
                         .ok_or_else(|| Fault::new(start, "comment not terminated"))?;
                     self.at = start + 2 + length + 2;
                     // A comment over several lines acts like a line's end.
-                    if self.ends_statement && inside[..length].contains('\n') {
-                        return Ok(Some(start));
+                    if let Some(line_end) = inside[..length].find('\n')
+                        && self.ends_statement
+                    {
+                        return Ok(Some(start + 2 + line_end));
                     }
                 }
                 None if self.ends_statement => return Ok(Some(self.at)),
@@ -181,11 +202,10 @@ impl<'a> Lexer<'a> {
     }
 
     /// The length of the identifier or keyword at `start`, 0 when there is
-    /// none. Outside ASCII this takes Unicode's alphabetic characters, a few
-    /// more than Go's letters (the standard library has no table of those).
+    /// none.
     fn word(&self, start: usize) -> usize {
         let part = |(at, character): &(usize, char)| {
-            *character == '_' || character.is_alphabetic() || (*at > 0 && character.is_numeric())
+            is_letter(*character) || (*at > 0 && is_digit(*character))
         };
         self.source[start..]
             .char_indices()

@@ -4,6 +4,7 @@
 //! says why a file that is not valid Go cannot be read.
 
 pub mod failure;
+pub mod letters;
 pub mod lexer;
 pub mod literal;
 #[cfg(target_arch = "wasm32")]
