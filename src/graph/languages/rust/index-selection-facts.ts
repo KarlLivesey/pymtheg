@@ -18,6 +18,8 @@ export type SymbolFact = {
   scope: string;
   /** The type written of what it gives: a result, a value, an alias. */
   type?: string;
+  /** Types that come with it unnamed: payloads, associated ones, callbacks'. */
+  carries: string[];
   file: string;
   kind: string;
   name: string;
@@ -172,12 +174,27 @@ function symbolFacts(
       const type = [data.returnType, data.valueType, data.aliasType].find(
         (text): text is string => typeof text === "string" && text !== "",
       );
+      // `#[cfg_attr(…, path = "…")] mod m;` is one item with several files.
+      const files = (
+        (data.pathAlternatives ?? []) as { conditions: string[] }[]
+      ).map(({ conditions }) => `all(${conditions.join(",")})`);
+      if (files.length)
+        selection.versions.set(symbol.name, [
+          ...(selection.versions.get(symbol.name) ?? []),
+          ...[...files, `not(any(${files.join(",")}))`].map((condition) => ({
+            kind: symbol.kind,
+            file: f.path,
+            scope: typeof data.scope === "string" ? data.scope : "",
+            conditions: [condition],
+          })),
+        ]);
       const owner = implType(symbol.identity);
       symbolFact.set(id, {
         id,
         scope: typeof data.scope === "string" ? data.scope : "",
         ...(owner === undefined ? {} : { owner }),
         ...(type === undefined ? {} : { type }),
+        carries: typeof data.callbacks === "string" ? [data.callbacks] : [],
         file: f.path,
         kind: symbol.kind,
         name: symbol.name,
@@ -224,6 +241,17 @@ function versionFacts(selection: SelectionFacts) {
     if (known) known.push(version);
     else versions.set(name, [version]);
   };
+  // A type brings what a pattern, an index, `*` or a loop takes out of it.
+  const associated = new Map<string, string[]>();
+  for (const { kind, owner, type } of symbolFact.values())
+    if (kind === "type" && owner && type)
+      associated.set(owner, [...(associated.get(owner) ?? []), type]);
+  for (const fact of symbolFact.values()) {
+    if (fact.owner) continue;
+    fact.carries.push(...(associated.get(fact.name) ?? []));
+    for (const [name, text] of fact.fieldTypes)
+      if (fact.kind === "variant" || /^\d/.test(name)) fact.carries.push(text);
+  }
   for (const [id, fact] of symbolFact) {
     const conditions = [...fact.conditions, ...(moduleChain.get(id) ?? [])];
     if (!conditions.some((each) => !each.startsWith("?"))) continue;

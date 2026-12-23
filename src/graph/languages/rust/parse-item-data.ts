@@ -48,6 +48,15 @@ export type ProcMacroRole = {
   conditional: boolean;
 };
 
+/** What a function hands the closures it takes: its signature, if any. */
+function callbacks(n: Node) {
+  const text = n.children
+    .filter((c) => c.type !== "block" && c.type !== "attribute_item")
+    .map((c) => c.text)
+    .join(" ");
+  return /\bFn(Mut|Once)?\s*\(/.test(text) ? { callbacks: text } : {};
+}
+
 export function itemData(
   cx: ParseContext,
   n: Node,
@@ -156,6 +165,7 @@ export function itemData(
     ...(actualKind === "function" || actualKind === "method"
       ? {
           returnType: field(n, "return_type")?.text ?? "",
+          ...callbacks(n),
           signatureGenerics: genericBindings(n),
           ...(n.namedChildren.some(
             (c) =>

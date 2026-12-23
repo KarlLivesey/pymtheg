@@ -74,7 +74,11 @@ test(
           '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n' +
           // Asked for by one of two features, by a flag the build script
           // prints for `other`, and through a type that is another one then.
-          '#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\npub fn plain(y: &Two) {\n    y.value();\n}\n',
+          '#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\nmod kinds;\npub fn session() -> kinds::Context {\n    kinds::Context {}\n}\npub fn uses_session() {\n    session().value();\n}\npub fn handle() -> kinds::Handle {\n    kinds::Handle {}\n}\n#[cfg(all(feature = "other", not(feature = "third")))]\npub fn backend() {}\n#[cfg(any(not(feature = "other"), feature = "third"))]\npub fn backend() {}\npub fn plain(y: &Two) {\n    y.value();\n}\n',
+        // A type's name in another module, and a third feature that decides
+        // between two versions of a function.
+        "app/src/kinds.rs":
+          '#[cfg(feature = "other")]\npub type Handle = crate::One;\n#[cfg(not(feature = "other"))]\npub type Handle = crate::Two;\n#[cfg(test)]\npub type Context = crate::One;\n#[cfg(not(test))]\npub type Context = crate::Two;\n',
         "app/build.rs": readFileSync(
           join(project, "app/build.rs"),
           "utf8",
@@ -82,8 +86,8 @@ test(
           "fn main() {",
           'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }',
         ),
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
-        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\nother = []\n`,
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
+        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}\n[features]\nfast = []\nother = []\nthird = []\n`,
         "app/src/steps.rs": [
           "pub struct Steps;",
           "impl Iterator for Steps {",
@@ -195,8 +199,11 @@ test(
           .sort(),
         [
           // Another version where only `fast` is on.
+          ["crate::backend", undefined],
           ["crate::by_other", undefined],
           ["crate::flagged", undefined],
+          ["crate::handle().value", undefined],
+          ["crate::handle", "handle"],
           ["crate::picked", undefined],
           ["crate::single", "single"],
           ["x.value", undefined],
@@ -213,6 +220,7 @@ test(
           .map((l) => l.targetSymbol?.identity);
       assert.deepEqual(calls(every, "by_other"), [undefined]);
       assert.deepEqual(calls(dump, "x.value"), [undefined]);
+      assert.deepEqual(calls(dump, "session().value"), [undefined]);
       assert.deepEqual(calls(dump, "y.value"), ["impl Two::value"]);
       // No default answer goes, and none is replaced.
       const answers = (of) =>

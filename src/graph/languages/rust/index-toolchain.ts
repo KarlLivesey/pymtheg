@@ -238,7 +238,6 @@ export function decideToolchain(
   const off = switchedOffCode(toolchain.switchedOff, byPath, moduleOf);
   const modules = new Map(updated.map((f) => [f.path, moduleOf(f.path)]));
   const builds = openBuilds(toolchain.builds);
-  const allFeatures = openBuilds(toolchain.allFeaturesBuilds);
   const narrowed = narrowBuilds(
     toolchain.builds ?? [],
     toolchain.allFeaturesBuilds ?? [],
@@ -268,16 +267,12 @@ export function decideToolchain(
       !toolchain.configurations?.[file]
     )
       return differs(builds, module);
-    // The second pass has more features on than this code asks for: with
-    // only those, the answer must be the same.
+    // The second pass has every feature on: with those this code asks for,
+    // whatever else is on, the answer must be the same.
     const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
     const own = ((rest.conditions ?? []) as Json[]).map(String);
     const ways = narrowed(file, [...outer, ...own]);
-    return (
-      differs(allFeatures, outer) ||
-      !ways ||
-      ways.some((builds) => differs(builds, outer))
-    );
+    return !ways || ways.some((builds) => differs(builds, outer));
   };
   updated.forEach((f, i) => {
     const a = byPath.get(f.path);

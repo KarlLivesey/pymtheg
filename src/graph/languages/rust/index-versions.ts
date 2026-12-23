@@ -30,9 +30,23 @@ export interface Site {
   scope: string;
 }
 
-const names = (text: string) => text.match(/[A-Za-z_]\w*/g) ?? [];
+/** The names of a written type, each with how the path it is in starts. */
+const names = (text: string) => {
+  let start: string | undefined;
+  return [...text.matchAll(/(::\s*)?([A-Za-z_]\w*)/g)].map(
+    ([, after, name], i, all) => {
+      // `<T as Trait>::Name` and `::name` start with no name of their own.
+      const before = all[i - 1];
+      const joined =
+        !!before && before.index + before[0].length === all[i]!.index;
+      if (!after) start = name;
+      else if (!joined) start = undefined;
+      return { name: name!, ...(after ? { path: { start } } : {}) };
+    },
+  );
+};
 const RESULT = new Set(["function", "method", "const", "static"]);
-/** How many aliases of aliases are followed. */
+/** How many types inside types are followed. */
 const DEPTH = 4;
 
 /** Whether some build has this version, where the indexed one has another. */
@@ -107,6 +121,8 @@ function meant(
   place: PlaceBuilds,
   name: string,
   { file, scope }: Site,
+  /** The name follows `::` in a path that starts so. */
+  path: { start: string | undefined } | undefined,
 ) {
   const visible = (at: string) => inScopeChain(at, scope);
   const all = (selection.symbolsByName.get(name) ?? []).map(
@@ -116,6 +132,17 @@ function meant(
   const imports = (selection.importsByFile.get(file) ?? []).filter((use) =>
     visible(use.scope),
   );
+  if (path) {
+    // Read through its path only as far as whether that can stay in the
+    // project: then every item of the name can be meant.
+    const { start } = path;
+    const outside =
+      start !== undefined &&
+      !place.local(start) &&
+      !selection.symbolsByName.has(start) &&
+      !imports.some((use) => use.glob || use.name === start);
+    return { items: outside ? [] : all, known: outside };
+  }
   const named = imports.filter((use) => !use.glob && use.name === name);
   if (
     own.length ||
@@ -147,9 +174,9 @@ function typeDiffers(
   seen: Set<string>,
   depth = DEPTH,
 ): boolean {
-  return names(text).some((name) => {
+  return names(text).some(({ name, path }) => {
     seen.add(name);
-    const { items, known } = meant(selection, place, name, at);
+    const { items, known } = meant(selection, place, name, at, path);
     const beside = (version: Version) =>
       version.reexport ||
       (version.file === at.file && inScopeChain(version.scope, at.scope)) ||
@@ -167,10 +194,15 @@ function typeDiffers(
       items.some(
         (fact) =>
           depth > 0 &&
-          fact.kind === "type" &&
-          !!fact.type &&
-          fact.type !== text &&
-          typeDiffers(selection, place, fact.type, fact, seen, depth - 1),
+          !RESULT.has(fact.kind) &&
+          [
+            ...(fact.kind === "type" && fact.type ? [fact.type] : []),
+            ...fact.carries,
+          ].some(
+            (inner) =>
+              inner !== text &&
+              typeDiffers(selection, place, inner, fact, seen, depth - 1),
+          ),
       )
     );
   });
@@ -208,11 +240,7 @@ function entryDiffers(
     ) ||
     globSelects(selection, entry, site.file, site.scope, place.decides) ||
     type(fact.type ?? "", fact) ||
-    // Values a pattern or an index takes out, which the trace does not name.
-    [...fact.fieldTypes].some(
-      ([name, text]) =>
-        (fact.kind === "variant" || /^\d/.test(name)) && type(text, fact),
-    )
+    fact.carries.some((text) => type(text, fact))
   );
 }
 
@@ -222,7 +250,15 @@ export const pathDiffers = (
   place: PlaceBuilds,
   site: Site,
   entries: readonly Entry[],
+  written: string,
 ): boolean =>
+  // A module on the way is no item where it is a file.
+  written
+    .split("::")
+    .slice(0, -1)
+    .some((name) =>
+      another(selection, place, site, name.trim(), undefined, false),
+    ) ||
   entries.some((entry) => {
     if (entry.k !== "item") return false;
     const fact = selection.symbolFact.get(entry.id);
