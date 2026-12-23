@@ -30,7 +30,8 @@ export class InstallationError extends Error {
 }
 
 /** By language, the path in the package and the sha256 of each file; null for
- * one that only has to be there. */
+ * one that only has to be there. A dependency's path can name the version it
+ * is of (`node_modules/name@1.2.3/…`). */
 type OwnFiles = Record<string, Record<string, string | null>>;
 let recorded: OwnFiles | undefined;
 export const ownFiles = (): OwnFiles =>
@@ -41,13 +42,19 @@ export const ownFiles = (): OwnFiles =>
     ),
   ) as OwnFiles);
 
-/** Where a file is: a dependency's, wherever the package manager put it. */
-function placeOf(path: string): string {
-  const [folder, name, ...rest] = path.split("/");
+/** Where a file is: a dependency's, wherever the package manager put it.
+ * Undefined where another version of the dependency is installed. */
+function placeOf(path: string): string | undefined {
+  const [folder, dependency, ...rest] = path.split("/");
   if (folder !== "node_modules") return fileURLToPath(new URL(path, PACKAGE));
+  const [name, version] = dependency!.split("@");
   const manifest = createRequire(import.meta.url).resolve(
     `${name}/package.json`,
   );
+  const installed = JSON.parse(readFileSync(manifest, "utf8")) as {
+    version: string;
+  };
+  if (version && version !== installed.version) return undefined;
   return join(dirname(manifest), ...rest);
 }
 
@@ -55,7 +62,7 @@ function placeOf(path: string): string {
 export function readOwnFile(language: string, path: string): Buffer {
   let file = path;
   try {
-    file = placeOf(path);
+    file = placeOf(path) ?? path;
     const bytes = readFileSync(file);
     const sha256 = ownFiles()[language]?.[path];
     const found = () => createHash("sha256").update(bytes).digest("hex");
@@ -76,6 +83,6 @@ const checked = new Set<string>();
 export function checkOwnFiles(language: string): void {
   if (checked.has(language)) return;
   for (const path of Object.keys(ownFiles()[language] ?? {}))
-    readOwnFile(language, path);
+    if (hasOwnFile(path)) readOwnFile(language, path);
   checked.add(language);
 }
