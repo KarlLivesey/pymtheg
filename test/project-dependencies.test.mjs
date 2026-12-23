@@ -14,6 +14,7 @@ import { PassThrough, Readable } from "node:stream";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
+import { runGraphInWorker } from "../dist/cli/graph-runner.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { connect } from "./fixtures/mcp-graph/client.mjs";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -51,22 +52,28 @@ test("graph index names the packages that aren't downloaded and the command for 
         devDependencies: { app: "*", "@scope/util": "1.0.0" },
       }),
       "src/a.ts": "export const a = 1;\n",
+      "src/later.ts": "export const later = 1;\n",
+      ".git/HEAD": "ref: refs/heads/main\n",
       "tools/go.mod":
         "module example.com/tools\n\nrequire (\n\texample.com/There v1.0.0\n\texample.com/missing v0.2.0\n\texample.com/side v1.0.0 // indirect\n\texample.com/local v1.0.0\n)\n\nreplace example.com/local => ../local\n",
       "tools/main.go": "package main\n\nfunc main() {}\n",
     });
     // A download can create a lockfile even when some packages remain
-    // missing. Model that write without running a package manager.
-    const response = await executeGraph(
+    // missing. Model that write without running a package manager. The
+    // index waits in its worker for the answer this thread gives.
+    const response = await runGraphInWorker(
       { command: "index", root },
       {
+        signal: new AbortController().signal,
         settleDependencies: async (_, gaps) => {
           assert.equal(
             gaps.find((gap) => gap.language === "typescript").command,
             "npm install",
           );
           writeFileSync(join(root, "package-lock.json"), "{}");
-          return { typescript: "yes" };
+          // Meanwhile the user edits what is ignored.
+          writeFileSync(join(root, ".gitignore"), "src/later.ts\n");
+          return { answers: { typescript: "yes" }, waited: true };
         },
       },
     );
@@ -111,6 +118,9 @@ test("graph index names the packages that aren't downloaded and the command for 
     // A query does not look; only graph index does.
     const query = await executeGraph({ command: "status", root });
     assert.equal(query.dependencies, undefined);
+    // What changed during the question was read again: nothing is behind.
+    assert.deepEqual(query.staleFiles, []);
+    assert.equal(query.sync.complete, true);
     // A Cargo.lock its manifests have outgrown (a path dependency at a
     // version the lock does not pin): Cargo would update it, so what the
     // manifests declare is checked, not the stale pins.
