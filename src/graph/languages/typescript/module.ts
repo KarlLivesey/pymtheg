@@ -474,7 +474,7 @@ export function typescriptAnalysis(
       // them over worker threads when free memory holds more than one
       // worker's heap (analysis-parallel.ts). Test hooks run in this thread.
       const workers = analysisWorkers(
-        model.groups.length,
+        model,
         files.length,
         context.reservedMemory,
       );
