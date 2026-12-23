@@ -244,7 +244,8 @@ async function carryOut(
  * Finds what isn't downloaded and settles each language's answer: the
  * remembered one, the user's (when `ask` is given and the checkout is
  * trusted), else the temp copy where there is one, else no. Carries it out
- * and returns the answers for the index run.
+ * and returns the answers for the index run, and whether it `waited`: asked
+ * a question or ran a program, so that the project may have changed.
  */
 export async function settleDependencies(
   root: string,
@@ -261,10 +262,15 @@ export async function settleDependencies(
     write: (text: string) => void;
     signal?: AbortSignal | undefined;
   },
-): Promise<{ answers: DependencyAnswers; failures: DownloadFailure[] }> {
+): Promise<{
+  answers: DependencyAnswers;
+  failures: DownloadFailure[];
+  waited: boolean;
+}> {
   const failures: DownloadFailure[] = [];
+  let waited = false;
   const gaps = options.gaps ?? (await dependencyGaps(root));
-  if (!gaps.length) return { answers: {}, failures };
+  if (!gaps.length) return { answers: {}, failures, waited };
   const { write, signal } = options;
   let remembered: DependencyAnswers = {};
   let trusted = false;
@@ -295,6 +301,7 @@ export async function settleDependencies(
       if (missing.every((name) => said[language]?.includes(name)))
         answer = "no";
       else {
+        waited = true;
         const given = await options.ask(own);
         asked = true;
         answer = given?.answer;
@@ -328,12 +335,14 @@ export async function settleDependencies(
     answers[language] = answer;
     const failedMissing: string[] = [];
     for (const gap of own) {
-      if (answer !== "no" && !(answer === "temp" && language === "rust"))
+      if (answer !== "no" && !(answer === "temp" && language === "rust")) {
+        waited = true;
         write(
           answer === "yes"
             ? `Running \`${gap.command}\` in ${gap.directory === "." ? "the project" : gap.directory + "/"}\n`
             : `Downloading ${packageList(gap.missing)} into ${gap.tempCopy}\n`,
         );
+      }
       const failed = await carryOut(root, gap, answer, write, signal);
       if (failed) {
         failures.push({ language, directory: gap.directory, error: failed });
@@ -353,5 +362,5 @@ export async function settleDependencies(
       );
     }
   }
-  return { answers, failures };
+  return { answers, failures, waited };
 }

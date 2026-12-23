@@ -204,10 +204,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
       // call gave, else the remembered one, else the temp copy where there
       // is one; nothing is asked here. The index's own inventory finds them.
       let failures: DownloadFailure[] = [];
-      const settle = async (
-        root: string,
-        gaps: readonly DependencyGap[],
-      ): Promise<GraphRequest["dependencyAnswers"]> => {
+      const settle = async (root: string, gaps: readonly DependencyGap[]) => {
         const settled = await settleDependencies(root, {
           gaps,
           given: request.dependencyAnswers,
@@ -226,7 +223,7 @@ export function serveGraphRequests(options: GraphWorkerOptions = {}): void {
           signal,
         });
         failures = settled.failures;
-        return settled.answers;
+        return settled;
       };
       const response = await executeGraph(request, {
         ...(inventory
