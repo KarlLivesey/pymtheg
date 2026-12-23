@@ -323,7 +323,9 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
   ]);
   try {
     const registry = await discoverLanguages();
-    const session = indexSession({ registry });
+    // It may keep a program, as the sync process may: the resolver's index is
+    // kept, and the tests compare it with a new one each time it is used.
+    const session = indexSession({ registry, programBytes: 2 ** 30 });
     const index = () => executeGraph({ command: "index", root }, { session });
     assert.equal((await index()).sync.complete, true);
     for (const [step, [name, change]] of steps.entries()) {
@@ -335,6 +337,7 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       // that file, the key hashes only it again, once: each link is resolved
       // in one pass (each kept value checked against a remake under the
       // tests, C-56).
+      if (step < 2) assert.equal(graphWork.counts["go.indexChecked"], 1, name);
       if (step < 2)
         assert.deepEqual(
           [
