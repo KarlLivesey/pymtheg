@@ -4,14 +4,16 @@
 
 This release gives many more Rust links a target, takes less processor work for a first index, and fixes three faults in how Go code is read.
 
-Upgrading from 0.9.1 does not change your planning database. Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project. If you trust a Rust project and use Rust 1.98.1 or 1.99.0, rust-analyzer runs once more as well.
+Upgrading from 0.9.1 does not change your planning database. Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project.
+
+**If you trust a Rust project, run `pymtheg graph index` once after upgrading.** Until then, Rust answers come from the code's syntax only and the new links below do not show. The command line says so. An agent's MCP server does this by itself in the background once it has been restarted.
 
 ### More Rust links
 
 These need a trusted project with rust-analyzer. Over ten public Rust projects, links with a known target rose from 89.2% to 90.5% in our tests.
 
 - Calls such as `PathBuf::from("a")`, `"a".to_owned()` or `name.clone()` now lead to the library code that runs. Pymtheg reads the library's own source to tell which code that is. Where the source does not settle it, the link still has no target (#2575).
-- An item whose name is written in a macro call, such as a constant in a `bitflags!` block or a struct in `pin_project!`, now shows in search, in outlines and in Studio, and links to it have a target. If you link a requirement to such an item, a change anywhere in that macro call marks the link as changed. A change to the macro itself is not noticed (#2568).
+- An item whose name is written in a macro call, such as a constant in a `bitflags!` block or a struct in `pin_project!`, now shows in search, in outlines and in Studio, and links to it have a target. If you link a requirement to such an item, a change anywhere in that macro call marks the link as changed after the next `pymtheg graph index`. After an edit to Rust code, and until that index, the link reads `unverifiable`. A change to the macro itself is not noticed (#2568, #2579).
 - A few links that had a target no longer have one, because the code they lead to may exist only in tests: 5 of about 420,000 in our tests (#2568).
 
 ### Less work for a first index
@@ -21,7 +23,7 @@ These need a trusted project with rust-analyzer. Over ten public Rust projects, 
 ### Go fixes
 
 - When a parameter had the same name as a type, as in `func parse(status string, next status)`, later uses of the type in the same signature were misread, and calls such as `next.Valid()` had no target. They now have one (#2574).
-- In a list of ten or more parameters that share one type, most of the names were read as types, which gave false links (#2574).
+- In a list of ten or more parameters that share one type, all names but the last nine were read as types, which gave false links (#2574).
 - `const A, B = 1, 2` no longer adds a constant named `,` to the graph (#2574).
 
 ## 0.9.1
