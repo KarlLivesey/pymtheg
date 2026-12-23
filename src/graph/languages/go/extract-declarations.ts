@@ -31,12 +31,12 @@ import {
   addSymbol,
   contains,
   declare,
-  declareParameters,
   type GoExtractor,
   signatureData,
   scoped,
   typeParams,
   walkChildren,
+  walkSignature,
   walkTypeParams,
   within,
 } from "./extract-base.js";
@@ -255,8 +255,7 @@ function functionDeclaration(ex: GoExtractor, node: Node): void {
       ex,
       () => {
         walkTypeParams(ex, typeParameters);
-        declareParameters(ex, parameters);
-        declareParameters(ex, result);
+        walkSignature(ex, node);
         const body = fieldOf(node, "body");
         // A body-level := can write a parameter or named result.
         if (body && !ex.declarationsOnly) functionBody(ex, key, result, body);
@@ -311,6 +310,9 @@ function methodDeclaration(ex: GoExtractor, node: Node): void {
           addLink(ex, "receiver", receiverType, range(typeNode), {
             t: { n: receiverType },
           });
+        walkTypeParams(ex, typeParameters);
+        walkSignature(ex, node);
+        // After the signature, whose types do not see it either.
         const receiverName = fieldOf(declaration, "name");
         if (receiverName && receiverType !== "?")
           declare(
@@ -319,9 +321,6 @@ function methodDeclaration(ex: GoExtractor, node: Node): void {
             { k: "val", t: { n: receiverType } },
             { at: receiverName, parameter: true },
           );
-        walkTypeParams(ex, typeParameters);
-        declareParameters(ex, parameters);
-        declareParameters(ex, result);
         const body = fieldOf(node, "body");
         if (body && !ex.declarationsOnly) functionBody(ex, key, result, body);
       },

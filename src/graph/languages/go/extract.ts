@@ -22,10 +22,10 @@ import {
 import {
   addLink,
   declare,
-  declareParameters,
   type GoExtractor,
   scoped,
   walkChildren,
+  walkSignature,
   write,
 } from "./extract-base.js";
 import { specDescs, valueSpecs } from "./extract-declarations.js";
@@ -311,8 +311,7 @@ function walkNode(ex: GoExtractor, node: Node): void {
       const returns = ex.returns;
       ex.returns = undefined;
       scoped(ex, () => {
-        declareParameters(ex, fieldOf(node, "parameters"));
-        declareParameters(ex, fieldOf(node, "result"));
+        walkSignature(ex, node);
         const body = fieldOf(node, "body");
         if (body) walkChildren(ex, body);
       });
@@ -322,8 +321,10 @@ function walkNode(ex: GoExtractor, node: Node): void {
     case "return_statement":
       ex.returns?.push(returnedValues(ex, node));
       return walkChildren(ex, node);
-    case "parameter_list":
-      return declareParameters(ex, node, false);
+    case "function_type":
+    case "method_elem":
+      // A type's signature: its names declare nothing.
+      return walkSignature(ex, node, false);
     case "field_declaration": {
       const type = fieldOf(node, "type");
       if (type) walk(ex, type);
