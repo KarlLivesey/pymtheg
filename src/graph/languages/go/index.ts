@@ -22,8 +22,9 @@ import type {
 } from "../../types.js";
 import { count, stage } from "../../work.js";
 import { retryNextRun } from "../../dependency-inputs.js";
+import { InstallationError } from "../../installation-error.js";
 import { readDeclarations } from "./compiled-reader.js";
-import { dependencyReadsFolder } from "./dependency-cache.js";
+import { dependencyReadsFolder, type FailedRead } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
 import { createGoExtractor, extractGoFile } from "./extract.js";
 import { syntaxFailure } from "./failure.js";
@@ -135,11 +136,11 @@ async function dependencyParser({
   contextFiles,
   root,
 }: ProjectAnalysisContext): Promise<
-  (DependencySource & { broken?: unknown }) | undefined
+  (DependencySource & { broken?: InstallationError }) | undefined
 > {
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
-  const source: DependencySource & { broken?: unknown } = {
+  const source: DependencySource & { broken?: InstallationError } = {
     parse(path, text) {
       if (source.broken) throw source.broken;
       try {
@@ -147,7 +148,7 @@ async function dependencyParser({
       } catch (error) {
         // The resolver leaves the one link open and goes on, so the analysis
         // looks here when it is done.
-        source.broken = error;
+        if (error instanceof InstallationError) source.broken = error;
         throw error;
       }
     },
@@ -164,7 +165,7 @@ async function dependencyParser({
  */
 function reportUnreadable(
   { notice, dependencyInputs }: ProjectAnalysisContext,
-  unreadable: DependencySource["unreadable"],
+  unreadable: Iterable<readonly [string, FailedRead]>,
 ): void {
   if (dependencyInputs?.previous.size) dependencyInputs.refreshed = true;
   for (const [file, { failed, transient }] of unreadable) {
@@ -518,7 +519,7 @@ async function analyze(
     ),
   );
   if (dependencySource?.broken) throw dependencySource.broken;
-  reportUnreadable(context, dependencySource?.unreadable ?? new Map());
+  reportUnreadable(context, dependencySource?.unreadable ?? []);
   for (const [path, group] of notes) {
     const result = next.get(path)!;
     result.links = result.links.map((link, index) => {

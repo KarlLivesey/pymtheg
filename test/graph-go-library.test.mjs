@@ -674,12 +674,13 @@ async function oneSavedGraph(modules) {
     // warns and tries it again.
     await writeFile(reader, bytes);
     await writeFile(dependency, stopping);
-    for (const _ of ["read", "not changed"]) {
+    for (const run of ["first", "nothing changed"]) {
       const { counts, warnings } = graph("index");
-      assert.equal(counts.unresolved, 1);
+      assert.equal(counts.unresolved, 1, run);
       assert.deepEqual(
         warnings.map(({ code }) => code),
         ["go-dependency-unreadable"],
+        run,
       );
     }
     await writeFile(dependency, readable);
