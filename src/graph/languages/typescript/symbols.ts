@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { createHash } from "node:crypto";
-import type { SourceRange, SymbolDraft } from "../../types.js";
+import type { Json, SourceRange, SymbolDraft } from "../../types.js";
 import {
   anchorOf,
   containerOf,
@@ -12,8 +12,10 @@ import {
   rangeOf,
 } from "./symbols-anchor.js";
 import { localBindingKind } from "./symbols-local.js";
+import { walkedFile } from "./symbols-walk.js";
 import {
   isFunctionLike,
+  isJsFile,
   isScopedDeclaration,
   isStatic,
   outerExpression,
@@ -193,13 +195,7 @@ function computeIdentity(anchor: ts.Node): string {
  * holds it, with that declaration's block and callback scopes, as
  * `[param].name` or `[local].name`. It ranks after named declarations.
  */
-export function localBinding(node: ts.Node): SymbolDraft | undefined {
-  const draft = localBindingDraft(node);
-  return draft && { key: keyOf(node), ...draft };
-}
-function localBindingDraft(
-  node: ts.Node,
-): Omit<SymbolDraft, "key"> | undefined {
+function localBindingDraft(node: ts.Node): Draft | undefined {
   const kind = localBindingKind(node);
   if (!kind) return undefined;
   const owner = enclosingAnchor(node);
@@ -224,7 +220,19 @@ export const MODULE_KEY = "module";
  * computed from the file's syntax alone, so a file in two programs has the
  * same keys; they are only unique within the file.
  */
-const fileKeys = new WeakMap<ts.SourceFile, Map<ts.Node, string>>();
+const fileKeys = new WeakMap<ts.SourceFile, FileKeys>();
+interface FileKeys {
+  readonly keys: ReadonlyMap<ts.Node, string>;
+  /** What each node that has a symbol declares, in source order. */
+  readonly declared: ReadonlyMap<ts.Node, Declared>;
+}
+/** What a node declares: an object member, a local binding (a leaf), or the
+ * symbol of a node that anchors one. */
+export interface Declared {
+  readonly role: "member" | "local" | "anchor";
+  readonly symbol: SymbolDraft;
+}
+type Draft = Omit<SymbolDraft, "key">;
 /**
  * How a file's compiler text spells names back to the source's (rename.ts:
  * locally bound `require`/`module`/`exports` reach the compiler under fresh
@@ -241,39 +249,32 @@ export function setKeyNames(
 ): void {
   if (!fileKeys.has(file)) keyNames.set(file, restore);
 }
-function keysOf(file: ts.SourceFile): Map<ts.Node, string> {
+function keysOf(file: ts.SourceFile): FileKeys {
   const known = fileKeys.get(file);
   if (known) return known;
   const groups = new Map<string, { node: ts.Node; range: SourceRange }[]>();
   const restore = keyNames.get(file) ?? ((text: string) => text);
-  const add = (
-    node: ts.Node,
-    kind: string,
-    identity: string,
-    range: SourceRange,
-  ) => {
-    const group = `${kind}:${restore(identity)}`;
+  const drafts: [ts.Node, Declared["role"], Draft][] = [];
+  for (const node of walkedFile(file).candidates) {
+    const anchor = anchorOf(node);
+    let role: Declared["role"] = "anchor";
+    let draft: Draft | undefined;
+    if (anchor === node) draft = anchorDraft(node);
+    else if (!anchor) {
+      draft = memberDraft(node);
+      role = draft ? "member" : "local";
+      draft ??= localBindingDraft(node);
+    }
+    if (!draft) continue;
+    // An overload's later signatures share the first one's symbol.
+    if (role !== "member" || overloadHead(node) === node)
+      drafts.push([node, role, draft]);
+    if (node === file) continue;
+    const group = `${draft.kind}:${restore(draft.identity)}`;
     let members = groups.get(group);
     if (!members) groups.set(group, (members = []));
-    members.push({ node, range });
-  };
-  // Every node the extractor may make a symbol of, by the same predicates.
-  const walk = (node: ts.Node): void => {
-    const anchor = anchorOf(node);
-    if (anchor === node) {
-      if (!ts.isSourceFile(node))
-        add(node, kindOf(node), identityOf(node), rangeOf(node));
-    } else if (!anchor) {
-      const member = memberDraft(node);
-      if (member) add(node, member.kind, member.identity, member.range);
-      else {
-        const local = localBindingDraft(node);
-        if (local) add(node, local.kind, local.identity, local.range);
-      }
-    }
-    ts.forEachChild(node, walk);
-  };
-  walk(file);
+    members.push({ node, range: draft.range });
+  }
   const keys = new Map<ts.Node, string>([[file, MODULE_KEY]]);
   const used = new Set<string>([MODULE_KEY]);
   for (const [group, members] of groups) {
@@ -289,11 +290,42 @@ function keysOf(file: ts.SourceFile): Map<ts.Node, string> {
       keys.set(node, key);
     });
   }
-  fileKeys.set(file, keys);
-  return keys;
+  const declared = new Map(
+    drafts.map(([node, role, draft]): [ts.Node, Declared] => [
+      node,
+      { role, symbol: { key: keys.get(node)!, ...draft } },
+    ]),
+  );
+  const found = { keys, declared };
+  fileKeys.set(file, found);
+  return found;
 }
+/** An anchor's symbol. */
+function anchorDraft(node: ts.Node): Draft {
+  const data: { [key: string]: Json } = {};
+  if (ts.isSourceFile(node)) {
+    data.declarationFile = node.isDeclarationFile;
+    data.javascript = isJsFile(node);
+  }
+  if (isScopedDeclaration(node)) data.scoped = true;
+  return {
+    name: nameOf(node),
+    kind: kindOf(node),
+    identity: identityOf(node),
+    range: rangeOf(node),
+    ...(Object.keys(data).length ? { data } : {}),
+  };
+}
+/** What a node declares, if anything. The symbol is the caller's own. */
+export function declaredAt(node: ts.Node): Declared | undefined {
+  const found = keysOf(node.getSourceFile()).declared.get(node);
+  return found && { role: found.role, symbol: { ...found.symbol } };
+}
+/** Every symbol a file declares, in source order. */
+export const declaredIn = (file: ts.SourceFile): SymbolDraft[] =>
+  Array.from(keysOf(file).declared.values(), ({ symbol }) => ({ ...symbol }));
 export function keyOf(anchor: ts.Node): string {
-  const key = keysOf(anchor.getSourceFile()).get(anchor);
+  const key = keysOf(anchor.getSourceFile()).keys.get(anchor);
   if (key === undefined)
     throw Error(
       `No symbol key for ${ts.SyntaxKind[anchor.kind]} in ${anchor.getSourceFile().fileName}`,
@@ -366,7 +398,7 @@ export function objectMember(node: ts.Node): SymbolDraft | undefined {
   const draft = memberDraft(node);
   return draft && { key: keyOf(node), ...draft };
 }
-function memberDraft(node: ts.Node): Omit<SymbolDraft, "key"> | undefined {
+function memberDraft(node: ts.Node): Draft | undefined {
   const parent = node.parent;
   if (!parent) return undefined;
   const literal = ts.isObjectLiteralExpression(parent);
