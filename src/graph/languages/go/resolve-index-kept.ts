@@ -45,8 +45,8 @@ interface KeptIndex {
  */
 const SYMBOL_BYTES = 1024;
 const mayKeep = (r: GoResolver) =>
-  r.context.symbols.length * SYMBOL_BYTES <=
-  (r.context.kept?.programBytes ?? 0) / 8;
+  r.context.kept?.programBytes !== undefined &&
+  r.context.symbols.length * SYMBOL_BYTES <= r.context.kept.programBytes / 8;
 
 const nameOf = (r: GoResolver) =>
   r.ignoreLossy ? "go:index-lossless" : "go:index";
@@ -79,11 +79,14 @@ function moveSymbols(r: GoResolver, { index, madeFrom }: KeptIndex): void {
   for (const now of r.context.symbols)
     if (madeFrom.get(now.id) !== now) {
       madeFrom.set(now.id, now);
-      moved.push([index.symbolsById.get(now.id)!, now]);
+      // One of a file that the index left out has none there.
+      const own = index.symbolsById.get(now.id);
+      if (own) moved.push([own, now]);
     }
   const fileKey = ({ file, key }: GraphSymbol) => `${file}\u0000${key}`;
   for (const [own] of moved) index.byFileKey.delete(fileKey(own));
   for (const [own, now] of moved) {
+    delete own.data;
     Object.assign(own, now);
     index.byFileKey.set(fileKey(own), own);
     index.embedsBySource.delete(own.id);

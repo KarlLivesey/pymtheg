@@ -122,11 +122,19 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
   for (const [path, text] of Object.entries(files)) write(path, text);
   const edit = (path, from, to) => write(path, files[path].replace(from, to));
   const steps = [
-    ["a body edit", () => edit("box/box.go", "{1, 2}", "{3, 4}")],
+    [
+      "a body edit that moves what follows",
+      () => edit("box/box.go", "b.W * b.H", "b.W * b.H * 1"),
+    ],
     [
       "the body edit is reverted",
       () => write("box/box.go", files["box/box.go"]),
     ],
+    [
+      "a comment moves a type and what it embeds",
+      () => edit("prt/t.go", "type T", "// T has a Base.\ntype T"),
+    ],
+    ["the comment goes", () => write("prt/t.go", files["prt/t.go"])],
     [
       "a file declaring an implementer",
       () =>
@@ -337,7 +345,7 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       // that file, the key hashes only it again, once: each link is resolved
       // in one pass (each kept value checked against a remake under the
       // tests, C-56).
-      if (step < 2) assert.equal(graphWork.counts["go.indexChecked"], 1, name);
+      if (step < 4) assert.equal(graphWork.counts["go.indexChecked"], 1, name);
       if (step < 2)
         assert.deepEqual(
           [
