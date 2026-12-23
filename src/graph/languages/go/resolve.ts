@@ -55,7 +55,12 @@ import {
   eachVariantReachable,
 } from "./resolve-build.js";
 import { denote, select } from "./resolve-denote.js";
-import { implementsKeyParts, implementsLinks } from "./resolve-implements.js";
+import {
+  applyImplements,
+  decideImplements,
+  implementsKeyParts,
+  type ImplementsDecisions,
+} from "./resolve-implements.js";
 import { compareText, indexFolders, push2 } from "./resolve-index.js";
 import { indexOrKept } from "./resolve-index-kept.js";
 import {
@@ -108,7 +113,7 @@ export interface Embed {
 /**
  * One Go module's resolution: the indexed facts, the lookup memos and the
  * hop budget (`HopBudget`, resolve-memo.ts). The run over every link is
- * `runGoResolver`; the lookups themselves are plain functions over this
+ * `finishGoResolver`; the lookups themselves are plain functions over this
  * record in the `resolve-*.ts` files beside this one.
  */
 export interface GoResolver extends HopBudget {
@@ -160,11 +165,6 @@ export interface GoResolver extends HopBudget {
   memberMethodNames: Map<string, Set<string>>;
   embedsBySource: Map<string, Embed[]>;
   implementers: Map<string, GraphSymbol[]>;
-  /**
-   * Told what the types of each file implement (`implementersByFile`), before
-   * any link is decided: it may add files, with their links, to the scope.
-   */
-  implementersFound?: (found: ReadonlyMap<string, string>) => void;
   /** Proven implementers plus types not refuted (an external embedded type might supply a method). */
   possible: Map<string, GraphSymbol[]>;
   /** Interfaces whose method set is fully known, so their implementer list is complete. */
@@ -299,10 +299,7 @@ export function createGoResolver(
       unreadable: source?.unreadable ?? new Map<string, FailedRead>(),
       absent: source?.absent ?? new Set<string>(),
       packages: new Map(),
-      packageName: (origin, path) => {
-        const found = dependencyName(r, origin, path);
-        return found && "name" in found ? found.name : undefined;
-      },
+      packageName: (origin, path) => dependencyName(r, origin, path),
     },
   };
   return r;
@@ -323,12 +320,22 @@ function beginDecisionFile(r: GoResolver, path: string): void {
     memoNextFile(memo);
 }
 
-export function runGoResolver(
+/** What is known before any link is decided: the index, and what implements
+ * what. The files whose links are decided may grow after it. */
+export const startGoResolver = (r: GoResolver): ImplementsDecisions =>
+  stageSync("go.globalIndex", () => {
+    indexFolders(r);
+    const parts = implementsKeyParts(r);
+    indexOrKept(r, parts.key);
+    return decideImplements(r, parts);
+  });
+export function finishGoResolver(
   r: GoResolver,
+  decisions: ImplementsDecisions,
   linkProgress?: ProjectAnalysisContext["linkProgress"],
 ): ResolutionResult {
   const added: AddedLink[] = [];
-  indexGlobalFacts(r, added);
+  useImplements(r, decisions, added);
   const scope = r.context.resolutionFiles;
   toolchainImplementsLinks(r.toolchainRoute, added, scope);
   for (const pkg of r.pkgs.values())
@@ -587,29 +594,28 @@ function shadow(r: GoResolver, path: string): GoResolver {
         absent: r.dependencies.absent,
       },
     );
-    indexGlobalFacts(r.shadowResolver, []);
+    useImplements(r.shadowResolver, startGoResolver(r.shadowResolver), []);
   }
   beginDecisionFile(r.shadowResolver, path);
   return r.shadowResolver;
 }
 
-function indexGlobalFacts(r: GoResolver, added: AddedLink[]): void {
-  stageSync("go.globalIndex", () => {
-    indexFolders(r);
-    const parts = implementsKeyParts(r);
-    indexOrKept(r, parts.key);
-    implementsLinks(r, added, parts);
-    if (lookupProbe.forget)
-      for (const memo of [
-        r.memo,
-        r.values,
-        r.views,
-        r.selections,
-        r.hiddenMemo,
-        r.externalMemo,
-      ])
-        memoClearShared(memo);
-  });
+function useImplements(
+  r: GoResolver,
+  decisions: ImplementsDecisions,
+  added: AddedLink[],
+): void {
+  applyImplements(r, decisions, added);
+  if (lookupProbe.forget)
+    for (const memo of [
+      r.memo,
+      r.values,
+      r.views,
+      r.selections,
+      r.hiddenMemo,
+      r.externalMemo,
+    ])
+      memoClearShared(memo);
 }
 
 /** The failed files a link certainly depends on (see `involvedCause`). */

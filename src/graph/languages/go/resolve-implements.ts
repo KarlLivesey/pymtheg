@@ -65,11 +65,10 @@ interface ImplementsRecord {
   reuse: ImplementsReuse;
 }
 
-export function implementsLinks(
+export function decideImplements(
   r: GoResolver,
-  added: AddedLink[],
-  parts = implementsKeyParts(r),
-): void {
+  parts: ReturnType<typeof implementsKeyParts>,
+): ImplementsDecisions {
   // C-56: the decisions are used again under a key of everything they are
   // made from: a session keeps them. Under another key they are made again,
   // from the last record where an edit cannot change them (C-56c). The
@@ -134,17 +133,11 @@ export function implementsLinks(
   // Saved for the next session too (session-saved.ts): it is checked as
   // a kept one, by its key and `previousFor`, before anything is reused.
   kept?.set(name, RECORD, record, { save: true });
-  const decisions = record.decisions;
-  r.implementersFound?.(implementersByFile(r, decisions));
   // Under the test suite the decisions cross JSON before they are used, so
   // every Go test shows they are plain data, as a kept value must be.
-  applyImplements(
-    r,
-    process.env.PYMTHEG_TEST === "1"
-      ? (JSON.parse(JSON.stringify(decisions)) as ImplementsDecisions)
-      : decisions,
-    added,
-  );
+  return process.env.PYMTHEG_TEST === "1"
+    ? (JSON.parse(JSON.stringify(record.decisions)) as ImplementsDecisions)
+    : record.decisions;
 }
 
 /**
@@ -154,7 +147,7 @@ export function implementsLinks(
  * files an edit elsewhere gives other links, whatever the edit was: a method
  * can come to a type through any number of embedded ones, or from a library.
  */
-function implementersByFile(
+export function implementersByFile(
   r: GoResolver,
   decisions: ImplementsDecisions,
 ): Map<string, string> {

@@ -58,10 +58,13 @@ function resultOf(
   rows: Rows,
   row: Row,
   light: boolean,
+  kinds?: readonly string[],
 ): ParseResult {
   const { symbols, links } = light
     ? { symbols: [], links: [] }
-    : draftsOf(store, rows, Number(row.id), analysedLinkDrafts);
+    : draftsOf(store, rows, Number(row.id), (...of) =>
+        analysedLinkDrafts(...of, kinds),
+      );
   return {
     status: statusOf(row),
     ...failureOf(row.failure),
@@ -100,6 +103,7 @@ function fileAt(
   rows: Rows,
   path: string,
   light = false,
+  kinds?: readonly string[],
 ): GraphFile | undefined {
   const row = fileRow(store, rows, path);
   if (!row) return undefined;
@@ -110,17 +114,18 @@ function fileAt(
     hash: row.hash as string,
     module: textOf(row.module),
     version: textOf(row.version),
-    result: resultOf(store, rows, row, light),
+    result: resultOf(store, rows, row, light, kinds),
   };
 }
 const filesOf = (
   store: NumberedStore,
   paths: (rows: Rows) => readonly string[],
   light = false,
+  kinds?: readonly string[],
 ): GraphFile[] =>
   read(store, (rows) =>
     orderedPaths(paths(rows)).flatMap(
-      (path) => fileAt(store, rows, path, light) ?? [],
+      (path) => fileAt(store, rows, path, light, kinds) ?? [],
     ),
   );
 export const getFile = (
@@ -132,7 +137,8 @@ export const files = (store: NumberedStore): GraphFile[] =>
 export const filesAt = (
   store: NumberedStore,
   paths: readonly string[],
-): GraphFile[] => filesOf(store, () => paths);
+  linkKinds?: readonly string[],
+): GraphFile[] => filesOf(store, () => paths, false, linkKinds);
 /** `filesAt` without each result's symbols and links. */
 export const lightFilesAt = (
   store: NumberedStore,
