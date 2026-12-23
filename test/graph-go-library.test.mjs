@@ -862,7 +862,7 @@ test("a member of a dependency type is its declaring owner, read from the module
               code === "go-dependency-unreadable" &&
               message.includes(`example.org/${name}@v1.0.0/${name}.go`) &&
               message.includes(
-                name === "deep" ? "reader stopped" : "more than 64 MiB",
+                name === "deep" ? "reader stopped" : "more than 1 MiB",
               ),
           ),
           JSON.stringify(report.notices),
