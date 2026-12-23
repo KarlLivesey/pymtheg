@@ -41,7 +41,7 @@ import {
   featureGates,
   fileConditions,
 } from "./toolchain-feature-gates.js";
-import { waitingPackages, whyOff } from "./toolchain-features.js";
+import { offFiles, waitingPackages, whyOff } from "./toolchain-features.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
@@ -86,7 +86,7 @@ export interface RouteAnswers {
   allFeaturesBuilds?: PackageBuilds[];
   /** Files answered by the all-features pass, with its configuration. */
   configurations?: ReadonlyMap<string, string>;
-  /** The conditions of the files the default pass did not index. */
+  /** The conditions of the files the default pass has off as a whole. */
   fileConditions?: ReadonlyMap<string, string[]>;
   /** Why links that wait for a feature have no answer. */
   whyOff?: string;
@@ -394,12 +394,12 @@ async function route(
       !indexed.has(file.path) &&
       !(file.path in withheld),
   );
+  const builds = run.builds ?? [];
   const conditions =
     !partial.length && !plan.manifest
-      ? fileConditions(unindexed, rust, contexts)
+      ? offFiles(fileConditions(rust, contexts), rust, unindexed, builds)
       : new Map<string, string[]>();
   const gates = featureGates(conditions);
-  const builds = run.builds ?? [];
   const waiting =
     !partial.length && !plan.manifest
       ? waitingPackages(rust, builds, conditions)
@@ -436,6 +436,7 @@ async function route(
           (second) => (allFeaturesBuilds = second),
         )
       : undefined;
+  const why = whyOff(allFeatures);
   request.note({
     status: "available",
     rustAnalyzer: install.analyzer,
@@ -480,7 +481,7 @@ async function route(
       configuration,
       configurations,
     ),
-    whyOff: whyOff(allFeatures),
+    ...(why ? { whyOff: why } : {}),
     fileConditions: conditions,
     ...(run.builds ? { builds: run.builds } : {}),
     ...(allFeaturesBuilds ? { allFeaturesBuilds } : {}),

@@ -109,9 +109,16 @@ function dropOtherVersions(
 /**
  * Takes out the pass's answers that name an item it also names, in code both
  * runs have, where the first run names another: which of the two is meant
- * there depends on the features, so nothing says it for the rest.
+ * there depends on the features, so nothing says it for the rest. An item
+ * that has conditions of its own is left to the analysis, which asks if they
+ * hold for the code that names it (index-builds.ts, `narrowBuilds`).
  */
-function dropWhatDiffers(pass: JoinOutcome, joined: JoinOutcome): number {
+function dropWhatDiffers(
+  pass: JoinOutcome,
+  joined: JoinOutcome,
+  files: Files,
+  projectId: string,
+): number {
   const named = (from: JoinOutcome, file: string, index: number) => {
     const library = from.libraryAnswers.get(file)?.get(index);
     return library
@@ -126,6 +133,14 @@ function dropWhatDiffers(pass: JoinOutcome, joined: JoinOutcome): number {
       const second = named(pass, file, index);
       if (first && second && first !== second) differs.add(second);
     }
+  if (differs.size)
+    for (const file of files)
+      fileFacts(projectId, file).symbols.forEach(({ id }, index) => {
+        const { conditions } = (file.result.symbols[index]?.data ?? {}) as {
+          conditions?: string[];
+        };
+        if (conditions?.length) differs.delete(id);
+      });
   let dropped = 0;
   if (differs.size)
     for (const [file, group] of groups.flatMap((answers) => [...answers]))
@@ -281,7 +296,12 @@ export async function allFeaturesPass(
   for (const [file, own] of pass.items)
     if (answered.has(file)) items.set(file, own);
   dropOtherVersions(pass, items, args.rust, args.projectId);
-  const differs = dropWhatDiffers(pass.joined, joined);
+  const differs = dropWhatDiffers(
+    pass.joined,
+    joined,
+    args.rust,
+    args.projectId,
+  );
   for (const [file, group] of pass.joined.answers)
     if (answered.has(file)) {
       joined.answers.set(file, group);

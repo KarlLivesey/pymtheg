@@ -84,22 +84,20 @@ function requiredFeatureRoots(
 }
 
 /**
- * The conditions each of these files is compiled under: those of the `mod`
+ * The conditions each file is compiled under, if any: those of the `mod`
  * declarations above it and the features its Cargo target requires.
  */
 export function fileConditions(
-  files: readonly GraphFile[],
   rust: readonly GraphFile[],
   contexts: readonly { path: string; text?: string | undefined }[],
 ): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  if (!files.length) return out;
   const folders = gatedModuleFolders(rust);
   const byPath = new Map(rust.map((file) => [file.path, file]));
   const targets = [...requiredFeatureRoots(contexts)].map(
     ([root, features]) => ({ features, reached: moduleFiles([root], byPath) }),
   );
-  for (const { path } of files) {
+  for (const { path } of rust) {
     const module = path.replace(/(\/mod)?\.rs$/, "");
     const conditions = [
       ...targets.flatMap(({ features, reached }) =>

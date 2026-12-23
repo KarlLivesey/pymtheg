@@ -284,7 +284,8 @@ export function decideToolchain(
         const waits = [...(outer ?? []), ...own].find(
           (each) => wantedFeatures(each).length,
         );
-        const featureGate = waits && `${waits}; ${toolchain.whyOff}`;
+        const featureGate =
+          waits && toolchain.whyOff && `${waits}; ${toolchain.whyOff}`;
         const known = resolutions.get(facts[i]!.links[j]!.id);
         if (
           !gate &&
