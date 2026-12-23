@@ -36,6 +36,10 @@ export function goEditor({
     "interface",
     "implemented",
     "implemented",
+    "member",
+    "member",
+    "member-gone",
+    "type-renamed",
     "embed",
     "embed",
     "import",
@@ -148,6 +152,43 @@ export function goEditor({
           kind,
           text: source + `\ntype ${name} interface { String() string }\n`,
         };
+      }
+      // A type or interface that others may embed gains a member, loses one
+      // or goes.
+      case "member": {
+        const types = [
+          ...source.matchAll(/^type (\w+) (struct|interface) \{\n/gm),
+        ];
+        if (!types.length) break;
+        const [line, type, what] = pick(types);
+        const member = pick(["String() string", "Close() error", "Lock()"]);
+        return {
+          file,
+          kind,
+          text:
+            what === "struct"
+              ? `${source}\nfunc (*${type}) ${member} { panic(0) }\n`
+              : source.replace(line, `${line}\t${member}\n`),
+        };
+      }
+      case "member-gone": {
+        const members = [
+          ...source.matchAll(/^\t[A-Z]\w*(\(.*\).*| \*?[\w.]+)\n/gm),
+          ...source.matchAll(/^func \(\w+ \*?\w+\) \w+\(.*\).*\{ .* \}\n/gm),
+        ];
+        if (!members.length) break;
+        const { 0: line, index } = pick(members);
+        return {
+          file,
+          kind,
+          text: source.slice(0, index) + source.slice(index + line.length),
+        };
+      }
+      case "type-renamed": {
+        const types = [...source.matchAll(/^type \w+ /gm)];
+        if (!types.length) break;
+        const { 0: line, index } = pick(types);
+        return { file, kind, text: insert(index + line.length - 1, name) };
       }
       // An interface that types anywhere may implement, by methods of their
       // own or by ones that come to them from an embedded type or a library.

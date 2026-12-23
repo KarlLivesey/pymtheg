@@ -89,6 +89,15 @@ const files = {
   "prt/t.go":
     'package prt\n\nimport "example.com/m/pro"\n\ntype T struct{ pro.Base }\n',
   "pri/i.go": "package pri\n\ntype N = string\n",
+  // What an interface has from one it embeds, read through two packages.
+  "sel/s.go":
+    "package sel\n\ntype Old struct{ Kept int }\n\ntype New struct{ Kept int }\n\ntype Source interface{ Pick() Old }\n",
+  "sem/m.go":
+    'package sem\n\nimport "example.com/m/sel"\n\ntype Wider interface{ sel.Source }\n\nfunc Open() Wider { return nil }\n',
+  "sev/v.go":
+    'package sev\n\nimport "example.com/m/sem"\n\nvar Picked = sem.Open().Pick()\n',
+  "sew/w.go":
+    'package sew\n\nimport "example.com/m/sev"\n\nfunc Use() int { return sev.Picked.Kept }\n',
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
   "zz/present.go": "package box\n\nfunc Present() {}\n",
 };
@@ -230,6 +239,15 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
         write("pri/i.go", `${files["pri/i.go"]}\ntype M = int\n\n${text}\n`),
     ]),
     [
+      "the result of an embedded interface's method changes",
+      () => edit("sel/s.go", "Pick() Old", "Pick() New"),
+    ],
+    [
+      "an embedded interface goes",
+      () => edit("sel/s.go", "type Source interface{ Pick() Old }\n", ""),
+    ],
+    ["and comes back", () => write("sel/s.go", files["sel/s.go"])],
+    [
       "go.mod's module path changes",
       () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),
     ],
@@ -239,6 +257,8 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
   const ownDirectory = new Map([
     ["an import no declaration reads is added", [1, 3]],
     ["an import and its uses are renamed", [1, 3]],
+    // `Text` of another package's interface is no business of this one's.
+    ["an interface that a promoted method satisfies is added", [2, 2]],
   ]);
   try {
     const registry = await discoverLanguages();
