@@ -24,7 +24,13 @@ import {
   resultProgram,
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
-import { analyzeGroup, type GroupRun } from "./analysis-group.js";
+import {
+  analyzeGroup,
+  analyzeProjects,
+  type GroupRun,
+} from "./analysis-group.js";
+import { inGroupOrder, type GroupEvent } from "./analysis-order.js";
+import { projectRuns } from "./shared-projects.js";
 import { mergeTied } from "./analysis-merge.js";
 import { assume, failed, failedDigest } from "./analysis-results.js";
 import type { Scope } from "./analysis-session.js";
@@ -119,12 +125,46 @@ export function runAnalysis(
   sink?: ResultSink,
 ): AnalyzedFile[] {
   const analysis = openAnalysis(inputs, model, scope, sink);
-  for (const group of model.groups) {
-    // A scoped analysis that broke is not used: its other groups need not run.
-    if (scope?.broken) break;
-    analyzeGroup(analysis.run, group);
-  }
+  if (scope)
+    for (const group of model.groups) {
+      // One that broke is not used: its other groups need not run.
+      if (scope.broken) break;
+      analyzeGroup(analysis.run, group);
+    }
+  else analyzeAll(analysis.run, model, !!sink);
   return analysis.close();
+}
+
+/** Analyses every project group here, those that can share a program
+ * together; what they deliver is applied in the model's order. */
+function analyzeAll(run: GroupRun, model: ProjectModel, emitting: boolean) {
+  const arrive = inGroupOrder(run, emitting);
+  for (const indexes of projectRuns(model)) {
+    const groups = indexes.map((index) => model.groups[index]!);
+    const loadedBy: GroupRun["loadedBy"] = new Map();
+    const askedBy: GroupRun["askedBy"] = new Map();
+    let events: GroupEvent[] = [];
+    analyzeProjects(
+      {
+        ...run,
+        deliver: (path, result) => events.push({ deliver: [path, result] }),
+        retract: (path, message) => events.push({ retract: [path, message] }),
+        loadedBy,
+        askedBy,
+      },
+      groups,
+      (group) => {
+        arrive(indexes[groups.indexOf(group)]!, {
+          events,
+          loaded: loadedBy.get(group),
+          asked: askedBy.get(group),
+        });
+        events = [];
+        loadedBy.delete(group);
+        askedBy.delete(group);
+      },
+    );
+  }
 }
 
 /** An analysis in progress: its groups run through `run`, then `close`. */
