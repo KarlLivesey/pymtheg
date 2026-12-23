@@ -58,6 +58,7 @@ import { filterSettings } from "./source-filter.js";
 import {
   inventoryOf,
   registeredSource,
+  walkedSource,
   type InventorySource,
 } from "./live-inventory.js";
 import { moduleCaller } from "./commands-tracking.js";
@@ -100,8 +101,6 @@ export interface GraphRequest {
   };
   /** MCP: keep the given answers in .pymtheg/settings.json. */
   rememberDependencies?: boolean;
-  /** status: also report packages that are not downloaded (the CLI asks before it indexes). */
-  dependencyCheck?: boolean;
   /**
    * Internal (link batches, code-links-select.ts): `symbol` answers each
    * input's matches (`inputs`), one or not, as it does for a selector that
@@ -431,19 +430,13 @@ async function executeGraphOnce(
     let metadata =
       previousState ?? stageSync("command.metadata", () => readMetadata(store));
     const keptUnder = snapshotKey && completionKey(store);
-    const checkDependencies =
-      request.command === "index" || request.dependencyCheck;
+    const tree =
+      options.inventory ?? walkedSource(root, registry, sourceFilter);
+    const checkDependencies = request.command === "index";
     const capture = async () => {
       const scan = contextListing(metadata, checkDependencies);
       const inventory = await stage("command.inventory", () =>
-        inventoryOf(
-          root,
-          registry,
-          signal,
-          scan.collect,
-          sourceFilter,
-          options.inventory,
-        ),
+        inventoryOf(root, registry, signal, scan.collect, sourceFilter, tree),
       );
       // Only dependency checks need all paths, including unclaimed lockfiles.
       // Keep them with the walk that found them, even after a download.
@@ -453,7 +446,7 @@ async function executeGraphOnce(
       return { scan, inventory, walked };
     };
     let { scan, inventory, walked } = await capture();
-    if (request.command === "index" && options.settleDependencies) {
+    if (checkDependencies && options.settleDependencies && !options.syncHeld) {
       const gaps = await stage("command.dependencies", () =>
         dependencyGaps(root, walked),
       );
@@ -461,8 +454,8 @@ async function executeGraphOnce(
         ? await options.settleDependencies(root, gaps)
         : undefined;
       if (answers) request = { ...request, dependencyAnswers: answers };
-      if (Object.values(answers ?? {}).includes("yes"))
-        ({ scan, inventory, walked } = await capture());
+      // The answer may have taken a while, and a download changes the tree.
+      if (gaps.length) ({ scan, inventory, walked } = await capture());
     }
     const captured = staleFilesOf(
       root,
@@ -558,7 +551,7 @@ async function executeGraphOnce(
         reader,
         route,
         metadata.contexts,
-        request.dependencyAnswers?.rust,
+        request,
         () => fingerprintOf(reader.projectId, inventory, metadata),
       );
     }
@@ -624,6 +617,7 @@ async function executeGraphOnce(
           path,
           registry,
           store,
+          tree,
           inventory,
           metadata,
           stale,
