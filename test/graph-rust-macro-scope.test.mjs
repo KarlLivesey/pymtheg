@@ -531,6 +531,26 @@ test("$crate in a macro in a module shared by two crates is not one crate's", as
       proved("option::Option"),
     );
   }
+  // `crate` in a shared file is each program: a path from one reaches only
+  // its own items, and a link in the file itself those of both.
+  const program =
+    "mod common;mod backend{pub fn connect(){}}fn t(){common::prelude::connect();common::direct::connect()}";
+  const g = await sourceGraph({
+    "tests/common/mod.rs":
+      "pub mod prelude{pub use crate::backend::*;}pub mod direct{pub use crate::backend::connect;}pub fn dial(){crate::backend::connect()}",
+    "tests/first.rs": program,
+    "tests/second.rs": program,
+  });
+  const files = (name) =>
+    g.targets(name).map((found) => found.map(({ file }) => file).sort());
+  for (const name of ["common::prelude::connect", "common::direct::connect"])
+    assert.deepEqual(files(name).sort(), [
+      ["tests/first.rs"],
+      ["tests/second.rs"],
+    ]);
+  assert.deepEqual(files("crate::backend::connect"), [
+    ["tests/first.rs", "tests/second.rs"],
+  ]);
   // Each further program costs the same: a path is looked up in its own
   // crate, not in every crate that has the file (that grew with the cube).
   const [three, six, nine] = [

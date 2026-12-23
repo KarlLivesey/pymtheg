@@ -12,9 +12,14 @@ import {
   withoutFailedFiles,
 } from "./resolve-common.js";
 import { requireShorterSuffix, requireSuffix } from "./lookup-memo.js";
-import { key, placementOf, qualified } from "./resolve-layout.js";
+import {
+  key,
+  modulePlacesIn,
+  placementOf,
+  qualified,
+} from "./resolve-layout.js";
 import { possible } from "./resolve-lazy.js";
-import { findUsePath, reachable } from "./resolve-lookup-path.js";
+import { findUsePath } from "./resolve-lookup-path.js";
 import {
   globsMayReachFailedFile,
   lookupExportNamespace,
@@ -454,7 +459,7 @@ export function inScope(
           ns,
           seen,
           allowGlobs,
-          (root) => root === loc.crate.root,
+          modulePlacesIn(st, s, loc.crate.root),
           accessFrom,
         ),
       ),
@@ -599,7 +604,7 @@ export function inScope(
             ns,
             seen,
             true,
-            (root) => reachable(st, loc.crate.root).has(root),
+            modulePlacesIn(st, s, loc.crate.root, true),
             globAccess,
             true,
           ),
