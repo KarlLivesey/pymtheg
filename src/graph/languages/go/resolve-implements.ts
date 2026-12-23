@@ -65,7 +65,11 @@ interface ImplementsRecord {
   reuse: ImplementsReuse;
 }
 
-export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
+export function implementsLinks(
+  r: GoResolver,
+  added: AddedLink[],
+  parts = implementsKeyParts(r),
+): void {
   // C-56: the decisions are used again under a key of everything they are
   // made from: a session keeps them. Under another key they are made again,
   // from the last record where an edit cannot change them (C-56c). The
@@ -73,7 +77,6 @@ export function implementsLinks(r: GoResolver, added: AddedLink[]): void {
   // key; its decisions differ).
   const kept = r.context.kept;
   const name = r.ignoreLossy ? IMPLEMENTS_LOSSLESS : IMPLEMENTS;
-  const parts = implementsKeyParts(r);
   const fromKept = kept?.get(name, RECORD) as ImplementsRecord | undefined;
   let record: ImplementsRecord;
   if (fromKept?.key === parts.key && knowsAll(r, fromKept.decisions)) {

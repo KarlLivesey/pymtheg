@@ -56,7 +56,7 @@
  * The session holds no store connection or lock between runs: every run is
  * an ordinary index run with its own ownership checks.
  */
-import { keptInputBytes } from "./kept-input.js";
+import { KEPT_INPUT, keptInputBytes } from "./kept-input.js";
 import { discoverLanguages, type LanguageRegistry } from "./registry.js";
 
 /** A module's view of the state kept for it. */
@@ -73,7 +73,12 @@ export interface KeptState {
     name: string,
     key: string,
     value: unknown,
-    options?: { save?: boolean },
+    options?: {
+      save?: boolean;
+      /** Only while the module's decoded inputs are kept too (kept-input.ts):
+       * the value shares data with them, and their size is what is measured. */
+      withInput?: boolean;
+    },
   ): void;
   /**
    * As `get`, and neither the session nor this run holds the value after:
@@ -99,6 +104,8 @@ export interface Kept {
   value: unknown;
   /** Saved for the next session on the store (`KeptState.set`). */
   save?: true;
+  /** Dropped where the module's inputs are not kept (`KeptState.set`). */
+  withInput?: true;
 }
 type KeptMaps = Iterable<ReadonlyMap<string, Kept>>;
 const valuesOf = (maps: KeptMaps): unknown[] =>
@@ -283,6 +290,10 @@ function commitKept(
   for (const [module, values] of pending) {
     const map = new Map<string, Kept>();
     for (const [name, entry] of values) {
+      if (entry.withInput && !values.has(KEPT_INPUT)) {
+        discarded.push(entry.value);
+        continue;
+      }
       map.delete(name);
       map.set(name, entry);
       while (map.size > session.maxValues) {
@@ -333,7 +344,12 @@ export function runKept(
     set: (name, key, value, options) => {
       if (run.settled) return;
       const map = run.pending.get(module) ?? new Map<string, Kept>();
-      map.set(name, { key, value, ...(options?.save ? { save: true } : {}) });
+      map.set(name, {
+        key,
+        value,
+        ...(options?.save ? { save: true } : {}),
+        ...(options?.withInput ? { withInput: true } : {}),
+      });
       run.pending.set(module, map);
     },
     ...(run.session.programBytes !== undefined

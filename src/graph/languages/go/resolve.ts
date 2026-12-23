@@ -55,8 +55,9 @@ import {
   eachVariantReachable,
 } from "./resolve-build.js";
 import { denote, select } from "./resolve-denote.js";
-import { implementsLinks } from "./resolve-implements.js";
-import { compareText, index, push2 } from "./resolve-index.js";
+import { implementsKeyParts, implementsLinks } from "./resolve-implements.js";
+import { compareText, indexFolders, push2 } from "./resolve-index.js";
+import { indexOrKept } from "./resolve-index-kept.js";
 import {
   dependencyName,
   type LibraryBinding,
@@ -98,6 +99,12 @@ export const lookupProbe: {
 /** Retained answers, not a lookup budget: an evicted selection is recomputed. */
 const SELECTION_CACHE_CAPACITY = 65_536;
 
+/** What an `embeds` link says of the type that embeds. */
+export interface Embed {
+  file: string;
+  range: GraphLink["range"];
+  data?: GraphLink["data"] | undefined;
+}
 /**
  * One Go module's resolution: the indexed facts, the lookup memos and the
  * hop budget (`HopBudget`, resolve-memo.ts). The run over every link is
@@ -151,7 +158,7 @@ export interface GoResolver extends HopBudget {
   members: Map<string, GraphSymbol[]>;
   methodsByName: Map<string, GraphSymbol[]>;
   memberMethodNames: Map<string, Set<string>>;
-  embedsBySource: Map<string, Pick<GraphLink, "file" | "range" | "data">[]>;
+  embedsBySource: Map<string, Embed[]>;
   implementers: Map<string, GraphSymbol[]>;
   /**
    * Told what the types of each file implement (`implementersByFile`), before
@@ -586,8 +593,10 @@ function shadow(r: GoResolver, path: string): GoResolver {
 
 function indexGlobalFacts(r: GoResolver, added: AddedLink[]): void {
   stageSync("go.globalIndex", () => {
-    index(r);
-    implementsLinks(r, added);
+    indexFolders(r);
+    const parts = implementsKeyParts(r);
+    indexOrKept(r, parts.key);
+    implementsLinks(r, added, parts);
     if (lookupProbe.forget)
       for (const memo of [
         r.memo,
