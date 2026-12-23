@@ -26,8 +26,10 @@ export function writeAnalysedFile(
     const id = writeFile(store, file);
     const decided = store.decided?.files.get(file.path);
     const rows = insertSymbols(store, "symbol", id, file, decided?.symbols);
+    let linked = 0;
     if (decided) {
-      insertLinks(store, id, links, rows, decided.links, decided.added);
+      const { links: decisions, added } = decided;
+      linked = insertLinks(store, id, links, rows, decisions, added);
       store.decided!.files.delete(file.path);
       count("store.filesWrittenLinked");
     } else holdLinks(store, id, links);
@@ -41,7 +43,7 @@ export function writeAnalysedFile(
         symbols.length,
       ),
     );
-    return symbols.length + 1;
+    return symbols.length + linked + 1;
   });
 }
 

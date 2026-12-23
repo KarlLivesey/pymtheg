@@ -71,6 +71,8 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
       store.heldLinks = held;
       // A stopped run's analysed files are of no use without their links.
       store.readsAnalysed = false;
+      // Nor is what it decided of files that it did not write.
+      store.decided = undefined;
     },
     takeDecided: (...given) =>
       awaitsFiles(store) && takeDecided(store, ...given),
