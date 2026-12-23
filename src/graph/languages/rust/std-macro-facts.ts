@@ -7,10 +7,10 @@
 // expanding it once at item position. The facts are kept per toolchain in the
 // user's cache folder. Without a rustc outside the checkout, or without
 // rust-src, there are no facts and no standard macro is assumed neutral.
-import { execFile } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { runProcess } from "../../../backends/process.js";
 import { contentHash } from "../../identity.js";
 import {
   toolOnPath,
@@ -410,33 +410,25 @@ async function run(file: string, args: string[]): Promise<string | undefined> {
   } catch {
     return undefined;
   }
-  return await new Promise((resolve) =>
-    execFile(file, args, { cwd, timeout: 60_000 }, (error, stdout) =>
-      resolve(error ? undefined : String(stdout).trim()),
-    ),
-  );
+  const { ok, stdout } = await runWithError(file, args, cwd, process.env);
+  return ok ? stdout.trim() : undefined;
 }
 
-export function runWithError(
+/** Runs rustc as a child of the job, so that it ends with it. */
+export async function runWithError(
   file: string,
   args: string[],
   cwd: string,
+  env: NodeJS.ProcessEnv = {
+    ...process.env,
+    RUSTC_BOOTSTRAP: "1",
+    probe: "1",
+  },
 ): Promise<{ ok: boolean; stdout: string; stderr: string }> {
-  return new Promise((resolve) =>
-    execFile(
-      file,
-      args,
-      {
-        cwd,
-        timeout: 60_000,
-        env: { ...process.env, RUSTC_BOOTSTRAP: "1", probe: "1" },
-      },
-      (error, stdout, stderr) =>
-        resolve({
-          ok: !error,
-          stdout: String(stdout),
-          stderr: String(stderr),
-        }),
-    ),
-  );
+  const { kind, code, stdout, stderr } = await runProcess(file, args, {
+    cwd,
+    timeoutMs: 60_000,
+    env,
+  });
+  return { ok: kind === "exited" && code === 0, stdout, stderr };
 }
