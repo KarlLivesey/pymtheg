@@ -635,9 +635,10 @@ code and for names the default index skipped. That runs the build scripts and
 proc macros of those features' dependencies too; nothing is downloaded. An
 answer stands only if every build of its code gives the same one: with and
 without `test`, and for code behind a feature with the default features, those
-it needs, and any others. That includes a call on a value whose type has
-another version there. Otherwise it is withheld (`differs-by-build`). Each link records the configuration that supplied its answer. The
-run after an edit under an MCP server leaves that code waiting for the next
+it needs, and any others. That includes a call on a type whose place another
+type takes there, however the code names it. Otherwise it is withheld
+(`differs-by-build`). Each link records the configuration that supplied its
+answer. The run after an edit under an MCP server leaves that code waiting for the next
 `graph index`. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a
 target, when rust-analyzer defines exactly that item there; without this route
