@@ -98,11 +98,7 @@ export {
   type RustProbe,
   type Unavailable,
 } from "./toolchain-install.js";
-export {
-  ROUTE_VERSION,
-  routeKey,
-  verifiedStandardImpls,
-} from "./toolchain-key.js";
+export { ROUTE_VERSION, routeKey } from "./toolchain-key.js";
 export {
   manifestPlan,
   pathDependencies,

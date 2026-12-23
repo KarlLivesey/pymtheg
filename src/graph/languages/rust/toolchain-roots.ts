@@ -14,6 +14,7 @@ import { join, posix } from "node:path";
 import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
 import type { Expansions, KeptNames } from "./toolchain-expansions.js";
+import type { LibraryImpls } from "./library-impls.js";
 import { joinScip } from "./toolchain-join.js";
 import { macroItems, withMacroItems } from "./toolchain-macro-items.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
@@ -29,7 +30,6 @@ export interface RootPart {
   facts: CargoFacts;
   expansions: Expansions;
   builds?: PackageBuilds[];
-  standardImpls: ReadonlyMap<string, string>;
   /** The key the freshness check computes for this root (resolved, or the base key when not cached). */
   key: string;
   cached: boolean;
@@ -176,6 +176,7 @@ export function joinRoots(
   parts: readonly (RootPart & { dir: string; covers: string[] })[],
   failed: readonly { dir: string; reason: string; key?: string }[],
   rust: readonly GraphFile[],
+  libraryImpls: LibraryImpls,
 ): RootlessOutcome {
   const withheld: Record<string, string> = {};
   const usable = new Set(
@@ -244,7 +245,7 @@ export function joinRoots(
       })),
     {
       ...facts,
-      standardImpls: parts[0]!.standardImpls,
+      libraryImpls,
       expansions,
       unmarked: {
         files: unmarked,

@@ -13,6 +13,7 @@
  */
 import type { GraphFile, Json, ToolchainRequest } from "../../types.js";
 import { fileFacts } from "../../identity.js";
+import type { LibraryImpls } from "./library-impls.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
 import { macroItems, withMacroItems } from "./toolchain-macro-items.js";
 import { gapOf, withoutScriptOutputs } from "./toolchain-script-gaps.js";
@@ -31,7 +32,7 @@ export function joinPass(
   run: AnalyzerRun,
   files: Files,
   projectId: string,
-  standardImpls: ReadonlyMap<string, string>,
+  libraryImpls: LibraryImpls,
   missingSites?: Map<string, number[]>,
 ) {
   const withheld = { ...run.withheld };
@@ -60,7 +61,7 @@ export function joinPass(
         result: file.result,
         symbolIds: fileFacts(projectId, file).symbols.map((s) => s.id),
       })),
-    { ...run.facts, standardImpls, expansions: run.expansions.files },
+    { ...run.facts, libraryImpls, expansions: run.expansions.files },
     false,
     missingSites,
   );
@@ -180,7 +181,7 @@ export async function allFeaturesPass(
     /** A query's check or a source-first index loads a kept pass only. */
     cacheOnly: boolean;
     projectId: string;
-    standardImpls: ReadonlyMap<string, string>;
+    libraryImpls: LibraryImpls;
     configuration: (run: AnalyzerRun) => string;
   },
   joined: JoinOutcome,
@@ -245,7 +246,7 @@ export async function allFeaturesPass(
       partial: partial.slice(0, 20),
     };
   // Every file supplies definitions. Take whole files skipped in the default pass.
-  const pass = joinPass(run, args.rust, args.projectId, args.standardImpls);
+  const pass = joinPass(run, args.rust, args.projectId, args.libraryImpls);
   const answered = new Set(files.map((file) => file.path));
   for (const [file, own] of pass.items)
     if (answered.has(file)) items.set(file, own);

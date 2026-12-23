@@ -35,10 +35,13 @@ import {
   absentSources,
   cargoHome,
   dependencySources,
+  openDependencySources,
   readsHold,
+  type DependencyReads,
   sourcesPlace,
   type DependencySources,
 } from "./dependency-source.js";
+import { openLibraryImpls } from "./library-impls.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
 import { usedDependencyFactsFolder } from "./dependency-cache.js";
 import { knownDerivedLocks, withDerivedLocks } from "./cargo-derived-lock.js";
@@ -207,10 +210,13 @@ type Reads = readonly (readonly [string, string])[];
 function keepReads(
   kept: KeptState | undefined,
   output: { resolution?: unknown; dependencyReads?: Reads },
+  /** What the toolchain route read of the libraries. */
+  route: DependencyReads = new Map(),
 ) {
   if (!kept || !output.resolution || !output.dependencyReads) return;
-  kept.set(CARGO_SOURCES, readsKey(), output.dependencyReads, { save: true });
-  count("analyze.rust.dependencyReads", output.dependencyReads.length);
+  const reads = [...output.dependencyReads, ...route];
+  kept.set(CARGO_SOURCES, readsKey(), reads, { save: true });
+  count("analyze.rust.dependencyReads", reads.length);
 }
 
 /**
@@ -370,26 +376,45 @@ const rust: LanguageModule = {
         ...file,
         result: withoutMacroItems(file.result),
       }));
+    const checkout = root ?? toolchain?.root;
+    let resolved: ReturnType<typeof rustContexts> | undefined;
+    const resolvedContexts = () =>
+      (resolved ??= rustContexts(
+        contextFiles,
+        checkout === undefined
+          ? undefined
+          : {
+              root: checkout,
+              signal,
+              notice,
+              fetch: fetchDependencies,
+              reuse: refreshDependencies === false,
+              inputs: dependencyInputs,
+              trusted: toolchain !== undefined,
+            },
+      ));
+    const libraryReads: DependencyReads = new Map();
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
-      ? await rustRoute(toolchain, projectId, files, contextFiles)
+      ? await rustRoute(
+          toolchain,
+          projectId,
+          files,
+          contextFiles,
+          async (sysroot) => {
+            const sources = await sourcesFor(
+              (await resolvedContexts()).contexts,
+              checkout,
+            );
+            return openLibraryImpls(
+              { ...openDependencySources(sources), reads: libraryReads },
+              sysroot,
+            );
+          },
+        )
       : undefined;
     if (route) files = files.map((file) => withMacroItems(file, route.items));
-    const checkout = root ?? toolchain?.root;
-    const { contexts, resolutionChanged } = await rustContexts(
-      contextFiles,
-      checkout === undefined
-        ? undefined
-        : {
-            root: checkout,
-            signal,
-            notice,
-            fetch: fetchDependencies,
-            reuse: refreshDependencies === false,
-            inputs: dependencyInputs,
-            trusted: toolchain !== undefined,
-          },
-    );
+    const { contexts, resolutionChanged } = await resolvedContexts();
     // A changed manifest, lock or Cargo configuration, or a different Cargo
     // resolution of the same files (a lock derived from a changed registry
     // cache), leaves no stored analysis standing.
@@ -640,7 +665,7 @@ const rust: LanguageModule = {
           )
         : synchronousStretch(() => rustPhases.analyze(context, linkProgress));
     count("analyze.rust.lookupCuts", output.cuts);
-    keepReads(kept, output);
+    keepReads(kept, output, libraryReads);
     if (toolchain && output.toolchain)
       toolchain.note({
         status: "merged",
