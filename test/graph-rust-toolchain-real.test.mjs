@@ -93,7 +93,7 @@ test(
           "fn main() {",
           'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
         ),
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().0.value();\n    platform::frame().1.width();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\npub fn many() {\n${"    crate::single();\n".repeat(200)}}\n`,
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nrival = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n\n[target.'cfg(not(target_family = "unix"))'.dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["win"] }\n`,
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
@@ -104,7 +104,7 @@ test(
         "platform/Cargo.toml":
           '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\nwin = []\n',
         "platform/src/lib.rs":
-          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\n#[cfg(feature = "alt")]\npub fn counted() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
+          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\npub trait Width {\n    fn width(&self);\n}\nimpl Width for [u8; 2] {\n    fn width(&self) {}\n}\nimpl Width for [u8; 4] {\n    fn width(&self) {}\n}\npub struct Frame(\n    #[cfg(feature = "alt")] pub One,\n    #[cfg(not(feature = "alt"))] pub Two,\n    #[cfg(feature = "alt")] pub [u8; 2],\n    #[cfg(not(feature = "alt"))] pub [u8; 4],\n);\npub fn frame() -> Frame {\n    #[cfg(feature = "alt")]\n    return Frame(One {}, [0; 2]);\n    #[cfg(not(feature = "alt"))]\n    return Frame(Two {}, [0; 4]);\n}\n#[cfg(feature = "alt")]\npub fn counted() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n',
         // One link behind a feature is not worth a second run.
         "macros/Cargo.toml": `${readFileSync(join(project, "macros/Cargo.toml"), "utf8")}\n[features]\nrare = []\n`,
         "macros/src/lib.rs": `${readFileSync(join(project, "macros/src/lib.rs"), "utf8")}#[cfg(feature = "rare")]\nfn rarely() {\n    [1u8].iter().for_each(|x| drop(x.count_ones()));\n}\n`,
@@ -231,7 +231,7 @@ test(
           of.links
             .filter((l) => l.file === "app/src/fast.rs" && l.kind === "calls")
             .sort((a, b) => a.range.start - b.range.start)
-            .slice(0, 14)
+            .slice(0, 18)
             .map((l) => [l.targetName, l.targetSymbol?.identity])
             .sort(),
           [
@@ -248,6 +248,11 @@ test(
             // Through a dependency by the name `app` gives it.
             // The tests are built with another feature of it than the program.
             ["platform::choose", undefined],
+            // A field of a tuple, and an array, that is another by build.
+            ["platform::frame().0.value", undefined],
+            ["platform::frame().1.width", undefined],
+            ["platform::frame", "frame"],
+            ["platform::frame", "frame"],
             ["platform::held().value", undefined],
             ["platform::held", "held"],
             // Asked for on another platform only.

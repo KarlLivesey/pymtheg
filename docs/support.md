@@ -625,48 +625,50 @@ answers, then runs `rust-analyzer scip` with the toolchain the project root
 selects (it needs `rust-src`; rustup never installs anything) and joins its
 answers to the parsed links. It is offline (`CARGO_NET_OFFLINE`) and uses one
 configuration: the host or configured build target with default features, all
-targets and `cfg(test)`. **Links are per configuration**: a route answer makes
-no claim about other features, targets or cfgs, and each carries
-`selection: "seen"` or `"none-seen"`. Once the default answers are
-stored, `graph index` runs again for code behind other features, with those
-that enough of a package's links wait for and that bring few new packages;
-`toolchain.rust.allFeatures` lists them and what is left out. That runs the
-build scripts and proc macros of those features' dependencies too; nothing
-is downloaded and the lockfile stays as it is. `"rustAllFeatures": true`
-under `graph` turns every feature on, `false` makes no second run. A link
+targets and `cfg(test)`. Features are those of a build of the whole workspace:
+one that another member asks of a shared package is on for all of them, where
+`cargo build -p` for one member may leave it off. **Links are per
+configuration**: a route answer makes no claim about other features, targets or
+cfgs, and each carries `selection: "seen"` or `"none-seen"`. Once the default
+answers are stored, `graph index` runs again for code behind other features,
+with those that enough of a package's links wait for and that bring few new
+packages; `toolchain.rust.allFeatures` lists them and what is left out. That
+runs the build scripts and proc macros of those features' dependencies too;
+nothing is downloaded and the lockfile stays as it is. `"rustAllFeatures":
+true` under `graph` turns every feature on, `false` makes no second run. A link
 there without an answer says which feature it waits for and why
 (`featureGate`). An answer stands only if every build of its code gives the
 same one: with and without `test`, and for code behind a feature with the
 default features, those it needs, and any others. That includes a call on a
-type whose place another type takes there, however the code names it.
-Otherwise it is withheld (`differs-by-build`). Not noticed yet: a method of a
-library type reached through another library type, one of the project's own
-traits on a library type in a `let` written once per build, impls of one
-generic trait with other arguments per build, and a conditional `include!`.
-Each link records the configuration that supplied its answer. Only a first
-index makes both runs. After an edit `graph index` and an MCP server make the
-default one, and no answer of an earlier second run stays: that code waits
+type whose place another type takes there, however the code names it. Otherwise
+it is withheld (`differs-by-build`). Not noticed yet: a method of a library
+type reached through another library type, one of the project's own traits on a
+library type in a `let` written once per build, impls of one generic trait with
+other arguments per build, and a conditional `include!`. Each link records the
+configuration that supplied its answer. Only a first index makes both runs.
+After an edit `graph index` and an MCP server make the default one, and no
+answer of an earlier second run stays: that code waits
 (`toolchain.rust.allFeatures.state` is `pending`) until `graph index` is run
-once more. An item whose name is
-written in a macro call among a file's items gets a symbol, and links to it a
-target, when rust-analyzer defines exactly that item there; without this route
-such an item has none. A call through a type parameter, `dyn Trait` or
-`impl Trait` names the trait's own method, marked `dispatch: "trait-method"`;
-the methods of impls list it as a possible call. Running it runs the project's build
-scripts and proc macros, as a build would; there is no sandbox. It runs in a
-throwaway copy outside the project, from a project file Pymtheg writes there;
-a `rust-project.json` in the repository is not used. Bounds: `cargo metadata` and `cargo tree`
-ten minutes, `rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
+once more. Exactly the same files as before, as after an edit taken back, have
+their stored answers. An item whose name is written in a macro call among a
+file's items gets a symbol, and links to it a target, when rust-analyzer
+defines exactly that item there; without this route such an item has none. A
+call through a type parameter, `dyn Trait` or `impl Trait` names the trait's
+own method, marked `dispatch: "trait-method"`; the methods of impls list it as
+a possible call. Running it runs the project's build scripts and proc macros,
+as a build would; there is no sandbox. It runs in a throwaway copy outside the
+project, from a project file Pymtheg writes there; a `rust-project.json` in the
+repository is not used. Bounds: `cargo metadata` and `cargo tree` ten minutes,
+`rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
 `toolchain.rust.state` is `used`, `partial` (a build script or proc macro did
 not finish; no answer is used), `unavailable` with the reason (no root
-`Cargo.toml`, several build targets, missing tools or `rust-src`, a failed
-run) or `stale` (inputs changed; the next explicit index
-refreshes it). The result is cached in your cache folder and keyed by the
-tools, configuration and project inputs. Without a root `Cargo.toml`,
-`graph.rustManifest` can select one simple binary. `pymtheg trust
---rust-inputs FILE` can declare prepared contents for unpopulated Git
-submodules (verified against their commits). Not yet: using partial indexes,
-or the network.
+`Cargo.toml`, several build targets, missing tools or `rust-src`, a failed run)
+or `stale` (inputs changed; the next explicit index refreshes it). The result
+is cached in your cache folder and keyed by the tools, configuration and
+project inputs. Without a root `Cargo.toml`, `graph.rustManifest` can select
+one simple binary. `pymtheg trust --rust-inputs FILE` can declare prepared
+contents for unpopulated Git submodules (verified against their commits). Not
+yet: using partial indexes, or the network.
 
 ## Requirement links
 
