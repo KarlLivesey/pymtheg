@@ -872,7 +872,8 @@ test(
       const double = join(project, "double/src/lib.rs");
       writeFileSync(
         double,
-        readFileSync(double, "utf8").replace("pub mock: u8", "pub mock: u16"),
+        readFileSync(double, "utf8").replace("pub mock: u8", "pub mock: u16") +
+          "// नाम\n",
       );
       const warm = await index(project, root, options);
       const after = partCode();
@@ -919,6 +920,11 @@ test(
         );
       assert.equal(state("cold.sqlite"), "ok");
       assert.equal(state("warm.sqlite"), "unverifiable");
+      // Marks belong to a name as its letters do.
+      assert.equal(
+        state("warm.sqlite", { ...link.symbol, name: "नाम" }),
+        "unverifiable",
+      );
       assert.equal(
         state("warm.sqlite", { ...link.symbol, name: "Gone" }),
         "missing",

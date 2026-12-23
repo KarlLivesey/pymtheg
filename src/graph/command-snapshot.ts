@@ -223,7 +223,9 @@ export async function captureFile(
       let valid = true;
       for (;;) {
         signal.throwIfAborted();
-        const { bytesRead } = await file.read(buffer);
+        // With its length: Yarn's file handle (Plug'n'Play) reads nothing
+        // without one, and every file would count as empty.
+        const { bytesRead } = await file.read(buffer, 0, buffer.length, null);
         signal.throwIfAborted();
         if (bytesRead === 0) break;
         const chunk = buffer.subarray(0, bytesRead);
