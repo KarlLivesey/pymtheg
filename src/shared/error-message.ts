@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: MIT
-import { ZodError } from "zod";
 /** A thrown or emitted value as an Error, for rejecting a promise with it. */
 export function asError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
 /** Keep validation locations and guidance, never dump validator internals. */
 export function errorMessage(error: unknown): string {
-  if (error instanceof ZodError) return validation(error.issues);
   let message = (
     error instanceof Error ? error.message : String(error)
   ).replace(/^Error:\s*/, "");
   try {
+    // A ZodError's message is its issues as JSON (zod itself is not loaded
+    // here: the CLI's commands load this file at their start).
     const issues: unknown = JSON.parse(message);
     if (Array.isArray(issues) && issues.length && issues.every(isIssue))
       return validation(issues);

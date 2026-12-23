@@ -3,7 +3,7 @@
 // report: the arguments, the cancellation signal and the report written on
 // success or failure.
 import type { Snapshot } from "../language/project.js";
-import { renderText, type Report } from "../reporting/report.js";
+import { emptyReport, renderText, type Report } from "../reporting/report.js";
 import { json } from "../shared/identity.js";
 import { renderInvocationFailure } from "./errors.js";
 export interface CliRun {
@@ -13,6 +13,18 @@ export interface CliRun {
   snapshot: Snapshot;
   report: Report;
 }
+export const startRun = (args: string[], signal: AbortSignal): CliRun => ({
+  args,
+  wantsJson: args.some((a, i) => a === "--format" && args[i + 1] === "json"),
+  signal,
+  snapshot: {
+    id: "unavailable",
+    sources: [],
+    diagnostics: [],
+    measurements: { bytes: 0, files: 0, tokens: 0, parses: 0 },
+  },
+  report: emptyReport(args[0] ?? "invalid"),
+});
 export function writeReport(run: CliRun): void {
   const { report, snapshot } = run;
   if (run.wantsJson) process.stdout.write(json(report));
