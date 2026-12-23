@@ -21,8 +21,21 @@ const RENAMED = /\buse\s[^;]*\binclude\b[^;]*;/;
 /** A `path` attribute, and its value where that is written out. */
 const PATH =
   /(?:#\s*\[|\bcfg_attr\s*\([^\]]*?,)\s*path\s*=\s*(?:"([^"\\]*)"|r(#*)"(.*?)"\2)?/gs;
-const STRING = /"([^"\\\n]*)"/g;
+/** What `//` and `"` can stand in: strings, characters and comments. */
+const TOKEN =
+  /\br(#*)"(.*?)"\1|"((?:[^"\\]|\\.)*)"|'(?:[^'\\]|\\.)'|\/\/[^\n]*|\/\*.*?\*\//gs;
 const MODULE = /\bmod\s+(?:r#)?(\w+)\s*;/g;
+
+/** A file's text without its comments, and the strings in it. */
+function codeOf(text: string): { code: string; strings: string[] } {
+  const strings: string[] = [];
+  const code = text.replace(TOKEN, (token, _marks, raw?: string, plain?) => {
+    const string = raw ?? (plain as string | undefined);
+    if (string !== undefined) strings.push(string);
+    return /^\/[/*]/.test(token) ? " " : token;
+  });
+  return { code, strings };
+}
 
 /** The checkout's Rust files, to find those a text names. */
 function filesNamed(
@@ -48,17 +61,25 @@ function filesNamed(
         pkg.folder.startsWith(`${at}/`) ||
         pkg === packageOf(builds, `${at}/`),
     );
-  /** What a written path can be: from these folders, or else from any. */
-  return (written: string, from: readonly string[]): PackageBuilds[] => {
+  /**
+   * Whose files a written path can be from these folders; or else, `anywhere`,
+   * from any: a module's own folder can be one that no file names.
+   */
+  return (
+    written: string,
+    from: readonly string[],
+    anywhere = false,
+  ): PackageBuilds[] => {
     const exact = from
       .map((folder) => posix.join(folder || ".", written))
       .filter(has);
     const end = posix.normalize(written).replace(/^(?:\.*\/)+/, "");
-    const found = exact.length
-      ? exact
-      : [...(known.get(posix.basename(end)) ?? [])].filter(
-          (at) => at === end || at.endsWith(`/${end}`),
-        );
+    const found =
+      exact.length || !anywhere
+        ? exact
+        : [...(known.get(posix.basename(end)) ?? [])].filter(
+            (at) => at === end || at.endsWith(`/${end}`),
+          );
     return found.flatMap(owners);
   };
 }
@@ -87,14 +108,15 @@ export function madeOf(
   }
   for (const path of linked)
     made.set(packageOf(builds, path)?.folder ?? "", undefined);
-  for (const { path, text } of sources) {
+  for (const { path, text: written } of sources) {
     const pkg = packageOf(builds, path);
     const others = pkg && made.get(pkg.folder);
     if (!others) continue;
+    const { code: text, strings } = codeOf(written);
     const from = [posix.dirname(path), pkg.folder, ""];
     /** Whether a path the compiler reads is one of the files known here. */
     const reads = (written: string | undefined) => {
-      const files = written === undefined ? [] : named(written, from);
+      const files = written === undefined ? [] : named(written, from, true);
       for (const { folder } of files) others.add(folder);
       return files.length > 0;
     };
@@ -120,9 +142,9 @@ export function madeOf(
       continue;
     }
     // A macro may read a file it is given the path of.
-    for (const [, written] of text.matchAll(STRING))
-      if (/\/|\.rs$/.test(written!))
-        for (const { folder } of named(written!, from)) others.add(folder);
+    for (const string of strings)
+      if (/\/|\.rs$/.test(string))
+        for (const { folder } of named(string, from)) others.add(folder);
     // A package can lie where this one's modules do.
     const modules = new Set([...text.matchAll(MODULE)].map(([, name]) => name));
     if (modules.size)
