@@ -1,18 +1,23 @@
 // SPDX-License-Identifier: MIT
-// A dependency file's read kept between processes. Building a dependency
-// package's table (dependency-table.ts) parses each of its files with the
-// Go extractor; on cli/cli a cold index spent 15 s of 95 s there, in every
-// process. What the table takes from one file, its package-level
-// declarations and its file facts, depends only on the file's name and
-// text and on this module's extractor and parser runtime, so it is kept
-// under those: a file whose text differs is read again, and nothing about
-// the project (which versions, which qualifiers) is kept. It lives in the
-// user's cache folder like the Rust dependency facts (D22), never in the
+// A dependency file's read kept between processes, so that only the first
+// index on a machine reads a dependency (dependency-table.ts). What is kept
+// of a file, its package-level declarations and its file facts, depends only
+// on its name and text and on what read it, so it is kept under those: a file
+// whose text differs is read again, and nothing about the project (which
+// versions, which qualifiers) is kept.
+//
+// What read it is this module's version, which the folder is named after
+// (`dependencyReadsFolder`): the version covers the built reader
+// (readers/go/go-reader.wasm) as it does the sources
+// (scripts/module-hashes.mjs). So every record in a folder is by one build of
+// the reader, and all are read again after an upgrade that changes it.
+//
+// It lives in the user's cache folder like the Rust dependency facts (D22),
+// never in the
 // checkout: a cache folder that resolves inside the checkout is not used.
 // Folders of other builds and interrupted writes are pruned (cache-prune.ts).
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
 import { usedCacheFolder } from "../../cache-prune.js";
@@ -27,46 +32,17 @@ export interface FileRead {
   fact: FileFact;
 }
 
-/** The parser runtime's own version (web-tree-sitter), from its manifest. */
-function runtimeVersion(): string | undefined {
-  try {
-    const require = createRequire(import.meta.url);
-    for (
-      let dir = dirname(require.resolve("web-tree-sitter"));
-      dirname(dir) !== dir;
-      dir = dirname(dir)
-    ) {
-      try {
-        const manifest = JSON.parse(
-          readFileSync(join(dir, "package.json"), "utf8"),
-        ) as { name?: unknown; version?: unknown };
-        if (manifest.name === "web-tree-sitter")
-          return typeof manifest.version === "string"
-            ? manifest.version
-            : undefined;
-      } catch {
-        // No manifest at this level.
-      }
-    }
-  } catch {
-    // Not resolvable: no version, so nothing is kept.
-  }
-  return undefined;
-}
-
 /**
- * The folder kept reads live in, for this module version, parser runtime
- * and serializer; undefined (nothing kept or read back) when the project
+ * The folder kept reads live in, for this module version and serializer;
+ * undefined (nothing kept or read back) when the project
  * root is unknown, the cache folder resolves inside the checkout, or a
  * test run has no cache folder of its own.
  */
 export async function dependencyReadsFolder(
   root: string | undefined,
 ): Promise<string | undefined> {
-  const runtime = runtimeVersion();
-  if (runtime === undefined) return undefined;
   const key = contentHash(
-    JSON.stringify([GO_MODULE_VERSION, runtime, process.versions.v8]),
+    JSON.stringify([GO_MODULE_VERSION, process.versions.v8]),
   ).slice(0, 24);
   // Other builds' folders and interrupted writes go (cache-prune.ts).
   return usedCacheFolder(root, "go-dependency-files", key);
@@ -74,7 +50,7 @@ export async function dependencyReadsFolder(
 
 /**
  * `read` of one dependency file (null: the file cannot be read as a table
- * input), from `folder` when it holds this name and text, kept there
+ * input; undefined: not this time, which is not kept), from `folder` when it holds this name and text, kept there
  * otherwise. A kept entry records the hash of the text it was made from
  * and a digest of its own payload; it is used only when both match, and
  * one that cannot be read or does not match is made again.
@@ -83,8 +59,8 @@ export function keptFileRead(
   folder: string | undefined,
   name: string,
   text: string,
-  read: () => FileRead | null,
-): FileRead | null {
+  read: () => FileRead | null | undefined,
+): FileRead | null | undefined {
   if (!folder) return read();
   const textHash = contentHash(text);
   const key = contentHash(JSON.stringify([name, textHash]));
@@ -113,6 +89,7 @@ export function keptFileRead(
   }
   const result = read();
   count("go.dependencyFilesRead");
+  if (result === undefined) return undefined;
   try {
     mkdirSync(join(folder, key.slice(0, 2)), { recursive: true, mode: 0o700 });
     const payload = serialize({ read: result });

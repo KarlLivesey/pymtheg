@@ -118,7 +118,9 @@
     "grammars/*/tree-sitter-*.wasm",
     "grammars/*/manifest.json",
     "grammars/*/LICENSE",
-    "grammars/README.md"
+    "grammars/README.md",
+    "readers/*/*.wasm",
+    "readers/README.md"
   ],
   "publishConfig": {
     "access": "public"

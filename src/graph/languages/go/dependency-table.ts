@@ -179,6 +179,7 @@ function readPackage(
     const parse = reader.parse;
     const read = keptFileRead(reader.readsFolder, entry, text, () => {
       const result = parse(entry, text);
+      if (result.failureKind === "transient") return undefined;
       if (result.status !== "clean") return null;
       const fact = (result.data as { go?: FileFact } | undefined)?.go;
       if (!fact) return null;
