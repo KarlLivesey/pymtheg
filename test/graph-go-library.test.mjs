@@ -6,8 +6,8 @@
 // on `is := assert.New(t)`, esbuild's `t.Run(fmt.Sprintf(...), ...)`.
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
+import { cpSync } from "node:fs";
 import {
-  cp,
   lstat,
   mkdir,
   mkdtemp,
@@ -25,6 +25,7 @@ import { test } from "node:test";
 import { deserialize } from "node:v8";
 import { dependencyReadsFolder } from "../dist/graph/languages/go/dependency-cache.js";
 import { pruneHooks } from "../dist/graph/cache-prune.js";
+import { executeGraph } from "../dist/graph/commands.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project } from "./fixtures/graph-go/harness.mjs";
 
@@ -593,27 +594,27 @@ test("a dependency's package name comes from its verified module-cache source", 
 });
 
 /**
- * The command of a copy of the product on one project and its saved graph:
- * the reader's file goes, comes back damaged and is restored, and a
- * dependency's file stops the reader and is put right.
+ * One project and its saved graph, all through: the reader's file goes and
+ * comes back with one bit changed, which the command of a copy of the
+ * product reports; then a dependency's file stops the reader and is put
+ * right.
  */
 async function oneSavedGraph(modules) {
   const product = await mkdtemp(join(tmpdir(), "pymtheg-go-product-"));
+  const kept = process.env.PYMTHEG_CACHE_HOME;
   try {
     const table = "src/graph/languages/go/stdlib/table.txt.gz";
     for (const part of ["dist", "grammars", "readers", "package.json", table])
-      await cp(part, join(product, part), { recursive: true });
+      cpSync(part, join(product, part), { recursive: true });
     await symlink(resolve("node_modules"), join(product, "node_modules"));
     const root = join(product, "project");
     await mkdir(join(root, "a"), { recursive: true });
-    await writeFile(
-      join(root, "go.mod"),
-      lines(
-        "module example.com/m",
-        "go 1.22",
-        "require example.org/deep v1.0.0",
-      ),
+    const goMod = lines(
+      "module example.com/m",
+      "go 1.22",
+      "require example.org/deep v1.0.0",
     );
+    await writeFile(join(root, "go.mod"), goMod);
     await writeFile(
       join(root, "go.sum"),
       lines("example.org/deep v1.0.0 h1:deep="),
@@ -630,52 +631,39 @@ async function oneSavedGraph(modules) {
     const stopping = await readFile(dependency);
     const readable = lines("package deep", "type T struct{ F int }");
     await writeFile(dependency, readable);
-    const graph = (...args) => {
-      const { stdout } = spawnSync(
-        process.execPath,
-        [join(product, "dist/cli/main.js"), "graph", ...args, "--json"],
-        {
-          cwd: root,
-          encoding: "utf8",
-          env: {
-            ...process.env,
-            GOMODCACHE: modules,
-            PYMTHEG_CACHE_HOME: join(product, "cache"),
-          },
-        },
-      );
-      return JSON.parse(stdout);
-    };
-    // Nothing kept, so that every analysis needs the reader.
-    const forget = () =>
-      rm(join(product, "cache"), { recursive: true, force: true });
-    await mkdir(join(product, "cache"));
-    const whole = graph("index").counts;
+    // No cache folder: every analysis needs the reader.
+    process.env.PYMTHEG_CACHE_HOME = join(product, "none");
+    const graph = (command, options) =>
+      executeGraph({ command, root, ...options });
+    const whole = (await graph("index")).counts;
     assert.equal(whole.unresolved, 0);
     const reader = join(product, "readers/go/go-reader.wasm");
     const bytes = await readFile(reader);
+    bytes[bytes.indexOf('"symbols"') + 1] ^= 1;
     await writeFile(join(root, "a/b.go"), "package a\n");
-    for (const damage of [
-      () => rm(reader),
-      () => writeFile(reader, "not a wasm module"),
-    ]) {
+    for (const damage of [() => rm(reader), () => writeFile(reader, bytes)]) {
       await damage();
-      await forget();
-      const { status, error } = graph("index");
+      const { stdout } = spawnSync(
+        process.execPath,
+        [join(product, "dist/cli/main.js"), "graph", "index", "--json"],
+        { cwd: root, encoding: "utf8" },
+      );
+      const { status, error } = JSON.parse(stdout);
       assert.equal(status, "error");
       assert.ok(error.message.includes(reader), error.message);
       assert.match(error.message, /Install Pymtheg again/);
     }
     // What was stored stays, and is known to be behind.
-    const stored = graph("status", "--no-sync");
+    const stored = await graph("status", { noSync: true });
     assert.deepEqual(stored.counts, whole);
     assert.ok(stored.warnings.some(({ code }) => code === "index-incomplete"));
-    // The reader is back, and stops at the dependency's file: every index
-    // warns and tries it again.
-    await writeFile(reader, bytes);
+    // A file that stops the reader: every index warns and tries it again.
+    // (go.mod is edited because this process keeps the tables it has read
+    // for as long as the module files are the same.)
     await writeFile(dependency, stopping);
+    await writeFile(join(root, "go.mod"), `${goMod}// Edited.\n`);
     for (const run of ["first", "nothing changed"]) {
-      const { counts, warnings } = graph("index");
+      const { counts, warnings } = await graph("index");
       assert.equal(counts.unresolved, 1, run);
       assert.deepEqual(
         warnings.map(({ code }) => code),
@@ -684,10 +672,11 @@ async function oneSavedGraph(modules) {
       );
     }
     await writeFile(dependency, readable);
-    const { counts, warnings } = graph("index");
+    const { counts, warnings } = await graph("index");
     assert.equal(counts.unresolved, 0);
     assert.deepEqual(warnings, []);
   } finally {
+    process.env.PYMTHEG_CACHE_HOME = kept;
     await rm(product, { recursive: true, force: true });
   }
 }
