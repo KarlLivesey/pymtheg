@@ -559,11 +559,15 @@ async function analyze(
       sourceOnlyLinks: outside,
     });
   }
-  // The indexer leaves out those that are as stored.
+  // A first index writes every file; later one that is as stored is left out.
   const output: AnalyzedFile[] = [];
-  for (const { path } of files) {
+  for (const { path, result: stored } of files) {
     const result = next.get(path);
-    if (result) output.push({ path, result });
+    if (
+      result &&
+      (context.firstIndex || JSON.stringify(result) !== JSON.stringify(stored))
+    )
+      output.push({ path, result });
   }
   return scope
     ? { files: output, resolutionFiles: [...scope], resolution }
