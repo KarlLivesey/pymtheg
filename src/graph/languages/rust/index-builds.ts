@@ -262,7 +262,7 @@ function placeIn(
       seen.add(value(theirs, build, test));
     return seen.size > 1;
   };
-  const swaps = ({ gone, comes, file }: Cause): boolean => {
+  const swaps = ({ gone, comes, apart, file }: Cause): boolean => {
     const there = all.home(file);
     const [one, other] = [beside(gone, there), beside(comes, there)];
     const { indexed } = of(there);
@@ -270,7 +270,8 @@ function placeIn(
     // by another that the index lacks.
     const before = value(one, indexed, true);
     if (before === false) return false;
-    if (!one.length && value(other, indexed, true) !== false) return false;
+    if ((apart || !one.length) && value(other, indexed, true) !== false)
+      return false;
     return met(file).some(({ build, test }) => {
       const now = value(one, build, test);
       return (

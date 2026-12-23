@@ -36,6 +36,8 @@ export interface PlaceBuilds {
 export interface Cause {
   gone: readonly string[];
   comes: readonly string[];
+  /** Both can be there at once, so the index must be without the other. */
+  apart?: true | undefined;
   file: string;
 }
 /** What another can stand for, and that other. */
@@ -74,7 +76,12 @@ export function exchanges(
   const open: { from: Node; to: Node; cause: Cause }[] = [];
   const all = new Map<string, Cause>();
   const once = (cause: Cause) => {
-    const key = JSON.stringify([cause.file, cause.gone, cause.comes]);
+    const key = JSON.stringify([
+      cause.file,
+      cause.gone,
+      cause.comes,
+      cause.apart,
+    ]);
     if (!all.has(key)) all.set(key, cause);
     return all.get(key)!;
   };
@@ -89,15 +96,20 @@ export function exchanges(
     is: Type;
     conditions: readonly string[];
     file: string;
-    /** Whether a glob brings it. */
+    /** Whether a glob brings it, or a trait. */
     glob?: true;
+    trait?: true;
   }
   const compare = (versions: readonly Version[]) => {
     for (const left of versions)
       for (const right of versions) {
         const [gone, comes] = [left.conditions, right.conditions];
         if (left !== right && gone.length + comes.length)
-          unify(left.is, right.is, once({ gone, comes, file: left.file }));
+          unify(
+            left.is,
+            right.is,
+            once({ gone, comes, apart: left.trait, file: left.file }),
+          );
       }
   };
   const written = (conditions: readonly string[]) =>
@@ -175,6 +187,7 @@ export function exchanges(
             is: leaf(outside(node) ? [] : nodes),
             conditions,
             file: impl.file,
+            trait: true,
           });
     }
   for (const [file, uses] of importsByFile) {
