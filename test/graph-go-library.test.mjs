@@ -17,6 +17,7 @@ import {
   rm,
   stat,
   symlink,
+  truncate,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -653,9 +654,9 @@ async function oneSavedGraph(modules) {
       bytes[bytes.length >> 1] ^= 1;
       await writeFile(file, bytes);
     };
-    const { checkOwnFiles, ownFiles, readOwnFile } = await import(
-      pathToFileURL(join(product, "dist/graph/own-files.js")).href
-    );
+    const load = (of) =>
+      import(pathToFileURL(join(product, "dist/graph/own-files.js")).href + of);
+    const { ownFiles, readOwnFile } = await load("");
     for (const [language, paths] of Object.entries(ownFiles()))
       for (const [path, sha256] of Object.entries(paths)) {
         readOwnFile(language, path);
@@ -682,9 +683,23 @@ async function oneSavedGraph(modules) {
     const other = () => writeFile(manifest, bundled.replace('"5.', '"5.0.'));
     await other();
     await flip(library);
-    checkOwnFiles("typescript");
+    (await load("?other")).checkOwnFiles("typescript");
     await flip(library);
     await writeFile(manifest, bundled);
+    // One that goes, or is cut short, after that check is met as it is loaded.
+    const paths = await import(
+      pathToFileURL(
+        join(product, "dist/graph/languages/typescript/project-paths.js"),
+      ).href
+    );
+    for (const damage of [rm, (file) => truncate(file, 1000)]) {
+      const whole = await readFile(library);
+      await damage(library);
+      paths.libFile(`${paths.LIB_ROOT}/lib.es5.d.ts`);
+      assert.equal(paths.missingLibrary()?.file, library);
+      paths.releaseLibraryFiles();
+      await writeFile(library, whole);
+    }
     const refused = async (damage, file) => {
       const whole = await readFile(file);
       await damage(file);

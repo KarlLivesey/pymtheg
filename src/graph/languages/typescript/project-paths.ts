@@ -1,19 +1,19 @@
 // SPDX-License-Identifier: MIT
-import { readFileSync } from "node:fs";
-import { createRequire } from "node:module";
-import { dirname } from "node:path";
 import ts from "typescript";
 import { message } from "../../indexer-common.js";
+import { readOwnFile, type InstallationError } from "../../own-files.js";
 import { matchesPattern } from "../../registry.js";
-import { CONTEXT_PATTERNS, statistics } from "./module-claims.js";
+import {
+  compilerVersion,
+  CONTEXT_PATTERNS,
+  statistics,
+} from "./module-claims.js";
 
 export const LIB_ROOT = "/__pymtheg_typescript_lib__";
-const libDirectory = dirname(
-  createRequire(import.meta.url).resolve("typescript"),
-);
 // Library declarations are package assets of the pinned compiler, never project files.
 const libCache = new Map<string, ts.SourceFile>();
-/** A library file that a compiler asked for and that could not be read. */
+/** A library file that a compiler asked for and that is not there, or not
+ * whole. */
 export interface MissingLibrary {
   readonly file: string;
   readonly reason: string;
@@ -29,20 +29,21 @@ export const noteMissingLibrary = (library: MissingLibrary | undefined) => {
  * A library file's parse, made once and shared by every program of the
  * process, whatever its options: the parse asks for the latest target, and
  * the compiler binds a declaration file the same way under every option.
- * One that is not there is noted: the compiler goes on without it, and says
- * so nowhere.
+ * One that is not there or not whole is noted: the compiler goes on without
+ * it, and says so nowhere.
  */
 export function libFile(path: string): ts.SourceFile | undefined {
   const name = path.slice(LIB_ROOT.length + 1);
   if (!/^lib\.[\w.]+\.d\.ts$|^lib\.d\.ts$/.test(name)) return undefined;
   const known = libCache.get(name);
   if (known) return known;
-  const file = `${libDirectory}/${name}`;
+  const file = `node_modules/typescript@${compilerVersion}/lib/${name}`;
   let text: string;
   try {
-    text = readFileSync(file, "utf8");
+    text = readOwnFile("typescript", file).toString("utf8");
   } catch (error) {
-    noteMissingLibrary({ file, reason: message(error) });
+    const { file, cause } = error as InstallationError;
+    noteMissingLibrary({ file, reason: message(cause) });
     return undefined;
   }
   statistics.libraryParses++;

@@ -6,8 +6,7 @@
 // is missing or has other bytes is a damaged installation. It says nothing
 // about the project, so it is never a reason to store fewer links: a run
 // checks the files of each language it reads before it writes anything
-// (`checkOwnFiles`), and each but the compiler's is checked again as it is
-// loaded.
+// (`checkOwnFiles`), and each is checked again as it is loaded.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -20,12 +19,14 @@ const PACKAGE = new URL("../../", import.meta.url);
 
 /** An index run ends with it as a cancelled one does: the stored graph stays. */
 export class InstallationError extends Error {
+  readonly file: string;
   constructor(file: string, cause: unknown) {
     super(
       `Pymtheg's installation is damaged: ${file} cannot be loaded (${message(cause)}). Install Pymtheg again, or restart this program if Pymtheg was just upgraded.`,
       { cause },
     );
     this.name = "InstallationError";
+    this.file = file;
   }
 }
 
@@ -42,6 +43,8 @@ export const ownFiles = (): OwnFiles =>
     ),
   ) as OwnFiles);
 
+/** The compiler's version, the one dependency with files here: read once. */
+let installed: string | undefined;
 /** Where a file is: a dependency's, wherever the package manager put it.
  * Undefined where another version of the dependency is installed. */
 function placeOf(path: string): string | undefined {
@@ -51,14 +54,15 @@ function placeOf(path: string): string | undefined {
   const manifest = createRequire(import.meta.url).resolve(
     `${name}/package.json`,
   );
-  const installed = JSON.parse(readFileSync(manifest, "utf8")) as {
-    version: string;
-  };
-  if (version && version !== installed.version) return undefined;
+  installed ??= (
+    JSON.parse(readFileSync(manifest, "utf8")) as { version: string }
+  ).version;
+  if (version && version !== installed) return undefined;
   return join(dirname(manifest), ...rest);
 }
 
-/** The bytes of a language's own file, by its path in the package. */
+/** The bytes of a language's own file, by its path in the package. One of a
+ * version that the build does not know only has to be there. */
 export function readOwnFile(language: string, path: string): Buffer {
   let file = path;
   try {
@@ -66,7 +70,8 @@ export function readOwnFile(language: string, path: string): Buffer {
     if (!place) throw Error("another version of it is installed");
     file = place;
     const bytes = readFileSync(file);
-    const sha256 = ownFiles()[language]?.[path];
+    const dependency = path.startsWith("node_modules/");
+    const sha256 = ownFiles()[language]?.[path] ?? (dependency ? null : "");
     const found = () => createHash("sha256").update(bytes).digest("hex");
     if (sha256 !== null && sha256 !== found())
       throw Error("its bytes are not the ones this version was built with");
