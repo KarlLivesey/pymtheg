@@ -20,6 +20,7 @@ import type {
   SymbolDraft,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
+import { readDeclarations } from "./compiled-reader.js";
 import { dependencyReadsFolder } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
 import { createGoExtractor, extractGoFile } from "./extract.js";
@@ -51,7 +52,7 @@ const GRAMMAR = fileURLToPath(
 
 type Helper = { parse(text: string): ParseResult };
 let helper: Promise<Helper> | undefined;
-let pending: (SourceInput & { declarationsOnly?: true }) | undefined;
+let pending: SourceInput | undefined;
 
 /**
  * One reusable Tree-sitter parser for the process. The extraction walks the
@@ -75,13 +76,7 @@ function parser(): Promise<Helper> {
         const failure = syntaxFailure(tree.rootNode, source.text);
         if (failure) return fail(failure);
         const extractor = createGoExtractor(source.path, source.text);
-        if (source.declarationsOnly) extractor.declarationsOnly = true;
-        const root = syntaxTree(
-          tree.rootNode,
-          source.text,
-          // Declarations only: no body is walked.
-          source.declarationsOnly && ((node) => node.type === "block"),
-        );
+        const root = syntaxTree(tree.rootNode, source.text);
         extractGoFile(extractor, root);
         if (extractor.truncated) return fail(extractor.truncated);
         result.status = "clean";
@@ -93,8 +88,6 @@ function parser(): Promise<Helper> {
           surface: surface(result, extractor.fact),
           bodies: extractor.bodies,
         };
-        // A dependency's table (dependency-table.ts) reads no notes or hashes.
-        if (source.declarationsOnly) return;
         // After the surface: a note never changes what other files resolve.
         addNotes(extractor.symbols, source.text, extractor.fact.packageRange);
         return syntaxTokens(root);
@@ -133,9 +126,8 @@ function addNotes(
 }
 
 /**
- * A synchronous, declarations-only parse of a dependency's file for the
- * resolver (dependency-table.ts), when the snapshot has a go.sum whose
- * modules' source may be read; the parser is loaded here, before resolution.
+ * How the resolver reads a dependency's file (dependency-table.ts), when
+ * the snapshot has a go.sum whose modules' source may be read.
  */
 async function dependencyParser(
   contextFiles: readonly { path: string }[],
@@ -143,16 +135,8 @@ async function dependencyParser(
 ): Promise<DependencySource | undefined> {
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
-  const tags = await parser();
   return {
-    parse: (path, text) => {
-      pending = { path, text, declarationsOnly: true };
-      try {
-        return tags.parse(text);
-      } finally {
-        pending = undefined;
-      }
-    },
+    parse: readDeclarations,
     readsFolder: await dependencyReadsFolder(root),
   };
 }
