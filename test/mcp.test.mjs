@@ -636,23 +636,25 @@ test("MCP cancellation reaches the production CPU-worker coordinator", async () 
       join(root, "f1.ts"),
       "export function after() {}\nexport function later() {}\n",
     );
-    const add = async (selector) => {
-      const added = await call(client, "requirement_links", {
-        action: "add",
-        record: "plan:F1",
-        selector,
+    // One wait ends after a while with the job still running: asked again.
+    const links = async (args) => {
+      let answer = await call(client, "requirement_links", {
+        ...args,
         wait: true,
       });
-      assert.equal(added.state, "complete", JSON.stringify(added));
+      while (answer.state === "running")
+        answer = await call(client, "link_result", {
+          jobId: answer.jobId,
+          wait: true,
+        });
+      assert.equal(answer.state, "complete", JSON.stringify(answer));
     };
+    const add = (selector) =>
+      links({ action: "add", record: "plan:F1", selector });
     // A links read's worker checks the design folder itself unless this
     // server's watch vouches for it.
     const listChecks = async () => {
-      const listed = await call(client, "requirement_links", {
-        action: "list",
-        wait: true,
-      });
-      assert.equal(listed.state, "complete", JSON.stringify(listed));
+      await links({ action: "list" });
       return [...workspace.links.jobs.values()].at(-1).designChecks;
     };
     await add("after");
