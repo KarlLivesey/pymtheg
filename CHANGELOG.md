@@ -1,5 +1,29 @@
 # Changes
 
+## 0.9.2
+
+This release gives many more Rust links a target, takes less processor work for a first index, and fixes three faults in how Go code is read.
+
+Upgrading from 0.9.1 does not change your planning database. Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project. If you trust a Rust project and use Rust 1.98.1 or 1.99.0, rust-analyzer runs once more as well.
+
+### More Rust links
+
+These need a trusted project with rust-analyzer. Over ten public Rust projects, links with a known target rose from 89.2% to 90.5% in our tests.
+
+- Calls such as `PathBuf::from("a")`, `"a".to_owned()` or `name.clone()` now lead to the library code that runs. Pymtheg reads the library's own source to tell which code that is. Where the source does not settle it, the link still has no target (#2575).
+- An item whose name is written in a macro call, such as a constant in a `bitflags!` block or a struct in `pin_project!`, now shows in search, in outlines and in Studio, and links to it have a target. If you link a requirement to such an item, a change anywhere in that macro call marks the link as changed. A change to the macro itself is not noticed (#2568).
+- A few links that had a target no longer have one, because the code they lead to may exist only in tests: 5 of about 420,000 in our tests (#2568).
+
+### Less work for a first index
+
+- A first index took 10% to 22% less processor work on Rust projects in our tests, 4% to 8% less on Go and 1% to 2% less on TypeScript, not counting your own Go or Rust tools (#2571).
+
+### Go fixes
+
+- When a parameter had the same name as a type, as in `func parse(status string, next status)`, later uses of the type in the same signature were misread, and calls such as `next.Valid()` had no target. They now have one (#2574).
+- In a list of ten or more parameters that share one type, most of the names were read as types, which gave false links (#2574).
+- `const A, B = 1, 2` no longer adds a constant named `,` to the graph (#2574).
+
 ## 0.9.1
 
 This release makes first indexes cheaper, keeps the code graph up to date faster on Macs, and gives more Rust links a target.
