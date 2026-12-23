@@ -145,12 +145,13 @@ export async function indexProject(
   options: IndexOptions = {},
 ): Promise<IndexReport> {
   const staging = openStaging(options.heldFactsBytes);
-  store.holdLinksIn?.(stagedLinks(staging));
   try {
+    store.holdLinksIn?.(stagedLinks(staging));
     return await indexStaged(root, registry, store, options, staging);
   } finally {
-    store.holdLinksIn?.(undefined);
+    // First: after a cancel the store refuses the call below.
     closeStaging(staging);
+    store.holdLinksIn?.(undefined);
   }
 }
 

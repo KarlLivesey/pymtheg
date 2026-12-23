@@ -11,7 +11,7 @@ import type {
   GraphSymbol,
   Neighbourhood,
 } from "../types.js";
-import { heldLinksOf } from "./held-links.js";
+import { heldLinksOf, needAllLinked } from "./held-links.js";
 import { addedLinkKey, fileOfKey, firstKey, isAddedLink } from "./keys.js";
 import {
   byId,
@@ -77,15 +77,17 @@ const placed = (links: GraphLink[], limit?: number): GraphLink[] =>
     .slice(0, limit);
 
 export const links = (store: NumberedStore): GraphLink[] =>
-  read(store, (rows) =>
-    rows.analysed ? decidedById(store, rows, "1", []) : openByFile(store, rows),
-  );
+  read(store, (rows) => {
+    if (!rows.analysed) return openByFile(store, rows);
+    needAllLinked(store);
+    return decidedById(store, rows, "1", []);
+  });
 export const unresolved = (store: NumberedStore): GraphLink[] =>
-  read(store, (rows) =>
-    rows.analysed
-      ? decidedById(store, rows, "l.state<2 AND l.state=0", [])
-      : openByFile(store, rows),
-  );
+  read(store, (rows) => {
+    if (!rows.analysed) return openByFile(store, rows);
+    needAllLinked(store);
+    return decidedById(store, rows, "l.state<2 AND l.state=0", []);
+  });
 
 /** A module's links, of all its files or of those at `paths`. */
 const ofModule = (
@@ -181,6 +183,7 @@ const ofSymbol = (
   read(store, (rows) => {
     if (!rows.analysed)
       return direction === "from" ? open(openFrom(store, rows, id, kinds)) : [];
+    needAllLinked(store);
     const key = symbolAt(store, rows, id);
     if (key === undefined) return [];
     if (direction === "from")
@@ -276,6 +279,7 @@ export const linksForFile = (
   read(store, (rows) => {
     if (limit !== undefined) queryLimit(limit);
     if (!rows.analysed) return placed(openLinks(store, rows, path), limit);
+    needAllLinked(store);
     const file = fileNumber(store, path);
     return file === undefined
       ? []
