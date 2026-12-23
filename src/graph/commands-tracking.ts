@@ -172,10 +172,22 @@ export function trackedRegistry(
               report(0);
               // A module that reports per-file progress moves the count on.
               let analyzed = 0;
+              const noted = context.notice;
               context = {
                 ...context,
                 progress: (path) => report(Math.min(++analyzed, total), path),
                 linkProgress: linkProgress(module.id, "check-links"),
+                // Said now too: a run that is ended gives no result.
+                notice: (notice) => {
+                  noted?.(notice);
+                  analysisProgress({
+                    phase: "notice",
+                    done: 0,
+                    total: 0,
+                    path: notice.message,
+                    module: module.id,
+                  });
+                },
               };
               const analysed = inModule(() => {
                 const refresh = rustRefresh();
