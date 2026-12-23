@@ -5,8 +5,8 @@
  * method only where another type stands for `A` and has an `m` as well. That
  * follows from the declarations: a name with two versions makes a pair of
  * what it means in each build, and what the two give under one name (a
- * result, a field, an associated type) makes further pairs. How the code
- * came by the value is never asked.
+ * result, an associated type) makes further pairs. How the code came by the
+ * value is never asked.
  */
 import {
   add,
