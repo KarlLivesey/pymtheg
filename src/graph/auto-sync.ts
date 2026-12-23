@@ -76,6 +76,9 @@ export interface AutoSyncStatus {
   progress?: GraphProgress;
 }
 
+/** The longest wait after failed syncs in a row (ms). */
+const longestRetryMs = 60_000;
+
 export interface AutoSyncOptions {
   registry: LanguageRegistry;
   /** The project's source filter (ignore rules and `graph.exclude`). */
@@ -127,6 +130,8 @@ export interface AutoSync {
   /** The settle timer, and when the oldest unsynced notice came. */
   timer: ReturnType<typeof setTimeout> | undefined;
   firstNotice: number | undefined;
+  /** Syncs failed in a row, with no change noticed since (`retry`). */
+  failures: number;
   /** Lease renewal (holder) or takeover attempts (reader). */
   heartbeat: ReturnType<typeof setInterval> | undefined;
   closed: boolean;
@@ -175,6 +180,7 @@ export function startAutoSync(
     holds: 0,
     timer: undefined,
     firstNotice: undefined,
+    failures: 0,
     heartbeat: undefined,
     closed: false,
     filterCompared: undefined,
@@ -306,6 +312,7 @@ function unwatch(sync: AutoSync, reason: string): void {
 
 function notice(sync: AutoSync, path: string): void {
   if (sync.closed || !sync.watch) return;
+  sync.failures = 0;
   noticeChange(sync.inventory, path);
   // New ignore rules change what is watched as well as what is indexed.
   if (changesWalkRules(path)) void rewatch(sync);
@@ -314,19 +321,32 @@ function notice(sync: AutoSync, path: string): void {
     sync.pending = true;
     publish(sync);
   }
-  schedule(sync, sync.options.settleMs ?? 150);
+  schedule(sync, settleMs(sync));
 }
 
+const settleMs = (sync: AutoSync) => sync.options.settleMs ?? 150;
+
 /** Starts (or delays) the next sync: after a quiet `settleMs`, at most `maxWaitMs` after the first notice. */
-function schedule(sync: AutoSync, settleMs: number): void {
+function schedule(sync: AutoSync, quietMs: number): void {
   const now = Date.now();
   sync.firstNotice ??= now;
   const latest = sync.firstNotice + (sync.options.maxWaitMs ?? 1_000);
   if (sync.timer) clearTimeout(sync.timer);
   sync.timer = setTimeout(
     () => void run(sync),
-    Math.max(0, Math.min(now + settleMs, latest) - now),
+    Math.max(0, Math.min(now + quietMs, latest) - now),
   );
+  sync.timer.unref?.();
+}
+
+/**
+ * Starts a failed sync again: after `settleMs`, and twice as long after each
+ * further failure, as what makes it fail (a full disk, a damaged
+ * installation) may last. A change noticed meanwhile is synced at once.
+ */
+function retry(sync: AutoSync): void {
+  const wait = settleMs(sync) * 2 ** (sync.failures - 1);
+  sync.timer = setTimeout(() => void run(sync), Math.min(wait, longestRetryMs));
   sync.timer.unref?.();
 }
 
@@ -334,10 +354,16 @@ function schedule(sync: AutoSync, settleMs: number): void {
  * Holds auto-sync for an explicit index of the same store, so the two do
  * not take the store from each other (C-62) with neither finishing: once
  * no sync is writing it resolves, and no sync starts until the returned
- * release. What changes meanwhile is synced after it.
+ * release. What changes meanwhile, or failed before, is synced after it.
  */
 export async function holdAutoSync(sync: AutoSync): Promise<() => void> {
   sync.holds++;
+  if (sync.failures) {
+    // Not the long wait of a failed sync: the release starts one.
+    clearTimeout(sync.timer);
+    sync.timer = undefined;
+    sync.failures = 0;
+  }
   let held = true;
   await sync.writing?.catch(() => undefined);
   return () => {
@@ -373,6 +399,7 @@ async function run(sync: AutoSync): Promise<void> {
       const snapshot = await sync.source.capture(new AbortController().signal);
       sync.pending = false;
       await sync.options.runSync(snapshot, sync.inventory.counter);
+      sync.failures = 0;
       if (Atomics.load(sync.inventory.counter, 0) !== snapshot.notices)
         sync.pending = true;
     })();
@@ -389,13 +416,16 @@ async function run(sync: AutoSync): Promise<void> {
     await task;
   } catch {
     // A failed or refused sync (a change during the run, C-62) is tried
-    // again; the store is left as the index left it.
+    // again; the store is left as the index left it. The change's notice
+    // set `failures` back, so a refused one does not wait longer.
     sync.pending = true;
+    sync.failures++;
   } finally {
     sync.syncing = undefined;
     publish(sync);
     if (sync.pending && !sync.timer && !sync.holds && sync.mode === "watching")
-      schedule(sync, sync.options.settleMs ?? 150);
+      if (sync.failures) retry(sync);
+      else schedule(sync, settleMs(sync));
   }
 }
 

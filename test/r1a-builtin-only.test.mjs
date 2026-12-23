@@ -324,7 +324,8 @@ test("doctor exits 3 when the vendored Rust grammar is corrupt, the project stor
   const root = await mkdtemp(join(tmpdir(), "pym-r1a-doctor-"));
   try {
     await cp("dist", join(root, "dist"), { recursive: true });
-    await cp("grammars", join(root, "grammars"), { recursive: true });
+    for (const folder of ["grammars", "readers"])
+      await cp(folder, join(root, folder), { recursive: true });
     await cp("package.json", join(root, "package.json"));
     await symlink(resolve("node_modules"), join(root, "node_modules"), "dir");
     const project = join(root, "project");

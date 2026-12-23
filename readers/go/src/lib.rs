@@ -23,8 +23,9 @@ pub fn read(source: &str, file_name: &str) -> String {
         Ok(file) => file,
         Err(fault) => return Failure::new(source, &fault).to_json(),
     };
-    match facts::extract(&file, file_name) {
-        Ok(facts) => facts::write(&file, &facts, file_name),
-        Err(place) => Failure::too_deep(source, place).to_json(),
+    let facts = facts::extract(&file, file_name);
+    match facts.and_then(|facts| facts::write(&file, &facts, file_name)) {
+        Ok(result) => result,
+        Err(limit) => Failure::limit(source, &limit).to_json(),
     }
 }
