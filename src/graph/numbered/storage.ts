@@ -73,7 +73,8 @@ export function numberedStorage(store: NumberedStore): GraphStorage {
     },
     files: () => stored([], () => reads.files(store)),
     getFile: (path) => stored(undefined, () => reads.getFile(store, path)),
-    filesAt: (paths) => stored([], () => reads.filesAt(store, paths)),
+    filesAt: (paths, linkKinds) =>
+      stored([], () => reads.filesAt(store, paths, linkKinds)),
     factsTextAt: (paths) => stored([], () => reads.factsTextAt(store, paths)),
     lightFilesAt: (paths) => stored([], () => reads.lightFilesAt(store, paths)),
     resolutionFiles: (kinds, paths) =>

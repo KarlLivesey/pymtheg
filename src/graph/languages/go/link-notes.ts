@@ -10,7 +10,14 @@ import { fileSymbols, parsedLinkIds } from "../../identity.js";
 import { guard } from "../../kept-input.js";
 import type { DependencySource } from "./dependency-table.js";
 import type { OpenReason } from "./decision.js";
-import { createGoResolver, runGoResolver } from "./resolve.js";
+import {
+  createGoResolver,
+  finishGoResolver,
+  type GoResolver,
+  startGoResolver,
+} from "./resolve.js";
+import { implementersByFile } from "./resolve-implements.js";
+import { synchronousStretch } from "../../sections.js";
 import type { UnresolvedReason } from "./unresolved-reason.js";
 import type { ToolchainNote } from "./toolchain-route.js";
 
@@ -83,7 +90,7 @@ export const notesProbe: {
  * by file and link index, for the link's data, and the resolution itself for
  * the indexer to store. The resolver reads nothing the notes add.
  */
-export function resolveWithNotes(
+export async function resolveWithNotes(
   context: ProjectAnalysisContext,
   moduleId: string,
   files: readonly GraphFile[],
@@ -95,11 +102,39 @@ export function resolveWithNotes(
    */
   implementersFound?: (
     found: ReadonlyMap<string, string>,
-  ) => readonly GraphFile[],
-): {
-  notes: Map<string, Map<number, LinkNote>>;
-  resolution: ResolutionResult;
-} {
+  ) => Promise<readonly GraphFile[]>,
+): Promise<Resolved> {
+  // Long synchronous work, but for the records read in between (C-50).
+  const { resolver, linksOf, decisions } = synchronousStretch(() => {
+    const made = resolverOf(context, moduleId, files, resolutionFiles, source);
+    return { ...made, decisions: startGoResolver(made.resolver) };
+  });
+  const found = implementersByFile(resolver, decisions);
+  for (const file of (await implementersFound?.(found)) ?? []) {
+    resolutionFiles?.add(file.path);
+    (resolver.context.links as GraphLink[]).push(...linksOf(file));
+  }
+  return synchronousStretch(() =>
+    withNotes(
+      context.projectId,
+      resolver,
+      finishGoResolver(
+        resolver,
+        decisions,
+        resolutionFiles ? undefined : context.linkProgress,
+      ),
+    ),
+  );
+}
+
+/** The resolver over these files, with the links of those it is to decide. */
+function resolverOf(
+  context: ProjectAnalysisContext,
+  moduleId: string,
+  files: readonly GraphFile[],
+  resolutionFiles: Set<string> | undefined,
+  source: DependencySource | undefined,
+) {
   const { projectId, contextFiles, kept, otherFiles = [] } = context;
   const symbols: GraphSymbol[] = [];
   const links: GraphLink[] = [];
@@ -162,16 +197,20 @@ export function resolveWithNotes(
     false,
     source,
   );
-  resolver.implementersFound = (found) => {
-    for (const file of implementersFound?.(found) ?? []) {
-      resolutionFiles?.add(file.path);
-      (resolver.context.links as GraphLink[]).push(...linksOf(file));
-    }
-  };
-  const decided = runGoResolver(
-    resolver,
-    resolutionFiles ? undefined : context.linkProgress,
-  );
+  return { resolver, linksOf };
+}
+
+interface Resolved {
+  notes: Map<string, Map<number, LinkNote>>;
+  resolution: ResolutionResult;
+}
+/** The decisions under the links' stored ids, and what each says of its link. */
+function withNotes(
+  projectId: string,
+  resolver: GoResolver,
+  decided: ResolutionResult,
+): Resolved {
+  const { moduleId } = resolver;
   const output = new Map<string, Map<number, LinkNote>>();
   const place = (linkId: string): [path: string, index: number] => {
     const split = linkId.lastIndexOf("\u0000");

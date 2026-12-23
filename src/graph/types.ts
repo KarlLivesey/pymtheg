@@ -380,7 +380,8 @@ export interface ProjectAnalysisContext {
   /** Present for a module that declares `readsAnalysisInput`. */
   input?: AnalysisInput;
   /**
-   * Present for a module that declares `lightAnalysisInput`: the complete
+   * Present for a module that declares `lightAnalysisInput` or
+   * `analysisLinkKinds`: the complete
    * stored records of these paths (each held one as parsed), where
    * `files` hands every unchanged record without its symbols and links.
    */
@@ -559,6 +560,13 @@ export interface LanguageModule {
    * links it records in their data. Held (changed) records are complete.
    */
   lightAnalysisInput?: true;
+  /**
+   * Is handed every unchanged record in `context.files` with links of these
+   * kinds alone, and reads the complete records it needs through
+   * `context.fullRecords`: of the files that it decides again. Not with its
+   * toolchain on, whose facts are on every link.
+   */
+  analysisLinkKinds?: readonly string[];
   /**
    * Reads its unscoped resolution input a page of files at a time from
    * `context.input` instead of being handed every record, symbol and link.
@@ -745,8 +753,12 @@ export interface GraphStorage {
   readonly independentReads?: true;
   files(): StorageResult<GraphFile[]>;
   getFile(path: string): StorageResult<GraphFile | undefined>;
-  /** Optional: the stored files at these paths (absent paths are skipped), decoding no others. */
-  filesAt?(paths: readonly string[]): StorageResult<GraphFile[]>;
+  /** Optional: the stored files at these paths (absent paths are skipped), decoding no others.
+   * With `linkKinds` a store may leave out links of other kinds. */
+  filesAt?(
+    paths: readonly string[],
+    linkKinds?: readonly string[],
+  ): StorageResult<GraphFile[]>;
   /**
    * Optional: as `filesAt`, each result without its symbols and links
    * (empty arrays): a `lightAnalysisInput` module's input.
