@@ -12,6 +12,7 @@ import {
   runStateOf,
   summaries,
   StorageRead,
+  versionSources,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
 import { runResolve } from "./indexer-resolve-input.js";
@@ -47,7 +48,7 @@ export interface ResolutionRun {
   dependencies: ReadonlyMap<string, readonly ContextFile[]>;
   resolutionScopes: ReadonlyMap<string, ReadonlySet<string>>;
   /** An analysis's own resolution of its scope or project, by module. */
-  handedResolutions: ReadonlyMap<string, ResolutionResult>;
+  handedResolutions: ReadonlyMap<string, ResolutionResult | "written">;
   /** Each module's values for this run alone, by module id. */
   runStates: Map<string, Map<string, unknown>>;
   /** The modules that own at least one stored file, after analysis. */
@@ -73,15 +74,11 @@ export async function resolveModule(
     needsContext(module, file.path),
   );
   let result: ResolutionResult = { resolutions: [], links: [] };
-  const versionSources = new Set(
-    [
-      ...ownContexts,
-      ...(run.dependencies.get(module.id) ?? []).filter(
-        (file) => file.hash && file.path.endsWith("/package.json"),
-      ),
-    ]
-      .filter((file) => file.status === "clean")
-      .map((file) => file.path),
+  // A library version must come from a context file this module read.
+  const versionSource = versionSources(
+    module,
+    run.contexts,
+    run.dependencies.get(module.id),
   );
   // The validated write, when the store takes one: the links read once
   // for validation are the links the write compares against.
@@ -102,6 +99,7 @@ export async function resolveModule(
     // hands that over; it is validated and written like a returned one.
     const handed = run.handedResolutions.get(module.id);
     if (handed) count(`resolve.${module.id}.handedOver`);
+    if (handed === "written") return;
     // Decisions a module emits by file wait in the run's staging.
     const staging = run.staging;
     if (staging) clearDecisions(staging);
@@ -161,8 +159,7 @@ export async function resolveModule(
         module.id,
         paths,
         result,
-        // A library version must come from a context file this module read.
-        (path) => versionSources.has(path),
+        versionSource,
         run.batched,
         emitted.resolutions || emitted.links ? staging : undefined,
       );
@@ -221,8 +218,7 @@ export async function resolveModule(
         (path) => needed.get(path),
         symbols,
         current,
-        // A library version must come from a context file this module read.
-        (path) => versionSources.has(path),
+        versionSource,
       ),
     );
     if (validated) prepared = { current, desired };
