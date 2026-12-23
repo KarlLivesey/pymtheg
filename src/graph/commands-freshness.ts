@@ -14,7 +14,12 @@ import {
   type InventoryListing,
   type StaleFile,
 } from "./command-snapshot.js";
-import { goToolchainKey, rustToolchainKey } from "./command-toolchain.js";
+import {
+  goToolchainKey,
+  rustRouteWaits,
+  rustToolchainKey,
+} from "./command-toolchain.js";
+import type { GraphRequest } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import {
   checkDependencyInputs,
@@ -161,13 +166,14 @@ export async function verifiedCompletion(
   reader: SqliteGraphStore,
   route: RouteInputs,
   contexts: CommandMetadata["contexts"],
-  rustAnswer: DependencyAnswer | undefined,
+  request: Pick<GraphRequest, "dependencyAnswers" | "rustSourceFirst">,
   currentFingerprint: () => string,
 ): Promise<VerifiedCompletion | null> {
   const { root, registry, inventory, settings, signal } = route;
+  const answers = request.dependencyAnswers;
   if (
     verifiedOnlyByModule(contexts) &&
-    !(await derivedInputsCurrent(reader, route, contexts, rustAnswer))
+    !(await derivedInputsCurrent(reader, route, contexts, answers?.rust))
   )
     return null;
   const verifyCompletion = () => {
@@ -207,9 +213,17 @@ export async function verifiedCompletion(
   // again; so does one used without its probe and cache identity, and one
   // whose second pass waits or failed.
   const { go, rust } = verified.checkpoint.toolchain ?? {};
+  // A source-first index leaves the Rust route to the index after it: when
+  // only that waits, its source answers stand, unless something was
+  // downloaded since.
+  const rustLater =
+    request.rustSourceFirst === true &&
+    rustRouteWaits(rust) &&
+    Object.values(answers ?? {}).every((answer) => answer === "no");
   if (toolchains.go !== undefined && !go?.key) return null;
   if (
     toolchains.rust !== undefined &&
+    !rustLater &&
     !(
       (rust?.state === "used" &&
         rust.key &&
@@ -236,6 +250,7 @@ export async function verifiedCompletion(
     return null;
   if (
     toolchains.rust !== undefined &&
+    !rustLater &&
     (await route.toolchainCall(() =>
       rustToolchainKey(
         root,

@@ -333,15 +333,19 @@ async function recapture(
   for (const item of listing.ignoredSymlinks) inventory.symlinks.add(item);
 }
 
-/**
- * Where a command takes the tree from instead of walking it: a capture,
- * and the notice count it is checked against.
- */
-export interface InventorySource {
+/** Where a command takes the tree from. */
+export interface TreeSource {
   capture(signal: AbortSignal): Promise<InventorySnapshot>;
-  notices(): number;
+  /** The notice count a capture is checked against; a source without one
+   * has the tree walked again for that check. */
+  notices?(): number;
   /** Names the tree it gives when that cannot change (a fixed snapshot). */
   key?(): string | undefined;
+}
+
+/** A tree that is watched: captured without a walk. */
+export interface InventorySource extends TreeSource {
+  notices(): number;
   /** Whether the tree is watched and every change noticed is in the index
    * (none pending or being synced): while it holds, the index answers for
    * the tree as it is. */
@@ -352,6 +356,38 @@ export const liveSource = (inventory: LiveInventory): InventorySource => ({
   capture: (signal) => captureLive(inventory, signal),
   notices: () => Atomics.load(inventory.counter, 0),
 });
+
+/** The tree walked at every capture: a file is read and hashed once, and
+ * taken unread by later captures while its stat key is the same. */
+export function walkedSource(
+  root: string,
+  registry: LanguageRegistry,
+  filter: SourceFilter,
+): TreeSource {
+  let known: ReadonlyMap<string, KnownFile> = new Map();
+  return {
+    capture: async (signal) => {
+      const listing: InventoryListing = {
+        discovered: 0,
+        unclaimed: [],
+        ignoredSymlinks: [],
+      };
+      const next = new Map<string, KnownFile>();
+      const cache = { known, next };
+      const files = await captureInventory(
+        root,
+        registry,
+        signal,
+        listing,
+        filter,
+        cache,
+      );
+      known = next;
+      const { unclaimed, ignoredSymlinks } = listing;
+      return { files, unclaimed, ignoredSymlinks, notices: 0 };
+    },
+  };
+}
 
 /**
  * Writes the notice count where another process reads it: whole, by a
@@ -398,18 +434,18 @@ export const fixedSource = (
       : `${snapshot.epoch}:${snapshot.notices}`,
 });
 
-/** The tree's inventory: the source's when there is one, else a walk's. */
+/** The tree's inventory: the source's, or a walk's when it fails. */
 export async function inventoryOf(
   root: string,
   registry: LanguageRegistry,
   signal: AbortSignal,
   listing: InventoryListing | undefined,
   sourceFilter: SourceFilter,
-  source: InventorySource | undefined,
+  source: TreeSource,
 ): Promise<CapturedPath[]> {
   let snapshot: InventorySnapshot | undefined;
   try {
-    snapshot = await source?.capture(signal);
+    snapshot = await source.capture(signal);
   } catch {
     // The source is gone (a daemon stopped): the tree is walked instead.
     signal.throwIfAborted();

@@ -477,8 +477,9 @@ export function typescriptAnalysis(
         model,
         files.length,
         context.reservedMemory,
+        context.notice,
       );
-      if (workers > 1 && sink && !Object.keys(hooks).length)
+      if (workers && sink && !Object.keys(hooks).length)
         return runAnalysisInWorkers(
           inputsOf(),
           context.contextFiles,

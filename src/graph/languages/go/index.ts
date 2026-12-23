@@ -2,7 +2,6 @@
 import claims from "./claims.js";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import { synchronousStretch } from "../../sections.js";
 import type {
   AnalyzedFile,
   GraphFile,
@@ -21,7 +20,7 @@ import { dependencyReadsFolder, type FailedRead } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
 import { packageHosts } from "./file-changes.js";
-import { affectedFiles } from "./incremental.js";
+import { affectedFiles, wholeRecords } from "./incremental.js";
 import { GO_MODULE_VERSION, type FileFact } from "./model.js";
 import { resolveWithNotes } from "./link-notes.js";
 import { installation, runHelper } from "./toolchain.js";
@@ -168,7 +167,8 @@ function sameFacts(stored: ParseResult, now: ParseResult): boolean {
 async function analyze(
   context: Parameters<NonNullable<LanguageModule["analyze"]>>[0],
 ): Promise<ResolvedAnalysis | ScopedAnalysis> {
-  const { files, contextFiles, toolchain } = context;
+  const { contextFiles, toolchain } = context;
+  let { files } = context;
   // The opt-in toolchain route (W3-L): its facts on each file and link, read
   // by the resolver.
   const facts = toolchain
@@ -178,13 +178,17 @@ async function analyze(
   // every file whose toolchain facts changed (added below); without facts
   // (the route unavailable), every file is analysed again.
   const affected = toolchain
-    ? facts && affectedFiles(context, true)
-    : affectedFiles(context);
+    ? facts && (await affectedFiles(context, true))
+    : await affectedFiles(context);
   let scope = affected && new Set(affected);
   // No Go file was edited, came or went. One that is gone leaves nothing in
   // scope, and yet types that implemented its interfaces.
   if (!toolchain && scope?.size === 0 && !context.removedFiles?.length)
     return { files: [], resolutionFiles: [] };
+  const again = scope && files.filter((file) => scope!.has(file.path));
+  const whole = await wholeRecords(context, again ?? files);
+  const wholeByPath = new Map(whole.map((file) => [file.path, file]));
+  files = files.map((file) => wholeByPath.get(file.path) ?? file);
   const layout = readLayout(contextFiles);
   // Package-level names, to decide whether a predeclared identifier is shadowed.
   // A `_test.go` declaration shadows only for that package's test files.
@@ -388,14 +392,16 @@ async function analyze(
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
   count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
   let implementers: ReadonlyMap<string, string> = new Map();
-  const implementersFound = (found: ReadonlyMap<string, string>) => {
+  const implementersFound = async (found: ReadonlyMap<string, string>) => {
     implementers = found;
     if (!scope) return [];
     const changed: GraphFile[] = [];
-    for (const file of files) {
-      if (scope.has(file.path) || file.result.status === "failed") continue;
+    const others = files.filter((file) => {
+      if (scope.has(file.path) || file.result.status === "failed") return false;
       const stored = file.result.data as { implementers?: string } | undefined;
-      if (stored?.implementers === found.get(file.path)) continue;
+      return stored?.implementers !== found.get(file.path);
+    });
+    for (const file of await wholeRecords(context, others)) {
       const result = unscoped.get(file.path) ?? afresh(file);
       next.set(file.path, result);
       changed.push({ ...file, result });
@@ -407,19 +413,15 @@ async function analyze(
   // inside the module call, so a cancel can end it.
   const dependencySource = await dependencyParser(context);
   const { notes, resolution } = await stage("analyze.go.resolve", () =>
-    synchronousStretch(() =>
-      resolveWithNotes(
-        context,
-        ID,
-        files.map((file) =>
-          next.has(file.path)
-            ? { ...file, result: next.get(file.path)! }
-            : file,
-        ),
-        scope,
-        dependencySource,
-        implementersFound,
+    resolveWithNotes(
+      context,
+      ID,
+      files.map((file) =>
+        next.has(file.path) ? { ...file, result: next.get(file.path)! } : file,
       ),
+      scope,
+      dependencySource,
+      implementersFound,
     ),
   );
   reportUnreadable(context, dependencySource?.unreadable ?? []);
@@ -556,6 +558,9 @@ const go: LanguageModule = {
   scopesFileChanges: true,
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,
+  // What a type embeds says what other files' types have. Any other link is
+  // read only where it is decided.
+  analysisLinkKinds: ["embeds"],
   parse: parseGo,
   dependencyInputs: true,
   // It resolves its links too: the module has no resolve phase.
