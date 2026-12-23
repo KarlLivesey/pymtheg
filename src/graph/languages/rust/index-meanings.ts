@@ -137,7 +137,7 @@ export function meanings(
   const read = (text: string, at: Site, depth: number): Type => {
     const tokens =
       text.match(
-        /->|[<>()[\]]|;[^[\]]*|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
+        /->|[<>()[\]]|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
       ) ?? [];
     let next = 0;
     const list = (): Type[] => {
@@ -145,12 +145,7 @@ export function meanings(
       while (next < tokens.length) {
         const token = tokens[next++]!.replace(/\s+/g, "");
         if (/^[>)\]]$/.test(token)) break;
-        if (token === "[") {
-          const args = list();
-          // An array's length is part of its type; a slice has none.
-          const length = /^;(.*)$/s.exec(tokens[next - 2] ?? "")?.[1]?.trim();
-          out.push({ is: [`~::[${length ?? ""}]`], args });
-        } else if (/^[<(]$/.test(token)) out.push(several(list()));
+        if (/^[<([]$/.test(token)) out.push(several(list()));
         if (!/^[A-Za-z_:]/.test(token) || WORDS.has(token)) continue;
         const args = /^[<(]$/.test(tokens[next] ?? "") ? (next++, list()) : [];
         const nodes =

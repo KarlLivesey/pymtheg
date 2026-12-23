@@ -52,6 +52,47 @@ export interface Exchanges {
   statements: Map<string, { conditions: string[]; names: Node[] }[]>;
   /** Whether a type has a member of a name. */
   has: (node: Node, name: string) => boolean;
+  /**
+   * Members of impls that differ only in an array's length or a const
+   * argument. Such a value is not followed from build to build, so behind a
+   * feature none of them is an answer.
+   */
+  byConstant: ReadonlySet<Node>;
+}
+
+/** The members an impl has beside another for other constants. */
+function constantMembers(facts: Iterable<SymbolFact>): Set<Node> {
+  const all = [...facts];
+  const constants = new Set(
+    all.filter(({ kind }) => kind === "const").map(({ name }) => name),
+  );
+  /** By member and impl without its constants: the impls as written. */
+  const alike = new Map<string, Map<string, Node[]>>();
+  for (const { kind, name, identity, id } of all) {
+    const at = identity.search(/\bimpl\b/);
+    if (at < 0 || kind === "impl" || !identity.endsWith(`::${name}`)) continue;
+    const written = identity
+      .slice(at, -name.length - 2)
+      .replace(/\w+\s*::\s*(?=\w)/g, "");
+    let text = written;
+    for (let before = ""; before !== text; ) {
+      before = text;
+      // The innermost first: `[[u8;2];3]`.
+      text = text.replace(/;[^[\];]*\]/g, "]").replace(/\{[^{}]*\}/g, "_");
+    }
+    text = text
+      .replace(/'.'|-?\b\d\w*|\b(?:true|false)\b/g, "_")
+      .replace(/\b[A-Za-z_]\w*/g, (word) => (constants.has(word) ? "_" : word));
+    const key = `${name}\0${text}`;
+    const impls = alike.get(key) ?? new Map<string, Node[]>();
+    alike.set(key, impls);
+    add(impls, written, id);
+  }
+  return new Set(
+    [...alike.values()].flatMap((impls) =>
+      impls.size > 1 ? [...impls.values()].flat() : [],
+    ),
+  );
 }
 
 const RESULT = new Set(["function", "method", "const", "static"]);
@@ -306,6 +347,7 @@ export function exchanges(
     causes,
     statements,
     has: (node, name) => found(node, name).length > 0,
+    byConstant: constantMembers(symbolFact.values()),
   };
 }
 

@@ -49,43 +49,35 @@ export type ProcMacroRole = {
   conditional: boolean;
 };
 
-/** More places than this for one tuple field are not followed. */
-const TUPLE_PLACES = 16;
 /**
- * The type at each index of a tuple with fields under a cfg, by build: where
- * such a field is absent, those after it move up.
+ * The types of a tuple's fields from the first under a cfg on. Where one is
+ * absent the later ones move up, so with each condition on or off any of
+ * these types can be at the place of another.
  */
 function tupleVersions(list: Node, conditionsOn: (n: Node) => string[]) {
   const outer = conditionsOn(list);
-  const versions: { name: string; text: string; conditions: string[] }[] = [];
-  let places: { at: number; conditions: string[] }[] = [
-    { at: 0, conditions: outer },
-  ];
+  const gates = new Map<string, string[]>();
+  const types: string[] = [];
   // Attributes stand before the field's visibility, where it has one.
   let first: Node | undefined;
-  let gated = false;
   for (const c of list.namedChildren) {
     if (c.type === "attribute_item" || c.type.endsWith("comment")) continue;
     first ??= c;
     if (c.type === "visibility_modifier") continue;
     const own = conditionsOn(first).filter((each) => !outer.includes(each));
     first = undefined;
-    for (const { at, conditions } of places)
-      versions.push({
-        name: String(at),
-        text: c.text,
-        conditions: [...conditions, ...own],
-      });
-    gated ||= own.length > 0;
-    places = places.flatMap(({ at, conditions }) => [
-      { at: at + 1, conditions: [...conditions, ...own] },
-      ...(own.length
-        ? [{ at, conditions: [...conditions, `not(all(${own.join(",")}))`] }]
-        : []),
-    ]);
-    if (places.length > TUPLE_PLACES) break;
+    if (own.length) gates.set(own.join(), own);
+    if (gates.size) types.push(c.text);
   }
-  return gated ? versions : [];
+  return [...gates].flatMap(([name, own]) =>
+    [own, [`not(all(${own.join(",")}))`]].flatMap((conditions) =>
+      types.map((text) => ({
+        name,
+        text,
+        conditions: [...outer, ...conditions],
+      })),
+    ),
+  );
 }
 
 /** What the functions and closures a function takes are given. */

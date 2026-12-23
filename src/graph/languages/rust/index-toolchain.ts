@@ -296,6 +296,7 @@ export function decideToolchain(
     const turns = (at: ReturnType<Places>) =>
       exchanged(pairs, at, file, target, library, called, enclosing);
     if (!second) return turns(places(file, [...module, ...own]));
+    if (target && pairs.byConstant.has(target)) return true;
     // The second pass has every feature on: with those this code asks for,
     // whatever else is on, the answer must be the same.
     const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
