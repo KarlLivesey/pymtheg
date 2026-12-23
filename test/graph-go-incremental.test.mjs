@@ -293,6 +293,10 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
       },
     ],
     [
+      "another language gets a file",
+      () => write("web/more.ts", "export const more = 2;\n"),
+    ],
+    [
       "go.mod's module path changes",
       () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),
     ],

@@ -279,11 +279,17 @@ async function indexStaged(
       file.followedBy ? [[file.path, file.followedBy] as const] : [],
     ),
   );
-  // A change in ownership or membership can affect project-wide lookups: only
-  // a module that proves what it changes reuses its analysis then.
-  const sameFiles =
-    claims.size === oldFiles.length &&
-    oldFiles.every((file) => claims.get(file.path)?.id === file.module);
+  // A change in ownership or membership can affect project-wide lookups. The
+  // modules that own a file now which they did not have, or had one that is
+  // not theirs now:
+  const otherFileSet = new Set([
+    ...oldFiles
+      .filter(({ path, module }) => claims.get(path)?.id !== module)
+      .map((file) => file.module),
+    ...[...claims]
+      .filter(([path, { id }]) => oldFileByPath.get(path)?.module !== id)
+      .map(([, module]) => module.id),
+  ]);
   const canReuse =
     !unfinished &&
     completed &&
@@ -295,11 +301,13 @@ async function indexStaged(
     !!canReuse &&
     module.incrementalAnalysis === true &&
     completed.get(module.id) === module.version &&
-    (sameFiles || module.scopesFileChanges === true);
+    (!otherFileSet.size ||
+      module.scopesFileChanges === true ||
+      (module.readsOwnFilesOnly === true && !otherFileSet.has(module.id)));
   // Why a run could not reuse earlier analyses (an observation).
   count(
     `index.reuse.${
-      canReuse && sameFiles
+      canReuse && !otherFileSet.size
         ? "yes"
         : unfinished
           ? "unfinished"
@@ -400,7 +408,7 @@ async function indexStaged(
     staging,
     reusing,
     previousFiles,
-    ...(!sameFiles && { removedFiles }),
+    ...(otherFileSet.size && { removedFiles }),
     dependencies,
     unreadable,
     cacheableFailures,

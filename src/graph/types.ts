@@ -544,6 +544,9 @@ export interface LanguageModule {
   incrementalAnalysis?: true;
   /** Proves it also when files came or went (`removedFiles`). */
   scopesFileChanges?: true;
+  /** Reads nothing of other modules' files, not even which there are: its
+   * earlier analysis holds whichever of them come or go. */
+  readsOwnFilesOnly?: true;
   /**
    * Reads its analysis input by path from `context.input`, a page at a
    * time, instead of being handed every record in `context.files`.

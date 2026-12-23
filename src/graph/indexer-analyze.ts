@@ -133,6 +133,8 @@ async function unchangedModule(
 ): Promise<boolean> {
   if (!run.reusing.has(module.id) || run.options.settingsUnchanged?.() !== true)
     return false;
+  // Which files there are is something it reads.
+  if (run.removedFiles && !module.readsOwnFilesOnly) return false;
   const setting = run.options.toolchains?.[module.id];
   if (setting !== undefined && setting !== false && setting !== null)
     return false;
