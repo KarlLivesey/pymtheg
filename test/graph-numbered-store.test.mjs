@@ -417,7 +417,12 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   direct.db.exec(
     `CREATE TEMP TRIGGER kept BEFORE INSERT ON main.parsed_file BEGIN SELECT RAISE(FAIL,'parsed again'); END`,
   );
+  const linkWrites = () =>
+    ["Inserted", "Updated"].map((how) => work(`store.linkRows${how}`));
+  const [inserted, updated] = linkWrites();
   const first = await index({}, { heldFactsBytes: 0 });
+  // Each link is written once, with what it points to.
+  assert.deepEqual(linkWrites(), [inserted + first.links, updated]);
   assert.ok(work("index.stagedAsText") - asText > now.length);
   assert.deepEqual(first.analysisErrors, []);
   assert.deepEqual(first.resolutionErrors, []);

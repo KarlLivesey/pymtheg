@@ -100,6 +100,8 @@ export async function analysisInput(
 export interface AnalysisResults {
   readonly paths: () => string[];
   readonly pages: () => Iterable<AnalyzedFile[]>;
+  /** `pages`, the last time: each may go once the next is asked for. */
+  readonly takePages: () => Iterable<AnalyzedFile[]>;
 }
 /** Results the module returned, iterated where they are used, as before. */
 export const returnedResults = (
@@ -107,6 +109,7 @@ export const returnedResults = (
 ): AnalysisResults => ({
   paths: () => [...items].map((item) => item.path),
   pages: () => pages(items),
+  takePages: () => pages(items),
 });
 /** Results the module emitted, staged one file at a time. */
 export const emittedResults = (
@@ -115,4 +118,5 @@ export const emittedResults = (
 ): AnalysisResults => ({
   paths: () => stagedResultPaths(staging, module),
   pages: () => stagedResultPages(staging, module, ANALYSIS_PAGE),
+  takePages: () => stagedResultPages(staging, module, ANALYSIS_PAGE, true),
 });

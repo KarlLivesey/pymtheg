@@ -11,6 +11,7 @@ import type {
   GraphSymbol,
   Neighbourhood,
 } from "../types.js";
+import { heldLinksOf } from "./held-links.js";
 import { addedLinkKey, fileOfKey, firstKey, isAddedLink } from "./keys.js";
 import {
   byId,
@@ -110,7 +111,11 @@ const ofModule = (
         files.map((f) => f.path),
       );
     const found: GraphLink[] = [];
-    for (const { id } of files) {
+    for (const { id, path } of files) {
+      if (heldLinksOf(store, id)) {
+        found.push(...openLinks(store, rows, path));
+        continue;
+      }
       const end = parsedOnly ? addedLinkKey(id, 0) : firstKey(id + 1);
       const range = [firstKey(id), end];
       for (const [, link] of decidedLinks(store, rows, inRange, range, targets))
