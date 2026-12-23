@@ -3,9 +3,11 @@ import {
   addedLinkId,
   compare,
   libraryTarget,
+  parsedLinkIds,
   validateResult,
 } from "./identity.js";
 import type {
+  DecidedFiles,
   GraphFile,
   GraphLink,
   GraphSymbol,
@@ -14,6 +16,22 @@ import type {
   ResolutionResult,
   SymbolReference,
 } from "./types.js";
+
+/** Decisions by file as decisions by link id, for a store that has the files. */
+export function decidedByLink(
+  projectId: string,
+  module: string,
+  { decided, links }: DecidedFiles,
+): ResolutionResult {
+  const resolutions: LinkResolution[] = [];
+  for (const [path, decisions] of decided) {
+    const linkId = parsedLinkIds(projectId, module, path);
+    decisions.forEach((decision, index) => {
+      if (decision) resolutions.push({ ...decision, linkId: linkId(index) });
+    });
+  }
+  return { resolutions, links };
+}
 
 export function decideLink(
   link: GraphLink,

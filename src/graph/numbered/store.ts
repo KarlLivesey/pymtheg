@@ -27,6 +27,7 @@ import {
   type RunBaseline,
 } from "../store-run-state.js";
 import type { ContextFile, HeldLinks } from "../types.js";
+import type { Decided } from "./decided-files.js";
 import {
   byPublicId,
   createTables,
@@ -70,6 +71,8 @@ export interface NumberedStore extends WriteTurns {
    * files whose links the open transaction wrote: held until it commits. */
   heldLinks: HeldLinks | undefined;
   readonly filesLinked: Set<number>;
+  /** A first index's files that are to be written with their links. */
+  decided: Decided | undefined;
   /** An edit removed a link to a library that nothing else may use. */
   librariesFreed: boolean;
   /** Rows written in the open transaction; undefined when none is open. */
@@ -158,6 +161,7 @@ export function openNumberedStore(
       changedFiles: undefined,
       heldLinks: undefined,
       filesLinked: new Set(),
+      decided: undefined,
       librariesFreed: false,
       openRows: undefined,
       statements: new Map(),
@@ -343,6 +347,7 @@ export function undoWrites(store: NumberedStore): void {
   store.readsAnalysed = false;
   store.changedFiles?.clear();
   store.filesLinked.clear();
+  store.decided = undefined;
   // Some of these may have been given in the transaction.
   for (const known of Object.values(store.numbers)) known.clear();
   store.words.clear();
@@ -381,7 +386,7 @@ export function wordNumber(store: NumberedStore, text: string): number {
 }
 /** The key of an analysed symbol, by its public id. */
 export function symbolNumber(store: NumberedStore, id: string): number {
-  const known = store.numbers.symbol.get(id);
+  const known = store.decided?.rows.get(id) ?? store.numbers.symbol.get(id);
   if (known !== undefined) return known;
   return numberOf(store.numbers.symbol, id, () => {
     const row = statement(

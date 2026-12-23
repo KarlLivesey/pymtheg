@@ -2,7 +2,7 @@
 // The rows of one file's symbols and links, and of its result without them.
 import type { SQLInputValue } from "node:sqlite";
 import { fileSymbols } from "../identity.js";
-import type { GraphFile, Json } from "../types.js";
+import type { GraphFile, GraphSymbol, Json } from "../types.js";
 import { idBytes, newFileNumber, symbolKey } from "./keys.js";
 import { statement, wordNumber, type NumberedStore } from "./store.js";
 import { textColumn } from "./text.js";
@@ -64,8 +64,9 @@ export const symbolColumns = [
 export const symbolRows = (
   store: NumberedStore,
   file: GraphFile,
+  symbols: readonly GraphSymbol[] = fileSymbols(store.projectId, file),
 ): { key: string; values: SQLInputValue[] }[] =>
-  fileSymbols(store.projectId, file).map((symbol, place) => ({
+  symbols.map((symbol, place) => ({
     key: symbol.key,
     values: [
       idBytes(symbol.id),
@@ -86,13 +87,16 @@ export function insertSymbols(
   table: "symbol" | "parsed_symbol",
   id: number,
   file: GraphFile,
+  symbols?: readonly GraphSymbol[],
 ): Map<string, number> {
   const keys = new Map<string, number>();
-  const rows = symbolRows(store, file).map(({ key, values }, position) => {
-    const number = symbolKey(id, position);
-    keys.set(key, number);
-    return [number, ...values];
-  });
+  const rows = symbolRows(store, file, symbols).map(
+    ({ key, values }, position) => {
+      const number = symbolKey(id, position);
+      keys.set(key, number);
+      return [number, ...values];
+    },
+  );
   insertRows(store, table, 11, rows);
   return keys;
 }

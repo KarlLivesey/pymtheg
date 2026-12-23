@@ -2,6 +2,7 @@
 // Small result and storage helpers shared by the index phases.
 import { matchesPattern } from "./registry.js";
 import type {
+  ContextFile,
   GraphFile,
   GraphStorage,
   LanguageModule,
@@ -38,6 +39,26 @@ export const ownsContext = (
   module: LanguageModule,
   file: { path: string; followedBy?: string },
 ) => needsContext(module, file.path) || file.followedBy === module.id;
+
+/** Whether a path is a clean context file that `module` read: only those
+ * state a library's version. */
+export function versionSources(
+  module: LanguageModule,
+  contexts: readonly ContextFile[],
+  dependencies: readonly ContextFile[] = [],
+): (path: string) => boolean {
+  const paths = new Set(
+    [
+      ...contexts.filter((file) => needsContext(module, file.path)),
+      ...dependencies.filter(
+        (file) => file.hash && file.path.endsWith("/package.json"),
+      ),
+    ]
+      .filter((file) => file.status === "clean")
+      .map((file) => file.path),
+  );
+  return (path) => paths.has(path);
+}
 
 /** A storage read inside a module's error boundary; its error propagates. */
 export class StorageRead extends Error {}

@@ -3,6 +3,7 @@
 // it returned and the write of its results.
 import { setImmediate } from "node:timers/promises";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
+import { decidedByLink } from "./analysis.js";
 import {
   checkDependencyInputs,
   createDependencyInputs,
@@ -23,6 +24,7 @@ import {
   placeholder,
   read,
   runStateOf,
+  versionSources,
 } from "./indexer-common.js";
 import type { KeptAccess } from "./indexer-kept.js";
 import { InstallationError } from "./own-files.js";
@@ -51,6 +53,7 @@ import type {
   ResolutionResult,
   AnalyzedFile,
   ContextFile,
+  DecidedFiles,
   GraphFile,
   GraphStorage,
   LanguageModule,
@@ -86,8 +89,9 @@ export interface AnalysisRun {
   cacheableFailures: ReadonlySet<string>;
   /** Filled with each module's validated resolution scope. */
   resolutionScopes: Map<string, ReadonlySet<string>>;
-  /** Filled with an analysis's own resolution of its scope or project. */
-  handedResolutions: Map<string, ResolutionResult>;
+  /** Filled with an analysis's own resolution of its scope or project, or
+   * that its files were written with their decided links. */
+  handedResolutions: Map<string, ResolutionResult | "written">;
   /** Each module's values for this run alone, by module id. */
   runStates: Map<string, Map<string, unknown>>;
   writeParsed: (file: GraphFile) => Promise<void>;
@@ -198,6 +202,21 @@ async function derivedInputsHold(
       })) === true;
     if (holds) count(`analyze.${module.id}.derivedInputsHold`);
     return holds;
+  } catch {
+    return false;
+  }
+}
+
+/** Gives the store a module's decisions before its files. A wrong one is
+ * reported where all are checked, after them. */
+function takeDecided(
+  { store, contexts, dependencies }: AnalysisRun,
+  module: LanguageModule,
+  decided: DecidedFiles,
+): boolean {
+  const sources = versionSources(module, contexts, dependencies.get(module.id));
+  try {
+    return store.takeDecided?.(module.id, decided, sources) ?? false;
   } catch {
     return false;
   }
@@ -405,7 +424,7 @@ export async function analyzeModule(
   });
   let analysisFailed = false;
   let scope: ReadonlySet<string> | undefined;
-  let resolution: ResolutionResult | undefined;
+  let resolution: ResolutionResult | DecidedFiles | undefined;
   /** What the module reports while it runs, added to the report in turn. */
   const noted: Pick<IndexReport, "toolchains" | "notices" | "analysisPaths"> =
     {};
@@ -632,7 +651,23 @@ export async function analyzeModule(
   else if (checkedInputs.restamped)
     run.dependencies.set(module.id, checkedInputs.current);
   if (scope) run.resolutionScopes.set(module.id, scope);
-  if (resolution) run.handedResolutions.set(module.id, resolution);
+  // The one place that decides how links are written: with their files, in a
+  // first index whose module decided them all. A toolchain's answer changes a
+  // link's data too, a scope's files are stored, and a file that is written as
+  // failed has none of the symbols decided on: these come after the files.
+  if (resolution && "decided" in resolution) {
+    const written =
+      !scope &&
+      !setting &&
+      !placeholderFailure &&
+      takeDecided(run, module, resolution);
+    run.handedResolutions.set(
+      module.id,
+      written
+        ? "written"
+        : decidedByLink(store.projectId, module.id, resolution),
+    );
+  } else if (resolution) run.handedResolutions.set(module.id, resolution);
   const differs = (file: GraphFile, result: ParseResult) => {
     const next = resultText(result);
     return previousResultHashes === undefined
@@ -692,6 +727,8 @@ export async function analyzeModule(
       }
     }),
   );
+  if (run.handedResolutions.get(module.id) === "written")
+    store.decidedWritten!();
   releaseHeld(staging, { only: module.id });
   if (emits) clearResults(staging, module.id);
   for (const path of heldPaths) previousFiles.delete(path);

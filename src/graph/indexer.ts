@@ -391,7 +391,7 @@ async function indexStaged(
       .map((file) => file.path),
   );
   const resolutionScopes = new Map<string, ReadonlySet<string>>();
-  const handedResolutions = new Map<string, ResolutionResult>();
+  const handedResolutions = new Map<string, ResolutionResult | "written">();
   // Each module's values for this run alone (ProjectAnalysisContext.runState).
   const runStates = new Map<string, Map<string, unknown>>();
   const analysis = {
