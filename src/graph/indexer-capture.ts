@@ -300,6 +300,8 @@ export function verifyCapture(
         }
         return now === hash;
       }),
+    // A tree it was handed is the same on every try.
+    !!walked.current,
   );
 }
 

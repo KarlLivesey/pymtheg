@@ -37,6 +37,14 @@ import {
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import { tableModule } from "./fixtures/graph-session/table-module.mjs";
 import * as graphStore from "../dist/graph/store.js";
+import { stopPoints } from "../dist/graph/numbered/stop-points.js";
+import { projectSourceFilter } from "../dist/graph/commands-settings.js";
+import {
+  captureLive,
+  fixedSource,
+  liveInventory,
+  noticeChange,
+} from "../dist/graph/live-inventory.js";
 import { graphWork } from "../dist/graph/work.js";
 import { liveChildGroups } from "../dist/backends/child-groups.js";
 import { keptInputBytes } from "../dist/graph/kept-input.js";
@@ -671,6 +679,44 @@ test("a session's Go inputs follow added, renamed and rewritten files; each step
         name,
       );
     }
+    // A file saved while a run goes on: before its first rows and after them,
+    // for a sync (which is given its tree) and for a run that walks its own.
+    // It finishes with what it read, and the next one takes the file. Neither
+    // reads more records than the one that changed.
+    const live = liveInventory(root, registry, () => projectSourceFilter(root));
+    for (const [point, given, complete] of [
+      ["claim", true, false],
+      ["captured", true, true],
+      ["captured", false, false],
+    ]) {
+      const name = `${point}, ${given ? "given its tree" : "walking"}`;
+      const run = async () => {
+        const inventory = fixedSource(
+          await captureLive(live, new AbortController().signal),
+          live.counter,
+        );
+        graphWork.counts = {};
+        const { sync } = await executeGraph(
+          { command: "sync", root },
+          { session, ...(given && { inventory }) },
+        );
+        return [sync.complete, graphWork.counts["kept.input.recordsRead"]];
+      };
+      const save = (path, text) => {
+        write(path, text);
+        noticeChange(live, path);
+      };
+      save("c/c.go", `package c\n\nfunc C() string { return "${name}" }\n`);
+      stopPoints.reached = (reached) => {
+        if (reached !== point) return;
+        stopPoints.reached = undefined;
+        save("a/world.go", `package a\n\nfunc World() {} // ${name}\n`);
+      };
+      assert.deepEqual(await run(), [complete, 1], name);
+      assert.equal(stopPoints.reached, undefined);
+      assert.deepEqual(await run(), [true, 1], name);
+      assert.deepEqual(await differencesFromCold(base, root, registry), []);
+    }
   } finally {
     rmSync(base, { recursive: true, force: true });
   }
@@ -716,6 +762,21 @@ test("a kept value that holds a resource is disposed once the session no longer 
   completeRun(fourth, "c3");
   dropSession(session);
   assert.deepEqual(disposed.sort(), ["a", "b", "c", "d", "e"]);
+  // A run left without a completion is known by the store's sequence, which
+  // any other writer moves on.
+  for (const [found, kept] of [
+    [7, true],
+    [8, false],
+  ]) {
+    const left = beginSessionRun(session, scope);
+    confirmRun(left, null, 6);
+    runKept(left, "m", "1").set("f", "k", "f");
+    completeRun(left, null, 7);
+    const next = beginSessionRun(session, scope);
+    confirmRun(next, null, found);
+    assert.equal(runKept(next, "m", "1").get("f", "k") === "f", kept);
+    abandonRun(next);
+  }
   // A saved value reads back equal, written in lines of bounded size (a
   // dense import graph: many entries each listing the same long names), and
   // one value saved under two names reads back as one object. A body cut

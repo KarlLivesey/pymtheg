@@ -61,7 +61,7 @@ export function goEditor({
   const goTargets = new Map<string, string>();
   let gomodTurn = 0;
   const created: string[] = [];
-  const calledTypes: { file: string; text: string }[] = [];
+  const calledTypes: { file: string; type: string }[] = [];
 
   function goEdit(step: number, file: string, source: string) {
     const header = /^package ([\p{L}_][\p{L}\p{N}_]*)[^\S\n]*$/mu.exec(source);
@@ -201,12 +201,21 @@ export function goEditor({
       case "called-type": {
         const last = random() < 0.5 ? calledTypes.pop() : undefined;
         if (last) {
-          const text = sourceOf(last.file).replace(last.text, "");
+          // Another edit may have changed its method's body since.
+          const from = sourceOf(last.file);
+          const { type } = last;
+          const text = from.replace(
+            new RegExp(
+              `\\ntype ${type} struct\\{\\}\\n\\nfunc \\(${type}\\) .*\\n`,
+            ),
+            "",
+          );
+          if (text === from) break;
           return { file: last.file, kind: "called-type-gone", text };
         }
         if (!looseCalls.length) break;
         const text = `\ntype ${name} struct{}\n\nfunc (${name}) ${pick(looseCalls)}() {}\n`;
-        calledTypes.push({ file, text });
+        calledTypes.push({ file, type: name });
         return { file, kind, text: source + text };
       }
       // An interface that types anywhere may implement, by methods of their
