@@ -131,7 +131,11 @@ import {
   type TypeScriptModuleOptions,
 } from "./analysis-common.js";
 import { failedDigest, invalidResult } from "./analysis-results.js";
-import { analysisWorkers, runAnalysisInWorkers } from "./analysis-parallel.js";
+import {
+  analysisWorkers,
+  littleMemory,
+  runAnalysisInWorkers,
+} from "./analysis-parallel.js";
 import { runAnalysis } from "./analysis-run.js";
 import {
   retriedOnly,
@@ -478,7 +482,8 @@ export function typescriptAnalysis(
         files.length,
         context.reservedMemory,
       );
-      if (workers > 1 && sink && !Object.keys(hooks).length)
+      if (workers === 1) context.notice?.(littleMemory());
+      if (workers && sink && !Object.keys(hooks).length)
         return runAnalysisInWorkers(
           inputsOf(),
           context.contextFiles,
