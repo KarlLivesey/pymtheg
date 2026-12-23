@@ -34,7 +34,8 @@ export interface TagsPass {
 }
 export interface TagsOptions {
   /** Absolute grammar WASM path; resolve from the language module's package. */
-  wasmPath: string;
+  /** The grammar: its bytes, or its path. */
+  grammar: string | Uint8Array;
   /** Full tags.scm contents; paired @name / @definition.kind captures are mapped.
    * Without one, `secondPass` maps the whole file itself. */
   query?: string;
@@ -61,7 +62,7 @@ export async function createTagsParser(
     locateFile: () => require.resolve("web-tree-sitter/web-tree-sitter.wasm"),
   });
   await initialized;
-  const language = await Language.load(options.wasmPath);
+  const language = await Language.load(options.grammar);
   const parser = new Parser();
   let query: Query | undefined;
   try {
@@ -178,7 +179,7 @@ export async function tagsFromPackage(
   queryPath = "queries/tags.scm",
 ): Promise<TagsOptions> {
   return {
-    wasmPath: require.resolve(`${packageName}/${wasm}`),
+    grammar: require.resolve(`${packageName}/${wasm}`),
     query: await readFile(
       require.resolve(`${packageName}/${queryPath}`),
       "utf8",

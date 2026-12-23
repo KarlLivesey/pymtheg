@@ -33,6 +33,7 @@ import {
   startAnalyses,
 } from "./indexer-overlap.js";
 import { resolveModule } from "./indexer-resolve.js";
+import { checkOwnFiles } from "./own-files.js";
 import type { LanguageRegistry } from "./registry.js";
 import { count, stage } from "./work.js";
 import type {
@@ -225,6 +226,7 @@ async function indexStaged(
   const oldFileByPath = new Map(oldFiles.map((file) => [file.path, file]));
   const oldContexts = await stage("index.previous", () => store.contexts());
   const claims = claimPaths(paths, registry, report);
+  for (const module of new Set(claims.values())) checkOwnFiles(module.id);
   // Auto-sync: a file the live inventory hashes as its stored record, kept
   // unchanged by this run (keptBySummary, parseChanged's first test), is not
   // read again; neither is a stored failure a sync keeps unretried.

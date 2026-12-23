@@ -5,8 +5,8 @@
 // re-analyses that module's files in existing stores
 // (src/graph/languages/module-version.ts).
 //
-// A module's sources are its own tree (src/graph/languages/<id>/**, shipped
-// data included), its grammar (grammars/<id>/*.wasm), every source file its
+// A module's sources are the code of its own tree (src/graph/languages/<id>/**),
+// the files it ships beside that code (`shipped`), every source file its
 // code can run and the installed version of every package that code imports.
 // "Can run" is the runtime import closure of its tree and of the shared code
 // that turns its output into stored rows (`roots` below). The closure follows
@@ -16,6 +16,10 @@
 // of them imports (the store's reads and bookkeeping, commands, the
 // completion record, sync) is not part of any version. Pass --list to print
 // each module's inputs.
+//
+// It also records the SHA-256 of each shipped file (own-files.json), which
+// src/graph/own-files.ts checks at run time, and fails when one is missing or
+// is not the file its manifest records.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isBuiltin } from "node:module";
@@ -25,14 +29,12 @@ import ts from "typescript";
 const byName = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const slashes = (path) => path.split("\\").join("/");
 
-/** Files under `dir` (recursively when asked) that pass `keep`, as sorted paths relative to the checkout. */
-function files(dir, { recursive, keep = () => true }) {
-  if (!existsSync(dir)) return [];
-  return readdirSync(dir, { recursive, withFileTypes: true })
-    .filter((file) => file.isFile() && keep(file.name))
+/** The TypeScript files under `dir`, as sorted paths relative to the checkout. */
+const sources = (dir) =>
+  readdirSync(dir, { recursive: true, withFileTypes: true })
+    .filter((file) => file.isFile() && file.name.endsWith(".ts"))
     .map((file) => slashes(relative(".", join(file.parentPath, file.name))))
     .sort(byName);
-}
 
 const source = "src";
 const built = "dist";
@@ -47,6 +49,34 @@ const roots = [
   // Writes the file, symbol, link and target rows.
   "src/graph/store-link-writes.ts",
 ];
+
+/** What each language needs at run time beside its code; package.json ships it. */
+const shipped = {
+  go: [
+    "readers/go/go-reader.wasm",
+    "src/graph/languages/go/stdlib/table.txt.gz",
+    "src/graph/languages/go/toolchain/golinks.go",
+  ],
+  rust: [
+    "grammars/rust/tree-sitter-rust.wasm",
+    "src/graph/languages/rust/std/macros.txt",
+    "src/graph/languages/rust/std/table.txt.gz",
+  ],
+};
+
+const sha256 = (path) => createHash("sha256").update(readFileSync(path)).digest("hex");
+
+/** Why a shipped file cannot be recorded, if so. */
+function shippedProblem(path) {
+  if (!existsSync(path)) return `${path} is missing`;
+  if (!path.endsWith(".wasm")) return undefined;
+  const manifest = join(dirname(path), "manifest.json");
+  return JSON.parse(readFileSync(manifest, "utf8")).sha256 === sha256(path)
+    ? undefined
+    : `${path} is not the file ${slashes(manifest)} records`;
+}
+const problems = Object.values(shipped).flat().map(shippedProblem).filter(Boolean);
+if (problems.length) throw Error(`Files to ship: ${problems.join("; ")}`);
 
 /** A `new URL("<relative>", import.meta.url)` reference in compiled code. */
 const relativeUrl = /new URL\(\s*(["'])(\.{1,2}\/[^"']*)\1\s*,\s*import\.meta\.url\s*\)/g;
@@ -106,19 +136,18 @@ function closure(roots) {
 
 const list = process.argv.includes("--list");
 const hashes = {};
+const ownFiles = {};
 for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) => byName(a.name, b.name))) {
   if (!entry.isDirectory()) continue;
   const id = entry.name;
-  const own = files(join(languages, id), { recursive: true });
+  const own = sources(join(languages, id));
   const ownSet = new Set(own);
-  const reached = closure([...own.filter((path) => path.endsWith(".ts")), ...roots]);
+  const reached = closure([...own, ...roots]);
   const shared = [...reached.files].filter((path) => !ownSet.has(path)).sort(byName);
   const packages = [...reached.packages].sort(byName).map((name) => `${name}@${installedVersion(name)}`);
-  const inputs = [
-    ...own,
-    ...shared,
-    ...files(join("grammars", id), { recursive: false, keep: (name) => name.endsWith(".wasm") }),
-  ];
+  const beside = shipped[id] ?? [];
+  const inputs = [...own, ...shared, ...beside];
+  ownFiles[id] = Object.fromEntries(beside.map((path) => [path, sha256(path)]));
   if (list)
     console.log(`${id}: ${shared.length} shared files, packages ${packages.join(" ")}\n  ${shared.join("\n  ")}`);
   const hash = createHash("sha256");
@@ -133,3 +162,4 @@ for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) 
 }
 mkdirSync("dist/graph/languages", { recursive: true });
 writeFileSync("dist/graph/languages/source-hashes.json", `${JSON.stringify(hashes, null, 2)}\n`);
+writeFileSync("dist/graph/languages/own-files.json", `${JSON.stringify(ownFiles, null, 2)}\n`);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-//! What a file declares, as the resolver reads it: the types of
+//! What a file declares and uses, as the resolver reads it: the types of
 //! src/graph/languages/go/model.ts, before they are written as JSON.
 
 use std::collections::HashMap;
@@ -14,16 +14,19 @@ pub struct Span {
     pub end: usize,
 }
 
-/// Everything a file declares, before it is written.
+/// Everything a file says, before it is written.
 #[derive(Default)]
 pub struct Facts {
     pub symbols: Vec<Symbol>,
+    pub links: Vec<Link>,
     pub values: Vec<Value>,
+    pub variables: Vec<Variable>,
     pub imports: Vec<Import>,
     pub package: Option<Span>,
     /// The build constraint before the package clause.
     pub build: Option<String>,
     pub predeclared: Vec<PredeclaredUse>,
+    pub bodies: Vec<Body>,
     /// The identity of each unnamed struct type's symbol, by its start.
     pub unnamed_structs: HashMap<usize, Rc<str>>,
 }
@@ -73,6 +76,8 @@ pub struct Function {
     pub receiver: Option<Receiver>,
     pub signature: Signature,
     pub generic: bool,
+    /// The results that are always a function literal of its own, or nil.
+    pub closures: Vec<usize>,
 }
 
 pub struct Receiver {
@@ -107,9 +112,23 @@ pub struct TypeFacts {
     pub constraint: bool,
 }
 
+/// A function's body, for what observes a run.
+pub struct Body {
+    pub symbol: SymbolId,
+    pub kind: &'static str,
+    /// Its `{`, or the declaration's end without one.
+    pub start: usize,
+    /// The one statement `panic("… not implemented …")`.
+    pub unimplemented: Option<Span>,
+}
+
 /// A value's place in `Facts::values`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ValueId(pub u32);
+
+/// A local variable's place in `Facts::variables`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct VariableId(pub u32);
 
 /// What stands before a named type.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,6 +192,9 @@ pub enum Value {
     /// A value whose type defeats looking for members.
     Opaque,
     LocalType(LocalType),
+    /// A local variable: what is known of it is settled when the facts are
+    /// written, once every write has been seen.
+    Variable(VariableId),
     /// Not described. `part` is what is written in it; `stars` counts the
     /// `*` before the name it then is.
     Unknown {
@@ -198,6 +220,82 @@ impl Value {
 pub enum LocalType {
     Declared(Rc<str>),
     Parameter(Option<TypeReference>),
+}
+
+/// A local variable: its declared value and every later write.
+#[derive(Debug)]
+pub struct Variable {
+    pub name: Name,
+    /// The identifier that declares it.
+    pub span: Span,
+    pub value: ValueId,
+    /// What a call of it calls, where that is not `value`: an explicit
+    /// function type or an index expression hides it.
+    pub callee: Option<ValueId>,
+    pub origin: Origin,
+    pub writes: Vec<Write>,
+    /// Some write cannot be known: its address is taken, or a range, a
+    /// receive or `op=` assigns to it.
+    pub written_unseen: bool,
+}
+
+#[derive(Debug)]
+pub struct Write {
+    pub value: ValueId,
+    /// It assigns a function literal.
+    pub literal: bool,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Origin {
+    /// A parameter, result or receiver: its value is the caller's.
+    Parameter,
+    /// Declared without a value.
+    Zero,
+    /// Declared with a value; `literal` when that is a function literal.
+    Initialized { literal: bool },
+    /// Declared with a named type, whose methods can write it through a
+    /// pointer that is not seen.
+    NamedType,
+}
+
+pub struct Link {
+    pub source: SymbolId,
+    pub kind: &'static str,
+    pub target: Target,
+    pub span: Span,
+    pub data: LinkData,
+}
+
+/// How a link writes what it leads to.
+pub enum Target {
+    /// The source there, without blanks and cut when long.
+    Written(Span),
+    /// A plain name, as it is.
+    Name(Name),
+    /// `p.X`, whatever stands between.
+    OfPackage(Name, Name),
+    Symbol(SymbolId),
+    /// An import's path, by its place in `Facts::imports`.
+    Import(usize),
+}
+
+pub enum LinkData {
+    Child(SymbolId),
+    Import(usize),
+    Type(TypeReference),
+    Embedded { type_: TypeReference, pointer: bool },
+    Expression(Expression),
+}
+
+pub struct Expression {
+    pub value: ValueId,
+    /// The name is one of Go's own functions.
+    pub builtin_name: bool,
+    /// A call of a parameter, result or receiver: its value is the caller's.
+    pub parameter: Option<VariableId>,
+    /// A call of a local that only ever holds one function literal.
+    pub literal: Option<VariableId>,
 }
 
 pub struct Import {

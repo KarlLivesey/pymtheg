@@ -3,6 +3,7 @@
 // checkout facts gathered by index-selection-facts.ts and gates nothing.
 import type { AnalyzedFile, Json } from "../../types.js";
 import {
+  fileModule,
   inScopeChain,
   lastSegment,
   unmet,
@@ -62,17 +63,7 @@ const typeNamesSelected = (
  */
 // The module identity that declares an item (`ga::gf8` -> `ga`, `ga::impl
 // E8::mk8` -> `ga`), and the module symbols by identity.
-// A file's module path by its place under `src/` (`src/a/b.rs`,
-// `src/a/b/mod.rs` -> `a::b`; `lib.rs` and `main.rs` are the root).
 // Symbol identities are relative to their file.
-const fileModule = (file: string) => {
-  const at = file.lastIndexOf("src/");
-  const parts = (at >= 0 ? file.slice(at + 4) : file)
-    .replace(/\.rs$/, "")
-    .split("/");
-  if (["mod", "lib", "main"].includes(parts.at(-1)!)) parts.pop();
-  return parts.join("::");
-};
 const moduleOfIdentity = (identity: string) => {
   const at = identity.indexOf("impl ");
   const head = at >= 0 ? identity.slice(0, at).replace(/::$/, "") : identity;
@@ -277,7 +268,7 @@ function receiverSelection(
   const entries = fn.entries.slice(0, trace.upTo) as Entry[];
   const verdict = traceVerdict(selection, entries, site, true);
   if (verdict) return verdict;
-  if (selection.gatedFunctions.has(trace.enclosing!))
+  if (selection.gatedStatements.has(trace.enclosing!))
     return "selected-receiver";
   const name = lastSegment(l.targetName.split(".").at(-1) ?? "");
   if ((selection.members.get(name) ?? []).some((cs) => unmet(cs, site)))

@@ -292,7 +292,7 @@ export async function allFeaturesPass(
     entry.features = choice.taken.map(
       ({ name, features }) => `${name}: ${features.join(", ")}`,
     );
-    entry.left = choice.left as unknown as Json;
+    entry.left = choice.left;
     if (!choice.taken.length) return { ...entry, state: "none" };
   }
   const indexed = new Set(run.documents.map((doc) => doc.path));

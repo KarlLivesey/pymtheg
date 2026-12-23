@@ -63,6 +63,9 @@ try {
     `--remap-path-prefix=${sysroot}=rust`,
     // Room for syntax nested as deep as the parser allows.
     "-Clink-arg=-zstack-size=8388608",
+    // A backstop: past 1 GiB the module stops, and its host starts another.
+    // The largest published file, 14 MB, takes a fifth of it.
+    "-Clink-arg=--max-memory=1073741824",
   ];
   run(
     "cargo",

@@ -8,10 +8,25 @@ import type {
   Json,
   LinkResolution,
 } from "../../types.js";
+import { posix } from "node:path";
 import { implies } from "./cfg.js";
 import { macroCallOf } from "./toolchain-macro-items.js";
 
 export type SymbolFact = {
+  id: string;
+  scope: string;
+  /** The type a member is written in an impl of. */
+  owner?: string;
+  /** The type written of what it gives: a result, a value, an alias. */
+  type?: string;
+  /** The files a module may be, and those only some build has it in. */
+  files: string[];
+  alternatives: { files: string[]; conditions: string[] }[];
+  otherwise: string[];
+  /** Types written in it for some builds only, where a field is written twice. */
+  twiceTyped: { text: string; conditions: string[] }[];
+  /** The names a macro writes. */
+  body: string[];
   file: string;
   kind: string;
   name: string;
@@ -38,6 +53,9 @@ export type FileImport = {
   conditions: string[];
   /** Source-only resolved it to an item that is not a trait. */
   notTrait: boolean;
+  /** The path as written, and the items source-only knows it may be. */
+  path: string;
+  targets: string[];
 };
 
 // Sol review of 3d7fe37e, item 7: selected `use` items by the item
@@ -79,8 +97,10 @@ export interface SelectionFacts {
    * import (`#[cfg(feature = "fast")] pub use ga::*;`).
    */
   selectedGlobsByModule: Map<string, SelectedImport[]>;
-  /** Functions with a cfg-gated statement or item inside them. */
-  gatedFunctions: Set<string>;
+  /** By file and written name: where it is, and the items it is known to be. */
+  written: Map<string, Map<string, { at: number; ids: string[] }[]>>;
+  /** By function: the statements in it under conditions, and what they name. */
+  gatedStatements: Map<string, { conditions: string[]; names: string[] }[]>;
   /** The checkout symbols by name, for names written in a type. */
   symbolsByName: Map<string, string[]>;
   /** Items under an attribute macro source-only cannot see through, by file. */
@@ -94,6 +114,10 @@ export interface SelectionFacts {
   reexportedFrom: Map<string, Set<string>>;
 }
 
+/** The name of the type an impl member's identity says it belongs to. */
+const IMPL_TYPE =
+  /(?:^|::)impl\b(?:.*\bfor\s+)?\s*&?\s*(?:[\w]+::)*([A-Za-z_]\w*)[^:]*(?:<.*>)?::\w+$/;
+
 export const lastSegment = (name: string) =>
   name.split("::").at(-1)!.replace(/<.*$/, "");
 /** Conditions the site's own do not imply (`?` markers never are). */
@@ -101,9 +125,22 @@ export const unmet = (conditions: readonly string[], site: readonly string[]) =>
   conditions.some((c) => !implies(site, c));
 export const inScopeChain = (scope: string, site: string) =>
   scope === "" || site === scope || site.startsWith(`${scope}::`);
-/** The module path a glob names, from its scope and written path. */
-const globModule = (scope: string, written: string) => {
-  let at = scope ? scope.split("::") : [];
+/**
+ * A file's module path by its place under `src/` (`src/a/b.rs`,
+ * `src/a/b/mod.rs` -> `a::b`; `lib.rs` and `main.rs` are the root).
+ */
+export const fileModule = (file: string) => {
+  const at = file.lastIndexOf("src/");
+  const parts = (at >= 0 ? file.slice(at + 4) : file)
+    .replace(/\.rs$/, "")
+    .split("/");
+  if (["mod", "lib", "main"].includes(parts.at(-1)!)) parts.pop();
+  return parts.join("::");
+};
+/** The module path a glob names, from its file, scope and written path. */
+const globModule = (file: string, scope: string, written: string) => {
+  const path = (module: string) => (module ? module.split("::") : []);
+  let at = [...path(fileModule(file)), ...path(scope)];
   for (const segment of written.replace(/::\*$/, "").split("::")) {
     if (segment === "crate") at = [];
     else if (segment === "super") at = at.slice(0, -1);
@@ -129,7 +166,51 @@ function symbolFacts(
       const data = (symbol.data ?? {}) as Record<string, Json>;
       identityOf.set(id, `${symbol.kind}\u0000${symbol.identity}`);
       placeOf.set(id, `${f.path}\u0000${symbol.identity}`);
+      const type = [data.returnType, data.valueType, data.aliasType].find(
+        (text): text is string => typeof text === "string" && text !== "",
+      );
+      const owner = IMPL_TYPE.exec(symbol.identity)?.[1];
+      const near = (path: string) =>
+        posix.normalize(posix.join(posix.dirname(f.path), path));
+      const base = f.path.replace(/(?:(?<=^|\/)(?:mod|lib|main))?\.rs$/, "");
+      const gated = ((data.gatedFields ?? []) as Json[]).map(String);
       symbolFact.set(id, {
+        id,
+        scope: typeof data.scope === "string" ? data.scope : "",
+        ...(owner === undefined ? {} : { owner }),
+        ...(type === undefined ? {} : { type }),
+        files:
+          symbol.kind === "module" && data.inline === false
+            ? [
+                ...((data.paths ?? []) as string[]).map(near),
+                posix.join(base, `${symbol.name}.rs`),
+                posix.join(base, symbol.name, "mod.rs"),
+              ].filter((path) => byPath.has(path))
+            : [],
+        alternatives: (
+          (data.pathAlternatives ?? []) as {
+            path: string;
+            conditions: string[];
+          }[]
+        ).map(({ path, conditions }) => ({ files: [near(path)], conditions })),
+        otherwise: [`${symbol.name}.rs`, `${symbol.name}/mod.rs`]
+          .map((path) => posix.join(base, path))
+          .filter((path) => byPath.has(path)),
+        twiceTyped:
+          new Set(gated).size < gated.length
+            ? byPath.get(f.path)!.result.links.flatMap((l) => {
+                const { conditions } = (l.data ?? {}) as {
+                  conditions?: string[];
+                };
+                return l.kind === "types" &&
+                  conditions?.length &&
+                  symbol.range.start <= l.range.start &&
+                  l.range.end <= symbol.range.end
+                  ? [{ text: l.targetName, conditions }]
+                  : [];
+              })
+            : [],
+        body: (data.macroNames ?? []) as string[],
         file: f.path,
         kind: symbol.kind,
         name: symbol.name,
@@ -188,6 +269,39 @@ function memberFacts(selection: SelectionFacts) {
   }
 }
 
+/** What each name written outside a call is, by rust-analyzer or by the source. */
+function writtenFacts(
+  { written, symbolFact }: SelectionFacts,
+  updated: readonly { path: string }[],
+  facts: readonly { links: GraphLink[] }[],
+  byPath: Map<string, { result: AnalyzedFile["result"] }>,
+  resolutions: ReadonlyMap<string, LinkResolution>,
+) {
+  updated.forEach((f, i) => {
+    const names = new Map<string, { at: number; ids: string[] }[]>();
+    written.set(f.path, names);
+    byPath.get(f.path)?.result.links.forEach((l, j) => {
+      if (l.kind === "calls" || l.kind === "contains") return;
+      const { tc, tcLocal } = (l.data ?? {}) as Record<string, Json>;
+      // A parameter's answer is the item it is a parameter of.
+      if (tcLocal) return;
+      const known = resolutions.get(facts[i]!.links[j]!.id);
+      const ids =
+        typeof tc === "string" && symbolFact.has(tc)
+          ? [tc]
+          : [
+              ...(known?.targetId ? [known.targetId] : []),
+              ...(known?.candidateIds ?? []),
+            ];
+      if (!ids.length) return;
+      const name = l.targetName.replace(/\s+/g, "");
+      const list = names.get(name) ?? [];
+      if (!list.length) names.set(name, list);
+      list.push({ at: l.range.start, ids });
+    });
+  });
+}
+
 function importFacts(
   selection: SelectionFacts,
   updated: Updated,
@@ -221,6 +335,15 @@ function importFacts(
         glob,
         conditions,
         notTrait: !glob && notTrait,
+        path: l.targetName.replace(/\s+/g, ""),
+        targets: [
+          ...(typeof data.tc === "string" && symbolFact.has(data.tc)
+            ? [data.tc]
+            : resolved
+              ? [resolved]
+              : []),
+          ...(resolution?.candidateIds ?? []),
+        ],
       });
       const selected: SelectedImport = {
         name,
@@ -236,13 +359,17 @@ function importFacts(
         selectedImportNames.set(name, named);
       }
       if (conditions.length && glob) {
-        const module = globModule(selected.scope, l.targetName);
+        const module = globModule(f.path, selected.scope, l.targetName);
         const list = selectedGlobsByModule.get(module) ?? [];
         list.push(selected);
         selectedGlobsByModule.set(module, list);
       } else if (conditions.length)
         for (const target of [
-          ...(resolved ? [resolved] : []),
+          ...(typeof data.tc === "string"
+            ? [data.tc]
+            : resolved
+              ? [resolved]
+              : []),
           ...(resolution?.candidateIds ?? []),
         ]) {
           const list = selectedImportsByTarget.get(target) ?? [];
@@ -259,7 +386,7 @@ function gatedFunctionFacts(
   updated: Updated,
   byPath: ByPath,
 ) {
-  const { symbolFact, gatedFunctions } = selection;
+  const { symbolFact, gatedStatements } = selection;
   const functionsByFile = new Map<
     string,
     [string, { start: number; end: number; conditions: string[] }][]
@@ -278,27 +405,38 @@ function gatedFunctionFacts(
     const conditioned = [
       ...result.links.map((l) => ({
         range: l.range,
+        name: l.targetName,
         conditions: (
           ((l.data ?? {}) as { conditions?: Json[] }).conditions ?? []
         ).map(String),
       })),
       ...result.symbols.map((x) => ({
         range: x.range,
+        name: "",
         conditions: (
           ((x.data ?? {}) as { conditions?: Json[] }).conditions ?? []
         ).map(String),
       })),
     ].filter((x) => x.conditions.length);
-    for (const [id, fn] of functions)
-      if (
-        conditioned.some(
-          (x) =>
-            x.range.start > fn.start &&
-            x.range.end <= fn.end &&
-            unmet(x.conditions, fn.conditions),
-        )
-      )
-        gatedFunctions.add(id);
+    for (const [id, fn] of functions) {
+      const inside = conditioned.filter(
+        (x) =>
+          x.range.start > fn.start &&
+          x.range.end <= fn.end &&
+          unmet(x.conditions, fn.conditions),
+      );
+      const together = new Map<
+        string,
+        { conditions: string[]; names: string[] }
+      >();
+      for (const { conditions, name } of inside) {
+        const key = conditions.join();
+        const known = together.get(key) ?? { conditions, names: [] };
+        if (/^[\w:.]+$/.test(name)) known.names.push(name);
+        together.set(key, known);
+      }
+      if (inside.length) gatedStatements.set(id, [...together.values()]);
+    }
   });
 }
 
@@ -370,7 +508,8 @@ export function selectionFacts(
     selectedImportNames: new Map(),
     selectedImportsByTarget: new Map(),
     selectedGlobsByModule: new Map(),
-    gatedFunctions: new Set(),
+    gatedStatements: new Map(),
+    written: new Map(),
     symbolsByName: new Map(),
     opaqueItems: new Map(),
     bindings: new Map(),
@@ -379,6 +518,7 @@ export function selectionFacts(
   symbolFacts(selection, updated, facts, byPath);
   memberFacts(selection);
   importFacts(selection, updated, facts, byPath, resolutions);
+  writtenFacts(selection, updated, facts, byPath, resolutions);
   gatedFunctionFacts(selection, updated, byPath);
   for (const [id, fact] of selection.symbolFact) {
     const list = selection.symbolsByName.get(fact.name) ?? [];

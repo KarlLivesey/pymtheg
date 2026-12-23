@@ -260,7 +260,7 @@ export async function chooseFeatures(
   if (typeof base === "string") return choice;
   const members = new Map(
     base.packages
-      .filter(({ id }) => (base as Metadata).workspace_members.includes(id))
+      .filter(({ id }) => (base).workspace_members.includes(id))
       .map((pkg) => [
         relative(project, dirname(pkg.manifest_path ?? ""))
           .split(sep)

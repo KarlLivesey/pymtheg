@@ -228,7 +228,7 @@ export function saveKept(
   if (
     !place ||
     sequence === undefined ||
-    session.completion === undefined ||
+    session.completion == null ||
     session.scopeKey === undefined
   )
     return;

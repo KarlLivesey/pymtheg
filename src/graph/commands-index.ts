@@ -148,6 +148,7 @@ export async function runCommandIndex(
           return graphStore.verifyIndexCapture(
             currentStore,
             () => input.rustSettingsCurrent() && verify(),
+            args[1] as boolean | undefined,
           );
         }
         const result = value.apply(target, args);
@@ -172,7 +173,11 @@ export async function runCommandIndex(
               baseline?.fingerprint ?? null,
               graphStore.baselineCompletionSequence(currentStore),
             );
-            confirmRun(sessionRun, baseline?.fingerprint ?? null);
+            confirmRun(
+              sessionRun,
+              baseline?.fingerprint ?? null,
+              graphStore.baselineSequence(currentStore),
+            );
           }
           const rust = baseline?.toolchain?.rust;
           const state =
@@ -298,13 +303,12 @@ export async function runCommandIndex(
       registry,
       scan.arrivals(),
     );
-    if (
-      !stale.length &&
+    const whole =
       input.rustSettingsCurrent() &&
       !report.errors.length &&
       !report.analysisErrors.length &&
-      !report.resolutionErrors.length
-    )
+      !report.resolutionErrors.length;
+    if (!stale.length && whole)
       stageSync("command.checkpointWrite", () => {
         // A checkpoint just before the completion is written: a cancel
         // acknowledged by now leaves the index incomplete.
@@ -346,7 +350,11 @@ export async function runCommandIndex(
         return written;
       });
     else graphStore.invalidateGraphCommandState(currentStore);
-    // A run that wrote no completion keeps nothing (see IndexSession).
+    // Files changed while it ran: the graph is what it read, and it has no
+    // completion. The next run takes them, from what this one keeps.
+    if (whole && sessionRun)
+      completeRun(sessionRun, null, graphStore.finishedSequence(currentStore));
+    // Any other run without a completion keeps nothing (see IndexSession).
     if (sessionRun) abandonRun(sessionRun);
     options.progress?.({ phase: "complete", done: total, total });
     return {

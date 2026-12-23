@@ -1,5 +1,61 @@
 # Changes
 
+## 0.9.4
+
+This release makes first indexes of Go and TypeScript code cheaper, and answers faster after an edit to a Go interface.
+
+Upgrading from 0.9.3 does not change your planning database. Your code is indexed again by the first query of the code graph after upgrading, or by `pymtheg graph index`, which can take a while on a large project. `pymtheg graph status` only says that the graph is out of date.
+
+### Less work for a first index
+
+Processor work for a first index against 0.9.3, in our tests:
+
+- **Go:** 24% less on bbolt and 32% less on restic and cli/cli. All Go code is now read by the reader that 0.9.3 used for dependencies only (#2590).
+- **TypeScript:** 36% less on nest, 23% less on vite, 17% less on excalidraw and 9% less on mermaid. Projects with the same settings now share one compiler program where the results stay the same (#2589), worker processes are given projects that belong together (#2594), and they spend less on preparing the TypeScript compiler (#2591). A repository of one TypeScript project gains little or nothing.
+
+The waiting time changes less than the work, because much of the work saved was done side by side.
+
+### Go
+
+- After you add an interface with a common method name, such as `String`, to an existing Go file, or change one there, Pymtheg no longer checks every file of the project again. On cli/cli, an agent's MCP server answered in about 2 seconds after such an edit, where it took 9 to 15. After you add another type with such a method to an existing file, it checks fewer files than before: 432 of 1,127 there. A new Go file still makes it check all of them (#2593).
+- After an edit, a type could miss its link to an interface that it implements, or keep one that no longer held, when the method comes from an embedded type of another package. Indexing from the start was right. Both are now the same (#2592).
+- Some valid Go files that were refused as broken are now read, and a few calls that had no target have one, such as `m.entries[m.filtered[m.cursor]].Name()` (#2590).
+- Some invalid Go files that were read before are now reported as failed, for example when a comma is missing at the end of a line. A requirement link to code in such a file reads `unverifiable` until the file is valid (#2590).
+- A message about a Go syntax error now names one line, usually the one that `gofmt` names (#2590).
+
+### If something goes wrong
+
+- Before it indexes Go or Rust code, Pymtheg now checks the files it ships for that language. If one is missing or damaged, `pymtheg graph index` stops with an error that names it and says to install Pymtheg again, and the stored graph stays as it was. Before, a damaged file could remove links or go unnoticed. A graph that is already up to date is not checked, nor are the files of the TypeScript compiler (#2588).
+
+## 0.9.3
+
+This release gives calls through Rust traits a target, reads Go dependencies with a new and faster reader, and stops two kinds of needless background work.
+
+Upgrading from 0.9.2 does not change your planning database. Your code is indexed again the first time you use the code graph after upgrading, which can take a while on a large project.
+
+If you trust a Rust project, the new links below usually show on first use, because rust-analyzer's answers from 0.9.2 are used again. If the command line says that the Rust toolchain is stale, run `pymtheg graph index` once. An agent's MCP server does that by itself in the background once it has been restarted.
+
+### More Rust links
+
+- In trusted projects with rust-analyzer, a call such as `x.go()`, where `x` is a type parameter, a `dyn Go` or an `impl Go`, now leads to the trait's own method. Over ten public Rust projects, links with a known target rose from 90.5% to 92.0% in our tests. Which implementation runs is not known, so each implementation still lists the call as possible (#2578).
+- A planned connection to such a trait method that read as unconfirmed may now read as confirmed, because the call is known to name it (#2578).
+
+### Possible callers, in every language
+
+- `graph impact` and `graph path` no longer count a call as definite when it is only possible, such as a call through an interface to one of its implementations. The certainty shown for such calls changes from `definite` to `unresolved` in Go and TypeScript as well (#2578).
+
+### Less work for the code graph
+
+- Go dependencies are read by a new reader. A first index of a Go project took 10% to 25% less processor work in our tests; the larger the project, the more it gained. The graph is the same (#2583).
+- If Pymtheg's cache folder did not exist on your machine, every index read all Go and Rust dependencies again. The folder is now made when it is missing (#2586).
+- When a background update fails again and again, for example because the disk is full, Pymtheg now waits longer after each failure, up to a minute, instead of trying again at once. A change in your code is still picked up right away (#2583).
+- A first index of a TypeScript repository with very many small projects takes less processor work: 9% less on vite, and up to 1% less on others, in our tests (#2585).
+
+### If something goes wrong
+
+- If the file of the new Go reader is missing or damaged when a dependency has to be read, `pymtheg graph index` stops with an error that says to install Pymtheg again, and the stored graph keeps its links (#2583).
+- If the new reader itself fails on a Go dependency file, a warning names the file, and each index tries it again (#2583).
+
 ## 0.9.2
 
 This release gives many more Rust links a target, takes less processor work for a first index, and fixes three faults in how Go code is read.

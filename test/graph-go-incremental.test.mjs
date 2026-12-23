@@ -82,6 +82,30 @@ const files = {
   "sm/value.go": "package sm\n\nvar Value = Make().Get()\n",
   "smu/use.go":
     'package smu\n\nimport "example.com/m/sm"\n\nfunc Use() int { return sm.Value.Field }\n',
+  // A type gets its method from an embedded one of another package: what it
+  // implements changes with neither its own file nor its folder.
+  "pro/base.go":
+    'package pro\n\ntype Base struct{}\n\nfunc (Base) Label() string { return "" }\n',
+  "prt/t.go":
+    'package prt\n\nimport "example.com/m/pro"\n\ntype T struct{ pro.Base }\n',
+  "pri/i.go": "package pri\n\ntype N = string\n",
+  // What an interface has from one it embeds, read through two packages.
+  "sel/s.go":
+    "package sel\n\ntype Old struct{ Kept int }\n\ntype New struct{ Kept int }\n\ntype Source interface{ Pick() Old }\n",
+  "sem/m.go":
+    'package sem\n\nimport "example.com/m/sel"\n\ntype Wider interface{ sel.Source }\n\nfunc Open() Wider { return nil }\n',
+  "sev/v.go":
+    'package sev\n\nimport "example.com/m/sem"\n\nvar Picked = sem.Open().Pick()\n',
+  "sew/w.go":
+    'package sew\n\nimport "example.com/m/sev"\n\nfunc Use() int { return sev.Picked.Kept }\n',
+  // A call on a value of no known type lists each method of its name.
+  "job/a.go": "package job\n\ntype First struct{}\n\nfunc (First) Wait() {}\n",
+  "run/r.go": "package run\n\nfunc Run(j interface{ Wait() }) { j.Wait() }\n",
+  // A type may be called what JavaScript calls a missing name.
+  "und/u.go":
+    "package und\n\ntype A struct{}\n\nfunc (A) Go() {}\n\ntype B struct{}\n\nfunc (B) Go() {}\n\nvar Undefined = A{}\n",
+  "unu/u.go":
+    'package unu\n\nimport "example.com/m/und"\n\nfunc Use() { und.Undefined.Go() }\n',
   "zz/broken.go": "package box\n\nfunc Broken( {\n",
   "zz/present.go": "package box\n\nfunc Present() {}\n",
 };
@@ -213,6 +237,39 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
           'package dot\n\nimport int "strings"\n',
         ),
     ],
+    ...[
+      ["is added", "type Labelled interface{ Label() N }"],
+      ["becomes generic", "type Labelled[X any] interface{ Label() N }"],
+      ["asks for another type", "type Labelled interface{ Label() M }"],
+    ].map(([what, text]) => [
+      `an interface that a promoted method satisfies ${what}`,
+      () =>
+        write("pri/i.go", `${files["pri/i.go"]}\ntype M = int\n\n${text}\n`),
+    ]),
+    [
+      "the result of an embedded interface's method changes",
+      () => edit("sel/s.go", "Pick() Old", "Pick() New"),
+    ],
+    [
+      "an embedded interface goes",
+      () => edit("sel/s.go", "type Source interface{ Pick() Old }\n", ""),
+    ],
+    ["and comes back", () => write("sel/s.go", files["sel/s.go"])],
+    ...["Second", "Renamed"].map((type) => [
+      `a type ${type} has the method a value of no known type is called with`,
+      () =>
+        write(
+          "job/a.go",
+          `${files["job/a.go"]}\ntype ${type} struct{}\n\nfunc (${type}) Wait() {}\n`,
+        ),
+    ]),
+    [
+      "it goes, and one called undefined comes",
+      () => {
+        write("job/a.go", files["job/a.go"]);
+        edit("und/u.go", "= A{}\n", "= B{}\n\ntype undefined struct{}\n");
+      },
+    ],
     [
       "go.mod's module path changes",
       () => write("go.mod", "module example.com/n\n\ngo 1.22\n"),
@@ -223,6 +280,8 @@ test("every edit re-indexes to what a cold index of the edited tree stores", asy
   const ownDirectory = new Map([
     ["an import no declaration reads is added", [1, 3]],
     ["an import and its uses are renamed", [1, 3]],
+    // `Text` of another package's interface is no business of this one's.
+    ["an interface that a promoted method satisfies is added", [2, 2]],
   ]);
   try {
     const registry = await discoverLanguages();

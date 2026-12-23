@@ -207,7 +207,7 @@ export async function bundled(): Promise<{
 /** Code checked into this repository from other projects and shipped. */
 export async function vendored(): Promise<Component[]> {
   const out: Component[] = [];
-  for (const language of ["go", "rust"]) {
+  for (const language of ["rust"]) {
     const directory = join(root, "grammars", language);
     const manifest = JSON.parse(
       await readFile(join(directory, "manifest.json"), "utf8"),
@@ -247,6 +247,27 @@ export async function vendored(): Promise<Component[]> {
     });
   }
   return out;
+}
+
+/** What the compiler puts into the Go reader besides its own source. */
+export async function compiledIn(): Promise<Component[]> {
+  const directory = join(root, "readers/go");
+  const { output, tools } = JSON.parse(
+    await readFile(join(directory, "manifest.json"), "utf8"),
+  ) as { output: string; tools: { rustc: string } };
+  return [
+    {
+      name: "Rust standard library",
+      version: tools.rustc,
+      shipped: `compiled into readers/go/${output}`,
+      direct: false,
+      declared: "(MIT OR Apache-2.0) AND Unicode-3.0",
+      ...(await licenceFiles(directory)),
+      source: "https://github.com/rust-lang/rust",
+      location: "readers/go",
+      note: "the parts of core, alloc and std that the reader uses, with the crates hashbrown and dlmalloc in std; the reader itself uses no crates",
+    },
+  ];
 }
 
 /** The Go helper shipped as source: confirm it uses the standard library only. */

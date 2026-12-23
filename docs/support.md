@@ -635,10 +635,16 @@ build scripts and proc macros of those features' dependencies too; nothing
 is downloaded and the lockfile stays as it is. `"rustAllFeatures": true`
 under `graph` turns every feature on, `false` makes no second run. A link
 there without an answer says which feature it waits for and why
-(`featureGate`). An answer that would differ with only the features its code
-asks for is withheld. The run after an edit under an MCP server leaves that
-code waiting for the next `graph index`. Each link records the configuration
-that supplied its answer. An item whose name is
+(`featureGate`). An
+answer stands only if every build of its code gives the same one: with and
+without `test`, and for code behind a feature with the default features, those
+it needs, and any others. That includes a call on a type whose place another
+type takes there, however the code names it. Otherwise it is withheld
+(`differs-by-build`). Not noticed yet: a method of a library type reached
+through another library type, and one of the project's own traits on a library
+type in a field or a `let` written once per build. Each link records the
+configuration that supplied its answer. The run after an edit under an MCP
+server leaves that code waiting for the next `graph index`. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a
 target, when rust-analyzer defines exactly that item there; without this route
 such an item has none. A call through a type parameter, `dyn Trait` or

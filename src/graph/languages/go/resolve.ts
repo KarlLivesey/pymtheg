@@ -21,6 +21,7 @@ import {
   unresolvedReason,
   type UnresolvedReason,
 } from "./unresolved-reason.js";
+import type { FailedRead } from "./dependency-cache.js";
 import type { PackageName } from "./dependency-names.js";
 import type { DependencyReader, DependencySource } from "./dependency-table.js";
 import {
@@ -152,6 +153,11 @@ export interface GoResolver extends HopBudget {
   memberMethodNames: Map<string, Set<string>>;
   embedsBySource: Map<string, Pick<GraphLink, "file" | "range" | "data">[]>;
   implementers: Map<string, GraphSymbol[]>;
+  /**
+   * Told what the types of each file implement (`implementersByFile`), before
+   * any link is decided: it may add files, with their links, to the scope.
+   */
+  implementersFound?: (found: ReadonlyMap<string, string>) => void;
   /** Proven implementers plus types not refuted (an external embedded type might supply a method). */
   possible: Map<string, GraphSymbol[]>;
   /** Interfaces whose method set is fully known, so their implementer list is complete. */
@@ -283,6 +289,7 @@ export function createGoResolver(
       contextFiles: context.contextFiles,
       ...(source ? { parse: source.parse } : {}),
       ...(source?.readsFolder ? { readsFolder: source.readsFolder } : {}),
+      unreadable: source?.unreadable ?? new Map<string, FailedRead>(),
       packages: new Map(),
       packageName: (origin, path) => {
         const found = dependencyName(r, origin, path);
@@ -568,6 +575,7 @@ function shadow(r: GoResolver, path: string): GoResolver {
       r.dependencies.parse && {
         parse: r.dependencies.parse,
         readsFolder: r.dependencies.readsFolder,
+        unreadable: r.dependencies.unreadable,
       },
     );
     indexGlobalFacts(r.shadowResolver, []);

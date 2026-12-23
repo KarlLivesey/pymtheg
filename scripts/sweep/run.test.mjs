@@ -117,7 +117,8 @@ const rustFiles = ["src/graph/languages/rust/std/table.txt.gz", "src/graph/langu
 async function graphBuild() {
   const root = await mkdtemp(join(tmpdir(), "pym-build-"));
   const files = { "package.json": JSON.stringify({ name: "pymtheg", version: "0.1.0" }), "package-lock.json": "{}",
-    "dist/cli/main.js": "", "grammars/go/tree-sitter-go.wasm": "go", "grammars/rust/tree-sitter-rust.wasm": "rust",
+    "dist/cli/main.js": "", "grammars/rust/tree-sitter-rust.wasm": "rust",
+    "readers/go/go-reader.wasm": "go reader",
     [goFiles[0]]: "package main", [goFiles[1]]: "table", [rustFiles[0]]: "rust table", [rustFiles[1]]: "rust macros" };
   for (const [path, text] of Object.entries(files)) {
     await mkdir(join(root, dirname(path)), { recursive: true });
@@ -214,10 +215,10 @@ test("C-117: links in a directory build stay inside the build", async () => {
   const grammars = await graphBuild();
   await rm(join(grammars, "grammars"), { recursive: true });
   await symlink(join(other, "grammars"), join(grammars, "grammars"));
-  await assert.rejects(buildDigest(grammars), /Build path grammars\/go\/tree-sitter-go\.wasm links outside the build directory/);
+  await assert.rejects(buildDigest(grammars), /Build path grammars\/rust\/tree-sitter-rust\.wasm links outside the build directory/);
   const loop = await graphBuild();
-  await symlink(join(loop, "grammars"), join(loop, "grammars/go/again"));
-  await assert.rejects(buildDigest(loop), /Build path grammars\/go\/again links back to a directory that contains it/);
+  await symlink(join(loop, "grammars"), join(loop, "grammars/rust/again"));
+  await assert.rejects(buildDigest(loop), /Build path grammars\/rust\/again links back to a directory that contains it/);
 
   // A tarball's installed root is held to the same rule.
   const tarball = join(scratch, "linked.tgz");
@@ -290,8 +291,10 @@ function uncoveredPackageReads(sources) {
   for (const { path, text } of sources) {
     for (const [, literal] of text.matchAll(/new URL\(\s*"((?:\.\.\/)+[^"]+)",\s*import\.meta\.url/g)) {
       const packagePath = new URL(literal, `file:///package/dist/${path}`).pathname.slice("/package/".length);
-      if (!packagePath.startsWith("dist/")) reads.push({ caller: path, packagePath });
+      // The package's root (own-files.ts): the files under it are named below.
+      if (packagePath && !packagePath.startsWith("dist/")) reads.push({ caller: path, packagePath });
     }
+    for (const [, packagePath] of text.matchAll(/"((?:grammars|readers|src\/graph\/languages)\/[^"]+\.\w+)"/g)) reads.push({ caller: path, packagePath });
   }
   const covered = ({ caller, packagePath }) => nonGraphReads[caller]?.includes(packagePath) ||
     graphBuildInputs.some((input) => packagePath === input || packagePath.startsWith(`${input}/`));
@@ -313,7 +316,7 @@ test("C-117: every package file the graph code reads from its own location is a 
   const sources = await Promise.all(paths.map(async (path) => ({ path, text: await readFile(new URL(`src/${path}`, checkout), "utf8") })));
   const { reads, uncovered } = uncoveredPackageReads(sources);
   assert.deepEqual(uncovered, []);
-  for (const path of requiredGraphBuildFiles.filter((path) => /^(?:src|grammars)\//.test(path))) {
+  for (const path of requiredGraphBuildFiles.filter((path) => /^(?:src|grammars|readers)\//.test(path))) {
     assert.ok(reads.some(({ packagePath }) => packagePath === path), `${path} is read by the source`);
   }
   for (const [caller, exempt] of Object.entries(nonGraphReads)) {

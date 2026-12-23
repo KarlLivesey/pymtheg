@@ -5,6 +5,7 @@
  * line, and `_GOOS`/`_GOARCH` filename suffixes). Nothing here selects one
  * configuration; an expression it cannot read is unknown.
  */
+import { basename } from "node:path/posix";
 import { count } from "../../work.js";
 import {
   KNOWN_GOARCH,
@@ -14,6 +15,27 @@ import {
   PORT_GOOS,
   type FileFact,
 } from "./model.js";
+
+/** What a Go file's name says of its builds, before its text is read. */
+export function fileFacts(path: string): FileFact {
+  const fact: FileFact = { imports: [], test: path.endsWith("_test.go") };
+  const parts = basename(path, ".go").split("_");
+  if (fact.test) parts.pop();
+  const last = parts.at(-1);
+  const previous = parts.at(-2);
+  if (parts.length > 1 && last !== undefined) {
+    if (KNOWN_GOARCH.has(last)) {
+      fact.goarch = last;
+      if (
+        parts.length > 2 &&
+        previous !== undefined &&
+        KNOWN_GOOS.has(previous)
+      )
+        fact.goos = previous;
+    } else if (KNOWN_GOOS.has(last)) fact.goos = last;
+  }
+  return fact;
+}
 
 export type Formula =
   | { k: "t" }

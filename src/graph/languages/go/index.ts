@@ -1,31 +1,26 @@
 // SPDX-License-Identifier: MIT
 import claims from "./claims.js";
-import { parseInThreads } from "../../parse-pool.js";
 import { realpath } from "node:fs/promises";
 import { resolve } from "node:path";
-import { fileURLToPath } from "node:url";
-import { docBlockAbove } from "../../doc-comment.js";
 import { synchronousStretch } from "../../sections.js";
-import { syntaxTokens, syntaxTree } from "../../syntax-tree.js";
-import { createTagsParser } from "../../tree-sitter.js";
 import type {
   AnalyzedFile,
-  Diagnostic,
+  GraphFile,
   Json,
   LanguageModule,
   ParseResult,
+  ProjectAnalysisContext,
   ResolvedAnalysis,
   ScopedAnalysis,
   SourceInput,
-  SymbolDraft,
 } from "../../types.js";
 import { count, stage } from "../../work.js";
-import { dependencyReadsFolder } from "./dependency-cache.js";
+import { retryNextRun } from "../../dependency-inputs.js";
+import { readGoFile } from "./compiled-reader.js";
+import { dependencyReadsFolder, type FailedRead } from "./dependency-cache.js";
 import type { DependencySource } from "./dependency-table.js";
-import { createGoExtractor, extractGoFile } from "./extract.js";
-import { syntaxFailure } from "./failure.js";
 import { directoryOf, importPathOf, readLayout } from "./gomod.js";
-import { affectedFiles, surface } from "./incremental.js";
+import { affectedFiles } from "./incremental.js";
 import { GO_MODULE_VERSION, type FileFact } from "./model.js";
 import { resolveWithNotes } from "./link-notes.js";
 import { installation, runHelper } from "./toolchain.js";
@@ -41,132 +36,45 @@ const ID = claims.id;
 const PACKAGE_KEY = "package";
 
 /**
- * The vendored, patched grammar (grammars/go: upstream v0.25.0 + PRs #202 and
- * #198, see its manifest.json). Resolved from this
- * file so it works from dist/ and from the installed package alike.
+ * How the resolver reads a dependency's file (dependency-table.ts), when
+ * the snapshot has a go.sum whose modules' source may be read.
  */
-const GRAMMAR = fileURLToPath(
-  new URL("../../../../grammars/go/tree-sitter-go.wasm", import.meta.url),
-);
-
-type Helper = { parse(text: string): ParseResult };
-let helper: Promise<Helper> | undefined;
-let pending: (SourceInput & { declarationsOnly?: true }) | undefined;
-
-/**
- * One reusable Tree-sitter parser for the process. The extraction walks the
- * whole tree, read as plain data, in the helper's second pass.
- */
-function parser(): Promise<Helper> {
-  helper ??= (async () => {
-    return createTagsParser({
-      wasmPath: GRAMMAR,
-      secondPass({ tree, result }) {
-        const source = pending!;
-        // A file that cannot be read is not valid code: it has failed and
-        // contributes nothing (see W2-B.md, "Failed files").
-        const fail = (diagnostic: Diagnostic): void => {
-          result.status = "failed";
-          result.symbols = [];
-          result.links = [];
-          result.diagnostics = [diagnostic];
-          delete result.data;
-        };
-        const failure = syntaxFailure(tree.rootNode, source.text);
-        if (failure) return fail(failure);
-        const extractor = createGoExtractor(source.path, source.text);
-        if (source.declarationsOnly) extractor.declarationsOnly = true;
-        const root = syntaxTree(
-          tree.rootNode,
-          source.text,
-          // Declarations only: no body is walked.
-          source.declarationsOnly && ((node) => node.type === "block"),
-        );
-        extractGoFile(extractor, root);
-        if (extractor.truncated) return fail(extractor.truncated);
-        result.status = "clean";
-        result.symbols = extractor.symbols;
-        result.links = extractor.links;
-        result.diagnostics = [...extractor.diagnostics];
-        result.data = {
-          go: extractor.fact as unknown as Json,
-          surface: surface(result, extractor.fact),
-          bodies: extractor.bodies,
-        };
-        // A dependency's table (dependency-table.ts) reads no notes or hashes.
-        if (source.declarationsOnly) return;
-        // After the surface: a note never changes what other files resolve.
-        addNotes(extractor.symbols, source.text, extractor.fact.packageRange);
-        return syntaxTokens(root);
-      },
-    });
-  })().catch((error: unknown) => {
-    helper = undefined;
-    throw error;
-  });
-  return helper;
-}
-
-/** Go doc comments: line or block comments directly above, without directives. */
-const GO_DOC = {
-  line: ["//"],
-  skip: /^\/\/(?:line |extern |export |[a-z0-9]+:[a-z0-9])/,
-  block: "/*",
-};
-/**
- * Each declaration's doc comment as `data.doc`, and the package comment (above
- * the package clause) on the file. Declarations inside a body are skipped.
- */
-function addNotes(
-  symbols: SymbolDraft[],
-  text: string,
-  packageRange: { start: number } | undefined,
-): void {
-  for (const symbol of symbols) {
-    const data = symbol.data as { [key: string]: Json } | undefined;
-    if (data?.scoped) continue;
-    const at = symbol.key === "file" ? packageRange?.start : symbol.range.start;
-    const found =
-      at === undefined ? undefined : docBlockAbove(text, at, GO_DOC);
-    if (found) symbol.data = { ...data, doc: found.doc, docLines: found.lines };
-  }
-}
-
-/**
- * A synchronous, declarations-only parse of a dependency's file for the
- * resolver (dependency-table.ts), when the snapshot has a go.sum whose
- * modules' source may be read; the parser is loaded here, before resolution.
- */
-async function dependencyParser(
-  contextFiles: readonly { path: string }[],
-  root: string | undefined,
-): Promise<DependencySource | undefined> {
+async function dependencyParser({
+  contextFiles,
+  root,
+}: ProjectAnalysisContext): Promise<DependencySource | undefined> {
   if (!contextFiles.some((file) => file.path.endsWith("go.sum")))
     return undefined;
-  const tags = await parser();
   return {
-    parse: (path, text) => {
-      pending = { path, text, declarationsOnly: true };
-      try {
-        return tags.parse(text);
-      } finally {
-        pending = undefined;
-      }
-    },
+    parse: (path, text) => readGoFile(path, text, true),
     readsFolder: await dependencyReadsFolder(root),
+    unreadable: new Map(),
   };
 }
 
-/** A file's parse; exported for parse-pool.ts workers (`parseMany`). */
-export async function parseGo(source: SourceInput): Promise<ParseResult> {
-  const tags = await parser();
-  pending = source;
-  try {
-    // C-50: synchronous work after an await is inside the module call.
-    return synchronousStretch(() => tags.parse(source.text));
-  } finally {
-    pending = undefined;
+/**
+ * Warns of each dependency file that could not be read. One that may be read
+ * another time is recorded, so that the next index run tries it again; a run
+ * after such a record analyses everything, so its own records are complete.
+ */
+function reportUnreadable(
+  { notice, dependencyInputs }: ProjectAnalysisContext,
+  unreadable: Iterable<readonly [string, FailedRead]>,
+): void {
+  if (dependencyInputs?.previous.size) dependencyInputs.refreshed = true;
+  for (const [file, { failed, transient }] of unreadable) {
+    notice?.({
+      code: "go-dependency-unreadable",
+      message: `Links to a dependency's package have no target, because ${file} cannot be read: ${failed}`,
+      files: [],
+    });
+    if (transient && dependencyInputs)
+      retryNextRun(dependencyInputs, `${file}#go-reader`);
   }
+}
+
+function parseGo({ path, text }: SourceInput): ParseResult {
+  return readGoFile(path, text);
 }
 
 /**
@@ -268,9 +176,10 @@ async function analyze(
   // With the route on, the source rules' scope holds only together with
   // every file whose toolchain facts changed (added below); without facts
   // (the route unavailable), every file is analysed again.
-  let scope = toolchain
+  const affected = toolchain
     ? facts && affectedFiles(context, true)
     : affectedFiles(context);
+  let scope = affected && new Set(affected);
   if (!toolchain && scope?.size === 0)
     return { files: [], resolutionFiles: [] };
   const layout = readLayout(contextFiles);
@@ -324,14 +233,8 @@ async function analyze(
       )
         (fact.test ? names.test : names.plain).add(symbol.name);
   }
-  // Recompute every file's facts from its parse facts: drop the previous host symbol and overflow notes.
-  const next = new Map<string, ParseResult>();
-  for (const file of files) {
-    if (
-      file.result.status === "failed" ||
-      (!toolchain && scope && !scope.has(file.path))
-    )
-      continue;
+  // A file's facts again from its parse facts: without the previous host symbol and overflow notes.
+  const afresh = (file: GraphFile): ParseResult => {
     const symbols = file.result.symbols.filter(
       (symbol) => symbol.key !== PACKAGE_KEY,
     );
@@ -427,17 +330,31 @@ async function analyze(
       void _closure;
       return { ...link, data: rest };
     });
-    // A previous run's toolchain record is recomputed too.
-    const { toolchain: _fileToolchain, ...fileData } = (file.result.data ??
-      {}) as { [key: string]: Json };
+    // A previous run's toolchain record is recomputed too, and what the
+    // file's types implement.
+    const {
+      toolchain: _fileToolchain,
+      implementers: _implementers,
+      ...fileData
+    } = (file.result.data ?? {}) as { [key: string]: Json };
     void _fileToolchain;
-    next.set(file.path, {
+    void _implementers;
+    return {
       ...file.result,
       ...(file.result.data === undefined ? {} : { data: fileData }),
       symbols,
       links,
-    });
-  }
+    };
+  };
+  const next = new Map<string, ParseResult>();
+  /** With the toolchain route, made for its facts but not to be decided. */
+  const unscoped = new Map<string, ParseResult>();
+  for (const file of files)
+    if (
+      file.result.status !== "failed" &&
+      (toolchain || !scope || scope.has(file.path))
+    )
+      next.set(file.path, afresh(file));
   if (facts)
     for (const [path, result] of next) {
       const status = fileStatus(facts, path);
@@ -469,8 +386,11 @@ async function analyze(
       if (result && !grown.has(file.path) && !sameFacts(file.result, result))
         grown.add(file.path);
     }
-    for (const path of [...next.keys()])
-      if (!grown.has(path)) next.delete(path);
+    for (const [path, result] of [...next])
+      if (!grown.has(path)) {
+        unscoped.set(path, result);
+        next.delete(path);
+      }
     scope = grown;
   }
   // The links are resolved here, once, and the resolution handed to the
@@ -478,9 +398,25 @@ async function analyze(
   // why a link stays open are known only then, and are recorded on the links.
   count("analyze.go.decisionFiles", scope?.size ?? files.length);
   count(scope ? "analyze.go.scoped" : "analyze.go.fullPass");
+  let implementers: ReadonlyMap<string, string> = new Map();
+  const implementersFound = (found: ReadonlyMap<string, string>) => {
+    implementers = found;
+    if (!scope) return [];
+    const changed: GraphFile[] = [];
+    for (const file of files) {
+      if (scope.has(file.path) || file.result.status === "failed") continue;
+      const stored = file.result.data as { implementers?: string } | undefined;
+      if (stored?.implementers === found.get(file.path)) continue;
+      const result = unscoped.get(file.path) ?? afresh(file);
+      next.set(file.path, result);
+      changed.push({ ...file, result });
+    }
+    count("analyze.go.implementersChanged", changed.length);
+    return changed;
+  };
   // C-50: project-wide synchronous work after the toolchain's await is
   // inside the module call, so a cancel can end it.
-  const dependencySource = await dependencyParser(contextFiles, context.root);
+  const dependencySource = await dependencyParser(context);
   const { notes, resolution } = await stage("analyze.go.resolve", () =>
     synchronousStretch(() =>
       resolveWithNotes(
@@ -493,9 +429,19 @@ async function analyze(
         ),
         scope,
         dependencySource,
+        implementersFound,
       ),
     ),
   );
+  reportUnreadable(context, dependencySource?.unreadable ?? []);
+  for (const [path, result] of next) {
+    const found = implementers.get(path);
+    if (found !== undefined)
+      result.data = {
+        ...(result.data as { [key: string]: Json }),
+        implementers: found,
+      };
+  }
   for (const [path, group] of notes) {
     const result = next.get(path)!;
     result.links = result.links.map((link, index) => {
@@ -621,15 +567,7 @@ const go: LanguageModule = {
   // C-55: in a session the indexer keeps the decoded inputs.
   keepsInput: true,
   parse: parseGo,
-  // Each file's parse reads that file alone, so many are spread over worker
-  // threads (parse-pool.ts), with the outcomes a parse here gives.
-  parseMany: (sources, signal) =>
-    parseInThreads(
-      new URL("./index.js", import.meta.url),
-      "parseGo",
-      sources,
-      signal,
-    ),
+  dependencyInputs: true,
   // It resolves its links too: the module has no resolve phase.
   analyze,
 };
