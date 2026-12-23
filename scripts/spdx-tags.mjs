@@ -33,7 +33,7 @@ const STYLE = {
   ".html": "html",
   ".sh": "hash",
 };
-const ROOTS = ["src", "web/src", "scripts", "test"];
+const ROOTS = ["src", "web/src", "scripts", "test", "readers"];
 const FILES = [
   "grammars/build.mjs",
   "web/vite.config.ts",
