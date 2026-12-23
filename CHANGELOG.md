@@ -2,39 +2,39 @@
 
 ## 0.9.7
 
-This release needs about a quarter to a third less processor work for a first index of a Go project, finishes large Rust workspaces whose tests share a module sooner, and makes `pymtheg graph index` cheaper after an edit.
+In our tests, a first index of a Go project without the Go toolchain took 23% to 31% less processor work than with 0.9.6. This release also shortens the link check of Rust projects whose test programs share a module, and makes `pymtheg graph index` cheaper after an edit.
 
-Upgrading from 0.9.6 does not change your planning database. Your code is indexed again at the next sync: by an agent's MCP server or Studio on its own, by the first query of the code graph, or by `pymtheg graph index`. This can take a while on a large project.
+Upgrading from 0.9.6 does not change your planning database. Your code is indexed again at the next sync: by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
 
-In a trusted Rust project, the answers from rust-analyzer that 0.9.6 kept are used again.
+In a trusted Rust project, the answers from rust-analyzer that 0.9.6 kept are used again if the tools and the project's inputs are still the same. If the command line says that the Rust toolchain is stale, run `pymtheg graph index`.
 
 ### Go
 
-- A first index writes each file once, together with its links, instead of writing the links again afterwards, and leaves out checks and comparisons that it had already made. In our tests a first index took 31% less processor work than 0.9.6 on bbolt, 30% less on restic and 23% less on cli/cli (#2617, #2618, #2620).
+- Without the Go toolchain, a first index can now write each file together with its links. Before, it held the links back for a separate step. It also leaves out checks and comparisons that were made twice. In our tests a first index took 31% less processor work than 0.9.6 on bbolt, 30% less on restic and 23% less on cli/cli (#2617, #2618, #2620).
 
 ### Less work after an edit
 
-- `pymtheg` loads only the code that a command needs. `pymtheg --version` and `pymtheg graph --help` take about a tenth of the processor work they took (#2613).
-- `pymtheg graph index` no longer loads the TypeScript compiler after an edit in another language, unless a TypeScript or JavaScript config needs it, for example because it extends another (#2621).
-- On cli/cli, with 1,127 Go and 64 TypeScript files, `pymtheg graph index` took 38% less processor work in our tests with nothing changed, and 19% less after a Go function was edited or added.
-- After an edit in a trusted Rust project, every MCP server on the project and its background sync ran rust-analyzer once each. They now take turns: the first makes the run, and the others find its answers stored. On axum with one MCP client, an edit took about 225 seconds of processor time in our tests, where it took about 450 (#2627).
+- `pymtheg` now loads the code of most commands only when they run. `pymtheg --version` and `pymtheg graph --help` take about a tenth of the processor work they took (#2613).
+- An index no longer loads the TypeScript compiler only to find out whether a `tsconfig.json` extends another, unless the file contains the word `extends` or a backslash (#2621).
+- On cli/cli, with 1,127 Go files and 64 TypeScript and JavaScript files, `pymtheg graph index` took 38% less processor work in our tests with nothing changed, and 19% less after a Go function was edited or added.
+- After an edit in a trusted Rust project, each MCP server on the project and the background sync could start the same rust-analyzer run. They now take turns, and those that come later normally find the answers stored. On axum with background sync on, an edit took about 225 seconds of processor time with one MCP client in our tests, where it took about 450. With two clients it was about 250, where it took 630 to 740 (#2627).
 
 ### Rust
 
-- A module file that many test programs share, such as `tests/common/mod.rs`, no longer makes the link check slow. In our tests a first index of the Rust code of vercel/turborepo, without its toolchain, took just under 5 minutes, where it took 11 (#2624).
-- A path in such a file that leads to different items in different test programs now has the right one when it is used from a single program. Before, it had several candidates (#2624).
-- When you cancel an index while `rustc` does not answer, `rustc` is ended too and the command stops at once. It could wait for more than a minute (#2625).
+- A path through a module file that many test programs share, such as `tests/common/mod.rs`, is no longer looked up in every one of these programs at each step. In our test, a first index of the Rust code of vercel/turborepo, without its toolchain and its other languages, took just under 5 minutes, where it took 11 (#2624).
+- A call from one test program through such a shared module can now find that program's own item. Before, it could have several candidates. A link inside the shared file still has those of every program (#2624).
+- Cancelling an index now also ends a `rustc` that does not answer when Pymtheg asks for its version or its standard macros. Before, the command could wait for more than a minute. What `rustc` was cut off from answering is no longer kept as its answer (#2625).
 
 ### TypeScript
 
-- One Deno config with an import map anywhere in a repository made Pymtheg read the same `package.json` files again and again. With its packages installed, a first index of tRPC took 13% less processor work than 0.9.6 in our tests (#2616).
-- Other TypeScript projects gain less. In our tests a first index took between 1% and 7% less processor work, with or without installed packages (#2619).
+- With a Deno config or an import map among the indexed files, Pymtheg could read the same `package.json` files again and again. It now keeps what they hold. With its packages installed, a first index of tRPC took 13% less processor work than 0.9.6 in our tests (#2616).
+- The other TypeScript projects we tested gained less: a first index took between 1% and 7% less processor work, with or without installed packages (#2619).
 
 ### Fixes
 
-- When a library file of the TypeScript compiler that comes with Pymtheg is missing or damaged, an index that needs it stops with an error that names the file. Before, it ended with "ok", and links were missing. With another TypeScript version forced by an npm override, only missing files are noticed (#2626).
-- Studio keeps a notice that comes while code is indexed, for example about little free memory. It showed for a moment only. MCP answers about a running or failed index carry the same notices (#2628).
-- On a Mac, asking the system for free memory can no longer hold up Studio or an MCP server: each question is given up after one second (#2623).
+- When a library file of the TypeScript compiler that comes with Pymtheg is missing or damaged, an index that needs it stops with an error that names the file. Before, it could end with "ok" while links that depend on that file had no target. With another TypeScript version forced by an npm override, only missing files are noticed (#2626).
+- When you index code again from Studio, a notice, for example about little free memory, stays beside the progress, and also after a run that failed or was cancelled. Before, its text was not shown. MCP answers about such a run carry the same notices (#2628).
+- On a Mac, each of the two system commands that Pymtheg asks for free memory is given up after one second. Before, one that hung could hold up Studio or an MCP server (#2623).
 
 ## 0.9.6
 
