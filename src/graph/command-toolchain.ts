@@ -125,14 +125,6 @@ export interface ToolchainState {
   rust?: ToolchainModuleState;
 }
 
-/**
- * Whether an index has more of the Rust route to run: its default pass, or
- * then the second one. Each index runs one and stores its answers.
- */
-export const rustRouteWaits = (
-  rust: Pick<ToolchainModuleState, "state" | "allFeatures"> | undefined,
-): boolean => rust?.state === "stale" || rust?.allFeatures?.state === "pending";
-
 const notesOf = (
   module: string,
   notes: readonly { module: string; note: Json }[] | undefined,

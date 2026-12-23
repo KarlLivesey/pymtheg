@@ -13,6 +13,7 @@ import {
   mkdtemp,
   readdir,
   readFile,
+  rename,
   rm,
   stat,
   symlink,
@@ -699,6 +700,22 @@ async function oneSavedGraph(modules) {
     const { counts, warnings } = await graph("index");
     assert.equal(counts.unresolved, 0);
     assert.deepEqual(warnings, []);
+    // A module that is not in the cache is noticed once it is there: by a run
+    // that has nothing else to do for Go, also after one that decided another
+    // Go file alone.
+    const folder = dirname(dependency);
+    await rename(folder, `${folder}.away`);
+    await writeFile(join(root, "go.mod"), goMod);
+    const missing = await graph("index");
+    assert.equal(missing.counts.unresolved, 1);
+    await writeFile(join(root, "a/b.go"), "package a\n\nfunc b() {}\n");
+    resetGraphWork();
+    await graph("sync");
+    assert.equal(graphWork.counts["analyze.go.scoped"], 1);
+    assert.deepEqual((await graph("status")).staleFiles, []);
+    await rename(`${folder}.away`, folder);
+    await writeFile(join(root, "other.ts"), "export const other = 1;\n");
+    assert.equal((await graph("sync")).counts.unresolved, 0);
     // The build records exactly the files on its list, and refuses to go on
     // without one, or with a built file its manifest does not record.
     const build = () =>

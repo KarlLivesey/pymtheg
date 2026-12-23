@@ -1,47 +1,26 @@
 // SPDX-License-Identifier: MIT
-/** The CLI's commands, loaded by its entry (main.ts). */
+/** The CLI's commands, loaded by its entry (main.ts). Each loads its own
+ * modules when it runs, so no command waits for another's. */
 import "./quiet-warnings.js";
-import { FormatSyntaxError } from "../language/format.js";
-import {
-  loadOutputRegistry,
-  outputPluginArguments,
-} from "../contracts/registry.js";
+import { outputPluginArguments } from "../shared/outputs.js";
 import { invocationMessage } from "./errors.js";
 import { graphHelp, help } from "./help.js";
 import { resolve } from "node:path";
-import { emptyReport, exitStatus } from "../reporting/report.js";
 import { atomicWrite } from "../reporting/publish.js";
 import { identity, json, finding } from "../shared/identity.js";
 import { packageVersion } from "../shared/package-version.js";
 import { readFile } from "node:fs/promises";
-import { writeReport, type CliRun } from "./main-run.js";
-import { trustCommand } from "./main-trust.js";
-import { initCommand } from "./main-init.js";
-import { importArchitectureCommand } from "./main-import.js";
-import { scaffoldCommand } from "./main-scaffold.js";
-import { writeControl } from "./control.js";
-import { sourceCommand } from "./main-source.js";
+import type { CliRun } from "./main-run.js";
 import { studioStartup } from "./studio-startup.js";
 import { cancel, commandFinished, stopListening } from "./signals.js";
 import { studioArguments } from "./studio-arguments.js";
-import {
-  dropDesignLoad,
-  forkDesignLoadOr,
-} from "../studio/design-load-process.js";
 const args = process.argv.slice(2);
-const run: CliRun = {
-  args,
-  wantsJson: args.some((a, i) => a === "--format" && args[i + 1] === "json"),
-  signal: cancel.signal,
-  snapshot: {
-    id: "unavailable",
-    sources: [],
-    diagnostics: [],
-    measurements: { bytes: 0, files: 0, tokens: 0, parses: 0 },
-  },
-  report: emptyReport(args[0] ?? "invalid"),
-};
-const { wantsJson } = run;
+/** The invocation's report, for the commands that write one and for a failure. */
+let started: Promise<CliRun> | undefined;
+const startedRun = () =>
+  (started ??= import("./main-run.js").then(({ startRun }) =>
+    startRun(args, cancel.signal),
+  ));
 // The signals' handlers stay until stdout and stderr have drained
 // (signals.ts). A closed reader (EPIPE, a destroyed stream, or the stream
 // closing) ends the drain for that stream, raises no error and leaves the
@@ -136,7 +115,8 @@ try {
       await import("./architecture.js")
     ).architectureCommand(args.slice(1), cancel.signal);
   } else if (args[0] === "trust") {
-    await trustCommand(run);
+    const { trustCommand } = await import("./main-trust.js");
+    await trustCommand(await startedRun());
   } else if (args[0] === "install" || args[0] === "uninstall") {
     process.exitCode = await (
       await import("./install.js")
@@ -146,9 +126,11 @@ try {
       args.slice(1),
     );
   } else if (args[0] === "init") {
-    await initCommand(run);
+    const { initCommand } = await import("./main-init.js");
+    await initCommand(await startedRun());
   } else if (args[0] === "import-architecture") {
-    await importArchitectureCommand(run);
+    const { importArchitectureCommand } = await import("./main-import.js");
+    await importArchitectureCommand(await startedRun());
   } else if (args[0] === "graph-daemon" && args.length === 2) {
     // Internal: the shared auto-sync daemon an MCP server or Studio starts.
     const { runGraphDaemon } = await import("../mcp/graph-daemon.js");
@@ -163,6 +145,7 @@ try {
       throw Error(
         `Use ${identity.cli} mcp [PROJECT_DIRECTORY] [--plugin TARGET=PATH] [--no-auto-sync]`,
       );
+    const { loadOutputRegistry } = await import("../contracts/registry.js");
     const outputs = await loadOutputRegistry(
       launch.specifications,
       cancel.signal,
@@ -174,8 +157,10 @@ try {
       autoSync: !noAutoSync && !autoSyncDisabled(),
     });
   } else if (args[0] === "scaffold") {
-    await scaffoldCommand(run);
+    const { scaffoldCommand } = await import("./main-scaffold.js");
+    await scaffoldCommand(await startedRun());
   } else if (args[0] === "doctor") {
+    const { wantsJson } = await startedRun();
     const { doctor } = await import("../project/doctor.js");
     const diagnosis = await doctor(cancel.signal);
     process.stdout.write(
@@ -216,11 +201,15 @@ try {
     } else process.stdout.write(formatted);
   } else if (args[0] === "studio") {
     const { path, port, autoSync, launch } = studioArguments(args.slice(1));
+    const { dropDesignLoad, forkDesignLoadOr } = await import(
+      "../studio/design-load-process.js"
+    );
     // The start-up design load's process and Studio's start, begun as the
     // CLI started (studio-startup.ts).
     const designLoad = studioStartup?.designLoad ?? forkDesignLoadOr();
     let app;
     try {
+      const { loadOutputRegistry } = await import("../contracts/registry.js");
       const { startStudio } = await import("../studio/server.js");
       const outputRegistry = await loadOutputRegistry(
         launch.specifications,
@@ -259,9 +248,14 @@ try {
   } else if (args[0] === "--help" || !args.length) {
     process.stdout.write(help());
   } else {
-    await sourceCommand(run);
+    const { sourceCommand } = await import("./main-source.js");
+    await sourceCommand(await startedRun());
   }
 } catch (e) {
+  const run = await startedRun();
+  const { writeReport } = await import("./main-run.js");
+  const { exitStatus } = await import("../reporting/report.js");
+  const { FormatSyntaxError } = await import("../language/format.js");
   run.report.session.state = cancel.signal.aborted ? "Cancelled" : "Failed";
   if (!cancel.signal.aborted)
     run.report.diagnostics.push(
@@ -271,7 +265,7 @@ try {
         end: 0,
       }),
     );
-  if (args[0] === "control") writeControl(run);
+  if (args[0] === "control") (await import("./control.js")).writeControl(run);
   else if (e instanceof FormatSyntaxError && !cancel.signal.aborted) {
     process.stderr.write(e.message + "\n");
     process.exitCode = 1;
@@ -288,7 +282,10 @@ try {
 } finally {
   // Started for a Studio that never told it to load (`studio --help`, or
   // arguments it refused): ended.
-  if (studioStartup) dropDesignLoad(studioStartup.designLoad);
+  if (studioStartup)
+    (await import("../studio/design-load-process.js")).dropDesignLoad(
+      studioStartup.designLoad,
+    );
   commandFinished();
   await drained(process.stdout);
   await drained(process.stderr);

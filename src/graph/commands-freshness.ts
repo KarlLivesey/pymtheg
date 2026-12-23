@@ -14,11 +14,7 @@ import {
   type InventoryListing,
   type StaleFile,
 } from "./command-snapshot.js";
-import {
-  goToolchainKey,
-  rustRouteWaits,
-  rustToolchainKey,
-} from "./command-toolchain.js";
+import { goToolchainKey, rustToolchainKey } from "./command-toolchain.js";
 import type { GraphRequest } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import {
@@ -30,6 +26,7 @@ import { fetchesRustDependencies } from "./index-options.js";
 import type { DependencyAnswer } from "../shared/config.js";
 import { contentHash } from "./identity.js";
 import type { LanguageRegistry } from "./registry.js";
+import { rustRouteWaits } from "./rust-route-waits.js";
 import type { SqliteGraphStore } from "./store.js";
 import { stageSync } from "./work.js";
 import * as graphStore from "./store.js";

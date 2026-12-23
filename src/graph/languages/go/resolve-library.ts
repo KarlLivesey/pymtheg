@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import type { GraphLink, LibraryTarget } from "../../types.js";
 import { type LibraryOrigin, libraryOrigin, moduleOf } from "./gomod.js";
-import { dependencyPackage } from "./dependency-table.js";
+import { dependencyPackage, noteAbsent } from "./dependency-table.js";
 import {
   BUILTIN_FUNCTIONS,
   PREDECLARED_TYPES,
@@ -203,6 +203,7 @@ export function dependencyName(
     ? cachedPackageName(cache, sums, origin.module, origin.version, importPath)
     : undefined;
   r.dependencyNames.set(key, found);
+  noteAbsent(r.dependencies, found);
   return found;
 }
 
