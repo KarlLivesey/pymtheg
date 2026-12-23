@@ -832,7 +832,7 @@ export interface GraphStorage {
    * under its write lock, before it publishes anything: false means the
    * capture is stale, and the run writes nothing.
    */
-  verifyIndexCapture?(verify: () => boolean): void;
+  verifyIndexCapture?(verify: () => boolean, goOn?: boolean): void;
   /**
    * C-38A: whether a run finished completely before this one began (kept
    * across later runs, including a run taken over). Read in the run's
