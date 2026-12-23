@@ -12,7 +12,7 @@ import {
   mkdir,
   stat,
 } from "node:fs/promises";
-import { tmpdir } from "node:os";
+import { tmpdir, totalmem } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -130,6 +130,10 @@ async function overlapping(source) {
       );
     assert.equal(mac(1000, 200_000, 500, 1), 201_500 * 16384);
     assert.equal(mac(90_000, 30_000, 500, 4), 0);
+    // Without an answer about the pressure, only what is free is sure.
+    const most = 2 ** 40;
+    assert.ok(mac(most, 0, 0, 1) > totalmem());
+    assert.ok(mac(most, 0, 0, "") <= totalmem());
     // Rust's analysis is held until TypeScript's has ended: progress then
     // names Rust's again, and the thread still awaits a module's promise.
     process.env.PYMTHEG_TEST_OVERLAP_GIB = "64";
