@@ -456,34 +456,39 @@ export async function planDrift(
           ? answered(source, target)
           : undefined;
       };
-      // The members of interfaces that a record's code may answer calls of.
-      const answers = new Map<string, Set<string>>();
-      const answersOf = (record: string) => {
-        let found = answers.get(record);
-        if (!found) {
-          found = new Set(
-            ownedBy.all(record).flatMap((r) => {
-              const symbol = symbolOf(String(r.symbol));
-              return symbol ? answeredMembers(graph, symbol) : [];
-            }),
-          );
-          if (answers.size >= 16) answers.delete(answers.keys().next().value!);
-          answers.set(record, found);
+      // What the code of the latest record asked about calls, by target.
+      let calling:
+        | { record: string; calls: Map<string, GraphLink> }
+        | undefined;
+      const callsOf = (record: string) => {
+        if (calling?.record !== record) {
+          const calls = new Map<string, GraphLink>();
+          for (const row of ownedBy.all(record)) {
+            const id = String(row.symbol);
+            if (!ownersOf(id).includes(record)) continue;
+            for (const link of graphStore.outgoing(graph, id, "calls"))
+              for (const target of targets(link))
+                if (!calls.has(target)) calls.set(target, link);
+          }
+          calling = { record, calls };
         }
-        return found;
+        return calling.calls;
       };
-      /** The first call in `source`'s code of an interface's member that
-       * `target`'s code may answer, as a reason. The call is resolved, to the
-       * member: which code runs is known only as it runs. */
+      /** A call in `source`'s code of an interface's member that `target`'s
+       * code may answer, as a reason. The call is resolved, to the member:
+       * which code runs is known only as it runs. */
       const answered = (source: string, target: string) => {
-        const members = answersOf(target);
-        if (!members.size) return undefined;
-        for (const row of ownedBy.all(source)) {
-          const id = String(row.symbol);
-          if (!ownersOf(id).includes(source)) continue;
-          for (const link of graphStore.outgoing(graph, id, "calls"))
-            if (targets(link).some((member) => members.has(member)))
-              return openReason({ ...link, dispatched: true });
+        const calls = callsOf(source);
+        const names = new Set(
+          [...calls.keys()].map((id) => symbolOf(id)?.name),
+        );
+        for (const row of ownedBy.all(target)) {
+          const symbol = symbolOf(String(row.symbol));
+          if (!symbol || !names.has(symbol.name)) continue;
+          for (const member of answeredMembers(graph, symbol)) {
+            const link = calls.get(member);
+            if (link) return openReason({ ...link, dispatched: true });
+          }
         }
         return undefined;
       };

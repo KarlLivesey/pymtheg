@@ -5544,11 +5544,11 @@ test("drift compares planned connections by kind, and a record's parent with the
       list.filter((d) => d.from === "plan:A" && d.to === "plan:B");
     assert.equal(gap(wrongWay.missing).length, 1, JSON.stringify(wrongWay));
     assert.deepEqual(gap(wrongWay.unconfirmed), []);
-    // A call of an interface's member may run what implements it, and says
-    // nothing of a type that does not.
+    // A call of an interface's member may run what implements it. It says
+    // nothing of a type that does not, nor of another member.
     await writeFile(
       join(root, "ts", "run.ts"),
-      "export interface Starter { begin(): void; }\nexport class Runner implements Starter { begin() {} }\nexport class Idle { rest() {} }\nexport function launch(s: Starter) { s.begin(); }\n",
+      "export interface Starter { begin(): void; halt(): void; }\nexport class Runner implements Starter { begin() {} halt() {} }\nexport class Idle { rest() {} }\nexport function launch(s: Starter) { s.begin(); }\nexport function stop(s: Starter) { s.halt(); }\n",
     );
     await mkdir(join(root, "motor"));
     await writeFile(
@@ -5556,13 +5556,22 @@ test("drift compares planned connections by kind, and a record's parent with the
       "package motor\n\ntype Beginner interface{ Begin() }\ntype Motor struct{}\n\nfunc (Motor) Begin() {}\n\ntype Parked struct{}\n\nfunc Drive(b Beginner) { b.Begin() }\n",
     );
     await executeGraph({ command: "index", root });
-    const callers = { Launch: ["Runner", "Idle"], Drive: ["Motor", "Parked"] };
-    const types = Object.values(callers).flat();
+    const callers = {
+      Launch: ["Runner", "Idle", "Begin"],
+      Stop: ["Begin"],
+      Drive: ["Motor", "Parked"],
+    };
+    const called = [...new Set(Object.values(callers).flat())];
+    const selectors = { Launch: "launch", Stop: "stop", Begin: "Runner.begin" };
     await changePlanVersion({
       ...options,
       action: "plan",
       items: [
-        ...types.map((item) => ({ item, title: item, kind: "type" })),
+        ...called.map((item) => ({
+          item,
+          title: item,
+          kind: item === "Begin" ? "function" : "type",
+        })),
         ...Object.entries(callers).map(([item, to]) => ({
           item,
           title: item,
@@ -5571,25 +5580,39 @@ test("drift compares planned connections by kind, and a record's parent with the
         })),
       ],
     });
-    for (const record of [...types, "Launch", "Drive"])
+    for (const record of [...called, ...Object.keys(callers)])
       await createCodeLink({
         ...options,
         record,
-        selector: record === "Launch" ? "launch" : record,
+        selector: selectors[record] ?? record,
       });
     const throughInterface = await planDrift(options);
     const of = (list, ...parts) =>
       list
-        .filter((d) => /:(Launch|Drive)$/.test(d.from) && d.kind === "calls")
-        .map((d) => [d.to, ...parts.map((part) => d[part])])
+        .filter((d) => d.kind === "calls" && d.from.slice(5) in callers)
+        .map((d) => [d.from, d.to, ...parts.map((part) => d[part])])
         .sort();
     assert.deepEqual(of(throughInterface.unconfirmed, "reason"), [
-      ["plan:Motor", "a call of b.Begin in motor/motor.go may run it"],
-      ["plan:Runner", "a call of s.begin in ts/run.ts may run it"],
+      [
+        "plan:Drive",
+        "plan:Motor",
+        "a call of b.Begin in motor/motor.go may run it",
+      ],
+      [
+        "plan:Launch",
+        "plan:Begin",
+        "a call of s.begin in ts/run.ts may run it",
+      ],
+      [
+        "plan:Launch",
+        "plan:Runner",
+        "a call of s.begin in ts/run.ts may run it",
+      ],
     ]);
     assert.deepEqual(of(throughInterface.missing), [
-      ["plan:Idle"],
-      ["plan:Parked"],
+      ["plan:Drive", "plan:Parked"],
+      ["plan:Launch", "plan:Idle"],
+      ["plan:Stop", "plan:Begin"],
     ]);
     assert.deepEqual(
       (await plannedUnplaced(options)).items.map((i) => [
