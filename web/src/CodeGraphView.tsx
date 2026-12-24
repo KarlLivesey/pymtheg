@@ -450,6 +450,9 @@ export function CodeGraphView({
       {level.type === "path" && data && "focus" in data && (
         <CallPathResult data={data} to={level.to} onTrace={tracePath} />
       )}
+      {data && "focus" in data && data.leftOut && (
+        <p className="muted">{data.leftOut}</p>
+      )}
       {(linksPending || refreshingLinks) && !levelError && (
         <p className="muted" role="status">
           {refreshingLinks

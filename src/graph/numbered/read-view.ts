@@ -4,6 +4,7 @@
 // finishes, every link is open.
 import type { SQLInputValue } from "node:sqlite";
 import { compare } from "../identity.js";
+import { leftOutOf, type LeftOut } from "../left-out.js";
 import { STRUCTURE } from "../store-rollup.js";
 import { queryLimit } from "../store-symbols.js";
 import type * as view from "../store-view.js";
@@ -33,7 +34,8 @@ export const fileState = (
     const row = statement(
       store,
       `SELECT r.status,m.text AS module,json_extract(r.diagnostics,'$[0].message') AS diagnostic,
-         json_extract(r.diagnostics,'$[0].range.start') AS start
+         json_extract(r.diagnostics,'$[0].range.start') AS start,
+         ${leftOutOf("r.diagnostics")} AS leftOut
        FROM file f JOIN ${rows.result} r ON r.id=f.id JOIN word m ON m.id=f.module WHERE f.path=?`,
     ).get(textColumn(path));
     if (!row) return undefined;
@@ -43,7 +45,20 @@ export const fileState = (
       status: row.status as string,
       diagnostic: clean ? null : (row.diagnostic as string | null),
       diagnosticStart: clean ? null : (row.start as number | null),
+      leftOut: row.leftOut as string | null,
     };
+  });
+
+/** The files that were read in part on purpose, if there are any. */
+export const leftOutFiles = (store: NumberedStore): LeftOut | undefined =>
+  read(store, (rows) => {
+    const { files, remark } = statement(
+      store,
+      `SELECT count(*) AS files,min(remark) AS remark FROM (
+         SELECT ${leftOutOf("diagnostics")} AS remark
+         FROM ${rows.result}) WHERE remark IS NOT NULL`,
+    ).get() as { files: number; remark: string };
+    return files ? { files, remark } : undefined;
   });
 
 export const adjacentProblems = (store: NumberedStore, path: string) =>

@@ -344,6 +344,7 @@ function questionsFor(
     ]),
     fileState: each(paths),
     adjacentProblems: each(paths),
+    leftOutFiles: [[]],
     fileDeclarations: each(paths),
     fileNote: each(paths),
     declarationLabels: [[ids]],

@@ -15,6 +15,8 @@ export type ParseStatus = "clean" | "partial" | "failed";
 export interface Diagnostic {
   message: string;
   range?: SourceRange;
+  /** No problem: what the graph leaves out of the file on purpose. */
+  leftOut?: true;
 }
 export interface SymbolDraft {
   /** Unique file-local key for connecting link sources. Not persistent identity. */
