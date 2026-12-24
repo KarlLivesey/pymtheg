@@ -526,6 +526,9 @@ export class RustResolver {
 
   readonly librarySites: ScopeRetry[] = [];
 
+  /** `implements` links whose trait only a macro-scope retry found. */
+  readonly retriedImpls = new Set<string>();
+
   missing:
     | Map<
         string,

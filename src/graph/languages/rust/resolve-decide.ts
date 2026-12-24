@@ -42,8 +42,14 @@ export function decideLinks(st: RustResolver) {
   finishDecisions(st);
 }
 
-/** The first decision loop over the links (without the derived links). */
-export function decideLoop(st: RustResolver) {
+/**
+ * The first decision loop over the links (without the derived links).
+ * `fileDecided` is called once the links of a file, which come together, are.
+ */
+export function decideLoop(
+  st: RustResolver,
+  fileDecided?: (file: string) => void,
+) {
   st.missing = st.uncertain
     ? new Map<
         string,
@@ -63,10 +69,15 @@ export function decideLoop(st: RustResolver) {
   const permutation = rustDecisionOrder.permute?.(st.ctx.links.length);
   const report = linkCheckProgress(st.ctx.links.length, st.ctx.linkProgress);
   let checked = 0;
+  let file: string | undefined;
 
   for (const l of permutation
     ? permutation.map((i) => st.ctx.links[i]!)
     : st.ctx.links) {
+    if (!permutation && l.file !== file) {
+      if (file !== undefined) fileDecided?.(file);
+      file = l.file;
+    }
     // Reporting before the next link counts all exits, including early continues.
     report?.(checked++);
     if (!decided(st, l.file)) continue;
@@ -292,6 +303,7 @@ export function decideLoop(st: RustResolver) {
     }
   }
 
+  if (file !== undefined) fileDecided?.(file);
   report?.(checked);
   if (permutation) {
     // Back to link order: later phases visit these in the order they were found.

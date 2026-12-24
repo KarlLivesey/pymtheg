@@ -114,6 +114,17 @@ export function clearIncompleteLookups(st: RustResolver) {
   st.lookupRevision++;
 }
 
+/** Every lookup answer the decisions keep; the next ones look up again. */
+export function clearLookups(st: RustResolver) {
+  st.memo.clear();
+  st.retryMemo.clear();
+  st.unprovedImports.clear();
+  clearIncompleteLookups(st);
+  st.pathCallCache.clear();
+  st.pathCallHeights.clear();
+  st.typingCache.clear();
+}
+
 export const empty = (st: RustResolver, complete = true): Found => ({
   symbols: emptyLookupList,
   complete,

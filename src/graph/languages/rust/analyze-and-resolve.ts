@@ -10,7 +10,9 @@ import type {
   Json,
   LinkResolution,
 } from "../../types.js";
+import { addToGroup } from "../../../shared/groups.js";
 import { decideLoop, finishDecisions } from "./resolve-decide.js";
+import { goBack } from "./resolve-retry.js";
 import { RustResolver } from "./resolve-state.js";
 import {
   finishResolutions,
@@ -98,31 +100,46 @@ function run(
     setUpResolver(st);
     setup?.keep?.(saveSetup(st));
   }
-  decideLoop(st);
-  // After the loop each link is read as the store will hold it: a call in a
-  // macro body takes its conditions from its invocation's. The data is put
-  // back whatever fails: the links are the caller's (the kept process reuses
-  // them).
-  const plain = new Map<GraphLink, Json | undefined>();
-  try {
-    for (const [link, conditions] of gates) {
-      plain.set(link, link.data);
+  // What follows a file's decisions, and the links derived in the end, read
+  // each link as the store will hold it: a call in a macro body takes its
+  // conditions from its invocation's.
+  const gated = (links: Iterable<[GraphLink, string[]]>) =>
+    [...links].map(([link, conditions]): [GraphLink, Json] => [
+      link,
       // Assigned over the existing key, as the analysis writes it.
-      (link as { data?: Json | undefined }).data = {
-        ...(link.data as Record<string, Json>),
-        conditions,
-      };
-    }
-    for (const [link, data] of outside ?? []) {
-      if (!plain.has(link)) plain.set(link, link.data);
-      (link as { data?: Json | undefined }).data = data;
-    }
+      { ...(link.data as Record<string, Json>), conditions },
+    ]);
+  const byFile = new Map<string, [GraphLink, string[]][]>();
+  for (const each of gates) addToGroup(byFile, each[0].file, each);
+  decideLoop(st, (file) =>
+    withData(gated(byFile.get(file) ?? []), () => goBack(st)),
+  );
+  return withData([...gated(gates), ...(outside ?? [])], () => {
     finishDecisions(st);
     // A copy: a kept setup's containers are emptied after the run.
     return { resolutions: [...finishResolutions(st)], derived };
+  });
+}
+
+/**
+ * `work` with these links' data in place of their own, which is put back
+ * whatever fails: the links are the caller's (the kept process reuses them).
+ */
+function withData<T>(
+  links: readonly (readonly [GraphLink, Json | undefined])[],
+  work: () => T,
+): T {
+  const own = new Map<GraphLink, Json | undefined>();
+  const put = (link: { data?: Json | undefined }, data: Json | undefined) =>
+    (link.data = data);
+  try {
+    for (const [link, data] of links) {
+      if (!own.has(link)) own.set(link, link.data);
+      put(link, data);
+    }
+    return work();
   } finally {
-    for (const [link, data] of plain)
-      (link as { data?: Json | undefined }).data = data;
+    for (const [link, data] of own) put(link, data);
   }
 }
 

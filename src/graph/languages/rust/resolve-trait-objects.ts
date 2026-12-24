@@ -440,6 +440,7 @@ export function traitImplMethods(
     if ("targetId" in r && r.targetId) targets.set(r.linkId, r.targetId);
   for (const l of st.ctx.links) {
     if (l.kind !== "implements" || !decided(st, l.file)) continue;
+    if (st.retriedImpls.has(l.id)) continue;
     const trait = byId.get(targets.get(l.id) ?? "");
     const impl = byId.get(l.sourceId ?? "");
     if (trait?.kind !== "trait" || impl?.kind !== "impl") continue;

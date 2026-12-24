@@ -9,7 +9,12 @@ import { itemPresence } from "./resolve-lazy.js";
 import { libraryFor } from "./resolve-library.js";
 import { prepareMacroScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings, auditScopeBlockers } from "./resolve-scope-audit.js";
-import { auditReads, lookupReads, retryBits } from "./resolve-scope-reads.js";
+import {
+  auditReads,
+  clearLookups,
+  lookupReads,
+  retryBits,
+} from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
 import type {
   Data,
@@ -52,6 +57,7 @@ export function retryMacroScope(
             linkId: link.id,
             targetId: found.symbols[0]!.id,
           });
+          if (link.kind === "implements") st.retriedImpls.add(link.id);
           st.markScopeResult?.(link, mode === "assumed");
           st.missing?.delete(link.id);
           return;
@@ -80,6 +86,18 @@ export function retryMacroScope(
       st.scopeMode = "baseline";
     }
   }
+}
+
+/**
+ * What a file's links still need once the loop has decided them, and nothing
+ * of it kept: neither the links to go back to nor what was looked up, which
+ * would grow with the project.
+ */
+export function goBack(st: RustResolver): void {
+  retryLibrarySites(st);
+  reportMissing(st);
+  st.missing?.clear();
+  clearLookups(st);
 }
 
 /** The library lookups the decision loop left, then the macro-scope retries. */
