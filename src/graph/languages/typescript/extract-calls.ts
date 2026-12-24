@@ -104,7 +104,8 @@ export function callLinks(state: ExtractionState) {
       found.reason === "no-symbol" &&
       !found.targets.length
     ) {
-      const target = returnedFunctionTarget(expression);
+      const target =
+        returnedFunctionTarget(expression) ?? signatureOwner(call, expression);
       if (target) found = target;
     }
     // The callee decides a call; its arguments only pick between distinct
@@ -186,6 +187,53 @@ export function callLinks(state: ExtractionState) {
       ...checked,
       targets: [{ file: target.file, key: keyOf(result) }],
     };
+  }
+
+  /**
+   * For a call of what another call gives (`it.each(rows)(…)`), the named type
+   * that declares the signature called: the function has no name of its own.
+   * The first call must be written to give it: the compiler can have dropped
+   * another from a type that it inferred.
+   */
+  function signatureOwner(
+    call: ts.CallExpression,
+    given: ts.CallExpression,
+  ): Targets | undefined {
+    const written = checker.getResolvedSignature(given)?.declaration?.type;
+    const declaration = checker.getResolvedSignature(call)?.declaration;
+    if (!written || !declaration) return undefined;
+    // With its type parameters open, so none of its arguments' signatures.
+    const type = checker.getNonNullableType(
+      checker.getTypeFromTypeNode(written as ts.TypeNode),
+    );
+    if (
+      type.isUnion() ||
+      !type
+        .getCallSignatures()
+        .some((signature) => signature.declaration === declaration)
+    )
+      return undefined;
+    // The signature itself: not one that it gives, or that it takes.
+    let holder: ts.Node | undefined = ts.isFunctionTypeNode(declaration)
+      ? declaration.parent
+      : ts.isCallSignatureDeclaration(declaration)
+        ? ts.isTypeLiteralNode(declaration.parent)
+          ? declaration.parent.parent
+          : declaration.parent
+        : undefined;
+    while (
+      holder &&
+      (ts.isParenthesizedTypeNode(holder) || ts.isIntersectionTypeNode(holder))
+    )
+      holder = holder.parent;
+    if (
+      !holder ||
+      !(ts.isInterfaceDeclaration(holder) || ts.isTypeAliasDeclaration(holder))
+    )
+      return undefined;
+    const symbol = checker.getSymbolAtLocation(holder.name);
+    const owner = symbol && ex.targetsOf({ symbol, at: given }, "type");
+    return owner && !owner.reason ? owner : undefined;
   }
 
   /** In `x => x ? ... : fn`, an omitted plain parameter is undefined.
