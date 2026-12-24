@@ -33,13 +33,34 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       () => true,
     );
   /** The declarations a written type names, its import followed. */
-  function declaredBy(type: ts.TypeReferenceNode) {
-    let symbol = checker.getSymbolAtLocation(type.typeName);
+  function declaredBy(
+    type: ts.TypeReferenceNode | ts.ExpressionWithTypeArguments,
+  ) {
+    let symbol = checker.getSymbolAtLocation(
+      ts.isTypeReferenceNode(type) ? type.typeName : type.expression,
+    );
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
     return symbol?.declarations ?? [];
   }
 
+  const bases = new Map<ts.Declaration, boolean>();
+  /** Whether what a class or interface extends, if anything, is ordered. */
+  function orderedBases(declaration: ts.Declaration, depth: number): boolean {
+    if (!ts.isInterfaceDeclaration(declaration) && !ts.isClassLike(declaration))
+      return true;
+    let known = bases.get(declaration);
+    if (known === undefined) {
+      known = !!declaration.heritageClauses?.every(
+        ({ token, types }) =>
+          token !== ts.SyntaxKind.ExtendsKeyword ||
+          types.every((type) => ordered(type, depth + 1)),
+      );
+      known ||= !declaration.heritageClauses;
+      bases.set(declaration, known);
+    }
+    return known;
+  }
   /**
    * Whether a written type says the order of all it merges: it is a class, an
    * interface, a literal or a function, or is put together of such types.
@@ -51,14 +72,20 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     if (ts.isParenthesizedTypeNode(type)) return ordered(type.type, depth + 1);
     if (ts.isIntersectionTypeNode(type) || ts.isUnionTypeNode(type))
       return type.types.every((part) => ordered(part, depth + 1));
-    if (ts.isTypeReferenceNode(type)) {
-      const declarations = declaredBy(type);
-      return declarations.some(
+    if (ts.isTypeReferenceNode(type) || ts.isExpressionWithTypeArguments(type)) {
+      const types = declaredBy(type).filter(
         (declaration) =>
           ts.isInterfaceDeclaration(declaration) ||
           ts.isClassDeclaration(declaration) ||
-          (ts.isTypeAliasDeclaration(declaration) &&
-            ordered(declaration.type, depth + 1)),
+          ts.isTypeAliasDeclaration(declaration),
+      );
+      return (
+        types.length > 0 &&
+        types.every((declaration) =>
+          ts.isTypeAliasDeclaration(declaration)
+            ? ordered(declaration.type, depth + 1)
+            : orderedBases(declaration, depth),
+        )
       );
     }
     return (
@@ -69,13 +96,14 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       type.kind === ts.SyntaxKind.UndefinedKeyword
     );
   }
-  /** Whether a type is an intersection, or can be one: what a type parameter
-   * or a computed type extends counts. */
-  const intersects = (type: ts.Type): boolean => {
+  /** Whether a value's type is no intersection, nor extends an unordered one:
+   * a member it has, it has from one place or in a written order. */
+  const oneOwner = (type: ts.Type): boolean => {
     const plain = checker.getApparentType(checker.getNonNullableType(type));
+    if (plain.isUnion()) return plain.types.every(oneOwner);
     return (
-      plain.isIntersection() ||
-      (plain.isUnion() && plain.types.some(intersects))
+      !plain.isIntersection() &&
+      !!plain.symbol?.declarations?.every((one) => orderedBases(one, 0))
     );
   };
   /** Whether the type a declaration gives is written there, order and all. */
@@ -126,10 +154,10 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     if (!symbol.declarations.every((one) => declaresOrder(one, depth)))
       return false;
     if (!member) return true;
-    // Merged by the owner's type, or by one that it extends.
-    return intersects(checker.getTypeAtLocation(value.expression))
-      ? writtenOrder(value.expression, depth + 1)
-      : symbol.declarations.length === 1;
+    return (
+      oneOwner(checker.getTypeAtLocation(value.expression)) ||
+      writtenOrder(value.expression, depth + 1)
+    );
   }
   /**
    * For each intersection with several callable members, the overloads of all
