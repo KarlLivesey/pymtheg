@@ -43,15 +43,19 @@ const stamp = (path: string, stat: BigIntStats) =>
  * device, inode and ctime: a copy or restore of the tree, or a hard link
  * another install added. What a probe observes is the same: the location,
  * its type and permissions, size, and mtime, which moves when a directory
- * gains or loses an entry.
+ * gains or loses an entry. Of what a link leads to in the checkout itself (a
+ * workspace's packages) only the location and the type: its files are the
+ * project's own, read and compared as such, and many editors save one by
+ * putting another in its place, which moves the folder's mtime.
  */
 const sameEntry = (now: string, recorded: string) => {
   const a = now.split("\0");
   const b = recorded.split("\0");
+  const observed = installed(a[0]!) ? [0, 3, 4, 5] : [0, 3];
   return (
     a.length === 7 &&
     b.length === 7 &&
-    [0, 3, 4, 5].every((field) => a[field] === b[field])
+    observed.every((field) => a[field] === b[field])
   );
 };
 const MAX_FILE = 4 * 1024 * 1024;
