@@ -30,6 +30,7 @@ import {
   type AnalysisResults,
 } from "./indexer-analysis-input.js";
 import {
+  clearDecisions,
   clearResults,
   heldModulePaths,
   heldRecord,
@@ -37,6 +38,7 @@ import {
   releaseHeld,
   releaseHeldAt,
   reviseStagedResults,
+  stageDecisions,
   stageResult,
   type ParseStaging,
 } from "./indexer-staging.js";
@@ -52,6 +54,7 @@ import type {
   GraphFile,
   GraphStorage,
   LanguageModule,
+  ProjectAnalysisContext,
   ToolchainRequest,
 } from "./types.js";
 import { count, stage } from "./work.js";
@@ -406,6 +409,11 @@ export async function analyzeModule(
     reviseStagedResults(staging, module.id, revise);
   };
   if (emits) clearResults(staging, module.id);
+  clearDecisions(staging, module.id);
+  const emitDecisions: ProjectAnalysisContext["emitDecisions"] = (
+    file,
+    decisions,
+  ) => stageDecisions(staging, module.id, file, decisions);
   /** C-52: the failure a placeholder answer is written as, once one is seen. */
   let placeholderFailure: ParseResult | undefined;
   const previousInputs = run.dependencies.get(module.id) ?? [];
@@ -480,6 +488,7 @@ export async function analyzeModule(
               }
             : {}),
           ...(emits ? { emit, reviseEmitted } : {}),
+          ...(module.emitsResolutions ? { emitDecisions } : {}),
           ...(partial ? { fullRecords } : {}),
           contextFiles: ownContexts,
           runState: runStateOf(run.runStates, module.id),

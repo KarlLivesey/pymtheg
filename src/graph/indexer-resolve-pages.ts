@@ -29,7 +29,7 @@ const WRITE_PAGE = 256;
  * whole check gives. On any failure the caller writes the empty result, as
  * it does for a whole check, so the store ends as it would have.
  *
- * With `staging`, the decisions and added links a resolver emitted by file
+ * With `staging`, the decisions and added links the module emitted by file
  * (`emitDecisions`) join the result's: each page reads those of its own
  * files. A link decided twice, emitted or returned, fails as a duplicate.
  */
@@ -43,7 +43,7 @@ export async function validateAndWritePages(
   staging?: ParseStaging,
 ): Promise<void> {
   const emitted = staging
-    ? stagedDecisionTotals(staging)
+    ? stagedDecisionTotals(staging, module)
     : { resolutions: 0, links: 0 };
   const decisions = new Map<string, LinkResolution>();
   for (const decision of result.resolutions) {
@@ -66,7 +66,7 @@ export async function validateAndWritePages(
         read(() => store.analysisLinksAt!(module, new Set(page))),
       );
       const staged = staging
-        ? stagedDecisionsAt(staging, page)
+        ? stagedDecisionsAt(staging, module, page)
         : { resolutions: [], links: [] };
       const pageDecisions = new Map<string, LinkResolution>();
       for (const decision of staged.resolutions) {
