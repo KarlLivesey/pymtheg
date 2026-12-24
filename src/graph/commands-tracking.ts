@@ -59,7 +59,7 @@ export function trackedRegistry(
   signal: AbortSignal,
   inModule: ModuleCall,
   progress: GraphExecutionOptions["progress"],
-  parseTotal: number,
+  parseTotal: () => number,
   comparedFiles: () => number,
   rustRefresh: () => ToolchainRequest["rustRefresh"],
 ): LanguageRegistry {
@@ -104,7 +104,7 @@ export function trackedRegistry(
         progress?.({
           phase: "parse",
           done: ++parsed,
-          total: parseTotal,
+          total: parseTotal(),
           path: source.path,
           module,
         });
@@ -130,7 +130,7 @@ export function trackedRegistry(
                 progress?.({
                   phase: "parse",
                   done: ++parsed,
-                  total: parseTotal,
+                  total: parseTotal(),
                   path: source.path,
                   module: module.id,
                 });

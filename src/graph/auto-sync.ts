@@ -74,6 +74,8 @@ export interface AutoSyncStatus {
   holder?: { pid: number; host: string };
   /** Where the running sync is (its files and phase), while one runs. */
   progress?: GraphProgress;
+  /** What that sync said so far (little memory, say). */
+  notices?: readonly string[];
 }
 
 /** The longest wait after failed syncs in a row (ms). */
@@ -123,6 +125,8 @@ export interface AutoSync {
   syncing: Promise<void> | undefined;
   /** The running sync's progress, as its host reports it. */
   progress: GraphProgress | undefined;
+  /** What it said so far, as its host keeps it. */
+  notices: readonly string[];
   /** Its writing part (capture and index), once it has started. */
   writing: Promise<void> | undefined;
   /** Explicit index runs holding auto-sync (`holdAutoSync`). */
@@ -176,6 +180,7 @@ export function startAutoSync(
     pending: false,
     syncing: undefined,
     progress: undefined,
+    notices: [],
     writing: undefined,
     holds: 0,
     timer: undefined,
@@ -230,6 +235,7 @@ export function autoSyncStatus(sync: AutoSync | undefined): AutoSyncStatus {
       (sync.mode === "watching" && (!sync.watch || !watchHolds(sync.watch))),
     ...(sync.reason ? { reason: sync.reason } : {}),
     ...(sync.syncing && sync.progress ? { progress: sync.progress } : {}),
+    ...(sync.syncing && sync.notices.length ? { notices: sync.notices } : {}),
   };
 }
 

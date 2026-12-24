@@ -767,9 +767,17 @@ async function oneSavedGraph(modules) {
     assert.equal((await graph("index")).counts.unresolved, 1);
     process.env.GOMODCACHE = modules;
     assert.equal((await graph("index")).counts.unresolved, 1);
-    const { counts: anew, sync } = await graph("index", { full: true });
+    const parsed = [];
+    const { counts: anew, sync } = await executeGraph(
+      { command: "index", root, full: true },
+      { progress: (said) => said.phase === "parse" && parsed.push(said) },
+    );
     assert.equal(anew.unresolved, 0);
     assert.equal(sync.report.indexed, anew.files);
+    assert.deepEqual(
+      parsed.map(({ done, total }) => [done, total]),
+      parsed.map((_, at) => [at + 1, parsed.length]),
+    );
     // The build records exactly the files on its list, and refuses to go on
     // without one, or with a built file its manifest does not record.
     const build = () =>
