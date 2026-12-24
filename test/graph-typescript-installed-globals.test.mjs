@@ -268,6 +268,35 @@ test("a global whose variable declarations disagree on the type is not a merged 
     "shared",
   );
   assert.equal(agree.data.mergedGlobal, true);
+  // Every name the set's own packages share judges it: `helper` agrees, and
+  // `shared` makes its two packages alternatives. A third package's fault
+  // with one of them, in a name the other does not declare, does not.
+  const helper = async (a, b, c) => {
+    const link = await globalsCase(
+      {
+        "tsconfig.json": config({
+          lib: ["es2022"],
+          types: ["env-a", "env-b", "env-c"],
+        }),
+        ...typesPackage("env-a", `declare function helper(): void;\n${a}`),
+        ...typesPackage("env-b", `declare function helper(): void;\n${b}`),
+        ...typesPackage("env-c", c),
+        "src/main.ts": "helper();\nexport {};\n",
+      },
+      "src/main.ts",
+      "helper",
+    );
+    return link.data.mergedGlobal;
+  };
+  const shared = (type) => `declare var shared: ${type};\n`;
+  assert.equal(await helper(shared("number"), shared("string"), ""), undefined);
+  assert.equal(await helper(shared("number"), "", shared("string")), true);
+  // Files in conflict in eight names or more have one fault for all, at
+  // their start, wherever the names are declared.
+  const many = (keyword) =>
+    [..."abcdefgh"].map((n) => `declare ${keyword} ${n}: 1;\n`).join("");
+  assert.equal(await helper(many("let"), many("const"), ""), undefined);
+  assert.equal(await helper(many("let"), "", many("const")), true);
 });
 
 test("a merged global beside an unread file that declares no global keeps its set", async () => {

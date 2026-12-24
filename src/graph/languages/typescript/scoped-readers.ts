@@ -83,7 +83,7 @@ export const PROGRAM_READERS: Record<
   },
   "typings-conflicts": {
     where:
-      "extract-conflicts.ts declarationCheckers, unitConflictsByProgram and conflictingUnitPairs",
+      "extract-conflicts.ts declarationCheckers, unitConflictsByProgram and unitConflicts",
     reads: "the installed declaration files' globals and compiler diagnostics",
     feeds: "whether library targets from multiple typings units conflict",
     surface: ["inferred", "shallow"],

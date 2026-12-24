@@ -575,7 +575,7 @@ export function checkedResolution(state: ExtractionState) {
       // C-42: one global symbol declared in several library units, unless
       // any of the units is in conflict (deny by default: any diagnostic of
       // the declaration checker, asked of the compiler; see
-      // conflictingUnitPairs).
+      // unitConflicts).
       const [mergedSymbol] = librarySymbols;
       const merged =
         !!libraries &&
