@@ -8,6 +8,7 @@ import {
 import type { denoImports } from "./deno.js";
 import type { workspaceLinks } from "./workspace.js";
 import type { UnbuiltEntry, workspaceEntries } from "./workspace-entries.js";
+import type { namedSources } from "./workspace-entries-named.js";
 import type { ProjectGroup } from "./project.js";
 import {
   realVirtualPath,
@@ -97,6 +98,7 @@ export interface HostState {
   ) => string | undefined;
   workspace: ReturnType<typeof workspaceLinks>;
   entries: ReturnType<typeof workspaceEntries>;
+  namedSource: ReturnType<typeof namedSources>;
   parsedConfigs: Map<string, ts.ParsedCommandLine>;
   originals: ReadonlyMap<string, string>;
   programBudget: { characters: number };
@@ -158,7 +160,6 @@ export function createHost(
     fs,
     dependencies,
     parsedConfigs,
-    entries,
     originals,
     programBudget,
     budgets,
@@ -319,7 +320,7 @@ export function createHost(
     readDirectory: (...args) => [...parseHost.readDirectory(...args)],
     getParsedCommandLine(name) {
       const parsed = parsedConfigs.get(realVirtualPath(fs, name));
-      return parsed && entries.forReference(parsed);
+      return parsed;
     },
   };
   // An internal host hook: the compiler resolves `lib` replacement packages
