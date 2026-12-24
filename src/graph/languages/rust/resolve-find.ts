@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Scoped name lookup: dependency crates and the memoised `find`. */
+import { MAY_BE_ABSENT } from "../../target-lists.js";
 import { dependencyUnit, sysroot } from "./library.js";
 import { preludePath } from "./library-std.js";
 import {
@@ -512,7 +513,7 @@ export function absenceBreaksBuild(
     ) &&
     (found.reason ?? "")
       .split(/;\s*/)
-      .every((r) => r === "conditional-name-may-be-absent") &&
+      .every((r) => r === MAY_BE_ABSENT) &&
     dependency.complete &&
     !dependency.symbols.length &&
     !dependency.library &&

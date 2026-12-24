@@ -65,7 +65,6 @@ import { moduleVersion } from "../module-version.js";
 
 export {
   analysisInput,
-  uncertaintyReasons,
   type ToolchainDecisions,
 } from "./index-input.js";
 export { rustPhases } from "./index-phases.js";

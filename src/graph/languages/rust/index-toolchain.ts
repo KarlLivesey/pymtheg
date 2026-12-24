@@ -2,6 +2,11 @@
 // C-43: the toolchain route's answers, decided against the source-only ones.
 import { addToGroup } from "../../../shared/groups.js";
 import { compare } from "../../identity.js";
+import {
+  DIFFERS_BY_BUILD,
+  MAY_BE_ABSENT,
+  uncertaintyReasons,
+} from "../../target-lists.js";
 import type {
   AnalyzedFile,
   GraphLink,
@@ -12,7 +17,6 @@ import type {
 import {
   beyondTest,
   OPEN_DATA,
-  uncertaintyReasons,
   type RustAnalysisInput,
   type ToolchainDecisions,
 } from "./index-input.js";
@@ -42,6 +46,19 @@ type Disagreement = {
   name: string;
   sourceOnly: string;
   toolchain: string;
+};
+/** Whether a link lists every declaration of its conditional name, this not
+ * among them. The answer is then the join's error, not one build's. */
+const outsideListed = (
+  { targets, uncertainty }: Record<string, Json>,
+  target?: string,
+) => {
+  const listed = ((targets ?? []) as Json[]).map(String);
+  return (
+    listed.length > 0 &&
+    uncertaintyReasons(uncertainty).includes(MAY_BE_ABSENT) &&
+    (target === undefined || !listed.includes(target))
+  );
 };
 /** Where a disagreement is written: by file, then position. */
 const byPosition = (x: Disagreement, y: Disagreement) =>
@@ -132,10 +149,11 @@ export function decideToolchain(
   ): Record<string, Json> => {
     const { targetId, library, candidateIds } = resolutions.get(id) ?? {};
     if (targetId || library || candidateIds) return {};
+    if ("target" in answer && outsideListed(rest, answer.target)) return {};
     return {
       uncertainty: [
         ...uncertaintyReasons(rest.uncertainty),
-        "differs-by-build",
+        DIFFERS_BY_BUILD,
       ].join("; "),
       ...("target" in answer
         ? {
@@ -170,12 +188,7 @@ export function decideToolchain(
     const { tcl, tcTrace, ...rest } = data;
     // A complete list of cfg-conditional checkout targets cannot contain an
     // external library item. Mirror the checkout outside-candidate-set gate.
-    if (
-      ((rest.targets ?? []) as Json[]).length &&
-      uncertaintyReasons(rest.uncertainty).includes(
-        "conditional-name-may-be-absent",
-      )
-    ) {
+    if (outsideListed(rest)) {
       bump("library:kept:outside-candidate-set");
       return {
         ...l,
@@ -644,12 +657,7 @@ export function decideToolchain(
         // targets are every definition of a cfg-conditional name (a
         // complete lookup) narrows only within them; an answer outside
         // them is the join's error, never this configuration's answer.
-        const listed = ((rest.targets ?? []) as Json[]).map(String);
-        if (
-          listed.length &&
-          reasons.includes("conditional-name-may-be-absent") &&
-          !listed.includes(target)
-        )
+        if (outsideListed(rest, target))
           return kept("kept:outside-candidate-set");
         from = "unresolved";
       }
