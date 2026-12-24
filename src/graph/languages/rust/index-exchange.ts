@@ -8,7 +8,6 @@
  * result, a field, an associated type) makes further pairs. How the code
  * came by the value is never asked.
  */
-import { count } from "../../work.js";
 import {
   add,
   ANY,
@@ -22,6 +21,7 @@ import {
   type Site,
   type Type,
 } from "./index-meanings.js";
+import { openPairs, type Pair } from "./index-pairs.js";
 import type { SelectionFacts, SymbolFact } from "./index-selection-facts.js";
 
 /** What one place asks of the builds it is in (index-builds.ts). */
@@ -40,17 +40,9 @@ export interface Cause {
   apart?: true | undefined;
   file: string;
 }
-/** What another can stand for, and that other. */
-interface Pair {
-  from: Node;
-  to: Node;
-  /** The pairs that follow from it, whatever the cause: made when first asked. */
-  next?: Pair[];
-}
 export interface Exchanges {
-  /** What others can stand for in the builds of a place, by its id, or by
-   * its name outside. */
-  at: (place: PlaceBuilds) => ReadonlyMap<Node, readonly Pair[]>;
+  /** Which items take each other's place, and where. */
+  pairs: Pick<ReturnType<typeof openPairs>, "of" | "holds">;
   /** By function: its conditional statements, and what they name. */
   statements: Map<string, { conditions: string[]; names: Node[] }[]>;
   /** Whether a type has a member of a name. */
@@ -130,35 +122,16 @@ export function exchanges(
     contents,
   } = meanings(selection, crates, behind);
 
-  const pairs = new Map<string, Pair>();
-  /** Every cause once, with the pairs it begins with. */
-  const starts = new Map<Cause, Set<Pair>>();
-  const all = new Map<string, Cause>();
+  const { pairOf, of, holds } = openPairs((pair) => follow(pair));
   /** Each list of conditions as one object, by which a place knows it. */
-  const lists = new Map<string, readonly string[]>();
+  const lists = new Map<string, { id: number; list: readonly string[] }>();
   const listed = (list: readonly string[]) => {
     const key = list.join("\0");
-    const known = lists.get(key) ?? list;
+    const known = lists.get(key) ?? { id: lists.size, list };
     lists.set(key, known);
     return known;
   };
-  const once = (cause: Cause) => {
-    const key = JSON.stringify([
-      cause.file,
-      cause.gone,
-      cause.comes,
-      cause.apart,
-    ]);
-    const known = all.get(key) ?? {
-      ...cause,
-      gone: listed(cause.gone),
-      comes: listed(cause.comes),
-    };
-    all.set(key, known);
-    const begins = starts.get(known) ?? new Set<Pair>();
-    starts.set(known, begins);
-    return begins;
-  };
+  const causes = new Map<string, Map<string, Cause>>();
   const unify = (a: Type, b: Type, out: Set<Pair>) => {
     // A method is found through what holds a value (`Box<A>` beside `B`): then
     // any type written in the one can stand for any in the other. Two of one
@@ -172,11 +145,7 @@ export function exchanges(
       behind && !alike ? [heads(a), heads(b)] : [a.is, b.is];
     for (const from of some)
       for (const to of others) {
-        if (from === to) continue;
-        const key = `${from}\0${to}`;
-        let pair = pairs.get(key);
-        if (!pair) pairs.set(key, (pair = { from, to }));
-        out.add(pair);
+        if (from !== to) out.add(pairOf(from, to));
       }
     a.args.forEach((each, i) => {
       if (b.args[i]) unify(each, b.args[i], out);
@@ -193,16 +162,31 @@ export function exchanges(
     trait?: true;
   }
   const compare = (versions: readonly Version[]) => {
-    for (const left of versions)
-      for (const right of versions) {
-        const [gone, comes] = [left.conditions, right.conditions];
-        if (left !== right && gone.length + comes.length)
-          unify(
-            left.is,
-            right.is,
-            once({ gone, comes, apart: left.trait, file: left.file }),
-          );
+    const each = versions.map((version) => ({
+      ...version,
+      when: listed(version.conditions),
+    }));
+    for (const left of each) {
+      const { file, trait: apart } = left;
+      const known = causes.get(file) ?? new Map<string, Cause>();
+      causes.set(file, known);
+      for (const right of each) {
+        const [gone, comes] = [left.when, right.when];
+        if (left === right || !(gone.list.length + comes.list.length)) continue;
+        const begins = new Set<Pair>();
+        unify(left.is, right.is, begins);
+        if (!begins.size) continue;
+        const key = `${gone.id} ${comes.id}${apart ? " apart" : ""}`;
+        const cause = known.get(key) ?? {
+          gone: gone.list,
+          comes: comes.list,
+          apart,
+          file,
+        };
+        known.set(key, cause);
+        for (const pair of begins) (pair.begins ??= []).push(cause);
       }
+    }
   };
   const written = (conditions: readonly string[]) =>
     conditions.filter((each) => !each.startsWith("?"));
@@ -325,7 +309,6 @@ export function exchanges(
 
   /** The pairs that follow from one: what the two give under one name. */
   const follow = ({ from, to }: Pair): Set<Pair> => {
-    count("analyze.rust.pairsFollowed");
     const out = new Set<Pair>();
     const a = symbolFact.get(from);
     const b = symbolFact.get(to);
@@ -371,30 +354,6 @@ export function exchanges(
           unify(one.written, other.written, out);
     return out;
   };
-  // Places in builds with the same causes have the same pairs.
-  const reached = new Map<string, Map<Node, Pair[]>>();
-  const known = new WeakMap<PlaceBuilds, Map<Node, Pair[]>>();
-  const at = (place: PlaceBuilds) => {
-    let found = known.get(place);
-    if (found) return found;
-    const live = [...starts].flatMap(([cause, begins], i) =>
-      begins.size && place.swaps(cause) ? [{ i, begins }] : [],
-    );
-    const key = live.map(({ i }) => i).join();
-    found = reached.get(key);
-    if (!found) {
-      found = new Map();
-      const seen = new Set(live.flatMap(({ begins }) => [...begins]));
-      for (const pair of seen) {
-        add(found, named(pair.from), pair);
-        for (const next of (pair.next ??= [...follow(pair)])) seen.add(next);
-      }
-      reached.set(key, found);
-    }
-    known.set(place, found);
-    return found;
-  };
-
   const statements: Exchanges["statements"] = new Map();
   for (const [id, list] of selection.gatedStatements)
     statements.set(
@@ -438,7 +397,7 @@ export function exchanges(
       }
     }
   return {
-    at,
+    pairs: { of, holds },
     statements,
     chosenBy,
     has: (node, name) => found(node, name).length > 0,
@@ -448,7 +407,7 @@ export function exchanges(
 
 /** Whether another build of the place can have another item there. */
 export function exchanged(
-  { at, statements, has, chosenBy }: Exchanges,
+  { pairs, statements, has, chosenBy }: Exchanges,
   place: PlaceBuilds,
   /** The file it is in. */
   file: string,
@@ -460,17 +419,19 @@ export function exchanged(
   /** Whether it is of a second run: behind a feature. */
   second: boolean,
 ): boolean {
-  const pairs = at(place);
-  const some = (node: Node, crate?: string) =>
-    crate === undefined
-      ? pairs.has(node)
-      : !!pairs
-          .get(node)
-          ?.some(
+  const some = (node: Node, crate?: string) => {
+    const own = pairs.of(node);
+    return pairs.holds(
+      place,
+      crate === undefined
+        ? own
+        : own.filter(
             ({ from, to }) =>
               (from === ANY || from.startsWith(`~${crate}::`)) &&
               has(to, called),
-          );
+          ),
+    );
+  };
   if (target && some(target)) return true;
   if (chosenBy.get(target ?? "")?.some((node) => some(node))) return true;
   if (library) {

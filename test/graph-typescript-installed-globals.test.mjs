@@ -404,6 +404,178 @@ test("an augmentation does not own a synthetic default export", async () => {
   });
 });
 
+test("a file that no config includes sees the type packages its nearest config names, and no choice between two", async () => {
+  const { request, read, write } = await project();
+  const packages = {
+    "@types/runner":
+      "declare namespace runner { interface Checks { equal(): void } }\ndeclare function expect(value: unknown): runner.Checks;\n",
+    // Adds to the runner's own type, as a package of matchers does.
+    matchers:
+      "declare namespace runner { interface Checks { visible(): void } }\n",
+    // Declares the runner's own global.
+    rival:
+      "interface RivalChecks { equal(): void }\ndeclare function expect(value: unknown): RivalChecks;\n",
+    first:
+      "interface First { same(): void }\ndeclare function check(): First;\n",
+    second:
+      "interface Second { same(): void }\ndeclare global { let check: () => Second }\nexport {};\n",
+    // Another platform's own classes in place of the library's.
+    platform: "declare class Response { equal(): void }\n",
+    // One more signature for the library, and one member it has already.
+    wider: "interface Response { json<T>(): T; added(): void }\n",
+    meta: "interface ImportMeta { url: string; readonly env: MetaEnv }\ninterface MetaEnv { mode(): void }\n",
+    framework:
+      "interface Claimed { equal(): void }\ndeclare function claim(value: unknown): Claimed;\ndeclare function $(value: string): Claimed;\n",
+    // Takes the library away from every program that loads it.
+    bare: '/// <reference no-default-lib="true" />\ninterface Bare { equal(): void }\ndeclare function bare(): Bare;\n',
+    dependency:
+      "export interface Shared { real(): void }\nexport declare const shared: Shared;\n",
+    extending:
+      'import "dependency";\ndeclare module "dependency" { interface Shared { real(again: string): void } }\ndeclare global { function extending(): void }\n',
+    adding:
+      'import "dependency";\ndeclare module "dependency" { interface Shared { extra(): void } }\n',
+    own: "export interface Own { equal(): void }\nexport declare function expect(value: unknown): Own;\n",
+  };
+  for (const [name, text] of Object.entries(packages)) {
+    await write(`node_modules/${name}/package.json`, manifest(name, "1.0.0"));
+    await write(`node_modules/${name}/index.d.ts`, text);
+  }
+  // A package without declarations is no missing part of the project.
+  await write("node_modules/@types/empty/package.json", '{"name":"empty"}');
+  const config = (...types) =>
+    JSON.stringify({ compilerOptions: { types }, include: ["src"] });
+  const use = "expect(1).equal();\nexpect(2).visible();\n";
+  for (const [path, text] of Object.entries({
+    "one/tsconfig.json": config(
+      "runner",
+      "matchers",
+      "rival",
+      "platform",
+      "absent",
+    ),
+    "one/src/index.ts": "export {};\n",
+    "one/test/use.ts": use + 'new Response("").text();\n',
+    "one/test/own.ts": 'import { expect } from "own";\nexpect(1).equal();\n',
+    "two/tsconfig.json": config("matchers", "first", "second"),
+    "two/test/use.ts": use + "check().same();\n",
+    // A config that names no packages has no say; one it names is found where
+    // that config finds it.
+    "roots/tsconfig.json": JSON.stringify({
+      compilerOptions: { types: ["local"], typeRoots: ["typings"] },
+      include: ["src"],
+    }),
+    "roots/tsconfig.build.json": '{"include":["src"]}',
+    "roots/typings/local/index.d.ts":
+      "declare namespace runner { interface Checks { visible(): void } }\n",
+    "roots/test/use.ts": use,
+    // What the project's own files declare stays theirs.
+    "mine/tsconfig.json": config("framework"),
+    "mine/test/claim.d.ts":
+      "interface Mine { equal(): void }\ndeclare function claim(value: string): Mine;\n",
+    "mine/test/use.ts":
+      '/// <reference path="./claim.d.ts" />\nclaim("a").equal();\n',
+    "mine/test/own.js": "function $(a) { return a; }\n$(3);\n",
+    "mine/test/free.ts": "export {};\nclaim(1).equal();\n",
+    "library/tsconfig.json": config("wider", "meta"),
+    "library/test/use.ts":
+      'export {};\nnew Response("").json();\nimport.meta.url.slice(1);\nnew URL("./x", import.meta.url);\nimport.meta.resolve("x");\nimport.meta.env.mode();\n',
+    "bare/tsconfig.json": config("bare"),
+    "bare/test/use.ts": 'document.querySelector("a");\n',
+    "extends/tsconfig.json": config("extending", "adding"),
+    "extends/test/use.ts":
+      'import { shared } from "dependency";\nshared.real();\nshared.extra();\nextending();\n',
+    "differ/tsconfig.json": config("matchers"),
+    "differ/tsconfig.build.json": config("first"),
+    "differ/test/use.ts": use,
+  }))
+    await write(path, text);
+  await request("index");
+  read((store, call) => {
+    assert.equal(
+      target(call("one/test/use.ts", "(expression).visible")).unit,
+      "matchers",
+    );
+    assert.equal(
+      target(call("one/test/use.ts", "(expression).equal")).unit,
+      "runner",
+    );
+    assert.equal(
+      target(call("one/test/own.ts", "(expression).equal")).unit,
+      "own",
+    );
+    // The library's own class stays when a package would replace it.
+    const text = call("one/test/use.ts", "(expression).text");
+    assert.equal(text.resolution, "library", JSON.stringify(text));
+    // Two frameworks declare `check`: neither is taken, the matchers are.
+    const same = call("two/test/use.ts", "(expression).same");
+    assert.equal(same.resolution, "unresolved", JSON.stringify(same));
+    assert.equal(
+      target(call("two/test/use.ts", "(expression).visible")).unit,
+      "matchers",
+    );
+    const local = call("roots/test/use.ts", "(expression).visible");
+    assert.equal(
+      graphStore.findSymbols(store).find(({ id }) => id === local.targetId)
+        ?.file,
+      "roots/typings/local/index.d.ts",
+      JSON.stringify(local),
+    );
+    const declared = (link) =>
+      graphStore.findSymbols(store).find(({ id }) => id === link.targetId)
+        ?.file;
+    assert.equal(
+      declared(call("mine/test/use.ts", "(expression).equal")),
+      "mine/test/claim.d.ts",
+    );
+    assert.equal(declared(call("mine/test/own.js", "$")), "mine/test/own.js");
+    assert.equal(
+      target(call("mine/test/free.ts", "(expression).equal")).unit,
+      "framework",
+    );
+    // The library's members stay; a property both write as `string` is one.
+    for (const [name, unit] of [
+      ["(expression).json", "dom"],
+      ["(expression).slice", "es"],
+      ["(expression).resolve", "dom"],
+      ["URL", "dom"],
+      ["(expression).mode", "meta"],
+    ]) {
+      const link = call("library/test/use.ts", name);
+      assert.equal(link.resolution, "library", `${name} ${link.data.reason}`);
+      assert.deepEqual(
+        units(link).map((each) => each.split(":")[1]),
+        [unit],
+      );
+    }
+    assert.deepEqual(
+      units(call("bare/test/use.ts", "document.querySelector")),
+      ["dom:dom"],
+    );
+    // A package may add to what it depends on, not repeat a member of it.
+    assert.equal(
+      target(call("extends/test/use.ts", "shared.real")).unit,
+      "dependency",
+    );
+    assert.equal(
+      target(call("extends/test/use.ts", "shared.extra")).unit,
+      "adding",
+    );
+    assert.equal(
+      call("extends/test/use.ts", "extending").resolution,
+      "unresolved",
+    );
+    // Two configs of one folder disagree: what is installed for all stays.
+    assert.equal(
+      target(call("differ/test/use.ts", "(expression).equal")).unit,
+      "runner",
+    );
+    assert.equal(
+      call("differ/test/use.ts", "(expression).visible").resolution,
+      "unresolved",
+    );
+  });
+});
+
 test("Node expected but left out of the program: its installed declarations say which globals stay withheld", async () => {
   const { request, read, write } = await project();
   for (const [path, text] of Object.entries({

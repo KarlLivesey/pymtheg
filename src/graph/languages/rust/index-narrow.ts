@@ -47,6 +47,12 @@ function placesOf(
     return known;
   };
   const places = new Map<string, ReturnType<Places>>();
+  const numbers = new Map<readonly string[], number>();
+  const numberOf = (list: readonly string[]) => {
+    const number = numbers.get(list) ?? numbers.size;
+    numbers.set(list, number);
+    return number;
+  };
   return (file, site) => {
     const home = folders(file);
     const dev = home?.dev.find((folder) => file.startsWith(`${folder}/`));
@@ -54,7 +60,7 @@ function placesOf(
     let place = places.get(key);
     if (!place) {
       const asked = placeIn(find, file, site);
-      place = { ...asked, swaps: swapsIn(find, asked) };
+      place = { ...asked, swaps: swapsIn(find, numberOf, asked) };
       places.set(key, place);
     }
     return place;
@@ -64,64 +70,86 @@ function placesOf(
 export const openPlaces = (packages: readonly PackageBuilds[] = []): Places =>
   placesOf(foldersOf(packages), (pkg) => openBuilds([pkg]).packages[0]!);
 
-/** A list of conditions in the builds of a place that hold its package. */
-interface Judged {
-  /** Nothing is left of it but what the place itself needs. */
-  empty: boolean;
-  /** In what rust-analyzer read. */
-  before: boolean | undefined;
-  now: (boolean | undefined)[];
+/** Builds beyond these are asked again each time: 16 verdicts fit a number. */
+const BUILDS_KEPT = 14;
+/**
+ * What lists of conditions are in the builds of a place, worked out when first
+ * asked: yes, no or unknown, two bits each. A large project has thousands of
+ * lists and of places, so nothing else is kept of them.
+ */
+function openVerdicts(numberOf: (list: readonly string[]) => number) {
+  let known = new Uint32Array(64);
+  return (
+    list: readonly string[],
+    slot: number,
+    ask: () => boolean | undefined,
+  ): boolean | undefined => {
+    if (slot >= BUILDS_KEPT + 2) return ask();
+    const id = numberOf(list);
+    if (id >= known.length) {
+      const larger = new Uint32Array(Math.max(id + 1, 2 * known.length));
+      larger.set(known);
+      known = larger;
+    }
+    const verdict = (known[id]! >>> (slot * 2)) & 3;
+    if (verdict) return verdict === 3 ? undefined : verdict === 1;
+    const is = ask();
+    known[id]! |= (is === undefined ? 3 : is ? 1 : 2) << (slot * 2);
+    return is;
+  };
 }
-type Judge = (written: readonly string[]) => Judged;
 /**
  * Whether some build of a place is without one version and has the other. A
- * large project has thousands of causes with a few hundred lists of
- * conditions, so a place asks its builds once for each list.
+ * place asks its builds once for each list of conditions, not for each cause.
  */
 const swapsIn = (
   find: FindPackage,
+  numberOf: (list: readonly string[]) => number,
   { met, value, home, conditions }: ReturnType<typeof placeIn>,
 ) => {
-  const packages = new Map<ReturnType<FindPackage>, Judge>();
-  const judge = (file: string): Judge => {
+  const packageAt = (file: string) => {
     const there = find(file);
-    const known = packages.get(there);
-    if (known) return known;
     const { indexed } = there ?? UNKNOWN;
     const builds = met(file);
-    const judged = new Map<readonly string[], Judged>();
-    const made: Judge = (written) => {
-      let result = judged.get(written);
-      if (!result) {
-        // What the place itself needs holds wherever the place is.
-        const beside =
-          there === home
-            ? written.filter((each) => !conditions.includes(each))
-            : written;
-        result = {
-          empty: !beside.length,
-          before: value(beside, indexed, true),
-          now: builds.map(({ build, test }) => value(beside, build, test)),
-        };
-        judged.set(written, result);
-      }
-      return result;
+    const verdict = openVerdicts(numberOf);
+    // What the place itself needs holds wherever the place is.
+    const beside = (written: readonly string[]) =>
+      there === home
+        ? written.filter((each) => !conditions.includes(each))
+        : written;
+    return {
+      builds,
+      always: (list: readonly string[]) =>
+        verdict(list, 0, () => !beside(list).length)!,
+      before: (list: readonly string[]) =>
+        verdict(list, 1, () => value(beside(list), indexed, true)),
+      now: (list: readonly string[], i: number) =>
+        verdict(list, i + 2, () => {
+          const { build, test } = builds[i]!;
+          return value(beside(list), build, test);
+        }),
     };
-    packages.set(there, made);
-    return made;
   };
+  const packages = new Map<
+    ReturnType<FindPackage>,
+    ReturnType<typeof packageAt>
+  >();
   return ({ gone, comes, apart, file }: Cause): boolean => {
-    const judged = judge(file);
-    const [one, other] = [judged(gone), judged(comes)];
+    const there = find(file);
+    const known = packages.get(there) ?? packageAt(file);
+    packages.set(there, known);
+    const { builds, always, before, now } = known;
     // The index has the one; if that is always there, it can only be hidden,
     // by another that the index lacks.
-    if (one.before === false) return false;
-    if ((apart || one.empty) && other.before !== false) return false;
-    return one.now.some(
-      (now, i) =>
-        (one.empty || (now !== true && now !== one.before)) &&
-        other.now[i] !== false,
-    );
+    if (before(gone) === false) return false;
+    if ((apart || always(gone)) && before(comes) !== false) return false;
+    return builds.some((_, i) => {
+      if (!always(gone)) {
+        const is = now(gone, i);
+        if (is === true || is === before(gone)) return false;
+      }
+      return now(comes, i) !== false;
+    });
   };
 };
 

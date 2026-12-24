@@ -3,7 +3,6 @@ import { posix } from "node:path";
 import ts from "typescript";
 import {
   type DependencyInputs,
-  dependencyDirectories,
   readDependency,
 } from "../../dependency-inputs.js";
 import type { denoImports } from "./deno.js";
@@ -14,7 +13,6 @@ import {
   realVirtualPath,
   type SnapshotAccess,
   type VirtualFileSystem,
-  virtualEntries,
 } from "./project-files.js";
 import { grouped, LIB_ROOT, libFile } from "./project-paths.js";
 import { parseWithinLimit } from "./nesting-limit.js";
@@ -120,7 +118,7 @@ export interface HostState {
 }
 
 /** What every host over the snapshot looks files up with. */
-export function lookupHost({ fs, access, dependencies }: HostState) {
+export function lookupHost({ access }: HostState) {
   const { real, fileExists, readFile, directoryExists } = access;
   return {
     useCaseSensitiveFileNames: () => true,
@@ -132,18 +130,7 @@ export function lookupHost({ fs, access, dependencies }: HostState) {
       name.startsWith(LIB_ROOT + "/") ? libFile(name)?.text : readFile(name),
     directoryExists: (name: string) =>
       name === LIB_ROOT || directoryExists(name),
-    getDirectories: (name: string) => {
-      const captured = virtualEntries(
-        fs,
-        realVirtualPath(fs, name),
-      ).directories;
-      const installed = dependencies
-        ? dependencyDirectories(dependencies, access.dependencyPath(name))
-        : [];
-      return installed.length
-        ? [...new Set([...captured, ...installed])]
-        : captured;
-    },
+    getDirectories: access.getDirectories,
     realpath: real,
   };
 }
