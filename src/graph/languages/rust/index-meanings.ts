@@ -26,6 +26,8 @@ export interface Type {
 export const leaf = (is: Node[]): Type => ({ is, args: [] });
 const several = (types: Type[]): Type =>
   types.length === 1 ? types[0]! : { is: [], args: types };
+/** A value written for a const parameter: a number, a character, a block. */
+const CONSTANT = /(?<=[<,]\s*)(?:-?\d\w*|'(?:\\.[^']*|[^'\\])'|\{[^{}]*\})/g;
 /** A type without its arrays' lengths: a name in one is no type. */
 export function withoutLengths(text: string): string {
   let out = "";
@@ -166,8 +168,8 @@ export function meanings(
   };
   const read = (text: string, at: Site, depth: number): Type => {
     const tokens =
-      (behind ? withoutLengths(text) : text).match(
-        /->|[<>()[\]]|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
+      (behind ? withoutLengths(text).replace(CONSTANT, "0") : text).match(
+        /->|(?<=[<,]\s*)0|[<>()[\]]|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
       ) ?? [];
     let next = 0;
     const list = (): Type[] => {
@@ -176,6 +178,8 @@ export function meanings(
         const token = tokens[next++]!.replace(/\s+/g, "");
         if (/^[>)\]]$/.test(token)) break;
         if (/^[<([]$/.test(token)) out.push(several(list()));
+        // It takes a parameter's place, whatever its value.
+        if (token === "0") out.push(leaf([]));
         if (!/^[A-Za-z_:]/.test(token) || WORDS.has(token)) continue;
         const args = /^[<(]$/.test(tokens[next] ?? "") ? (next++, list()) : [];
         const nodes =
