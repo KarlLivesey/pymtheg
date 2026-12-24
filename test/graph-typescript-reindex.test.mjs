@@ -623,13 +623,19 @@ export const stop = () => { void fail; /*7*/ };
       "src/lib.js": lib,
       "src/common.js": common,
       "src/fail.ts": "export function fail(): never {\n  throw 0;\n}\n",
+      // Asks for types alone, by names of its own: only the comparison of
+      // what the checker tells of lib.js can bring it along.
       "src/sees.ts": `import type { count, make, named, Old, stop, Tool } from "./lib";
-declare const tool: Tool, old: Old, made: ReturnType<typeof make>;
-declare const name: typeof named, many: typeof count;
-tool.late.push(1); old.late.push(1); old.own.push(1); old.go(); made.go(); made.more();
-name.extra.push(1); name.set.push(1); many(1, 2).toFixed();
-declare const end: [ReturnType<typeof stop>] extends [never] ? { yes(): void } : string;
-end.yes();
+type If<T, U> = [T] extends [U] ? { yes(): void } : string;
+type At<T, K> = K extends keyof T ? T[K] : undefined;
+declare const late: If<At<Tool, "late">, number[]>, set: If<At<Tool, "late">, Set<number>>;
+late.yes(); set.yes();
+declare const old: If<At<Old, "late">, number[]>, own: If<At<Old, "own">, number[]>;
+old.yes(); own.yes();
+declare const extra: If<At<typeof named, "extra">, number[]>, made: If<At<ReturnType<typeof make>, "more">, () => void>;
+extra.yes(); made.yes();
+declare const many: If<Parameters<typeof count>["length"], 1>, end: If<ReturnType<typeof stop>, never>;
+many.yes(); end.yes();
 `,
       "src/uses.js":
         'const { first, second, third } = require("./common");\nfirst();\nsecond();\nthird();\n',
@@ -652,6 +658,17 @@ end.yes();
       },
       { name: "a member in a method", edit: at(1, "this.late = [1];") },
       { name: "of a constructor function", edit: at(2, "this.late = [1];") },
+      // The assignment stays: only the type of its value says it.
+      ...[
+        [2, "this.late = list;"],
+        [4, "named.extra = list;"],
+      ].flatMap(([place, assigned]) =>
+        ["[1]", "new Set([1])", "[1]"].map((value) => ({
+          name: `${assigned} where list is ${value}`,
+          edit: at(place, `const list = ${value}; ${assigned}`),
+          scoped: true,
+        })),
+      ),
       { name: "through another name", edit: at(2, "self.own = [1];") },
       { name: "of a function", edit: at(4, "named.extra = [1];") },
       { name: "by a key", edit: at(4, 'named["extra"] = [1];') },
@@ -665,6 +682,7 @@ end.yes();
       { name: "what it gives", edit: at(6, "made.more = () => {};") },
       { name: "an end that is not reached", edit: at(7, "fail();") },
       { name: "all undone", edit: { "src/lib.js": lib } },
+      { name: "a local in a CommonJS file", edit: inside("void 1;"), ...quiet },
       { name: "an export", edit: inside("exports.second = helper;") },
       { name: "a member of `module`", edit: inside("module.exports.second = helper;") },
       { name: "all of them", edit: inside("module.exports = { second: helper };") },
