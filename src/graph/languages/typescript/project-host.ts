@@ -9,6 +9,7 @@ import {
 import type { denoImports } from "./deno.js";
 import type { workspaceLinks } from "./workspace.js";
 import type { UnbuiltEntry, workspaceEntries } from "./workspace-entries.js";
+import type { buildSources } from "./workspace-entries-build.js";
 import type { namedSources } from "./workspace-entries-named.js";
 import type { ProjectGroup } from "./project.js";
 import {
@@ -100,6 +101,7 @@ export interface HostState {
   workspace: ReturnType<typeof workspaceLinks>;
   entries: ReturnType<typeof workspaceEntries>;
   namedSource: ReturnType<typeof namedSources>;
+  buildSource: ReturnType<typeof buildSources>;
   parsedConfigs: Map<string, ts.ParsedCommandLine>;
   originals: ReadonlyMap<string, string>;
   programBudget: { characters: number };

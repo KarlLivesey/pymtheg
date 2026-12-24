@@ -18,7 +18,7 @@ const extension = /(?:\.d)?\.[cm]?[jt]sx?$/;
  * (`dist/query/index.d.mts`, `src/query/index.ts`). A config can name another
  * implementation; that has another path.
  */
-function samePath(root: string, output: string, source: string) {
+export function samePath(root: string, output: string, source: string) {
   const within = (file: string) => {
     const path = posix.relative(root, file).replace(extension, "");
     return [path, path.slice(path.indexOf("/") + 1)];

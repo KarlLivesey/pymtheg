@@ -45,6 +45,7 @@ export function installResolvers(
     denoSelfExport,
     entries,
     namedSource,
+    buildSource,
     redirects,
     workspace,
   } = state;
@@ -101,7 +102,11 @@ export function installResolvers(
       .map((path) => entries.proof(root, path, false))
       .find((found) => found);
     if (proof === "conflicting" || entries.strips(root)) return undefined;
-    return proof || namedSource(specifier, root, outputs, from, created);
+    return (
+      proof ||
+      (namedSource(specifier, root, outputs, from, created) ??
+        outputs.map((path) => buildSource(path)).find((source) => source))
+    );
   }
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
     const cache = ts.createModuleResolutionCache(
@@ -254,6 +259,10 @@ export function installResolvers(
             const source = entries.emittedFrom(lookup);
             if (source) return { ...result, resolvedModule: redirect(source) };
           }
+          for (const lookup of lookups ?? []) {
+            const source = buildSource(lookup);
+            if (source) return { ...result, resolvedModule: redirect(source) };
+          }
           return result;
         }
         const own = resolved
@@ -307,18 +316,21 @@ export function installResolvers(
         /** The source the checkout names for this specifier, if one. */
         const named = () => {
           if ([...candidates.values()].includes("conflicting")) return result;
-          const source = namedSource(
-            selected,
-            route.target,
-            (lookups ?? []).flatMap((lookup) => {
-              const output = missingOutput(lookup);
-              return output && entries.explicitEntry(route.target, output)
-                ? [output]
-                : [];
-            }),
-            containingFile,
-            created,
-          );
+          const outputs = (lookups ?? []).flatMap((lookup) => {
+            const output = missingOutput(lookup);
+            return output && entries.explicitEntry(route.target, output)
+              ? [output]
+              : [];
+          });
+          const source =
+            namedSource(
+              selected,
+              route.target,
+              outputs,
+              containingFile,
+              created,
+            ) ??
+            outputs.map((path) => buildSource(path)).find((found) => found);
           return source && !entries.strips(route.target)
             ? { ...result, resolvedModule: redirect(source) }
             : result;

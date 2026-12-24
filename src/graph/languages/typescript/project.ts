@@ -16,6 +16,7 @@ import {
   type WorkspaceCatalogs,
 } from "./workspace.js";
 import { workspaceEntries, type UnbuiltEntry } from "./workspace-entries.js";
+import { buildSources } from "./workspace-entries-build.js";
 import { namedSources } from "./workspace-entries-named.js";
 import {
   freshNames,
@@ -703,6 +704,7 @@ export function projectModel(
     workspace,
     entries,
     namedSource: namedSources(parsedConfigs, manifests, originals),
+    buildSource: buildSources(manifests, originals, entries.mayEmit),
     parsedConfigs,
     originals,
     programBudget,

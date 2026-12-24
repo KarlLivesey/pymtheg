@@ -11,7 +11,11 @@ import {
 export { entryProvenance } from "./workspace-entries-provenance.js";
 
 export interface UnbuiltEntry {
-  proof: "tsconfig-emit" | "project-reference" | "named-source";
+  proof:
+    | "tsconfig-emit"
+    | "project-reference"
+    | "named-source"
+    | "build-config";
   build: string;
   assumed?: true;
   stripInternal?: true;
@@ -59,6 +63,11 @@ export function workspaceEntries(
     available: configs.size > 0 || packages.size > 0,
     explicitEntry,
     emittedFrom,
+    /** As `emittedFrom`, also where the folder names are not proven. */
+    mayEmit: (output: string) => {
+      const source = emitterOf(output, true)?.source;
+      return source && "/" + source;
+    },
     ownPackage,
     strips,
     proof(root: string, output: string, plainOnly: boolean) {
@@ -169,7 +178,7 @@ export function workspaceEntries(
       emitted.set(output, (known = emitterOf(output) ?? null));
     return known ?? undefined;
   }
-  function emitterOf(output: string): UnbuiltEntry | undefined {
+  function emitterOf(output: string, open = false): UnbuiltEntry | undefined {
     let found: UnbuiltEntry | undefined;
     for (const [config, parsed] of parsedConfigs) {
       const { outDir, declarationDir, noEmit, outFile } = parsed.options;
@@ -188,7 +197,7 @@ export function workspaceEntries(
           (found && found.source !== file.slice(1)) ||
           (rootDir
             ? !below(file, rootDir)
-            : !composite && !closedCommonRoot(parsed))
+            : !open && !composite && !closedCommonRoot(parsed))
         )
           return undefined;
         found ??= {
