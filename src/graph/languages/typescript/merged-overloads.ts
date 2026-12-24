@@ -39,38 +39,32 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     return symbol?.declarations ?? [];
   }
 
-  /** Whether a written type says the order of every member it merges. */
-  function ordered(type: ts.TypeNode | undefined, depth = 0): boolean {
-    // An alias of itself, which the compiler reports, has no order.
-    if (!type || depth > 50) return false;
-    if (ts.isParenthesizedTypeNode(type)) return ordered(type.type, depth);
-    if (ts.isIntersectionTypeNode(type))
-      return type.types.every((member) => ordered(member, depth));
-    if (ts.isTypeLiteralNode(type) || ts.isFunctionTypeNode(type)) return true;
-    return (
-      ts.isTypeReferenceNode(type) &&
-      declaredBy(type).some(
-        (declaration) =>
-          ts.isInterfaceDeclaration(declaration) ||
-          ts.isClassDeclaration(declaration) ||
-          (ts.isTypeAliasDeclaration(declaration) &&
-            ordered(declaration.type, depth + 1)),
-      )
+  const merges: Answers = new Map();
+  /** `infer` in a pattern; with `taken`, as what a function takes. */
+  const infers = (type: ts.Node, taken: boolean): boolean =>
+    (ts.isInferTypeNode(type) && !taken) ||
+    !!ts.forEachChild(
+      type,
+      (child) => infers(child, taken && !ts.isParameter(type)) || undefined,
     );
-  }
-  /** Whether the value called, or whose member is, has such a type written. */
-  function writtenOrder(callee: ts.Expression): boolean {
-    const value = ts.isPropertyAccessExpression(callee)
-      ? callee.expression
-      : callee;
-    const symbol = checker.getSymbolAtLocation(value);
-    const target =
-      symbol && symbol.flags & ts.SymbolFlags.Alias
-        ? checker.getAliasedSymbol(symbol)
-        : symbol;
-    const declaration = target?.valueDeclaration;
-    return !!declaration && ordered(writtenType(declaration));
-  }
+  /** A type parameter by itself: a condition on it is asked of each member
+   * of a union alone, so nothing is merged. */
+  const isParameter = (type: ts.TypeNode) =>
+    ts.isTypeReferenceNode(type) &&
+    declaredBy(type).some(ts.isTypeParameterDeclaration);
+  /**
+   * Whether a type can come from one that makes an intersection of a union,
+   * by inferring what functions take. The order of every other intersection
+   * is written.
+   */
+  const mergesUnion = (from: ts.Node) =>
+    search(from, merges, (node) =>
+      ts.isConditionalTypeNode(node) &&
+      !isParameter(node.checkType) &&
+      infers(node.extendsType, true)
+        ? true
+        : undefined,
+    );
   /**
    * For each intersection with several callable members, the overloads of all
    * of them: the compiler's own list leaves out one identical to another's.
@@ -119,30 +113,20 @@ export function mergedOverloads(checker: ts.TypeChecker) {
             value.parameters.some((parameter) => !writtenType(parameter)),
         );
         return left.length > 1 && (callback || severalResults(left));
-      }) && !writtenOrder(call.expression)
+      }) && mergesUnion(call.expression)
     );
   }
 
   // ----- a type computed from one overload (`ReturnType<…>`) -----
-  const merges: Answers = new Map();
-  /** `infer` in a pattern; with `taken`, as what a function takes. */
-  const infers = (type: ts.Node, taken: boolean): boolean =>
-    (ts.isInferTypeNode(type) && !taken) ||
-    !!ts.forEachChild(
-      type,
-      (child) => infers(child, taken && !ts.isParameter(type)) || undefined,
-    );
-  /** Whether a written type leads to one that makes an intersection of a union. */
-  const mergesUnion = (type: ts.TypeNode) =>
-    search(type, merges, (node) =>
-      ts.isConditionalTypeNode(node) && infers(node.extendsType, true)
-        ? true
-        : undefined,
-    );
+  /** `infer` in a pattern as what a function gives. */
+  const infersResult = (pattern: ts.Node): boolean =>
+    ts.isFunctionLike(pattern)
+      ? !!pattern.type && infers(pattern.type, false)
+      : !!ts.forEachChild(pattern, (part) => infersResult(part) || undefined);
   /** The compiler infers from one overload of a function, the last. */
   function undecidedType(node: ts.Node): boolean {
     if (ts.isConditionalTypeNode(node))
-      return infers(node.extendsType, false) && mergesUnion(node.checkType);
+      return infersResult(node.extendsType) && mergesUnion(node.checkType);
     return (
       ts.isTypeReferenceNode(node) &&
       declaredBy(node).some(ts.isTypeAliasDeclaration) &&
@@ -168,62 +152,27 @@ export function mergedOverloads(checker: ts.TypeChecker) {
   /** Whether the type of `value` rests on such a call. */
   const unordered = (value: ts.Node) => search(value, answers, chosen);
 
-  /** What is written for an alias's type parameters, where it is used. */
-  type Given = Map<ts.Declaration, { type: ts.TypeNode; given: Given }>;
-  /** Whether a written type mentions a type parameter with nothing given. */
-  const isOpen = (node: ts.Node, given: Given): boolean => {
-    if (ts.isTypeReferenceNode(node)) {
-      const parameter = declaredBy(node).find(ts.isTypeParameterDeclaration);
-      const put = parameter && given.get(parameter);
-      if (parameter) return !put || isOpen(put.type, put.given);
-    }
-    return !!ts.forEachChild(node, (part) => isOpen(part, given) || undefined);
-  };
   /**
    * Whether a written type has members of the same declarations whatever its
-   * open type parameters are: it is a class, an interface or a literal, or is
-   * put together of such types. A condition has to be decided by what is
-   * written.
+   * type arguments are: it is a class, an interface or a literal, or is put
+   * together of such types.
    */
-  function sameMembers(
-    type: ts.TypeNode | undefined,
-    given: Given = new Map(),
-    depth = 0,
-  ): boolean {
+  function sameMembers(type: ts.TypeNode | undefined, depth = 0): boolean {
     if (!type || depth > 50) return false;
-    const within = (part: ts.TypeNode, put = given) =>
-      sameMembers(part, put, depth + 1);
-    if (ts.isParenthesizedTypeNode(type)) return within(type.type);
+    if (ts.isParenthesizedTypeNode(type))
+      return sameMembers(type.type, depth + 1);
     if (ts.isIntersectionTypeNode(type))
-      return type.types.every((part) => within(part));
-    if (ts.isConditionalTypeNode(type))
-      return (
-        !isOpen(type.checkType, given) &&
-        !isOpen(type.extendsType, given) &&
-        within(type.trueType) &&
-        within(type.falseType)
-      );
+      return type.types.every((part) => sameMembers(part, depth + 1));
     if (ts.isTypeLiteralNode(type)) return true;
-    if (!ts.isTypeReferenceNode(type)) return false;
-    return declaredBy(type).some((declaration) => {
-      if (ts.isTypeParameterDeclaration(declaration)) {
-        const put = given.get(declaration);
-        return !!put && within(put.type, put.given);
-      }
-      if (!ts.isTypeAliasDeclaration(declaration))
-        return (
-          ts.isInterfaceDeclaration(declaration) ||
-          ts.isClassDeclaration(declaration)
-        );
-      const put: Given = new Map();
-      declaration.typeParameters?.forEach((parameter, index) => {
-        const written = type.typeArguments?.[index];
-        if (written) put.set(parameter, { type: written, given });
-        else if (parameter.default)
-          put.set(parameter, { type: parameter.default, given: put });
-      });
-      return within(declaration.type, put);
-    });
+    return (
+      ts.isTypeReferenceNode(type) &&
+      declaredBy(type).some((declaration) =>
+        ts.isTypeAliasDeclaration(declaration)
+          ? sameMembers(declaration.type, depth + 1)
+          : ts.isInterfaceDeclaration(declaration) ||
+            ts.isClassDeclaration(declaration),
+      )
+    );
   }
   /** Whether an argument of any type is taken for a parameter. */
   const takesAny = (parameter: ts.ParameterDeclaration | undefined) => {
