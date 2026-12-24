@@ -175,7 +175,7 @@ export class RustResolver {
    * that depends on an import its lookup did not start is not kept. */
   exclusionFloor = Infinity;
 
-  readonly importExpansions = new Map<string, number[]>();
+  importExpansions = new Map<string, number[]>();
 
   /** Scope-read traces of stored lazy answers, per cache, by the same key. */
   readonly lazyTraces = new WeakMap<object, Map<string, ScopeTrace>>();
@@ -189,7 +189,7 @@ export class RustResolver {
   readonly lazyHeights = new WeakMap<object, Map<string, number>>();
 
   /** Lazy computations under way, by cache and key. */
-  readonly lazyBusy = new Set<string>();
+  lazyBusy = new Set<string>();
 
   readonly attributeShadowCache = new Map<string, boolean>();
 
@@ -199,7 +199,7 @@ export class RustResolver {
 
   helperReady = false;
 
-  readonly helperBusy = new Set<string>();
+  helperBusy = new Set<string>();
 
   readonly helperCache = new Map<string, boolean>();
 
@@ -308,7 +308,7 @@ export class RustResolver {
 
   memo = new Map<string, Found>();
 
-  readonly retryMemo = new Map<string, Found>();
+  retryMemo = new Map<string, Found>();
 
   // Lookup keys repeat paths and names across memo entries and cycle traces.
   // Keep IDs stable for this resolution. After the table fills, new strings
@@ -469,7 +469,7 @@ export class RustResolver {
     { names: Set<string>; unknown: boolean }
   >();
 
-  readonly typingCache = new Map<string, Typing>();
+  typingCache = new Map<string, Typing>();
 
   /** Shapes the method lookup can name; others report their gap. */
   /**
@@ -503,10 +503,10 @@ export class RustResolver {
     "path-value",
   ]);
 
-  readonly pathCallCache = new Map<string, Found>();
+  pathCallCache = new Map<string, Found>();
 
   /** C-36: the height of each stored path-call answer, as for lazy answers. */
-  readonly pathCallHeights = new Map<string, number>();
+  pathCallHeights = new Map<string, number>();
 
   libraryRefusals: Refusal[] = [];
 

@@ -99,7 +99,7 @@ const LOOKUPS_KEPT = 8_192;
 export function goBack(st: RustResolver): void {
   retryLibrarySites(st);
   reportMissing(st);
-  st.missing?.clear();
+  if (st.missing) st.missing = new Map();
   if (st.memo.size > LOOKUPS_KEPT) clearLookups(st);
 }
 
