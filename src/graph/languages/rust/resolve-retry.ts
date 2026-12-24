@@ -196,13 +196,7 @@ export function retryLibrarySites(st: RustResolver): void {
       st.scopeAudit.blocked(link, auditScopeBlockers(st, reads));
   }
 
-  if (scopeRetries.length) {
-    for (const [key, found] of st.memo)
-      if (found.scopeChanges === 3) st.memo.delete(key);
-    for (const [key, reads] of st.unprovedImports)
-      if (reads === 3) st.unprovedImports.delete(key);
-    for (const retry of scopeRetries) retryMacroScope(st, retry);
-  }
+  for (const retry of scopeRetries) retryMacroScope(st, retry);
 }
 
 /** Why each link the loop found nothing for stays open. */
