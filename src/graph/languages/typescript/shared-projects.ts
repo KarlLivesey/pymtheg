@@ -5,8 +5,9 @@
 // files 104,354 times. Projects are one program when nothing in it can give
 // a file of one another meaning than its own program would:
 // - their options are the same, but for those that only say what is written
-//   out or which errors are reported, and lead to the same places: `paths`
-//   from wherever they start, and the type packages from each one's folder;
+//   out or which errors are reported;
+// - what their files name leads to the same places from each one's own
+//   options and folder: asked once the program is built (folder-answers.ts);
 // - they load the same default libraries;
 // - what a file of one adds for files that never import it (a script's
 //   declarations, `declare global`, a module it declares or extends) is
@@ -29,7 +30,12 @@ import {
   type Loaded,
 } from "./project-view.js";
 import { additions } from "./shared-names.js";
-import { foldersOf, typesOf, verified } from "./folder-answers.js";
+import {
+  foldersOf,
+  typePackages,
+  verified,
+  type KnownAnswers,
+} from "./folder-answers.js";
 
 /**
  * Options that decide neither a type nor where an import leads: output
@@ -66,6 +72,10 @@ export const SHARED_SOURCE = 4 * 1024 * 1024;
 /** The most projects put in one program: each is compared with the others. */
 const SHARED_PROJECTS = 512;
 
+/** Tests only: puts projects together whatever `paths` and type packages they
+ * have, so that what each gets rests on `verified` alone. */
+export const sharingTesting = { withoutGuess: false };
+
 /** What of a project's config can give its files another meaning. */
 function settingsOf(
   { options, directory }: ProjectGroup,
@@ -75,7 +85,8 @@ function settingsOf(
   // Relative `paths` start at the config that wrote them: as whole paths, two
   // that are the same lead every name to the same places, there or not.
   const base = options.baseUrl ?? (options.pathsBasePath as string | undefined);
-  if (options.paths && base !== undefined)
+  if (sharingTesting.withoutGuess) delete values.paths;
+  else if (options.paths && base !== undefined)
     values.paths = Object.entries(options.paths).map(([pattern, places]) => [
       pattern,
       Array.isArray(places)
@@ -108,8 +119,8 @@ export function projectRuns(
 ): number[][] {
   const runs: number[][] = [];
   const open = new Map<string, { run: number[]; size: number }>();
-  // Those of the same settings are asked for their type packages, unless all
-  // look for them in the same folders.
+  // Of those with the same settings, the ones that would find other type
+  // packages are not put together, unless all look in the same folders.
   const settings = model.groups.map((group) =>
     !group.roots.length ||
     group.failure !== undefined ||
@@ -134,7 +145,7 @@ export function projectRuns(
       return;
     }
     const key =
-      folders.get(same)!.size > 1 ? same + typesOf(model.lookups, group) : same;
+      folders.get(same)!.size > 1 && !sharingTesting.withoutGuess ? same + typePackages(model, group) : same;
     const size = model.sourceSize(group);
     const last = open.get(key);
     if (
@@ -235,11 +246,10 @@ interface Together {
  */
 function splitProjects(
   model: ProjectModel,
-  asked: readonly ProjectGroup[],
+  groups: readonly ProjectGroup[],
   ownOutput: boolean,
   answers: SharedAnswers,
 ): SharedProjects[] | undefined {
-  let groups = asked;
   const all = model.sharedGroup(groups, answers);
   const host = model.host(all);
   const identities = withoutIdentities(host);
@@ -266,24 +276,10 @@ function splitProjects(
       loadedFrom(program, group.roots, identities),
     ]),
   );
-  const single = (members: ProjectGroup[]) => ({
-    members,
+  const single = (group: ProjectGroup) => ({
+    members: [group],
     answers: sharedAnswers(),
   });
-  /** Projects this program does not serve, looked at again without the rest. */
-  const again = (members: readonly ProjectGroup[]): SharedProjects[] =>
-    (members.length > 1 &&
-      splitProjects(model, members, ownOutput, sharedAnswers())) ||
-    members.map((group) => single([group]));
-  const known = new Map<string, string>();
-  const differ =
-    process.env.VERIFY === "none"
-      ? []
-      : groups.filter(
-          (group) =>
-            (ownOutput || asksForFailed(model, program, group, new Set(own.get(group)!.files)) || !(own.get(group)!.files as Source[]).some(importsItself)) && !verified(program, model, group, own.get(group)!.files, known, settingsOf(group, true) + JSON.stringify([group.options.paths, group.options.pathsBasePath])),
-        );
-  groups = groups.filter((group) => !differ.includes(group));
   const alone = new Set<ProjectGroup>();
   // A file that turns the default libraries off does so for the program:
   // this one holds none, so the other projects are looked at again.
@@ -303,15 +299,19 @@ function splitProjects(
       ),
     ];
     if (without.length) {
-      return [
-        ...without.map((group) => single([group])),
-        ...again(others),
-        ...differ.map((group) => single([group])),
-      ];
+      const split =
+        others.length > 1 &&
+        splitProjects(model, others, ownOutput, sharedAnswers());
+      return [...without.map(single), ...(split || others.map(single))];
     }
   }
   const adds = additions(program);
   const apart: ProjectGroup[] = [];
+  // Those that would get another answer to some question of their files.
+  const differ: ProjectGroup[] = [];
+  const known: KnownAnswers = new Map();
+  const serves = (group: ProjectGroup) =>
+    verified(program, model, group, own.get(group)!.files, known);
   const shared: Together[] = [];
   /** Whether a project can join others in one program. */
   const fits = (others: Together, one: Together): boolean => {
@@ -363,6 +363,10 @@ function splitProjects(
       apart.push(group);
       continue;
     }
+    if (!serves(group)) {
+      differ.push(group);
+      continue;
+    }
     const one: Together = {
       members: [group],
       libraries: found
@@ -387,7 +391,7 @@ function splitProjects(
     members,
     answers,
   }));
-  found.push(...differ.map((group) => single([group])));
+  found.push(...differ.map(single));
   const bySettings = new Map<string, ProjectGroup[]>();
   for (const group of apart) {
     const key = settingsOf(group, true);
@@ -397,7 +401,9 @@ function splitProjects(
   for (const group of alone)
     found.push({
       members: [group],
-      answers: answersWithout(answers, ownImporters),
+      answers: serves(group)
+        ? answersWithout(answers, ownImporters)
+        : sharedAnswers(),
     });
   for (const members of bySettings.values()) {
     const start = answersWithout(answers, ownImporters);
@@ -406,7 +412,11 @@ function splitProjects(
     if (split) found.push(...split);
     else
       for (const group of members)
-        found.push({ members: [group], answers: start });
+        found.push({
+          members: [group],
+          // What they resolved to was another project's question.
+          answers: { ...sharedAnswers(), parses: answers.parses },
+        });
   }
   return found;
 }

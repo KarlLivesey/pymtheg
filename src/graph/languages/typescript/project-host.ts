@@ -32,6 +32,7 @@ import {
 import {
   installResolvers,
   rememberResolutions,
+  resolversOf,
   type ResolutionMemo,
 } from "./project-resolution.js";
 import {
@@ -62,9 +63,6 @@ export interface SharedAnswers {
   readonly resolutions: ResolutionMemo;
   /** The unbuilt entries its resolutions were led to. */
   readonly redirects: Map<ts.ResolvedModuleFull, UnbuiltEntry>;
-  /** Of projects of different folders: one that loads each file, from whose
-   * folder the type packages it names are looked for (folder-answers.ts). */
-  loadedBy?: (file: string) => ProjectGroup | undefined;
 }
 export const sharedAnswers = (): SharedAnswers => ({
   parses: undefined,
@@ -125,7 +123,7 @@ export interface HostState {
 export function lookupHost({ fs, access, dependencies }: HostState) {
   const { real, fileExists, readFile, directoryExists } = access;
   return {
-    useCaseSensitiveFileNames: true,
+    useCaseSensitiveFileNames: () => true,
     fileExists: (name: string) =>
       name.startsWith(LIB_ROOT + "/")
         ? libFile(name) !== undefined
@@ -157,17 +155,11 @@ export function askingHost(
 ): ts.CompilerHost {
   const created = {
     ...lookupHost(state),
-    useCaseSensitiveFileNames: () => true,
     getCurrentDirectory: () => posix.join("/", group.directory),
     getCanonicalFileName: (name: string) => name,
   } as unknown as ts.CompilerHost;
   installResolvers(state, created, group);
-  rememberResolutions(
-    { modules: new Map(), types: new Map() },
-    created,
-    group,
-  );
-  return created;
+  return Object.assign(created, resolversOf(created, group));
 }
 
 /** A compiler host over the snapshot. */
@@ -337,7 +329,6 @@ export function createHost(
     getCanonicalFileName: (name) => name,
     getNewLine: () => "\n",
     ...lookupHost(state),
-    useCaseSensitiveFileNames: () => true,
     readDirectory: (...args) => [...parseHost.readDirectory(...args)],
     getParsedCommandLine(name) {
       const parsed = parsedConfigs.get(realVirtualPath(fs, name));

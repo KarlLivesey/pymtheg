@@ -11,7 +11,6 @@ import {
 } from "../../dependency-inputs.js";
 import { workspaceRoute } from "./project-files.js";
 import { fromVirtual, matchesPathAlias, toVirtual } from "./project-paths.js";
-import { typeDirective, type LookupHost } from "./folder-answers.js";
 
 /** A lookup through a workspace package link, as a path in its target. */
 export function workspaceOutput(
@@ -105,8 +104,6 @@ export function installResolvers(
         cache.getPackageJsonInfoCache(),
       );
     created.getModuleResolutionCache = () => cache;
-    const loaderOf = (file: string) =>
-      state.answers.get(group)?.loadedBy?.(file);
     created.resolveModuleNameLiterals = (
       literals,
       containingFile,
@@ -358,26 +355,15 @@ export function installResolvers(
             source &&
               defaultMode(source, redirected?.commandLine.options ?? options),
           );
-          const name =
-            typeof reference === "string" ? reference : reference.fileName;
-          const loader = loaderOf(containingFile);
-          const resolution = loader
-            ? typeDirective(
-                created as LookupHost,
-                loader,
-                name,
-                containingFile,
-                mode,
-              )
-            : ts.resolveTypeReferenceDirective(
-                name,
-                containingFile,
-                options,
-                created,
-                redirected,
-                typeCache,
-                mode,
-              );
+          const resolution = ts.resolveTypeReferenceDirective(
+            typeof reference === "string" ? reference : reference.fileName,
+            containingFile,
+            options,
+            created,
+            redirected,
+            typeCache,
+            mode,
+          );
           const resolvedTypeReferenceDirective = checkoutIdentity(
             resolution.resolvedTypeReferenceDirective,
           );
@@ -414,54 +400,77 @@ function once<T>(
   return found;
 }
 
+/** How a host resolves names and type packages: its own way, or else as the
+ * compiler does for a host without one. */
+export function resolversOf(
+  host: ts.CompilerHost,
+  group: ProjectGroup,
+): Required<
+  Pick<
+    ts.CompilerHost,
+    "resolveModuleNameLiterals" | "resolveTypeReferenceDirectiveReferences"
+  >
+> {
+  const cache = byFolder(
+    ts.createModuleResolutionCache(
+      host.getCurrentDirectory(),
+      (name) => name,
+      group.options,
+    ),
+  );
+  return {
+    resolveModuleNameLiterals:
+      host.resolveModuleNameLiterals?.bind(host) ??
+      ((names, file, redirected, options, source) =>
+        names.map((name) =>
+          ts.resolveModuleName(
+            name.text,
+            file,
+            options,
+            host,
+            cache,
+            redirected,
+            ts.getModeForUsageLocation(source, name, options),
+          ),
+        )),
+    resolveTypeReferenceDirectiveReferences:
+      host.resolveTypeReferenceDirectiveReferences?.bind(host) ??
+      ((names, file, redirected, options, source) =>
+        names.map((name) =>
+          ts.resolveTypeReferenceDirective(
+            typeof name === "string" ? name : name.fileName,
+            file,
+            options,
+            host,
+            redirected,
+            undefined,
+            ts.getModeForFileReference(name, source?.impliedNodeFormat),
+          ),
+        )),
+  };
+}
+
 /** Makes a host answer from `memo` what one of the same settings has. */
 export function rememberResolutions(
   memo: ResolutionMemo,
   created: ts.CompilerHost,
   group: ProjectGroup,
 ): void {
-  const cache = byFolder(
-    ts.createModuleResolutionCache(
-      created.getCurrentDirectory(),
-      (name) => name,
-      group.options,
-    ),
-  );
-  const modules: NonNullable<ts.CompilerHost["resolveModuleNameLiterals"]> =
-    created.resolveModuleNameLiterals?.bind(created) ??
-    // As the compiler does for a host without a resolver of its own.
-    ((literals, file, redirected, options, source) =>
-      literals.map((literal) =>
-        ts.resolveModuleName(
-          literal.text,
-          file,
-          options,
-          created,
-          cache,
-          redirected,
-          ts.getModeForUsageLocation(source, literal, options),
-        ),
-      ));
-  created.resolveModuleNameLiterals = (literals, file, ...rest) =>
+  const own = resolversOf(created, group);
+  created.resolveModuleNameLiterals = (names, file, ...rest) =>
     once(
       memo.modules,
       file,
-      literals.map(({ text }) => text),
-      () => modules(literals, file, ...rest),
+      names.map(({ text }) => text),
+      () => own.resolveModuleNameLiterals(names, file, ...rest),
     );
-  const types = created.resolveTypeReferenceDirectiveReferences?.bind(created);
-  if (!types) return;
-  created.resolveTypeReferenceDirectiveReferences = (
-    references,
-    file,
-    ...rest
-  ) =>
+  created.resolveTypeReferenceDirectiveReferences = (names, file, ...rest) =>
     once(
       memo.types,
       file,
-      references.map((each) =>
-        typeof each === "string" ? each : each.fileName,
+      names.map((name) =>
+        typeof name === "string" ? name : (name as ts.FileReference).fileName,
       ),
-      () => types(references, file, ...rest),
+      () => own.resolveTypeReferenceDirectiveReferences(names, file, ...rest),
     );
 }
