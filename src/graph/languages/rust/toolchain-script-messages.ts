@@ -101,10 +101,19 @@ export function whyUnfinished(
 }
 
 /** Paths in the run's copy as the project writes them, and home as `~`. */
-export const shortened =
-  (run: string, home: string | undefined) => (text: string) => {
+export const shortened = (run: string, home = "") => {
+  const folder = home.replace(/[/\\]+$/, "");
+  // The folder itself: not one whose name goes on, nor the end of a longer path.
+  const own =
+    folder &&
+    new RegExp(
+      `(?<![\\p{L}\\p{N}_.\\-/\\\\])${folder.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&")}(?![\\p{L}\\p{N}_\\-]|\\.[\\p{L}\\p{N}_])`,
+      "gu",
+    );
+  return (text: string) => {
     const short = text
       .replaceAll(`${run}${sep}project${sep}`, "")
       .replaceAll(`${run}${sep}`, "");
-    return home ? short.replaceAll(home, "~") : short;
+    return own ? short.replace(own, "~") : short;
   };
+};

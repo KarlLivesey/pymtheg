@@ -264,6 +264,7 @@ export function joinRoots(
     ];
   });
   const first = parts[0]!;
+  const scripts = parts.flatMap((part) => part.scripts).slice(0, 20);
   return {
     answers,
     items,
@@ -288,9 +289,9 @@ export function joinRoots(
       ),
       documents: answers.documents,
       partial: [],
-      unfinishedScripts: parts
-        .flatMap(({ scripts }) => scripts)
-        .slice(0, 20) as unknown as Json,
+      ...(scripts.length
+        ? { unfinishedScripts: scripts as unknown as Json }
+        : {}),
       roots: roots
         .filter((dir) => !usable.has(dir))
         .slice(0, 20)

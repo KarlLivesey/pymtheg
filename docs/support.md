@@ -593,7 +593,7 @@ at most 10,000). The MCP tools run the same commands
 - `graph index --full` reads and analyses every file again, also when nothing
   changed: for an index that looks wrong, or after a change outside the project
   (`GOMODCACHE`, say). Rust's cached toolchain answers stay while their key
-  holds.
+  holds, unless a build script failed: then the scripts run again.
 - A selector is a `symbol:` ref, an exact or qualified name, or
   `path:line[:column]`. A selector that matches nothing returns up to five
   near matches. `uses UNIT [SYMBOL]` lists links to a library unit or symbol;

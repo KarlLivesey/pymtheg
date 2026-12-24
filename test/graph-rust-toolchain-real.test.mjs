@@ -1056,6 +1056,7 @@ test(
         "b/.cargo/config.toml": `${source}[env]\n"DATA.DIR" = { value = "data", relative = true }\n`,
       });
       const several = await index(roots, root, { environment });
+      assert.ok(!("unfinishedScripts" in several.state));
       const answer = (file, name) => {
         const l = several.links.find(
           (x) => x.file === file && x.targetName === name,
