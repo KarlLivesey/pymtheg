@@ -385,8 +385,7 @@ function splitProjects(
     if (!serves(group)) {
       // Its output settings can be why: such projects are looked at again,
       // those of the same ones together.
-      const byOutput =
-        !ownOutput && (found as Source[]).some(importsItself);
+      const byOutput = !ownOutput && (found as Source[]).some(importsItself);
       (byOutput ? apart : differ).push(group);
       continue;
     }

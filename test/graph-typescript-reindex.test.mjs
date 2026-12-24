@@ -693,6 +693,8 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
       },
       include: [".", "../common"],
     });
+  const manifest = (x) =>
+    JSON.stringify({ name: "root", type: "module", exports: { "./x": x } });
   const common = (body) =>
     `export async function give() {\n  ${body}\n}\nexport function apart() {\n  void 0;\n}\n`;
   const use =
@@ -711,11 +713,7 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
     );
   await equalAfterEdits(
     {
-      "package.json": JSON.stringify({
-        name: "root",
-        type: "module",
-        exports: { "./x": "./out/x.js" },
-      }),
+      "package.json": manifest("./out/x.js"),
       "p/tsconfig.json": options("../srca"),
       "q/tsconfig.json": options("../srcb"),
       "p/use.ts": use,
@@ -741,6 +739,20 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
         edit: edit("return { go() {} };"),
         check: (store) =>
           assert.deepEqual(targets(store), ["common/f.ts", "common/f.ts"]),
+      },
+      // The package's own name leads both to one file, then each to its own.
+      { name: "its own name", edit: edit(own) },
+      {
+        name: "a name that leads to one source",
+        edit: { "package.json": manifest("./srca/x.ts") },
+        check: (store) =>
+          assert.deepEqual(targets(store), ["srca/x.ts", "srca/x.ts"]),
+      },
+      {
+        name: "and to an output of two again",
+        edit: { "package.json": manifest("./out/x.js") },
+        check: (store) =>
+          assert.deepEqual(targets(store), ["srca/x.ts", "srcb/x.ts"]),
       },
     ],
     typescriptModule(),
