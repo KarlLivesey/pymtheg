@@ -433,7 +433,13 @@ test("a file that no config includes sees the type packages its nearest config n
     JSON.stringify({ compilerOptions: { types }, include: ["src"] });
   const use = "expect(1).equal();\nexpect(2).visible();\n";
   for (const [path, text] of Object.entries({
-    "one/tsconfig.json": config("runner", "matchers", "rival", "platform", "absent"),
+    "one/tsconfig.json": config(
+      "runner",
+      "matchers",
+      "rival",
+      "platform",
+      "absent",
+    ),
     "one/src/index.ts": "export {};\n",
     "one/test/use.ts": use + 'new Response("").text();\n',
     "one/test/own.ts": 'import { expect } from "own";\nexpect(1).equal();\n',

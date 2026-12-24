@@ -157,8 +157,7 @@ export function libraryValues(
 export const replacesLibrary = (
   values: GlobalValues,
   library: ReadonlySet<string>,
-): boolean =>
-  [...values].some(([name, { once }]) => once && library.has(name));
+): boolean => [...values].some(([name, { once }]) => once && library.has(name));
 
 /** Whether both declare one global, and neither merely brings along the
  * package the other has it from. */

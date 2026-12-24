@@ -310,12 +310,12 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
       },
       include,
     });
-  const outside = (resolution) => (store) =>
-    assert.equal(
-      graphStore.links(store).find((link) => link.file === "test/use.ts")
-        ?.resolution,
-      resolution,
-    );
+  const outside = (resolution) => (store) => {
+    const link = graphStore
+      .links(store)
+      .find(({ file }) => file === "test/use.ts");
+    assert.equal(link.resolution, resolution, JSON.stringify(link.data));
+  };
   const steps = [
     {
       name: "an installed declaration's mode changes, not its bytes",
@@ -355,7 +355,10 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
     {
       name: "that package is installed",
       edit: (t) => {
-        t.write("node_modules/checks/package.json", '{"types":"index.d.ts"}');
+        t.write(
+          "node_modules/checks/package.json",
+          '{"name":"checks","version":"1.0.0","types":"index.d.ts"}',
+        );
         t.write(
           "node_modules/checks/index.d.ts",
           "declare function check(): void;\n",

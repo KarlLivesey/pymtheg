@@ -154,10 +154,7 @@ export function nearestTypes(
       if (installed.has(name.replace(/^@types\//, ""))) continue;
       const file = fileOf(name, named.directory, named.options);
       if (file)
-        entries.set(
-          fileOf(name, folder, options) === file ? name : file,
-          file,
-        );
+        entries.set(fileOf(name, folder, options) === file ? name : file, file);
     }
     if (!entries.size) return undefined;
     const valuesOf = (read ??= globalValueReader(host, options));
