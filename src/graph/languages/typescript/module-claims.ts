@@ -74,6 +74,8 @@ export const statistics = {
   parses: 0,
   /** Sessions renewed after a source-order check (analysis-extract.ts). */
   renewals: 0,
+  /** Type aliases followed for the members of a type (merged-overloads.ts). */
+  aliasesFollowed: 0,
 };
 
 /** Where a run's outlines leave the `ModuleNames` they read, by path, for its

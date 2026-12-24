@@ -13,6 +13,7 @@ import {
   searchInputs,
   writtenType,
 } from "./failed-inputs.js";
+import { statistics } from "./module-claims.js";
 import { acceptingOverloads } from "./overloads.js";
 
 type Call = ts.CallExpression | ts.NewExpression;
@@ -258,24 +259,72 @@ export function mergedOverloads(checker: ts.TypeChecker) {
   /**
    * Whether a written type has members of the same declarations whatever its
    * type arguments are: it is a class, an interface or a literal, or is put
-   * together of such types.
+   * together of such types. A parameter of an alias stands for the argument
+   * written for it, which is asked where it is written: `given` has the
+   * answers. A parameter of anything else is inferred, and has none.
+   * An alias that leads back to itself is not such a type.
    */
-  function sameMembers(type: ts.TypeNode | undefined, depth = 0): boolean {
-    if (!type || depth > 50) return false;
-    if (ts.isParenthesizedTypeNode(type))
-      return sameMembers(type.type, depth + 1);
-    if (ts.isIntersectionTypeNode(type))
-      return type.types.every((part) => sameMembers(part, depth + 1));
-    if (ts.isTypeLiteralNode(type)) return true;
-    return (
-      ts.isTypeReferenceNode(type) &&
-      declaredBy(type).some((declaration) =>
-        ts.isTypeAliasDeclaration(declaration)
-          ? sameMembers(declaration.type, depth + 1)
-          : ts.isInterfaceDeclaration(declaration) ||
-            ts.isClassDeclaration(declaration),
-      )
-    );
+  function sameMembers(asked: ts.TypeNode | undefined): boolean {
+    // Kept for this one question, by the alias and what is given for its
+    // parameters: aliases can name others twice, level upon level. No answer
+    // depends on what was asked before.
+    const known = new Map<ts.Declaration, Map<string, boolean>>();
+    const following = new Set<ts.Declaration>();
+    /** How often an alias led back to one being followed. */
+    let returns = 0;
+    const same = (
+      type: ts.TypeNode | undefined,
+      given: ReadonlyMap<ts.Declaration, boolean>,
+    ): boolean => {
+      if (!type) return false;
+      if (ts.isParenthesizedTypeNode(type)) return same(type.type, given);
+      if (ts.isIntersectionTypeNode(type))
+        return type.types.every((part) => same(part, given));
+      if (ts.isTypeLiteralNode(type)) return true;
+      if (!ts.isTypeReferenceNode(type)) return false;
+      return declaredBy(type).some((declaration) => {
+        if (ts.isTypeParameterDeclaration(declaration))
+          return given.get(declaration) === true;
+        if (ts.isTypeAliasDeclaration(declaration))
+          return sameAlias(declaration, type.typeArguments, given);
+        return (
+          ts.isInterfaceDeclaration(declaration) ||
+          ts.isClassDeclaration(declaration)
+        );
+      });
+    };
+    function sameAlias(
+      alias: ts.TypeAliasDeclaration,
+      written: readonly ts.TypeNode[] | undefined,
+      given: ReadonlyMap<ts.Declaration, boolean>,
+    ): boolean {
+      if (following.has(alias)) {
+        returns++;
+        return false;
+      }
+      const own = new Map<ts.Declaration, boolean>();
+      alias.typeParameters?.forEach((parameter, index) => {
+        const argument = written?.[index];
+        own.set(
+          parameter,
+          argument ? same(argument, given) : same(parameter.default, own),
+        );
+      });
+      const answers = known.get(alias) ?? new Map<string, boolean>();
+      known.set(alias, answers);
+      const key = [...own.values()].join();
+      const before = answers.get(key);
+      if (before !== undefined) return before;
+      const returned = returns;
+      statistics.aliasesFollowed++;
+      following.add(alias);
+      const answer = same(alias.type, own);
+      following.delete(alias);
+      // A no that rests on where the question came from is not kept.
+      if (answer || returns === returned) answers.set(key, answer);
+      return answer;
+    }
+    return same(asked, new Map());
   }
   /** Whether an argument of any type is taken for a parameter. */
   const takesAny = (parameter: ts.ParameterDeclaration | undefined) => {

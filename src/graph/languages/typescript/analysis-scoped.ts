@@ -9,6 +9,7 @@ import type {
   ParseResult,
   ScopedAnalysis,
 } from "../../types.js";
+import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
 import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
 import { compilerLimited } from "./stored-summary.js";
@@ -587,6 +588,10 @@ export function scopedAnalysis(
           ? { projectReferences: group.references }
           : {}),
       });
+      if (group.added?.length) {
+        program.getTypeChecker();
+        if (dropTouching(group, program)) return declined("type packages");
+      }
       // Without an assumption a program may resolve imports otherwise, so
       // other files could see the edited file there.
       if (assumedReaches(program, host, model).length)
@@ -799,6 +804,10 @@ export function scopedAnalysis(
         ? { projectReferences: group.references }
         : {}),
     });
+    if (group.added?.length) {
+      now.getTypeChecker();
+      if (dropTouching(group, now)) return declined("type packages");
+    }
     const source = now.getSourceFile(virtual);
     if (outside.some((other) => now.getSourceFile(toVirtual(other))))
       return declined("a loading program loads a result it cannot stand on");

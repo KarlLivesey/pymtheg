@@ -26,6 +26,7 @@ import { flowLimit } from "./flow-limit.js";
 import { sourceOrderCheck } from "./analysis-source-order.js";
 import type { SharedAnswers } from "./project-host.js";
 import { projectView } from "./project-view.js";
+import { dropTouching } from "./added-types.js";
 import { sharedProjects } from "./shared-projects.js";
 import { groupExtractor } from "./analysis-extract.js";
 import {
@@ -117,7 +118,7 @@ function openGroup(run: GroupRun, group: ProjectGroup): OpenGroup {
     // syntax-phase checks the parser does not make (TypeScript-only
     // syntax in a JS file, TS8xxx).
     (program, fail) => {
-      let failedAny = false;
+      let failedAny = dropTouching(group, program);
       // program-reader: own-file (scoped-readers.ts PROGRAM_READERS)
       for (const source of program.getSourceFiles()) {
         const path = fromVirtual(source.fileName);
