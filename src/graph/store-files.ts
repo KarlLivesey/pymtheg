@@ -3,6 +3,7 @@ import type { DatabaseSync } from "node:sqlite";
 import { compare, takeChecked, validateResult } from "./identity.js";
 import { count } from "./work.js";
 import { fileSummaryIndex } from "./store-schema.js";
+import { leftOutInBody } from "./store-view.js";
 import { recordStoredSize } from "./stored-size.js";
 import type {
   ContextFile,
@@ -288,7 +289,8 @@ export function fileInventory(db: DatabaseSync, path?: string) {
       `SELECT path,status,json_extract(body,'$.hash') AS hash,
       json_extract(body,'$.module') AS module,json_extract(body,'$.version') AS version,
       json_extract(body,'$.result.failureKind') AS failureKind,
-      json_extract(body,'$.result.diagnostics[0]') AS diagnostic
+      json_extract(body,'$.result.diagnostics[0]') AS diagnostic,
+      ${leftOutInBody} AS leftOut
       FROM graph_files ${path === undefined ? "" : "WHERE path=?"} ORDER BY path`,
     )
     .all(...one)
@@ -305,6 +307,7 @@ export function fileInventory(db: DatabaseSync, path?: string) {
           : (JSON.parse(
               row.diagnostic as string,
             ) as GraphFile["result"]["diagnostics"][number]),
+      ...(row.leftOut !== null && { leftOut: row.leftOut as string }),
       cacheable: cacheable.has(row.path as string),
     }));
 }

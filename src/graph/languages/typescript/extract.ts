@@ -323,7 +323,7 @@ export function extractFile(
   return {
     status: diagnostics.length ? "partial" : "clean",
     diagnostics: walkedFile(file).leavesOut
-      ? [...diagnostics, { message: MINIFIED }]
+      ? [...diagnostics, { message: MINIFIED, leftOut: true }]
       : diagnostics,
     symbols,
     links,

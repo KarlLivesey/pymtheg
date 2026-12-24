@@ -10,6 +10,7 @@ import { contentHash, fileFacts } from "../dist/graph/identity.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import * as graphStore from "../dist/graph/store.js";
+import { storagePath } from "../dist/storage/local.js";
 import { writeRun } from "./graph-write-run.mjs";
 
 function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
@@ -365,6 +366,34 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
         const { classCounts } = (await graph("callers", name)).data;
         assert.equal(classCounts.definite, count, name);
       }
+    }
+    // Said also of a file that is partial for another reason.
+    await writeFile(join(root, "bundle.js"), bundle.join(""));
+    await rm(join(root, "missing.json"));
+    await writeFile(
+      join(root, "tsconfig.json"),
+      JSON.stringify({
+        extends: "./missing.json",
+        compilerOptions: { allowJs: true },
+        include: ["*.js"],
+      }),
+    );
+    const { warnings } = await graph("index");
+    for (const code of ["partial-files", "minified-files"])
+      assert.ok(
+        warnings
+          .find((warning) => warning.code === code)
+          ?.files.includes("bundle.js"),
+        code,
+      );
+    const store = graphStore.openSqliteGraphStore(storagePath(root, "graph"));
+    try {
+      assert.equal(graphStore.leftOutFiles(store)?.files, 1);
+      const { status, leftOut } = graphStore.fileState(store, "bundle.js");
+      assert.equal(status, "partial");
+      assert.match(leftOut, /minified code/);
+    } finally {
+      graphStore.close(store);
     }
   } finally {
     await rm(root, { recursive: true, force: true });

@@ -384,17 +384,14 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     ) &&
       symbols.some((symbol) => symbol && leavesOut(symbol.module)));
   const inPart = files.filter(
-    (file) =>
-      file.status === "clean" &&
-      file.diagnostic &&
-      (ofAll || about.has(file.path)),
+    (file) => file.leftOut && (ofAll || about.has(file.path)),
   );
   if (inPart.length)
     response.warnings.push({
       code: "minified-files",
       message: leftOutLine({
         files: inPart.length,
-        remark: inPart[0]!.diagnostic!.message,
+        remark: inPart[0]!.leftOut!,
       }),
       files: inPart.map((file) => file.path),
     });

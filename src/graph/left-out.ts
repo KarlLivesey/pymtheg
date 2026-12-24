@@ -5,6 +5,13 @@ export interface LeftOut {
   remark: string;
 }
 
+/** SQL for what a file's diagnostics, as JSON text, say is left out of it.
+ * Only those that say so are decoded. */
+export const leftOutOf = (diagnostics: string): string =>
+  `CASE WHEN instr(${diagnostics},'"leftOut":true') THEN
+     (SELECT json_extract(value,'$.message') FROM json_each(${diagnostics})
+      WHERE json_extract(value,'$.leftOut')) END`;
+
 /** The languages that leave anything out (typescript/minified.ts). */
 export const leavesOut = (module: string): boolean => module === "typescript";
 

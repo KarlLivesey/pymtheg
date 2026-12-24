@@ -4,7 +4,7 @@
 // finishes, every link is open.
 import type { SQLInputValue } from "node:sqlite";
 import { compare } from "../identity.js";
-import type { LeftOut } from "../left-out.js";
+import { leftOutOf, type LeftOut } from "../left-out.js";
 import { STRUCTURE } from "../store-rollup.js";
 import { queryLimit } from "../store-symbols.js";
 import type * as view from "../store-view.js";
@@ -34,15 +34,18 @@ export const fileState = (
     const row = statement(
       store,
       `SELECT r.status,m.text AS module,json_extract(r.diagnostics,'$[0].message') AS diagnostic,
-         json_extract(r.diagnostics,'$[0].range.start') AS start
+         json_extract(r.diagnostics,'$[0].range.start') AS start,
+         ${leftOutOf("r.diagnostics")} AS leftOut
        FROM file f JOIN ${rows.result} r ON r.id=f.id JOIN word m ON m.id=f.module WHERE f.path=?`,
     ).get(textColumn(path));
     if (!row) return undefined;
+    const clean = row.status === "clean";
     return {
       module: textOf(row.module),
       status: row.status as string,
-      diagnostic: row.diagnostic as string | null,
-      diagnosticStart: row.start as number | null,
+      diagnostic: clean ? null : (row.diagnostic as string | null),
+      diagnosticStart: clean ? null : (row.start as number | null),
+      leftOut: row.leftOut as string | null,
     };
   });
 
@@ -52,8 +55,8 @@ export const leftOutFiles = (store: NumberedStore): LeftOut | undefined =>
     const { files, remark } = statement(
       store,
       `SELECT count(*) AS files,min(remark) AS remark FROM (
-         SELECT json_extract(diagnostics,'$[0].message') AS remark
-         FROM ${rows.result} WHERE status='clean') WHERE remark IS NOT NULL`,
+         SELECT ${leftOutOf("diagnostics")} AS remark
+         FROM ${rows.result}) WHERE remark IS NOT NULL`,
     ).get() as { files: number; remark: string };
     return files ? { files, remark } : undefined;
   });

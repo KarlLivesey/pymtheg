@@ -3,7 +3,7 @@
 // status and declarations, its links counted by the declaration and file at
 // each end, and one example of a link that did not resolve. Counts are SQL
 // aggregates of the node's own links; no link is decoded or listed.
-import type { LeftOut } from "./left-out.js";
+import { leftOutOf, type LeftOut } from "./left-out.js";
 import type { SqliteGraphStore } from "./store-connection.js";
 import { linkEnd } from "./store-link-ends.js";
 import { STRUCTURE } from "./store-rollup.js";
@@ -34,12 +34,18 @@ const FILE_SYMBOL =
 const diagnostic = "json_extract(body,'$.result.diagnostics[0]')";
 export const firstDiagnostic = `json_extract(${diagnostic},'$.message')`;
 
-/** A file's module and status, with the first problem of one that has any. */
+/** `leftOutOf` for a stored record. */
+export const leftOutInBody = `CASE WHEN instr(body,'"leftOut":true') THEN
+  ${leftOutOf("json_extract(body,'$.result.diagnostics')")} END`;
+
+/** A file's module and status, with the first problem of one that has any,
+ * and what is left out of it on purpose. */
 export interface FileState {
   module: string;
   status: string;
   diagnostic: string | null;
   diagnosticStart: number | null;
+  leftOut: string | null;
 }
 export function fileState(
   store: SqliteGraphStore,
@@ -50,8 +56,13 @@ export function fileState(
   return db
     .prepare(
       `SELECT status,json_extract(body,'$.module') AS module,
-         ${firstDiagnostic} AS diagnostic,
-         json_extract(${diagnostic},'$.range.start') AS diagnosticStart
+         CASE WHEN status IN ('failed','partial') THEN
+           ${firstDiagnostic}
+         END AS diagnostic,
+         CASE WHEN status IN ('failed','partial') THEN
+           json_extract(${diagnostic},'$.range.start')
+         END AS diagnosticStart,
+         ${leftOutInBody} AS leftOut
        FROM graph_files${fileSummaryIndex(db)} WHERE path=?`,
     )
     .get(path) as FileState | undefined;
@@ -62,8 +73,9 @@ export function leftOutFiles(store: SqliteGraphStore): LeftOut | undefined {
   store.readCheckpoint?.();
   const { files, remark } = store.db
     .prepare(
-      `SELECT count(*) AS files,min(${firstDiagnostic}) AS remark
-       FROM graph_files WHERE status='clean' AND ${firstDiagnostic} IS NOT NULL`,
+      `SELECT count(*) AS files,min(remark) AS remark FROM (
+         SELECT ${leftOutInBody} AS remark FROM graph_files)
+       WHERE remark IS NOT NULL`,
     )
     .get() as { files: number; remark: string };
   return files ? { files, remark } : undefined;

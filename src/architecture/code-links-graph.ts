@@ -291,7 +291,7 @@ export function graphView(
           status: file.status,
           reason: file.diagnostic?.message ?? `File parsed ${file.status}`,
         };
-      return { status: "clean", reason: file.diagnostic?.message ?? "" };
+      return { status: "clean", reason: file.leftOut ?? "" };
     },
     forgetFiles: () => {
       lastText = undefined;

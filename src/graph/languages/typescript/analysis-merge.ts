@@ -242,6 +242,8 @@ export function mergeTied(
       ),
     ).values(),
   ];
+  // The first is what a file is said to have: a problem, if there is one.
+  diagnostics.sort((a, b) => Number(!!a.leftOut) - Number(!!b.leftOut));
   // A tie has no single owner: `projects` lists them; `project` is absent.
   const data = mergeFields(
     variants.map((variant) => (variant.data ?? {}) as { [key: string]: Json }),

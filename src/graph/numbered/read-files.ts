@@ -2,6 +2,7 @@
 // Reads of a graph's files: their records and what their analysis gave, as
 // written, before any decision.
 import { compare } from "../identity.js";
+import { leftOutOf } from "../left-out.js";
 import * as storedFiles from "../store-files.js";
 import type {
   Diagnostic,
@@ -206,6 +207,7 @@ export const fileInventory = (store: NumberedStore, path?: string) =>
     statement(
       store,
       `SELECT f.path,f.hash,m.text AS module,f.version,r.status,r.failure,
+         ${leftOutOf("r.diagnostics")} AS leftOut,
          json_extract(r.diagnostics,'$[0]') AS diagnostic,${rows.analysed ? "r.parse_failed" : "0"} AS cacheable
        FROM file f JOIN ${rows.result} r ON r.id=f.id JOIN word m ON m.id=f.module
        ${path === undefined ? "" : "WHERE f.path=?"} ORDER BY f.path`,
@@ -222,6 +224,7 @@ export const fileInventory = (store: NumberedStore, path?: string) =>
           row.diagnostic === null
             ? null
             : (JSON.parse(row.diagnostic as string) as Diagnostic),
+        ...(row.leftOut !== null && { leftOut: row.leftOut as string }),
         cacheable: !!row.cacheable,
       })),
   );
