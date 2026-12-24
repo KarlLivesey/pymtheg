@@ -560,12 +560,13 @@ sees the installed `@types` packages and those its nearest config names in
 - **Untyped parameters:** in `function run(plugin) { plugin.start(); }` the
   project's calls of `run` settle the call of `start`: `resolved` where every
   use of `run` is read and every value has the member; otherwise the known
-  targets are possible, and `data.callers` names what is not known. A function
-  that a package's entry shows, or may show, has other callers: never
-  `resolved`; nor is one whose name a component file writes (`.vue`,
-  `.svelte`, `.astro`, `.marko`, `.riot`), as these are not read. Calls from
-  scripts in other files, such as HTML pages, and from modules loaded by a
-  computed name are not seen: `data.assumes` has `no-callers-in-unread-files`.
+  targets are possible, and `data.callers` names what is not known. Never
+  `resolved` is a function that a package's entry shows, or may show, or that
+  a script without imports declares; nor one that an import can lead to which
+  is not followed: by an alias that only a bundler knows, or in a file that is
+  not read as code, such as a component or an HTML page. Calls from modules
+  loaded by a computed name, or by what is built from the project and put
+  elsewhere, are not seen: `data.assumes` has `no-callers-in-unread-files`.
   This holds for functions declared by name, not for methods.
 - **Unresolved:** other members of `any`, `unknown` or index-signature
   receivers; computed `require` and `import()`; calls through other parameters
