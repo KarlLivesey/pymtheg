@@ -103,6 +103,7 @@ export function ArchitectureView({
     summary,
     overviewPending,
     overviewLoaded,
+    overviewUnread,
     revisions,
     revisionSummary,
     loadOlderRevisions,
@@ -349,6 +350,11 @@ export function ArchitectureView({
   useEffect(() => {
     if (behind && !editOpen && !busy && !overviewPending) reloadFromStore();
   }, [behind, editOpen, busy, overviewPending, planningChange.count]);
+  // A repair that brings back the very same design changes no revision.
+  const readAgain = useEffectEvent(() => {
+    if (overviewUnread() && !editOpen && !busy) reloadFromStore();
+  });
+  useEffect(() => readAgain(), [planningChange.count]);
   // Another screen's ask (a record, or the Overview's tab) is about the
   // current architecture: a historical revision on show gives way to it.
   const atHead = !index || !activeRevision || index.id === activeRevision;
