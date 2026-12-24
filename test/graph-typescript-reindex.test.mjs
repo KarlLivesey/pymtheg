@@ -202,6 +202,20 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     // An interface is written for it, whatever its own argument is.
     "declare function wrapped<T>(value: T): Nested<Box<T>>;",
     "wrapped(use(px, py).open()).same();",
+    // A member written as the alias's parameter has the argument's type.
+    "wrapped(use(px, py).open()).not.same();",
+    "interface Held<T> extends Same<Box<T>> { held: Box<T>; it: T }",
+    "declare function holder<T>(value: T): AndNot<Held<Box<T>>>;",
+    "holder(use(px, py).open()).not.it.same();",
+    // Not where the argument is inferred, or hides another of its places.
+    "inferred(use(px, py).open()).not.open();",
+    "type Pair<A, B> = A & { not: B };",
+    "declare function hiding<T>(value: T): Pair<Pair<Box<X>, T>, X>;",
+    "hiding(use(px, py).open()).not.open();",
+    "type Either<T> = { not: T extends string ? never : T; at: { it: T }['it'] };",
+    "declare function either<T>(value: T): Either<T>;",
+    "either(use(px, py).open()).not.open();",
+    "either(use(px, py).open()).at.open();",
     // What is only inferred for one is X or Y, by the order.
     "inferred(use(px, py).open()).open();",
     "",
@@ -286,6 +300,23 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
             ["method:Box.same"],
           );
           assert.equal(last(".open").reason, "receiver-unverified");
+          const written = (end) =>
+            calls.filter(({ range }) =>
+              unwritten.slice(0, range.end).endsWith(end),
+            );
+          for (const end of [".not.same", ".not.it.same"]) {
+            const [{ data }] = written(end);
+            assert.equal(data.reason, undefined, end);
+            assert.deepEqual(
+              data.targets.map(({ key }) => key),
+              ["method:Box.same"],
+            );
+          }
+          const withheld = [...written(".not.open"), ...written(".at.open")];
+          assert.deepEqual(
+            withheld.map(({ data }) => data.reason),
+            Array(4).fill("receiver-unverified"),
+          );
           const merges = calls.filter(({ targetName }) =>
             targetName.endsWith(".close"),
           );
