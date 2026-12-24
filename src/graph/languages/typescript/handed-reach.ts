@@ -8,6 +8,7 @@ import {
   factKey,
   factsIn,
   OPEN_KEY,
+  LEADS_KEY,
   UNREAD_KEY,
   placeOf,
   type HandedFacts,
@@ -40,9 +41,13 @@ export async function reachedFiles(
     // It may use, or have used, any function of so many names.
     if (old?.keyed[UNREAD_KEY] || now?.keyed[UNREAD_KEY])
       return [...(await stored.filesWith([OPEN_KEY]))];
+    const leads = [old, now].map((side) =>
+      JSON.stringify(side?.keyed[LEADS_KEY]),
+    );
+    if (leads[0] !== leads[1]) return [...(await stored.filesWith([OPEN_KEY]))];
     for (const side of [old, now])
       for (const key of Object.keys(side?.keyed ?? {}))
-        if (key !== OPEN_KEY) touched.add(key);
+        if (key !== OPEN_KEY && key !== LEADS_KEY) touched.add(key);
   }
   const reached = new Set<string>();
   const sides = new Map<string, Side | undefined>();
@@ -65,7 +70,7 @@ export async function reachedFiles(
       for (const [key, { own, calls, keeps }] of Object.entries(side.keyed)) {
         const handedOn =
           calls?.some(({ args }) => args.some((value) => rests(value))) ||
-          own?.returns.some(rests) ||
+          own?.returns?.some(rests) ||
           own?.defaults.some((value) => value !== null && rests(value));
         if (handedOn && !touched.has(key)) added.add(key);
         // A call of an object's member is one of the function kept there.

@@ -5,15 +5,7 @@
 // counts as well. Text that only looks like an import counts too: that can
 // withhold a definite answer, never give a wrong one.
 
-/** One import: where it leads as written, and the names it takes (null: the
- * module as a whole). */
-export type TextImport = readonly [from: string, names: readonly string[] | null];
-export interface TextImports {
-  imports: TextImport[];
-  /** Names the text uses as members of something (`all.run`, `{ run }`,
-   * `all["run"]`), where it takes a module as a whole. */
-  members: string[];
-}
+import type { Lead } from "./handed-leads.js";
 
 const QUOTED = String.raw`["'\x60]([^"'\x60\n]+)["'\x60]`;
 const IMPORT = new RegExp(
@@ -41,23 +33,25 @@ function namesIn(clause: string): string[] | null {
     .flatMap((item) => item.split(/\s+as\s+/)[0] || []);
 }
 
-/** What a text imports, as the resolver is given it (`readImports`);
- * undefined where it imports nothing. */
+/** What a text imports, as the resolver is given it (`readLeads`); undefined
+ * where it imports nothing. A name in the place of a member (`all.run`,
+ * `{ run }`, `all["run"]`) can be one of a module taken as a whole. */
 export function mentionedIn(text: string): string | undefined {
   if (!/\bimport\b|\brequire\b|\bfrom\b|<script\b/i.test(text)) return undefined;
-  const imports = new Map<string, TextImport>();
+  const taken = new Map<string, Lead>();
+  let members: string[] | undefined;
   for (const [, clause, from, loaded, bare, script] of text.matchAll(IMPORT)) {
-    const place = from ?? loaded ?? bare ?? script;
-    if (place === undefined) continue;
+    const written = from ?? loaded ?? bare ?? script;
+    if (written === undefined) continue;
     const names = clause === undefined ? null : namesIn(clause);
-    imports.set(JSON.stringify([place, names]), [place, names]);
+    members ??= names
+      ? undefined
+      : [...new Set(Array.from(text.matchAll(MEMBER), ([, name]) => name!))];
+    taken.set(
+      JSON.stringify([written, names]),
+      names ? [written, names, false] : [written, ["default", ...members!], false],
+    );
   }
-  if (!imports.size) return undefined;
-  const taken = [...imports.values()];
-  const members = taken.some(([, names]) => !names)
-    ? [...new Set(Array.from(text.matchAll(MEMBER), ([, name]) => name!))].sort()
-    : [];
-  return JSON.stringify({ imports: taken, members } satisfies TextImports);
+  return taken.size ? JSON.stringify([...taken.values()]) : undefined;
 }
-export const readImports = (text: string): TextImports =>
-  JSON.parse(text) as TextImports;
+export const readLeads = (text: string): Lead[] => JSON.parse(text) as Lead[];

@@ -7,11 +7,13 @@
 // nothing here.
 import ts from "typescript";
 import type { Json } from "../../types.js";
+import { wordsOf } from "../../words.js";
 import type { ExtractionState, Extraction } from "./extract-context.js";
 import { isCompilerAssertion } from "./analysis-common.js";
 import { CheckerLimit, syntax } from "./extract-context.js";
 import {
   factKey,
+  LEADS_KEY,
   OPEN_KEY,
   UNREAD_KEY,
   writtenFacts,
@@ -23,12 +25,12 @@ import {
 import { identifiersNamed } from "./identifier-index.js";
 import { isStackLimit } from "./nesting-limit.js";
 import { argumentParameters } from "./parameter-syntax.js";
-import { wholeModules } from "./handed-modules.js";
+import { importedNames } from "./handed-imports.js";
+import { wholeModules, type Found } from "./handed-modules.js";
 import {
   isAsked,
   isImporting,
   localValue,
-  untypedNames,
 } from "./handed-names.js";
 import { typesHandedOver } from "./handed-types.js";
 import { fromVirtual } from "./project.js";
@@ -40,7 +42,7 @@ type Callable =
   | ts.ArrowFunction
   | ts.FunctionExpression;
 /** A function by name whose untyped parameters its calls settle. */
-interface Settled {
+export interface Settled {
   place: Place;
   node: Callable;
   /** Which of its parameters are untyped. */
@@ -112,26 +114,21 @@ const FACTS = "facts";
 /** What a file hands over (`HandedFacts`). Where the compiler gives up over
  * these questions the file keeps its links, and says that it is not read. */
 export function handedFacts(state: ExtractionState): { [key: string]: Json } {
-  const { askedNames, context, file, loads, openCalls, outsideNames } = state;
-  const watched = untypedNames(file, askedNames, outsideNames);
-  const loading = loads.length > 0 && outsideNames.all.size > 0;
-  if (!watched.size && !openCalls.length && !loading) return {};
+  const { context, file } = state;
   if (context.skip.has(FACTS))
-    return { keyed: { [UNREAD_KEY]: { names: [...watched].sort() } } };
+    return { keyed: { [UNREAD_KEY]: { names: wordsOf(file.text).sort() } } };
   try {
-    return factsOf(state, watched);
+    return factsOf(state);
   } catch (error) {
     if (isStackLimit(error) || isCompilerAssertion(error))
       throw new CheckerLimit(FACTS);
     throw error;
   }
 }
-function factsOf(
-  state: ExtractionState,
-  watched: ReadonlySet<string>,
-): { [key: string]: Json } {
+function factsOf(state: ExtractionState): { [key: string]: Json } {
   const ex = state as Extraction;
-  const { askedNames, checker, context, file, loads, openCalls } = state;
+  const { askedNames, checker, context, file, loads, openCalls, program } =
+    state;
 
   const types = typesHandedOver(ex);
   const facts: HandedFacts = { values: [], types: [], units: [], open: [] };
@@ -154,8 +151,6 @@ function factsOf(
   // ----- functions and objects that hold them -----
   const settled = new Map<ts.Node, Settled | null>();
   function settledOf(declaration: ts.Node | undefined): Settled | undefined {
-    // By syntax, as every file's names are found (handed-names.ts): the calls
-    // of one that only its types show would not all be seen.
     if (!declaration || !isAsked(declaration)) return undefined;
     const known = settled.get(declaration);
     if (known !== undefined) return known ?? undefined;
@@ -214,30 +209,36 @@ function factsOf(
     ),
   );
   const places = new Map<ts.Node, number>();
-  const add = (value: Value): number => facts.values.push(value) - 1;
-  /** Values that say it all themselves, each once in the file. */
-  const plainValues = new Map<string, number>();
+  /** Each value once: a thousand calls with a new X hand over one. */
+  const known = new Map<string, number>();
+  function add(value: Value): number {
+    const text = JSON.stringify(value);
+    const same = known.get(text);
+    if (same !== undefined) return same;
+    const at = facts.values.push(value) - 1;
+    known.set(text, at);
+    return at;
+  }
   const unknown = (why: string): Value => ["unknown", why];
   /** The place of a value. One that rests on itself (`x = x.next`) finds its
    * own place taken: the join goes round until nothing new comes. */
   function valueAt(node: ts.Node, describe: () => Value): number {
-    const known = places.get(node);
-    if (known !== undefined) return known;
-    const at = add(["unknown", ""]);
+    const before = places.get(node);
+    if (before !== undefined) return before;
+    const at = facts.values.push(["unknown", ""]) - 1;
     places.set(node, at);
     const value = describe();
     facts.values[at] = value;
-    // A thousand calls with a new X hand over one value. (One that describes
-    // itself alone was not asked for meanwhile.)
-    if (at !== facts.values.length - 1 || !isPlainValue(value)) return at;
     const text = JSON.stringify(value);
-    const same = plainValues.get(text);
-    if (same === undefined) plainValues.set(text, at);
-    else {
-      facts.values.pop();
-      places.set(node, same);
+    const same = known.get(text);
+    if (same === undefined) {
+      known.set(text, at);
+      return at;
     }
-    return same ?? at;
+    // Nothing can rest on the place where nothing was described after it.
+    if (at === facts.values.length - 1) facts.values.pop();
+    places.set(node, same);
+    return same;
   }
   function valueOf(expression: ts.Expression): number {
     const node = plain(expression);
@@ -355,7 +356,11 @@ function factsOf(
         return unknown("a value that other code can set");
       return assigned(declaration, [
         "any of",
-        declaration.initializer ? [valueOf(declaration.initializer)] : [],
+        [
+          declaration.initializer
+            ? valueOf(declaration.initializer)
+            : add(["absent"]),
+        ],
       ]);
     }
     return unknown("a value that is not followed");
@@ -386,6 +391,7 @@ function factsOf(
   function typed(type: ts.Type, node: ts.Expression): Value {
     const parts = types.partsOf(type);
     if (!parts) return unknown("a type that is not known");
+    if (type.flags & ts.TypeFlags.Never) return unknown("no value at all");
     const values = parts.map((part): Value => {
       // The type of a function or an object literal is that of any that looks
       // like it: only the literal itself, or its constant, says which it is.
@@ -399,13 +405,52 @@ function factsOf(
           ));
       return [like ? "like" : "type", types.placeOf(part)];
     });
+    if (mayBeAbsent(type, node)) values.push(["absent"]);
     return values.length === 1 ? values[0]! : ["any of", values.map(add)];
   }
+  /** Whether a value can be undefined, so that a default stands in for it.
+   * Without strict checks the type does not say it. */
+  function mayBeAbsent(type: ts.Type, node: ts.Expression): boolean {
+    const { strict, strictNullChecks = strict } = program.getCompilerOptions();
+    if (strictNullChecks)
+      return (type.isUnion() ? type.types : [type]).some(
+        ({ flags }) =>
+          flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void),
+      );
+    return !(
+      ts.isLiteralExpression(node) ||
+      ts.isTemplateExpression(node) ||
+      ts.isNewExpression(node) ||
+      ts.isObjectLiteralExpression(node) ||
+      ts.isArrayLiteralExpression(node) ||
+      ts.isFunctionLike(node) ||
+      ts.isClassLike(node) ||
+      node.kind === ts.SyntaxKind.TrueKeyword ||
+      node.kind === ts.SyntaxKind.FalseKeyword ||
+      node.kind === ts.SyntaxKind.NullKeyword
+    );
+  }
   // ----- what this file does with the functions -----
-  const modules = wholeModules(
-    ex,
-    (declaration) => settledOf(declaration)?.place ?? holderAt(declaration),
-  );
+  const modules = wholeModules(ex, (declaration) => {
+    const fn = settledOf(declaration);
+    const place = fn?.place ?? holderAt(declaration);
+    return place && { place, ...(fn && { fn }) };
+  });
+  /** What a use of a name stands for: past imports, and what an object or a
+   * namespace has under it. */
+  function usedAt(name: ts.Node): Found | undefined {
+    const { parent } = name;
+    const symbol = ts.isShorthandPropertyAssignment(parent)
+      ? checker.getShorthandAssignmentValueSymbol(parent)
+      : ts.isExportSpecifier(parent)
+        ? checker.getExportSpecifierLocalTargetSymbol(parent)
+        : checker.getSymbolAtLocation(name);
+    const thing = modules.thingOf(symbol);
+    return thing && "place" in thing ? thing : undefined;
+  }
+  const { names: imported, leads } = importedNames(ex, modules);
+  const watched: ReadonlySet<string> = new Set([...askedNames, ...imported]);
+  if (leads.length) keyed.set(LEADS_KEY, { leads });
   for (const load of loads)
     for (const place of modules.loadedBy(load))
       (about(place).uses ??= []).push({
@@ -414,11 +459,8 @@ function factsOf(
       });
   for (const name of watched.size ? identifiersNamed(file, watched) : []) {
     if (isOwnName(name) || isOrdinary(name)) continue;
-    const declaration = declarationOf(name);
-    if (!declaration || ts.getNameOfDeclaration(declaration) === name) continue;
-    const fn = settledOf(declaration);
-    const holder = fn ? undefined : holderAt(declaration);
-    if (!fn && !holder) {
+    const found = usedAt(name);
+    if (!found) {
       for (const place of modules.heldBy(name))
         (about(place).uses ??= []).push({
           in: within(name),
@@ -426,22 +468,10 @@ function factsOf(
         });
       continue;
     }
-    if (isImporting(name)) {
-      if (fn) exportedAs(name, fn);
-      continue;
-    }
-    if (fn) used(name, fn);
-    else holderUsed(name, holder!);
-  }
-  /** Where `export` gives a function another name. */
-  function exportedAs(name: ts.Identifier, { place }: Settled): void {
-    const { parent } = name;
-    const alias = ts.isExportAssignment(parent)
-      ? "default"
-      : ts.isExportSpecifier(parent) && parent.name !== name
-        ? parent.name.text
-        : undefined;
-    if (alias !== undefined) (about(place).aliases ??= []).push(alias);
+    // What the module exports is told below, with its names.
+    if (isImporting(name)) continue;
+    if (found.fn) used(name, found.fn);
+    else holderUsed(name, found.place);
   }
   /** The expression a use of a name stands in: past brackets, and the
    * branches of `a ? f : g` and `f ?? g`. */
@@ -548,26 +578,36 @@ function factsOf(
     });
   }
   // ----- what this file has itself -----
-  const module = watched.size ? checker.getSymbolAtLocation(file) : undefined;
-  const exportedPlaces = module
-    ? modules.exportedOf(module).map(([, place]) => place)
-    : [];
-  const exported = new Set(exportedPlaces.map(factKey));
-  for (const name of askedNames.size
-    ? identifiersNamed(file, askedNames)
-    : []) {
-    const declaration = name.parent as ts.NamedDeclaration;
-    if (ts.getNameOfDeclaration(declaration) !== name) continue;
+  const module = checker.getSymbolAtLocation(file);
+  const exported =
+    module && modules.namesIn(module).size ? modules.exportedOf(module) : [];
+  for (const [name, place] of exported) {
+    const shows = (about(place).shows ??= []);
+    if (!shows.includes(name)) shows.push(name);
+  }
+  const declarations = [
+    ...identifiersNamed(file, askedNames)
+      .filter((name) => ts.getNameOfDeclaration(name.parent as ts.Declaration) === name)
+      .map(({ parent }) => parent),
+    // `export default function (plugin) { … }`
+    ...file.statements.filter(
+      (statement) => ts.isFunctionDeclaration(statement) && !statement.name,
+    ),
+  ];
+  for (const declaration of declarations) {
     const fn = settledOf(declaration);
     if (!fn) continue;
-    if (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Default)
-      (about(fn.place).aliases ??= []).push("default");
+    if (!module && !ts.findAncestor(declaration.parent, ts.isFunctionLike))
+      (about(fn.place).uses ??= []).push({
+        in: keyOf(file),
+        how: "a function of a script, which any script can call",
+      });
+    const returns = returned(fn.node);
     about(fn.place).own = {
       defaults: argumentParameters(fn.node).map(({ initializer }, index) =>
         initializer && fn.untyped[index] ? valueOf(initializer) : null,
       ),
-      returns: returned(fn.node),
-      ...(exported.has(factKey(fn.place)) && { exported: true }),
+      ...(returns && { returns }),
     };
   }
   /** Whether a value starts at a name of this file, or at a function: what
@@ -584,11 +624,12 @@ function factsOf(
     const local = localValue(at);
     return !!local && !(local.flags & ts.SymbolFlags.Alias);
   }
-  /** What a function gives, where its calls have no type of their own. */
-  function returned(fn: Callable): number[] {
+  /** What a function gives, where its calls have no type of their own;
+   * undefined where the type says it, or leaves it to the call. */
+  function returned(fn: Callable): number[] | undefined {
     const signature = checker.getSignatureFromDeclaration(fn);
     if (!signature || !(signature.getReturnType().flags & ts.TypeFlags.Any))
-      return [];
+      return undefined;
     if (
       fn.asteriskToken ||
       ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Async
@@ -605,9 +646,9 @@ function factsOf(
     visit(fn.body);
     return values;
   }
-  const shown = exportedPlaces.length ? context.shown() : undefined;
+  const shown = exported.length ? context.shown() : undefined;
   if (shown)
-    for (const place of exportedPlaces)
+    for (const [, place] of exported)
       (about(place).uses ??= []).push({
         in: keyOf(file),
         how:
@@ -701,9 +742,6 @@ function enclosingConstant(fn: ts.Node): ts.VariableDeclaration | undefined {
   while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
   return ts.isVariableDeclaration(at.parent) ? at.parent : undefined;
 }
-/** Whether a value rests on no other. */
-const isPlainValue = ([kind]: Value) =>
-  kind !== "any of" && kind !== "member" && kind !== "result";
 /** Whether a value rests on anything but what is not known. */
 function followed(values: readonly Value[], at: number): boolean {
   const seen = new Set<number>();
@@ -712,6 +750,7 @@ function followed(values: readonly Value[], at: number): boolean {
     seen.add(index);
     const value = values[index]!;
     switch (value[0]) {
+      case "absent":
       case "unknown":
         return false;
       case "any of":

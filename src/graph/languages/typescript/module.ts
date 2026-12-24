@@ -141,8 +141,7 @@ const KEPT_PARSES = "scoped-parses";
 const LIBRARY_FILES = "library-files";
 /** Above this estimate (ModelMemo.bytes) the memo is not kept. */
 export const MODEL_MEMO_BYTES = 64 * 1024 * 1024;
-import { COMPONENT_PATTERNS, OUTLINED_NAMES } from "./module-claims.js";
-import { matchesPattern } from "../../registry.js";
+import { OUTLINED_NAMES } from "./module-claims.js";
 import { receiverStatistics } from "./receiver-arms.js";
 import type { ModuleNames } from "./rename.js";
 import {
@@ -565,11 +564,7 @@ export function typescriptAnalysis(
       const settled = stored
         ? await joinHanded({
             stored,
-            components: contextFiles.filter(({ path }) =>
-              COMPONENT_PATTERNS.some((pattern) =>
-                matchesPattern(path, pattern),
-              ),
-            ),
+            contexts: contextFiles,
             reasons: SETTLED_REASONS,
             ...(resolutionFiles && { files: resolutionFiles }),
             linkAt: (file, place) =>

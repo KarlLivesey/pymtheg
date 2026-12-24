@@ -209,6 +209,8 @@ export interface StoredFacts {
   symbolsOf(
     paths: readonly string[],
   ): Promise<ReadonlyMap<string, readonly GraphSymbol[]>>;
+  /** Every file of the module. */
+  paths(): Promise<readonly string[]>;
   /** The module's files that could not be read, with their text. */
   failed(): Promise<readonly SourceInput[]>;
 }

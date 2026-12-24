@@ -5,6 +5,7 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import type { Extraction } from "./extract-context.js";
+import type { Settled } from "./handed-extract.js";
 import type { Place } from "./handed-facts.js";
 import { isImporting } from "./handed-names.js";
 import { identifiersNamed } from "./identifier-index.js";
@@ -17,14 +18,72 @@ export const isLoad = (node: ts.CallExpression): boolean =>
   (isDynamicImportCallee(node.expression) ||
     (ts.isIdentifier(node.expression) && node.expression.text === "require"));
 
+/** What a name can stand for that is followed: a function or an object that
+ * holds some, or a module or namespace as a whole. */
+export type Thing = Found | { module: ts.Symbol };
+/** A function that is followed, or an object that holds some. */
+export interface Found {
+  place: Place;
+  fn?: Settled;
+}
+export type WholeModules = ReturnType<typeof wholeModules>;
+/** The names a module shows such things under, those in it included. */
+const namesOf = new WeakMap<ts.Symbol, ReadonlySet<string>>();
+const noNames: ReadonlySet<string> = new Set();
+
 export function wholeModules(
   ex: Extraction,
-  /** Where a declaration is, when it is a function that is followed or an
-   * object that holds some. */
-  placeOf: (declaration: ts.Node | undefined) => Place | undefined,
+  foundAt: (declaration: ts.Node | undefined) => Found | undefined,
 ) {
   const { checker, file, program } = ex;
 
+  /** What a symbol is past its imports; undefined where that is not known. */
+  function behind(symbol: ts.Symbol): ts.Symbol | undefined {
+    const target =
+      symbol.flags & ts.SymbolFlags.Alias
+        ? checker.getAliasedSymbol(symbol)
+        : symbol;
+    return checker.isUnknownSymbol(target) ? undefined : target;
+  }
+  /** What a symbol stands for, also as a property of an object that takes it
+   * from a name (`module.exports = { run }`). */
+  function thingOf(
+    symbol: ts.Symbol | undefined,
+    seen = new Set<ts.Symbol>(),
+  ): Thing | undefined {
+    const target = symbol && behind(symbol);
+    if (!target || seen.has(target)) return undefined;
+    seen.add(target);
+    for (const declaration of target.declarations ?? []) {
+      const found = foundAt(declaration);
+      if (found) return found;
+    }
+    if (target.flags & ts.SymbolFlags.ValueModule)
+      return isCheckoutModule(target) ? { module: target } : undefined;
+    const [declaration] = target.declarations ?? [];
+    if (!declaration) return undefined;
+    if (ts.isShorthandPropertyAssignment(declaration))
+      return thingOf(
+        checker.getShorthandAssignmentValueSymbol(declaration),
+        seen,
+      );
+    const value = ts.isPropertyAssignment(declaration)
+      ? declaration.initializer
+      : ts.isBinaryExpression(declaration)
+        ? declaration.right
+        : ts.isPropertyAccessExpression(declaration) &&
+            ts.isBinaryExpression(declaration.parent)
+          ? declaration.parent.right
+          : undefined;
+    if (!value) return undefined;
+    if (ts.isIdentifier(value) || ts.isPropertyAccessExpression(value))
+      return thingOf(checker.getSymbolAtLocation(value), seen);
+    if (ts.isCallExpression(value) && isLoad(value)) {
+      const module = checker.getSymbolAtLocation(value.arguments[0]!);
+      return module && thingOf(module, seen);
+    }
+    return undefined;
+  }
   /** What a module exports, by name; of a module in it, all it has. */
   function exportedOf(
     module: ts.Symbol,
@@ -32,43 +91,64 @@ export function wholeModules(
   ): [name: string, place: Place][] {
     if (seen.has(module)) return [];
     seen.add(module);
-    return checker.getExportsOfModule(module).flatMap((exported) => {
-      const symbol =
-        exported.flags & ts.SymbolFlags.Alias
-          ? checker.getAliasedSymbol(exported)
-          : exported;
-      if (symbol.flags & ts.SymbolFlags.ValueModule)
-        return inCheckout(symbol)
-          ? exportedOf(symbol, seen).map(([, place]): [string, Place] => [
-              exported.name,
-              place,
-            ])
-          : [];
-      const place = placeOf(symbol.declarations?.[0]);
-      return place ? [[exported.name, place]] : [];
+    const all = checker
+      .getExportsOfModule(module)
+      .map((symbol): [string, ts.Symbol] => [symbol.name, symbol]);
+    // `module.exports = …`, `export = …`: what the module is as a whole.
+    const itself = module.exports?.get(ts.InternalSymbolName.ExportEquals);
+    if (itself) all.push(["default", itself]);
+    return all.flatMap(([name, symbol]) => {
+      const thing = thingOf(symbol);
+      if (!thing) return [];
+      if ("place" in thing) return [[name, thing.place]];
+      return exportedOf(thing.module, seen).map(([, place]): [string, Place] => [
+        name,
+        place,
+      ]);
     });
   }
-  const inCheckout = ({ valueDeclaration: source }: ts.Symbol) =>
-    !!source &&
-    ts.isSourceFile(source) &&
-    !source.isDeclarationFile &&
-    ex.inCheckout(source);
+  /** The names under which it, and the modules in it, show such things. */
+  function namesIn(module: ts.Symbol): ReadonlySet<string> {
+    const known = namesOf.get(module);
+    if (known) return known;
+    namesOf.set(module, noNames);
+    const names = new Set<string>();
+    for (const symbol of checker.getExportsOfModule(module)) {
+      const thing = thingOf(symbol);
+      if (!thing) continue;
+      if ("module" in thing) {
+        const inner = namesIn(thing.module);
+        if (!inner.size) continue;
+        for (const name of inner) names.add(name);
+      }
+      names.add(symbol.name);
+    }
+    const itself = module.exports?.get(ts.InternalSymbolName.ExportEquals);
+    if (itself && thingOf(itself)) names.add("default");
+    namesOf.set(module, names);
+    return names;
+  }
+  /** A module read as source, or a namespace in one. */
+  const isCheckoutModule = ({ declarations }: ts.Symbol) =>
+    !!declarations?.some(
+      (declaration) =>
+        !declaration.getSourceFile().isDeclarationFile &&
+        ex.inCheckout(declaration),
+    );
 
   /** What a name can use that stands for a module as a whole. */
   function heldBy(name: ts.Identifier): Place[] {
     if (
       isImporting(name) ||
+      ts.isTypeQueryNode(name.parent) ||
+      ts.isQualifiedName(name.parent) ||
       (ts.isPropertyAccessExpression(name.parent) &&
         name.parent.expression === name)
     )
       return [];
-    const symbol = checker.getSymbolAtLocation(name);
-    const module =
-      symbol && symbol.flags & ts.SymbolFlags.Alias
-        ? checker.getAliasedSymbol(symbol)
-        : symbol;
-    return module && inCheckout(module)
-      ? exportedOf(module).map(([, place]) => place)
+    const thing = thingOf(checker.getSymbolAtLocation(name));
+    return thing && "module" in thing
+      ? exportedOf(thing.module).map(([, place]) => place)
       : [];
   }
 
@@ -79,7 +159,7 @@ export function wholeModules(
     if (names?.length === 0) return [];
     return modulesOf(load.arguments[0]!).flatMap((source) => {
       const module = checker.getSymbolAtLocation(source);
-      if (!module || !inCheckout(module)) return [];
+      if (!module || !isCheckoutModule(module)) return [];
       return exportedOf(module).flatMap(([name, place]) =>
         !names || names.includes(name) ? [place] : [],
       );
@@ -149,5 +229,5 @@ export function wholeModules(
       );
     });
   }
-  return { exportedOf, heldBy, loadedBy };
+  return { behind, exportedOf, heldBy, loadedBy, namesIn, takenFrom, thingOf };
 }

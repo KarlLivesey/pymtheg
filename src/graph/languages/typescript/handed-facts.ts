@@ -6,6 +6,7 @@
 // by the function it is about; the stage that decides targets joins them
 // (handed-join.ts), with no checker.
 import type { Json, LibraryTarget } from "../../types.js";
+import type { Lead } from "./handed-leads.js";
 
 /** A declaration of the checkout: its file and symbol key. */
 export type Place = readonly [file: string, key: string];
@@ -23,6 +24,8 @@ export type Value =
   /** What a call gives, with its number of arguments (-1: not known). */
   | readonly ["result", number, number]
   | readonly ["any of", readonly number[]]
+  /** Undefined, where a default stands in for it. */
+  | readonly ["absent"]
   /** A value that is not followed, and why. */
   | readonly ["unknown", string];
 
@@ -88,9 +91,9 @@ export interface KeyedFacts {
   own?: {
     /** What an argument left out stands for (null: undefined). */
     defaults: (number | null)[];
-    returns: number[];
-    /** Another file can call it: where none does, something outside may. */
-    exported?: true;
+    /** Left out where the checker gives its calls a type of their own, or
+     * one that rests on their arguments. */
+    returns?: number[];
   };
   /** Direct calls: the symbol they are in, and a value for each argument (-1
    * for one that is typed). Of an object, the calls of its members. */
@@ -101,12 +104,14 @@ export interface KeyedFacts {
   uses?: { in: string; how: string; holder?: Place; member?: string }[];
   /** A value of the file rests on what the function returns. */
   result?: true;
-  /** Other names it is exported under (`default`: any an import gives). */
-  aliases?: string[];
+  /** The names this file's module shows it to others under (`default` too). */
+  shows?: string[];
   /** Of an object: the functions kept in it. */
   keeps?: Place[];
   /** Under `UNREAD_KEY`. */
   names?: string[];
+  /** Under `LEADS_KEY`. */
+  leads?: Lead[];
 }
 
 /** The key that finds what files say of a declaration. */
@@ -117,6 +122,8 @@ export const OPEN_KEY = "open";
 /** The key of files whose facts the compiler could not give: any function of
  * one of the `names` may be used there. */
 export const UNREAD_KEY = "unread";
+/** The key of files with imports that lead to no module the checker reads. */
+export const LEADS_KEY = "leads";
 /**
  * What several projects' readings of one file say together: the same, or that
  * the file uses these functions in ways that are not known.
@@ -134,6 +141,15 @@ export function tiedFacts(datas: readonly { [key: string]: Json }[]): {
   const names = new Set(datas.flatMap((data) => Object.keys(data.keyed ?? {})));
   names.delete(OPEN_KEY);
   names.delete(UNREAD_KEY);
+  names.delete(LEADS_KEY);
+  const leads = new Map(
+    datas.flatMap(({ keyed }) =>
+      (
+        (keyed as Record<string, KeyedFacts> | undefined)?.[LEADS_KEY]?.leads ??
+        []
+      ).map((lead) => [JSON.stringify(lead), lead] as const),
+    ),
+  );
   const unread = datas.flatMap(
     ({ keyed }) =>
       (keyed as Record<string, KeyedFacts> | undefined)?.[UNREAD_KEY]?.names ??
@@ -147,6 +163,9 @@ export function tiedFacts(datas: readonly { [key: string]: Json }[]): {
       ),
       ...(unread.length && {
         [UNREAD_KEY]: { names: [...new Set(unread)].sort() },
+      }),
+      ...(leads.size && {
+        [LEADS_KEY]: { leads: [...leads.values()] as unknown as Json },
       }),
     },
   };
@@ -162,4 +181,4 @@ export const SETTLED_REASONS: ReadonlySet<string> = new Set([
  * file no language module reads calls the function too. */
 export const unreadCallersAssumption = "no-callers-in-unread-files";
 export const unreadCallersAssumptionText =
-  "The targets are what every call of the enclosing function in the project hands over. A call from a file that is not read, such as a page with a script in it, or from a module loaded by a computed name, would not be seen.";
+  "The targets are what every call of the enclosing function in the project hands over. A call from a module loaded by a computed name, or by what is built from this project and put elsewhere, would not be seen.";

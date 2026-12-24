@@ -22,7 +22,8 @@ import type { valueReferences } from "./extract-values.js";
 import type { objectImplements } from "./extract-implements.js";
 import type { FailedMerge } from "./failed-bindings.js";
 import type { OpenCall } from "./handed-extract.js";
-import { isAsked, namesOutside, type OutsideNames } from "./handed-names.js";
+import { askedName } from "./handed-names.js";
+import { isPathArgument } from "./handed-imports.js";
 import { isLoad } from "./handed-modules.js";
 import { indexIdentifiers } from "./identifier-index.js";
 import type { Shown } from "./package-shown.js";
@@ -225,13 +226,13 @@ export interface ExtractionState {
   keys: Set<string>;
   lexicalReferences: Map<string, Set<ts.Node>>;
   scopedNames: Set<string>;
-  /** The file's functions whose untyped parameters callers settle. */
+  /** The file's functions whose untyped parameters callers settle, and its
+   * objects and namespaces that can hold one. */
   askedNames: ReadonlySet<string>;
-  /** Names under which files of the program have such functions, or objects
-   * that hold them. */
-  outsideNames: OutsideNames;
   /** Its `import("…")` and `require("…")`. */
   loads: readonly ts.CallExpression[];
+  /** Paths to modules it hands to other calls. */
+  pathArguments: readonly ts.StringLiteralLike[];
   propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[];
   moduleKey: string;
   range: (node: ts.Node) => { start: number; end: number };
@@ -306,6 +307,7 @@ export function extractionState(
   const scopedNames = new Set<string>();
   const askedNames = new Set<string>();
   const loads: ts.CallExpression[] = [];
+  const pathArguments: ts.StringLiteralLike[] = [];
   const propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[] = [];
   const collectNames = (node: ts.Node): void => {
     if (isScopedDeclaration(node)) {
@@ -321,19 +323,12 @@ export function extractionState(
       if (written) propertyWrites.push(written);
     }
     if (ts.isCallExpression(node) && isLoad(node)) loads.push(node);
-    if (isAsked(node)) {
-      const name = ts.getNameOfDeclaration(node as ts.Declaration);
-      if (name && ts.isIdentifier(name)) askedNames.add(name.text);
-    }
+    if (isPathArgument(node)) pathArguments.push(node);
+    const asked = askedName(node);
+    if (asked !== undefined) askedNames.add(asked);
   };
-  const outsideNames = namesOutside(program, file, captured);
-  // Uses of those names are looked up later: one walk serves both.
-  if (outsideNames.written.size) indexIdentifiers(file, collectNames);
-  else
-    (function walk(node: ts.Node): void {
-      collectNames(node);
-      ts.forEachChild(node, walk);
-    })(file);
+  // Uses of names are looked up later: one walk serves both.
+  indexIdentifiers(file, collectNames);
   const moduleKey = keyOf(file);
   const range = (node: ts.Node) => ({
     start: node.getStart(file),
@@ -359,8 +354,8 @@ export function extractionState(
     lexicalReferences,
     scopedNames,
     askedNames,
-    outsideNames,
     loads,
+    pathArguments,
     propertyWrites,
     moduleKey,
     range,

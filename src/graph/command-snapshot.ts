@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { constants, lstatSync } from "node:fs";
-import { open, readdir } from "node:fs/promises";
+import { open, readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { compare } from "./identity.js";
+import { compare, contentHash } from "./identity.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import { count, stage } from "./work.js";
 import {

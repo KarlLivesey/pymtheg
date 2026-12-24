@@ -16,6 +16,9 @@ interface Entries {
   patterns: RegExp[];
   /** Whether some entry has no source here. */
   open: boolean;
+  /** Whether some entry imports no other file: a bundle has all it is made
+   * of in it. */
+  alone: boolean;
 }
 const code = /\.[cm]?[jt]sx?$/;
 const declaration = /\.d\.[cm]?ts$/;
@@ -47,7 +50,7 @@ const stemOf = (file: string) =>
 export function shownFiles(
   manifests: readonly Manifest[],
   parsedConfigs: ReadonlyMap<string, ts.ParsedCommandLine>,
-  captured: { has(path: string): boolean },
+  captured: ReadonlyMap<string, string>,
 ): (path: string) => Shown {
   const packages = new Map(
     manifests.map((manifest) => [posix.dirname("/" + manifest.path), manifest]),
@@ -93,6 +96,10 @@ export function shownFiles(
       ),
     ),
   ];
+  const importsAFile = (path: string) =>
+    ts
+      .preProcessFile(captured.get(path.slice(1)) ?? "", true, true)
+      .importedFiles.some(({ fileName }) => /^\.{1,2}(?:\/|$)/.test(fileName));
   const outputsFrom = (source: string) =>
     inputsNamed(stemOf(source)).flatMap(([parsed, file]) =>
       file === source ? outputsOf(parsed, file) : [],
@@ -100,8 +107,28 @@ export function shownFiles(
   const entries = new Map<string, Entries | undefined>();
   function entriesOf(root: string, { json }: Manifest): Entries | undefined {
     if (entries.has(root)) return entries.get(root);
-    const found: Entries = { files: new Set(), patterns: [], open: false };
-    /** One entry with its conditions: shown by any that has a source. */
+    const found: Entries = {
+      files: new Set(),
+      patterns: [],
+      open: false,
+      alone: false,
+    };
+    /** The sources a file a user gets is made of. */
+    const madeOf = (path: string): readonly string[] => {
+      const direct = [
+        path,
+        ...[".js", ".cjs", ".mjs", ".ts", "/index.js", "/index.ts"].map(
+          (ending) => path + ending,
+        ),
+      ].find((at) => captured.has(at.slice(1)));
+      if (direct === undefined) return sourcesOf(path);
+      // Built output that is checked in shows functions of files it does not
+      // name.
+      if (/\.[cm]?js$/.test(direct) && !importsAFile(direct)) found.alone = true;
+      return [direct];
+    };
+    /** One entry with its conditions. Each file of it has to be led to its
+     * source: one that is not can show anything of the package. */
     const entry = (value: unknown) => {
       const targets: string[] = [];
       const visit = (item: unknown) => {
@@ -110,13 +137,13 @@ export function shownFiles(
         else if (typeof item === "string") targets.push(item);
       };
       visit(value);
-      const paths = targets.flatMap(
-        (target) => packagePath(root, target) ?? [],
-      );
-      let led = !paths.some((path) => code.test(path) || !posix.extname(path));
-      for (const path of paths) {
+      const paths = targets
+        .flatMap((target) => packagePath(root, target) ?? [])
+        .filter((path) => code.test(path) || !posix.extname(path));
+      const runs = paths.filter((path) => !declaration.test(path));
+      // Declarations say nothing that the code beside them does not show.
+      for (const path of runs.length ? runs : paths) {
         if (path.includes("*")) {
-          led = true;
           found.patterns.push(
             new RegExp(
               `^${path
@@ -127,18 +154,10 @@ export function shownFiles(
           );
           continue;
         }
-        const sources = [
-          path,
-          ...[".js", ".cjs", ".mjs", ".ts", "/index.js", "/index.ts"].map(
-            (ending) => path + ending,
-          ),
-        ].find((at) => captured.has(at.slice(1)));
-        for (const source of sources ? [sources] : sourcesOf(path)) {
-          led = true;
-          found.files.add(source);
-        }
+        const sources = declaration.test(path) ? sourcesOf(path) : madeOf(path);
+        if (!sources.length) found.open = true;
+        for (const source of sources) found.files.add(source);
       }
-      if (!led) found.open = true;
     };
     const { exports } = json;
     const named = exports && typeof exports === "object";
@@ -154,8 +173,12 @@ export function shownFiles(
         json.browser,
       ];
       if (main.some(Boolean)) entry(main);
-      else if (captured.has(posix.join(root, "index.js").slice(1)))
-        entry("./index.js");
+      else {
+        const index = ["js", "cjs", "mjs", "ts", "tsx", "jsx"]
+          .map((ending) => `./index.${ending}`)
+          .find((at) => captured.has(posix.join(root, at).slice(1)));
+        if (index) entry(index);
+      }
     }
     if (json.bin) entry(json.bin);
     const any =
@@ -185,7 +208,7 @@ export function shownFiles(
         if (seen.some((at) => found.patterns.some((one) => one.test(at))))
           return "entry";
       }
-      return found.open ? "unknown" : undefined;
+      return found.open || found.alone ? "unknown" : undefined;
     };
     const answer = shown();
     known.set(path, answer);
