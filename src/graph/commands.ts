@@ -84,6 +84,9 @@ export interface GraphRequest {
   /** An `index` that reads and analyses every file again, as after a new
    * version. The CLI's alone. */
   full?: boolean;
+  /** Set by the CLI for a full index, over all its runs: when it began. Rust
+   * build scripts that did not finish before are run again. */
+  scriptsSince?: number;
   /**
    * A sync that would start the Rust toolchain route publishes source-only
    * Rust answers instead (state `stale`, pending) unless the route's index

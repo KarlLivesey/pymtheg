@@ -52,6 +52,8 @@ export interface RunControls {
    * have; without it such a record is as good as a new one.
    */
   joined?: boolean;
+  /** See `ToolchainRequest.scriptsSince`. */
+  scriptsSince?: number;
 }
 
 /**
