@@ -38,6 +38,7 @@ const sharedTables = `CREATE TABLE word(id INTEGER PRIMARY KEY,text TEXT NOT NUL
  * reads and what answers meanwhile. */
 const parsedTables = `CREATE TABLE parsed_file(${resultHead},${resultBody},links TEXT NOT NULL);
   CREATE TABLE parsed_symbol${symbolColumns};`;
+const factKeys = `(key TEXT NOT NULL,file INTEGER NOT NULL,PRIMARY KEY(key,file)) WITHOUT ROWID`;
 /** The graph. A parsed link's public id follows from its key, so only an
  * added link stores one. A link's `data` stays as it was analysed; where a
  * decision changed it, `link_data` holds the decided version (null: none).
@@ -51,7 +52,7 @@ const graphTables = {
   candidate: `(link INTEGER NOT NULL,symbol INTEGER NOT NULL,PRIMARY KEY(link,symbol)) WITHOUT ROWID`,
   library: `(id INTEGER PRIMARY KEY,public BLOB NOT NULL,ecosystem TEXT NOT NULL,unit TEXT NOT NULL,symbol TEXT,version TEXT,version_source TEXT,evidence TEXT NOT NULL)`,
   library_use: `(link INTEGER NOT NULL,library INTEGER NOT NULL,PRIMARY KEY(link,library)) WITHOUT ROWID`,
-  fact_key: `(key TEXT NOT NULL,file INTEGER NOT NULL,PRIMARY KEY(key,file)) WITHOUT ROWID`,
+  fact_key: factKeys,
   file_pair: `(src INTEGER NOT NULL,dst INTEGER,kind INTEGER NOT NULL,state INTEGER NOT NULL,links INTEGER NOT NULL)`,
 };
 
@@ -74,6 +75,11 @@ export function emptyGraph(db: DatabaseSync): void {
   db.exec("CREATE INDEX library_public ON library(public)");
 }
 
+/** Adds the rows of `fact_key` to a graph without them, empty. */
+export function createFactKeys(db: DatabaseSync, finished: boolean): void {
+  db.exec(`CREATE TABLE fact_key${factKeys};${finished ? factKeyIndex : ""}`);
+}
+
 /** Finds a symbol by its public id: the first 8 bytes tell nearly all apart. */
 const publicIndex = (table: string) =>
   `CREATE INDEX IF NOT EXISTS ${table}_public ON ${table}(substr(public,1,8));`;
@@ -91,6 +97,7 @@ export function indexSymbolIds(db: DatabaseSync): void {
 /** The graph's other indexes, each built once from the finished rows. SQLite
  * counts open and library links from `link_state` only in a query that says
  * `state<2` too. */
+const factKeyIndex = "CREATE INDEX fact_key_file ON fact_key(file);";
 const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX symbol_identity ON symbol(identity) WHERE identity IS NOT NULL;
   CREATE INDEX symbol_kind ON symbol(kind);
@@ -101,7 +108,7 @@ const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX library_unit ON library(unit,symbol);
   CREATE INDEX library_use_library ON library_use(library);
   CREATE INDEX result_problem ON result(status) WHERE ${problemStatus};
-  CREATE INDEX fact_key_file ON fact_key(file);
+  ${factKeyIndex}
   CREATE INDEX file_pair_dst ON file_pair(dst);`;
 
 /** The links from each file to each other, by kind and class (what
