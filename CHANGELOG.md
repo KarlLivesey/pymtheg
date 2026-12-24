@@ -1,5 +1,40 @@
 # Changes
 
+## 0.9.10
+
+This release brings back correct answers that 0.9.8 and 0.9.9 withheld, links more code in TypeScript checkouts that have not been built, and makes many indexes after an edit much shorter. In a large, trusted Rust project, a step that could take half an hour now takes less than a minute.
+
+Upgrading from 0.9.9 does not change your planning database. Your Rust, TypeScript and JavaScript code is indexed again at the next sync; Go files that did not change keep their index. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.9 kept are used again if the tools and the project's inputs are still the same. The facts about a Rust project's dependencies are made once more at the first index. If the command line says that the Rust toolchain is stale, run `pymtheg graph index`.
+
+### TypeScript and JavaScript
+
+- After many edits inside a function of a TypeScript file, Pymtheg now analyses only the files that the edit can affect. Before, changing a string, a number or a local variable could have every file analysed again. In our tests, an index after changing a string took 70% less processor work in mermaid and 84% less in vite (#2653).
+- Other edits still have all files analysed: most edits in a JavaScript file, edits that change a type which nearly all files see, many edits in a file that more than 16 TypeScript projects load, and some edits that add a line to a function (#2653).
+- In a checkout that has not been built, an import that points into the missing output folder now leads to the source file that the TypeScript settings name for it. In yargs, 3,011 more links have an answer (#2648).
+- In a checkout that has not been built, an import of one of its packages by its package name now leads to the source, where the package's `package.json` and TypeScript settings name one source for it. In our tests, 2,212 more links in ten projects have their target; two lost theirs (#2659).
+- Since 0.9.8, some calls had no target although it was certain, mostly calls of library members such as `expect(x).toBe(…)`. In our tests, 1,902 links in ten projects have their answer again, 1,653 of them in redux-toolkit, and 417 more in react-router and react-hook-form (#2647, #2660).
+- A test file that no TypeScript config includes now sees the type packages that the nearest config names in `types`, unless such a package changes what the file already uses. In our tests, 883 more links have their target, among them 462 in nest and 411 in vite; a first index takes about 2% more processor work there (#2655).
+- TypeScript projects of a repository that get the same answers now share more work, and Pymtheg checks for each of them that the answers are the same. With packages installed, a first index took 14% less processor work than with 0.9.9 on astro and 13% less on vite (#2644, #2657).
+
+### Rust
+
+- In a trusted Rust project, the pass with the answers from rust-analyzer could take very long on a large project in 0.9.6 to 0.9.9. On Vector, with 403,000 links, one step of it took about half an hour; it now takes less than a minute (#2661).
+- In a trusted Rust project, an index works out its links once, not twice. In one run of each, a first index of axum, which includes the run of rust-analyzer, took 6% less processor work than with 0.9.9 (#2643).
+- A full index of a large Rust project needs less memory. On Vector without rust-analyzer, its peak was about 3,000 MiB, against 3,350 before (#2652).
+- With `"rustAllFeatures": true`, 0.9.9 withheld correct answers in functions that use a type or a macro which another build writes differently. In our tests, 1,210 calls in clap have their answer again (#2654, #2663).
+- When rust-analyzer's answer holds in one build only, the link now names it as a possible target, with the reason `differs-by-build` (#2650).
+- After an update of Pymtheg, the facts about a Rust project's dependencies are kept unless the code that makes them changed. This helps from the next update on (#2649).
+
+### Fixes
+
+- When two TypeScript projects with an empty `types` list had different versions of a type package that a file names, both got the version of the first. This is fixed (#2645).
+- A `tsconfig.json` with a value the compiler cannot read, such as `null` in a list of `paths`, made an index run without end. The files of that config now fail with the compiler's message, and the rest is indexed (#2651).
+- After an index of a trusted Rust project was stopped, the next one took longer than needed. This is fixed (#2646).
+- A plan could report a planned call as missing in Rust code where a macro declares its target. It now says that it cannot confirm the call (#2654).
+- In Studio, the keyboard focus stays in the source under "Linked code" while the links are read again (#2641).
+
 ## 0.9.9
 
 This release leaves the inside of minified functions out of the code graph. In trusted Rust projects, an index that uses the answers from rust-analyzer repeats less work. In our tests, a first index of pocketbase, which has 17 files with minified code, took 55% less processor work than with 0.9.8.
