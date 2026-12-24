@@ -103,12 +103,13 @@ export function RecordCodeLinks({
       );
     return () => request.abort();
   }, [record, key, candidateAttempt]);
-  // Replacing a row closes its preview even if the id is unchanged.
-  const [preview, setPreview] = useState<
-    | Links["links"][number]
-    | Links["proposal"]
-    | RecordCandidates["candidates"][number]
-  >(null);
+  // Every read replaces the rows: the open preview is kept by what its row is
+  // about, and closes once no row is about it any more.
+  const [preview, setPreview] = useState("");
+  const previewOf = (row: string) => ({
+    open: preview === row,
+    onToggle: () => setPreview(preview === row ? "" : row),
+  });
   // An edit can fail after a newer read has already shown the saved links.
   // Its error belongs to this record, not to any particular read.
   const [editError, setEditError] = useState("");
@@ -272,10 +273,7 @@ export function RecordCodeLinks({
                 id={proposedId}
                 onOpenCode={onOpenCode}
                 label={`${proposal.name ?? "the proposal"} in ${proposal.path ?? "the planned location"}`}
-                open={preview === proposal}
-                onToggle={() =>
-                  setPreview(preview === proposal ? null : proposal)
-                }
+                {...previewOf(`proposal ${proposedId}`)}
               >
                 <button
                   type="button"
@@ -317,8 +315,7 @@ export function RecordCodeLinks({
                   <CodeLinkActions
                     id={link.ref}
                     label={`linked ${link.name} in ${link.path}`}
-                    open={preview === link}
-                    onToggle={() => setPreview(preview === link ? null : link)}
+                    {...previewOf(`link ${link.id} ${link.ref}`)}
                   >
                     <button
                       type="button"
@@ -400,8 +397,7 @@ export function RecordCodeLinks({
                     id={c.ref}
                     onOpenCode={onOpenCode}
                     label={`${c.identity} in ${c.path}`}
-                    open={preview === c}
-                    onToggle={() => setPreview(preview === c ? null : c)}
+                    {...previewOf(`candidate ${c.ref}`)}
                   >
                     <button
                       type="button"
