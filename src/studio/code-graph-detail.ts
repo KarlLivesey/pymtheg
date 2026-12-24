@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One node of Studio's code graph in detail: its links in and out counted by
 // kind and class, its note, and its stored source.
+import { sourceDigestOf } from "../architecture/code-links-fingerprint.js";
 import { isProblemScope, type ProblemScope } from "../shared/graph-problems.js";
 import { lineOf } from "../shared/lines.js";
 import { nearMatches, selectSymbols } from "../graph/command-queries-select.js";
@@ -51,6 +52,9 @@ export interface NodeDetail extends LinkHints {
 }
 export interface SymbolSource {
   id: string;
+  /** What a link to it says it is about (`sourceDigest`), where it is read
+   * by itself. */
+  digest?: string;
   file: string;
   line: number;
   endLine: number;
@@ -185,7 +189,11 @@ export function symbolSource(
   const symbol = graphStore.getSymbol(store, id);
   if (!symbol) return null;
   const file = fileSource(store, symbol.file, cache);
-  return excerpt(symbol, file);
+  const beside = graphStore.findSymbols(store, { file: symbol.file });
+  return {
+    ...excerpt(symbol, file),
+    digest: sourceDigestOf(symbol, file.text, beside),
+  };
 }
 
 function declarationLine(file: GraphSource, offset: number) {

@@ -23,9 +23,14 @@ export function CopyText({
   const manual = useRef<HTMLInputElement>(null);
   const excerpt = useRef<HTMLTextAreaElement>(null);
   const latest = useRef(0);
-  const [result, setResult] = useState<
-    { mode: "copied"; attempt: number } | { mode: "manual" }
+  const [answered, setResult] = useState<
+    { text: string } & (
+      | { mode: "copied"; attempt: number }
+      | { mode: "manual" }
+    )
   >();
+  // An answer about a text that has changed since says nothing of this one.
+  const result = answered?.text === text ? answered : undefined;
   // Each failed attempt can select the text, unless the user has moved on
   // while the browser was asking for clipboard access.
   useLayoutEffect(() => {
@@ -37,9 +42,10 @@ export function CopyText({
     const attempt = ++latest.current;
     try {
       await navigator.clipboard.writeText(text);
-      if (attempt === latest.current) setResult({ mode: "copied", attempt });
+      if (attempt === latest.current)
+        setResult({ text, mode: "copied", attempt });
     } catch {
-      if (attempt === latest.current) setResult({ mode: "manual" });
+      if (attempt === latest.current) setResult({ text, mode: "manual" });
     }
   }
   return (
