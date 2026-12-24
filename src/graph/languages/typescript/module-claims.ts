@@ -70,6 +70,8 @@ export const statistics = {
   libraryParses: 0,
   /** Files a program took from the last scoped run's kept parses. */
   keptParses: 0,
+  /** Files parsed for a program, not taken from another's. */
+  parses: 0,
   /** Sessions renewed after a source-order check (analysis-extract.ts). */
   renewals: 0,
 };
