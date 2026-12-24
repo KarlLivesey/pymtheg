@@ -81,8 +81,6 @@ export interface Config {
   parsed: ts.ParsedCommandLine;
   build: string;
   assumed?: true;
-  byStem?: Map<string, string[]>;
-  commonRootProven?: boolean;
 }
 
 /** Each package's emitting configs, the packages a literal tsc build
