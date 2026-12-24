@@ -544,7 +544,7 @@ test(
 
 const SEL_CRATE = {
   "Cargo.toml":
-    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "host", "shared", "double"]\nresolver = "2"\n',
+    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "waits", "host", "shared", "double"]\nresolver = "2"\n',
   // Built without its feature, the program is not the one Cargo runs.
   "src/bin/needs.rs": "fn main() {\n    sel::make();\n}\n",
   // One crate, built with another feature for the build script.
@@ -571,8 +571,14 @@ const SEL_CRATE = {
     '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\n#[cfg(not(feature = "own"))]\npub fn plain() {}\n#[cfg(scripted)]\npub fn printed() {}\n#[cfg(not(scripted))]\npub fn printed() {}\n',
   // A build script that fails: only its own package goes without answers.
   "broken/Cargo.toml":
-    '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\n',
-  "broken/build.rs": "fn main() { std::process::exit(1) }\n",
+    '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\nlinks = "broken"\n',
+  // Its own script needs what that one prints, so it never starts.
+  "waits/Cargo.toml":
+    '[package]\nname = "waits"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nbroken = { path = "../broken" }\n',
+  "waits/build.rs": "fn main() {}\n",
+  "waits/src/lib.rs": "pub fn waits() {}\n",
+  "broken/build.rs":
+    'fn main() {\n    println!("cargo:rerun-if-changed=build.rs");\n    eprintln!("The moon\\u{7} is missing in {}.", std::env::var("CARGO_MANIFEST_DIR").unwrap());\n    panic!("no moon, no build");\n}\n',
   "broken/src/lib.rs":
     "pub fn one() {}\npub fn two() { Iterator::for_each([1].iter(), |_| one()); }\n",
   "src/lib.rs": [
@@ -767,6 +773,14 @@ test(
       assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
       assert.deepEqual(dump.state.degraded, [
         "build script of broken did not finish",
+        "build script of waits did not finish",
+      ]);
+      assert.deepEqual(dump.state.unfinishedScripts, [
+        {
+          package: "broken",
+          reason: "The moon is missing in broken. … no moon, no build",
+          waiting: 1,
+        },
       ]);
       assert.ok(
         !dump.links.some(

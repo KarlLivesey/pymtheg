@@ -15,7 +15,11 @@ import { fileFacts } from "../../identity.js";
 import type { LibraryImpls } from "./library-impls.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
 import { macroItems, withMacroItems } from "./toolchain-macro-items.js";
-import { gapOf, withoutScriptOutputs } from "./toolchain-script-gaps.js";
+import {
+  gapOf,
+  unfinishedScripts,
+  withoutScriptOutputs,
+} from "./toolchain-script-gaps.js";
 import {
   runAnalyzer,
   type AnalyzerRun,
@@ -199,6 +203,10 @@ function fillMissingSites(
   }
 }
 
+/** The request's `scriptsSince`, for a run's controls. */
+export const retried = ({ scriptsSince }: ToolchainRequest) =>
+  scriptsSince === undefined ? {} : { scriptsSince };
+
 /** The `degraded` report entries of a pass. */
 export const degraded = (run: AnalyzerRun) => [
   ...run.scriptGaps.map(
@@ -253,7 +261,7 @@ export async function allFeaturesPass(
       args.workDir,
       args.base,
       request.signal,
-      { ...args.controls, allFeatures: true },
+      { ...args.controls, ...retried(request), allFeatures: true },
       undefined,
       undefined,
       args.cacheOnly,
@@ -282,6 +290,9 @@ export async function allFeaturesPass(
     configuration,
     cached: run.cached,
     ...(degraded(run).length ? { degraded: degraded(run) } : {}),
+    ...(run.scriptGaps.length
+      ? { unfinishedScripts: unfinishedScripts(run.scriptGaps) }
+      : {}),
   };
   if (partial.length)
     return {
