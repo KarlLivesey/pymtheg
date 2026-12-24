@@ -44,33 +44,37 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     return symbol?.declarations ?? [];
   }
 
-  const bases = new Map<ts.Declaration, boolean>();
-  /** Whether what a class or interface extends, if anything, is ordered. */
-  function orderedBases(declaration: ts.Declaration, depth: number): boolean {
-    if (!ts.isInterfaceDeclaration(declaration) && !ts.isClassLike(declaration))
-      return true;
-    let known = bases.get(declaration);
-    if (known === undefined) {
-      known = (declaration.heritageClauses ?? []).every(
-        ({ token, types }) =>
-          token !== ts.SyntaxKind.ExtendsKeyword ||
-          types.every((type) => ordered(type, depth + 1)),
-      );
-      bases.set(declaration, known);
-    }
-    return known;
+  const orders = new Map<ts.Declaration, boolean>();
+  /** Whether the type a declaration names is ordered, with all it extends.
+   * One that leads back to itself, which the compiler reports, is not. */
+  function declaredOrder(
+    declaration:
+      | ts.TypeAliasDeclaration
+      | ts.InterfaceDeclaration
+      | ts.ClassDeclaration,
+  ): boolean {
+    const known = orders.get(declaration);
+    if (known !== undefined) return known;
+    orders.set(declaration, false);
+    const found = ts.isTypeAliasDeclaration(declaration)
+      ? ordered(declaration.type)
+      : (declaration.heritageClauses ?? []).every(
+          ({ token, types }) =>
+            token !== ts.SyntaxKind.ExtendsKeyword || types.every(ordered),
+        );
+    orders.set(declaration, found);
+    return found;
   }
   /**
    * Whether a written type says the order of all it merges: it is a class, an
    * interface, a literal or a function, or is put together of such types.
    * What a type parameter or a condition stands for is written elsewhere.
    */
-  function ordered(type: ts.TypeNode | undefined, depth = 0): boolean {
-    // An alias of itself, which the compiler reports, has no order.
-    if (!type || depth > 50) return false;
-    if (ts.isParenthesizedTypeNode(type)) return ordered(type.type, depth + 1);
+  function ordered(type: ts.TypeNode | undefined): boolean {
+    if (!type) return false;
+    if (ts.isParenthesizedTypeNode(type)) return ordered(type.type);
     if (ts.isIntersectionTypeNode(type) || ts.isUnionTypeNode(type))
-      return type.types.every((part) => ordered(part, depth + 1));
+      return type.types.every(ordered);
     if (
       ts.isTypeReferenceNode(type) ||
       ts.isExpressionWithTypeArguments(type)
@@ -81,14 +85,7 @@ export function mergedOverloads(checker: ts.TypeChecker) {
           ts.isClassDeclaration(declaration) ||
           ts.isTypeAliasDeclaration(declaration),
       );
-      return (
-        types.length > 0 &&
-        types.every((declaration) =>
-          ts.isTypeAliasDeclaration(declaration)
-            ? ordered(declaration.type, depth + 1)
-            : orderedBases(declaration, depth),
-        )
-      );
+      return types.length > 0 && types.every(declaredOrder);
     }
     return (
       ts.isTypeLiteralNode(type) ||
@@ -98,14 +95,25 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       type.kind === ts.SyntaxKind.UndefinedKeyword
     );
   }
-  /** Whether a value's type is no intersection, nor extends an unordered one:
-   * a member it has, it has from one place or in a written order. */
-  const oneOwner = (type: ts.Type): boolean => {
-    const plain = checker.getApparentType(checker.getNonNullableType(type));
-    if (plain.isUnion()) return plain.types.every(oneOwner);
+  /**
+   * Whether a member stands among those the owner's own declaration writes,
+   * or a module exports. A type the compiler made (mapped, spread) has copies
+   * of members that others declare, and one that extends has theirs.
+   */
+  const ownMember = (owner: ts.Type, member: ts.Symbol): boolean => {
+    const plain = checker.getApparentType(checker.getNonNullableType(owner));
+    if (plain.isUnion())
+      return plain.types.every((part) => {
+        const own = checker.getPropertyOfType(part, member.name);
+        return !!own && ownMember(part, own);
+      });
+    if (plain.isIntersection()) return false;
+    const { members, exports } = plain.symbol ?? {};
+    const own =
+      members?.get(member.escapedName) ?? exports?.get(member.escapedName);
     return (
-      !plain.isIntersection() &&
-      !!plain.symbol?.declarations?.every((one) => orderedBases(one, 0))
+      !!own?.declarations &&
+      !!member.declarations?.every((one) => own.declarations!.includes(one))
     );
   };
   /** Whether the type a declaration gives is written there, order and all. */
@@ -157,7 +165,7 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       return false;
     if (!member) return true;
     return (
-      oneOwner(checker.getTypeAtLocation(value.expression)) ||
+      ownMember(checker.getTypeAtLocation(value.expression), symbol) ||
       writtenOrder(value.expression, depth + 1)
     );
   }

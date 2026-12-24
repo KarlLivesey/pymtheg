@@ -166,6 +166,11 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     "interface V { get(): X & Y } interface W { get(): Y & X }",
     "declare const twice: Merge<V | W>;",
     "twice.get().close();",
+    "type Flat<T> = { [K in keyof T]: T[K] } & {};",
+    "declare const flat: Flat<Merge<X | Y>>;",
+    "flat.open().close();",
+    "const spread = { ...use(px, py), extra: 1 };",
+    "spread.open().close();",
     "interface Extended extends Merge<X | Y> { z: 1 }",
     "declare const extended: Extended;",
     "extended.open().close();",
@@ -237,7 +242,7 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
           const merges = graphStore
             .linksForFile(store, "src/unwritten.ts")
             .filter(({ targetName }) => targetName.endsWith(".close"));
-          assert.equal(merges.length, 13);
+          assert.equal(merges.length, 15);
           for (const { data, range } of merges)
             assert.deepEqual(
               [data.reason, data.targets.map(({ key }) => key)],
