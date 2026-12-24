@@ -71,10 +71,10 @@ export function openStaging(limitBytes = heldBytesLimit()): ParseStaging {
   );
   db.exec("CREATE INDEX graph_results_module ON graph_results(module)");
   db.exec(
-    "CREATE TABLE graph_decisions(file TEXT NOT NULL,resolutions INTEGER NOT NULL,links INTEGER NOT NULL,body TEXT NOT NULL)",
+    "CREATE TABLE graph_decisions(module TEXT NOT NULL,file TEXT NOT NULL,resolutions INTEGER NOT NULL,links INTEGER NOT NULL,body TEXT NOT NULL)",
   );
   db.exec("CREATE TABLE graph_links(file INTEGER PRIMARY KEY,body TEXT)");
-  db.exec("CREATE INDEX graph_decisions_file ON graph_decisions(file)");
+  db.exec("CREATE INDEX graph_decisions_file ON graph_decisions(module,file)");
   return {
     db,
     pending: new Map(),
@@ -402,15 +402,17 @@ export interface FileDecisions {
   links: AddedLink[];
 }
 
-/** Stages the decisions a resolver emitted for links in `file`. */
+/** Stages the decisions a module emitted for links in its `file`. */
 export function stageDecisions(
   staging: ParseStaging,
+  module: string,
   file: string,
   decisions: FileDecisions,
 ): void {
   staging.db
-    .prepare("INSERT INTO graph_decisions VALUES (?,?,?,?)")
+    .prepare("INSERT INTO graph_decisions VALUES (?,?,?,?,?)")
     .run(
+      module,
       file,
       decisions.resolutions.length,
       decisions.links.length,
@@ -418,17 +420,18 @@ export function stageDecisions(
     );
 }
 
-/** The staged decisions for links in these files, in the order staged. */
+/** A module's staged decisions for links in these files, in the order staged. */
 export function stagedDecisionsAt(
   staging: ParseStaging,
+  module: string,
   paths: readonly string[],
 ): FileDecisions {
   const out: FileDecisions = { resolutions: [], links: [] };
   for (const row of staging.db
     .prepare(
-      "SELECT body FROM graph_decisions WHERE file IN (SELECT value FROM json_each(?)) ORDER BY rowid",
+      "SELECT body FROM graph_decisions WHERE module=? AND file IN (SELECT value FROM json_each(?)) ORDER BY rowid",
     )
-    .iterate(JSON.stringify(paths))) {
+    .iterate(module, JSON.stringify(paths))) {
     const group = JSON.parse(row.body as string) as FileDecisions;
     for (const decision of group.resolutions) out.resolutions.push(decision);
     for (const link of group.links) out.links.push(link);
@@ -436,25 +439,31 @@ export function stagedDecisionsAt(
   return out;
 }
 
-/** How many decisions and added links are staged, over every file. */
-export function stagedDecisionTotals(staging: ParseStaging): {
+/** How many of a module's decisions and added links are staged. */
+export function stagedDecisionTotals(
+  staging: ParseStaging,
+  module: string,
+): {
   resolutions: number;
   links: number;
 } {
   const row = staging.db
     .prepare(
-      "SELECT coalesce(sum(resolutions),0) AS r, coalesce(sum(links),0) AS l FROM graph_decisions",
+      "SELECT coalesce(sum(resolutions),0) AS r, coalesce(sum(links),0) AS l FROM graph_decisions WHERE module=?",
     )
-    .get()!;
+    .get(module)!;
   return { resolutions: Number(row.r), links: Number(row.l) };
 }
 
-/** Every staged decision and added link, in the order staged. */
-export function allStagedDecisions(staging: ParseStaging): FileDecisions {
+/** A module's staged decisions and added links, in the order staged. */
+export function allStagedDecisions(
+  staging: ParseStaging,
+  module: string,
+): FileDecisions {
   const out: FileDecisions = { resolutions: [], links: [] };
   for (const row of staging.db
-    .prepare("SELECT body FROM graph_decisions ORDER BY rowid")
-    .iterate()) {
+    .prepare("SELECT body FROM graph_decisions WHERE module=? ORDER BY rowid")
+    .iterate(module)) {
     const group = JSON.parse(row.body as string) as FileDecisions;
     for (const decision of group.resolutions) out.resolutions.push(decision);
     for (const link of group.links) out.links.push(link);
@@ -462,7 +471,7 @@ export function allStagedDecisions(staging: ParseStaging): FileDecisions {
   return out;
 }
 
-/** Releases every staged decision. */
-export function clearDecisions(staging: ParseStaging): void {
-  staging.db.exec("DELETE FROM graph_decisions");
+/** Releases a module's staged decisions. */
+export function clearDecisions(staging: ParseStaging, module: string): void {
+  staging.db.prepare("DELETE FROM graph_decisions WHERE module=?").run(module);
 }

@@ -10,6 +10,7 @@ import { contentHash, fileFacts } from "../dist/graph/identity.js";
 import { executeGraph } from "../dist/graph/commands.js";
 import { formatGraph } from "../dist/cli/graph.js";
 import * as graphStore from "../dist/graph/store.js";
+import { storagePath } from "../dist/storage/local.js";
 import { writeRun } from "./graph-write-run.mjs";
 
 function synthetic(module, names, drafts, run, text = "x".repeat(200)) {
@@ -278,6 +279,122 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     });
     assert.equal(repaired.counts.partial, 0);
     assert.equal(repaired.sync.mode, "updated");
+    // Minified code: the graph has what stands outside its function bodies,
+    // and says so. The same code on short lines is all there, and so is code
+    // beside a long line of data or a long comment.
+    const bundle = [
+      "export function run(){return deep()}function deep(){return 1}",
+      "export const made=(()=>{function hidden(){}return{hidden}})();",
+      "export const make=()=>{return function inner(){}};",
+      "export const factory=()=>({run(){return 1}});",
+      'import{target}from"./far.js";export function bridge(){target()}',
+      ...Array.from(
+        { length: 900 },
+        (_, i) => `function f${i}(a){return a+${i}}`,
+      ),
+    ];
+    await writeFile(
+      join(root, "use.js"),
+      'import {run,made,make,factory,bridge} from "./bundle.js";\nrun();\nmade.hidden();\nmake()();\nfunction go(){const {run:call}=factory();call()}\nconst plain=()=>({run(){return 2}});\nfunction either(flag){const {run:one}=flag?plain():factory();one()}\nexport function start(){bridge()}\n',
+    );
+    await writeFile(join(root, "far.js"), "export function target() {}\n");
+    const numbers = "0,".repeat(11_000);
+    await writeFile(
+      join(root, "icon.tsx"),
+      `const label = () => "x";\nexport const Icon = () => (\n  <svg>\n    {/* <path d="${numbers}"/> */}\n    {label()}\n  </svg>\n);\n`,
+    );
+    await writeFile(
+      join(root, "table.js"),
+      `const bytes=[${numbers}];\nconst decode = (b) => b;\nexport const all = [${numbers}].map((i) => {\n  return decode(bytes[i]);\n});\n`,
+    );
+    const graph = (command, ...args) => executeGraph({ command, args, root });
+    for (const [lines, minified] of [
+      [bundle.join(""), true],
+      [bundle.join("\n"), false],
+    ]) {
+      await writeFile(join(root, "bundle.js"), lines);
+      const known = async (command, ...args) =>
+        (await graph(command, ...args)).warnings
+          .filter((warning) => warning.code === "minified-files")
+          .flatMap((warning) => warning.files);
+      const said = minified ? ["bundle.js"] : [];
+      const inside = minified
+        ? ["unresolved", "minified-code"]
+        : ["resolved", undefined];
+      assert.deepEqual(await known("index"), said);
+      assert.deepEqual(await known("file", "bundle.js"), said);
+      assert.deepEqual(await known("file", "use.js"), []);
+      const { data, exitCode } = await graph("file", "use.js");
+      assert.equal(exitCode, 0);
+      assert.deepEqual(
+        data.links
+          .filter((link) => link.kind === "calls")
+          .map((link) => [link.targetName, link.resolution, link.data?.reason])
+          .sort(),
+        [
+          ["(expression)", ...inside],
+          ["bridge", "resolved", undefined],
+          ["call", ...inside],
+          ["factory", "resolved", undefined],
+          ["factory", "resolved", undefined],
+          ["made.hidden", ...inside],
+          ["make", "resolved", undefined],
+          ["one", ...inside],
+          ["plain", "resolved", undefined],
+          ["run", "resolved", undefined],
+        ],
+      );
+      const hidden = await graph("search", "hidden");
+      assert.equal(hidden.data.matches.length > 0, !minified);
+      for (const query of [
+        ["callers", "deep"],
+        ["explore", "deep"],
+        ["path", "deep", "bridge"],
+        // The bundle is between these two: any answer about callers says it.
+        ["callers", "target"],
+        ["path", "start", "target"],
+      ])
+        assert.deepEqual(await known(...query), said, query);
+      const { id } = search.data.matches.find((s) => s.module === "rust");
+      assert.deepEqual(await known("callers", id), []);
+      for (const [name, count] of [
+        ["deep", minified ? 0 : 1],
+        ["target", minified ? 0 : 1],
+        ["label", 1],
+        ["decode", 1],
+      ]) {
+        const { classCounts } = (await graph("callers", name)).data;
+        assert.equal(classCounts.definite, count, name);
+      }
+    }
+    // Said also of a file that is partial for another reason.
+    await writeFile(join(root, "bundle.js"), bundle.join(""));
+    await rm(join(root, "missing.json"));
+    await writeFile(
+      join(root, "tsconfig.json"),
+      JSON.stringify({
+        extends: "./missing.json",
+        compilerOptions: { allowJs: true },
+        include: ["*.js"],
+      }),
+    );
+    const { warnings } = await graph("index");
+    for (const code of ["partial-files", "minified-files"])
+      assert.ok(
+        warnings
+          .find((warning) => warning.code === code)
+          ?.files.includes("bundle.js"),
+        code,
+      );
+    const store = graphStore.openSqliteGraphStore(storagePath(root, "graph"));
+    try {
+      assert.equal(graphStore.leftOutFiles(store)?.files, 1);
+      const { status, leftOut } = graphStore.fileState(store, "bundle.js");
+      assert.equal(status, "partial");
+      assert.match(leftOut, /minified code/);
+    } finally {
+      graphStore.close(store);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

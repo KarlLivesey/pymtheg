@@ -100,9 +100,10 @@ export async function resolveModule(
     const handed = run.handedResolutions.get(module.id);
     if (handed) count(`resolve.${module.id}.handedOver`);
     if (handed === "written") return;
-    // Decisions a module emits by file wait in the run's staging.
+    // Decisions a module emits by file wait in the run's staging: those of an
+    // analysis that handed over what else it decided, or of its resolution.
     const staging = run.staging;
-    if (staging) clearDecisions(staging);
+    if (staging && !handed) clearDecisions(staging, module.id);
     const emitDecisions = staging
       ? (
           file: string,
@@ -110,7 +111,7 @@ export async function resolveModule(
             resolutions: LinkResolution[];
             links: AddedLink[];
           },
-        ) => stageDecisions(staging, file, decisions)
+        ) => stageDecisions(staging, module.id, file, decisions)
       : undefined;
     const output = handed
       ? handed
@@ -128,7 +129,7 @@ export async function resolveModule(
           )
         : [];
     const emitted = staging
-      ? stagedDecisionTotals(staging)
+      ? stagedDecisionTotals(staging, module.id)
       : { resolutions: 0, links: 0 };
     count(
       `resolve.${module.id}.resolutions`,
@@ -167,7 +168,7 @@ export async function resolveModule(
     }
     // A store that cannot take pages checks emitted decisions whole.
     if (staging && (emitted.resolutions || emitted.links)) {
-      const all = allStagedDecisions(staging);
+      const all = allStagedDecisions(staging, module.id);
       result = {
         ...result,
         resolutions: [...all.resolutions, ...result.resolutions],

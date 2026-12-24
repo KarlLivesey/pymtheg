@@ -298,6 +298,9 @@ export function CodeGraphPanel({
             : ""}
         </p>
       )}
+      {detail?.leftOut && (
+        <p className="muted">This file has {detail.leftOut}.</p>
+      )}
       {detail?.node.type === "file" &&
         (detail.status === "failed" || detail.status === "partial") && (
           <section

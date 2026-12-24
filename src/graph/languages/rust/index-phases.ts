@@ -585,11 +585,12 @@ export const rustPhases = {
     // Design B: every symbol's module-chain conditions (`test` included).
     const moduleChain = new Map<string, string[]>();
     const decide: RustDecisionScope = inScope ? { files: inScope } : {};
-    // Without the toolchain route this pass is the resolve phase's too
-    // (analyze-and-resolve.ts): it hands its decisions over with the derived
-    // links, so the resolver runs once.
-    const handOver = (!inScope || !!handOverScope) && !toolchain;
-    const answered: { id: string; data?: Json | undefined }[] = [];
+    // This pass is the resolve phase's too (analyze-and-resolve.ts): it hands
+    // its decisions over with the derived links, so the resolver runs once.
+    // Also with the toolchain route: `decideToolchain` only adds fields to a
+    // link's data, which the resolver does not read, and its answers are
+    // applied to the resolver's link by link (`withToolchainAnswers`).
+    const handOver = !inScope || !!handOverScope;
     // One reader for the analysis and the resolution it hands over: what
     // it read outside the checkout is returned with them.
     const reader =
@@ -766,7 +767,6 @@ export const rustPhases = {
                 assumes: [macroScopeAssumption],
               },
             };
-          if (whole) answered.push({ id, data: l.data });
           return u
             ? {
                 ...l,
@@ -786,14 +786,34 @@ export const rustPhases = {
             : l;
         });
     }
+    const decided = toolchain
+      ? decideToolchain(
+          updated,
+          facts,
+          byPath,
+          new Map(resolutions.map((r) => [r.linkId, r])),
+          toolchain,
+          moduleGated,
+          moduleTwin,
+          moduleChain,
+        )
+      : undefined;
     const handedOver = whole && {
-      resolutions: withToolchainAnswers(answered, whole.resolutions),
+      resolutions: withToolchainAnswers(
+        updated.flatMap((f, i) =>
+          (byPath.get(f.path)?.result.links ?? []).map(({ data }, j) => ({
+            id: facts[i]!.links[j]!.id,
+            data,
+          })),
+        ),
+        whole.resolutions,
+      ),
       links: whole.derived.map(rawLink),
       missingLinkReason: "analysis-resolution-disagreement",
     };
     // Each analysed file records a digest of its decisions, which a later
     // scoped analysis compares with its own (scopedAnalysis).
-    if (handedOver) {
+    if (handedOver && !toolchain) {
       const fileOf = new Map<string, string>();
       updated.forEach((f, i) =>
         facts[i]!.links.forEach((link) => fileOf.set(link.id, f.path)),
@@ -821,20 +841,7 @@ export const rustPhases = {
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
       ...(reuse ? { keptSetupReused: true as const } : {}),
-      ...(toolchain
-        ? {
-            toolchain: decideToolchain(
-              updated,
-              facts,
-              byPath,
-              new Map(resolutions.map((r) => [r.linkId, r])),
-              toolchain,
-              moduleGated,
-              moduleTwin,
-              moduleChain,
-            ),
-          }
-        : {}),
+      ...(decided ? { toolchain: decided } : {}),
     };
   },
   resolve(

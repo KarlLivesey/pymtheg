@@ -33,6 +33,8 @@ export interface NodeDetail extends LinkHints {
   status: string | null;
   /** First recorded problem for a failed or partially indexed file. */
   diagnostic?: string;
+  /** What the graph leaves out of the file on purpose. */
+  leftOut?: string;
   /** The reported line and its neighbours from the indexed file. */
   problemSource?: SourceContext;
   /** Adjacent failed or partial files in project path order. */
@@ -156,6 +158,7 @@ export function nodeDetail(
         typeof file.diagnosticStart === "number" &&
         problemSource(fileSource(store, path, cache), file.diagnosticStart)),
     }),
+    ...(file?.leftOut && { leftOut: file.leftOut }),
     ...((file?.status === "failed" || file?.status === "partial") &&
       problemNeighbours(store, path)),
     line: null,

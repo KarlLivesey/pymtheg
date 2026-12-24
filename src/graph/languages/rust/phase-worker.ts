@@ -3,8 +3,15 @@ import "../../../shared/quiet-warnings.js";
 import { parentPort, workerData } from "node:worker_threads";
 import { rustPhases } from "./index.js";
 import { prepareDependencyParser } from "./dependency-facts.js";
-import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
-import type { AddedLink, LinkResolution } from "../../types.js";
+import {
+  DECISION_PAGE,
+  decisionGroups,
+  linksOf,
+  pagesOf,
+  withoutDecisions,
+  type ParsedLink,
+} from "./decision-groups.js";
+import type { AnalyzedFile } from "../../types.js";
 import type {
   PartMessage,
   PhaseMessage,
@@ -43,41 +50,35 @@ try {
       : request.phase === "analyzeScoped"
         ? rustPhases.analyzeScoped(request.context)
         : rustPhases.resolve(request.context);
-  // A result whose files go back a page at a time: the receiving thread
-  // never decodes them all at once.
-  const files = (result as { files?: unknown[] }).files;
-  const decided = (
-    result as {
-      result?: { resolutions?: LinkResolution[]; links?: AddedLink[] };
-    }
-  ).result;
-  if (
-    request.pagedDecisions &&
-    Array.isArray(decided?.resolutions) &&
-    Array.isArray(decided.links)
-  ) {
-    // The decisions go back grouped by file, a page of files at a time.
-    const links =
-      (request.context as { links?: { id: string; file: string }[] }).links ??
-      [];
-    const groups = decisionGroups(links, decided.resolutions, decided.links);
-    for (let start = 0; start < groups.length; start += DECISION_PAGE)
-      send({
-        kind: "decisions",
-        groups: groups.slice(start, start + DECISION_PAGE),
-      });
-    send({
-      kind: "done",
-      result: {
-        ...result,
-        result: { ...decided, resolutions: [], links: [] },
-      } as unknown as typeof result,
-    });
-  } else if (request.pagedFiles && Array.isArray(files)) {
-    for (let start = 0; start < files.length; start += FILE_PAGE)
-      send({ kind: "files", files: files.slice(start, start + FILE_PAGE) });
-    send({ kind: "done", result: { ...result, files: [] } as typeof result });
-  } else send({ kind: "done", result });
+  // A result whose files or decisions go back a page at a time: the
+  // receiving thread never decodes them all at once.
+  const files = (result as { files?: AnalyzedFile[] }).files;
+  let rest: object = result;
+  if (request.pagedDecisions && "resolution" in result && files) {
+    for (const groups of pagesOf(
+      decisionGroups(
+        linksOf(request.context.projectId, files),
+        result.resolution,
+      ),
+      DECISION_PAGE,
+    ))
+      send({ kind: "decisions", groups });
+    rest = { ...rest, resolution: withoutDecisions(result.resolution) };
+  } else if (request.pagedDecisions && "result" in result) {
+    const links = (request.context as { links?: ParsedLink[] }).links ?? [];
+    for (const groups of pagesOf(
+      decisionGroups(links, result.result),
+      DECISION_PAGE,
+    ))
+      send({ kind: "decisions", groups });
+    rest = { ...rest, result: withoutDecisions(result.result) };
+  }
+  if (request.pagedFiles && files) {
+    for (const page of pagesOf(files, FILE_PAGE))
+      send({ kind: "files", files: page });
+    rest = { ...rest, files: [] };
+  }
+  send({ kind: "done", result: rest as typeof result });
 } catch (error) {
   send({
     kind: "error",

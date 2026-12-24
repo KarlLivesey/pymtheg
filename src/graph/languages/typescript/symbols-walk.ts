@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { isLeftOut, mayLeaveOut } from "./minified.js";
 import { isEntityName, unwrap } from "./symbols-syntax.js";
 
 /**
@@ -15,6 +16,8 @@ export interface Walked {
   readonly candidates: readonly ts.Node[];
   /** Its calls and `new`s, but for `import()`. */
   readonly calls: readonly (ts.CallExpression | ts.NewExpression)[];
+  /** Whether functions' bodies are left out of it (minified.ts). */
+  readonly leavesOut: boolean;
 }
 const walks = new WeakMap<ts.SourceFile, Walked>();
 
@@ -54,10 +57,16 @@ export function walkedFile(file: ts.SourceFile): Walked {
   const types = new Set<string>();
   const candidates: ts.Node[] = [];
   const calls: (ts.CallExpression | ts.NewExpression)[] = [];
+  const asked = mayLeaveOut(file);
+  let leavesOut = false;
   const value = (expression: ts.Node) => {
     if (ts.isIdentifier(expression)) values.add(expression.text);
   };
   const walk = (node: ts.Node): void => {
+    if (asked && isLeftOut(node)) {
+      leavesOut = true;
+      return;
+    }
     if (CANDIDATES.has(node.kind)) candidates.push(node);
     else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       value(node.expression);
@@ -74,9 +83,17 @@ export function walkedFile(file: ts.SourceFile): Walked {
     ts.forEachChild(node, walk);
   };
   walk(file);
-  const walked = { values, types, candidates, calls };
+  const walked = { values, types, candidates, calls, leavesOut };
   walks.set(file, walked);
   return walked;
+}
+
+/** Whether a node is in a function's body that is left out. */
+export function isInLeftOut(node: ts.Node): boolean {
+  const file = node.getSourceFile();
+  if (file.isDeclarationFile || !walkedFile(file).leavesOut) return false;
+  for (let at = node; at.parent; at = at.parent) if (isLeftOut(at)) return true;
+  return false;
 }
 
 /** Nodes whose children the visit leaves alone: module imports, exports and

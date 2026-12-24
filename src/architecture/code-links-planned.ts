@@ -247,7 +247,7 @@ export function proposeLink(
       candidates: found.slice(0, 5).map((s) => view.summarize(s)),
       reason: `${found.length > 20 ? "More than 20" : found.length} symbols match the planned location (${at}); link the intended one explicitly.`,
     };
-  if (file?.status === "partial")
+  if (file?.reason && file.status !== "failed")
     return {
       status: "unverifiable",
       reason: `${where.path} parsed only partially (${file.reason}); the planned location (${at}) cannot be checked.`,

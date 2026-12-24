@@ -110,6 +110,19 @@ test("TypeScript links to nested callbacks and object members keep their declara
         ["helper", "ambiguous", undefined],
       ]);
     }
+    // In a minified file they are not in the graph: not known, never missing.
+    const more = Array.from(
+      { length: 1200 },
+      (_, i) => `function f${i}(){g()}`,
+    );
+    await writeFile(
+      app,
+      [source(original), ...more].join("").replace(/\n/g, ""),
+    );
+    assert.deepEqual((await locations()).slice(0, 2), [
+      ["arrow", "unverifiable", undefined],
+      ["helper", "unverifiable", undefined],
+    ]);
     assert.equal(
       (await checkCodeLinks({ ...options, allowMoved: true })).passed,
       false,

@@ -21,7 +21,11 @@ import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
 import { carryResident, dropResident, residentScoped } from "./resident.js";
 import type { KeptState } from "../../session.js";
-import { DECISION_PAGE, decisionGroups } from "./decision-groups.js";
+import {
+  decisionGroups,
+  linksOf,
+  withoutDecisions,
+} from "./decision-groups.js";
 import {
   cargoInputs,
   resolutionInput,
@@ -37,7 +41,6 @@ import {
   dependencySources,
   openDependencySources,
   readsHold,
-  type DependencyReads,
   sourcesPlace,
   type DependencySources,
 } from "./dependency-source.js";
@@ -210,11 +213,9 @@ type Reads = readonly (readonly [string, string])[];
 function keepReads(
   kept: KeptState | undefined,
   output: { resolution?: unknown; dependencyReads?: Reads },
-  /** What the toolchain route read of the libraries. */
-  route: DependencyReads = new Map(),
 ) {
   if (!kept || !output.resolution || !output.dependencyReads) return;
-  const reads = [...output.dependencyReads, ...route];
+  const reads = [...output.dependencyReads];
   kept.set(CARGO_SOURCES, readsKey(), reads, { save: true });
   count("analyze.rust.dependencyReads", reads.length);
 }
@@ -364,6 +365,7 @@ const rust: LanguageModule = {
     dependencyInputs,
     linkProgress,
     emit,
+    emitDecisions,
     kept,
     reservedMemory,
   }) {
@@ -394,7 +396,6 @@ const rust: LanguageModule = {
               trusted: toolchain !== undefined,
             },
       ));
-    const libraryReads: DependencyReads = new Map();
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(
@@ -407,10 +408,7 @@ const rust: LanguageModule = {
               (await resolvedContexts()).contexts,
               checkout,
             );
-            return openLibraryImpls(
-              { ...openDependencySources(sources), reads: libraryReads },
-              sysroot,
-            );
+            return openLibraryImpls(openDependencySources(sources), sysroot);
           },
         )
       : undefined;
@@ -646,37 +644,46 @@ const rust: LanguageModule = {
         })),
       };
     }
-    const output =
-      signal && !here
-        ? await runRustPhase(
-            {
-              phase: "analyze",
-              context,
-              ...(emit ? { pagedFiles: true } : {}),
-            },
-            signal,
-            paged ? factPages(input) : undefined,
-            {
-              linkProgress,
-              onFiles: emit
-                ? (page) => {
-                    for (const file of page as AnalyzedFile[]) emit(file);
-                  }
-                : undefined,
-            },
-          )
-        : synchronousStretch(() => rustPhases.analyze(context, linkProgress));
+    const emitGroups = emitDecisions && groupsTo(emitDecisions);
+    const inWorker = !!signal && !here;
+    const output = inWorker
+      ? await runRustPhase(
+          {
+            phase: "analyze",
+            context,
+            ...(emit ? { pagedFiles: true } : {}),
+            ...(emitGroups ? { pagedDecisions: true } : {}),
+          },
+          signal,
+          paged ? factPages(input) : undefined,
+          {
+            linkProgress,
+            onFiles: emit
+              ? (page) => {
+                  for (const file of page as AnalyzedFile[]) emit(file);
+                }
+              : undefined,
+            onDecisions: emitGroups,
+          },
+        )
+      : synchronousStretch(() => rustPhases.analyze(context, linkProgress));
     count("analyze.rust.lookupCuts", output.cuts);
-    keepReads(kept, output, libraryReads);
+    // They let a later sync skip this module, which none does with a toolchain.
+    if (!toolchain) keepReads(kept, output);
     if (toolchain && output.toolchain)
       toolchain.note({
         status: "merged",
         decided: output.toolchain.counts,
         disagreements: output.toolchain.disagreements,
       });
-    return output.resolution
-      ? { files: output.files, resolution: output.resolution }
-      : output.files;
+    let { resolution } = output;
+    if (!resolution) return output.files;
+    // A worker's came by file already.
+    if (emitGroups && !inWorker) {
+      emitGroups(decisionGroups(linksOf(projectId, output.files), resolution));
+      resolution = withoutDecisions(resolution);
+    }
+    return { files: output.files, resolution };
   },
   async resolve({
     projectId,
@@ -760,6 +767,14 @@ const rust: LanguageModule = {
 };
 export default rust;
 
+/** Hands groups of decisions over one file at a time. */
+const groupsTo =
+  (emitDecisions: NonNullable<ResolutionContext["emitDecisions"]>) =>
+  (groups: DecisionGroup[]) => {
+    for (const { file, resolutions, links } of groups)
+      emitDecisions(file, { resolutions, links });
+  };
+
 /** Files' facts read and sent to the analysis worker at a time. */
 const FACT_PAGE = 256;
 /** The analysis input's facts, in path order, as the worker takes them. */
@@ -800,13 +815,7 @@ async function resolvePaged(
   root: string | undefined,
   emitDecisions?: ResolutionContext["emitDecisions"],
 ) {
-  const emitGroups = (groups: DecisionGroup[]) => {
-    for (const group of groups)
-      emitDecisions!(group.file, {
-        resolutions: group.resolutions,
-        links: group.links,
-      });
-  };
+  const emitGroups = emitDecisions && groupsTo(emitDecisions);
   // Pages are taken with `next()`: leaving a `for await` loop early would
   // close the reader, and the pages after the first link would be lost.
   const pages = paged.pages();
@@ -845,7 +854,7 @@ async function resolvePaged(
       },
       signal,
       parts(),
-      { onDecisions: emitDecisions ? emitGroups : undefined },
+      { onDecisions: emitGroups },
     );
   else {
     const input = {
@@ -862,18 +871,9 @@ async function resolvePaged(
     output = rustPhases.resolve(input);
     // Emitted by file as from a worker, so the main thread's write reads
     // a page of decisions at a time either way.
-    if (emitDecisions) {
-      const groups = decisionGroups(
-        input.links,
-        output.result.resolutions,
-        output.result.links,
-      );
-      for (let start = 0; start < groups.length; start += DECISION_PAGE)
-        emitGroups(groups.slice(start, start + DECISION_PAGE));
-      output = {
-        ...output,
-        result: { ...output.result, resolutions: [], links: [] },
-      };
+    if (emitGroups) {
+      emitGroups(decisionGroups(input.links, output.result));
+      output = { ...output, result: withoutDecisions(output.result) };
     }
   }
   count("resolve.rust.decisionFiles", files);

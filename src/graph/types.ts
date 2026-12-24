@@ -15,6 +15,8 @@ export type ParseStatus = "clean" | "partial" | "failed";
 export interface Diagnostic {
   message: string;
   range?: SourceRange;
+  /** No problem: what the graph leaves out of the file on purpose. */
+  leftOut?: true;
 }
 export interface SymbolDraft {
   /** Unique file-local key for connecting link sources. Not persistent identity. */
@@ -410,6 +412,13 @@ export interface ProjectAnalysisContext {
    * same object when it is unchanged).
    */
   reviseEmitted?: (revise: (file: AnalyzedFile) => AnalyzedFile) => void;
+  /**
+   * Present for a module that declares `emitsResolutions`, whose analysis
+   * can hand over its resolution too: takes the decisions for links in
+   * `file` and the links added in `file`, as in ResolutionContext. The
+   * `resolution` it returns holds the others.
+   */
+  emitDecisions?: ResolutionContext["emitDecisions"];
   /** All matching declared context files, including unchanged ones. Missing files are absent. */
   contextFiles: readonly ContextFile[];
   /**
@@ -586,7 +595,8 @@ export interface LanguageModule {
   readsResolutionInput?: true;
   /**
    * With `readsResolutionInput`: hands its decisions over grouped by file
-   * through `context.emitDecisions` instead of returning them all at once.
+   * through `context.emitDecisions` instead of returning them all at once,
+   * also those its analysis makes.
    */
   emitsResolutions?: true;
   /**
