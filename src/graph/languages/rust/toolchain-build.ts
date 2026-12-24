@@ -15,6 +15,10 @@ import { markedVersion, sharedKeys, type Metadata } from "./toolchain-cargo.js";
 import type { CargoRunFacts, RunOptions } from "./toolchain-cargo-run.js";
 import { cancelled, type RustInstallation } from "./toolchain-install.js";
 import {
+  scriptFailures,
+  type ScriptFailure,
+} from "./toolchain-script-messages.js";
+import {
   buildOutputs,
   packageBuilds,
   projectFile,
@@ -29,6 +33,8 @@ export interface BuiltProject {
   packages: PackageBuilds[];
   /** What the build should have made and has not. */
   missing: { scripts: string[]; macros: string[] };
+  /** Why, for the scripts that failed. */
+  failures: Map<string, ScriptFailure>;
   /** The packages an index made from the file still names alike. */
   ambiguousCrates: string[];
 }
@@ -89,6 +95,8 @@ export async function builtProject(
     /** The target it builds for in any case. */
     buildFor: string;
     features: readonly string[];
+    /** Takes the run's own folders and the user's home out of a message. */
+    shorten: (text: string) => string;
   },
 ): Promise<BuiltProject | undefined> {
   const { metadata, cfg, cfgFlags, partial } = run.cargoRun;
@@ -133,12 +141,19 @@ export async function builtProject(
     cfgFlags,
     env: configured,
   };
+  const missing = unbuilt(run.cargoRun.units, metadata, workspace.outputs);
   return {
     file: projectFile([workspace], {
       sysroot: run.sysroot,
       cargo: install.cargo,
     }),
-    missing: unbuilt(run.cargoRun.units, metadata, workspace.outputs),
+    missing,
+    failures: scriptFailures(
+      check.stderr,
+      missing.scripts,
+      metadata,
+      run.shorten,
+    ),
     ambiguousCrates: sharedKeys(metadata, markedVersion),
     packages: packageBuilds(
       workspace,

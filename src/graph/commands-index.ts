@@ -264,6 +264,9 @@ export async function runCommandIndex(
         toolchainDirectory: input.toolchainDirectory,
         toolsDirectory: input.toolsDirectory,
       }),
+      ...(request.scriptsSince === undefined
+        ? {}
+        : { scriptsSince: request.scriptsSince }),
       ...(run
         ? {
             kept: (module: LanguageModule) =>

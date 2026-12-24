@@ -106,6 +106,8 @@ export interface IndexOptions {
   rustManifest?: string;
   /** `graph.rustAllFeatures`: the Rust route's opt-in all-features pass. */
   rustAllFeatures?: boolean;
+  /** See `ToolchainRequest.scriptsSince`. */
+  scriptsSince?: number;
   /** Whether modules may download missing dependencies into a shared cache (default true). */
   fetchDependencies?: boolean;
   /** False for a sync: see ProjectAnalysisContext.refreshDependencies. */

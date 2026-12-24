@@ -308,6 +308,9 @@ export interface ToolchainRequest {
   rustManifest?: string;
   /** `graph.rustAllFeatures`: run the all-features pass. */
   rustAllFeatures?: boolean;
+  /** A kept run with unfinished build scripts counts only if it was made
+   * since: what they lacked may be installed now. In epoch milliseconds. */
+  scriptsSince?: number;
   /** C-109: this machine's declared Rust compiler inputs (never committed). */
   rustInputs?: import("../shared/config.js").RustInputs;
   /** A rebuildable directory the module may use (built helpers, caches). */
