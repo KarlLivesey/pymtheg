@@ -570,7 +570,8 @@ export interface LanguageModule {
   /**
    * Files that can use what the module reads though it cannot read them, by
    * the same rules. Only its resolver is given them, as context files with
-   * their words for text.
+   * their words for text: one that changes has links decided again
+   * (`reachedFiles`) and nothing analysed.
    */
   mentionFiles?: readonly string[];
   /**
@@ -587,6 +588,18 @@ export interface LanguageModule {
   ) => readonly string[];
   /** Requests a read-only, resolver-driven snapshot of installed declarations. */
   dependencyInputs?: true;
+  /**
+   * The files whose links a scoped analysis can decide otherwise though it
+   * did not analyse them: those that rest on facts of the ones it did, whose
+   * data was `before` and is `after` (`StoredFacts`), or on `mentionFiles`
+   * where some have changed.
+   */
+  reachedFiles?: (
+    before: ReadonlyMap<string, Json>,
+    after: ReadonlyMap<string, Json>,
+    stored: StoredFacts,
+    mentionsChanged: boolean,
+  ) => Promise<readonly string[]>;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
   incrementalAnalysis?: true;
   /** Proves it also when files came or went (`removedFiles`). */

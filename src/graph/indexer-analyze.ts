@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // One module's project analysis: its input, the call, the validation of what
 // it returned and the write of its results.
+import { storedFacts } from "./indexer-resolve-input.js";
 import { setImmediate } from "node:timers/promises";
 import { toolchainWorkDirectory } from "../project/local-trust.js";
 import { decidedByLink } from "./analysis.js";
@@ -15,6 +16,7 @@ import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   failure,
   message,
+  mentions,
   ownsContext,
   placeholder,
   read,
@@ -114,6 +116,9 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
     }),
   );
 
+const mentionsChanged = (run: AnalysisRun, module: LanguageModule) =>
+  run.changedContexts.some((path) => mentions(module, path));
+
 /**
  * Whether `module` keeps its stored analysis without being run: it may
  * reuse it (the run's completion record, `reusing`), the run's settings
@@ -125,7 +130,8 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
  * changed: its claimed files are the ones it had, none changed or is held,
  * no context it owns changed or failed, and no dependency input changed.
  * Its stored results and decisions then stand as its own reuse would give
- * them (an empty resolution scope), without reading its input. Another
+ * them (an empty resolution scope, but for `mentionFiles` that changed),
+ * without reading its input. Another
  * module's edit does not reach it: every resolver reads other modules'
  * files for their paths at most (indexer-resolve-input.ts).
  */
@@ -165,7 +171,16 @@ async function unchangedModule(
   const checked = checkDependencyInputs(run.root, recorded, { retry: true });
   if (checked.changed.length) return false;
   if (checked.restamped) run.dependencies.set(module.id, checked.current);
-  run.resolutionScopes.set(module.id, new Set());
+  const reached =
+    mentionsChanged(run, module) && run.store.filesWithFacts
+      ? await module.reachedFiles?.(
+          new Map(),
+          new Map(),
+          storedFacts(run.store, module.id),
+          true,
+        )
+      : [];
+  run.resolutionScopes.set(module.id, new Set(reached));
   run.keptAccess.kept(module)?.keepAll();
   if (module.reportsAnalysisPath && claimed.length > 0)
     (run.report.analysisPaths ??= []).push({
@@ -678,6 +693,10 @@ export async function analyzeModule(
       ? resultText(file.result) !== next
       : previousResultHashes.get(file.path) !== contentHash(next);
   };
+  const reaches =
+    scope && store.filesWithFacts ? module.reachedFiles : undefined;
+  const stored = reaches && storedFacts(store, module.id);
+  const before = await stored?.dataOf([...scope!]);
   await stage(`analyze.${module.id}.write`, () =>
     run.batched(async () => {
       // Each held file is written once: with its analysed result when the
@@ -731,6 +750,17 @@ export async function analyzeModule(
       }
     }),
   );
+  if (stored) {
+    const after = await stored.dataOf([...scope!]);
+    const reached = await reaches(
+      before!,
+      after,
+      stored,
+      mentionsChanged(run, module),
+    );
+    count(`analyze.${module.id}.filesReached`, reached.length);
+    run.resolutionScopes.set(module.id, new Set([...scope!, ...reached]));
+  }
   if (run.handedResolutions.get(module.id) === "written")
     store.decidedWritten!();
   releaseHeld(staging, { only: module.id });
