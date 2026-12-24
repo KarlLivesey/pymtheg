@@ -44,6 +44,7 @@ export function installResolvers(
     deno,
     denoSelfExport,
     entries,
+    namedSource,
     redirects,
     workspace,
   } = state;
@@ -242,6 +243,25 @@ export function installResolvers(
             return undefined;
           return workspaceOutput(lookup, route);
         };
+        /** The source the checkout names for this specifier, if one. */
+        const named = () => {
+          if ([...candidates.values()].includes("conflicting")) return result;
+          const source = namedSource(
+            selected,
+            route.target,
+            (lookups ?? []).flatMap((lookup) => {
+              const output = missingOutput(lookup);
+              return output && entries.explicitEntry(route.target, output)
+                ? [output]
+                : [];
+            }),
+            containingFile,
+            created,
+          );
+          return source && !entries.strips(route.target)
+            ? { ...result, resolvedModule: redirect(source) }
+            : result;
+        };
         for (const lookup of lookups ?? []) {
           const output = missingOutput(lookup);
           if (!output) continue;
@@ -251,7 +271,7 @@ export function installResolvers(
         if (
           ![...candidates.values()].some((proof) => typeof proof === "object")
         )
-          return result;
+          return named();
         // Expose missing explicit entries to the retry even when we have no
         // source for them. A later condition cannot displace the selected
         // declaration entry merely because the latter has no proof.
@@ -308,7 +328,7 @@ export function installResolvers(
         );
         const chosen = retry.resolvedModule;
         const proof = chosen && candidates.get(chosen.resolvedFileName);
-        if (!chosen || !proof || typeof proof !== "object") return result;
+        if (!chosen || !proof || typeof proof !== "object") return named();
         return { ...retry, resolvedModule: redirect(proof) };
       });
     if (checkoutPackageIds) {

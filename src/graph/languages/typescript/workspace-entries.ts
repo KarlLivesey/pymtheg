@@ -11,7 +11,7 @@ import {
 export { entryProvenance } from "./workspace-entries-provenance.js";
 
 export interface UnbuiltEntry {
-  proof: "tsconfig-emit" | "project-reference";
+  proof: "tsconfig-emit" | "project-reference" | "named-source";
   build: string;
   assumed?: true;
   stripInternal?: true;
@@ -67,6 +67,7 @@ export function workspaceEntries(
     available: configs.size > 0 || packages.size > 0,
     explicitEntry,
     emittedFrom,
+    strips,
     proof(root: string, output: string, plainOnly: boolean) {
       // A missing JavaScript entry cannot be checked with the options and
       // types of the TypeScript source that would emit it.
@@ -241,6 +242,15 @@ export function workspaceEntries(
     return true;
   }
 
+  /** Whether a config over this package leaves out `@internal` members. */
+  function strips(root: string) {
+    const over = [...parsedConfigs].some(
+      ([path, { options }]) =>
+        options.stripInternal &&
+        (below(root, posix.dirname(path)) || below(path, root)),
+    );
+    return over && mayStrip(root);
+  }
   function mayStrip(root: string) {
     let present = internalSources.get(root);
     if (present === undefined) {
@@ -269,6 +279,8 @@ export function workspaceEntries(
     const declared = declaredOutput(root, output);
     for (const config of configs.get(root) ?? []) {
       if (config.assumed && (plainOnly || !declared)) continue;
+      // A config that writes nothing speaks only where no other does.
+      if (config.parsed.options.noEmit && matches.length) continue;
       const { parsed } = config;
       const { options } = parsed;
       const folder = options.declarationDir ?? options.outDir;
