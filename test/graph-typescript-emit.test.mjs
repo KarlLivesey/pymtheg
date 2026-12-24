@@ -375,6 +375,73 @@ test("the checkout names the source of a package entry that is not built", async
   );
 });
 
+test("a build config that names an entry's file and one source leads to it", async () => {
+  const stated = (input, file) =>
+    `import { resolve } from "node:path";\nimport { shared } from "./shared.config.js";\nexport default tool([{ ...shared, input: ${input}, output: [{ file: ${file}, banner: read("x.js") }] }]);`;
+  const lib = (name, files) => [
+    [
+      `packages/${name}/package.json`,
+      JSON.stringify({ name, exports: "./dist/main.js" }),
+    ],
+    [
+      `packages/${name}/shared.config.js`,
+      "export const shared = { a: 'b.js' };",
+    ],
+    ...["src/one.ts", "src/two.ts", "src/main.ts"].map((file) => [
+      `packages/${name}/${file}`,
+      "export function open() {}",
+    ]),
+    ...Object.entries(files).map(([file, text]) => [
+      `packages/${name}/${file}`,
+      text,
+    ]),
+  ];
+  const here = 'resolve(import.meta.dirname, "dist/main.js")';
+  const names = ["stated", "computed", "folder", "twice", "several"];
+  await project(
+    Object.fromEntries([
+      ["package.json", '{"workspaces":["packages/*"],"type":"module"}'],
+      ...lib("stated", { "tool.config.js": stated('"src/one.ts"', here) }),
+      // The source is computed; or only the folder of the output is named.
+      ...lib("computed", { "tool.config.js": stated("find()", here) }),
+      ...lib("folder", {
+        "tool.config.js": stated('"src/main.ts"', '"dist"'),
+      }),
+      ...lib("twice", {
+        "a.config.js": stated('"src/one.ts"', here),
+        "b.config.js": stated('"src/two.ts"', here),
+      }),
+      ...lib("several", {
+        "tool.config.js": stated('["src/one.ts", "src/two.ts"]', here),
+      }),
+      [
+        "use.ts",
+        names
+          .map(
+            (name) => `import { open as ${name} } from "${name}"; ${name}();`,
+          )
+          .join("\n"),
+      ],
+    ]),
+    async (graph, report) => {
+      clean(report);
+      const [found, ...open] = names.map((name) =>
+        graph.link("use.ts", name, "calls"),
+      );
+      assert.equal(graph.target(found), "packages/stated/src/one.ts#open");
+      assert.deepEqual(found.data.assumes, [
+        "ts-unbuilt-entry-is-stated-by-build",
+      ]);
+      for (const link of open)
+        assert.deepEqual(
+          [link.resolution, link.data.reason, link.data.assumes],
+          ["unresolved", "workspace-entry-source-not-stated", undefined],
+          link.targetName,
+        );
+    },
+  );
+});
+
 test("only configured output directories establish that a workspace entry needs building", async () => {
   await project(
     {

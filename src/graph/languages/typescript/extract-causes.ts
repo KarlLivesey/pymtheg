@@ -72,6 +72,7 @@ export function failedFileCauses(state: ExtractionState) {
       const missing = reexport && bindingModuleReason(reexport);
       if (
         missing === "workspace-entry-unavailable" ||
+        missing === "workspace-entry-source-not-stated" ||
         missing === "workspace-build-output-missing"
       )
         return missing;

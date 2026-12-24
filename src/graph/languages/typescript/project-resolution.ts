@@ -45,7 +45,7 @@ export function installResolvers(
     denoSelfExport,
     entries,
     namedSource,
-    buildSource,
+    builds,
     redirects,
     workspace,
   } = state;
@@ -67,6 +67,19 @@ export function installResolvers(
     fs.files.has(real(resolved.resolvedFileName))
       ? { ...resolved, packageId: undefined }
       : resolved;
+  /** The source that a build config states for the entry that is asked for:
+   * the first of `outputs`, whatever extension the compiler looks for. */
+  function statedSource(outputs: readonly string[]) {
+    const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
+    for (const path of outputs) {
+      if (stem(path) !== stem(outputs[0]!)) break;
+      const source =
+        builds.sourceOf(path) ??
+        builds.sourceOf(path.replace(/\.d\.([cm]?)ts$/, ".$1js"));
+      if (source) return source;
+    }
+    return undefined;
+  }
   /**
    * A package's own name, imported by a file of the package. Node leads it
    * through the package's `exports`, whatever this project's settings do.
@@ -96,7 +109,9 @@ export function installResolvers(
     const lookups = own.failedLookupLocations ?? [];
     // The compiler looks for the entry with each extension in turn.
     const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
-    const outputs = lookups.filter((path) => entries.explicitEntry(root, path));
+    const outputs = lookups.filter((path) =>
+      entries.declaredOutput(root, path),
+    );
     const proof = lookups
       .filter((path) => outputs[0] && stem(path) === stem(outputs[0]))
       .map((path) => entries.proof(root, path, false))
@@ -105,7 +120,7 @@ export function installResolvers(
     return (
       proof ||
       (namedSource(specifier, root, outputs, from, created) ??
-        outputs.map((path) => buildSource(path)).find((source) => source))
+        statedSource(outputs))
     );
   }
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
@@ -260,7 +275,7 @@ export function installResolvers(
             if (source) return { ...result, resolvedModule: redirect(source) };
           }
           for (const lookup of lookups ?? []) {
-            const source = buildSource(lookup);
+            const source = builds.sourceOf(lookup);
             if (source) return { ...result, resolvedModule: redirect(source) };
           }
           return result;
@@ -318,7 +333,7 @@ export function installResolvers(
           if ([...candidates.values()].includes("conflicting")) return result;
           const outputs = (lookups ?? []).flatMap((lookup) => {
             const output = missingOutput(lookup);
-            return output && entries.explicitEntry(route.target, output)
+            return output && entries.declaredOutput(route.target, output)
               ? [output]
               : [];
           });
@@ -329,8 +344,7 @@ export function installResolvers(
               outputs,
               containingFile,
               created,
-            ) ??
-            outputs.map((path) => buildSource(path)).find((found) => found);
+            ) ?? statedSource(outputs);
           return source && !entries.strips(route.target)
             ? { ...result, resolvedModule: redirect(source) }
             : result;

@@ -2,6 +2,7 @@
 import { posix } from "node:path";
 import ts from "typescript";
 import type { Manifest } from "./workspace.js";
+import { relativeSpecifier } from "./project-paths.js";
 import {
   below,
   packageConfigs,
@@ -62,12 +63,8 @@ export function workspaceEntries(
   return {
     available: configs.size > 0 || packages.size > 0,
     explicitEntry,
+    declaredOutput,
     emittedFrom,
-    /** As `emittedFrom`, also where the folder names are not proven. */
-    mayEmit: (output: string) => {
-      const source = emitterOf(output, true)?.source;
-      return source && "/" + source;
-    },
     ownPackage,
     strips,
     proof(root: string, output: string, plainOnly: boolean) {
@@ -178,7 +175,7 @@ export function workspaceEntries(
       emitted.set(output, (known = emitterOf(output) ?? null));
     return known ?? undefined;
   }
-  function emitterOf(output: string, open = false): UnbuiltEntry | undefined {
+  function emitterOf(output: string): UnbuiltEntry | undefined {
     let found: UnbuiltEntry | undefined;
     for (const [config, parsed] of parsedConfigs) {
       const { outDir, declarationDir, noEmit, outFile } = parsed.options;
@@ -197,7 +194,7 @@ export function workspaceEntries(
           (found && found.source !== file.slice(1)) ||
           (rootDir
             ? !below(file, rootDir)
-            : !open && !composite && !closedCommonRoot(parsed))
+            : !composite && !closedCommonRoot(parsed))
         )
           return undefined;
         found ??= {
@@ -227,12 +224,53 @@ export function workspaceEntries(
     let root = posix.dirname(inputs[0]!);
     for (const file of inputs)
       while (!below(file, root)) root = posix.dirname(root);
-    for (const file of captured.keys()) {
-      if (!declaration.test(file) && !below("/" + file, root)) return false;
+    const outside = (file: string) => !below(file, root);
+    const alone =
+      ![...captured.keys()].some(
+        (file) => !declaration.test(file) && outside("/" + file),
+      ) &&
+      !(
+        parsed.options.resolveJsonModule &&
+        [...files.keys()].some(
+          (file) => file.endsWith(".json") && outside(file),
+        )
+      );
+    return alone || importsStayIn(root, inputs, parsed.options);
+  }
+
+  /** Whether the inputs, and the files they import, import none outside. */
+  function importsStayIn(
+    root: string,
+    inputs: readonly string[],
+    { paths, baseUrl, rootDirs }: ts.CompilerOptions,
+  ) {
+    if (paths || baseUrl || rootDirs) return false;
+    const own = new Set([...packages.values()].map(({ json }) => json.name));
+    const read = new Set(inputs);
+    for (const file of read) {
+      const text = captured.get(file.slice(1));
+      if (text === undefined) return false;
+      const { importedFiles, referencedFiles } = ts.preProcessFile(text);
+      const named = [
+        ...referencedFiles.map(({ fileName }) => "./" + fileName),
+        ...importedFiles.map(({ fileName }) => fileName),
+      ];
+      for (const name of named) {
+        if (!relativeSpecifier(name)) {
+          // Another package of the checkout can be read from its source.
+          const [scope, rest] = name.split("/");
+          if (own.has(scope!.startsWith("@") ? `${scope}/${rest}` : scope))
+            return false;
+          continue;
+        }
+        const at = posix.join(posix.dirname(file), name);
+        if (at !== root && !below(at, root)) return false;
+        const stem = at.replace(inputExtension, "");
+        for (const end of [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx"])
+          for (const path of [stem + end, posix.join(at, "index" + end)])
+            if (captured.has(path.slice(1))) read.add(path);
+      }
     }
-    if (parsed.options.resolveJsonModule)
-      for (const file of files.keys())
-        if (file.endsWith(".json") && !below(file, root)) return false;
     return true;
   }
 

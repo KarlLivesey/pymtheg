@@ -101,7 +101,7 @@ export interface HostState {
   workspace: ReturnType<typeof workspaceLinks>;
   entries: ReturnType<typeof workspaceEntries>;
   namedSource: ReturnType<typeof namedSources>;
-  buildSource: ReturnType<typeof buildSources>;
+  builds: ReturnType<typeof buildSources>;
   parsedConfigs: Map<string, ts.ParsedCommandLine>;
   originals: ReadonlyMap<string, string>;
   programBudget: { characters: number };

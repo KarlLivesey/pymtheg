@@ -681,6 +681,7 @@ export function projectModel(
   const syntaxFailures = new Map<string, SyntaxFailure>();
   const asked = new WeakMap<ts.CompilerHost, Set<string>>();
   const entries = workspaceEntries(manifests, emitConfigs, fs.files, originals);
+  const builds = buildSources(manifests, originals, entries.emittedFrom);
   const redirects = new WeakMap<
     ts.CompilerHost,
     Map<ts.ResolvedModuleFull, UnbuiltEntry>
@@ -704,7 +705,7 @@ export function projectModel(
     workspace,
     entries,
     namedSource: namedSources(parsedConfigs, manifests, originals),
-    buildSource: buildSources(manifests, originals, entries.mayEmit),
+    builds,
     parsedConfigs,
     originals,
     programBudget,
@@ -833,6 +834,8 @@ export function projectModel(
           if (fs.outputs.has(dir)) return true;
         return false;
       });
+      if (builds.configured(route.target))
+        return "workspace-entry-source-not-stated";
       return missingOutput
         ? "workspace-build-output-missing"
         : "workspace-entry-unavailable";
