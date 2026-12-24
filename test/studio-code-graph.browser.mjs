@@ -705,6 +705,12 @@ try {
   );
   await writeFile(join(root, "broken.ts"), "export function run( {");
   await writeFile(
+    join(root, "bundle.js"),
+    Array.from({ length: 900 }, (_, i) => `function f${i}(a){return a}`).join(
+      "",
+    ),
+  );
+  await writeFile(
     join(root, "second.ts"),
     "// Input\r\nexport function run( {",
   );
@@ -797,6 +803,20 @@ try {
   await search.press("Enter");
   await expect(problem).toContainText("Syntax error at line 1");
   await expect(problem).toBeFocused();
+  await search.fill("bundle.js");
+  await expect(results).toContainText("bundle.js");
+  await search.press("Enter");
+  await graph
+    .locator(".code-graph-node", { hasText: "bundle.js" })
+    .first()
+    .press("Space");
+  await expect(graph).toContainText("This file has functions on very long");
+  await graph
+    .locator(".code-graph-node", { hasText: "f0" })
+    .first()
+    .press("Space");
+  await graph.getByRole("button", { name: "What touches this" }).click();
+  await expect(graph).toContainText("1 file has functions on very long");
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,

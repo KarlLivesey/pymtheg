@@ -66,6 +66,8 @@ export function resolveOne(
     return differs;
   };
   const status = view.fileStatus(ref.path);
+  // Not all of the file is in the graph: a partial one, or minified code.
+  const partly = status && status.status !== "failed" ? status.reason : "";
   const inFile = view.inFile(ref.path);
   const here = inFile.filter((s) => sameIdentity(s, ref));
   let atPath =
@@ -113,12 +115,12 @@ export function resolveOne(
         ? ref.ordinal >= here.length
         : recorded !== here.length && Math.max(recorded, here.length) > 1;
     if (identical.length === 1) atPath = identical[0];
-    else if (siblingsChanged && status?.status === "partial")
+    else if (siblingsChanged && partly)
       return {
         ...base,
         state: "unverifiable",
-        unverifiableFile: { path: ref.path, reason: status.reason },
-        message: `File ${ref.path} parsed only partially (${status.reason}) and its ${ref.identity} declarations changed in number; the link cannot be checked.`,
+        unverifiableFile: { path: ref.path, reason: partly },
+        message: `File ${ref.path} parsed only partially (${partly}) and its ${ref.identity} declarations changed in number; the link cannot be checked.`,
       };
     else if (siblingsChanged)
       return {
@@ -147,12 +149,12 @@ export function resolveOne(
         : `Symbol ${ref.identity} found unchanged.`,
     };
   }
-  if (status && status.status === "partial")
+  if (partly)
     return {
       ...base,
       state: "unverifiable",
-      unverifiableFile: { path: ref.path, reason: status.reason },
-      message: `File ${ref.path} parsed only partially (${status.reason}) and the symbol was not found in it; the link cannot be checked.`,
+      unverifiableFile: { path: ref.path, reason: partly },
+      message: `File ${ref.path} parsed only partially (${partly}) and the symbol was not found in it; the link cannot be checked.`,
     };
   if (ref.macroCall && !here.length && view.writes(ref.path, ref.name)) {
     const reason =
