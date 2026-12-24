@@ -47,9 +47,15 @@ export function useArchitectureDraft() {
     [status, setStatus] = useState("Loading draft recovery…"),
     [error, setError] = useState("");
   const writer = useRef<DraftWriter | null>(null);
+  /** Whether the saved draft could not be read, and how often the design was
+   * read since this screen opened (`retry`). */
+  const unread = useRef(false);
+  const designReads = useRef(0);
   useEffect(() => {
     let live = true;
     const controller = new AbortController();
+    const before = designReads.current;
+    unread.current = false;
     void api(draftPath, undefined, controller.signal)
       .then((raw) => {
         if (!live) return;
@@ -75,7 +81,11 @@ export function useArchitectureDraft() {
         setStatus("Draft recovery ready");
       })
       .catch((e) => {
-        if (live) setError(String(e));
+        if (!live) return;
+        unread.current = true;
+        setError(String(e));
+        // The design was repaired while this waited for its answer.
+        if (designReads.current !== before) setRefreshVersion((n) => n + 1);
       });
     return () => {
       live = false;
@@ -155,9 +165,10 @@ export function useArchitectureDraft() {
       setReady(false);
       setRefreshVersion((n) => n + 1);
     },
-    /** Reads the saved draft again if it could not be read. */
+    /** The design was read: a saved draft that could not be is read again. */
     retry: () => {
-      if (error && !writer.current) setRefreshVersion((n) => n + 1);
+      designReads.current++;
+      if (unread.current) setRefreshVersion((n) => n + 1);
     },
     ready,
     restored,

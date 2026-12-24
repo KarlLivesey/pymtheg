@@ -575,12 +575,17 @@ may be UTF-8 or UTF-16 with a byte-order mark.
 ### Graph commands
 
 `pymtheg graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL]`
-(`--root`, `--json`, `--no-sync`, `--case-sensitive`, `--include-possible`,
-`--verbose`, `--depth` default 5, `--limit` default 1,000, at most 10,000). The
-MCP tools run the same commands ([code guide](code-guide.md)).
+(`--root`, `--json`, `--full`, `--no-sync`, `--case-sensitive`,
+`--include-possible`, `--verbose`, `--depth` default 5, `--limit` default 1,000,
+at most 10,000). The MCP tools run the same commands
+([code guide](code-guide.md)).
 
 - Every query first syncs the index with the files; `--no-sync` answers from
   the index as it is, with stale-file warnings. `status` never indexes.
+- `graph index --full` reads and analyses every file again, also when nothing
+  changed: for an index that looks wrong, or after a change outside the project
+  (`GOMODCACHE`, say). Rust's cached toolchain answers stay while their key
+  holds.
 - A selector is a `symbol:` ref, an exact or qualified name, or
   `path:line[:column]`. A selector that matches nothing returns up to five
   near matches. `uses UNIT [SYMBOL]` lists links to a library unit or symbol;

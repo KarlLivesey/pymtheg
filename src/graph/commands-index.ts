@@ -204,6 +204,9 @@ export async function runCommandIndex(
             : request.rustDefaultOnly
               ? { mode: "default-only" }
               : undefined;
+          // As after a run that did not finish: nothing stored is taken for
+          // unchanged.
+          if (request.full) return true;
         }
         return result;
       };
