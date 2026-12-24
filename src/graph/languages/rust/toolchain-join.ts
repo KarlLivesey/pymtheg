@@ -32,6 +32,10 @@
  * type from a type parameter). Fields and crate roots are not keyed.
  */
 import type { ParseResult } from "../../types.js";
+import {
+  builtinAttributes,
+  moduleAttributeNames,
+} from "./toolchain-builtin-attributes.js";
 import { implOwner, type LibraryImpls } from "./library-impls.js";
 import { parseSymbol, type ScipDocument } from "./scip.js";
 import { cargoVersion } from "./toolchain-cargo.js";
@@ -126,7 +130,10 @@ export interface LinkTrace {
   enclosing?: string;
   /** A second pass can fill one missing site in an otherwise indexed file. */
   configuration?: string;
-  /** The attribute macros, as written, whose expansion kept this name. */
+  /**
+   * The attributes, as written, that leave this name as it is: macros whose
+   * expansion kept it, and the language's own (toolchain-builtin-attributes).
+   */
   keptBy?: string[];
   functionKey?: string;
   /** A path's trace. */
@@ -239,9 +246,15 @@ export function joinScip(
     if (!group) answers.set(file, (group = new Map<number, string>()));
     group.set(index, id);
   };
+  const onModules = moduleAttributeNames(files);
   for (const f of files) {
     const t = texts.get(f.path)!;
     const list = occurrences.get(f.path);
+    // Where two runs index a file, one's answer at an attribute is not enough.
+    const builtin =
+      list && facts.libraryImpls && !duplicateDocuments.has(f.path)
+        ? builtinAttributes(f, t, list, facts.libraryImpls, onModules)
+        : () => [];
     let ownerIndices: Map<string, number> | undefined;
     const kept = keptNames(f, t, facts.expansions?.[f.path]);
     const trace = (
@@ -252,8 +265,11 @@ export function joinScip(
     ) => {
       recordTrace(tracer, f, f.result.links[index]!, index, siteStart, end);
       const recorded = tracer.traces.get(f.path)!.get(index)!;
-      const keptBy = kept.get(textByte(t, siteStart));
-      if (keptBy) recorded.keptBy = keptBy;
+      const keptBy = [
+        ...(kept.get(textByte(t, siteStart)) ?? []),
+        ...builtin(siteStart),
+      ];
+      if (keptBy.length) recorded.keptBy = keptBy;
       if (dispatch) recorded.dispatch = true;
     };
     f.result.links.forEach((link, index) => {
