@@ -15,6 +15,11 @@ import { join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { formatGraph } from "../dist/cli/graph.js";
 import { executeGraph } from "../dist/graph/commands.js";
+import {
+  exchanged,
+  exchanges,
+} from "../dist/graph/languages/rust/index-exchange.js";
+import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { graphConfig, graphToolchains } from "../dist/shared/config.js";
@@ -875,6 +880,94 @@ test("graph answers report the Rust route's state beside Go's", async () => {
       /none\/rust-analyzer does not exist$/,
     );
   });
+});
+
+test("builds: the work of what can take another's place grows with what is asked, not with every place times every two conditions", () => {
+  const feature = (i) => `feature="f${i}"`;
+  const project = () => {
+    const symbolFact = new Map();
+    const importsByFile = new Map();
+    const symbol = (id, kind, name, more) =>
+      symbolFact.set(id, {
+        ...{ id, kind, name, identity: name, file: "src/lib.rs", scope: "" },
+        ...{ start: 0, end: 0, conditions: [], alternatives: [] },
+        ...{ twiceTyped: [], fieldVersions: [], files: [] },
+        ...more,
+      });
+    const rest = { moduleChain: new Map(), written: new Map() };
+    const facts = { symbolFact, importsByFile, ...rest };
+    return { symbol, facts: { ...facts, gatedStatements: new Map() } };
+  };
+  /** Whether an item is another in builds where a cause of `swaps` holds. */
+  const asks = (made, swaps) => {
+    const place = { swaps, decides: () => false };
+    return (id) =>
+      exchanged(made, place, "src/lib.rs", id, undefined, "x", undefined, true);
+  };
+  const work = (run) => {
+    const names = ["pairsFollowed", "pairsWalked", "causesJudged"];
+    const now = () =>
+      names.map((name) => graphWork.counts[`analyze.rust.${name}`] ?? 0);
+    const before = now();
+    run();
+    return now().map((count, i) => count - before[i]);
+  };
+
+  // `size` functions with two versions, each leading to the same types: a
+  // pair is followed once, however many conditions and places lead there.
+  const types = (size) => {
+    const { symbol, facts } = project();
+    for (const which of ["A", "B"]) {
+      const fields = Array.from({ length: size }, (_, i) => [
+        `f${i}`,
+        `${which}Part${i}`,
+      ]);
+      symbol(which, "struct", which, { fieldTypes: new Map(fields) });
+      for (const [, name] of fields) symbol(name, "struct", name);
+      for (let i = 0; i < size; i++)
+        symbol(`${which}${i}`, "function", `make${i}`, {
+          type: which,
+          conditions: [which === "A" ? feature(i) : `not(${feature(i)})`],
+        });
+    }
+    const made = exchanges(facts, new Map(), true);
+    const always = asks(made, () => true);
+    assert.deepEqual(["A", "APart1", "A1", "none"].map(always), [
+      ...[true, true, true, false],
+    ]);
+    assert.equal(asks(made, () => false)("APart1"), false);
+    const only = asks(made, ({ gone }) => gone.includes(feature(1)));
+    assert.deepEqual(["A2", "APart1", "A1"].map(only), [false, true, true]);
+  };
+  for (const size of [20, 40])
+    assert.equal(work(() => types(size))[0], 4 * size + 2);
+
+  // `size` globs, each behind a feature of its own: every two are a cause, so
+  // there are size² of them, and as many pairs. Each of `size` places asks
+  // about one module, which `size` of the causes concern: size² in all, four
+  // times as much at double the size. Every cause at every place is size³.
+  const globs = (size) => {
+    const { symbol, facts } = project();
+    const uses = Array.from({ length: size }, (_, i) => {
+      const conditions = [feature(i)];
+      symbol(`m${i}`, "module", `gen_${i}`, { conditions });
+      return {
+        ...{ scope: "", name: "*", glob: true, conditions, targets: [] },
+        ...{ path: `self::gen_${i}::*`, notTrait: false },
+      };
+    });
+    facts.importsByFile.set("src/lib.rs", uses);
+    const made = exchanges(facts, new Map(), true);
+    for (let i = 0; i < size; i++) {
+      const ask = asks(made, ({ gone }) => gone.includes(feature(i)));
+      assert.equal(ask(`m${i}`), true);
+      assert.equal(ask(`m${(i + 1) % size}`), false);
+    }
+  };
+  const [small, large] = [20, 40].map((size) =>
+    work(() => globs(size)).reduce((sum, count) => sum + count),
+  );
+  assert.ok(small > 20 * 20 && large < 4.5 * small, `${small}, then ${large}`);
 });
 
 describe("Rust toolchain route", { concurrency: true }, () => {
