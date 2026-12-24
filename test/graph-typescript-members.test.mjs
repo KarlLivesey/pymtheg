@@ -561,6 +561,7 @@ test("static object destructuring follows factory members and reachable defaults
         const call = callAt(at);
         assert.equal(call.resolution, "unresolved", at);
         assert.equal(call.data.reason, "object-producer-unverified", at);
+        assert.ok(call.data.targets.length, `${at}: shown as possible`);
       }
     },
   );

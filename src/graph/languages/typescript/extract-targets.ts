@@ -16,6 +16,13 @@ import {
   type Targets,
 } from "./extract-context.js";
 
+/** Reasons of a link that still shows what the compiler names. */
+const POSSIBLE = new Set([
+  "receiver-unverified",
+  "object-producer-unverified",
+  "multiple-object-producers",
+]);
+
 /** Checker answers to link targets: local mutation, failed files and environment globals. */
 export function targetResolution(state: ExtractionState) {
   const ex = state as Extraction;
@@ -242,7 +249,7 @@ export function targetResolution(state: ExtractionState) {
           : undefined,
       ) ??
         // A possible target is no answer: an unread file can have left it open.
-        (result.reason === "receiver-unverified"
+        (result.reason && POSSIBLE.has(result.reason)
           ? ex.throughReceiver(from, found.name, undefined)
           : undefined));
     if (failed) return invalid(failed.files, failed.via, found.receiver);

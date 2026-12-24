@@ -575,8 +575,9 @@ export function checkedResolution(state: ExtractionState) {
         }
       }
       if (!verified || local)
+        // Possible, as above: another object of this shape can be there.
         return {
-          targets: [],
+          targets: [...facts.values()],
           reason:
             members && members.length > 1
               ? "multiple-object-producers"
