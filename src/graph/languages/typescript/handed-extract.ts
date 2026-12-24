@@ -102,6 +102,8 @@ const objectOf = (
   return literal && ts.isObjectLiteralExpression(literal) ? literal : undefined;
 };
 
+const UNKNOWN: Value = ["unknown"];
+
 /** In `RenameContext.skip`: these facts, that the checker could not give. */
 const FACTS = "facts";
 /** What a file hands over (`HandedFacts`). Where the compiler gives up over
@@ -210,13 +212,12 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     known.set(text, at);
     return at;
   }
-  const unknown = (why: string): Value => ["unknown", why];
   /** The place of a value. One that rests on itself (`x = x.next`) finds its
    * own place taken: the join goes round until nothing new comes. */
   function valueAt(node: ts.Node, describe: () => Value): number {
     const before = places.get(node);
     if (before !== undefined) return before;
-    const at = facts.values.push(["unknown", ""]) - 1;
+    const at = facts.values.push(UNKNOWN) - 1;
     places.set(node, at);
     const value = describe();
     facts.values[at] = value;
@@ -247,9 +248,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       const type = literalType(node) ?? checker.getTypeAtLocation(node);
       if (!(type.flags & ts.TypeFlags.Any))
         // Which one it is can change with a file read before (merged-overloads.ts).
-        return ex.unordered(node)
-          ? unknown("a type that rests on the order types are met in")
-          : typed(type, node);
+        return ex.unordered(node) ? UNKNOWN : typed(type);
     }
     if (ts.isIdentifier(node)) return declared(declarationOf(node));
     if (ts.isPropertyAccessExpression(node))
@@ -257,7 +256,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     if (ts.isElementAccessExpression(node))
       return ts.isStringLiteralLike(node.argumentExpression)
         ? ["member", valueOf(node.expression), node.argumentExpression.text]
-        : unknown("a member by a computed key");
+        : UNKNOWN;
     if (ts.isCallExpression(node)) return result(node);
     if (ts.isConditionalExpression(node))
       return ["any of", [valueOf(node.whenTrue), valueOf(node.whenFalse)]];
@@ -271,7 +270,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
         case ts.SyntaxKind.CommaToken:
           return ["any of", [valueOf(node.right)]];
       }
-    return unknown("an expression that is not followed");
+    return UNKNOWN;
   }
   /** The type of a written text, number or truth value. */
   function literalType(node: ts.Expression): ts.Type | undefined {
@@ -284,8 +283,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       : undefined;
   }
   function result(call: ts.CallExpression): Value {
-    if (call.expression.kind === ts.SyntaxKind.ImportKeyword)
-      return unknown("a module loaded at run time");
+    if (call.expression.kind === ts.SyntaxKind.ImportKeyword) return UNKNOWN;
     const given = call.arguments.some(ts.isSpreadElement)
       ? -1
       : call.arguments.length;
@@ -298,9 +296,8 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   }
   /** What a name of this file stands for. */
   function declared(declaration: ts.Declaration | undefined): Value {
-    if (!declaration) return unknown("a name without one declaration");
-    if (declaration.getSourceFile() !== file)
-      return unknown("an untyped value of another file");
+    if (!declaration) return UNKNOWN;
+    if (declaration.getSourceFile() !== file) return UNKNOWN;
     return ["any of", [valueAt(declaration, () => bound(declaration))]];
   }
   function bound(declaration: ts.Declaration): Value {
@@ -310,20 +307,17 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
         ? owner
         : enclosingConstant(owner);
       const fn = settledOf(holder);
-      if (!fn || fn.node !== owner)
-        return unknown("a parameter of a function without a name");
+      if (!fn || fn.node !== owner) return UNKNOWN;
       const index = argumentParameters(owner).indexOf(declaration);
-      if (!fn.untyped[index]) return unknown("a parameter that takes the rest");
+      if (!fn.untyped[index]) return UNKNOWN;
       return assigned(declaration, ["parameter", fn.place[1], index]);
     }
     if (ts.isBindingElement(declaration)) {
-      if (declaration.dotDotDotToken) return unknown("the rest of an object");
+      if (declaration.dotDotDotToken) return UNKNOWN;
       const from = declaration.parent;
-      if (ts.isArrayBindingPattern(from))
-        return unknown("an element of a list");
+      if (ts.isArrayBindingPattern(from)) return UNKNOWN;
       const key = declaration.propertyName ?? declaration.name;
-      if (!ts.isIdentifier(key) && !ts.isStringLiteralLike(key))
-        return unknown("a member by a computed key");
+      if (!ts.isIdentifier(key) && !ts.isStringLiteralLike(key)) return UNKNOWN;
       const owner = from.parent;
       const member: Value = [
         "member",
@@ -343,14 +337,13 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       !ts.isForOfStatement(declaration.parent.parent) &&
       !ts.isForInStatement(declaration.parent.parent)
     ) {
-      if (writtenElsewhere(declaration))
-        return unknown("a value that other code can set");
+      if (writtenElsewhere(declaration)) return UNKNOWN;
       return assigned(declaration, [
         "any of",
         declaration.initializer ? [valueOf(declaration.initializer)] : [],
       ]);
     }
-    return unknown("a value that is not followed");
+    return UNKNOWN;
   }
   /** `first`, with what else is written to the name. */
   function assigned(declaration: ts.NamedDeclaration, first: Value): Value {
@@ -369,29 +362,17 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
           write.left === target &&
           write.operatorToken.kind === ts.SyntaxKind.EqualsToken
           ? valueOf(write.right)
-          : add(unknown("written by a pattern, a loop or an operator")),
+          : add(UNKNOWN),
       );
     }
     return values.length ? ["any of", [add(first), ...values]] : first;
   }
 
-  function typed(type: ts.Type, node: ts.Expression): Value {
+  function typed(type: ts.Type): Value {
     const parts = types.partsOf(type);
-    if (!parts) return unknown("a type that is not known");
-    if (type.flags & ts.TypeFlags.Never) return unknown("no value at all");
-    const values = parts.map((part): Value => {
-      // The type of a function or an object literal is that of any that looks
-      // like it: only the literal itself, or its constant, says which it is.
-      const like =
-        part.getCallSignatures().length > 0 ||
-        (part.symbol?.flags & ts.SymbolFlags.ObjectLiteral &&
-          !ts.isObjectLiteralExpression(node) &&
-          !(
-            ts.isIdentifier(node) &&
-            objectOf(declarationOf(node)) === part.symbol.declarations?.[0]
-          ));
-      return [like ? "like" : "type", types.placeOf(part)];
-    });
+    if (!parts) return UNKNOWN;
+    if (type.flags & ts.TypeFlags.Never) return UNKNOWN;
+    const values = parts.map((part): Value => ["type", types.placeOf(part)]);
     return values.length === 1 ? values[0]! : ["any of", values.map(add)];
   }
   // ----- what this file does with the functions -----
@@ -450,8 +431,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   function given(call: ts.CallExpression, untyped: readonly boolean[]) {
     const spread = call.arguments.findIndex(ts.isSpreadElement);
     return untyped.flatMap((wanted, index) => {
-      if (spread >= 0 && index >= spread)
-        return [wanted ? add(unknown("spread arguments")) : -1];
+      if (spread >= 0 && index >= spread) return [wanted ? add(UNKNOWN) : -1];
       const argument = call.arguments[index];
       return argument ? [wanted ? valueOf(argument) : -1] : [];
     });
@@ -552,7 +532,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       fn.asteriskToken ||
       ts.getCombinedModifierFlags(fn) & ts.ModifierFlags.Async
     )
-      return [add(unknown("what an async function gives"))];
+      return [add(UNKNOWN)];
     if (!ts.isBlock(fn.body!)) return [valueOf(fn.body!)];
     const values: number[] = [];
     const visit = (node: ts.Node): void => {

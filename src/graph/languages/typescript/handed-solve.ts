@@ -32,8 +32,6 @@ export type Kind =
       type: number;
       /** The function that is this member of it. */
       method?: string;
-      /** Known only to be of the type (`Value`'s "like"). */
-      like?: true;
     }
   | { place: Place };
 /** The calls that hand a kind over: the first few, and whether it is there
@@ -46,8 +44,6 @@ const written: From = { calls: [], written: true };
 /** What a place can hold. */
 export interface Held {
   kinds: Map<string, { kind: Kind; from: From }>;
-  /** What is not known of it, and where. */
-  unknown: Set<string>;
   /** Too many kinds: nothing is taken from it. */
   beyond: boolean;
 }
@@ -69,7 +65,7 @@ interface State {
   /** What rests on it. */
   flows: Flow[];
   /** What it holds that these have not been handed: kinds by key. */
-  fresh: { kinds: Set<string>; unknown: string[] } | undefined;
+  fresh: Set<string> | undefined;
 }
 /** Hands what a node holds to another. */
 interface Flow {
@@ -135,16 +131,11 @@ export async function settle(
 
   const freshOf = (state: State) => {
     if (!state.fresh) {
-      state.fresh = { kinds: new Set(), unknown: [] };
+      state.fresh = new Set();
       waiting.push(state);
     }
     return state.fresh;
   };
-  function addUnknown(state: State, why: string): void {
-    if (state.held.unknown.has(why)) return;
-    state.held.unknown.add(why);
-    freshOf(state).unknown.push(why);
-  }
   function goBeyond(state: State): void {
     if (state.held.beyond) return;
     state.held.beyond = true;
@@ -169,17 +160,11 @@ export async function settle(
       if (held.kinds.size === MOST_KINDS) return goBeyond(state);
       held.kinds.set(key, { kind, from });
     }
-    freshOf(state).kinds.add(key);
+    freshOf(state).add(key);
   }
   /** Hands part of what a node holds, or all of it, to one that rests on it. */
-  function hand(
-    held: Held,
-    flow: Flow,
-    kinds: Iterable<string>,
-    unknown: Iterable<string>,
-  ): void {
+  function hand(held: Held, flow: Flow, kinds: Iterable<string>): void {
     const { to, step, calls } = flow;
-    for (const why of unknown) addUnknown(to, why);
     if (held.beyond) return goBeyond(to);
     for (const key of kinds) {
       count("resolve.typescript.handedOn");
@@ -193,18 +178,14 @@ export async function settle(
         continue;
       }
       const taken = step(kind);
-      if (typeof taken === "string") addUnknown(to, taken);
-      else if ("result" in taken) {
+      if ("result" in taken) {
         const result: Node = { at: "result", place: taken.result };
         const name = nodeKey(result);
         flow.results ??= new Set();
         if (flow.results.has(name)) continue;
         flow.results.add(name);
         rest(to, result);
-      } else {
-        if (taken.unknown !== undefined) addUnknown(to, taken.unknown);
-        for (const one of taken.kinds) addKind(to, one, from);
-      }
+      } else for (const one of taken.kinds) addKind(to, one, from);
     }
   }
   /** Makes a node rest on another. */
@@ -214,17 +195,13 @@ export async function settle(
     const state = done ? undefined : stateOf(on);
     state?.flows.push(flow);
     const held = done ?? state!.held;
-    hand(held, flow, [...held.kinds.keys()], [...held.unknown]);
+    hand(held, flow, [...held.kinds.keys()]);
   }
   function stateOf(node: Node): State {
     const key = nodeKey(node);
     let state = states.get(key);
     if (!state) {
-      const held = {
-        kinds: new Map(),
-        unknown: new Set<string>(),
-        beyond: false,
-      };
+      const held = { kinds: new Map(), beyond: false };
       state = { node, held, flows: [], fresh: undefined };
       states.set(key, state);
       unopened.push(state);
@@ -242,16 +219,6 @@ export async function settle(
     const own = said.find(([file]) => file === place[0])?.[1].own;
     if (node.at === "parameter")
       return openParameter(state, node, own, said, wanted);
-    if (!own)
-      addUnknown(
-        state,
-        reasonAt("the result of a function that is not followed", ...place),
-      );
-    else if (!own.returns)
-      addUnknown(
-        state,
-        reasonAt("a result whose type rests on the call", ...place),
-      );
     for (const index of new Set(own?.returns))
       rest(state, { at: "value", file: place[0], index });
     return true;
@@ -272,9 +239,6 @@ export async function settle(
       case "type":
         addKind(state, { file, type: value[1] }, written);
         break;
-      case "like":
-        addKind(state, { file, type: value[1], like: true }, written);
-        break;
       case "function":
         addKind(state, { place: [value[1], value[2]] }, written);
         break;
@@ -288,23 +252,14 @@ export async function settle(
       case "any of":
         for (const index of new Set(value[1])) rest(state, at(index));
         break;
-      case "unknown":
-        addUnknown(state, reasonAt(value[1], file));
-        break;
       case "member":
       case "result": {
         const [, base] = value;
         rest(state, at(base), {
-          step: (kind) => {
-            const taken =
-              value[0] === "member"
-                ? memberOf(kind, value[2], sideOf)
-                : resultOf(kind, value[2], sideOf);
-            if (typeof taken === "string") return reasonAt(taken, file);
-            return "kinds" in taken && taken.unknown !== undefined
-              ? { ...taken, unknown: reasonAt(taken.unknown, file) }
-              : taken;
-          },
+          step: (kind) =>
+            value[0] === "member"
+              ? memberOf(kind, value[2], sideOf)
+              : resultOf(kind, value[2], sideOf),
         });
       }
     }
@@ -327,10 +282,6 @@ export async function settle(
         else whole = false;
       }
     if (!whole) return false;
-    const unknown = (why: string, file: string, symbol = "") =>
-      addUnknown(state, reasonAt(why, file, symbol));
-
-    if (!own) unknown("a function whose file is not read alike", ...place);
     /** The calls that hand over each value, which counts once. */
     const values = new Map<string, { node: Node; calls: Set<string> }>();
     // What it is where no argument is given.
@@ -342,15 +293,13 @@ export async function settle(
         for (const call of calls ?? []) {
           if (call.member !== member) continue;
           const given = call.args[index];
-          if (given === -1)
-            unknown("a value of a typed parameter", file, call.in);
-          else if (given !== undefined) {
-            const node: Node = { at: "value", file, index: given };
-            const known = values.get(nodeKey(node));
-            const from = JSON.stringify([file, call.in]);
-            if (known) known.calls.add(from);
-            else values.set(nodeKey(node), { node, calls: new Set([from]) });
-          }
+          // None is given, or one for a parameter with a type.
+          if (given === undefined || given < 0) continue;
+          const node: Node = { at: "value", file, index: given };
+          const known = values.get(nodeKey(node));
+          const from = JSON.stringify([file, call.in]);
+          if (known) known.calls.add(from);
+          else values.set(nodeKey(node), { node, calls: new Set([from]) });
         }
     for (const { node, calls } of values.values())
       rest(state, node, { calls: least(calls) });
@@ -378,10 +327,10 @@ export async function settle(
       }
       const next = waiting.pop();
       if (!next) break;
-      const { kinds, unknown } = next.fresh!;
+      const fresh = next.fresh!;
       next.fresh = undefined;
       for (const flow of next.flows)
-        hand(next.held, flow, next.held.beyond ? [] : kinds, unknown);
+        hand(next.held, flow, next.held.beyond ? [] : fresh);
     }
     await loadSides(join, wanted.files);
     await loadSayers(join, wanted.keys);
@@ -394,11 +343,9 @@ interface Wanted {
   files: Set<string>;
   keys: Set<string>;
 }
-/** What is taken of a kind: kinds, what a function of the checkout gives, or
- * why it is not known. */
-type Step = { kinds: Kind[]; unknown?: string } | { result: Place } | string;
-const reasonAt = (why: string, file: string, symbol = "") =>
-  JSON.stringify([file, symbol, why]);
+/** What is taken of a kind: kinds, or what a function of the checkout gives. */
+type Step = { kinds: Kind[] } | { result: Place };
+const nothing: Step = { kinds: [] };
 
 /** Of two files' descriptions of one kind, the first by path stands. */
 const smaller = (a: Kind, b: Kind) =>
@@ -412,32 +359,24 @@ function kindKey(
 ): string {
   if ("place" in kind) return factKey(kind.place);
   const id = sideOf(kind.file)?.types[kind.type]?.id ?? "";
-  return JSON.stringify([id, kind.method ?? "", kind.like ?? false]);
+  return JSON.stringify([id, kind.method ?? ""]);
 }
-export const typeName = (id: string) =>
-  id.slice(0, id.lastIndexOf(" ")) || "object";
-
-/** What a member of a value holds, or why that is not known. */
+/** What a member of a value holds. */
 function memberOf(
   kind: Kind,
   name: string,
   sideOf: (file: string) => Side | undefined,
 ): Step {
-  if ("place" in kind || kind.method !== undefined)
-    return "a member of a function";
-  const side = sideOf(kind.file);
-  const member = side?.members[kind.type]?.get(name);
-  if (!member)
-    return `${typeName(side?.types[kind.type]?.id ?? "")} has no member ${name}`;
+  if ("place" in kind || kind.method !== undefined) return nothing;
+  const member = sideOf(kind.file)?.members[kind.type]?.get(name);
+  if (!member) return nothing;
   return member.gives
     ? { kinds: [{ ...kind, method: name }] }
-    : typesOf(kind.file, member.holds ?? [-1]);
+    : typesOf(kind.file, member.holds ?? []);
 }
+/** (-1: one that its caller's file does not describe.) */
 const typesOf = (file: string, types: readonly number[]): Step => ({
   kinds: types.flatMap((type) => (type < 0 ? [] : [{ file, type }])),
-  ...(types.some((type) => type < 0) && {
-    unknown: "a type that its caller's file does not describe",
-  }),
 });
 /** What a call of a value gives, by the overloads its arguments fit. */
 function resultOf(
@@ -452,8 +391,7 @@ function resultOf(
       ? side?.types[kind.type]
       : side?.members[kind.type]?.get(kind.method)
   )?.gives;
-  if (!overloads) return "the result of a value that is no function here";
-  if (!overloads.length) return typesOf(kind.file, [-1]);
+  if (!overloads) return nothing;
   const fit = overloads.filter(
     ([least, most]) => given < 0 || (given >= least && given <= most),
   );

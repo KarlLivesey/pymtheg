@@ -861,12 +861,14 @@ test("an edit of a caller, in a project the called file never reads, settles the
       [
         "one its module does not export",
         { "lib/made.ts": made("X"), "lib/own.ts": own() },
-        "X,?", "lib/own.ts",
+        "X,?",
+        "lib/own.ts",
       ],
       [
         "what another file gives it",
         { "lib/made.ts": made("Y") },
-        "Y,?", "lib/own.ts",
+        "Y,?",
+        "lib/own.ts",
       ],
     ]) {
       for (const [name, text] of Object.entries(files))

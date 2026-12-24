@@ -18,7 +18,6 @@ import {
   loadSides,
   nodeKey,
   settle,
-  typeName,
   type Solved,
 } from "./handed-solve.js";
 
@@ -91,19 +90,13 @@ function targetsOf(
   }: { file: string; index: number; member: string | null },
 ): Targets | undefined {
   const held = join.done.get(nodeKey({ at: "value", file, index }))!;
-  const unknown = [...held.unknown]
-    .sort()
-    .map((text) => JSON.parse(text) as Targets["unknown"][number]);
-  if (held.beyond)
-    unknown.push([file, "", "more kinds of value than are followed"]);
   const places = new Map<string, Place>();
   const libraries = new Map<string, LibraryTarget>();
   const from: string[] = [];
   for (const { kind, from: callers } of held.kinds.values()) {
-    from.push(...callers.calls);
     if ("place" in kind) {
       if (member === null) places.set(factKey(kind.place), kind.place);
-      else unknown.push([file, "", "a member of a function"]);
+      from.push(...(member === null ? callers.calls : []));
       continue;
     }
     const name = member ?? kind.method;
@@ -117,16 +110,8 @@ function targetsOf(
       const target = { ...side!.units[unit]!, ...(symbol && { symbol }) };
       libraries.set(JSON.stringify(target), target);
     }
-    if (kind.like && found?.places)
-      unknown.push([file, "", "a function known only by its type"]);
-    if (!found?.places && !found?.library)
-      unknown.push([
-        file,
-        "",
-        name === undefined
-          ? "a call of a value that is no function here"
-          : `${typeName(side?.types[kind.type]?.id ?? "")} has no known member ${name}`,
-      ]);
+    // One that hands over what has no such member is not named.
+    if (found?.places || found?.library) from.push(...callers.calls);
   }
   if (!places.size && !libraries.size) return undefined;
   const inOrder = <T>(found: Map<string, T>) =>
@@ -135,6 +120,5 @@ function targetsOf(
     places: inOrder(places),
     libraries: inOrder(libraries),
     from: least(from),
-    unknown,
   };
 }

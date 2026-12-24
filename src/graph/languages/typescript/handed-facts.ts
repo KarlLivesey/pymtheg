@@ -14,8 +14,6 @@ export type Place = readonly [file: string, key: string];
  * the file's `values`, and in its `types` for a type. */
 export type Value =
   | readonly ["type", number]
-  /** Something of this type, which does not say what functions are in it. */
-  | readonly ["like", number]
   | readonly ["function", ...Place]
   /** A parameter of a function of this file, by the function's key. */
   | readonly ["parameter", string, number]
@@ -23,8 +21,8 @@ export type Value =
   /** What a call gives, with its number of arguments (-1: not known). */
   | readonly ["result", number, number]
   | readonly ["any of", readonly number[]]
-  /** A value that is not followed, and why. */
-  | readonly ["unknown", string];
+  /** A value that is not followed. */
+  | readonly ["unknown"];
 
 /** What a call gives with this many arguments: types (-1: one this file does
  * not hand over). */

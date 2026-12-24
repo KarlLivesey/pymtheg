@@ -714,7 +714,10 @@ test("what every caller in the project hands over settles an untyped parameter",
   const run =
     'import { given } from "./made.js";\nfunction run(plugin) { plugin.start(); }\nrun(given(1));\n';
   const own = {
-    made: [`import { made } from "./made.js";\n${run}run(made(1));\n`, ["X", "Y"]],
+    made: [
+      `import { made } from "./made.js";\n${run}run(made(1));\n`,
+      ["X", "Y"],
+    ],
     kept: [`${run}const kit = { run };\nkit.run(new Y());\n`, ["X", "Y"]],
     replaced: [
       `${run.replace("plugin)", "plugin = /** @type {any} */ (new Y()))")}run(undefined);\n`,
@@ -800,14 +803,10 @@ test("what every caller in the project hands over settles an untyped parameter",
       );
       assert.equal(link.resolution, "unresolved", said);
     }
+    // It hands over nothing that is known, and is not named.
     assert.deepEqual(
-      graph.link("lib/missing.js", "start", "calls").data.callers.unknown,
-      [
-        {
-          file: "use/missing-second.js",
-          why: "globalThis has no member other",
-        },
-      ],
+      graph.link("lib/missing.js", "start", "calls").data.callers,
+      { from: [{ file: "use/missing-first.js", symbol: "use" }] },
     );
     const written = graph.link("lib/written.js", "start", "calls");
     assert.equal(written.resolution, "unresolved");

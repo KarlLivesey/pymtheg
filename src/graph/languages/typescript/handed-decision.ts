@@ -18,10 +18,6 @@ const identityIn = (key: string) =>
 interface Callers {
   /** The calls that hand the values over. */
   from: Json[];
-  /** What is not known, and where: the targets are possible then. */
-  unknown?: Json[];
-  /** How many more of these there are. */
-  more?: number;
 }
 const placed = (file: string, symbol: string): { [key: string]: Json } => ({
   file,
@@ -44,38 +40,31 @@ export interface Targets {
   places: Place[];
   libraries: LibraryTarget[];
   from: string[];
-  unknown: [file: string, symbol: string, why: string][];
 }
-/** How many callers, and reasons, a link names. */
+/** How many callers a link names. */
 export const NAMED = 8;
 export function decision(
   one: Targets & { link: GraphLink; data: Json | undefined },
 ): LinkResolution {
-  const { places, libraries, from, unknown, link, data } = one;
+  const { places, libraries, from, link, data } = one;
   const targets = places.map(([file, key]) => ({ file, key }));
   const callers: Callers = {
     from: from.map((text) => placed(...(JSON.parse(text) as [string, string]))),
-    ...(unknown.length && {
-      unknown: unknown
-        .slice(0, NAMED)
-        .map(([file, symbol, why]) => ({ ...placed(file, symbol), why })),
-      ...(unknown.length > NAMED && { more: unknown.length - NAMED }),
-    }),
   };
   return {
-      linkId: link.id,
-      targetId: null,
-      data: {
-        ...(data as object),
-        callers,
-        ...(targets.length && { targets }),
-        ...(libraries.length && {
-          possibleLibraries: libraries.map((library) => {
-            const { evidence: _evidence, ...rest } = library;
-            void _evidence;
-            return { ...rest, reason: "callers-not-all-known" };
-          }),
+    linkId: link.id,
+    targetId: null,
+    data: {
+      ...(data as object),
+      callers,
+      ...(targets.length && { targets }),
+      ...(libraries.length && {
+        possibleLibraries: libraries.map((library) => {
+          const { evidence: _evidence, ...rest } = library;
+          void _evidence;
+          return { ...rest, reason: "callers-not-all-known" };
         }),
-      } as unknown as Json,
-    };
+      }),
+    } as unknown as Json,
+  };
 }
