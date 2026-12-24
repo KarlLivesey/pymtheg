@@ -186,6 +186,26 @@ test("a broken config fails its subtree but not files owned by a deeper valid co
   );
 });
 
+test("options the compiler throws on, with or without a file, fail only that config's files", async () => {
+  const good = "export function good(): void {}\ngood();\n";
+  await project(
+    {
+      "bad/tsconfig.json": '{"compilerOptions":{"paths":{"foo":["./x",null]}}}',
+      "bad/one.ts": good,
+      "bad/two.ts": 'import "foo";\n',
+      "good/tsconfig.json": "{}",
+      "good/use.ts": good,
+    },
+    (graph, report) => {
+      assert.deepEqual(report.failed, ["bad/one.ts", "bad/two.ts"]);
+      assert.equal(
+        graph.target(graph.link("good/use.ts", "good", "calls")),
+        "good/use.ts#good",
+      );
+    },
+  );
+});
+
 test("a config extending an external package is reported as a limitation on its files", async () => {
   await project(
     {
