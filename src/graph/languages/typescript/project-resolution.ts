@@ -95,7 +95,9 @@ export function installResolvers(
     const lookups = own.failedLookupLocations ?? [];
     // The compiler looks for the entry with each extension in turn.
     const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
-    const outputs = lookups.filter((path) => entries.explicitEntry(root, path));
+    const outputs = lookups.filter((path) =>
+      entries.declaredOutput(root, path),
+    );
     const proof = lookups
       .filter((path) => outputs[0] && stem(path) === stem(outputs[0]))
       .map((path) => entries.proof(root, path, false))
@@ -312,7 +314,7 @@ export function installResolvers(
             route.target,
             (lookups ?? []).flatMap((lookup) => {
               const output = missingOutput(lookup);
-              return output && entries.explicitEntry(route.target, output)
+              return output && entries.declaredOutput(route.target, output)
                 ? [output]
                 : [];
             }),

@@ -58,6 +58,7 @@ export function workspaceEntries(
   return {
     available: configs.size > 0 || packages.size > 0,
     explicitEntry,
+    declaredOutput,
     emittedFrom,
     ownPackage,
     strips,
