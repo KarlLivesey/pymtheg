@@ -810,7 +810,7 @@ try {
     .locator(".code-graph-node", { hasText: "bundle.js" })
     .first()
     .press("Space");
-  await expect(graph).toContainText("This file has minified code");
+  await expect(graph).toContainText("as minified code has");
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,
