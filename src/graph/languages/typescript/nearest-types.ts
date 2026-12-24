@@ -185,7 +185,10 @@ export function nearestTypes(
     );
     if (!named?.options.types?.length) continue;
     const key = `${named.config}\0${directory}`;
-    inferred ??= { ...options, types: undefined };
+    if (!inferred) {
+      inferred = { ...options };
+      delete inferred.types;
+    }
     if (!known.has(key)) known.set(key, typesOf(named, directory, inferred));
     const types = known.get(key);
     if (types) found.set(name, types);
