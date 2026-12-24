@@ -380,7 +380,11 @@ test("the checkout names the source of a package entry that is not built", async
       ...lib("mapped", "./dist/index.js", ["index.ts"]),
       ...lib("twice", "./dist/index.js", ["index.ts", "other/index.ts"]),
       "packages/conditions/tsconfig.json":
-        '{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler","customConditions":["@own/source"]},"files":["src/index.ts"]}',
+        '{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler","customConditions":["@own/source"],"stripInternal":true},"files":["src/index.ts"]}',
+      // Left out of what the package declares; the rest of it is not.
+      "packages/conditions/src/index.ts":
+        "export function open() {}\n/** @internal */\nexport function hidden() {}",
+      "internal.ts": 'import { hidden } from "conditions"; hidden();',
       "packages/mapped/tsconfig.json":
         '{"compilerOptions":{"paths":{"mapped":["./src"],"twice":["../twice/src"]}},"files":["src/index.ts"]}',
       "packages/twice/tsconfig.json":
@@ -459,6 +463,7 @@ test("the checkout names the source of a package entry that is not built", async
         target("packages/checked/test/own.ts", "open"),
         "packages/checked/src/index.ts#open",
       );
+      assert.equal(target("internal.ts", "hidden"), null);
       assert.deepEqual(graph.link("use.ts", "o2", "calls").data.assumes, [
         "ts-unbuilt-entry-is-compiler-emit",
       ]);
