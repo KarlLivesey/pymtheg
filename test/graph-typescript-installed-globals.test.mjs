@@ -426,6 +426,14 @@ test("a file that no config includes sees the type packages its nearest config n
     meta: "interface ImportMeta { url: string; readonly env: MetaEnv }\ninterface MetaEnv { mode(): void }\n",
     framework:
       "interface Claimed { equal(): void }\ndeclare function claim(value: unknown): Claimed;\ndeclare function $(value: string): Claimed;\n",
+    // Takes the library away from every program that loads it.
+    bare: '/// <reference no-default-lib="true" />\ninterface Bare { equal(): void }\ndeclare function bare(): Bare;\n',
+    dependency:
+      "export interface Shared { real(): void }\nexport declare const shared: Shared;\n",
+    extending:
+      'import "dependency";\ndeclare module "dependency" { interface Shared { real(again: string): void } }\ndeclare global { function extending(): void }\n',
+    adding:
+      'import "dependency";\ndeclare module "dependency" { interface Shared { extra(): void } }\n',
     own: "export interface Own { equal(): void }\nexport declare function expect(value: unknown): Own;\n",
   };
   for (const [name, text] of Object.entries(packages)) {
@@ -471,6 +479,11 @@ test("a file that no config includes sees the type packages its nearest config n
     "library/tsconfig.json": config("wider", "meta"),
     "library/test/use.ts":
       'export {};\nnew Response("").json();\nimport.meta.url.slice(1);\nnew URL("./x", import.meta.url);\nimport.meta.resolve("x");\nimport.meta.env.mode();\n',
+    "bare/tsconfig.json": config("bare"),
+    "bare/test/use.ts": 'document.querySelector("a");\n',
+    "extends/tsconfig.json": config("extending", "adding"),
+    "extends/test/use.ts":
+      'import { shared } from "dependency";\nshared.real();\nshared.extra();\nextending();\n',
     "differ/tsconfig.json": config("matchers"),
     "differ/tsconfig.build.json": config("first"),
     "differ/test/use.ts": use,
@@ -534,6 +547,23 @@ test("a file that no config includes sees the type packages its nearest config n
         [unit],
       );
     }
+    assert.deepEqual(
+      units(call("bare/test/use.ts", "document.querySelector")),
+      ["dom:dom"],
+    );
+    // A package may add to what it depends on, not repeat a member of it.
+    assert.equal(
+      target(call("extends/test/use.ts", "shared.real")).unit,
+      "dependency",
+    );
+    assert.equal(
+      target(call("extends/test/use.ts", "shared.extra")).unit,
+      "adding",
+    );
+    assert.equal(
+      call("extends/test/use.ts", "extending").resolution,
+      "unresolved",
+    );
     // Two configs of one folder disagree: what is installed for all stays.
     assert.equal(
       target(call("differ/test/use.ts", "(expression).equal")).unit,

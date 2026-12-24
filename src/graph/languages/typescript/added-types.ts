@@ -8,6 +8,7 @@
 // nowhere here. What cannot be told counts as there.
 import ts from "typescript";
 import { globalTables } from "./assumption-reach.js";
+import { LIB_ROOT } from "./project-paths.js";
 import type { ProjectGroup } from "./project.js";
 import { loadedFrom, resolvedName } from "./project-view.js";
 
@@ -158,16 +159,34 @@ function touchesAny(
     for (const [name, symbols] of namesOf(file))
       names.set(name, [...(names.get(name) ?? []), ...symbols]);
   const modules = [...names.keys()].filter((name) => name.startsWith('"'));
-  // A module they extend is one of the others.
-  const extended = new Set(
-    added.flatMap(({ moduleAugmentations = [] }) =>
-      moduleAugmentations.flatMap((name) =>
-        ts.isStringLiteral(name) ? (resolvedName(program, name) ?? []) : [],
-      ),
-    ),
-  );
+  const compare = (one: ts.Symbol, other: ts.Symbol) =>
+    (touches ??= comparison(program.getTypeChecker()))(one, other);
+  /** What they add to modules found by name, by the file of each. */
+  const extended = new Map<string, ts.Symbol[]>();
+  for (const { moduleAugmentations = [] } of added)
+    for (const name of moduleAugmentations) {
+      if (!ts.isStringLiteral(name)) continue;
+      const path = resolvedName(program, name);
+      const { symbol } = name.parent as unknown as { symbol?: ts.Symbol };
+      if (path !== undefined && symbol)
+        extended.set(path, [...(extended.get(path) ?? []), symbol]);
+    }
+  const extendsTouching = (file: ts.SourceFile): boolean => {
+    const exports = (file as unknown as { symbol?: ts.Symbol }).symbol?.exports;
+    return !!extended.get(file.fileName)?.some((symbol) =>
+      [...(symbol.exports ?? [])].some(([name, one]) => {
+        const other = exports?.get(name);
+        // What it exports from elsewhere may have the name: not told.
+        return other
+          ? compare(one, other)
+          : !exports ||
+              exports.has(ts.InternalSymbolName.ExportStar) ||
+              exports.has(ts.InternalSymbolName.ExportEquals);
+      }),
+    );
+  };
   return there.some((file) => {
-    if (extended.has(file.fileName)) return true;
+    if (extendsTouching(file)) return true;
     // A module declared by its name goes before one found by it.
     if (
       modules.length &&
@@ -183,11 +202,7 @@ function touchesAny(
     return [...others].some(([name, symbols]) =>
       names
         .get(name)
-        ?.some((one) =>
-          symbols.some((other) =>
-            (touches ??= comparison(program.getTypeChecker()))(one, other),
-          ),
-        ),
+        ?.some((one) => symbols.some((other) => compare(one, other))),
     );
   });
 }
@@ -202,6 +217,14 @@ const incomplete = (program: ts.Program, file: Source): boolean =>
       !program.getSourceFile(path)
     );
   });
+
+/** Tells the files of an entry file's own package from those it depends on. */
+function packageFiles(entry: string) {
+  const folderOf = (path: string) =>
+    /^.*\/node_modules\/(?:@[^/]+\/)?[^/]+\//.exec(path)?.[0];
+  const folder = folderOf(entry);
+  return ({ fileName }: ts.SourceFile) => folderOf(fileName) === folder;
+}
 
 /** Packages to add beside installed ones: entry files. */
 export interface AddedQuestion {
@@ -218,24 +241,41 @@ export function addingPackages(
   options: ts.CompilerOptions,
   questions: readonly AddedQuestion[],
 ): Map<string, readonly string[]>[] {
-  const program = ts.createProgram({
-    rootNames: [
-      ...new Set(
-        questions.flatMap(({ installed, packages }) => [
-          ...installed,
-          ...packages,
-        ]),
+  const library = `${LIB_ROOT}/${ts.getDefaultLibFileName(options)}`;
+  const build = (left: ReadonlySet<string>) =>
+    ts.createProgram({
+      rootNames: [
+        // By name: a file can switch it off for the program.
+        library,
+        ...new Set(
+          questions.flatMap(({ installed, packages }) => [
+            ...installed,
+            ...packages.filter((entry) => !left.has(entry)),
+          ]),
+        ),
+      ],
+      options: { ...options, types: [] },
+      host,
+    });
+  let program = build(new Set());
+  // A package that switches the library off takes away what is there.
+  const without = new Set(
+    questions
+      .flatMap(({ packages }) => packages)
+      .filter((entry) =>
+        loadedFrom(program, [entry]).files.some(
+          ({ hasNoDefaultLib, fileName }) =>
+            hasNoDefaultLib && !fileName.startsWith(`${LIB_ROOT}/`),
+        ),
       ),
-    ],
-    options: { ...options, types: [] },
-    host,
-  });
+  );
+  if (without.size) program = build(without);
   // Binds every file, which gives them their symbols.
   program.getTypeChecker();
   const reach = (roots: readonly string[]) =>
     loadedFrom(program, roots).files as readonly Source[];
   return questions.map(({ installed, packages }) => {
-    const base = reach(installed);
+    const base = reach([library, ...installed]);
     const inBase = new Set(base);
     const own = new Map(
       packages.map((entry) => [
@@ -247,13 +287,20 @@ export function addingPackages(
       const files = own.get(entry)!;
       const mine = new Set(files);
       const others = packages.flatMap((other) => own.get(other)!);
+      const inPackage = files.filter(packageFiles(entry));
       return (
         program.getSourceFile(entry) !== undefined &&
         !files.some((file) => incomplete(program, file)) &&
         !touchesAny(program, files, [
           ...base,
           ...others.filter((file) => !mine.has(file)),
-        ])
+        ]) &&
+        // What it depends on can be loaded without it.
+        !touchesAny(
+          program,
+          inPackage,
+          files.filter((file) => !inPackage.includes(file)),
+        )
       );
     });
     return new Map(
