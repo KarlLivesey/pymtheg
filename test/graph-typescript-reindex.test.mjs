@@ -196,7 +196,9 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     "copy.open().close();",
     // An interface is written for it, whatever its own argument is.
     "declare function wrapped<T>(value: T): Nested<Box<T>>;",
-    "wrapped(use(px, py)).same();",
+    "wrapped(use(px, py).open()).same();",
+    // What is only inferred for one is X or Y, by the order.
+    "inferred(use(px, py).open()).open();",
     "",
   ].join("\n");
   await equalAfterEdits(
@@ -259,14 +261,14 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         scoped: true,
         check: (store) => {
           const calls = graphStore.linksForFile(store, "src/unwritten.ts");
-          const kept = calls.find(({ targetName }) =>
-            targetName.endsWith(".same"),
-          );
-          assert.equal(kept.data.reason, undefined);
+          const last = (name) =>
+            calls.findLast(({ targetName }) => targetName.endsWith(name)).data;
+          assert.equal(last(".same").reason, undefined);
           assert.deepEqual(
-            kept.data.targets.map(({ key }) => key),
+            last(".same").targets.map(({ key }) => key),
             ["method:Box.same"],
           );
+          assert.equal(last(".open").reason, "receiver-unverified");
           const merges = calls.filter(({ targetName }) =>
             targetName.endsWith(".close"),
           );
