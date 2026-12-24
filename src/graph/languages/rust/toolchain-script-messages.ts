@@ -10,6 +10,10 @@ export interface ScriptFailure {
   waiting: string[];
 }
 
+/** In place of a message that is not shown. */
+export const HOLDS_VALUE =
+  "Its message holds a value that was passed to it; `cargo build` shows it.";
+
 const LINE = 240;
 const oneLine = (text: string) => {
   // Control and direction characters could change how the line is shown.
@@ -21,9 +25,22 @@ const oneLine = (text: string) => {
  * What a script said: the first and the last line it wrote as errors. A
  * command it ran says first what went wrong; the script itself speaks last.
  */
-function reasonIn(block: readonly string[]): string | undefined {
+function reasonIn(
+  block: readonly string[],
+  clean: (text: string) => string | undefined,
+): string | undefined {
   const at = block.findIndex((line) => line.trim() === "--- stderr");
-  const said = (at < 0 ? [] : block.slice(at + 1))
+  if (at < 0) return undefined;
+  // As the script wrote it: Cargo puts two spaces before every line.
+  const own = clean(
+    block
+      .slice(at + 1)
+      .map((line) => line.replace(/^ {2}/, ""))
+      .join("\n"),
+  );
+  if (own === undefined) return HOLDS_VALUE;
+  const said = own
+    .split("\n")
     .map((line) => line.trim())
     .filter(Boolean);
   // Rust's own frame around a panic's message.
@@ -47,10 +64,11 @@ export function scriptFailures(
   stderr: string,
   missing: readonly string[],
   { packages, resolve }: Pick<Metadata, "packages" | "resolve">,
-  shorten: (text: string) => string,
+  /** A script's own words as they may be shown; undefined if they may not. */
+  clean: (text: string) => string | undefined,
 ): Map<string, ScriptFailure> {
   const failed = new Map<string, ScriptFailure>();
-  const parts = shorten(stderr).split(
+  const parts = stderr.split(
     /^error: failed to run custom build command for `/m,
   );
   for (const part of parts.slice(1)) {
@@ -61,7 +79,7 @@ export function scriptFailures(
     const end = rest.findIndex(
       (line) => /^\S/.test(line) && line !== "Caused by:",
     );
-    const reason = reasonIn(end < 0 ? rest : rest.slice(0, end));
+    const reason = reasonIn(end < 0 ? rest : rest.slice(0, end), clean);
     failed.set(name, { ...(reason ? { reason } : {}), waiting: [] });
   }
   const names = new Map(packages.map(({ id, name }) => [id, name]));

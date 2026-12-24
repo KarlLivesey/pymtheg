@@ -19,6 +19,11 @@ import {
   exchanged,
   exchanges,
 } from "../dist/graph/languages/rust/index-exchange.js";
+import {
+  HOLDS_VALUE,
+  scriptFailures,
+} from "../dist/graph/languages/rust/toolchain-script-messages.js";
+import { withoutValues } from "../dist/graph/languages/rust/toolchain-script-variables.js";
 import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
@@ -628,6 +633,37 @@ test("partial: offline cargo metadata fails, or a proc macro fails to expand; no
 });
 
 test("build scripts: an unfinished one withholds only the answers in or through its package", async () => {
+  // What a script said is shown without the values it was given, in whatever
+  // form it writes them; where one may be left, nothing of it is shown.
+  const KEY = "FIRSTLINEsecret\nMIDsecret\nLASTLINEsecret";
+  const FLAGS = '-DNAME="tedSecret99"';
+  for (const [value, said, shown] of [
+    [KEY, `bad key ${KEY}`, "bad key $V"],
+    [KEY, `bad key ${KEY.replaceAll("\n", ", ")}`, "bad key $V, $V, $V"],
+    [FLAGS, `bad ${JSON.stringify(FLAGS)}`, 'bad "$V"'],
+    [FLAGS, `bad ${JSON.stringify(JSON.stringify(FLAGS))}`, HOLDS_VALUE],
+    [FLAGS, "only tedSecret99 of it", HOLDS_VALUE],
+    [KEY, `${"x".repeat(230)} FIRSTLINEsec`, HOLDS_VALUE],
+    [KEY, `${"x".repeat(230)} ${KEY}`, `${"x".repeat(230)} $V`],
+    [KEY, "FIRST\u0007LINE\u200dsec", HOLDS_VALUE],
+    ["build", "cannot build it", "cannot $V it"],
+    ["a b c d", "abcd", HOLDS_VALUE],
+    ["yes", "yes, no", "yes, no"],
+  ]) {
+    const stderr = `error: failed to run custom build command for \`needs v0.1.0 (/p)\`\n\nCaused by:\n  process didn't exit successfully: \`/t/build/needs-1/build-script-build\` (exit status: 101)\n  --- stderr\n\n  thread 'main' (7) panicked at build.rs:2:3:\n${said
+      .split("\n")
+      .map((line) => `  ${line}`)
+      .join(
+        "\n",
+      )}\n  note: run with \`RUST_BACKTRACE=1\` environment variable to display a backtrace\n`;
+    const { reason } = scriptFailures(
+      stderr,
+      ["needs"],
+      { packages: [] },
+      (text) => withoutValues(text, { V: value }),
+    ).get("needs");
+    assert.equal(reason, shown, said);
+  }
   const sys = (manifest) => ({
     packages: [
       {

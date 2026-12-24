@@ -11,6 +11,7 @@ import type {
   StaleFile,
 } from "./command-snapshot.js";
 import type { ToolchainState } from "./command-toolchain.js";
+import { HOLDS_VALUE } from "./languages/rust/toolchain-script-messages.js";
 import type { GraphRequest, GraphResponse } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import type { IndexReport } from "./indexer.js";
@@ -629,7 +630,7 @@ function pushUnfinishedScripts(response: GraphResponse) {
   ))
     response.warnings.push({
       code: "rust-build-script-failed",
-      message: `The build script of ${name} did not finish${waiting ? `, and ${waiting} more never started because of it` : ""}; links through these packages stay as the source alone gives them.${reason ? ` It said: ${reason}` : ""}`,
+      message: `The build script of ${name} did not finish${waiting ? `, and ${waiting} more never started because of it` : ""}; links through these packages stay as the source alone gives them.${!reason ? "" : reason === HOLDS_VALUE ? ` ${reason}` : ` It said: ${reason}`}`,
       files: [],
     });
   response.warnings.push({

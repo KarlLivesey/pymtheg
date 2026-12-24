@@ -219,7 +219,7 @@ export async function installation(
       return { unavailable: "Rust toolchain installation changed" };
     return { ...recorded, ...tools, cargoHome, base, user: env };
   }
-  await mkdir(scratch, { recursive: true });
+  await mkdir(scratch, { recursive: true, mode: 0o700 });
   const unpinned = { ...base };
   const ask = (command: string, args: string[], extra = {}, cwd = scratch) =>
     runProcess(command, args, {

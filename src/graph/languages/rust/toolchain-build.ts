@@ -174,8 +174,14 @@ export async function builtProject(
       cargo: install.cargo,
     }),
     missing,
-    failures: scriptFailures(check.stderr, missing.scripts, metadata, (text) =>
-      run.shorten(withoutValues(text, passed)),
+    failures: scriptFailures(
+      check.stderr,
+      missing.scripts,
+      metadata,
+      (text) => {
+        const own = withoutValues(text, passed);
+        return own === undefined ? undefined : run.shorten(own);
+      },
     ),
     variables,
     ambiguousCrates: sharedKeys(metadata, markedVersion),

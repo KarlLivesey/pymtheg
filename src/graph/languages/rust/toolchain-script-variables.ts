@@ -31,12 +31,13 @@ export type ScriptVariables = Record<string, string | null>;
  */
 const NEVER = [
   // Choose or wrap the toolchain, or are Cargo's and rustc's own settings.
-  /^(?:CARGO|RUST)/,
+  /^_*(?:CARGO|RUST)/,
   // Have the system's loader put other code into every program.
-  /^_?(?:LD|DYLD)_/,
+  /^_?(?:LD|DYLD)_|^GCONV_PATH$/,
   // Have a shell or an interpreter run or find other code when it starts.
-  /^(?:BASH_ENV|BASH_FUNC_.*|ENV|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|IFS)$/,
-  /^(?:PYTHON|PERL|RUBY|NODE_|LUA_|_?JAVA_|JDK_)/,
+  /^(?:BASH_ENV|BASH_FUNC_.*|ENV|SHELLOPTS|BASHOPTS|PROMPT_COMMAND|IFS|ZDOTDIR)$/,
+  /^(?:PYTHON|PERL|RUBY|NODE_|LUA_)/,
+  /^(?:JAVA_TOOL_OPTIONS|_JAVA_OPTIONS|JDK_JAVA_OPTIONS)$/,
   // Have Git run other programs or read another repository.
   /^GIT_/,
   // Pymtheg's own settings.
@@ -168,6 +169,8 @@ function machineSalt(): string | undefined {
  * The part of a run's key its variables make now. One that is not set where
  * this process was started counts as it was: a server and a terminal with
  * different environments would otherwise take turns undoing each other's run.
+ * Where the salt cannot be read, a value set here cannot be compared with the
+ * one the run had: that run is not current.
  */
 export const variablesNow = (
   variables: ScriptVariables,
@@ -175,6 +178,8 @@ export const variablesNow = (
 ): string => {
   const isSet = Object.keys(variables).some((name) => user[name] !== undefined);
   const salt = isSet ? machineSalt() : undefined;
+  if (isSet && !salt && Object.values(variables).some((hash) => hash !== null))
+    return "not comparable";
   return JSON.stringify(
     Object.entries(variables).map(([name, hash]) => {
       const value = user[name];
@@ -195,13 +200,64 @@ export const lacksVariables = (
     ([name, hash]) => hash !== null && user[name] === undefined,
   );
 
-/** A message with the names of the variables where their values stood. */
-export const withoutValues = (
+/** As Rust's `{:?}` writes a text, but for signs it has no short form for. */
+const debugForm = (value: string) =>
+  value
+    .replace(/[\\"]/g, "\\$&")
+    .replace(/\n/g, "\\n")
+    .replace(/\r/g, "\\r")
+    .replace(/\t/g, "\\t")
+    .replace(/\0/g, "\\0");
+
+/** What stays of a text however it was quoted, escaped or broken into lines. */
+const bare = (text: string) => text.replace(/[\s\p{Cc}\p{Cf}"'`\\]+/gu, "");
+const PIECE = 8;
+/** A value as short as `1` or `yes` tells nothing, and is in every text. */
+const TELLS = 4;
+
+/**
+ * What a script said, with the names of the variables where their values
+ * stood; undefined if some of a value is still in it. A script can write a
+ * value in any form, so the last look asks for less than the whole: any
+ * piece of it, whatever is between its signs. What it encoded is not found.
+ */
+export function withoutValues(
   text: string,
   passed: Record<string, string>,
-): string =>
-  Object.entries(passed)
-    // A value as short as `1` or `yes` tells nothing, and is in every text.
-    .filter(([, value]) => value.length > 3)
-    .sort(([, a], [, b]) => b.length - a.length)
-    .reduce((out, [name, value]) => out.replaceAll(value, `$${name}`), text);
+): string | undefined {
+  const forms = Object.entries(passed)
+    .flatMap(([name, value]) =>
+      [value, debugForm(value), ...value.split(/\r?\n/)].map(
+        (form) => [name, form.trim()] as const,
+      ),
+    )
+    .filter(([, form]) => form.length >= TELLS)
+    .sort(([, a], [, b]) => b.length - a.length);
+  // All at once, so that no value is looked for in the name of another.
+  const names = new Map(forms.map(([name, form]) => [form, name]));
+  const out = forms.length
+    ? text.replace(
+        new RegExp(
+          forms
+            .map(([, form]) => form.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"))
+            .join("|"),
+          "g",
+        ),
+        (form) => `$${names.get(form)!}`,
+      )
+    : text;
+  const left = bare(out);
+  const pieces = new Set<string>();
+  for (let at = 0; at + PIECE <= left.length; at++)
+    pieces.add(left.slice(at, at + PIECE));
+  for (const value of Object.values(passed).map(bare)) {
+    if (value.length < TELLS) continue;
+    if (value.length < PIECE) {
+      if (left.includes(value)) return undefined;
+      continue;
+    }
+    for (let at = 0; at + PIECE <= value.length; at++)
+      if (pieces.has(value.slice(at, at + PIECE))) return undefined;
+  }
+  return out;
+}

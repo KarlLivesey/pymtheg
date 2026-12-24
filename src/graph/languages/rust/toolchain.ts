@@ -184,7 +184,7 @@ export async function runAnalyzer(
   /** Source first, or a query's sync: a miss starts no run and answers `pending`. */
   cacheOnly = false,
 ): Promise<AnalyzerRun | Unavailable | { pending: true }> {
-  await mkdir(workDir, { recursive: true });
+  await mkdir(workDir, { recursive: true, mode: 0o700 });
   const {
     key,
     crateCache,

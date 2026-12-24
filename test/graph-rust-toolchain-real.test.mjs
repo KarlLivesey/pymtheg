@@ -587,7 +587,7 @@ const SEL_CRATE = {
   "announces/Cargo.toml":
     '[package]\nname = "announces"\nversion = "0.1.0"\nedition = "2021"\n',
   "announces/build.rs":
-    'fn main() {\n    println!("cargo:rerun-if-env-changed=MOON_HOME");\n    assert!(std::env::var_os("MOON_HOME").is_some());\n}\n',
+    'fn main() {\n    println!("cargo:rerun-if-env-changed=MOON_HOME");\n    println!("cargo:rerun-if-env-changed=MOON_KEY");\n    if let Ok(key) = std::env::var("MOON_KEY") {\n        println!("cargo:rustc-cfg=key=\\"{key}\\"");\n        println!("cargo:rustc-env=MOON_KEY={key}");\n        println!("cargo:rerun-if-changed=/far/{key}");\n    }\n    assert!(std::env::var_os("MOON_HOME").is_some());\n}\n',
   "announces/src/lib.rs": "pub fn announces() {}\n",
   "mentions/Cargo.toml":
     '[package]\nname = "mentions"\nversion = "0.1.0"\nedition = "2021"\n',
@@ -770,6 +770,7 @@ test(
       ...(await ownCargoHome(t)),
       MOON_HOME: "/far/moon",
       MOON_PATH: "/far/moon/bin",
+      MOON_KEY: "tellNobody",
       RUSTC_WRAPPER: "/far/wrapper",
     };
     await scratch(async (root) => {
@@ -998,8 +999,12 @@ test(
       sameRows(warm, cold);
       // Started where the variables are not set, as a server can be: the run
       // that had them is kept.
-      const { MOON_HOME, MOON_PATH, ...bare } = environment;
+      const { MOON_HOME, MOON_PATH, MOON_KEY, ...bare } = environment;
       assert.ok(MOON_HOME && MOON_PATH);
+      // What a script prints to Cargo stays in the run's own record.
+      assert.ok(!JSON.stringify([warm, cold]).includes(MOON_KEY));
+      for (const name of ["warm.sqlite", "cold.sqlite"])
+        assert.ok(!readFileSync(join(root, name)).includes(MOON_KEY));
       const elsewhere = await index(project, root, {
         ...options,
         environment: bare,

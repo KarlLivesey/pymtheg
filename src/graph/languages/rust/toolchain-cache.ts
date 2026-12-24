@@ -368,9 +368,11 @@ export async function writeAnalyzerCache(
 ): Promise<string> {
   const tmp = randomUUID();
   const metadata = JSON.stringify(record);
-  await writeFile(`${stem}.${tmp}.partial`, scip);
+  // For the user alone: what build scripts print to Cargo is in the record.
+  const mode = 0o600;
+  await writeFile(`${stem}.${tmp}.partial`, scip, { mode });
   await rename(`${stem}.${tmp}.partial`, `${stem}.scip`);
-  await writeFile(`${stem}.json.${tmp}.partial`, metadata);
+  await writeFile(`${stem}.json.${tmp}.partial`, metadata, { mode });
   await rename(`${stem}.json.${tmp}.partial`, `${stem}.json`);
   const metadataHash = createHash("sha256").update(metadata).digest("hex");
   const cacheIdentity = hashParts(metadataHash, record.scipHash);
