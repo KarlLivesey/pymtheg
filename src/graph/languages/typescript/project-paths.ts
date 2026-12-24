@@ -60,23 +60,34 @@ export function releaseLibraryFiles(): void {
   missing = undefined;
   keptHandle = undefined;
 }
-/** What the binder records on a node. */
+/** What the binder records on a node, and on a file. */
 type Bound = ts.Node & { symbol?: ts.Symbol; locals?: ts.SymbolTable };
-/** Each file's containers (`containersOf`), found once it is bound. */
-const containers = new WeakMap<ts.SourceFile, readonly ts.Symbol[]>();
+type BoundFile = ts.SourceFile & {
+  symbol?: ts.Symbol & { globalExports?: ts.SymbolTable };
+  jsGlobalAugmentations?: ts.SymbolTable;
+};
+/** Symbols and what the binder made the parent of each. */
+interface Owned {
+  readonly names: ts.SymbolTable;
+  readonly owner: ts.Symbol | undefined;
+}
+/** What each file's symbols belong to (`ownedIn`), found once it is bound. */
+const owned = new WeakMap<ts.SourceFile, readonly Owned[]>();
 /**
- * Every symbol of a bound file that exports others: a module, namespace,
- * enum, class, or what a JavaScript file assigns members to. Each is the
- * symbol of a node, or is in the names of a node or of another container,
- * however deep, and whether or not the file or module exports it.
+ * Every symbol of a bound file that a checker can give another parent, by its
+ * own. First what a container exports: a module, namespace, enum, class, or
+ * what a JavaScript file assigns members to. Each container is the symbol of
+ * a node, or is in the names of a node or of another container, however deep,
+ * and whether or not the file or module exports it. Then what goes into the
+ * global names, which are what the checker's `globalThis` exports.
  */
-function containersOf(file: ts.SourceFile): readonly ts.Symbol[] {
-  const known = containers.get(file);
+function ownedIn(file: ts.SourceFile): readonly Owned[] {
+  const known = owned.get(file);
   if (known) return known;
-  const found = new Set<ts.Symbol>();
+  const containers = new Set<ts.Symbol>();
   const add = (symbol: ts.Symbol | undefined) => {
-    if (!symbol?.exports || found.has(symbol)) return;
-    found.add(symbol);
+    if (!symbol?.exports || containers.has(symbol)) return;
+    containers.add(symbol);
     symbol.exports.forEach(add);
   };
   const visit = (node: Bound) => {
@@ -87,11 +98,19 @@ function containersOf(file: ts.SourceFile): readonly ts.Symbol[] {
       ts.forEachChild(node, visit);
   };
   visit(file);
-  (
-    file as { jsGlobalAugmentations?: ts.SymbolTable }
-  ).jsGlobalAugmentations?.forEach(add);
-  const all = [...found];
-  containers.set(file, all);
+  const { symbol, jsGlobalAugmentations } = file as BoundFile;
+  jsGlobalAugmentations?.forEach(add);
+  const all: Owned[] = [...containers].map((owner) => ({
+    names: owner.exports!,
+    owner,
+  }));
+  for (const [names, owner] of [
+    [(file as Bound).locals, undefined],
+    [jsGlobalAugmentations, undefined],
+    [symbol?.globalExports, symbol],
+  ] as const)
+    if (names) all.push({ names, owner });
+  owned.set(file, all);
   return all;
 }
 /**
@@ -102,20 +121,19 @@ function containersOf(file: ts.SourceFile): readonly ts.Symbol[] {
  * parent of the file's own member. The next checker would take that for the
  * member's namespace, and it keeps the whole last program alive (C-69,
  * C-40). It is the only object a checker writes on a symbol it did not make,
- * and only on what a container exports (TypeScript 5.9, the one call of
- * `mergeSymbolTable` with a parent); its other facts are its own, looked up
- * by the symbol's number. The binder's parent of an exported symbol is the
- * symbol that exports it.
+ * and only on what a container or its `globalThis` exports (TypeScript 5.9,
+ * the one call of `mergeSymbolTable` with a parent); its other facts are its
+ * own, looked up by the symbol's number.
  */
 export function detachChecker(files: Iterable<ts.SourceFile>): void {
   for (const file of files) {
     // A program that was only built has not bound its files.
     if (!(file as Bound).locals) continue;
-    for (const container of containersOf(file))
-      container.exports!.forEach((symbol) => {
-        const bound = symbol as { parent?: ts.Symbol };
+    for (const { names, owner } of ownedIn(file))
+      names.forEach((symbol) => {
+        const bound = symbol as { parent?: ts.Symbol | undefined };
         if (bound.parent && bound.parent.flags & ts.SymbolFlags.Transient)
-          bound.parent = container;
+          bound.parent = owner;
       });
   }
 }
