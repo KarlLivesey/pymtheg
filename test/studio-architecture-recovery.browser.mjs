@@ -167,6 +167,20 @@ try {
   await expect(errors).toHaveCount(2);
   await writeFile(record, whole);
   await expect(errors).toHaveCount(0);
+  // Repaired while the saved draft's answer, a failure, is still on its way.
+  await writeFile(record, "{ unfinished");
+  const answer = Promise.withResolvers();
+  await direct.route("**/api/architecture/draft*", async (route) => {
+    const response = await route.fetch();
+    await answer.promise;
+    await route.fulfill({ response });
+  });
+  await direct.reload();
+  await expect(errors).toHaveCount(1);
+  await writeFile(record, whole);
+  await expect(errors).toHaveCount(0);
+  await direct.unroute("**/api/architecture/draft*", { behavior: "default" });
+  answer.resolve();
   await expect(
     direct.getByRole("button", { name: "Add planning record" }),
   ).toBeEnabled();
