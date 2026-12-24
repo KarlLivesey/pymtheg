@@ -8,10 +8,9 @@
 // what the file has without it (added-types.ts) is left out.
 import { posix } from "node:path";
 import ts from "typescript";
-import { addedTypes, type AddedTypes } from "./added-types.js";
+import { type AddedPackage, addingPackages } from "./added-types.js";
 import type { NodeTypesHost, ReadParse } from "./node-type-globals.js";
-import type { ImportScan } from "./project-inferred.js";
-import { hasNodeModulesSegment, LIB_ROOT, libFile } from "./project-paths.js";
+import { LIB_ROOT, libFile } from "./project-paths.js";
 import type { ProjectGroup } from "./project.js";
 
 /** What tells one config's type packages from another's. */
@@ -53,18 +52,20 @@ function namedAbove(
     : undefined;
 }
 
-/** What asking found, by the question, as plain values: a later model of the
- * same configs and packages need not ask again. */
-export type KnownTypes = Map<string, AddedTypes>;
+/** What an inferred project loads beside its files. */
+export interface OutsideTypes {
+  readonly types: readonly string[];
+  /** Those of them that only its nearest config names. */
+  readonly added: readonly AddedPackage[];
+}
+/** The packages that only add, by what was asked: a later model of the same
+ * configs and packages need not ask again. */
+export type KnownTypes = Map<string, ReturnType<typeof addingPackages>>;
 
 /** What the reader needs of the project model. */
 export interface TypesHost extends NodeTypesHost {
   getDirectories: (path: string) => string[];
   parse: ReadParse;
-  /** What a checkout file imports and references, if it has text. */
-  scanOf: (path: string) => ImportScan | undefined;
-  /** What tells a checkout file's text from another. */
-  hashOf: (path: string) => string;
   /** The host of a project, with how it finds what files name. */
   asking: (group: ProjectGroup) => ts.CompilerHost;
 }
@@ -80,7 +81,7 @@ export function nearestTypes(
   groups: readonly ProjectGroup[],
   host: TypesHost,
   known: KnownTypes,
-): Map<string, string[]> {
+): Map<string, OutsideTypes> {
   const configs = new Map<string, ProjectGroup[]>();
   for (const group of groups)
     if (group.config !== null)
@@ -167,8 +168,6 @@ export function nearestTypes(
     }
     return { installed, added };
   }
-  const reachOf = checkoutReach(host);
-  const found = new Map<string, string[]>();
   const questions = new Map<string, Question>();
   let inferred: ts.CompilerOptions | undefined;
   for (const group of groups) {
@@ -196,56 +195,29 @@ export function nearestTypes(
     question.asked.push({ group, installed, added });
     questions.set(key, question);
   }
-  for (const [key, { installed, packages, asked }] of questions) {
-    const options = inferred!;
-    const compiler = compilerHost(host, asked[0]!.group);
-    const ask = (question: string, further: readonly string[]) => {
-      let answer = known.get(question);
-      if (!answer)
-        known.set(
-          question,
-          (answer = addedTypes(
-            compiler,
-            options,
-            installed,
-            packages,
-            further,
-          )),
-        );
-      return answer;
-    };
-    const { touching, modules, names } = ask(key, []);
-    if (packages.every((file) => touching.has(file))) continue;
-    const further = new Set<string>();
-    const reached = asked.map(({ group }) => {
-      const reach = reachOf(group.roots, options);
-      const beside = [
-        ...reach.installed,
-        ...reach.files.filter((path) => declaresOneOf(host, path, names)),
-      ];
-      for (const path of beside) further.add(path);
-      // A module declared by name goes before the one found by it.
-      const replaced = [...reach.modules].some((name) => modules.has(name));
-      return { beside, replaced };
-    });
-    const paths = [...further].sort();
-    const { beside } = ask(
-      JSON.stringify([key, paths.map((path) => [path, host.hashOf(path)])]),
-      paths,
-    );
-    asked.forEach(({ group, installed, added }, at) => {
-      const own = reached[at]!;
-      const kept = own.replaced
-        ? []
-        : [...added].flatMap(([name, file]) =>
-            touching.has(file) ||
-            own.beside.some((path) => beside.get(path)?.has(file))
-              ? []
-              : [name],
-          );
-      if (kept.length) found.set(group.name!, [...installed.keys(), ...kept]);
-    });
+  const found = new Map<string, OutsideTypes>();
+  const asked = [...questions.values()];
+  if (!asked.length) return found;
+  const question = JSON.stringify([...questions.keys()]);
+  let answers = known.get(question);
+  if (!answers) {
+    const compiler = compilerHost(host, asked[0]!.asked[0]!.group);
+    answers = addingPackages(compiler, inferred!, asked);
+    known.set(question, answers);
   }
+  asked.forEach(({ asked }, at) => {
+    for (const { group, installed, added } of asked) {
+      const adding = [...added].flatMap(([name, file]) => {
+        const files = answers[at]!.get(file);
+        return files ? [{ name, files }] : [];
+      });
+      if (adding.length)
+        found.set(group.name!, {
+          types: [...installed.keys(), ...adding.map(({ name }) => name)],
+          added: adding,
+        });
+    }
+  });
   return found;
 }
 
@@ -275,69 +247,3 @@ const compilerHost = (host: TypesHost, group: ProjectGroup) =>
       throw Error("The snapshot compiler host never writes");
     },
   }) as ts.CompilerHost;
-
-/** Whether a checkout file can declare one of these names for others: it
- * writes the name, and is no module without a block or an assignment that
- * reaches out of it. */
-function declaresOneOf(
-  host: TypesHost,
-  path: string,
-  names: ReadonlySet<string>,
-): boolean {
-  const text = host.readFile(path) ?? "";
-  const words = new Set(text.match(/[\p{ID_Start}$_][\p{ID_Continue}$]*/gu));
-  if (![...names].some((name) => words.has(name)) && !text.includes("\\u"))
-    return false;
-  if (words.has("global") || words.has("globalThis")) return true;
-  const source = host.parse(path);
-  return !source || !ts.isExternalModule(source);
-}
-
-/** Follows what checkout files import and reference, each file read once. */
-function checkoutReach(host: TypesHost) {
-  interface Step {
-    readonly next: readonly string[];
-    /** The names that lead to a file, but for relative ones. */
-    readonly modules: readonly string[];
-  }
-  const steps = new Map<string, Step>();
-  let cache: ts.ModuleResolutionCache | undefined;
-  const stepOf = (path: string, options: ts.CompilerOptions): Step => {
-    const known = steps.get(path);
-    if (known) return known;
-    cache ??= ts.createModuleResolutionCache("/", (name) => name, options);
-    const scan = host.scanOf(path.slice(1));
-    const next: string[] = [];
-    const modules: string[] = [];
-    for (const name of scan?.imports ?? []) {
-      const file = ts.resolveModuleName(name, path, options, host, cache)
-        .resolvedModule?.resolvedFileName;
-      if (file === undefined) continue;
-      next.push(host.realpath(file));
-      if (!ts.isExternalModuleNameRelative(name)) modules.push(name);
-    }
-    for (const name of scan?.references ?? [])
-      next.push(ts.resolveTripleslashReference(name, path));
-    for (const name of scan?.types ?? []) {
-      const file = ts.resolveTypeReferenceDirective(name, path, options, host)
-        .resolvedTypeReferenceDirective?.resolvedFileName;
-      if (file !== undefined) next.push(host.realpath(file));
-    }
-    const step = { next, modules };
-    steps.set(path, step);
-    return step;
-  };
-  return (roots: readonly string[], options: ts.CompilerOptions) => {
-    const files = new Set(roots);
-    const installed = new Set<string>();
-    const modules = new Set<string>();
-    for (const path of files) {
-      const step = stepOf(path, options);
-      for (const name of step.modules) modules.add(name);
-      for (const next of step.next)
-        if (hasNodeModulesSegment(next)) installed.add(next);
-        else files.add(next);
-    }
-    return { files: [...files], installed: [...installed], modules };
-  };
-}

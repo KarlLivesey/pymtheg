@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Whether a type package only adds to a program: no global name of its own is
 // there already, and no member it gives an interface, namespace or module is.
+// Asked twice: once for all of the library and the installed packages, and of
+// each program that takes it, which alone knows what else it holds.
 // Asked of the compiler's own symbols, file by file, before they are merged:
 // of two declarations it cannot merge, the compiler keeps one and says so
 // nowhere here. What cannot be told counts as there.
 import ts from "typescript";
 import { globalTables } from "./assumption-reach.js";
+import type { ProjectGroup } from "./project.js";
 import { loadedFrom, resolvedName } from "./project-view.js";
 
 /** What the parser and the program record on a file. */
@@ -128,122 +131,172 @@ function comparison(checker: ts.TypeChecker) {
   };
 }
 
-/** What asking of some packages found. */
-export interface AddedTypes {
-  /** The packages, by entry file, that touch what is there for everyone: the
-   * library, the installed packages, or another of them. */
-  readonly touching: ReadonlySet<string>;
-  /** For each further file, the packages that touch what it brings along. */
-  readonly beside: ReadonlyMap<string, ReadonlySet<string>>;
-  /** The module names the packages declare. */
-  readonly modules: ReadonlySet<string>;
-  /** The global names the packages declare. */
-  readonly names: ReadonlySet<string>;
+/** A type package to add: the name to load it by, and the files it brings
+ * along that are not there without it. */
+export interface AddedPackage {
+  readonly name: string;
+  readonly files: readonly string[];
 }
 
-/**
- * Asks of each of `packages` whether it only adds: to the library and the
- * `installed` packages, and to each of `further` files with all it loads. All
- * are entry files.
- */
-export function addedTypes(
-  host: ts.CompilerHost,
-  options: ts.CompilerOptions,
-  installed: readonly string[],
-  packages: readonly string[],
-  further: readonly string[],
-): AddedTypes {
-  const program = ts.createProgram({
-    rootNames: [...installed, ...packages, ...further],
-    options: { ...options, types: [] },
-    host,
-  });
-  // Also binds every file, which gives them their symbols.
-  const checker = program.getTypeChecker();
-  const touches = comparison(checker);
-  const declared = new Map<ts.SourceFile, Names>();
-  const namesOf = (file: ts.SourceFile) => {
-    let known = declared.get(file);
-    if (!known) declared.set(file, (known = declaredFor(file)));
-    return known;
-  };
-  const reach = (roots: readonly string[]) => loadedFrom(program, roots).files;
-  const base = new Set(reach(installed));
-  const own = new Map(
-    packages.map((entry) => [
-      entry,
-      reach([entry]).filter((file) => !base.has(file)) as Source[],
-    ]),
+const declarations = new WeakMap<ts.SourceFile, Names>();
+const namesOf = (file: ts.SourceFile): Names => {
+  let known = declarations.get(file);
+  if (!known) declarations.set(file, (known = declaredFor(file)));
+  return known;
+};
+
+/** Whether what some files of a program declare touches what others do. The
+ * files are bound. */
+function touchesAny(
+  program: ts.Program,
+  added: readonly Source[],
+  there: readonly Source[],
+): boolean {
+  let touches: ReturnType<typeof comparison> | undefined;
+  const names = new Map<string, ts.Symbol[]>();
+  for (const file of added)
+    for (const [name, symbols] of namesOf(file))
+      names.set(name, [...(names.get(name) ?? []), ...symbols]);
+  const modules = [...names.keys()].filter((name) => name.startsWith('"'));
+  // A module they extend is one of the others.
+  const extended = new Set(
+    added.flatMap(({ moduleAugmentations = [] }) =>
+      moduleAugmentations.flatMap((name) =>
+        ts.isStringLiteral(name) ? (resolvedName(program, name) ?? []) : [],
+      ),
+    ),
   );
-  /** Whether a file of a package touches what another file declares. */
-  const touchesFile = (added: Source, there: ts.SourceFile): boolean => {
-    const others = namesOf(there);
+  return there.some((file) => {
+    if (extended.has(file.fileName)) return true;
+    // A module declared by its name goes before one found by it.
     if (
-      added.moduleAugmentations?.some(
+      modules.length &&
+      file.imports?.some(
         (name) =>
-          ts.isStringLiteral(name) &&
-          resolvedName(program, name) === there.fileName,
+          names.has(`"${name.text}"`) &&
+          resolvedName(program, name) !== undefined,
       )
     )
       return true;
-    if (!others.size) return false;
-    return [...namesOf(added)].some(
-      ([name, symbols]) =>
-        (name.startsWith('"') && [...others.keys()].some(isPattern)) ||
-        others
-          .get(name)
-          ?.some((other) => symbols.some((symbol) => touches(symbol, other))),
+    const others = namesOf(file);
+    if (modules.length && [...others.keys()].some(isPattern)) return true;
+    return [...others].some(([name, symbols]) =>
+      names
+        .get(name)
+        ?.some((one) =>
+          symbols.some((other) =>
+            (touches ??= comparison(program.getTypeChecker()))(one, other),
+          ),
+        ),
     );
-  };
-  /** Whether a file names one that could not be read. */
-  const incomplete = (file: Source) =>
-    !!file.imports?.some((name) => {
-      const path = resolvedName(program, name);
+  });
+}
+
+/** Whether a file names one that could not be read. */
+const incomplete = (program: ts.Program, file: Source): boolean =>
+  !!file.imports?.some((name) => {
+    const path = resolvedName(program, name);
+    return (
+      path !== undefined &&
+      /\.[cm]?tsx?$/.test(path) &&
+      !program.getSourceFile(path)
+    );
+  });
+
+/** Packages to add beside installed ones: entry files. */
+export interface AddedQuestion {
+  readonly installed: readonly string[];
+  readonly packages: readonly string[];
+}
+
+/**
+ * For each question the packages that only add to the library, the installed
+ * packages and one another, with the files each brings along.
+ */
+export function addingPackages(
+  host: ts.CompilerHost,
+  options: ts.CompilerOptions,
+  questions: readonly AddedQuestion[],
+): Map<string, readonly string[]>[] {
+  const program = ts.createProgram({
+    rootNames: [
+      ...new Set(
+        questions.flatMap(({ installed, packages }) => [
+          ...installed,
+          ...packages,
+        ]),
+      ),
+    ],
+    options: { ...options, types: [] },
+    host,
+  });
+  // Binds every file, which gives them their symbols.
+  program.getTypeChecker();
+  const reach = (roots: readonly string[]) =>
+    loadedFrom(program, roots).files as readonly Source[];
+  return questions.map(({ installed, packages }) => {
+    const base = reach(installed);
+    const inBase = new Set(base);
+    const own = new Map(
+      packages.map((entry) => [
+        entry,
+        reach([entry]).filter((file) => !inBase.has(file)),
+      ]),
+    );
+    const adding = packages.filter((entry) => {
+      const files = own.get(entry)!;
+      const mine = new Set(files);
+      const others = packages.flatMap((other) => own.get(other)!);
       return (
-        path !== undefined &&
-        /\.[cm]?tsx?$/.test(path) &&
-        !program.getSourceFile(path)
+        program.getSourceFile(entry) !== undefined &&
+        !files.some((file) => incomplete(program, file)) &&
+        !touchesAny(program, files, [
+          ...base,
+          ...others.filter((file) => !mine.has(file)),
+        ])
       );
     });
-  const touchesAny = (entry: string, there: Iterable<ts.SourceFile>) => {
-    const files = own.get(entry)!;
-    const mine = new Set<ts.SourceFile>(files);
-    const others = [...there].filter((file) => !mine.has(file));
-    return files.some((file) =>
-      others.some((other) => touchesFile(file, other)),
+    return new Map(
+      adding.map((entry) => [
+        entry,
+        own.get(entry)!.map(({ fileName }) => fileName),
+      ]),
     );
-  };
-  const touching = new Set(
-    packages.filter(
-      (entry) =>
-        !program.getSourceFile(entry) ||
-        own.get(entry)!.some(incomplete) ||
-        touchesAny(entry, [
-          ...base,
-          ...packages.flatMap((other) =>
-            other === entry ? [] : own.get(other)!,
-          ),
-        ]),
-    ),
+  });
+}
+
+/**
+ * Drops from a project's `types` each package added to it that touches what
+ * its program holds beside: `files` of the program. True if it dropped one:
+ * the program is then built again.
+ */
+export function dropTouching(
+  project: ProjectGroup,
+  program: ts.Program,
+  files: readonly ts.SourceFile[] = program.getSourceFiles(),
+): boolean {
+  if (!project.added?.length) return false;
+  const others = files.filter(
+    (file) => !program.isSourceFileDefaultLibrary(file),
   );
-  const left = packages.filter((entry) => !touching.has(entry));
-  const beside = new Map(
-    further.map((path) => {
-      const files = reach([path]).filter((file) => !base.has(file));
-      return [
-        path,
-        new Set(left.filter((entry) => touchesAny(entry, files))),
-      ] as const;
-    }),
+  const kept = project.added.filter((each) => {
+    const own = new Set(each.files);
+    const isOwn = ({ fileName }: ts.SourceFile) => own.has(fileName);
+    return !touchesAny(
+      program,
+      others.filter(isOwn),
+      others.filter((file) => !isOwn(file)),
+    );
+  });
+  if (kept.length === project.added.length) return false;
+  const dropped = new Set(
+    project.added
+      .filter((each) => !kept.includes(each))
+      .map(({ name }) => name),
   );
-  const all = packages.flatMap((entry) =>
-    own.get(entry)!.flatMap((file) => [...namesOf(file).keys()]),
+  project.options.types = project.options.types!.filter(
+    (name) => !dropped.has(name),
   );
-  const quoted = all.filter((name) => name.startsWith('"'));
-  return {
-    touching,
-    beside,
-    modules: new Set(quoted.map((name) => name.slice(1, -1))),
-    names: new Set(all.filter((name) => !name.startsWith('"'))),
-  };
+  project.added = kept;
+  return true;
 }

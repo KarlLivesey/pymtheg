@@ -21,8 +21,6 @@ import { fromVirtual, toVirtual } from "./project-paths.js";
 export interface ImportScan {
   imports: string[];
   references: string[];
-  /** The type packages it names (`/// <reference types>`). */
-  types: string[];
 }
 /** The compiler's import scan of a file's compiler text. */
 export function scanImports(text: string): ImportScan {
@@ -30,7 +28,6 @@ export function scanImports(text: string): ImportScan {
   return {
     imports: scanned.importedFiles.map((item) => item.fileName),
     references: scanned.referencedFiles.map((item) => item.fileName),
-    types: scanned.typeReferenceDirectives.map((item) => item.fileName),
   };
 }
 
