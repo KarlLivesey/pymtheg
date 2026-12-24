@@ -63,7 +63,7 @@ test("a missing declaration follows its exact emit path and the barrel's renamed
   );
 });
 
-test("the importer selects source conditions and existing outputs before considering emit proofs", async () => {
+test("the importer selects source conditions, and an existing output leads to its source", async () => {
   await project(
     {
       "package.json": '{"workspaces":["packages/*"],"type":"module"}',
@@ -82,7 +82,10 @@ test("the importer selects source conditions and existing outputs before conside
         '{"compilerOptions":{"rootDir":"src","outDir":"dist","composite":true,"module":"NodeNext"},"include":["src"]}',
       "packages/lib/src/index.ts": "export function open() {}",
       "packages/lib/src/development.ts": "export function open() {}",
-      "packages/lib/dist/index.d.ts": "export declare function open(): number;",
+      "packages/lib/dist/index.d.ts":
+        'import { shut } from "./shut.js"; export declare function open(): typeof shut;',
+      "packages/lib/dist/shut.d.ts": "export declare function shut(): number;",
+      "packages/lib/src/shut.ts": "export function shut() { return 1; }",
       "packages/ordinary/tsconfig.json":
         '{"compilerOptions":{"module":"NodeNext"},"references":[{"path":"../lib"}]}',
       "packages/ordinary/use.ts":
@@ -95,13 +98,20 @@ test("the importer selects source conditions and existing outputs before conside
     async (graph, report) => {
       clean(report);
       for (const [folder, target] of [
-        ["ordinary", "dist/index.d.ts"],
+        ["ordinary", "src/index.ts"],
         ["dev", "src/development.ts"],
       ]) {
         const call = graph.link(`packages/${folder}/use.ts`, "open", "calls");
         assert.equal(graph.target(call), `packages/lib/${target}#open`);
         assert.equal(call.data.unbuiltEntry, undefined);
       }
+      // The built files keep their own entries and links.
+      assert.equal(
+        graph.target(
+          graph.link("packages/lib/dist/index.d.ts", "shut", "imports"),
+        ),
+        "packages/lib/dist/shut.d.ts#shut",
+      );
       assert.equal(
         graph.link(
           "packages/ordinary/use.ts",
@@ -322,12 +332,141 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
       }
       // The names are worked out once for each input, not for each import.
       assert.deepEqual(worked, [2, 2]);
-      await graph.write(
-        "src/a.ts",
-        `import data from "../package.json"; ${plain} void data;`,
+      const config = (paths) =>
+        JSON.stringify({
+          compilerOptions: { outDir: "dist", module: "NodeNext", ...paths },
+          include: ["src"],
+        });
+      for (const [source, paths] of [
+        [`import data from "../package.json"; ${plain} void data;`],
+        [
+          `/\`/; ${plain}\nexport * as data from "../package.json" with { type: "json" };`,
+        ],
+        [plain, { paths: { manifest: ["./package.json"] } }],
+      ]) {
+        await graph.write("tsconfig.json", config(paths));
+        await graph.write("src/a.ts", source);
+        clean(await graph.reindex());
+        assert.equal(open().resolution, "unresolved", source);
+      }
+    },
+  );
+});
+
+test("the checkout names the source of a package entry that is not built", async () => {
+  const lib = (name, exports, files) => ({
+    [`packages/${name}/package.json`]: JSON.stringify({ name, exports }),
+    ...Object.fromEntries(
+      files.map((file) => [
+        `packages/${name}/src/${file}`,
+        "export function open() {}",
+      ]),
+    ),
+  });
+  resetGraphWork();
+  await project(
+    {
+      "package.json": '{"workspaces":["packages/*"],"type":"module"}',
+      // Conditions of the same entry: one that a config sets, one that none does.
+      ...lib(
+        "conditions",
+        {
+          ".": { "@own/source": "./src/index.ts", default: "./dist/index.js" },
+          "./web": { test: "./src/mock/web.ts", default: "./dist/mock/web.js" },
+        },
+        ["index.ts", "mock/web.ts"],
+      ),
+      // A `paths` entry of a config, here of a project that is not the importer's.
+      ...lib("mapped", "./dist/index.js", ["index.ts"]),
+      ...lib("twice", "./dist/index.js", ["index.ts", "other/index.ts"]),
+      "packages/conditions/tsconfig.json":
+        '{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler","customConditions":["@own/source"],"stripInternal":true},"files":["src/index.ts"]}',
+      // Left out of what the package declares; the rest of it is not.
+      "packages/conditions/src/index.ts":
+        "export function open() {}\n/** @internal */\nexport function hidden() {}",
+      "internal.ts": 'import { hidden } from "conditions"; hidden();',
+      "packages/mapped/tsconfig.json":
+        '{"compilerOptions":{"paths":{"mapped":["./src"],"twice":["../twice/src"]}},"files":["src/index.ts"]}',
+      "packages/twice/tsconfig.json":
+        '{"compilerOptions":{"paths":{"twice":["./src/other"]}},"files":["src/index.ts"]}',
+      // Says the same as the one it extends, and is not asked again.
+      "packages/twice/tsconfig.again.json":
+        '{"extends":"../mapped/tsconfig.json","files":["src/index.ts"]}',
+      // The output settings of a config that only checks; a file of the
+      // package imports it by its own name, which `node` does not allow.
+      ...lib("checked", "./dist/index.js", ["index.ts"]),
+      "packages/checked/tsconfig.json":
+        '{"compilerOptions":{"rootDir":"src","outDir":"dist","declaration":true,"noEmit":true},"files":["src/index.ts"]}',
+      "packages/checked/test/tsconfig.json":
+        '{"compilerOptions":{"module":"ESNext","moduleResolution":"node"}}',
+      "packages/checked/test/own.ts": 'import { open } from "checked"; open();',
+      // Two configs that only check, and disagree on what the output is of.
+      ...lib("apart", "./dist/index.js", ["index.ts", "../examples/index.ts"]),
+      "packages/apart/tsconfig.json":
+        '{"compilerOptions":{"rootDir":"./src","outDir":"dist","declaration":true,"noEmit":true},"include":["src"]}',
+      "packages/apart/examples/tsconfig.json":
+        '{"extends":"../tsconfig.json","compilerOptions":{"rootDir":"."},"include":["."]}',
+      // Which of two files a package's own name is, as the code loads it.
+      "packages/both/package.json":
+        '{"name":"both","exports":{".":{"import":"./esm.mjs","require":"./index.js"}}}',
+      "packages/both/esm.mjs": "export function open() {}",
+      "packages/both/index.js":
+        "function open() {}\nmodule.exports = { open };",
+      "packages/both/test/tsconfig.json":
+        '{"compilerOptions":{"module":"commonjs","moduleResolution":"node","allowJs":true}}',
+      "packages/both/test/required.js":
+        'const { open } = require("both"); open();',
+      "packages/both/test/compiled.ts": 'import { open } from "both"; open();',
+      "packages/both/modules/tsconfig.json":
+        '{"compilerOptions":{"module":"esnext","moduleResolution":"node"}}',
+      "packages/both/modules/own.ts": 'import { open } from "both"; open();',
+      "use.ts": [
+        "conditions",
+        "conditions/web",
+        "mapped",
+        "twice",
+        "checked",
+        "apart",
+      ]
+        .map(
+          (name, at) => `import { open as o${at} } from "${name}"; o${at}();`,
+        )
+        .join("\n"),
+    },
+    async (graph, report) => {
+      clean(report);
+      assert.equal(graphWork.counts["typescript.namedSources"], 7);
+      const target = (file, name) => {
+        const call = graph.link(file, name, "calls");
+        return call.resolution === "resolved" ? graph.target(call) : null;
+      };
+      assert.deepEqual(
+        [0, 1, 2, 3, 4, 5].map((at) => target("use.ts", `o${at}`)),
+        [
+          "packages/conditions/src/index.ts#open",
+          null,
+          "packages/mapped/src/index.ts#open",
+          null,
+          "packages/checked/src/index.ts#open",
+          null,
+        ],
       );
-      clean(await graph.reindex());
-      assert.equal(open().resolution, "unresolved");
+      assert.deepEqual(
+        ["test/required.js", "test/compiled.ts", "modules/own.ts"].map((file) =>
+          target(`packages/both/${file}`, "open"),
+        ),
+        ["index.js", "index.js", "esm.mjs"].map(
+          (file) => `packages/both/${file}#open`,
+        ),
+      );
+      assert.equal(
+        target("packages/checked/test/own.ts", "open"),
+        "packages/checked/src/index.ts#open",
+      );
+      assert.equal(target("internal.ts", "hidden"), null);
+      assert.deepEqual(graph.link("use.ts", "o2", "calls").data.assumes, [
+        "ts-unbuilt-entry-is-compiler-emit",
+      ]);
     },
   );
 });
