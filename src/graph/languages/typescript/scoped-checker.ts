@@ -87,7 +87,7 @@ export function checkerSurface(
    * and an edit inside a body (a trailing `throw` replaced by a call) can
    * change it. Not of the functions inside a body: a line before one moves
    * it, and every file whose lookups can read one is extracted again with an
-   * edit inside a body (`walkers` in scoped.ts's plan).
+   * edit inside a body (`walkers` in analysis-scoped.ts).
    */
   const implicitReturns = (node: ts.Node): void => {
     step();
