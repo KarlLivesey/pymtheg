@@ -215,6 +215,8 @@ function factsOf(
   );
   const places = new Map<ts.Node, number>();
   const add = (value: Value): number => facts.values.push(value) - 1;
+  /** Values that say it all themselves, each once in the file. */
+  const plainValues = new Map<string, number>();
   const unknown = (why: string): Value => ["unknown", why];
   /** The place of a value. One that rests on itself (`x = x.next`) finds its
    * own place taken: the join goes round until nothing new comes. */
@@ -223,8 +225,19 @@ function factsOf(
     if (known !== undefined) return known;
     const at = add(["unknown", ""]);
     places.set(node, at);
-    facts.values[at] = describe();
-    return at;
+    const value = describe();
+    facts.values[at] = value;
+    // A thousand calls with a new X hand over one value. (One that describes
+    // itself alone was not asked for meanwhile.)
+    if (at !== facts.values.length - 1 || !isPlainValue(value)) return at;
+    const text = JSON.stringify(value);
+    const same = plainValues.get(text);
+    if (same === undefined) plainValues.set(text, at);
+    else {
+      facts.values.pop();
+      places.set(node, same);
+    }
+    return same ?? at;
   }
   function valueOf(expression: ts.Expression): number {
     const node = plain(expression);
@@ -688,6 +701,9 @@ function enclosingConstant(fn: ts.Node): ts.VariableDeclaration | undefined {
   while (ts.isParenthesizedExpression(at.parent)) at = at.parent;
   return ts.isVariableDeclaration(at.parent) ? at.parent : undefined;
 }
+/** Whether a value rests on no other. */
+const isPlainValue = ([kind]: Value) =>
+  kind !== "any of" && kind !== "member" && kind !== "result";
 /** Whether a value rests on anything but what is not known. */
 function followed(values: readonly Value[], at: number): boolean {
   const seen = new Set<number>();

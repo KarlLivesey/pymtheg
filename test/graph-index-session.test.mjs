@@ -893,6 +893,23 @@ test("an edit of a caller, in a project the called file never reads, settles the
     write("app/b.ts", calls("go(new Y());\nconst more = 1;", "go"));
     await index(root, session);
     assert.equal(reached(), before);
+    // The work grows with the calls, not with their square.
+    const handedOn = async (calling) => {
+      const body = Array.from(
+        { length: calling },
+        (_, at) => `const v${at}: any = new X();\ngo(v${at});`,
+      );
+      write("app/many.ts", calls(body.join("\n"), "go"));
+      const count = () => graphWork.counts["resolve.typescript.handedOn"] ?? 0;
+      const start = count();
+      await index(root, session);
+      return count() - start;
+    };
+    const some = await handedOn(100);
+    assert.ok(some >= 100);
+    assert.ok((await handedOn(200)) <= 2 * some);
+    rmSync(join(root, "app/many.ts"));
+    await index(root, session);
   } finally {
     dropSession(session);
   }
