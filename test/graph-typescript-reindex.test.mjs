@@ -634,7 +634,9 @@ declare const old: If<At<Old, "late">, number[]>, own: If<At<Old, "own">, number
 old.yes(); own.yes();
 declare const extra: If<At<typeof named, "extra">, number[]>, made: If<At<ReturnType<typeof make>, "more">, () => void>;
 extra.yes(); made.yes();
-declare const many: If<Parameters<typeof count>["length"], 1>, end: If<ReturnType<typeof stop>, never>;
+declare const many: number extends Parameters<typeof count>["length"] ? string : { yes(): void }, kind: If<import("./lib").Kind, number[]>;
+kind.yes();
+declare const end: If<ReturnType<typeof stop>, never>;
 many.yes(); end.yes();
 `,
       "src/uses.js":
@@ -678,6 +680,18 @@ many.yes(); end.yes();
       },
       { name: "a rest parameter", edit: at(5, "return arguments.length;") },
       { name: "`arguments` alone", edit: at(5, "void arguments;") },
+      {
+        name: "a named type in a comment",
+        edit: at(5, "/** @typedef {number[]} Kind */ void 0;"),
+      },
+      {
+        name: "a member only a comment declares",
+        edit: at(2, "/** @type {number[]} */ this.late;"),
+      },
+      {
+        name: "of another type, by the comment",
+        edit: at(2, "/** @type {string} */ this.late;"),
+      },
       { name: "a type in a comment", edit: at(5, "/** @type {number} */ let x; return x;") },
       { name: "what it gives", edit: at(6, "made.more = () => {};") },
       { name: "an end that is not reached", edit: at(7, "fail();") },
