@@ -382,12 +382,12 @@ function splitProjects(
       alone.add(group);
       continue;
     }
-    if (!ownOutput && (found as Source[]).some(importsItself)) {
-      apart.push(group);
-      continue;
-    }
     if (!serves(group)) {
-      differ.push(group);
+      // Its output settings can be why: such projects are looked at again,
+      // those of the same ones together.
+      const byOutput =
+        !ownOutput && (found as Source[]).some(importsItself);
+      (byOutput ? apart : differ).push(group);
       continue;
     }
     const one: Together = {
