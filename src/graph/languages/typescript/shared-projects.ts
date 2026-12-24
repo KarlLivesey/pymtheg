@@ -15,6 +15,7 @@
 // Each project then reads the program through its own view (project-view.ts).
 import { posix } from "node:path";
 import ts from "typescript";
+import { dropTouching } from "./added-types.js";
 import type { ProjectGroup, ProjectModel } from "./project.js";
 import {
   answersWithout,
@@ -325,6 +326,7 @@ function splitProjects(
   const apart: ProjectGroup[] = [];
   // Those that would get another answer to some question of their files.
   const differ: ProjectGroup[] = [];
+  const dropped: ProjectGroup[] = [];
   const known: KnownAnswers = new Map();
   const serves = (group: ProjectGroup) =>
     verified(program, model, group, own.get(group)!.files, known);
@@ -371,6 +373,11 @@ function splitProjects(
     const loaded = own.get(group)!;
     const found = loaded.files;
     const files = new Set(found);
+    // Its own program is then without a package this one has.
+    if (dropTouching(group, program, found)) {
+      dropped.push(group);
+      continue;
+    }
     if (asksForFailed(model, program, group, files)) {
       alone.add(group);
       continue;
@@ -407,7 +414,7 @@ function splitProjects(
     members,
     answers,
   }));
-  found.push(...differ.map(single));
+  found.push(...[...differ, ...dropped].map(single));
   const bySettings = new Map<string, ProjectGroup[]>();
   for (const group of apart) {
     const key = settingsOf(group, true);
