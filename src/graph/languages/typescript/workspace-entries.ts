@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { count } from "../../work.js";
+import { matchesPathAlias, relativeSpecifier } from "./project-paths.js";
 import type { Manifest } from "./workspace.js";
 import {
   below,
@@ -26,6 +28,27 @@ const inputExtension = /\.[cm]?[jt]sx?$/;
 const declaration = /\.d\.(?:ts|mts|cts)$/;
 const outputExtension = /\.(?:[cm]?js|jsx|d\.[cm]?ts)$/;
 
+/** What the compiler does with these options, also where none is written. */
+const compiler = ts as unknown as {
+  getResolveJsonModule(options: ts.CompilerOptions): boolean;
+  /** The folder that output paths repeat the inputs' paths from. */
+  getCommonSourceDirectoryOfConfig(
+    parsed: ts.ParsedCommandLine,
+    ignoreCase: boolean,
+  ): string;
+};
+
+interface JsonImport {
+  from: string;
+  specifier: string;
+}
+
+interface Writer {
+  order: number;
+  config: string;
+  parsed: ts.ParsedCommandLine;
+}
+
 /** Invert the compiler's per-input emit names using the captured config. */
 export function workspaceEntries(
   manifests: readonly Manifest[],
@@ -49,6 +72,13 @@ export function workspaceEntries(
   >();
   const internalSources = new Map<string, boolean>();
   const cache = new Map<string, OutputProof | null>();
+  const inputsByOutput = new WeakMap<
+    ts.ParsedCommandLine,
+    Map<string, string[]>
+  >();
+  let writers: ReadonlyMap<string, readonly Writer[]> | undefined;
+  let imports: readonly JsonImport[] | undefined;
+  const commonRootProven = new WeakMap<ts.ParsedCommandLine, boolean>();
   const nativeConfigs = new WeakMap<
     ts.ParsedCommandLine,
     ts.ParsedCommandLine
@@ -61,6 +91,7 @@ export function workspaceEntries(
   return {
     available: configs.size > 0 || packages.size > 0,
     explicitEntry,
+    emittedFrom,
     proof(root: string, output: string, plainOnly: boolean) {
       // A missing JavaScript entry cannot be checked with the options and
       // types of the TypeScript source that would emit it.
@@ -154,7 +185,92 @@ export function workspaceEntries(
     return explicitEntry(root, output) || explicitEntry(root, sibling);
   }
 
+  /** The inputs of a config that the compiler writes to this output. All
+   * its names are worked out once, from one common folder. */
+  function emitting(parsed: ts.ParsedCommandLine, output: string) {
+    let byOutput = inputsByOutput.get(parsed);
+    if (!byOutput) {
+      inputsByOutput.set(parsed, (byOutput = new Map<string, string[]>()));
+      const rootDir = compiler.getCommonSourceDirectoryOfConfig(parsed, false);
+      const options = { ...parsed.options, rootDir };
+      for (const file of parsed.fileNames) {
+        if (!inputExtension.test(file) || declaration.test(file)) continue;
+        count("typescript.outputNames");
+        const one = { ...parsed, options, fileNames: [file] };
+        for (const name of ts.getOutputFileNames(one, file, false))
+          byOutput.set(name, [...(byOutput.get(name) ?? []), file]);
+      }
+    }
+    return byOutput.get(output) ?? [];
+  }
+
+  /** The configs that write files, by each folder they write them below. */
+  function writersInto() {
+    const found = new Map<string, Writer[]>();
+    let order = 0;
+    for (const [config, parsed] of parsedConfigs) {
+      const { outDir, declarationDir, noEmit, outFile } = parsed.options;
+      if (noEmit || outFile) continue;
+      const writer = { order: order++, config, parsed };
+      for (const dir of new Set([outDir, declarationDir]))
+        if (dir) found.set(dir, [...(found.get(dir) ?? []), writer]);
+    }
+    return found;
+  }
+  /** Those that can write a file, in the order the configs were read. */
+  function writersOf(output: string): Writer[] {
+    writers ??= writersInto();
+    const found = new Set<Writer>();
+    for (let dir = output; dir !== "/" && dir !== "."; ) {
+      dir = posix.dirname(dir);
+      for (const writer of writers.get(dir) ?? []) found.add(writer);
+    }
+    return [...found].sort((a, b) => a.order - b.order);
+  }
+
+  /**
+   * The one source that the compiler writes to a missing file, by the output
+   * folders of the configs; undefined if two sources could give it, or a
+   * config with that folder has errors or inputs that do not say its common
+   * folder. Only configs whose settings the checkout holds are asked: one
+   * that extends a package, or a base that is not there, is passed over,
+   * also where it could name another source.
+   */
+  function emittedFrom(output: string): UnbuiltEntry | undefined {
+    let found: UnbuiltEntry | undefined;
+    if (files.has(output)) return undefined;
+    for (const { config, parsed } of writersOf(output)) {
+      // 18003: the config has no inputs, so it writes nothing.
+      if (parsed.errors.some(({ code }) => code !== 18003)) return undefined;
+      const { rootDir, composite } = parsed.options;
+      if (!parsed.fileNames.length) continue;
+      if (!rootDir && !composite && !closedCommonRoot(parsed)) return undefined;
+      for (const file of emitting(parsed, output)) {
+        if (
+          !captured.has(file.slice(1)) ||
+          (found && found.source !== file.slice(1)) ||
+          (rootDir && !below(file, rootDir))
+        )
+          return undefined;
+        found ??= {
+          proof: "tsconfig-emit",
+          build: config.slice(1),
+          config: config.slice(1),
+          output: output.slice(1),
+          source: file.slice(1),
+        };
+      }
+    }
+    return found;
+  }
+
   function closedCommonRoot(parsed: ts.ParsedCommandLine) {
+    let closed = commonRootProven.get(parsed);
+    if (closed === undefined)
+      commonRootProven.set(parsed, (closed = provesCommonRoot(parsed)));
+    return closed;
+  }
+  function provesCommonRoot(parsed: ts.ParsedCommandLine) {
     if (parsed.options.noResolve) return true;
     // An imported source excluded by the config's file list can still widen
     // tsc's common directory. Every potential emit input must fit the root.
@@ -166,10 +282,29 @@ export function workspaceEntries(
     for (const file of captured.keys()) {
       if (!declaration.test(file) && !below("/" + file, root)) return false;
     }
-    if (parsed.options.resolveJsonModule)
-      for (const file of files.keys())
-        if (file.endsWith(".json") && !below(file, root)) return false;
-    return true;
+    // An imported JSON file is an input too, wherever it lies.
+    const { paths, baseUrl } = parsed.options;
+    return (
+      !compiler.getResolveJsonModule(parsed.options) ||
+      (imports ??= jsonImports()).every(({ from, specifier }) =>
+        relativeSpecifier(specifier)
+          ? below(posix.join(posix.dirname(from), specifier), root)
+          : !baseUrl &&
+            !specifier.startsWith("#") &&
+            !matchesPathAlias(specifier, Object.keys(paths ?? {})),
+      )
+    );
+  }
+  /** Every import of a JSON file in the checkout. */
+  function jsonImports() {
+    const found: JsonImport[] = [];
+    for (const [path, text] of captured)
+      if (inputExtension.test(path) && text.includes(".json"))
+        for (const { fileName } of ts.preProcessFile(text, true, true)
+          .importedFiles)
+          if (fileName.endsWith(".json"))
+            found.push({ from: "/" + path, specifier: fileName });
+    return found;
   }
 
   function mayStrip(root: string) {
@@ -193,7 +328,6 @@ export function workspaceEntries(
   ): OutputProof | undefined {
     const manifest = packages.get(root);
     if (!manifest || packageOf(output) !== root) return undefined;
-    const stem = posix.basename(output).replace(outputExtension, "");
     const matches: UnbuiltEntry[] = [];
     // Without a plain tsc build, a package config maps only an output the
     // manifest declares (types, main, exports, typesVersions), by the
@@ -206,19 +340,7 @@ export function workspaceEntries(
       const folder = options.declarationDir ?? options.outDir;
       if (!folder || !below(output, folder)) continue;
       if (parsed.errors.length || options.outFile) return false;
-      if (!config.byStem) {
-        config.byStem = new Map();
-        for (const file of parsed.fileNames) {
-          if (!inputExtension.test(file) || declaration.test(file)) continue;
-          const name = posix.basename(file).replace(inputExtension, "");
-          const paths = config.byStem.get(name) ?? [];
-          paths.push(file);
-          config.byStem.set(name, paths);
-        }
-      }
-      for (const file of config.byStem.get(stem) ?? []) {
-        if (!ts.getOutputFileNames(parsed, file, false).includes(output))
-          continue;
+      for (const file of emitting(parsed, output)) {
         if (
           !sourceExtension.test(file) ||
           !captured.has(file.slice(1)) ||
@@ -227,8 +349,7 @@ export function workspaceEntries(
         )
           return false;
         if (!options.rootDir && !options.composite) {
-          config.commonRootProven ??= closedCommonRoot(parsed);
-          if (!config.commonRootProven) return false;
+          if (!closedCommonRoot(parsed)) return false;
         }
         // A re-export can pull in a source outside the configured input set.
         const sourceRoot = config.assumed
