@@ -751,7 +751,7 @@ function storedNames(root) {
 
 test("an edit of a caller, in a project the called file never reads, settles the called file as a cold index does", async () => {
   const production = await discoverLanguages();
-  const project = '{"compilerOptions":{"module":"nodenext"},"include":["."]}';
+  const config = '{"compilerOptions":{"module":"nodenext"},"include":["."]}';
   const run = (name, body = "plugin.start();") =>
     `export function ${name}(plugin: any) { ${body} return plugin; }\n`;
   const calls = (body, names = "run") =>
@@ -761,12 +761,12 @@ test("an edit of a caller, in a project the called file never reads, settles the
   const kind = (name, member = "start") =>
     `export class ${name} { ${member}() {} }\n`;
   const { base, root, write } = tree({
-    "lib/tsconfig.json": project,
+    "lib/tsconfig.json": config,
     "lib/package.json": '{"name":"lib","type":"module","exports":"./index.ts"}',
     "lib/index.ts": "export const version = 1;\n",
     "lib/run.ts": run("run"),
     "lib/kinds.ts": kind("X") + kind("Y") + kind("Z"),
-    "app/tsconfig.json": project,
+    "app/tsconfig.json": config,
     "app/package.json": '{"name":"app","private":true,"type":"module"}',
     "app/a.ts": calls("run(new X());"),
     "app/b.ts": calls("run;"),
@@ -880,6 +880,29 @@ test("an edit of a caller, in a project the called file never reads, settles the
         what,
       );
     }
+    // Edits inside functions, where only this file is analysed again.
+    const inside = (value) =>
+      calls(
+        `export function start() {\n  const made = ${value};\n  go(made);\n}\nstart();`,
+        "go",
+      );
+    for (const [what, value, now] of [
+      ["a call inside a function", "new Y()", "X,Y"],
+      ["another kind in a local", "new Z()", "X,Z"],
+      ["a value not known", "globalThis.q", "X,?"],
+      ["and back", "new Y()", "X,Y"],
+    ]) {
+      write("app/b.ts", inside(value));
+      const { sync } = await index(root, session);
+      if (what !== "a call inside a function")
+        assert.deepEqual(sync.report.analysisPaths, [
+          { module: "typescript", path: "scoped" },
+        ]);
+      assert.equal(targets("lib/run.ts", ".start"), now, what);
+      assert.deepEqual(await differencesFromCold(base, root, production), [], what);
+    }
+    write("app/b.ts", calls("go(new Y());", "go"));
+    await index(root, session);
     // An edit of a component analyses nothing.
     const kept = () => graphWork.counts["analyze.typescript.unchanged"] ?? 0;
     const unchanged = kept();
@@ -893,9 +916,48 @@ test("an edit of a caller, in a project the called file never reads, settles the
     write("app/b.ts", calls("go(new Y());\nconst more = 1;", "go"));
     await index(root, session);
     assert.equal(reached(), before);
+    // The work grows with the calls, not with their square.
+    const handedOn = async (calling) => {
+      const body = Array.from(
+        { length: calling },
+        (_, at) => `const v${at}: any = new X();\ngo(v${at});`,
+      );
+      write("app/many.ts", calls(body.join("\n"), "go"));
+      const count = () => graphWork.counts["resolve.typescript.handedOn"] ?? 0;
+      const start = count();
+      await index(root, session);
+      return count() - start;
+    };
+    const some = await handedOn(100);
+    assert.ok(some >= 100);
+    assert.ok((await handedOn(200)) <= 2 * some);
+    rmSync(join(root, "app/many.ts"));
+    await index(root, session);
   } finally {
     dropSession(session);
   }
+  // A graph of the schema before, which had no keys for what files hand over.
+  const graph = (options) =>
+    openSqliteGraphStore(graphAt(root), undefined, options);
+  const older = graph();
+  const project = older.projectId;
+  older.db.exec(
+    "DROP TABLE fact_key; DELETE FROM graph_meta WHERE key IN ('schema-version','command-complete'); UPDATE graph_meta SET value='7' WHERE key='schema'; UPDATE file SET version='older'",
+  );
+  graphStore.close(older);
+  assert.equal(targets("app/result.ts", ".start"), "X,Y");
+  // Brought up in place by a run that stopped there, then by a whole one.
+  graphStore.close(graph());
+  assert.equal((await index(root)).sync.complete, true);
+  assert.deepEqual(await differencesFromCold(base, root, production), []);
+  const newer = graph();
+  assert.equal(newer.projectId, project);
+  newer.db.exec(
+    "UPDATE graph_meta SET value='1000' WHERE key='schema'; UPDATE graph_meta SET value='9.9.9' WHERE key='schema-version'",
+  );
+  graphStore.close(newer);
+  for (const readOnly of [true, false])
+    assert.throws(() => graph({ readOnly }), /use Pymtheg 9\.9\.9 or a later/);
 });
 
 test("another process's complete index between the session's completion read and its baseline drops what the session kept", async () => {

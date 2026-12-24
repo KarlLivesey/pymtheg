@@ -12,6 +12,7 @@ import type {
   GraphLink,
   Json,
 } from "../../types.js";
+import { heldInputs } from "../../dependency-inputs.js";
 import { InstallationError } from "../../own-files.js";
 import { SETTLED_REASONS } from "./handed-facts.js";
 import { asAnalysed } from "./handed-decision.js";
@@ -36,14 +37,16 @@ import { count, linkCheckProgress } from "../../work.js";
 const namedRecords = new WeakMap<object, Named>();
 
 /**
- * Only `quiet` needs complete records, for files that still fail to parse.
- * Other paths must return undefined so a scoped edit that moves declaration
- * keys falls back to full analysis.
+ * Complete records are read only of the files that name one that still fails
+ * to parse (`quiet`), or an edited one that lost a declaration. For other
+ * paths they are undefined: a scoped edit that moves declaration keys falls
+ * back to full analysis.
  */
 async function linkedRecords(
   context: {
     files: readonly GraphFile[];
     changedFiles: readonly string[];
+    previousFiles?: ReadonlyMap<string, GraphFile>;
     fullRecords?: (paths: readonly string[]) => Promise<GraphFile[]>;
   },
   paths: ReadonlySet<string>,
@@ -76,6 +79,15 @@ async function linkedRecords(
       paths,
       asked,
     );
+  }
+  // An edited file that no longer has a declaration it had: whether others
+  // name it is read of them.
+  for (const path of context.changedFiles) {
+    const before = context.previousFiles?.get(path);
+    const file = context.files.find((item) => item.path === path);
+    const source = before && file && surfaceSource(path, file.text);
+    if (source && rekeyKept(before.result.symbols, declaredIn(source)).lost)
+      failing.add(path);
   }
   if (!failing.size) {
     count("analyze.typescript.namedRecords", 0);
@@ -141,7 +153,10 @@ import {
 import { failedDigest, invalidResult } from "./analysis-results.js";
 import { analysisWorkers, runAnalysisInWorkers } from "./analysis-parallel.js";
 import { runAnalysis } from "./analysis-run.js";
+import { rekeyKept, surfaceSource } from "./scoped.js";
+import { declaredIn } from "./symbols.js";
 import {
+  OTHERS_READ_IT,
   retriedOnly,
   scopedAnalysis,
   scopedCandidate,
@@ -404,6 +419,8 @@ export function typescriptAnalysis(
       };
       // A scoped attempt can decline or throw. Full analysis builds its own
       // model and programs in either case.
+      const giveUp =
+        context.dependencyInputs && heldInputs(context.dependencyInputs);
       try {
         const attempt = {
           context,
@@ -418,20 +435,30 @@ export function typescriptAnalysis(
         };
         const candidate = scopedCandidate(attempt);
         if (candidate) {
-          const result = candidate.retriedOnly
+          const analysed = (dependents: typeof candidate.dependents) =>
+            scopedAnalysis(
+              attempt,
+              candidate.path,
+              candidate.previous,
+              candidate.retried,
+              candidate.sharedReceiverPrograms,
+              candidate.sameSyntax,
+              candidate.outside,
+              candidate.walkers,
+              dependents,
+              candidate.contained,
+            );
+          let result = candidate.retriedOnly
             ? retriedOnly(attempt, candidate.retried)
-            : scopedAnalysis(
-                attempt,
-                candidate.path,
-                candidate.previous,
-                candidate.retried,
-                candidate.sharedReceiverPrograms,
-                candidate.sameSyntax,
-                candidate.outside,
-                candidate.walkers,
-                candidate.dependents,
-                candidate.contained,
-              );
+            : analysed(candidate.dependents);
+          if (
+            !result &&
+            candidate.otherwise &&
+            OTHERS_READ_IT.has(declines.at(-1))
+          ) {
+            declines.pop();
+            result = analysed(candidate.otherwise);
+          }
           if (result) {
             note(candidate.retriedOnly ? "reused" : "scoped");
             const memo = scoped.model?.memo;
@@ -458,6 +485,7 @@ export function typescriptAnalysis(
         forgetAsked();
       }
       // The full analysis reads the installed declarations afresh.
+      giveUp?.();
       if (context.dependencyInputs) context.dependencyInputs.refreshed = true;
       note("full");
       if (context.releaseStoredResults) {

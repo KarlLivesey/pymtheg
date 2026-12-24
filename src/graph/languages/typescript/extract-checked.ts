@@ -7,7 +7,11 @@ import { fromVirtual, LIB_ROOT, toVirtual } from "./project.js";
 import { receiverArms, receiverStatistics } from "./receiver-arms.js";
 import { writtenReceiver } from "./receiver-written.js";
 import { libraryKey } from "./library.js";
-import { LOOKUP_BUDGET, objectProducers } from "./object-producers.js";
+import {
+  LOOKUP_BUDGET,
+  objectProducers,
+  programWrites,
+} from "./object-producers.js";
 import { isInLeftOut } from "./symbols-walk.js";
 import {
   anchorOf,
@@ -30,9 +34,9 @@ import {
 } from "./extract-context.js";
 
 // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
-export const producerReaders = new WeakMap<
+export const writesOf = new WeakMap<
   ts.Program,
-  ReturnType<typeof objectProducers>
+  ReturnType<typeof programWrites>
 >();
 // program-reader: receiver-arms (scoped-readers.ts PROGRAM_READERS)
 export const receiverReaders = new WeakMap<
@@ -77,6 +81,7 @@ export function checkedResolution(state: ExtractionState) {
     program,
   } = state;
   const unknownRuntime = otherRuntime(state.file);
+  let producers: ReturnType<typeof objectProducers> | undefined;
 
   /** A target in a function's body that is left out (minified.ts) is known,
    * only not in the graph: nothing may take its place, and the targets beside
@@ -536,15 +541,16 @@ export function checkedResolution(state: ExtractionState) {
     }
     if (!external && !local && verifyObjectProducers) {
       // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
-      let producers = producerReaders.get(program);
-      if (!producers) {
-        producers = objectProducers(
+      let writes = writesOf.get(program);
+      if (!writes) {
+        writes = programWrites(
           program,
           checker,
           syntax.getAssignmentTargetKind,
         );
-        producerReaders.set(program, producers);
+        writesOf.set(program, writes);
       }
+      producers ??= objectProducers(checker, writes);
       const looked =
         receiver && found.name !== undefined
           ? producers(receiver, found.name)
