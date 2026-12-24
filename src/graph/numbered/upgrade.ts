@@ -8,9 +8,7 @@ import { packageVersion } from "../../shared/package-version.js";
 import { createFactKeys, NUMBERED_SCHEMA } from "./schema.js";
 
 const isFinished = (db: DatabaseSync) =>
-  !!db
-    .prepare("SELECT 1 FROM graph_meta WHERE key='graph-finished'")
-    .get();
+  !!db.prepare("SELECT 1 FROM graph_meta WHERE key='graph-finished'").get();
 /** What brings each older schema to the next, each only adding: a graph of it
  * is read as it is until then. */
 const steps: Readonly<Record<string, (db: DatabaseSync) => void>> = {

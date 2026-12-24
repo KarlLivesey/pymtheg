@@ -643,6 +643,73 @@ test("what every caller in the project hands over settles an untyped parameter",
       ["X"],
       "ts",
     ],
+    // Under a name of the importer's own, or on through another module.
+    standard: [
+      `import start from "../lib/standard.js";\nimport { Y } from "../lib/kinds.js";\nstart(new Y());\n`,
+      ["X", "Y"],
+    ],
+    again: [
+      `import { default as go } from "../lib/again.js";\nimport { Y } from "../lib/kinds.js";\ngo(new Y());\n`,
+      ["X", "Y"],
+    ],
+    onward: [
+      `import { one } from "../lib/onward-as.js";\nimport { Y } from "../lib/kinds.js";\none(new Y());\n`,
+      ["X", "Y"],
+    ],
+    inside: [
+      `import { Kit } from "../lib/inside.js";\nimport { Y } from "../lib/kinds.js";\nKit.inside(new Y());\n`,
+      ["X", "Y"],
+    ],
+    later: [
+      `const { Y } = require("../lib/kinds.js");\nfunction later() { const lib = require("../lib/later.cjs"); lib.go(new Y()); }\nlater();\n`,
+      ["X", "Y"],
+      "cjs",
+    ],
+    // By an import that is not followed.
+    alias: [
+      `import { alias } from "@/alias.js";\nimport { Y } from "../lib/kinds.js";\nalias(new Y());\n`,
+      ["X"],
+    ],
+    rooted: [`import * as all from "lib/rooted";\nall.rooted(1);\n`, ["X"]],
+    fresh: [
+      `import { fresh } from "../lib/fresh.js?fresh";\nfresh(1);\n`,
+      ["X"],
+    ],
+    built: [`import { built } from "inner";\nbuilt(1);\n`, ["X"]],
+    created: [
+      `import { createRequire } from "node:module";\ncreateRequire(import.meta.url)("../lib/created.js").created(1);\n`,
+      ["X"],
+    ],
+    actual: [
+      `import { other } from "../lib/other.js";\nother.requireActual("../lib/actual.js").actual(1);\n`,
+      ["X"],
+    ],
+    beside: [
+      `import { beside } from "../lib/beside.js";\nbeside(1);\n`,
+      ["X"],
+      "ts",
+    ],
+    // One of the same name is another. (Only X, and all is known.)
+    apart: [
+      `import { apart } from "../lib/other.js";\nimport { Y } from "../lib/kinds.js";\napart(new Y());\n`,
+      ["X"],
+    ],
+    // A default stands in for what is undefined.
+    replaced: [
+      `import { replaced } from "../lib/replaced.js";\nreplaced(undefined);\n`,
+      ["X", "Y"],
+    ],
+    perhaps: [
+      `import { perhaps } from "../lib/perhaps.js";\nimport { X } from "../lib/kinds.js";\nfunction outer(plugin?: X) { perhaps(plugin); }\nouter(new X());\nouter();\n`,
+      ["X", "Y"],
+      "ts",
+    ],
+    // What a generic function gives rests on its call.
+    generic: [
+      `import { generic } from "../lib/generic.js";\nimport { Y } from "../lib/kinds.js";\nfunction pick<T>(value: T, other: any): T { return value; }\nconst kept: any = { item: new Y() };\ngeneric(pick(kept.item, {}));\n`,
+      ["X"],
+      "ts",
+    ],
     broken: ["broken(new Y());\nconst = ;\n", ["X"]],
     passed: [
       'import { passed } from "../lib/passed.js";\nimport { Y } from "../lib/kinds.js";\nconst on = (item) => passed(item);\non(new Y());\n',
@@ -655,7 +722,7 @@ test("what every caller in the project hands over settles an untyped parameter",
   };
   const files = {
     "tsconfig.json":
-      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","pkg"]}',
+      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","pkg","inner"]}',
     "package.json": '{"type":"module"}',
     "lib/kinds.ts":
       "export class X { start() {} }\nexport class Y { start() {} }\n",
@@ -691,18 +758,66 @@ test("what every caller in the project hands over settles an untyped parameter",
     files[`use/${name}-first.js`] = call(name, "new X()");
     files[`use/${name}-second.${extension}`] = second;
   }
+  const called = (name, take = `import { ${name} } from "../lib/${name}.js";`) =>
+    `${take}\nimport { X } from "../lib/kinds.js";\n${name}(new X());\n`;
+  Object.assign(files, {
+    "lib/standard.js": `export default ${starts("standard").slice(7)}`,
+    "use/standard-first.js": called(
+      "standard",
+      'import standard from "../lib/standard.js";',
+    ),
+    "lib/again.js": `export default ${starts("again").slice(7)}`,
+    "use/again-first.js": called("again", 'import again from "../lib/again.js";'),
+    "lib/onward-as.js":
+      'import { onward as own } from "./onward.js";\nexport { own as one };\n',
+    "lib/inside.ts":
+      "export namespace Kit { export function inside(plugin: any) { plugin.start(); } }\n",
+    "use/inside-first.js": called(
+      "inside",
+      'import { Kit } from "../lib/inside.js";\nconst { inside: other } = {};',
+    ).replace("\ninside(", "\nKit.inside("),
+    "use/later-first.js":
+      'import later from "../lib/later.cjs";\nimport { X } from "../lib/kinds.js";\nlater.go(new X());\n',
+    "lib/later.cjs": `${starts("later").slice(7)}module.exports = { go: later };\n`,
+    "lib/other.js":
+      "export const other = globalThis.other;\nexport function apart(plugin) { void plugin; }\n",
+    "lib/beside.d.ts": "export function beside(plugin: any): void;\n",
+    "lib/replaced.js":
+      'import { Y } from "./kinds.js";\nexport function replaced(plugin = /** @type {any} */ (new Y())) { plugin.start(); }\n',
+    "lib/perhaps.ts":
+      'import { Y } from "./kinds.js";\nexport function perhaps(plugin: any = new Y()) { plugin.start(); }\n',
+    // Another package of the checkout, whose entry is built.
+    "inner/package.json":
+      '{"name":"inner","private":true,"type":"module","main":"dist/index.js"}',
+    "inner/built.js": starts("built"),
+    "use/built-first.js": called(
+      "built",
+      'import { built } from "../inner/built.js";',
+    ),
+  });
+  for (const name of ["inside", "later", "perhaps", "built"]) delete files[`lib/${name}.js`];
   await project(files, async (graph) => {
+    const file = {
+      inside: "lib/inside.ts",
+      later: "lib/later.cjs",
+      perhaps: "lib/perhaps.ts",
+      built: "inner/built.js",
+    };
     const targets = (link) =>
       link.data.targets?.map(({ key }) => key.replace("method:", "")) ?? [];
     for (const [name, [, kinds]] of Object.entries(ways)) {
-      const link = graph.link(`lib/${name}.js`, "start", "calls");
+      const link = graph.link(
+        file[name] ?? `lib/${name}.js`,
+        "start",
+        "calls",
+      );
       const said = JSON.stringify(link.data);
       assert.deepEqual(
         targets(link),
         kinds.map((kind) => `${kind}.start`),
         `${name} ${said}`,
       );
-      const open = kinds.length === 1;
+      const open = kinds.length === 1 && name !== "apart";
       assert.equal(link.resolution, open ? "unresolved" : "resolved", said);
       assert.equal(!!link.data.callers.unknown, open, said);
       assert.equal(

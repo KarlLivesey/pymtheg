@@ -899,7 +899,11 @@ test("an edit of a caller, in a project the called file never reads, settles the
           { module: "typescript", path: "scoped" },
         ]);
       assert.equal(targets("lib/run.ts", ".start"), now, what);
-      assert.deepEqual(await differencesFromCold(base, root, production), [], what);
+      assert.deepEqual(
+        await differencesFromCold(base, root, production),
+        [],
+        what,
+      );
     }
     write("app/b.ts", calls("go(new Y());", "go"));
     await index(root, session);

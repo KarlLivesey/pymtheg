@@ -84,8 +84,7 @@ function isNumbered(path: string): boolean {
     return (
       !!db
         .prepare("SELECT 1 FROM sqlite_master WHERE name='graph_meta'")
-        .get() &&
-      isNumberedSchema(schemaOf(db))
+        .get() && isNumberedSchema(schemaOf(db))
     );
   } finally {
     db.close();
