@@ -11,16 +11,8 @@ import type {
   LinkResolution,
   StoredFacts,
 } from "../../types.js";
-import {
-  asAnalysed,
-  decision,
-  type Targets,
-} from "./handed-decision.js";
-import {
-  factKey,
-  OPEN_KEY,
-  type Place,
-} from "./handed-facts.js";
+import { asAnalysed, decision, type Targets } from "./handed-decision.js";
+import { factKey, OPEN_KEY, type Place } from "./handed-facts.js";
 import {
   least,
   loadSides,

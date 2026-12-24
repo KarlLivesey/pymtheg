@@ -793,8 +793,7 @@ test("what every caller in the project hands over settles an untyped parameter",
     "lib/other.js":
       "export const other = globalThis.other;\nexport function apart(plugin) { void plugin; }\n",
   });
-  for (const name of ["inside", "later"])
-    delete files[`lib/${name}.js`];
+  for (const name of ["inside", "later"]) delete files[`lib/${name}.js`];
   await project(files, async (graph) => {
     const file = {
       inside: "lib/inside.ts",

@@ -861,8 +861,18 @@ test("an edit of a caller, in a project the called file never reads, settles the
         "X",
         "lib/own.ts",
       ],
-      ["what another file gives it", { "lib/made.ts": made("Y") }, "Y", "lib/own.ts"],
-      ["exported", { "lib/own.ts": own("export { own };\n") }, "Y,?", "lib/own.ts"],
+      [
+        "what another file gives it",
+        { "lib/made.ts": made("Y") },
+        "Y",
+        "lib/own.ts",
+      ],
+      [
+        "exported",
+        { "lib/own.ts": own("export { own };\n") },
+        "Y,?",
+        "lib/own.ts",
+      ],
       ["and no longer", { "lib/own.ts": own() }, "Y", "lib/own.ts"],
     ]) {
       for (const [name, text] of Object.entries(files))
