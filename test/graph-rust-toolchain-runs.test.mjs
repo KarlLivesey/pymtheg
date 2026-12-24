@@ -285,6 +285,30 @@ serial(
         await executeGraph({ command: "index", root: project, full: true });
         assert.equal(taken(), 1);
         assert.deepEqual(links(), withThem);
+        // After one stopped while it writes, a first pass is as any other.
+        const lib = join(project, "src/lib.rs");
+        const text = readFileSync(lib, "utf8");
+        writeFileSync(lib, `${text}pub fn more() {}\n`);
+        const stop = new AbortController();
+        await assert.rejects(
+          executeGraph(
+            { command: "index", root: project },
+            {
+              signal: stop.signal,
+              progress: ({ phase }) => phase === "analyze" && stop.abort(),
+            },
+          ),
+        );
+        const next = await executeGraph({
+          command: "index",
+          root: project,
+          rustSourceFirst: true,
+        });
+        assert.equal(next.toolchain.rust.pending, true);
+        assert.equal(waiting(), 1);
+        writeFileSync(lib, text);
+        await executeGraph({ command: "index", root: project, full: true });
+        assert.deepEqual(links(), withThem);
         for (const suffix of ["", "-wal", "-shm"])
           await rm(storagePath(project, "graph") + suffix, { force: true });
         const cached = await executeGraph({
@@ -334,10 +358,9 @@ serial(
           "package main\nfunc main() {}\n",
         );
         // Left by a run stopped between its passes.
-        writeFileSync(
-          join(toolchainWorkDirectory(project), "rust/decisions-left.jsonl"),
-          "",
-        );
+        const folder = join(toolchainWorkDirectory(project), "rust");
+        for (const name of [`${"0".repeat(64)}.jsonl`, "of-another.jsonl"])
+          writeFileSync(join(folder, `decisions-${name}`), "");
         const query = { command: "search", args: ["caller"], root: project };
         const old = await executeGraph({ ...query, noSync: true });
         assert.equal(old.toolchain, undefined);
@@ -353,7 +376,7 @@ serial(
           assert.deepEqual(current.data.matches, []);
           assert.equal(current.modules.find((m) => m.id === "rust").files, 0);
         }
-        assert.equal(waiting(), 0);
+        assert.equal(waiting(), 1);
         const store = openSqliteGraphStore(storagePath(project, "graph"));
         try {
           assert.deepEqual(graphStore.moduleLinks(store, "rust"), []);
