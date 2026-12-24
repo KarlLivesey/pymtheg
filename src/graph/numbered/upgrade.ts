@@ -5,6 +5,7 @@
 // a step only makes room for what that analysis writes.
 import type { DatabaseSync } from "node:sqlite";
 import { packageVersion } from "../../shared/package-version.js";
+import { layout } from "../../storage/layout.js";
 import { createFactKeys, NUMBERED_SCHEMA } from "./schema.js";
 
 const isFinished = (db: DatabaseSync) =>
@@ -41,7 +42,9 @@ export function noteSchema(db: DatabaseSync, schema = NUMBERED_SCHEMA): void {
 export function refusedSchema(db: DatabaseSync): Error {
   const schema = Number(schemaOf(db));
   if (!(schema > Number(NUMBERED_SCHEMA)))
-    return Error("Unsupported graph schema; rebuild the index");
+    return Error(
+      `This version cannot read so old a code graph. Move ${layout.graph} to a backup folder and run pymtheg graph index, then check saved code links.`,
+    );
   const by = db
     .prepare("SELECT value FROM graph_meta WHERE key='schema-version'")
     .get()?.value;
