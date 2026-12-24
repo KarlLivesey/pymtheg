@@ -22,6 +22,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import { indexProject, openSqliteGraphStore } from "../dist/graph/index.js";
 import { storagePath } from "../dist/storage/local.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
+import { graphWork } from "../dist/graph/work.js";
 import * as graphStore from "../dist/graph/store.js";
 
 import {
@@ -310,6 +311,11 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
       },
       include,
     });
+  /** The edit was analysed alone, as the cold index beside it never is. */
+  const scoped = (check) => (store) => {
+    assert.ok(graphWork.counts["analyze.typescript.scopedExtracted"]);
+    check(store);
+  };
   const used = (body) => `export function used(): void {\n  ${body}\n}\n`;
   const outside = (resolution) => (store) => {
     const link = graphStore
@@ -394,8 +400,7 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
     {
       name: "an edit inside that function",
       edit: (t) => t.write("test/use.ts", used("void 0;\n  check();")),
-      route: "scoped",
-      check: outside("library"),
+      check: scoped(outside("library")),
     },
     {
       name: "the config names no packages after it",
@@ -405,8 +410,7 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
     {
       name: "an edit inside the function without them",
       edit: (t) => t.write("test/use.ts", used("check();\n  void 0;")),
-      route: "scoped",
-      check: outside("unresolved"),
+      check: scoped(outside("unresolved")),
     },
     {
       name: "the config names them after it",
