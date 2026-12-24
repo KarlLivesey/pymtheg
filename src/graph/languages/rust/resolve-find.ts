@@ -511,9 +511,7 @@ export function absenceBreaksBuild(
     found.symbols.every((s) =>
       conditionsFor(st, s, loc.crate.root).every(wellFormedCfg),
     ) &&
-    (found.reason ?? "")
-      .split(/;\s*/)
-      .every((r) => r === MAY_BE_ABSENT) &&
+    (found.reason ?? "").split(/;\s*/).every((r) => r === MAY_BE_ABSENT) &&
     dependency.complete &&
     !dependency.symbols.length &&
     !dependency.library &&
