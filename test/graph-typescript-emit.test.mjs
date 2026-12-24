@@ -62,7 +62,7 @@ test("a missing declaration follows its exact emit path and the barrel's renamed
   );
 });
 
-test("the importer selects source conditions and existing outputs before considering emit proofs", async () => {
+test("the importer selects source conditions, and an existing output leads to its source", async () => {
   await project(
     {
       "package.json": '{"workspaces":["packages/*"],"type":"module"}',
@@ -81,7 +81,10 @@ test("the importer selects source conditions and existing outputs before conside
         '{"compilerOptions":{"rootDir":"src","outDir":"dist","composite":true,"module":"NodeNext"},"include":["src"]}',
       "packages/lib/src/index.ts": "export function open() {}",
       "packages/lib/src/development.ts": "export function open() {}",
-      "packages/lib/dist/index.d.ts": "export declare function open(): number;",
+      "packages/lib/dist/index.d.ts":
+        'import { shut } from "./shut.js"; export declare function open(): typeof shut;',
+      "packages/lib/dist/shut.d.ts": "export declare function shut(): number;",
+      "packages/lib/src/shut.ts": "export function shut() { return 1; }",
       "packages/ordinary/tsconfig.json":
         '{"compilerOptions":{"module":"NodeNext"},"references":[{"path":"../lib"}]}',
       "packages/ordinary/use.ts":
@@ -94,13 +97,20 @@ test("the importer selects source conditions and existing outputs before conside
     async (graph, report) => {
       clean(report);
       for (const [folder, target] of [
-        ["ordinary", "dist/index.d.ts"],
+        ["ordinary", "src/index.ts"],
         ["dev", "src/development.ts"],
       ]) {
         const call = graph.link(`packages/${folder}/use.ts`, "open", "calls");
         assert.equal(graph.target(call), `packages/lib/${target}#open`);
         assert.equal(call.data.unbuiltEntry, undefined);
       }
+      // The built files keep their own entries and links.
+      assert.equal(
+        graph.target(
+          graph.link("packages/lib/dist/index.d.ts", "shut", "imports"),
+        ),
+        "packages/lib/dist/shut.d.ts#shut",
+      );
       assert.equal(
         graph.link(
           "packages/ordinary/use.ts",
@@ -306,18 +316,20 @@ test("the checkout names the source of a package entry that is not built", async
   await project(
     {
       "package.json": '{"workspaces":["packages/*"],"type":"module"}',
-      // Another condition of the same entry, with the same path.
+      // Conditions of the same entry: one that a config sets, one that none does.
       ...lib(
         "conditions",
         {
           ".": { "@own/source": "./src/index.ts", default: "./dist/index.js" },
-          "./web": { browser: "./src/browser.ts", default: "./dist/web.js" },
+          "./web": { test: "./src/mock/web.ts", default: "./dist/mock/web.js" },
         },
-        ["index.ts", "browser.ts", "web.ts"],
+        ["index.ts", "mock/web.ts"],
       ),
       // A `paths` entry of a config, here of a project that is not the importer's.
       ...lib("mapped", "./dist/index.js", ["index.ts"]),
       ...lib("twice", "./dist/index.js", ["index.ts", "other/index.ts"]),
+      "packages/conditions/tsconfig.json":
+        '{"compilerOptions":{"module":"ESNext","moduleResolution":"bundler","customConditions":["@own/source"]},"files":["src/index.ts"]}',
       "packages/mapped/tsconfig.json":
         '{"compilerOptions":{"paths":{"mapped":["./src"],"twice":["../twice/src"]}},"files":["src/index.ts"]}',
       "packages/twice/tsconfig.json":

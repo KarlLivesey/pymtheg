@@ -201,11 +201,27 @@ export function installResolvers(
           result.resolvedModule.resolvedUsingTsExtension = false;
         if (!workspaceRecovery || selected !== literal.text) return result;
         const resolved = result.resolvedModule;
-        if (
-          resolved &&
-          (fileExists(resolved.resolvedFileName) || !group.references?.length)
-        )
-          return result;
+        if (resolved && fileExists(resolved.resolvedFileName)) {
+          // A built file that is there leads to its source, as a missing one
+          // does; built files among themselves stay as they are.
+          const built = real(resolved.resolvedFileName);
+          const source =
+            fs.files.has(built) &&
+            !entries.emittedFrom(containingFile) &&
+            entries.emittedFrom(built);
+          return source
+            ? {
+                ...result,
+                resolvedModule: {
+                  ...resolved,
+                  resolvedFileName: toVirtual(source.source),
+                  extension: posix.extname(source.source),
+                  isExternalLibraryImport: false,
+                },
+              }
+            : result;
+        }
+        if (resolved && !group.references?.length) return result;
         if (from === undefined) return result;
         const lookups = (
           result as ts.ResolvedModuleWithFailedLookupLocations & {

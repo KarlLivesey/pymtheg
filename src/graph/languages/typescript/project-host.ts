@@ -129,7 +129,6 @@ export function createHost(
     fs,
     dependencies,
     parsedConfigs,
-    entries,
     originals,
     programBudget,
     budgets,
@@ -317,7 +316,7 @@ export function createHost(
     readDirectory: (...args) => [...parseHost.readDirectory(...args)],
     getParsedCommandLine(name) {
       const parsed = parsedConfigs.get(realVirtualPath(fs, name));
-      return parsed && entries.forReference(parsed);
+      return parsed;
     },
     realpath: real,
   };

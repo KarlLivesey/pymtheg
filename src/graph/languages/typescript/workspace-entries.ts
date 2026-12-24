@@ -53,16 +53,8 @@ export function workspaceEntries(
     ts.ParsedCommandLine,
     Map<string, string[]>
   >();
+  const emitted = new Map<string, UnbuiltEntry | null>();
   const commonRootProven = new WeakMap<ts.ParsedCommandLine, boolean>();
-  const nativeConfigs = new WeakMap<
-    ts.ParsedCommandLine,
-    ts.ParsedCommandLine
-  >();
-  const declarationsByStem = new Set(
-    [...captured.keys()]
-      .filter((file) => declaration.test(file))
-      .map((file) => posix.basename(file).replace(declaration, "")),
-  );
   return {
     available: configs.size > 0 || packages.size > 0,
     explicitEntry,
@@ -78,31 +70,6 @@ export function workspaceEntries(
       const match = find(root, output, plainOnly);
       cache.set(key, match ?? null);
       return match;
-    },
-    forReference(parsed: ts.ParsedCommandLine) {
-      if (!parsed.options.composite || parsed.options.outFile) return parsed;
-      let result = nativeConfigs.get(parsed);
-      if (!result) {
-        // The IDE redirect always prefers source, even over a real .d.ts.
-        // Composite fixes the common root, so removing a built input from the
-        // redirect inventory cannot change the remaining output names.
-        const fileNames = parsed.fileNames.filter(
-          (file) =>
-            declaration.test(file) ||
-            !declarationsByStem.has(
-              posix.basename(file, posix.extname(file)),
-            ) ||
-            !ts
-              .getOutputFileNames(parsed, file, false)
-              .some((output) => declaration.test(output) && files.has(output)),
-        );
-        result =
-          fileNames.length === parsed.fileNames.length
-            ? parsed
-            : { ...parsed, fileNames };
-        nativeConfigs.set(parsed, result);
-      }
-      return result;
     },
   };
 
@@ -192,13 +159,18 @@ export function workspaceEntries(
   }
 
   /**
-   * The one source that the compiler writes to a missing file, by the output
-   * folders of every config; undefined if two sources, or a config that is
-   * not read whole, could give it.
+   * The one source that the compiler writes to a file, by the output folders
+   * of every config; undefined if two sources, or a config that is not read
+   * whole, could give it.
    */
   function emittedFrom(output: string): UnbuiltEntry | undefined {
+    let known = emitted.get(output);
+    if (known === undefined)
+      emitted.set(output, (known = emitterOf(output) ?? null));
+    return known ?? undefined;
+  }
+  function emitterOf(output: string): UnbuiltEntry | undefined {
     let found: UnbuiltEntry | undefined;
-    if (files.has(output)) return undefined;
     for (const [config, parsed] of parsedConfigs) {
       const { outDir, declarationDir, noEmit, outFile } = parsed.options;
       if (

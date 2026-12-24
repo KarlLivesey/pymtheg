@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 /**
- * The source of a package entry whose output is missing, where the checkout
- * names it for the same specifier: a `paths` entry of a config, or another
- * condition in the package's own `exports`.
+ * The source of a package entry whose output is missing, where a config of
+ * the checkout leads the same specifier to it, by `paths` or by a condition
+ * of the package's `exports` that it sets.
  */
 import { posix } from "node:path";
 import ts from "typescript";
@@ -13,13 +13,10 @@ import { below } from "./workspace-entries-configs.js";
 
 const declaration = /\.d\.(?:ts|mts|cts)$/;
 const extension = /(?:\.d)?\.[cm]?[jt]sx?$/;
-/** Conditions of every resolution, which name no other file of their own. */
-const usual = new Set(["types", "import", "require", "default"]);
-
 /**
  * Whether an output and a source have one path, but for the folder of each
- * (`dist/query/index.d.mts`, `src/query/index.ts`). A condition or a path can
- * name another implementation; that has another path.
+ * (`dist/query/index.d.mts`, `src/query/index.ts`). A config can name another
+ * implementation; that has another path.
  */
 function samePath(root: string, output: string, source: string) {
   const within = (file: string) => {
@@ -36,48 +33,36 @@ export function namedSources(
   originals: ReadonlyMap<string, string>,
 ) {
   const manifests = new Map(
-    workspaceManifests.map((manifest) => [
-      posix.dirname(toVirtual(manifest.path)),
-      manifest,
+    workspaceManifests.map(({ path }) => [
+      posix.dirname(toVirtual(path)),
+      path,
     ]),
   );
-  const mapping = [...parsedConfigs].filter(
-    ([, { options }]) => options.paths && !options.outFile,
+  const leading = [...parsedConfigs].filter(
+    ([, { options }]) => options.paths || options.customConditions?.length,
   );
-  const conditionsOf = new Map<string, string[]>();
-  function conditions(root: string) {
-    let names = conditionsOf.get(root);
-    if (!names) {
-      const found = new Set<string>();
-      const pending = [manifests.get(root)?.json.exports];
-      for (const value of pending)
-        if (value && typeof value === "object")
-          for (const [key, child] of Object.entries(value)) {
-            if (
-              !Array.isArray(value) &&
-              !key.startsWith(".") &&
-              !usual.has(key)
-            )
-              found.add(key);
-            pending.push(child);
-          }
-      conditionsOf.set(root, (names = [...found]));
-    }
-    return names;
-  }
-
-  /** The one source named for `specifier`, if any of `outputs` can be its. */
-  return (
+  const known = new Map<string, readonly [string, string] | null>();
+  /** The one source named for `specifier`, and the file that names it. */
+  function namedFor(
     specifier: string,
     root: string,
-    outputs: readonly string[],
     from: string,
     host: ts.ModuleResolutionHost,
-  ): UnbuiltEntry | undefined => {
+  ) {
+    const key = `${root}\0${specifier}`;
+    const before = known.get(key);
+    if (before !== undefined) return before;
     const named = new Map<string, string>();
-    const add = (by: string, at: string, options: ts.CompilerOptions) => {
-      const file = ts.resolveModuleName(specifier, at, options, host)
-        .resolvedModule?.resolvedFileName;
+    for (const [config, { options }] of leading) {
+      const { paths, customConditions } = options;
+      const mapped = matchesPathAlias(specifier, Object.keys(paths ?? {}));
+      if (!mapped && !customConditions?.length) continue;
+      const file = ts.resolveModuleName(
+        specifier,
+        mapped ? posix.join(posix.dirname(config), "index.ts") : from,
+        options,
+        host,
+      ).resolvedModule?.resolvedFileName;
       const source = file && (host.realpath?.(file) ?? file);
       if (
         source &&
@@ -86,32 +71,34 @@ export function namedSources(
         originals.has(source.slice(1)) &&
         !named.has(source)
       )
-        named.set(source, by);
-    };
-    for (const [config, { options }] of mapping)
-      if (matchesPathAlias(specifier, Object.keys(options.paths!)))
-        add(config, posix.join(posix.dirname(config), "index.ts"), options);
-    const manifest = manifests.get(root);
-    if (manifest)
-      for (const condition of conditions(root))
-        add(toVirtual(manifest.path), from, {
-          module: ts.ModuleKind.ESNext,
-          moduleResolution: ts.ModuleResolutionKind.Bundler,
-          customConditions: [condition],
-        });
+        named.set(source, config);
+    }
     const [only, ...others] = named;
-    if (!only || others.length) return undefined;
-    const [source, by] = only;
-    const output = outputs.find((path) => samePath(root, path, source));
-    return output === undefined
-      ? undefined
-      : {
+    const found = only && !others.length ? only : null;
+    known.set(key, found);
+    return found;
+  }
+
+  /** Its source, if any of the missing `outputs` can be made of it. */
+  return (
+    specifier: string,
+    root: string,
+    outputs: readonly string[],
+    from: string,
+    host: ts.ModuleResolutionHost,
+  ): UnbuiltEntry | undefined => {
+    const [source, by] = namedFor(specifier, root, from, host) ?? [];
+    const output =
+      source && outputs.find((path) => samePath(root, path, source));
+    return output
+      ? {
           proof: "named-source",
-          build: manifest?.path ?? by.slice(1),
+          build: manifests.get(root) ?? by!.slice(1),
           assumed: true,
-          config: by.slice(1),
+          config: by!.slice(1),
           output: output.slice(1),
           source: source.slice(1),
-        };
+        }
+      : undefined;
   };
 }
