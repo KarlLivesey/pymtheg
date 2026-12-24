@@ -88,16 +88,19 @@ export function retryMacroScope(
   }
 }
 
+/** Files share what was looked up until it is more answers than this. */
+const LOOKUPS_KEPT = 8_192;
+
 /**
- * What a file's links still need once the loop has decided them, and nothing
- * of it kept: neither the links to go back to nor what was looked up, which
- * would grow with the project.
+ * What a file's links still need once the loop has decided them. Nothing is
+ * kept that grows with the project: not the links to go back to, and of what
+ * was looked up no more than some files' worth.
  */
 export function goBack(st: RustResolver): void {
   retryLibrarySites(st);
   reportMissing(st);
   st.missing?.clear();
-  clearLookups(st);
+  if (st.memo.size > LOOKUPS_KEPT) clearLookups(st);
 }
 
 /** The library lookups the decision loop left, then the macro-scope retries. */
