@@ -142,8 +142,7 @@ function packagesOf(manifests: readonly ContextFile[]) {
       "peerDependencies",
       "optionalDependencies",
     ])
-      for (const name of Object.keys((json[field] ?? {})))
-        outside.add(name);
+      for (const name of Object.keys(json[field] ?? {})) outside.add(name);
   }
   return { folders, names, outside };
 }
