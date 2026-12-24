@@ -73,6 +73,7 @@ export interface IndexCase {
   environment?: Readonly<Record<string, string | undefined>>;
   rustInputs?: IndexOptions["rustInputs"];
   rustAllFeatures?: boolean;
+  scriptsSince?: number;
   toolchains?: Record<string, boolean> | null;
   signal?: AbortSignal;
   query?: string[] | undefined;
@@ -460,6 +461,9 @@ export async function index(
         environment: options.environment!,
         ...(options.rustInputs ? { rustInputs: options.rustInputs } : {}),
         ...(options.rustAllFeatures ? { rustAllFeatures: true } : {}),
+        ...(options.scriptsSince === undefined
+          ? {}
+          : { scriptsSince: options.scriptsSince }),
         ...(options.toolchains === null
           ? {}
           : { toolchains: options.toolchains ?? { rust: true } }),

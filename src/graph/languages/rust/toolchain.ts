@@ -29,6 +29,7 @@ import {
   readFile,
   realpath,
   rm,
+  stat,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -89,6 +90,7 @@ import {
 } from "./toolchain-expansions.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
+import { shortened, whyUnfinished } from "./toolchain-script-messages.js";
 
 export {
   ANALYZER_CONFIG,
@@ -233,6 +235,12 @@ export async function runAnalyzer(
         (expectedKey === undefined || current === expectedKey) &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
+        if (
+          controls.scriptsSince !== undefined &&
+          record.scriptGaps?.length &&
+          (await stat(`${stem}.json`)).mtimeMs < controls.scriptsSince
+        )
+          throw Error("its build scripts are to run again");
         // An entry from before inactive ranges were kept is a miss.
         if (!record.inactive) throw Error("no inactive ranges");
         if (controls.joined && record.builds?.some(({ asks }) => !asks))
@@ -515,6 +523,7 @@ export async function runAnalyzer(
             target: manifest ? buildFor : undefined,
             buildFor,
             features,
+            shorten: shortened(runReal, install.base.HOME),
           })
         : undefined;
     const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");
@@ -663,6 +672,7 @@ export async function runAnalyzer(
       else
         scriptGaps.push({
           package: name,
+          ...whyUnfinished(name, built?.failures),
           folders: dirs
             .map(inProject)
             .filter((dir): dir is string => dir !== undefined),

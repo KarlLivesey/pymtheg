@@ -695,10 +695,16 @@ test("build scripts: an unfinished one withholds only the answers in or through 
         metadata: metadata(behaviour.metadata),
       });
       // The second index reuses the kept index, gaps included: queries
-      // need it to treat the answers as current.
-      for (const cached of [false, true]) {
+      // need it to treat the answers as current. A full index takes only one
+      // made since it began: what the script lacked may be there now.
+      for (const [cached, scriptsSince] of [
+        [false],
+        [true, 0],
+        [false, Number.MAX_SAFE_INTEGER],
+      ]) {
         const dump = await index(project, root, {
           environment: environment(tools),
+          ...(scriptsSince === undefined ? {} : { scriptsSince }),
         });
         assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
         assert.equal(dump.state.cached, cached);
