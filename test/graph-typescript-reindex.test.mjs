@@ -9,6 +9,7 @@ import { test } from "node:test";
 import * as graphStore from "../dist/graph/store.js";
 import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import { NODE_NAMES } from "../dist/graph/languages/typescript/extract-context.js";
+import { statistics } from "../dist/graph/languages/typescript/module-claims.js";
 import {
   equalAfterEdits,
   shapeTest,
@@ -177,8 +178,46 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     "export function narrow(value: { z: 1 }): void {",
     "  if (is(value)) value.open().close();",
     "}",
+    // The same through aliases: what stands for a parameter decides.
+    "type Same<T> = T;",
+    "type AndNot<T> = T & { not: T };",
+    "type Nested<T, U = Same<T>> = AndNot<U & T>;",
+    "declare function same<P extends Plugin<any>[]>(...p: P): Same<Api<P>>;",
+    "same(px, py).open().close();",
+    "declare function andNot<P extends Plugin<any>[]>(...p: P): AndNot<Api<P>>;",
+    "andNot(px, py).open().close();",
+    "declare function nested<P extends Plugin<any>[]>(...p: P): Nested<Api<P>>;",
+    "nested(px, py).open().close();",
+    "declare function flatSame<P extends Plugin<any>[]>(...p: P): Same<Flat<Api<P>>>;",
+    "flatSame(px, py).open().close();",
+    "declare function inferred<T>(value: T): AndNot<T>;",
+    "inferred(use(px, py)).open().close();",
+    "declare function indexed<P extends Plugin<any>[]>(...p: P): Same<{ it: Api<P> }['it']>;",
+    "indexed(px, py).open().close();",
+    "type Loop<T> = Same<T> & { next: Loop<T> };",
+    "declare function loop<P extends Plugin<any>[]>(...p: P): Loop<Api<P>>;",
+    "loop(px, py).open().close();",
+    "const copy = { ...andNot(px, py), extra: 1 };",
+    "copy.open().close();",
+    // An interface is written for it, whatever its own argument is.
+    "declare function wrapped<T>(value: T): Nested<Box<T>>;",
+    "wrapped(use(px, py).open()).same();",
+    // What is only inferred for one is X or Y, by the order.
+    "inferred(use(px, py).open()).open();",
     "",
   ].join("\n");
+  const tower = (levels) =>
+    [
+      "type Level0<T> = T;",
+      ...Array.from(
+        { length: levels },
+        (_, at) => `type Level${at + 1}<T> = Level${at}<T> & Level${at}<T>;`,
+      ),
+      `declare function top<T>(value: T): Level${levels}<Box<T>>;`,
+      "top(use(px, py).open()).same();",
+      "",
+    ].join("\n");
+  const followed = [];
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
@@ -238,10 +277,19 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         edit: { "src/unwritten.ts": unwritten + "// edit\n" },
         scoped: true,
         check: (store) => {
-          const merges = graphStore
-            .linksForFile(store, "src/unwritten.ts")
-            .filter(({ targetName }) => targetName.endsWith(".close"));
-          assert.equal(merges.length, 15);
+          const calls = graphStore.linksForFile(store, "src/unwritten.ts");
+          const last = (name) =>
+            calls.findLast(({ targetName }) => targetName.endsWith(name)).data;
+          assert.equal(last(".same").reason, undefined);
+          assert.deepEqual(
+            last(".same").targets.map(({ key }) => key),
+            ["method:Box.same"],
+          );
+          assert.equal(last(".open").reason, "receiver-unverified");
+          const merges = calls.filter(({ targetName }) =>
+            targetName.endsWith(".close"),
+          );
+          assert.equal(merges.length, 23);
           for (const { data, range } of merges)
             assert.deepEqual(
               [data.reason, data.targets.map(({ key }) => key)],
@@ -250,6 +298,29 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
             );
         },
       },
+      // Each alias names the one before it twice: the work grows by the
+      // levels, not by doubling.
+      ...[0, 5, 10, 20].map((levels) => ({
+        name: `aliases ${levels} levels deep`,
+        edit: { "src/unwritten.ts": unwritten + tower(levels) },
+        check: (store) => {
+          const { data } = graphStore
+            .linksForFile(store, "src/unwritten.ts")
+            .findLast(({ targetName }) => targetName.endsWith(".same"));
+          assert.deepEqual(
+            data.targets.map(({ key }) => key),
+            ["method:Box.same"],
+          );
+          followed.push(statistics.aliasesFollowed);
+          if (levels < 20) return;
+          const [five, ten, twenty] = followed
+            .slice(1)
+            .map((count, at) => count - followed[at]);
+          assert.ok(ten > five, `${five} ${ten} ${twenty}`);
+          assert.equal(twenty - ten, 2 * (ten - five));
+        },
+      })),
+      { name: "without them", edit: { "src/unwritten.ts": unwritten } },
       {
         name: "a member write added with an export",
         edit: {
