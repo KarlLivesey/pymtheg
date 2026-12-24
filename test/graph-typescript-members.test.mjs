@@ -238,8 +238,6 @@ test("checkout member chains use typed declarations and preserve open receivers"
         // C-41: the receiver's declaration writes the type literal.
         ["inferred.run();", "inferred.[type].run"],
         ["app.run();", "A.run"],
-        // Exported, but no other file calls it and no package shows it.
-        ["port.run();", "A.run"],
         ["check.htmlEqual('x');", "Checker.[type].htmlEqual"],
       ])
         assert.equal(graph.target(callOn(line)), `use.ts#${identity}`, line);
@@ -261,6 +259,7 @@ test("checkout member chains use typed declarations and preserve open receivers"
       for (const [line, reason] of [
         ["openReceiver.run();", "index-signature"],
         ["unchecked.run();", "any-receiver"],
+        ["port.run();", "any-receiver"],
         ["opaque.run();", "unknown-receiver"],
         ["dict.missing();", "index-signature"],
         ['dict["literal"]();', "index-signature"],

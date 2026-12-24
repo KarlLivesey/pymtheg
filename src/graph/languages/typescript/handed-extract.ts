@@ -119,7 +119,7 @@ export function handedFacts(state: ExtractionState): { [key: string]: Json } {
 }
 function factsOf(state: ExtractionState): { [key: string]: Json } {
   const ex = state as Extraction;
-  const { askedNames, checker, file, loads, openCalls, program } = state;
+  const { askedNames, checker, file, openCalls, program } = state;
 
   const types = typesHandedOver(ex);
   const facts: HandedFacts = { values: [], types: [], units: [], open: [] };
@@ -442,12 +442,6 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     ...askedNames,
     ...importedNames(ex, modules),
   ]);
-  for (const load of loads)
-    for (const place of modules.loadedBy(load))
-      (about(place).uses ??= []).push({
-        in: within(load),
-        how: "its module is loaded where it runs",
-      });
   for (const name of watched.size ? identifiersNamed(file, watched) : []) {
     if (isOwnName(name) || isOrdinary(name)) continue;
     const found = usedAt(name);
@@ -455,7 +449,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       for (const place of modules.heldBy(name))
         (about(place).uses ??= []).push({
           in: within(name),
-          how: "its module is used as a value",
+          how: "what holds it is used as a value",
         });
       continue;
     }
@@ -571,9 +565,9 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   // ----- what this file has itself -----
   const module = checker.getSymbolAtLocation(file);
   const exported =
-    module && modules.namesIn(module).size ? modules.exportedOf(module) : [];
+    module && modules.namesIn(module).size ? modules.placesIn(module) : [];
   const here = fromVirtual(file.fileName);
-  for (const [, place] of exported)
+  for (const place of exported)
     if (place[0] === here) about(place).shown = true;
   const declarations = [
     ...identifiersNamed(file, askedNames)

@@ -13,7 +13,6 @@ import type { Place } from "./handed-facts.js";
 /** A symbol key's own name: `function:outer.inner~1` is `inner`. */
 const identityIn = (key: string) =>
   key.slice(key.indexOf(":") + 1).replace(/~\d*$/, "");
-const nameIn = (key: string) => identityIn(key).split(".").at(-1)!;
 
 /** How a settled link says it, in its data. */
 interface Callers {
