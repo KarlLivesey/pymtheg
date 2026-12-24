@@ -114,7 +114,10 @@ export function clearIncompleteLookups(st: RustResolver) {
   st.lookupRevision++;
 }
 
-/** Every lookup answer the decisions keep; the next ones look up again. */
+/**
+ * Every lookup answer the decisions keep; the next ones look up again. The
+ * numbers of `lookupTexts` stay: a number given twice would join two keys.
+ */
 export function clearLookups(st: RustResolver) {
   st.memo.clear();
   st.retryMemo.clear();

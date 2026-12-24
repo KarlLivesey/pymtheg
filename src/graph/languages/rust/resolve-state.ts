@@ -526,7 +526,10 @@ export class RustResolver {
 
   readonly librarySites: ScopeRetry[] = [];
 
-  /** `implements` links whose trait only a macro-scope retry found. */
+  /**
+   * `implements` links whose trait only a macro-scope retry found: no method
+   * links are derived from them (`traitImplMethods`).
+   */
   readonly retriedImpls = new Set<string>();
 
   missing:
