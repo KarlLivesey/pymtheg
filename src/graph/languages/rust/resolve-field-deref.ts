@@ -60,8 +60,7 @@ export function derefTarget(
     return { gap: "field-deref" };
   // The impl's associated type, written inside it.
   const targets = (st.targetTypes.get(impl.file) ?? []).filter(
-    (m) =>
-      m.range.start > impl.range.start && m.range.end <= impl.range.end,
+    (m) => m.range.start > impl.range.start && m.range.end <= impl.range.end,
   );
   const target = targets[0];
   if (

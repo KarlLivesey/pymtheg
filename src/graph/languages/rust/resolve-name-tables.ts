@@ -4,6 +4,7 @@
  * so that no decision walks over everything.
  */
 import { addToGroup } from "../../../shared/groups.js";
+import type { GraphSymbol } from "../../types.js";
 import { data, lastSegment, str, withoutLifetimes } from "./resolve-common.js";
 import type { RustResolver } from "./resolve-state.js";
 
@@ -12,7 +13,11 @@ export function indexNames(st: RustResolver): void {
   for (const s of st.symbols)
     if (s.kind === "variant") {
       let variants = st.variantsByFile.get(s.file);
-      if (!variants) st.variantsByFile.set(s.file, (variants = new Map()));
+      if (!variants)
+        st.variantsByFile.set(
+          s.file,
+          (variants = new Map<string, GraphSymbol | null>()),
+        );
       variants.set(s.identity, variants.has(s.identity) ? null : s);
     } else if (s.kind === "trait")
       addToGroup(st.traitsByScope, `${s.file}|${str(data(s).scope)}`, s);

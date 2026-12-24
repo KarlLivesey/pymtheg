@@ -8,7 +8,6 @@
  * closure parameter is the argument of the `Fn` bound the callee places on
  * the closure.
  */
-import type { GraphSymbol } from "../../types.js";
 import { splitArguments } from "./resolve-arguments.js";
 import { compact, data, str } from "./resolve-common.js";
 import { coreReceiver } from "./resolve-core-receiver.js";
