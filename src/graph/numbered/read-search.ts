@@ -41,6 +41,8 @@ export function folderSearch(
 }
 
 const KEYS = firstKey(1);
+/** Generated, or a member that no declaration holds: nobody's result. */
+const anonymous = "coalesce(json_extract(s.data,'$.anonymous'),0)";
 /** The declarations `s` with their file `f` inside `path`, gone through file
  * by file for a small part of the project, or else as `s` is found. */
 function declarationsIn(rows: Rows, path: search.SearchPath) {
@@ -97,7 +99,7 @@ function* tiersOf(
     statement(
       store,
       `SELECT ${symbolId("s")} AS id,k.text IN (${MEMBER_KINDS}) AS member FROM ${place[scan]}
-       WHERE ${where}${place.filter} ORDER BY ${order} LIMIT :take`,
+       WHERE ${where}${place.filter} AND NOT ${anonymous} ORDER BY ${order} LIMIT :take`,
     ).all({ ...asked, take, ...place.values });
   const ids = (found: Record<string, unknown>[]) =>
     found.map((row) => row.id as string);

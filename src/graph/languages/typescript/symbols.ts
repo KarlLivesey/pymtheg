@@ -520,6 +520,7 @@ function memberDraft(node: ts.Node): Draft | undefined {
   }
   let owner = anchorOf(holder);
   let slot = "";
+  let inline = false;
   if (ts.isVariableDeclaration(holder) && ts.isIdentifier(holder.name)) {
     if (!owner) {
       owner = enclosingAnchor(holder);
@@ -545,6 +546,7 @@ function memberDraft(node: ts.Node): Draft | undefined {
     // `typeSegment` refuses a conditional type whose answer can be another.
     if (ts.isConditionalTypeNode(holder) || !isInlineCallable(node))
       return undefined;
+    inline = true;
     owner = enclosingAnchor(holder);
     slot = `${scopeOf(holder, owner)}[inline].`;
   }
@@ -559,6 +561,11 @@ function memberDraft(node: ts.Node): Draft | undefined {
     range,
     // A type literal's members are listed after a file's other symbols
     // (C-41), by position: they do not displace symbols listed before.
-    data: literal ? { scoped: true } : { scoped: true, typeMember: true },
+    // One that no declaration holds is listed after all others.
+    data: {
+      scoped: true,
+      ...(!literal && { typeMember: true }),
+      ...(inline && { anonymous: true }),
+    },
   };
 }
