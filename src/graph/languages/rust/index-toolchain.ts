@@ -94,7 +94,7 @@ function bodiesOf(facts: Iterable<SymbolFact>) {
  * library target kept, an answer inside source-only's candidate set). Each
  * decided link records the selection label (design B, kept as a label) and
  * its complete route-off data. Library answers (D24) are offered here with
- * the same label and decided in the resolve phase.
+ * the same label and applied by `withToolchainAnswers`.
  */
 export function decideToolchain(
   updated: readonly { path: string }[],
@@ -131,13 +131,11 @@ export function decideToolchain(
       ? { dispatch: "trait-method" }
       : {};
   /**
-   * D24: a library answer is offered here and decided in the resolve phase.
-   * The analysis cannot see source-only library targets: the resolver proves
-   * those in the resolve phase only. Here opaque sites and complete cfg target
-   * sets gate offers; an
-   * answer that passes it is recorded as `toolchainLibrary` (the key, the
-   * written path, the run), which claims nothing on its own. The resolve
-   * phase applies it where the final source-only answer is still open.
+   * D24: a library answer is offered here. Opaque sites and complete cfg
+   * target sets gate offers; an answer that passes is recorded as
+   * `toolchainLibrary` (the key, the written path, the run), which claims
+   * nothing on its own. `withToolchainAnswers` applies it where the
+   * source-only answer is still open.
    */
   const decideLibrary = (
     l: AnalyzedFile["result"]["links"][number],
