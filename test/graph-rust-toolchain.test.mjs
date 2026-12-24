@@ -15,6 +15,8 @@ import { join } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { formatGraph } from "../dist/cli/graph.js";
 import { executeGraph } from "../dist/graph/commands.js";
+import { exchanges } from "../dist/graph/languages/rust/index-exchange.js";
+import { graphWork } from "../dist/graph/work.js";
 import { trustFile } from "../dist/project/local-trust.js";
 import { initializeWorkspace } from "../dist/project/workspace.js";
 import { graphConfig, graphToolchains } from "../dist/shared/config.js";
@@ -875,6 +877,58 @@ test("graph answers report the Rust route's state beside Go's", async () => {
       /none\/rust-analyzer does not exist$/,
     );
   });
+});
+
+test("builds: what two versions of a type lead to is followed once, however many conditions lead there", () => {
+  /** `size` functions with two versions, each leading to the same `size` types. */
+  const followed = (size) => {
+    const symbolFact = new Map();
+    const symbol = (id, kind, name, more) =>
+      symbolFact.set(id, {
+        ...{ id, kind, name, identity: name, file: "src/lib.rs", scope: "" },
+        ...{ start: 0, end: 0, conditions: [], alternatives: [] },
+        ...{ twiceTyped: [], fieldVersions: [], files: [] },
+        ...more,
+      });
+    for (const which of ["A", "B"]) {
+      const fields = Array.from({ length: size }, (_, i) => [
+        `f${i}`,
+        `${which}Part${i}`,
+      ]);
+      symbol(which, "struct", which, { fieldTypes: new Map(fields) });
+      for (const [, name] of fields) symbol(name, "struct", name);
+      for (let i = 0; i < size; i++)
+        symbol(`${which}${i}`, "function", `make${i}`, {
+          type: which,
+          conditions: [
+            which === "A" ? `feature="f${i}"` : `not(feature="f${i}")`,
+          ],
+        });
+    }
+    const { at } = exchanges(
+      {
+        ...{ symbolFact, importsByFile: new Map(), moduleChain: new Map() },
+        ...{ written: new Map(), gatedStatements: new Map() },
+      },
+      new Map(),
+    );
+    const before = graphWork.counts["analyze.rust.pairsFollowed"] ?? 0;
+    const found = at({ swaps: () => true, decides: () => true });
+    assert.deepEqual(
+      found.get(`APart${size - 1}`).map(({ to }) => to),
+      [`BPart${size - 1}`],
+    );
+    // For builds where only one of the conditions differs, nothing is new.
+    let first = true;
+    const one = at({
+      swaps: () => first && !(first = false),
+      decides: () => true,
+    });
+    assert.ok(one.has("APart0"));
+    return graphWork.counts["analyze.rust.pairsFollowed"] - before;
+  };
+  const [small, large] = [followed(20), followed(40)];
+  assert.ok(small >= 40 && large <= 2 * small + 2, `${small}, then ${large}`);
 });
 
 describe("Rust toolchain route", { concurrency: true }, () => {

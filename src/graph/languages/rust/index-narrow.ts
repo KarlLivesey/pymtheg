@@ -54,7 +54,7 @@ function placesOf(
     let place = places.get(key);
     if (!place) {
       const asked = placeIn(find, file, site);
-      place = { ...asked, swaps: swapsIn(find, asked), swapped: new Map() };
+      place = { ...asked, swaps: swapsIn(find, asked) };
       places.set(key, place);
     }
     return place;
@@ -64,35 +64,66 @@ function placesOf(
 export const openPlaces = (packages: readonly PackageBuilds[] = []): Places =>
   placesOf(foldersOf(packages), (pkg) => openBuilds([pkg]).packages[0]!);
 
-/** Whether some build of a place is without one version and has the other. */
-const swapsIn =
-  (
-    find: FindPackage,
-    { met, value, home, conditions }: ReturnType<typeof placeIn>,
-  ) =>
-  ({ gone, comes, apart, file }: Cause): boolean => {
+/** A list of conditions in the builds of a place that hold its package. */
+interface Judged {
+  /** Nothing is left of it but what the place itself needs. */
+  empty: boolean;
+  /** In what rust-analyzer read. */
+  before: boolean | undefined;
+  now: (boolean | undefined)[];
+}
+type Judge = (written: readonly string[]) => Judged;
+/**
+ * Whether some build of a place is without one version and has the other. A
+ * large project has thousands of causes with a few hundred lists of
+ * conditions, so a place asks its builds once for each list.
+ */
+const swapsIn = (
+  find: FindPackage,
+  { met, value, home, conditions }: ReturnType<typeof placeIn>,
+) => {
+  const packages = new Map<ReturnType<FindPackage>, Judge>();
+  const judge = (file: string): Judge => {
     const there = find(file);
-    // What the place itself needs holds wherever the place is.
-    const beside = (written: readonly string[]) =>
-      there === home
-        ? written.filter((each) => !conditions.includes(each))
-        : written;
-    const [one, other] = [beside(gone), beside(comes)];
+    const known = packages.get(there);
+    if (known) return known;
     const { indexed } = there ?? UNKNOWN;
+    const builds = met(file);
+    const judged = new Map<readonly string[], Judged>();
+    const made: Judge = (written) => {
+      let result = judged.get(written);
+      if (!result) {
+        // What the place itself needs holds wherever the place is.
+        const beside =
+          there === home
+            ? written.filter((each) => !conditions.includes(each))
+            : written;
+        result = {
+          empty: !beside.length,
+          before: value(beside, indexed, true),
+          now: builds.map(({ build, test }) => value(beside, build, test)),
+        };
+        judged.set(written, result);
+      }
+      return result;
+    };
+    packages.set(there, made);
+    return made;
+  };
+  return ({ gone, comes, apart, file }: Cause): boolean => {
+    const judged = judge(file);
+    const [one, other] = [judged(gone), judged(comes)];
     // The index has the one; if that is always there, it can only be hidden,
     // by another that the index lacks.
-    const before = value(one, indexed, true);
-    if (before === false) return false;
-    if ((apart || !one.length) && value(other, indexed, true) !== false)
-      return false;
-    return met(file).some(({ build, test }) => {
-      const now = value(one, build, test);
-      return (
-        (!one.length || (now !== true && now !== before)) &&
-        value(other, build, test) !== false
-      );
-    });
+    if (one.before === false) return false;
+    if ((apart || one.empty) && other.before !== false) return false;
+    return one.now.some(
+      (now, i) =>
+        (one.empty || (now !== true && now !== one.before)) &&
+        other.now[i] !== false,
+    );
   };
+};
 
 const FEATURE = /^feature="(.*)"$/;
 /** The conditions rustc itself sets. */
