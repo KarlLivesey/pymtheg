@@ -285,6 +285,8 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
       "export function run(){return deep()}function deep(){return 1}",
       "export const made=(()=>{function hidden(){}return{hidden}})();",
       "export const make=()=>{return function inner(){}};",
+      "export const factory=()=>({run(){return 1}});",
+      'import{target}from"./far.js";export function bridge(){target()}',
       ...Array.from(
         { length: 900 },
         (_, i) => `function f${i}(a){return a+${i}}`,
@@ -292,8 +294,9 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     ];
     await writeFile(
       join(root, "use.js"),
-      'import {run,made,make} from "./bundle.js";\nrun();\nmade.hidden();\nmake()();\n',
+      'import {run,made,make,factory,bridge} from "./bundle.js";\nrun();\nmade.hidden();\nmake()();\nfunction go(){const {run:call}=factory();call()}\nexport function start(){bridge()}\n',
     );
+    await writeFile(join(root, "far.js"), "export function target() {}\n");
     const numbers = "0,".repeat(11_000);
     await writeFile(
       join(root, "icon.tsx"),
@@ -301,7 +304,7 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     );
     await writeFile(
       join(root, "table.js"),
-      `const bytes=[${numbers}];\nconst decode = (b) => b;\nexport function read(i) {\n  return decode(bytes[i]);\n}\n`,
+      `const bytes=[${numbers}];\nconst decode = (b) => b;\nexport const all = [${numbers}].map((i) => {\n  return decode(bytes[i]);\n});\n`,
     );
     const graph = (command, ...args) => executeGraph({ command, args, root });
     for (const [lines, minified] of [
@@ -329,6 +332,9 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
           .sort(),
         [
           ["(expression)", ...inside],
+          ["bridge", "resolved", undefined],
+          ["call", ...inside],
+          ["factory", "resolved", undefined],
           ["made.hidden", ...inside],
           ["make", "resolved", undefined],
           ["run", "resolved", undefined],
@@ -340,10 +346,16 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
         ["callers", "deep"],
         ["explore", "deep"],
         ["path", "deep", "run"],
+        // The bundle is between these two: any answer about callers says it.
+        ["callers", "target"],
+        ["path", "start", "target"],
       ])
-        assert.deepEqual(await known(...query), said);
+        assert.deepEqual(await known(...query), said, query);
+      const { id } = search.data.matches.find((s) => s.module === "rust");
+      assert.deepEqual(await known("callers", id), []);
       for (const [name, count] of [
         ["deep", minified ? 0 : 1],
+        ["target", minified ? 0 : 1],
         ["label", 1],
         ["decode", 1],
       ]) {

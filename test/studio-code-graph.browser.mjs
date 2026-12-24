@@ -810,7 +810,13 @@ try {
     .locator(".code-graph-node", { hasText: "bundle.js" })
     .first()
     .press("Space");
-  await expect(graph).toContainText("as minified code has");
+  await expect(graph).toContainText("This file has functions on very long");
+  await graph
+    .locator(".code-graph-node", { hasText: "f0" })
+    .first()
+    .press("Space");
+  await graph.getByRole("button", { name: "What touches this" }).click();
+  await expect(graph).toContainText("1 file has functions on very long");
   const codeChanged = await api("/api/code-graph/drift-fix", {
     revision: offered.revision,
     items: offered.items,

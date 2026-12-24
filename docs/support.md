@@ -568,9 +568,10 @@ may be UTF-8 or UTF-16 with a byte-order mark.
   reduced type), or the failed file also declares the type or a base of it:
   the link is then `invalid-code`.
 - **Minified code:** in a file over 20,000 characters, the body of a function
-  that begins on a line with more than 2,000 characters of code (strings and
-  comments not counted) is not in the graph. `graph index` counts such files;
-  a link to something inside one is `minified-code`.
+  that begins on a line with more than 2,000 characters of code (strings, data
+  and comments not counted) is not in the graph. `graph index` counts such
+  files, and answers about callers and paths say so; a link to something inside
+  such a body is `minified-code`.
 - **Known limits:** JavaScript early errors the compiler does not report
   without `checkJs` leave a file clean; AMD `define(…)` is not modelled;
   module augmentation turns imports of the augmented module into candidate

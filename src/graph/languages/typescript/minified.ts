@@ -19,8 +19,8 @@ const LONG_LINE = 2_000;
 
 /**
  * Whether a node is the body of a function that is left out: it begins on a
- * very long line. That is asked of each function, not of the file, as there
- * can be a line of data in a file that people write. Neither the body nor
+ * very long line. That is asked of each function, not of the file: people
+ * write files with one such line in them. Neither the body nor
  * what is under it is a symbol or has links.
  */
 export function isLeftOut(node: ts.Node): boolean {
@@ -43,19 +43,16 @@ const counted = new WeakMap<ts.SourceFile, readonly number[]>();
 
 /**
  * How many characters of code each line has: its tokens but for strings,
- * templates, regular expressions and JSX text, so neither these nor comments
- * make a line long.
+ * templates, regular expressions, JSX text and data, which is a list or an
+ * object with no function in it. None of these make a line long, nor do
+ * comments.
  */
 function codeOnLines(file: ts.SourceFile): readonly number[] {
   const known = counted.get(file);
   if (known) return known;
-  const starts = file.getLineStarts();
-  const code = starts.map(() => 0);
-  let line = 0;
-  const add = (start: number, end: number) => {
-    while (starts[line + 1]! <= start) line++;
-    code[line]! += end - start;
-  };
+  const tokens: { start: number; length: number }[] = [];
+  const add = (start: number, end: number) =>
+    void tokens.push({ start, length: end - start });
   const { text, languageVariant } = file;
   const { Latest } = ts.ScriptTarget;
   const scanner = ts.createScanner(Latest, true, languageVariant, text);
@@ -68,24 +65,43 @@ function codeOnLines(file: ts.SourceFile): readonly number[] {
       add(scanner.getTokenStart(), scanner.getTokenEnd());
     }
   };
-  const visit = (node: ts.Node): void => {
+  /** Adds a node's tokens; whether there is a function in it. */
+  const visit = (node: ts.Node): boolean => {
     if (
       ts.isStringLiteralLike(node) ||
       ts.isTemplateLiteralToken(node) ||
       ts.isRegularExpressionLiteral(node) ||
       ts.isJsxText(node)
     )
-      return;
+      return false;
     let at = node.getStart(file);
-    if (ts.isToken(node)) return add(at, node.end);
+    if (ts.isToken(node)) {
+      add(at, node.end);
+      return false;
+    }
+    const before = tokens.length;
+    let hasFunction = ts.isFunctionLike(node);
     ts.forEachChild(node, (child) => {
       between(at, child.getStart(file));
-      visit(child);
+      if (visit(child)) hasFunction = true;
       at = child.end;
     });
     between(at, node.end);
+    if (
+      !hasFunction &&
+      (ts.isArrayLiteralExpression(node) || ts.isObjectLiteralExpression(node))
+    )
+      tokens.length = before;
+    return hasFunction;
   };
   visit(file);
+  const starts = file.getLineStarts();
+  const code = starts.map(() => 0);
+  let line = 0;
+  for (const { start, length } of tokens) {
+    while (starts[line + 1]! <= start) line++;
+    code[line]! += length;
+  }
   counted.set(file, code);
   return code;
 }

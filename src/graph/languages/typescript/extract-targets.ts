@@ -157,15 +157,11 @@ export function targetResolution(state: ExtractionState) {
       ex.limitHit = true;
       return { targets: [], reason: "compiler-limit" };
     }
-    const result = resolveTargets(query, meaning);
-    return result.reason && result.reason !== "invalid-code" && leftOut(query)
-      ? { ...result, reason: "minified-code" }
-      : result;
+    return resolveTargets(query, meaning);
   }
   /** Whether what a name stands for is declared where a minified file is not
    * read. */
-  function leftOut(query: Lookup | ts.Symbol | undefined): boolean {
-    const symbol = query && "flags" in query ? query : query?.symbol;
+  function leftOut({ symbol }: Lookup): boolean {
     if (!symbol || symbol === LIMIT) return false;
     const declared =
       symbol.flags & ts.SymbolFlags.Alias
@@ -192,6 +188,10 @@ export function targetResolution(state: ExtractionState) {
     const bound = context.anyFailed && found.symbol && ex.named(found.symbol);
     if (bound) return invalid(bound.files, bound.via, found.receiver);
     let result = ex.resolveChecked(found, meaning);
+    // The compiler's own answer is known, only not in the graph: nothing else
+    // may take its place.
+    if (result.reason && leftOut(found))
+      return { ...result, reason: "minified-code" };
     if (
       !result.targets.length &&
       !result.libraryFacts?.length &&

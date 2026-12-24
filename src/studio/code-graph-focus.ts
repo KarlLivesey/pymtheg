@@ -3,6 +3,7 @@
 // reaches it) up to N links away, and the call path between two
 // declarations. Each step reads only the links of the declarations reached
 // so far.
+import { leavesOut, leftOutLine } from "../graph/left-out.js";
 import {
   callRoute,
   ROUTE_SEARCH_BOUND,
@@ -48,6 +49,16 @@ export interface FocusView {
   found?: boolean;
   /** An unsuccessful search stopped before checking the full depth. */
   incomplete?: true;
+  /** Files whose calls are not all in the graph, so not in this answer. */
+  leftOut?: string;
+}
+
+/** What an answer about a symbol's callers says of files read in part. */
+function leftOutOf(store: SqliteGraphStore, id: string) {
+  const symbol = graphStore.getSymbol(store, id);
+  const files =
+    symbol && leavesOut(symbol.module) && graphStore.leftOutFiles(store);
+  return files ? { leftOut: leftOutLine(files) } : {};
 }
 
 /** Locations belong to one graph version. The hop belongs to the current view. */
@@ -172,6 +183,7 @@ export function focusView(
     ).nodes,
     edges: [...edges.values()],
     more: unshown.size,
+    ...(direction === "in" && leftOutOf(store, id)),
   };
 }
 
@@ -230,6 +242,7 @@ export function pathView(
       count: 1,
     })),
     found: route !== null,
+    ...leftOutOf(store, from),
     ...(!route && search.incomplete && { incomplete: true as const }),
   };
 }

@@ -83,6 +83,7 @@ export function callLinks(state: ExtractionState) {
       );
       if (
         through.reason === "invalid-code" ||
+        through.reason === "minified-code" ||
         (!through.reason &&
           through.targets.length + (through.libraryFacts?.length ?? 0))
       )

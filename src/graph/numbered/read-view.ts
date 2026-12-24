@@ -4,6 +4,7 @@
 // finishes, every link is open.
 import type { SQLInputValue } from "node:sqlite";
 import { compare } from "../identity.js";
+import type { LeftOut } from "../left-out.js";
 import { STRUCTURE } from "../store-rollup.js";
 import { queryLimit } from "../store-symbols.js";
 import type * as view from "../store-view.js";
@@ -43,6 +44,18 @@ export const fileState = (
       diagnostic: row.diagnostic as string | null,
       diagnosticStart: row.start as number | null,
     };
+  });
+
+/** The files that were read in part on purpose, if there are any. */
+export const leftOutFiles = (store: NumberedStore): LeftOut | undefined =>
+  read(store, (rows) => {
+    const { files, remark } = statement(
+      store,
+      `SELECT count(*) AS files,min(remark) AS remark FROM (
+         SELECT json_extract(diagnostics,'$[0].message') AS remark
+         FROM ${rows.result} WHERE status='clean') WHERE remark IS NOT NULL`,
+    ).get() as { files: number; remark: string };
+    return files ? { files, remark } : undefined;
   });
 
 export const adjacentProblems = (store: NumberedStore, path: string) =>

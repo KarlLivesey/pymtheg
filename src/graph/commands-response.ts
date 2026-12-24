@@ -14,6 +14,7 @@ import type { ToolchainState } from "./command-toolchain.js";
 import type { GraphRequest, GraphResponse } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import type { IndexReport } from "./indexer.js";
+import { leavesOut, leftOutLine } from "./left-out.js";
 import type { LanguageRegistry } from "./registry.js";
 import * as graphStore from "./store.js";
 import type { SqliteGraphStore } from "./store.js";
@@ -363,8 +364,9 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "Unresolved links may hide additional callers or paths; returned routes are observations, not a completeness proof.",
       files: [],
     });
-  // Read in part on purpose: said once for all, or for the files asked about.
-  type Item = { symbol?: { file: string } };
+  // Read in part on purpose. A caller may be in what is left out of any such
+  // file; other answers say it of the files they are about.
+  type Item = { symbol?: { file: string; module: string } };
   const asked = (response.data ?? {}) as Item & {
     path?: string;
     from?: Item["symbol"];
@@ -374,18 +376,27 @@ export function commandResponse(input: ResponseInput): GraphResponse {
   const symbols = [asked.symbol, asked.from, asked.to].concat(
     asked.explore?.symbols.map(({ symbol }) => symbol) ?? [],
   );
-  const named = new Set([asked.path, ...symbols.map((symbol) => symbol?.file)]);
-  const minified = files.filter(
+  const about = new Set([asked.path, ...symbols.map((symbol) => symbol?.file)]);
+  const ofAll =
+    ["index", "status"].includes(request.command) ||
+    (["callers", "references", "impact", "path", "explore"].includes(
+      request.command,
+    ) &&
+      symbols.some((symbol) => symbol && leavesOut(symbol.module)));
+  const inPart = files.filter(
     (file) =>
       file.status === "clean" &&
       file.diagnostic &&
-      (["index", "status"].includes(request.command) || named.has(file.path)),
+      (ofAll || about.has(file.path)),
   );
-  if (minified.length)
+  if (inPart.length)
     response.warnings.push({
       code: "minified-files",
-      message: `${minified.length} ${minified.length === 1 ? "file has" : "files have"} ${minified[0]!.diagnostic!.message}.`,
-      files: minified.map((file) => file.path),
+      message: leftOutLine({
+        files: inPart.length,
+        remark: inPart[0]!.diagnostic!.message,
+      }),
+      files: inPart.map((file) => file.path),
     });
   if (response.truncated) response.warnings.push({ ...queryBoundWarning });
   response.resultCounts = resultCounts(response.data);

@@ -3,6 +3,7 @@
 // status and declarations, its links counted by the declaration and file at
 // each end, and one example of a link that did not resolve. Counts are SQL
 // aggregates of the node's own links; no link is decoded or listed.
+import type { LeftOut } from "./left-out.js";
 import type { SqliteGraphStore } from "./store-connection.js";
 import { linkEnd } from "./store-link-ends.js";
 import { STRUCTURE } from "./store-rollup.js";
@@ -54,6 +55,18 @@ export function fileState(
        FROM graph_files${fileSummaryIndex(db)} WHERE path=?`,
     )
     .get(path) as FileState | undefined;
+}
+
+/** The files that were read in part on purpose, if there are any. */
+export function leftOutFiles(store: SqliteGraphStore): LeftOut | undefined {
+  store.readCheckpoint?.();
+  const { files, remark } = store.db
+    .prepare(
+      `SELECT count(*) AS files,min(${firstDiagnostic}) AS remark
+       FROM graph_files WHERE status='clean' AND ${firstDiagnostic} IS NOT NULL`,
+    )
+    .get() as { files: number; remark: string };
+  return files ? { files, remark } : undefined;
 }
 
 /** The nearest failed or partial files before and after `path`, in path order. */
