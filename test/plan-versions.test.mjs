@@ -783,10 +783,11 @@ test("plan versions: built comes from code links; finish needs every item built,
     );
     // An unresolved link leaves a planned connection unconfirmed only when
     // it could be that connection: `sink.flush()` cannot reach `start`,
-    // `host.start(1)` can, and the reason names it.
+    // `host.start(1)` can, and the reason names it. That one caller is known
+    // to hand over another `start` rules this one out for none: `sink` may be it.
     await writeFile(
       join(root, "ts", "report.ts"),
-      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\n",
+      "declare const sink: any;\nexport function report() { sink.flush(); }\nexport function relay(host: any) { host.start(1); }\nclass Known { start(n: number) { void n; } }\nrelay(new Known());\nrelay(sink);\n",
     );
     for (const [id, selector] of [
       ["R8", "report"],
