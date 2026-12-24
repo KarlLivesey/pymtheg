@@ -533,6 +533,8 @@ test("seeded edits through one production session each equal a cold index", asyn
     });
     const use =
       'import { made } from "lib/common";\nimport { later } from "lib/later";\nenv();\nmade.one();\nlater();\n';
+    const libFrom = (...places) =>
+      JSON.stringify({ compilerOptions: { paths: { "lib/*": places } } });
     const placesOf = (folder, options) => [
       [
         `${folder}/tsconfig.json`,
@@ -680,16 +682,32 @@ test("seeded edits through one production session each equal a cold index", asyn
           { "other/common.ts": "export const made = { one: () => 2 };\n" },
           ...[4, "11111", "1111-"],
         ],
+        [
+          "b's `paths` led elsewhere",
+          { "b/tsconfig.json": libFrom("../other/*") },
+          ...[5, "11111", "1-11-"],
+        ],
+        [
+          "and back",
+          { "b/tsconfig.json": libFrom("../lib/*") },
+          ...[4, "11111", "1111-"],
+        ],
         ["a type package only b finds", env("b/", "2"), 5, "12111", "1211-"],
         [
           "a type package only d finds, which only a file names",
           env("d/", "3"),
           ...[6, "12131", "1213-"],
         ],
-        ["an edit", { "a/use.ts": `${use}env();\n` }, 1, "12131", "1213-"],
+        [
+          "b's type package gone again",
+          { "b/node_modules/@types": null },
+          ...[5, "11131", "1113-"],
+        ],
+        ["an edit", { "a/use.ts": `${use}env();\n` }, 1, "11131", "1113-"],
       ]) {
         for (const [path, text] of Object.entries(files))
-          places.write(path, text);
+          if (text === null) rmSync(join(places.root, path), { recursive: true });
+          else places.write(path, text);
         assert.equal(await indexed(name), programs, name);
         assert.deepEqual(
           [versions("env"), versions("made.one")],

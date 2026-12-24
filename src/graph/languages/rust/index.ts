@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { resolve } from "node:path";
 import claims from "./claims.js";
 import type {
   AnalysisInput,
@@ -21,6 +22,8 @@ import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
 import { carryResident, dropResident, residentScoped } from "./resident.js";
 import type { KeptState } from "../../session.js";
+import { dropDecisions, rustFolder } from "./decisions-folder.js";
+import { decisionsPath } from "./kept-decisions.js";
 import {
   decisionGroups,
   linksOf,
@@ -397,9 +400,20 @@ const rust: LanguageModule = {
             },
       ));
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
+    // Whether a pass with the toolchain is to follow over these sources: a
+    // sync that puts the route off has none.
+    let followed = false;
     const route = toolchain
       ? await rustRoute(
-          toolchain,
+          {
+            ...toolchain,
+            note: (note) => {
+              followed ||=
+                (note as { status?: Json }).status === "stale" &&
+                toolchain.rustRefresh?.mode !== "defer";
+              toolchain.note(note);
+            },
+          },
           projectId,
           files,
           contextFiles,
@@ -624,6 +638,10 @@ const rust: LanguageModule = {
           : output.files;
       }
     }
+    // The pass that follows takes this one's decisions. It is an index run of
+    // its own, with a staging of its own, so they wait in a file
+    // (kept-decisions.ts).
+    const decisionsFolder = toolchain && rustFolder(resolve(toolchain.workDir));
     await dropResident(kept, projectId);
     // What this run took is let go: the full pass starts from a collected heap.
     kept?.release();
@@ -644,30 +662,49 @@ const rust: LanguageModule = {
         })),
       };
     }
+    if (decisionsFolder) {
+      const path = decisionsPath(
+        decisionsFolder,
+        VERSION,
+        projectId,
+        files,
+        contexts,
+        context.dependencySources!,
+      );
+      if (route) context.keptDecisions = path;
+      else if (followed) context.keepDecisions = path;
+    }
     const emitGroups = emitDecisions && groupsTo(emitDecisions);
     const inWorker = !!signal && !here;
-    const output = inWorker
-      ? await runRustPhase(
-          {
-            phase: "analyze",
-            context,
-            ...(emit ? { pagedFiles: true } : {}),
-            ...(emitGroups ? { pagedDecisions: true } : {}),
-          },
-          signal,
-          paged ? factPages(input) : undefined,
-          {
-            linkProgress,
-            onFiles: emit
-              ? (page) => {
-                  for (const file of page as AnalyzedFile[]) emit(file);
-                }
-              : undefined,
-            onDecisions: emitGroups,
-          },
-        )
-      : synchronousStretch(() => rustPhases.analyze(context, linkProgress));
+    let output: ReturnType<typeof rustPhases.analyze>;
+    try {
+      output = inWorker
+        ? await runRustPhase(
+            {
+              phase: "analyze",
+              context,
+              ...(emit ? { pagedFiles: true } : {}),
+              ...(emitGroups ? { pagedDecisions: true } : {}),
+            },
+            signal,
+            paged ? factPages(input) : undefined,
+            {
+              linkProgress,
+              onFiles: emit
+                ? (page) => {
+                    for (const file of page as AnalyzedFile[]) emit(file);
+                  }
+                : undefined,
+              onDecisions: emitGroups,
+            },
+          )
+        : synchronousStretch(() => rustPhases.analyze(context, linkProgress));
+    } finally {
+      // Used, or of no more use.
+      if (decisionsFolder && !followed) dropDecisions(decisionsFolder);
+    }
     count("analyze.rust.lookupCuts", output.cuts);
+    if (output.decisionsTaken) count("analyze.rust.decisionsTaken");
     // They let a later sync skip this module, which none does with a toolchain.
     if (!toolchain) keepReads(kept, output);
     if (toolchain && output.toolchain)
