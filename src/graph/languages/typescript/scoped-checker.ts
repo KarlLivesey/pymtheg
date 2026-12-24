@@ -99,9 +99,11 @@ export function checkerSurface(
     visit(source);
     if (!surfaceTesting.omit.has("implicit-return")) implicitReturns(source);
   } catch (error) {
-    if (error instanceof SurfaceLimit ||
+    if (
+      error instanceof SurfaceLimit ||
       error instanceof Undescribed ||
-      error instanceof RangeError)
+      error instanceof RangeError
+    )
       return undefined;
     throw error;
   }

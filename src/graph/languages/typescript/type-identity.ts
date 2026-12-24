@@ -140,7 +140,12 @@ export function typeIdentities(
 
   function parts(type: ts.Type): string {
     const { flags } = type;
-    if (flags & (TypeFlags.StringLiteral | TypeFlags.NumberLiteral | TypeFlags.BigIntLiteral)) {
+    if (
+      flags &
+      (TypeFlags.StringLiteral |
+        TypeFlags.NumberLiteral |
+        TypeFlags.BigIntLiteral)
+    ) {
       const { value, freshType, symbol } = type as Literal;
       return `${JSON.stringify(value)}${freshType === type ? " fresh" : ""} ${symbolAt(symbol)}`;
     }
@@ -156,7 +161,7 @@ export function typeIdentities(
       return `${symbolAt(type.symbol)}${all(type.types)}${origin ? ` from ${describe(origin)}` : ""}`;
     }
     if (flags & INTRINSIC) return nameOf(type);
-    if (flags & TypeFlags.TypeParameter) return parameter(type as Parameter);
+    if (flags & TypeFlags.TypeParameter) return parameter(type);
     if (flags & TypeFlags.Object) return object(type as ObjectType);
     if (flags & TypeFlags.Index) {
       const { type: of, indexFlags } = type as Index;

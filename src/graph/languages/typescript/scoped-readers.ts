@@ -147,7 +147,8 @@ export const PROGRAM_READERS: Record<
     declines: "the old and new texts lead to different fresh names",
   },
   "left-out": {
-    where: "symbols-walk.ts isInLeftOut, asked by extract-checked.ts record and extract-calls.ts",
+    where:
+      "symbols-walk.ts isInLeftOut, asked by extract-checked.ts record and extract-calls.ts",
     reads:
       "whether a declaration of another file is in a function's body that is left out (minified.ts), which its line breaks alone can change",
     feeds: "`minified-code` in place of a target",

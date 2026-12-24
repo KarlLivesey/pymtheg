@@ -683,7 +683,8 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
     `export function mode() {\n  ${body}\n}\nexport function parsed(x: string) {\n  void x;\n  return 1;\n}\n`;
   const read = (body) =>
     `import * as lib from "not-installed";\nvoid lib;\nexport function read(x: string) {\n  ${body}\n}\n`;
-  const all = (value) => `return { value: ${value}, list: [${value}], later: () => ${value} };`;
+  const all = (value) =>
+    `return { value: ${value}, list: [${value}], later: () => ${value} };`;
   const step = (name, edit) => ({ name, edit, scoped: true });
   await equalAfterEdits(
     {
