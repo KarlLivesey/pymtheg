@@ -35,7 +35,9 @@ import {
   type RustAnalysisInput,
   type RustRecord,
 } from "./index-input.js";
+import { analyzeByTurn } from "./index-by-turn.js";
 import { rustPhases } from "./index-phases.js";
+import { rustDecisionOrder } from "./resolve.js";
 import { movedOffsets } from "./incremental.js";
 import { movedRecord, sameDecisions, storedDecisions } from "./moved-facts.js";
 import {
@@ -673,6 +675,39 @@ const rust: LanguageModule = {
       );
       if (route) context.keptDecisions = path;
       else if (followed) context.keepDecisions = path;
+    }
+    // With no pass after it that asks for all decisions at once, each file's
+    // are handed over at its turn.
+    if (
+      here &&
+      emit &&
+      emitDecisions &&
+      !toolchain &&
+      !decisionsFolder &&
+      !rustDecisionOrder.permute
+    ) {
+      count("analyze.rust.byTurn");
+      const done = synchronousStretch(() =>
+        analyzeByTurn(
+          context,
+          (file, path, decisions) => {
+            if (file) emit(file);
+            if (decisions.resolutions.length || decisions.links.length)
+              emitDecisions(path, decisions);
+          },
+          linkProgress,
+        ),
+      );
+      count("analyze.rust.lookupCuts", done.cuts);
+      keepReads(kept, { resolution: true, ...done });
+      return {
+        files: [],
+        resolution: {
+          resolutions: [],
+          links: [],
+          missingLinkReason: "analysis-resolution-disagreement",
+        },
+      };
     }
     const emitGroups = emitDecisions && groupsTo(emitDecisions);
     const inWorker = !!signal && !here;

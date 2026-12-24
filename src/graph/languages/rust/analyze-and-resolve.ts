@@ -7,11 +7,22 @@
 import type {
   AddedLink,
   GraphLink,
+  GraphSymbol,
   Json,
   LinkResolution,
 } from "../../types.js";
+import { linkCheckProgress } from "../../work.js";
+import { linkOrder } from "./order.js";
 import { addToGroup } from "../../../shared/groups.js";
-import { decideLoop, finishDecisions } from "./resolve-decide.js";
+import { keyed } from "./resolve-common.js";
+import {
+  decideLink,
+  decideLoop,
+  finishDecisions,
+  startDecisions,
+} from "./resolve-decide.js";
+import { macroBodyCalls } from "./resolve-macro-bodies.js";
+import { implReceivers } from "./resolve-members.js";
 import { goBack } from "./resolve-retry.js";
 import { RustResolver } from "./resolve-state.js";
 import {
@@ -21,6 +32,11 @@ import {
 } from "./resolve.js";
 import { markLinkConditions } from "./resolve-layout.js";
 import { markSymbolPresence } from "./resolve-scope-effects.js";
+import {
+  libraryTraitImplMethods,
+  symbolsById,
+  traitImplMethods,
+} from "./resolve-trait-objects.js";
 
 /**
  * Resolves with the analysis pass's arguments: its callbacks are called, and
@@ -69,7 +85,7 @@ type Setup = {
   keep?: (snapshot: SetupSnapshot) => void;
   check?: (st: RustResolver) => void;
 };
-type Resolved = { resolutions: LinkResolution[]; derived: AddedLink[] };
+export type Resolved = { resolutions: LinkResolution[]; derived: AddedLink[] };
 
 function run(
   args: Parameters<typeof resolveRust>,
@@ -119,6 +135,77 @@ function run(
     // A copy: a kept setup's containers are emptied after the run.
     return { resolutions: [...finishResolutions(st)], derived };
   });
+}
+
+/** A file at its turn: its symbols, the links other files read, and its own. */
+export interface Turn {
+  symbols: readonly GraphSymbol[];
+  shared: readonly GraphLink[];
+  own: readonly GraphLink[];
+  /** Takes what was decided for it; its own links are of no more use. */
+  done: (decisions: Resolved) => void;
+}
+
+/**
+ * The decisions `analyzeAndResolve` makes of a whole project, file by file:
+ * the arguments hold only the links other files read, and `turns` brings each
+ * file's own as it is decided. What is derived of a file asks only its own
+ * links and what the setup knows, so it is made at its turn too.
+ */
+export function resolveByTurn(
+  args: Parameters<typeof resolveRust>,
+  turns: Iterable<Turn>,
+  links: number,
+): void {
+  const gates = new Map<GraphLink, string[]>();
+  const [, , , markConditions] = args;
+  args = [...args] as Parameters<typeof resolveRust>;
+  args[3] = (link, conditions) => {
+    gates.set(link, conditions);
+    markConditions?.(link, conditions);
+  };
+  let derived: AddedLink[] = [];
+  const derive = (link: AddedLink) => derived.push(link);
+  args[4] = derive;
+  const st = new RustResolver(...args);
+  setUpResolver(st);
+  startDecisions(st);
+  const byId = symbolsById(st);
+  const report = linkCheckProgress(links, st.ctx.linkProgress);
+  let checked = 0;
+  for (const { symbols, shared, own, done } of turns) {
+    markLinkConditions(st, own);
+    const all = linkOrder([...shared, ...own]);
+    for (const link of all) {
+      report?.(checked++);
+      decideLink(st, link);
+    }
+    const gated = all.flatMap((link): [GraphLink, Json][] => {
+      const conditions = gates.get(link);
+      gates.delete(link);
+      return conditions
+        ? [[link, { ...(link.data as Record<string, Json>), conditions }]]
+        : [];
+    });
+    withData(gated, () => {
+      goBack(st);
+      const emit = keyed(derive);
+      macroBodyCalls(st, emit, all);
+      traitImplMethods(st, emit, all, byId);
+      implReceivers(
+        st,
+        emit,
+        symbols.filter(({ id }) => byId.has(id)),
+      );
+      libraryTraitImplMethods(st, st.resolutions, derive, all, byId);
+    });
+    done({ resolutions: st.resolutions.splice(0), derived });
+    derived = [];
+    st.retriedImpls.clear();
+  }
+  report?.(checked);
+  // Only the counts are left to finish.
+  finishResolutions(st);
 }
 
 /**
