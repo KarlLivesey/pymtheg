@@ -29,6 +29,32 @@ export function workspaceOutput(
   return undefined;
 }
 
+/** What the compiler keeps of where a name led, by the folder of the file that
+ * has it, and for the folders above. */
+interface NameCache {
+  getFromNonRelativeNameCache: () => undefined;
+  getOrCreateCacheForNonRelativeName: () => {
+    get: () => undefined;
+    set: () => void;
+  };
+}
+/**
+ * A cache that keeps an answer for the file's own folder only. For those above
+ * the compiler takes it before it looks for a package without types
+ * (TypeScript 5.9, `loadModuleFromNearestNodeModulesDirectory`), so that what
+ * a name leads to would follow which file asked for it first.
+ */
+function byFolder<
+  T extends ts.ModuleResolutionCache | ts.TypeReferenceDirectiveResolutionCache,
+>(cache: T): T {
+  const nothing = { get: () => undefined, set: () => undefined };
+  const above: NameCache = {
+    getFromNonRelativeNameCache: () => undefined,
+    getOrCreateCacheForNonRelativeName: () => nothing,
+  };
+  return Object.assign(cache, above);
+}
+
 /**
  * Module and type reference resolution for a host: Deno import maps, checkout
  * package identities, and unbuilt workspace entries recovered from source.
@@ -66,10 +92,12 @@ export function installResolvers(
       ? { ...resolved, packageId: undefined }
       : resolved;
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
-    const cache = ts.createModuleResolutionCache(
-      created.getCurrentDirectory(),
-      (name) => name,
-      group.options,
+    const cache = byFolder(
+      ts.createModuleResolutionCache(
+        created.getCurrentDirectory(),
+        (name) => name,
+        group.options,
+      ),
     );
     // With an import map somewhere, no answer is kept for another file, only
     // what the package.json files hold.
@@ -312,11 +340,13 @@ export function installResolvers(
         return { ...retry, resolvedModule: redirect(proof) };
       });
     if (checkoutPackageIds) {
-      const typeCache = ts.createTypeReferenceDirectiveResolutionCache(
-        created.getCurrentDirectory(),
-        (name) => created.getCanonicalFileName(name),
-        undefined,
-        cache.getPackageJsonInfoCache(),
+      const typeCache = byFolder(
+        ts.createTypeReferenceDirectiveResolutionCache(
+          created.getCurrentDirectory(),
+          (name) => created.getCanonicalFileName(name),
+          undefined,
+          cache.getPackageJsonInfoCache(),
+        ),
       );
       const defaultMode = (
         ts as typeof ts & {
@@ -384,52 +414,75 @@ function once<T>(
   return found;
 }
 
+/** How a host resolves names and type packages: its own way, or else as the
+ * compiler does for a host without one. */
+export function resolversOf(
+  host: ts.CompilerHost,
+  group: ProjectGroup,
+): Required<
+  Pick<
+    ts.CompilerHost,
+    "resolveModuleNameLiterals" | "resolveTypeReferenceDirectiveReferences"
+  >
+> {
+  const cache = byFolder(
+    ts.createModuleResolutionCache(
+      host.getCurrentDirectory(),
+      (name) => name,
+      group.options,
+    ),
+  );
+  return {
+    resolveModuleNameLiterals:
+      host.resolveModuleNameLiterals?.bind(host) ??
+      ((names, file, redirected, options, source) =>
+        names.map((name) =>
+          ts.resolveModuleName(
+            name.text,
+            file,
+            options,
+            host,
+            cache,
+            redirected,
+            ts.getModeForUsageLocation(source, name, options),
+          ),
+        )),
+    resolveTypeReferenceDirectiveReferences:
+      host.resolveTypeReferenceDirectiveReferences?.bind(host) ??
+      ((names, file, redirected, options, source) =>
+        names.map((name) =>
+          ts.resolveTypeReferenceDirective(
+            typeof name === "string" ? name : name.fileName,
+            file,
+            options,
+            host,
+            redirected,
+            undefined,
+            ts.getModeForFileReference(name, source?.impliedNodeFormat),
+          ),
+        )),
+  };
+}
+
 /** Makes a host answer from `memo` what one of the same settings has. */
 export function rememberResolutions(
   memo: ResolutionMemo,
   created: ts.CompilerHost,
   group: ProjectGroup,
 ): void {
-  const cache = ts.createModuleResolutionCache(
-    created.getCurrentDirectory(),
-    (name) => name,
-    group.options,
-  );
-  const modules: NonNullable<ts.CompilerHost["resolveModuleNameLiterals"]> =
-    created.resolveModuleNameLiterals?.bind(created) ??
-    // As the compiler does for a host without a resolver of its own.
-    ((literals, file, redirected, options, source) =>
-      literals.map((literal) =>
-        ts.resolveModuleName(
-          literal.text,
-          file,
-          options,
-          created,
-          cache,
-          redirected,
-          ts.getModeForUsageLocation(source, literal, options),
-        ),
-      ));
-  created.resolveModuleNameLiterals = (literals, file, ...rest) =>
+  const own = resolversOf(created, group);
+  created.resolveModuleNameLiterals = (names, file, ...rest) =>
     once(
       memo.modules,
       file,
-      literals.map(({ text }) => text),
-      () => modules(literals, file, ...rest),
+      names.map(({ text }) => text),
+      () => own.resolveModuleNameLiterals(names, file, ...rest),
     );
-  const types = created.resolveTypeReferenceDirectiveReferences?.bind(created);
-  if (!types) return;
-  created.resolveTypeReferenceDirectiveReferences = (
-    references,
-    file,
-    ...rest
-  ) =>
+  created.resolveTypeReferenceDirectiveReferences = (names, file, ...rest) =>
     once(
       memo.types,
       file,
-      references.map((each) =>
-        typeof each === "string" ? each : each.fileName,
-      ),
-      () => types(references, file, ...rest),
+      names.map((name) => (typeof name === "string" ? name : name.fileName)),
+      () => own.resolveTypeReferenceDirectiveReferences(names, file, ...rest),
     );
 }
