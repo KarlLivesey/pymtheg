@@ -336,7 +336,7 @@ export function workspaceEntries(
       if (!inputExtension.test(path) || !below(from, root)) continue;
       // Only a file with such a text in quotes is parsed.
       if (
-        ![...text.matchAll(/(["'`])((?:(?!\1)[^\n])+)\1/g)].some(([, , quoted]) =>
+        ![...text.matchAll(/["'`]([^"'`\n]+)/g)].some(([, quoted]) =>
           outside(from, quoted!),
         )
       )
