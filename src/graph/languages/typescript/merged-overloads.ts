@@ -19,6 +19,17 @@ import { acceptingOverloads } from "./overloads.js";
 type Call = ts.CallExpression | ts.NewExpression;
 type Answers = Map<ts.Node, true | null>;
 
+/** For each type parameter in reach, whether its argument always has the same
+ * members. */
+type Given = ReadonlyMap<ts.Declaration, boolean>;
+/** The argument written for each type parameter in reach. */
+type Scope = ReadonlyMap<ts.Declaration, Place>;
+/** A written type, with what the parameters it names stand for there. */
+interface Place {
+  readonly type: ts.TypeNode | undefined;
+  readonly scope: Scope;
+}
+
 export function mergedOverloads(checker: ts.TypeChecker) {
   const answers: Answers = new Map();
   const search = (
@@ -260,11 +271,10 @@ export function mergedOverloads(checker: ts.TypeChecker) {
    * Whether a written type has members of the same declarations whatever its
    * type arguments are: it is a class, an interface or a literal, or is put
    * together of such types. A parameter of an alias stands for the argument
-   * written for it, which is asked where it is written: `given` has the
-   * answers. A parameter of anything else is inferred, and has none.
+   * written for it, which is asked where it is written. A parameter of anything else is inferred, and has none.
    * An alias that leads back to itself is not such a type.
    */
-  function sameMembers(asked: ts.TypeNode | undefined): boolean {
+  function sameMembers({ type: asked, scope }: Place): boolean {
     // Kept for this one question, by the alias and what is given for its
     // parameters: aliases can name others twice, level upon level. No answer
     // depends on what was asked before.
@@ -272,10 +282,7 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     const following = new Set<ts.Declaration>();
     /** How often an alias led back to one being followed. */
     let returns = 0;
-    const same = (
-      type: ts.TypeNode | undefined,
-      given: ReadonlyMap<ts.Declaration, boolean>,
-    ): boolean => {
+    const same = (type: ts.TypeNode | undefined, given: Given): boolean => {
       if (!type) return false;
       if (ts.isParenthesizedTypeNode(type)) return same(type.type, given);
       if (ts.isIntersectionTypeNode(type))
@@ -296,7 +303,7 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     function sameAlias(
       alias: ts.TypeAliasDeclaration,
       written: readonly ts.TypeNode[] | undefined,
-      given: ReadonlyMap<ts.Declaration, boolean>,
+      given: Given,
     ): boolean {
       if (following.has(alias)) {
         returns++;
@@ -324,7 +331,93 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       if (answer || returns === returned) answers.set(key, answer);
       return answer;
     }
-    return same(asked, new Map());
+    const scopes = new Map<Scope, Given>();
+    /** What is given in a scope, asked where each argument is written: once,
+     * as every parameter can pass on those of the scope around it. */
+    const givenIn = (scope: Scope): Given => {
+      const before = scopes.get(scope);
+      if (before) return before;
+      statistics.scopesAnswered++;
+      const answers = new Map<ts.Declaration, boolean>();
+      // A default is written among the parameters before it: in this scope.
+      scopes.set(scope, answers);
+      for (const [parameter, { type, scope: outer }] of scope)
+        answers.set(parameter, same(type, givenIn(outer)));
+      return answers;
+    };
+    return same(asked, givenIn(scope));
+  }
+  /** The places that write a member of a written type: in an alias's own right
+   * side, an interface or a class, through all it is put together of.
+   * Undefined where a part cannot be looked into. */
+  function placesOf(member: ts.Declaration, from: Place): Place[] | undefined {
+    const found: Place[] = [];
+    let steps = 0;
+    const look = ({ type, scope }: Place): boolean => {
+      // Far more than is ever written: a type that names itself has no end.
+      if (++steps > 500 || !type) return false;
+      if (ts.isParenthesizedTypeNode(type))
+        return look({ type: type.type, scope });
+      if (ts.isIntersectionTypeNode(type))
+        return type.types.every((part) => look({ type: part, scope }));
+      const at = { type: writtenType(member), scope };
+      if (ts.isTypeLiteralNode(type)) {
+        if (member.parent === type) found.push(at);
+        return true;
+      }
+      if (
+        !ts.isTypeReferenceNode(type) &&
+        !ts.isExpressionWithTypeArguments(type)
+      )
+        return false;
+      return declaredBy(type).every((declaration) => {
+        if (ts.isTypeParameterDeclaration(declaration)) {
+          const argument = scope.get(declaration);
+          return !!argument && look(argument);
+        }
+        const alias = ts.isTypeAliasDeclaration(declaration);
+        if (!alias && !ts.isInterfaceDeclaration(declaration)) return false;
+        const own: Map<ts.Declaration, Place> = new Map();
+        declaration.typeParameters?.forEach((parameter, index) => {
+          const argument = type.typeArguments?.[index];
+          own.set(
+            parameter,
+            argument
+              ? { type: argument, scope }
+              : { type: parameter.default, scope: own },
+          );
+        });
+        if (alias) return look({ type: declaration.type, scope: own });
+        if (member.parent === declaration) found.push({ ...at, scope: own });
+        // What it extends can have the member too.
+        return (declaration.heritageClauses ?? []).every(({ types }) =>
+          types.every((each) => look({ type: each, scope: own })),
+        );
+      });
+    };
+    return look(from) && found.length ? found : undefined;
+  }
+  /** Where the type of a call's result, or of a member of it, is written. */
+  function writtenAt(value: ts.Expression): Place[] | undefined {
+    if (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value))
+      return writtenAt(value.expression);
+    if (ts.isPropertyAccessExpression(value)) {
+      const declarations = checker.getSymbolAtLocation(
+        value.name,
+      )?.declarations;
+      const [member] = declarations ?? [];
+      if (declarations?.length !== 1 || !ts.isPropertySignature(member!))
+        return undefined;
+      const places = writtenAt(value.expression)?.map((place) =>
+        placesOf(member, place),
+      );
+      return places?.every((each) => !!each) ? places.flat() : undefined;
+    }
+    if (!ts.isCallExpression(value) || mergedIn(value).length) return undefined;
+    const { declaration } = checker.getResolvedSignature(value) ?? {};
+    return (
+      declaration && [{ type: writtenType(declaration), scope: new Map() }]
+    );
   }
   /** Whether an argument of any type is taken for a parameter. */
   const takesAny = (parameter: ts.ParameterDeclaration | undefined) => {
@@ -366,7 +459,7 @@ export function mergedOverloads(checker: ts.TypeChecker) {
         return merged.map((one) => checker.getReturnTypeOfSignature(one));
       const { declaration } = checker.getResolvedSignature(value) ?? {};
       return declaration &&
-        sameMembers(writtenType(declaration)) &&
+        sameMembers({ type: writtenType(declaration), scope: new Map() }) &&
         sameSignature(value)
         ? now()
         : undefined;
@@ -379,9 +472,10 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       depth + 1,
     );
     return members?.length === 1 &&
-      members[0]!.declarations!.every((member) =>
-        sameMembers(writtenType(member)),
-      )
+      (members[0]!.declarations!.every((member) =>
+        sameMembers({ type: writtenType(member), scope: new Map() }),
+      ) ||
+        writtenAt(value)?.every(sameMembers))
       ? now()
       : undefined;
   }
