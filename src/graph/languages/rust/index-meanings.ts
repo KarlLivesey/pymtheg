@@ -22,10 +22,20 @@ export interface Type {
   args: Type[];
   /** A generic parameter's name. */
   parameter?: string;
+  /** What is written around the names in it, each a `_`: `&_`, `_4`. */
+  form?: string;
 }
 export const leaf = (is: Node[]): Type => ({ is, args: [] });
-const several = (types: Type[]): Type =>
-  types.length === 1 ? types[0]! : { is: [], args: types };
+const several = (types: Type[], form = ""): Type => {
+  const [only] = types;
+  if (types.length !== 1 || !only) return { is: [], args: types, form };
+  return form === "_" ? only : { ...only, form: `${form}|${only.form ?? ""}` };
+};
+/** Whether two types are written alike but for the names in them. */
+export const sameForm = (a: Type, b: Type): boolean =>
+  (a.form ?? "") === (b.form ?? "") &&
+  a.args.length === b.args.length &&
+  a.args.every((each, i) => sameForm(each, b.args[i]!));
 /** A type without its arrays' lengths: a name in one is no type. */
 export function withoutLengths(text: string): string {
   let out = "";
@@ -123,11 +133,33 @@ export function meanings(
     use.targets.length ? use.targets : meant(use.path.split("::"), at, true);
 
   /** What a name is, with what is written for its parameters. An alias is the type it names. */
-  const whole = (nodes: Node[], args: Type[] = [], depth = DEPTH): Type => {
+  const whole = (
+    nodes: Node[],
+    args: Type[] = [],
+    depth = DEPTH,
+    form = "",
+  ): Type => {
     const each = nodes.map((node): Type => {
-      const alias = symbolFact.get(node);
-      if (alias?.kind !== "type" || !alias.type || depth === 0)
-        return { is: [node], args };
+      const fact = symbolFact.get(node);
+      // One that is left out is the default its declaration writes, which can
+      // name those before it.
+      const given = [...args];
+      const defaults = (behind && depth > 0 && fact?.defaults) || [];
+      const put = (type: Type): Type => {
+        const i = defaults.findIndex(
+          ([name]) => type.parameter === name || type.is[0] === `~::${name}`,
+        );
+        return given[i] ?? { ...type, args: type.args.map(put) };
+      };
+      for (const [, text] of defaults.slice(args.length))
+        if (text) given.push(put(typed(text, fact!, depth - 1)));
+      if (fact?.kind !== "type" || !fact.type || depth === 0)
+        return {
+          is: [node],
+          args: given,
+          form: form + "_".repeat(given.length - args.length),
+        };
+      if (defaults.length) return put(typed(fact.type, fact, depth - 1));
       // Its parameters stand in the order they are written.
       const names: string[] = [];
       const fill = (type: Type): Type => {
@@ -136,11 +168,11 @@ export function meanings(
         if (!names.includes(type.parameter)) names.push(type.parameter);
         return args[names.indexOf(type.parameter)] ?? leaf([]);
       };
-      return fill(typed(alias.type, alias, depth - 1));
+      return fill(typed(fact.type, fact, depth - 1));
     });
     return each.length === 1
       ? each[0]!
-      : { is: [...new Set(each.flatMap(({ is }) => is))], args };
+      : { is: [...new Set(each.flatMap(({ is }) => is))], args, form };
   };
   const types = new Map<string, Type>();
   const typed = (text: string, at: Site, depth = DEPTH): Type => {
@@ -152,17 +184,28 @@ export function meanings(
   const read = (text: string, at: Site, depth: number): Type => {
     const tokens =
       (behind ? withoutLengths(text) : text).match(
-        /->|[<>()[\]]|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
+        /->|[<>()[\]&*+]|\d\w*|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
       ) ?? [];
     let next = 0;
-    const list = (): Type[] => {
+    const list = () => {
       const out: Type[] = [];
+      let form = "";
       while (next < tokens.length) {
         const token = tokens[next++]!.replace(/\s+/g, "");
         if (/^[>)\]]$/.test(token)) break;
-        if (/^[<([]$/.test(token)) out.push(several(list()));
-        if (!/^[A-Za-z_:]/.test(token) || WORDS.has(token)) continue;
-        const args = /^[<(]$/.test(tokens[next] ?? "") ? (next++, list()) : [];
+        if (/^[<([]$/.test(token)) {
+          const inner = list();
+          out.push(several(inner.out, inner.form));
+          form += token + inner.form;
+        }
+        if (!/^[A-Za-z_:]/.test(token) || WORDS.has(token)) {
+          if (!/^[<(']/.test(token)) form += token;
+          continue;
+        }
+        form += "_";
+        const args = /^[<(]$/.test(tokens[next] ?? "")
+          ? (next++, list())
+          : undefined;
         const nodes =
           token === "Self"
             ? at.owner
@@ -171,13 +214,15 @@ export function meanings(
             : meant(token.split("::"), at);
         out.push(
           nodes[0] === `~::${token}` && /^[A-Z]\d?$/.test(token)
-            ? { is: [], args: [], parameter: token }
-            : whole(nodes, args, depth),
+            ? // Not known, so like nothing but another such one.
+              { is: [], args: [], parameter: token, form: "?" }
+            : whole(nodes, args?.out, depth, args?.form),
         );
       }
-      return out;
+      return { out, form };
     };
-    return several(list());
+    const { out, form } = list();
+    return several(out, form);
   };
 
   const members = new Map<Node, Map<string, Node[]>>();
