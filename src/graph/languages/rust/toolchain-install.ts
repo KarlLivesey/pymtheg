@@ -10,6 +10,7 @@ import { basename, delimiter, dirname, isAbsolute, join } from "node:path";
 import { toolInsideCheckout } from "../../../project/local-trust.js";
 import { hashParts } from "../../../shared/identity.js";
 import { runProcess, type ProcessResult } from "../../../backends/process.js";
+import type { Environment } from "./toolchain-script-variables.js";
 
 export type Unavailable = { unavailable: string };
 
@@ -38,6 +39,8 @@ export interface RustInstallation extends RustProbe {
   cargoHome: string;
   /** Environment shared by every process (PATH, HOME, rustup's own). */
   base: Record<string, string>;
+  /** Where Pymtheg was started: read only for what build scripts name. */
+  user: Environment;
 }
 
 /** The rust-analyzer settings of the one configuration. */
@@ -214,9 +217,9 @@ export async function installation(
       !hasRustSrc(recorded.sysroot)
     )
       return { unavailable: "Rust toolchain installation changed" };
-    return { ...recorded, ...tools, cargoHome, base };
+    return { ...recorded, ...tools, cargoHome, base, user: env };
   }
-  await mkdir(scratch, { recursive: true });
+  await mkdir(scratch, { recursive: true, mode: 0o700 });
   const unpinned = { ...base };
   const ask = (command: string, args: string[], extra = {}, cwd = scratch) =>
     runProcess(command, args, {
@@ -288,5 +291,6 @@ export async function installation(
     configuration: `${host} (host), default features, all targets, cfg(test) on, build scripts and proc macros on, offline`,
     cargoHome,
     base,
+    user: env,
   };
 }

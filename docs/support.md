@@ -593,7 +593,7 @@ at most 10,000). The MCP tools run the same commands
 - `graph index --full` reads and analyses every file again, also when nothing
   changed: for an index that looks wrong, or after a change outside the project
   (`GOMODCACHE`, say). Rust's cached toolchain answers stay while their key
-  holds.
+  holds, unless a build script failed: then the scripts run again.
 - A selector is a `symbol:` ref, an exact or qualified name, or
   `path:line[:column]`. A selector that matches nothing returns up to five
   near matches. `uses UNIT [SYMBOL]` lists links to a library unit or symbol;
@@ -679,7 +679,9 @@ not finish; no answer is used), `unavailable` with the reason (no root
 run) or `stale` (inputs changed; the next explicit index
 refreshes it). A build script that fails is named with what it said; only
 links through its package and those that need it stay withheld, and
-`graph index --full` runs it again. The result is cached in your cache folder and keyed by the
+`graph index --full` runs it again. Environment variables that build scripts
+name are passed on to them if they are set, except those that would change
+the toolchain or load other code. The result is cached in your cache folder and keyed by the
 tools, configuration and project inputs. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust
 --rust-inputs FILE` can declare prepared contents for unpopulated Git

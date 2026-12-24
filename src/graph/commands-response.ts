@@ -14,6 +14,7 @@ import type {
   StaleFile,
 } from "./command-snapshot.js";
 import type { ToolchainState } from "./command-toolchain.js";
+import { HOLDS_VALUE } from "./languages/rust/toolchain-script-messages.js";
 import type { GraphRequest, GraphResponse } from "./commands.js";
 import type { CommandSettings } from "./commands-settings.js";
 import type { IndexReport } from "./indexer.js";
@@ -628,6 +629,16 @@ function pushUnfinishedScripts(response: GraphResponse) {
       ...(rust?.unfinishedScripts ?? []),
     ].map((script) => [script.package, script]),
   );
+  if (!scripts.size) return;
+  // A query answers something else: one line, and where the names are.
+  if (response.command !== "index" && response.command !== "status") {
+    response.warnings.push({
+      code: "rust-build-scripts-failed",
+      message: `${scripts.size === 1 ? "A Rust build script" : `${scripts.size} Rust build scripts`} did not finish; links through ${scripts.size === 1 ? "its package" : "their packages"} stay as the source alone gives them. "pymtheg graph status" says which and why.`,
+      files: [],
+    });
+    return;
+  }
   const shown = 5;
   for (const { package: name, reason, waiting } of [...scripts.values()].slice(
     0,
@@ -635,13 +646,12 @@ function pushUnfinishedScripts(response: GraphResponse) {
   ))
     response.warnings.push({
       code: "rust-build-script-failed",
-      message: `The build script of ${name} did not finish${waiting ? `, and ${waiting} more never started because of it` : ""}; links through these packages stay as the source alone gives them.${reason ? ` It said: ${reason}` : ""}`,
+      message: `The build script of ${name} did not finish${waiting ? `, and ${waiting} more never started because of it` : ""}; links through these packages stay as the source alone gives them.${!reason ? "" : reason === HOLDS_VALUE ? ` ${reason}` : ` It said: ${reason}`}`,
       files: [],
     });
-  if (scripts.size)
-    response.warnings.push({
-      code: "rust-build-scripts-retry",
-      message: `${scripts.size > shown ? `${scripts.size - shown} more build scripts did not finish (--json). ` : ""}Once what they need is installed, "pymtheg graph index --full" runs them again.`,
-      files: [],
-    });
+  response.warnings.push({
+    code: "rust-build-scripts-retry",
+    message: `${scripts.size > shown ? `${scripts.size - shown} more build scripts did not finish (--json). ` : ""}Once what they need is installed, "pymtheg graph index --full" runs them again.`,
+    files: [],
+  });
 }
