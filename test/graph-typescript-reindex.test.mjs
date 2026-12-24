@@ -129,7 +129,56 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
   const f =
     'import { state, B } from "./h";\nexport function set(): void {\n  void state;\n  void B;\n}\nexport const own = { other: 1 };\n';
   const merged =
-    'import type { Box, Merge, X, Y } from "./merge";\ndeclare const named: Merge<X | Y>;\nnamed.open().close();\ndeclare const boxes: Merge<Box<X> | Box<Y>>;\nboxes.get().close();\ndeclare const written: X & Y;\nwritten.open().close();\ndeclare function pick<T>(a: T, b: T): T;\ndeclare const x: X, y: Y;\npick(y, x).close();\n';
+    'import type { Box, Merge, X, Y } from "./merge";\ndeclare const named: Merge<X | Y>;\nnamed.open().close();\ndeclare const boxes: Merge<Box<X> | Box<Y>>;\nboxes.get().close();\ndeclare const written: X & Y;\nwritten.open().close();\ndeclare function pick<T>(a: T, b: T): T;\ndeclare const x: X, y: Y;\npick(y, x).close();\nboxes.same().get();\n';
+  // Each value has a type that merges X and Y in an order nobody wrote.
+  const unwritten = [
+    'import type { Box, Fn, Merge, Plugin, X, Y } from "./merge";',
+    'import { fx, fy, px, py } from "./merge";',
+    "type Api<P> = P extends Plugin<infer I>[] ? I : never;",
+    "declare function use<P extends Plugin<any>[]>(...p: P): Api<P>;",
+    "use(px, py).open().close();",
+    "type All<T> = T extends readonly ((x: infer I) => void)[] ? I : never;",
+    "declare const list: All<(typeof fx | typeof fy)[]>;",
+    "list.open().close();",
+    "declare const pair: All<[typeof fx, typeof fy]>;",
+    "pair.open().close();",
+    "type Each<T> = T extends Record<string, (x: infer I) => void> ? I : never;",
+    "declare const each: Each<{ a: typeof fx; b: typeof fy }>;",
+    "each.open().close();",
+    "type Run<T> = T extends { run: (x: infer I) => void } ? I : never;",
+    "declare const run: Run<{ run: typeof fx | typeof fy }>;",
+    "run.open().close();",
+    "type At<P extends unknown[]> = P[number] extends Plugin<infer I> ? I : never;",
+    "declare const at: At<[Plugin<X>, Plugin<Y>]>;",
+    "at.open().close();",
+    "type Named<U> = (U extends unknown ? Fn<U> : never) extends Fn<infer I> ? I : never;",
+    "declare const named: Named<X | Y>;",
+    "named.open().close();",
+    "type Boxed<T> = T extends (x: Box<infer I>) => void ? I : never;",
+    "declare const boxed: Boxed<(x: Box<X> | Box<Y>) => void>;",
+    "boxed.open().close();",
+    "declare function build<A>(m: { [K in keyof A]: Plugin<A[K]> }): A;",
+    "declare const both: Plugin<X> | Plugin<Y>;",
+    "build({ run: both }).run.open().close();",
+    "declare const held: Box<Merge<X | Y>>;",
+    "held.get().open().close();",
+    "interface V { get(): X & Y } interface W { get(): Y & X }",
+    "declare const twice: Merge<V | W>;",
+    "twice.get().close();",
+    "type Flat<T> = { [K in keyof T]: T[K] } & {};",
+    "declare const flat: Flat<Merge<X | Y>>;",
+    "flat.open().close();",
+    "const spread = { ...use(px, py), extra: 1 };",
+    "spread.open().close();",
+    "interface Extended extends Merge<X | Y> { z: 1 }",
+    "declare const extended: Extended;",
+    "extended.open().close();",
+    "declare function is(value: unknown): value is Merge<X | Y>;",
+    "export function narrow(value: { z: 1 }): void {",
+    "  if (is(value)) value.open().close();",
+    "}",
+    "",
+  ].join("\n");
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
@@ -144,9 +193,10 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       // Types the compiler lists in the order it first meets them: `one.ts`
       // asks for the second of each pair before `z.ts` asks for both.
       "src/merge.ts":
-        "export interface X {\n  open(): X;\n  close(): void;\n}\nexport interface Y {\n  open(): Y;\n  close(): void;\n}\nexport interface Box<T> {\n  get(): T;\n}\nexport type Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\n",
+        "export interface X {\n  open(): X;\n  close(): void;\n}\nexport interface Y {\n  open(): Y;\n  close(): void;\n}\nexport interface Box<T> {\n  get(): T;\n  same(): Box<T>;\n}\nexport type Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\nexport interface Plugin<A> {\n  install: (app: A) => void;\n}\nexport type Fn<A> = (x: A) => void;\nexport declare const px: Plugin<X>, py: Plugin<Y>;\nexport declare const fx: (x: X) => void, fy: (x: Y) => void;\n",
       "src/one.ts":
-        'import { Box, Merge, Y } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>): void {\n  y.close();\n  box.get().close();\n}\n',
+        'import { Box, Merge, Y, fy, py } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>): void {\n  y.close();\n  box.get().close();\n  py.install(y);\n  fy(y);\n}\n',
+      "src/unwritten.ts": unwritten,
       "src/z.ts": merged,
     },
     [
@@ -154,12 +204,14 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         name: "a comment where merged types choose an overload",
         edit: { "src/z.ts": merged + "// edit\n" },
         scoped: true,
-        check: (store) =>
+        check: (store) => {
+          const calls = graphStore.linksForFile(store, "src/z.ts");
+          const closed = calls.filter(({ targetName }) =>
+            targetName.endsWith(".close"),
+          );
+          const keys = ({ data }) => data.targets.map((t) => t.key);
           assert.deepEqual(
-            graphStore
-              .linksForFile(store, "src/z.ts")
-              .filter(({ targetName }) => targetName.endsWith(".close"))
-              .map(({ data }) => data.reason ?? data.targets.map((t) => t.key)),
+            closed.map((link) => link.data.reason ?? keys(link)),
             [
               // Which of two interfaces, or of two boxes, nobody wrote.
               "receiver-unverified",
@@ -168,7 +220,35 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
               ["method:X.close"],
               ["method:X.close"],
             ],
-          ),
+          );
+          // Both are shown; and a box of either has the one `get`.
+          assert.deepEqual(keys(closed[0]), [
+            "method:X.close",
+            "method:Y.close",
+          ]);
+          const same = calls.findLast(({ targetName }) =>
+            targetName.endsWith(".get"),
+          );
+          assert.equal(same.data.reason, undefined);
+          assert.deepEqual(keys(same), ["method:Box.get"]);
+        },
+      },
+      {
+        name: "a comment where an order nobody wrote is inferred",
+        edit: { "src/unwritten.ts": unwritten + "// edit\n" },
+        scoped: true,
+        check: (store) => {
+          const merges = graphStore
+            .linksForFile(store, "src/unwritten.ts")
+            .filter(({ targetName }) => targetName.endsWith(".close"));
+          assert.equal(merges.length, 15);
+          for (const { data, range } of merges)
+            assert.deepEqual(
+              [data.reason, data.targets.map(({ key }) => key)],
+              ["receiver-unverified", ["method:X.close", "method:Y.close"]],
+              `offset ${range.start}`,
+            );
+        },
       },
       {
         name: "a member write added with an export",
