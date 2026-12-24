@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 // C-43: the toolchain route's answers, decided against the source-only ones.
+import { addToGroup } from "../../../shared/groups.js";
 import { compare } from "../../identity.js";
 import type {
   AnalyzedFile,
@@ -15,7 +16,11 @@ import {
   type RustAnalysisInput,
   type ToolchainDecisions,
 } from "./index-input.js";
-import { lastSegment, selectionFacts } from "./index-selection-facts.js";
+import {
+  lastSegment,
+  selectionFacts,
+  type SymbolFact,
+} from "./index-selection-facts.js";
 import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
 import { differsAt, differsByBuild, openBuilds } from "./index-builds.js";
 import { narrowBuilds, openPlaces, type Places } from "./index-narrow.js";
@@ -50,6 +55,34 @@ function firstByPosition(found: Disagreement[]): Disagreement[] {
   found.sort(byPosition);
   found.length = Math.min(found.length, DISAGREEMENT_LIMIT);
   return found;
+}
+
+/** The outermost item with code that a link is in, its closures and all. */
+function bodiesOf(facts: Iterable<SymbolFact>) {
+  const byFile = new Map<string, SymbolFact[]>();
+  for (const fact of facts)
+    if (/^(?:function|method|const|static)$/.test(fact.kind))
+      addToGroup(byFile, fact.file, fact);
+  const outermost = new Map<string, SymbolFact[]>();
+  return (file: string, { range }: { range: { start: number } }) => {
+    let known = outermost.get(file);
+    if (!known) {
+      known = [];
+      for (const fact of (byFile.get(file) ?? []).sort(
+        (a, b) => a.start - b.start || b.end - a.end,
+      ))
+        if (fact.start >= (known.at(-1)?.end ?? 0)) known.push(fact);
+      outermost.set(file, known);
+    }
+    let [low, high] = [0, known.length];
+    while (low < high) {
+      const middle = (low + high) >> 1;
+      if (known[middle]!.end <= range.start) low = middle + 1;
+      else high = middle;
+    }
+    const found = known[low];
+    return found && found.start <= range.start ? found : undefined;
+  };
 }
 
 /**
@@ -265,24 +298,28 @@ export function decideToolchain(
     rest: Record<string, Json>,
     trace: Json | undefined,
     target: string | undefined,
-    library?: { unit: string; symbol: string },
+    library?: { unit: string; symbol: string } | undefined,
   ];
-  /** The function a second run's answer is in, if it is one of those. */
-  const secondIn = ([file, , , trace]: Asked) => {
-    const { configuration, enclosing } = (trace ?? {}) as {
-      configuration?: string;
-      enclosing?: string;
-    };
-    const second = configuration ?? toolchain.configurations?.[file];
-    return { second, enclosing };
+  const isSecond = ([file, , , trace]: Asked) =>
+    !!(
+      (trace as { configuration?: string } | undefined)?.configuration ??
+      toolchain.configurations?.[file]
+    );
+  /**
+   * The builds of a second run's answer: that run has every feature on. With
+   * those its code asks for, whatever else is on, it must be the same.
+   */
+  const waysOf = ([file, , rest]: Asked) => {
+    const conditions = [
+      ...(modules.get(file) ?? []),
+      ...(toolchain.fileConditions?.[file] ?? []),
+      ...((rest.conditions ?? []) as Json[]).map(String),
+    ];
+    return narrowed(file, conditions)?.map((way) => way(file, conditions));
   };
-  /** Whether a method is asked of a value whose type is a library's. */
-  const ofLibrary = ([, , rest, , target, library]: Asked) =>
-    !!rest.method &&
-    (!!library || (target !== undefined && pairs.onOutside.has(target)));
   const differsAlone = (...asked: Asked): boolean => {
     const [file, link, rest, trace, target, library] = asked;
-    const { second, enclosing } = secondIn(asked);
+    const second = isSecond(asked);
     const module = modules.get(file) ?? [];
     // The builds Cargo makes for this run are asked first, by themselves.
     if (
@@ -298,64 +335,110 @@ export function decideToolchain(
       )
     )
       return true;
-    const own = ((rest.conditions ?? []) as Json[]).map(String);
+    const { enclosing } = (trace ?? {}) as { enclosing?: string };
     const called = link.targetName
       .replace(/<.*>/, "")
       .split(/::|\./)
       .at(-1)!
       .trim();
     const turns = (at: ReturnType<Places>) =>
-      exchanged(pairs, at, file, target, library, called, enclosing);
-    if (!second) return turns(places(file, [...module, ...own]));
+      exchanged(pairs, at, file, target, library, called, enclosing, second);
+    if (!second)
+      return turns(
+        places(file, [
+          ...module,
+          ...((rest.conditions ?? []) as Json[]).map(String),
+        ]),
+      );
     if (target && pairs.byConstant.has(target)) return true;
-    // The second pass has every feature on: with those this code asks for,
-    // whatever else is on, the answer must be the same.
-    const outer = [...module, ...(toolchain.fileConditions?.[file] ?? [])];
-    const ways = narrowed(file, [...outer, ...own]);
-    const lets = ofLibrary(asked)
-      ? (checkout.symbolFact.get(enclosing ?? "")?.letConditions ?? [])
-      : [];
+    const ways = waysOf(asked);
     return (
       !ways ||
-      ways.some((way) => {
-        const at = way(file, [...outer, ...own]);
-        return (
-          turns(at) ||
-          differsAt(checkout, at, file, link, rest, trace, target) ||
-          lets.some((conditions) => at.decides(conditions, file))
-        );
-      })
+      ways.some(
+        (at) =>
+          turns(at) || differsAt(checkout, at, file, link, rest, trace, target),
+      )
     );
   };
-  // What a library makes of a value is not followed. So behind a feature, in
-  // a function where something differs by build, no method of a library's
-  // type is an answer.
+  /** Whether code that asks these conditions differs between such builds. */
+  const differsFor = (asked: Asked, { bodyConditions, file }: SymbolFact) =>
+    bodyConditions.length > 0 &&
+    (waysOf(asked)?.some((at) =>
+      bodyConditions.some((each) => at.decides([each], file)),
+    ) ??
+      true);
+  const bodyOf = bodiesOf(checkout.symbolFact.values());
+  // How code comes by a value's type is not followed. So behind a feature,
+  // in a function where anything can differ between its builds, nothing that
+  // a type picks is an answer: no method, and no item of a trait.
   const alone = new Map<Asked[1], boolean>();
-  const unsettled = new Set<string>();
+  const unsettled = new Set<SymbolFact>();
+  const pickedByType = ([, , rest, trace, target, library]: Asked) =>
+    !!rest.method ||
+    !!(trace as { dispatch?: true } | undefined)?.dispatch ||
+    /<.* as /.test(library?.symbol ?? "") ||
+    / for /.test(checkout.symbolFact.get(target ?? "")?.identity ?? "");
   const buildDiffers = (...asked: Asked): boolean => {
-    const [, link] = asked;
-    const { second, enclosing } = secondIn(asked);
-    if (!second) return differsAlone(...asked);
-    let known = alone.get(link);
-    if (known === undefined) alone.set(link, (known = differsAlone(...asked)));
-    if (known && enclosing) unsettled.add(enclosing);
-    return known || (unsettled.has(enclosing ?? "") && ofLibrary(asked));
+    const [file, link] = asked;
+    if (alone.get(link) ?? differsAlone(...asked)) return true;
+    if (!isSecond(asked) || !pickedByType(asked)) return false;
+    const body = bodyOf(file, link);
+    return !!body && (unsettled.has(body) || differsFor(asked, body));
+  };
+  /** Asks all links of a file before any of them is decided. */
+  const settle = (file: string, links: Asked[1][], ids: readonly string[]) => {
+    const all = links.map((link, i): { known?: string; asked: Asked[] } => {
+      const { tc, tcl, tcTrace, ...rest } = (link.data ?? {}) as Record<
+        string,
+        Json
+      >;
+      const known = resolutions.get(ids[i]!)?.targetId;
+      const ask = (target?: string, library?: Asked[5]): Asked => [
+        file,
+        link,
+        rest,
+        tcTrace,
+        target,
+        library,
+      ];
+      const asked =
+        typeof tc === "string"
+          ? [ask(tc)]
+          : tcl
+            ? [ask(undefined, tcl as unknown as Asked[5])]
+            : // One without an answer can still name what some builds lack.
+              (known
+                ? [known]
+                : rest.method
+                  ? []
+                  : ((rest.targets ?? []) as string[])
+              ).map((target) => ask(target));
+      return { ...(known ? { known } : {}), asked };
+    });
+    if (!all.some(({ asked }) => asked.some(isSecond))) return;
+    all.forEach(({ known, asked }, i) => {
+      const link = links[i]!;
+      const differs = asked.some((each) => {
+        // What the source alone settles holds in every build.
+        const settled = known !== undefined && each[4] === known;
+        const own = !settled && differsAlone(...each);
+        if (asked.length === 1) alone.set(link, own);
+        const macro =
+          link.kind === "macros" && checkout.symbolFact.get(each[4] ?? "");
+        return own || (!!macro && differsFor(each, macro));
+      });
+      const body = differs && bodyOf(file, link);
+      if (body) unsettled.add(body);
+    });
   };
   updated.forEach((f, i) => {
     const a = byPath.get(f.path);
     if (!a) return;
-    // All of a function's links are asked before any of them is decided.
-    for (const l of a.result.links) {
-      const { tc, tcl, tcTrace, ...rest } = (l.data ?? {}) as Record<
-        string,
-        Json
-      >;
-      if (tc === undefined && tcl === undefined) continue;
-      const asked: Asked = [f.path, l, rest, tcTrace, undefined];
-      if (typeof tc === "string") asked[4] = tc;
-      else asked[5] = tcl as unknown as { unit: string; symbol: string };
-      if (secondIn(asked).second) buildDiffers(...asked);
-    }
+    settle(
+      f.path,
+      a.result.links,
+      facts[i]!.links.map(({ id }) => id),
+    );
     a.result.links = a.result.links.map((l, j) => {
       const data = (l.data ?? {}) as Record<string, Json>;
       if ("tcl" in data) return decideLibrary(l, data, f.path);

@@ -6,10 +6,9 @@ import {
   descendantsOfType,
   type SyntaxNode as Node,
 } from "../../syntax-tree.js";
-import { addToGroup } from "../../../shared/groups.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
-import { implies, possible } from "./cfg.js";
+import { implies, possible, writtenConditions } from "./cfg.js";
 import { macroProfile } from "./macro-rules.js";
 import { macroInput } from "./macro-rules-scope.js";
 import { boundPaths, implPredicates } from "./parse-bounds.js";
@@ -67,7 +66,7 @@ function tupleVersions(list: Node, conditionsOn: (n: Node) => string[]) {
     if (c.type === "visibility_modifier") continue;
     const own = conditionsOn(first).filter((each) => !outer.includes(each));
     first = undefined;
-    if (own.length) gates.set(own.join(), own);
+    if (own.length) gates.set(`(${own.join()})`, own);
     if (gates.size) types.push(c.text);
   }
   return [...gates].flatMap(([name, own]) =>
@@ -81,23 +80,12 @@ function tupleVersions(list: Node, conditionsOn: (n: Node) => string[]) {
   );
 }
 
-/** The conditions of `let`s that bind one name more than once in a body. */
-function letConditions(n: Node, conditionsOn: (n: Node) => string[]) {
-  const body = field(n, "body");
-  if (!body || !/#\s*\[\s*cfg/.test(body.text)) return {};
-  const outer = conditionsOn(body);
-  const byName = new Map<string, string[][]>();
-  for (const c of descendantsOfType(body, "let_declaration"))
-    addToGroup(
-      byName,
-      field(c, "pattern")?.text ?? "",
-      conditionsOn(c).filter((each) => !outer.includes(each)),
-    );
-  const several = [...byName.values()]
-    .filter((conditions) => conditions.length > 1)
-    .flat()
-    .filter((conditions) => conditions.length);
-  return several.length ? { letConditions: several } : {};
+/** What the code of an item asks of its build. */
+function bodyConditions(n: Node, kind: string) {
+  const body =
+    kind === "macro" ? n : (field(n, "body") ?? field(n, "value") ?? undefined);
+  const asked = body?.text.includes("cfg") ? writtenConditions(body.text) : [];
+  return asked.length ? { bodyConditions: asked } : {};
 }
 
 /** What the functions and closures a function takes are given. */
@@ -213,12 +201,14 @@ export function itemData(
           ],
         }
       : {}),
+    ...(/^(?:function|method|const|static|macro)$/.test(actualKind)
+      ? bodyConditions(n, actualKind)
+      : {}),
     // C-10: written signature and field types for receiver typing.
     ...(actualKind === "function" || actualKind === "method"
       ? {
           returnType: field(n, "return_type")?.text ?? "",
           ...takes(n),
-          ...letConditions(n, conditionsOn),
           signatureGenerics: genericBindings(n),
           ...(n.namedChildren.some(
             (c) =>
