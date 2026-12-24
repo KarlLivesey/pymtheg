@@ -192,6 +192,11 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     "flatSame(px, py).open().close();",
     "declare function inferred<T>(value: T): AndNot<T>;",
     "inferred(use(px, py)).open().close();",
+    "declare function indexed<P extends Plugin<any>[]>(...p: P): Same<{ it: Api<P> }['it']>;",
+    "indexed(px, py).open().close();",
+    "type Loop<T> = Same<T> & { next: Loop<T> };",
+    "declare function loop<P extends Plugin<any>[]>(...p: P): Loop<Api<P>>;",
+    "loop(px, py).open().close();",
     "const copy = { ...andNot(px, py), extra: 1 };",
     "copy.open().close();",
     // An interface is written for it, whatever its own argument is.
@@ -272,7 +277,7 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
           const merges = calls.filter(({ targetName }) =>
             targetName.endsWith(".close"),
           );
-          assert.equal(merges.length, 21);
+          assert.equal(merges.length, 23);
           for (const { data, range } of merges)
             assert.deepEqual(
               [data.reason, data.targets.map(({ key }) => key)],
