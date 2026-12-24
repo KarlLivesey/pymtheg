@@ -220,7 +220,7 @@ export class RustResolver {
   byLocalKey!: Map<string, GraphSymbol>;
 
   /** File then full variant identity. A duplicate has no unique declaration. */
-  variantsByFile: Map<string, Map<string, GraphSymbol | null>> | undefined;
+  readonly variantsByFile = new Map<string, Map<string, GraphSymbol | null>>();
 
   readonly moduleDeclarations = new Map<string, GraphSymbol[]>();
 
@@ -454,7 +454,18 @@ export class RustResolver {
   readonly riskCache = new Map<string, TraitRisk>();
 
   /** Checkout traits by `file|scope` of their declaration. */
-  traitsByScope: Map<string, GraphSymbol[]> | undefined;
+  readonly traitsByScope = new Map<string, GraphSymbol[]>();
+
+  /** Impls of `Deref` by the id of the checkout type they are for. */
+  readonly derefImpls = new Map<string, GraphSymbol[]>();
+
+  /** Associated types and aliases named `Target`, by file. */
+  readonly targetTypes = new Map<string, GraphSymbol[]>();
+
+  /** Names that can mean a type other than by its own name: import aliases
+   * and type aliases anywhere in the checkout. */
+  readonly aliasNames = new Set<string>();
+
   /** An impl's one checkout trait, "std", or null (trait-risk). */
   readonly implTraits = new Map<string, GraphSymbol | "std" | null>();
   /** Whether an impl is written for a checkout nominal type (trait-risk). */
