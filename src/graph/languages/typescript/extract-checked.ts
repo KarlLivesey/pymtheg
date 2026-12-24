@@ -78,11 +78,26 @@ export function checkedResolution(state: ExtractionState) {
   } = state;
   const unknownRuntime = otherRuntime(state.file);
 
+  /** A target in a function's body that is left out (minified.ts) is known,
+   * only not in the graph: nothing may take its place, and the targets beside
+   * it are at most possible ones. */
   function resolveChecked(found: Lookup, meaning: Meaning): Targets {
+    const known = { facts: new Map<string, TargetFact>(), leftOut: false };
+    const result = resolveKnown(found, meaning, known);
+    if (!known.leftOut) return result;
+    const targets = [...known.facts.values()];
+    return { ...result, targets, reason: "minified-code" };
+  }
+
+  function resolveKnown(
+    found: Lookup,
+    meaning: Meaning,
+    known: { readonly facts: Map<string, TargetFact>; leftOut: boolean },
+  ): Targets {
+    const { facts } = known;
     const receiver = found.receiver;
     if (found.reason || !found.symbol)
       return { targets: [], reason: found.reason ?? "no-symbol", receiver };
-    const facts = new Map<string, TargetFact>();
     let libraryFacts:
       | Map<string | ts.Symbol | ts.Declaration, LibraryTarget>
       | undefined;
@@ -119,7 +134,10 @@ export function checkedResolution(state: ExtractionState) {
     ): boolean => {
       const target = fromVirtual(declaration.getSourceFile().fileName);
       if (target === undefined || !captured.has(target)) return false;
-      if (isInLeftOut(declaration)) return false;
+      if (isInLeftOut(declaration)) {
+        known.leftOut = true;
+        return false;
+      }
       const anchor = anchorOf(declaration);
       const member =
         !anchor &&

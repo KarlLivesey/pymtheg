@@ -4,7 +4,6 @@ import type { LibraryTarget } from "../../types.js";
 import { LIB_ROOT } from "./project.js";
 import { propertyWriteKeys } from "./object-producers.js";
 import { bindingSpecifier, unwrap } from "./symbols.js";
-import { isInLeftOut } from "./symbols-walk.js";
 import {
   type Extraction,
   type ExtractionState,
@@ -159,16 +158,6 @@ export function targetResolution(state: ExtractionState) {
     }
     return resolveTargets(query, meaning);
   }
-  /** Whether what a name stands for is declared where a minified file is not
-   * read. */
-  function leftOut({ symbol }: Lookup): boolean {
-    if (!symbol || symbol === LIMIT) return false;
-    const declared =
-      symbol.flags & ts.SymbolFlags.Alias
-        ? checker.getAliasedSymbol(symbol)
-        : symbol;
-    return !!declared.declarations?.some(isInLeftOut);
-  }
   /**
    * A name that binds a failed file fails. The compiler's other answers
    * stand, unless it chose one with an error type from such a file
@@ -188,10 +177,6 @@ export function targetResolution(state: ExtractionState) {
     const bound = context.anyFailed && found.symbol && ex.named(found.symbol);
     if (bound) return invalid(bound.files, bound.via, found.receiver);
     let result = ex.resolveChecked(found, meaning);
-    // The compiler's own answer is known, only not in the graph: nothing else
-    // may take its place.
-    if (result.reason && leftOut(found))
-      return { ...result, reason: "minified-code" };
     if (
       !result.targets.length &&
       !result.libraryFacts?.length &&

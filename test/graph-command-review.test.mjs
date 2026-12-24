@@ -294,7 +294,7 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     ];
     await writeFile(
       join(root, "use.js"),
-      'import {run,made,make,factory,bridge} from "./bundle.js";\nrun();\nmade.hidden();\nmake()();\nfunction go(){const {run:call}=factory();call()}\nexport function start(){bridge()}\n',
+      'import {run,made,make,factory,bridge} from "./bundle.js";\nrun();\nmade.hidden();\nmake()();\nfunction go(){const {run:call}=factory();call()}\nconst plain=()=>({run(){return 2}});\nfunction either(flag){const {run:one}=flag?plain():factory();one()}\nexport function start(){bridge()}\n',
     );
     await writeFile(join(root, "far.js"), "export function target() {}\n");
     const numbers = "0,".repeat(11_000);
@@ -335,8 +335,11 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
           ["bridge", "resolved", undefined],
           ["call", ...inside],
           ["factory", "resolved", undefined],
+          ["factory", "resolved", undefined],
           ["made.hidden", ...inside],
           ["make", "resolved", undefined],
+          ["one", ...inside],
+          ["plain", "resolved", undefined],
           ["run", "resolved", undefined],
         ],
       );
@@ -345,7 +348,7 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
       for (const query of [
         ["callers", "deep"],
         ["explore", "deep"],
-        ["path", "deep", "run"],
+        ["path", "deep", "bridge"],
         // The bundle is between these two: any answer about callers says it.
         ["callers", "target"],
         ["path", "start", "target"],
