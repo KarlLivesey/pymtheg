@@ -89,7 +89,8 @@ export function walkedFile(file: ts.SourceFile): Walked {
 
 /** Whether a node is in a function's body that is left out. */
 export function isInLeftOut(node: ts.Node): boolean {
-  if (!walkedFile(node.getSourceFile()).leavesOut) return false;
+  const file = node.getSourceFile();
+  if (file.isDeclarationFile || !walkedFile(file).leavesOut) return false;
   for (let at = node; at.parent; at = at.parent) if (isLeftOut(at)) return true;
   return false;
 }
