@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project, clean } from "./graph-typescript-fixture.ts";
 
 test("a missing declaration follows its exact emit path and the barrel's renamed exports", async () => {
@@ -299,6 +300,44 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
         assert.equal(link.data.unbuiltEntry, undefined);
         assert.equal(link.data.assumes, undefined);
       }
+    },
+  );
+  // Without `rootDir` the output repeats the paths below the common folder
+  // of all inputs, and an imported JSON file is one of them.
+  const plain = "export function open() {}";
+  await project(
+    {
+      "package.json": '{"type":"module"}',
+      "tsconfig.json":
+        '{"compilerOptions":{"outDir":"dist","module":"NodeNext"},"include":["src"]}',
+      "src/a.ts": plain,
+      "src/b.ts": 'import { open } from "../dist/a.js"; open();',
+    },
+    async (graph, report) => {
+      clean(report);
+      const names = () => graphWork.counts["typescript.outputNames"];
+      const open = () => graph.link("src/b.ts", "open", "calls");
+      assert.equal(graph.target(open()), "src/a.ts#open");
+      const use = (n) =>
+        `import { open } from "../dist/a.js"; open();` +
+        Array.from({ length: n }, (_, i) => ` import "../dist/x${i}.js";`).join(
+          "",
+        );
+      const worked = [];
+      for (const n of [10, 20]) {
+        await graph.write("src/b.ts", use(n));
+        resetGraphWork();
+        clean(await graph.reindex());
+        worked.push(names());
+      }
+      // The names are worked out once for each input, not for each import.
+      assert.deepEqual(worked, [2, 2]);
+      await graph.write(
+        "src/a.ts",
+        `import data from "../package.json"; ${plain} void data;`,
+      );
+      clean(await graph.reindex());
+      assert.equal(open().resolution, "unresolved");
     },
   );
 });

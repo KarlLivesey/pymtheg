@@ -17,6 +17,9 @@
 // completion record, sync) is not part of any version. Pass --list to print
 // each module's inputs.
 //
+// Facts a module keeps between runs can have a version of their own (`kept`),
+// so that they outlast changes to the rest of the module.
+//
 // It also records the SHA-256 of each shipped file (own-files.json), which
 // src/graph/own-files.ts checks at run time, and fails when one is missing or
 // is not the file its manifest records. The TypeScript compiler's library
@@ -64,6 +67,12 @@ const shipped = {
     "src/graph/languages/rust/std/macros.txt",
     "src/graph/languages/rust/std/table.txt.gz",
   ],
+};
+
+/** Kept facts of a module with a version of their own: the code that makes and
+ * keeps them. Its closure, packages and the module's shipped files are hashed. */
+const kept = {
+  "rust-dependency-facts": { module: "rust", root: "src/graph/languages/rust/dependency-cache.ts" },
 };
 
 const compiler = "node_modules/typescript/lib";
@@ -143,6 +152,21 @@ function closure(roots) {
   return { files: seen, packages };
 }
 
+const installed = (packages) => [...packages].sort(byName).map((name) => `${name}@${installedVersion(name)}`);
+
+/** The SHA-256 of files and package versions. */
+function hashOf(paths, packages) {
+  const hash = createHash("sha256");
+  for (const path of paths) {
+    const bytes = readFileSync(path);
+    // Length-prefixed (path, bytes) pairs, so no two file lists hash alike.
+    hash.update(`${Buffer.byteLength(path)}:${path}:${bytes.length}:`);
+    hash.update(bytes);
+  }
+  for (const pkg of packages) hash.update(`package:${Buffer.byteLength(pkg)}:${pkg}:`);
+  return hash.digest("hex");
+}
+
 const list = process.argv.includes("--list");
 const hashes = {};
 const ownFiles = {};
@@ -153,9 +177,8 @@ for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) 
   const ownSet = new Set(own);
   const reached = closure([...own, ...roots]);
   const shared = [...reached.files].filter((path) => !ownSet.has(path)).sort(byName);
-  const packages = [...reached.packages].sort(byName).map((name) => `${name}@${installedVersion(name)}`);
+  const packages = installed(reached.packages);
   const beside = shipped[id] ?? [];
-  const inputs = [...own, ...shared, ...beside];
   ownFiles[id] = Object.fromEntries(beside.map((path) => [path, sha256(path)]));
   if (id === "typescript") {
     for (const path of libraries) ownFiles[id][versioned + basename(path)] = sha256(path);
@@ -163,15 +186,14 @@ for (const entry of readdirSync(languages, { withFileTypes: true }).sort((a, b) 
   }
   if (list)
     console.log(`${id}: ${shared.length} shared files, packages ${packages.join(" ")}\n  ${shared.join("\n  ")}`);
-  const hash = createHash("sha256");
-  for (const path of inputs) {
-    const bytes = readFileSync(path);
-    // Length-prefixed (path, bytes) pairs, so no two file lists hash alike.
-    hash.update(`${Buffer.byteLength(path)}:${path}:${bytes.length}:`);
-    hash.update(bytes);
-  }
-  for (const pkg of packages) hash.update(`package:${Buffer.byteLength(pkg)}:${pkg}:`);
-  hashes[id] = hash.digest("hex");
+  hashes[id] = hashOf([...own, ...shared, ...beside], packages);
+}
+for (const [id, { module, root }] of Object.entries(kept)) {
+  const reached = closure([root]);
+  const files = [...reached.files].sort(byName);
+  const packages = installed(reached.packages);
+  if (list) console.log(`${id}: ${files.length} files, packages ${packages.join(" ")}\n  ${files.join("\n  ")}`);
+  hashes[id] = hashOf([...files, ...shipped[module]], packages);
 }
 mkdirSync("dist/graph/languages", { recursive: true });
 writeFileSync("dist/graph/languages/source-hashes.json", `${JSON.stringify(hashes, null, 2)}\n`);

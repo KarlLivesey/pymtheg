@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { count } from "../../work.js";
+import { matchesPathAlias, relativeSpecifier } from "./project-paths.js";
 import type { Manifest } from "./workspace.js";
 import {
   below,
@@ -26,11 +28,26 @@ const inputExtension = /\.[cm]?[jt]sx?$/;
 const declaration = /\.d\.(?:ts|mts|cts)$/;
 const outputExtension = /\.(?:[cm]?js|jsx|d\.[cm]?ts)$/;
 
+/** What the compiler does with these options, also where none is written. */
+const compiler = ts as unknown as {
+  getResolveJsonModule(options: ts.CompilerOptions): boolean;
+  /** The folder that output paths repeat the inputs' paths from. */
+  getCommonSourceDirectoryOfConfig(
+    parsed: ts.ParsedCommandLine,
+    ignoreCase: boolean,
+  ): string;
+};
+
+interface JsonImport {
+  from: string;
+  specifier: string;
+}
+
 /** A config that writes files, and its place among all configs read. */
 interface Writer {
-  readonly order: number;
-  readonly config: string;
-  readonly parsed: ts.ParsedCommandLine;
+  order: number;
+  config: string;
+  parsed: ts.ParsedCommandLine;
 }
 
 /** Invert the compiler's per-input emit names using the captured config. */
@@ -56,12 +73,13 @@ export function workspaceEntries(
   >();
   const internalSources = new Map<string, boolean>();
   const cache = new Map<string, OutputProof | null>();
-  const inputsByStem = new WeakMap<
+  const inputsByOutput = new WeakMap<
     ts.ParsedCommandLine,
     Map<string, string[]>
   >();
   const emitted = new Map<string, UnbuiltEntry | null>();
   let writers: ReadonlyMap<string, readonly Writer[]> | undefined;
+  let imports: readonly JsonImport[] | undefined;
   const commonRootProven = new WeakMap<ts.ParsedCommandLine, boolean>();
   return {
     available: configs.size > 0 || packages.size > 0,
@@ -150,34 +168,25 @@ export function workspaceEntries(
     return explicitEntry(root, output) || explicitEntry(root, sibling);
   }
 
-  /** The inputs of a config that the compiler writes to this output. */
+  /** The inputs of a config that the compiler writes to this output. All
+   * its names are worked out once, from one common folder. */
   function emitting(parsed: ts.ParsedCommandLine, output: string) {
-    let byStem = inputsByStem.get(parsed);
-    if (!byStem) {
-      inputsByStem.set(parsed, (byStem = new Map<string, string[]>()));
+    let byOutput = inputsByOutput.get(parsed);
+    if (!byOutput) {
+      inputsByOutput.set(parsed, (byOutput = new Map<string, string[]>()));
+      const rootDir = compiler.getCommonSourceDirectoryOfConfig(parsed, false);
+      const options = { ...parsed.options, rootDir };
       for (const file of parsed.fileNames) {
         if (!inputExtension.test(file) || declaration.test(file)) continue;
-        const name = posix.basename(file).replace(inputExtension, "");
-        byStem.set(name, [...(byStem.get(name) ?? []), file]);
+        count("typescript.outputNames");
+        const one = { ...parsed, options, fileNames: [file] };
+        for (const name of ts.getOutputFileNames(one, file, false))
+          byOutput.set(name, [...(byOutput.get(name) ?? []), file]);
       }
     }
-    const stem = posix.basename(output).replace(outputExtension, "");
-    return (byStem.get(stem) ?? []).filter((file) =>
-      ts.getOutputFileNames(parsed, file, false).includes(output),
-    );
+    return byOutput.get(output) ?? [];
   }
 
-  /**
-   * The one source that the compiler writes to a file, by the output folders
-   * of every config; undefined if two sources, or a config that is not read
-   * whole, could give it.
-   */
-  function emittedFrom(output: string): UnbuiltEntry | undefined {
-    let known = emitted.get(output);
-    if (known === undefined)
-      emitted.set(output, (known = emitterOf(output) ?? null));
-    return known ?? undefined;
-  }
   /** The configs that write files, by each folder they write them below. */
   function writersInto() {
     const found = new Map<string, Writer[]>();
@@ -201,19 +210,34 @@ export function workspaceEntries(
     }
     return [...found].sort((a, b) => a.order - b.order);
   }
+
+  /**
+   * The one source that the compiler writes to a file, by the output
+   * folders of the configs; undefined if two sources could give it, or a
+   * config with that folder has errors or inputs that do not say its common
+   * folder. Only configs whose settings the checkout holds are asked: one
+   * that extends a package, or a base that is not there, is passed over,
+   * also where it could name another source.
+   */
+  function emittedFrom(output: string): UnbuiltEntry | undefined {
+    let known = emitted.get(output);
+    if (known === undefined)
+      emitted.set(output, (known = emitterOf(output) ?? null));
+    return known ?? undefined;
+  }
   function emitterOf(output: string): UnbuiltEntry | undefined {
     let found: UnbuiltEntry | undefined;
     for (const { config, parsed } of writersOf(output)) {
       // 18003: the config has no inputs, so it writes nothing.
       if (parsed.errors.some(({ code }) => code !== 18003)) return undefined;
+      const { rootDir, composite } = parsed.options;
+      if (!parsed.fileNames.length) continue;
+      if (!rootDir && !composite && !closedCommonRoot(parsed)) return undefined;
       for (const file of emitting(parsed, output)) {
-        const { rootDir, composite } = parsed.options;
         if (
           !captured.has(file.slice(1)) ||
           (found && found.source !== file.slice(1)) ||
-          (rootDir
-            ? !below(file, rootDir)
-            : !composite && !closedCommonRoot(parsed))
+          (rootDir && !below(file, rootDir))
         )
           return undefined;
         found ??= {
@@ -246,10 +270,29 @@ export function workspaceEntries(
     for (const file of captured.keys()) {
       if (!declaration.test(file) && !below("/" + file, root)) return false;
     }
-    if (parsed.options.resolveJsonModule)
-      for (const file of files.keys())
-        if (file.endsWith(".json") && !below(file, root)) return false;
-    return true;
+    // An imported JSON file is an input too, wherever it lies.
+    const { paths, baseUrl } = parsed.options;
+    return (
+      !compiler.getResolveJsonModule(parsed.options) ||
+      (imports ??= jsonImports()).every(({ from, specifier }) =>
+        relativeSpecifier(specifier)
+          ? below(posix.join(posix.dirname(from), specifier), root)
+          : !baseUrl &&
+            !specifier.startsWith("#") &&
+            !matchesPathAlias(specifier, Object.keys(paths ?? {})),
+      )
+    );
+  }
+  /** Every import of a JSON file in the checkout. */
+  function jsonImports() {
+    const found: JsonImport[] = [];
+    for (const [path, text] of captured)
+      if (inputExtension.test(path) && text.includes(".json"))
+        for (const { fileName } of ts.preProcessFile(text, true, true)
+          .importedFiles)
+          if (fileName.endsWith(".json"))
+            found.push({ from: "/" + path, specifier: fileName });
+    return found;
   }
 
   /** Whether a config over this package leaves out `@internal` members. */
