@@ -11,7 +11,7 @@ import {
   linkSync,
   mkdirSync,
   readFileSync,
-  unlinkSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
@@ -90,6 +90,7 @@ export async function withScriptVariables<T extends { stderr: string }>(
 }> {
   const file = join(place.folder, "script-variables.json");
   const names = new Set<string>();
+  let salt: string | undefined;
   const take = (given: readonly unknown[]) => {
     for (const name of given)
       if (
@@ -103,7 +104,8 @@ export async function withScriptVariables<T extends { stderr: string }>(
     const out: Record<string, string> = {};
     for (const name of [...names].sort())
       if (user[name] !== undefined) out[name] = user[name];
-    return out;
+    if (Object.keys(out).length) salt ??= machineSalt();
+    return salt ? out : {};
   };
   const kept: unknown = await readFile(file, "utf8")
     .then(JSON.parse)
@@ -122,17 +124,18 @@ export async function withScriptVariables<T extends { stderr: string }>(
   await writeFile(file, JSON.stringify(Object.keys(setNow())), { mode: 0o600 });
   const variables: ScriptVariables = {};
   for (const name of [...names].sort())
-    variables[name] = name in passed ? hashed(passed[name]!) : null;
+    variables[name] = name in passed ? hashParts(salt!, passed[name]!) : null;
   return { built, passed, variables };
 }
 
-let salt: string | undefined;
 /**
  * This machine's own, in the user's configuration: a value cannot be guessed
- * from a hash in a project or a cache folder that was copied elsewhere.
+ * from a hash in a project or a cache folder that was copied elsewhere. Made
+ * when the first value is to be hashed. Where the folder cannot be written
+ * or read there is none; then no variable is passed on, and a run is made
+ * and kept as if none were set.
  */
-function machineSalt(): string {
-  if (salt) return salt;
+function machineSalt(): string | undefined {
   const folder = userConfigDirectory();
   const file = join(folder, "variables.salt");
   const read = () => {
@@ -143,27 +146,23 @@ function machineSalt(): string {
     }
   };
   const known = read();
-  if (known) return (salt = known);
-  // Linked when it is whole: of two processes that make one, both use the first's.
-  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  if (known) return known;
   const made = `${file}.${randomUUID()}`;
-  writeFileSync(made, randomBytes(32).toString("hex"), {
-    flag: "wx",
-    mode: 0o600,
-  });
   try {
+    mkdirSync(folder, { recursive: true, mode: 0o700 });
+    writeFileSync(made, randomBytes(32).toString("hex"), {
+      flag: "wx",
+      mode: 0o600,
+    });
+    // Takes its name only when it is whole, and only if there is none: of
+    // two processes that make one, both go on with the first's.
     linkSync(made, file);
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-  } finally {
-    unlinkSync(made);
+  } catch {
+    /* another process was first, or the folder cannot be used: read tells */
   }
-  salt = read();
-  if (!salt)
-    throw Error(`${file} cannot be read; delete it to have it made anew`);
-  return salt;
+  rmSync(made, { force: true });
+  return read();
 }
-const hashed = (value: string) => hashParts(machineSalt(), value);
 
 /**
  * The part of a run's key its variables make now. One that is not set where
@@ -173,13 +172,19 @@ const hashed = (value: string) => hashParts(machineSalt(), value);
 export const variablesNow = (
   variables: ScriptVariables,
   user: Environment,
-): string =>
-  JSON.stringify(
+): string => {
+  const isSet = Object.keys(variables).some((name) => user[name] !== undefined);
+  const salt = isSet ? machineSalt() : undefined;
+  return JSON.stringify(
     Object.entries(variables).map(([name, hash]) => {
       const value = user[name];
-      return [name, value === undefined ? hash : hashed(value)];
+      return [
+        name,
+        salt && value !== undefined ? hashParts(salt, value) : hash,
+      ];
     }),
   );
+};
 
 /** Whether a run was given a variable that is not set here now. */
 export const lacksVariables = (
