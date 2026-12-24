@@ -19,33 +19,43 @@ import {
 import type { NodeTypesHost } from "./node-type-globals.js";
 import type { ProjectGroup } from "./project.js";
 
-/** What a config names in `types`; undefined if it names nothing there, or
- * its settings are not all known. */
-const namedIn = (group: ProjectGroup): readonly string[] | undefined =>
-  group.explicitTypes && !group.failure && !group.limitations.length
-    ? group.options.types
-    : undefined;
+/** What tells one config's type packages from another's. */
+const packagesOf = ({ options }: ProjectGroup) =>
+  JSON.stringify([[...options.types!].sort(), options.typeRoots]);
 
-/** The type packages that the nearest configs above all of these files name:
- * undefined where the configs of one folder, or of two files, disagree. */
+/** The config that names the type packages in a folder. One that names none
+ * has no say; undefined where two disagree, or where the settings of one are
+ * not all known. */
+function namingConfig(
+  configs: readonly ProjectGroup[],
+): ProjectGroup | undefined {
+  if (configs.some((group) => group.failure || group.limitations.length))
+    return undefined;
+  const [first, ...others] = configs.filter((group) => group.explicitTypes);
+  return first &&
+    others.every((other) => packagesOf(other) === packagesOf(first))
+    ? first
+    : undefined;
+}
+
+/** The config that names the type packages for all of these files: undefined
+ * where the nearest ones above two of them are in different folders. */
 function namedAbove(
   configs: ReadonlyMap<string, readonly ProjectGroup[]>,
   paths: readonly string[],
-): { from: string; types: readonly string[] } | undefined {
-  let found: { from: string; types: readonly string[] } | undefined;
-  for (const path of paths) {
-    let from = posix.dirname(path);
-    while (!configs.has(from) && from !== ".") from = posix.dirname(from);
-    const [first, ...others] = configs.get(from) ?? [];
-    const types = first && namedIn(first);
-    const same = (list: readonly string[] | undefined) =>
-      list?.join("\n") === types?.join("\n");
-    if (!types?.length || !others.every((other) => same(namedIn(other))))
-      return undefined;
-    if (found && (found.from !== from || !same(found.types))) return undefined;
-    found = { from, types };
-  }
-  return found;
+): ProjectGroup | undefined {
+  const folders = new Set(
+    paths.map((path) => {
+      let folder = posix.dirname(path);
+      while (!configs.has(folder) && folder !== ".")
+        folder = posix.dirname(folder);
+      return folder;
+    }),
+  );
+  const [folder] = folders;
+  return folder !== undefined && folders.size === 1
+    ? namingConfig(configs.get(folder) ?? [])
+    : undefined;
 }
 
 /** Reads the names for one inferred project at a time. */
@@ -95,9 +105,9 @@ export function nearestTypes(
   let library: ReadonlySet<string> | undefined;
   /**
    * The names an inferred project loads: all `@types` packages, as without a
-   * config, then those of the nearest config that are there, that are the
-   * same file from the project's folder as from the config's, and that no
-   * other of them contradicts.
+   * config, then those the nearest config names, found the way it finds them
+   * (`typeRoots`), that are there and that no other of them contradicts. One
+   * the project's folder would not lead to is named by its file.
    */
   return (group: ProjectGroup, paths: readonly string[]) => {
     const named = namedAbove(configs, paths);
@@ -106,11 +116,14 @@ export function nearestTypes(
     const options = group.options;
     const automatic = automaticFrom(group.directory, options);
     const entries = new Map<string, string>();
-    for (const name of named.types) {
+    for (const name of named.options.types!) {
       if (automatic.has(name.replace(/^@types\//, ""))) continue;
-      const file = fileOf(name, named.from, options);
-      if (file && file === fileOf(name, group.directory, options))
-        entries.set(name, file);
+      const file = fileOf(name, named.directory, named.options);
+      if (file)
+        entries.set(
+          fileOf(name, group.directory, options) === file ? name : file,
+          file,
+        );
     }
     if (!entries.size) return undefined;
     const valuesOf = (read ??= globalValueReader(host, options));

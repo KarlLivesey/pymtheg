@@ -420,7 +420,7 @@ test("a file that no config includes sees the type packages its nearest config n
     second:
       "interface Second { same(): void }\ndeclare global { let check: () => Second }\nexport {};\n",
     // Another platform's own classes in place of the library's.
-    platform: "declare class Response { equal(): void }\\n",
+    platform: "declare class Response { equal(): void }\n",
     own: "export interface Own { equal(): void }\nexport declare function expect(value: unknown): Own;\n",
   };
   for (const [name, text] of Object.entries(packages)) {
@@ -439,6 +439,16 @@ test("a file that no config includes sees the type packages its nearest config n
     "one/test/own.ts": 'import { expect } from "own";\nexpect(1).equal();\n',
     "two/tsconfig.json": config("matchers", "first", "second"),
     "two/test/use.ts": use + "check().same();\n",
+    // A config that names no packages has no say; one it names is found where
+    // that config finds it.
+    "roots/tsconfig.json": JSON.stringify({
+      compilerOptions: { types: ["local"], typeRoots: ["typings"] },
+      include: ["src"],
+    }),
+    "roots/tsconfig.build.json": '{"include":["src"]}',
+    "roots/typings/local/index.d.ts":
+      "declare namespace runner { interface Checks { visible(): void } }\n",
+    "roots/test/use.ts": use,
     "differ/tsconfig.json": config("matchers"),
     "differ/tsconfig.build.json": config("first"),
     "differ/test/use.ts": use,
@@ -467,6 +477,13 @@ test("a file that no config includes sees the type packages its nearest config n
     assert.equal(
       target(call("two/test/use.ts", "(expression).visible")).unit,
       "matchers",
+    );
+    const local = call("roots/test/use.ts", "(expression).visible");
+    assert.equal(
+      graphStore.findSymbols(store).find(({ id }) => id === local.targetId)
+        ?.file,
+      "roots/typings/local/index.d.ts",
+      JSON.stringify(local),
     );
     // Two configs of one folder disagree: what is installed for all stays.
     assert.equal(
