@@ -201,6 +201,9 @@ export async function runCommandIndex(
           rustRefresh ??= request.rustSourceFirst
             ? { mode: "source-first" }
             : undefined;
+          // As after a run that did not finish: nothing stored is taken for
+          // unchanged.
+          if (request.full) return true;
         }
         return result;
       };

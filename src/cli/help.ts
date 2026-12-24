@@ -2,8 +2,8 @@
 import { identity } from "../shared/identity.js";
 const commands = [
   [
-    "graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|references SELECTOR|implementations SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL] [--root DIRECTORY] [--json] [--no-sync] [--case-sensitive] [--include-possible] [--verbose] [--depth 5] [--limit 1000]",
-    "Index and query Go, Rust and TypeScript/JavaScript code; queries sync by content, with explicit candidates, failed files and stale warnings.",
+    "graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|references SELECTOR|implementations SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL] [--root DIRECTORY] [--json] [--full] [--no-sync] [--case-sensitive] [--include-possible] [--verbose] [--depth 5] [--limit 1000]",
+    "Index and query Go, Rust and TypeScript/JavaScript code; queries sync by content, with explicit candidates, failed files and stale warnings. index --full reads and analyses every file again; Rust's cached toolchain answers stay.",
   ],
   [
     "link requirement ID --title TITLE|add RECORD SELECTOR|remove LINK|refresh LINK|list|check|touched SELECTOR [--impact]|unlinked [--symbols]|history [--root DIRECTORY] [--json] [--no-sync]",
@@ -95,8 +95,8 @@ export const commandNames = commands.map(([syntax]) => syntax.split(" ")[0]!);
 /** `graph` actions, one line each, for `graph --help`. */
 const graphActions = [
   [
-    "index",
-    "Index the project; files Git ignores and graph.exclude patterns are left out.",
+    "index [--full]",
+    "Index the project; files Git ignores and graph.exclude patterns are left out. --full reads every file again.",
   ],
   ["status", "Report the index and what changed since, without indexing."],
   [

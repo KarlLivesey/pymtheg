@@ -424,6 +424,8 @@ export function useArchitectureOverview({
     overviewLoaded: index !== undefined,
     summary,
     overviewPending,
+    /** Whether the last overview asked for could not be read. */
+    overviewUnread: () => unread.current !== "",
     revisions,
     revisionSummary,
     loadOlderRevisions,

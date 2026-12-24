@@ -760,6 +760,16 @@ async function oneSavedGraph(modules) {
     await rename(`${folder}.away`, folder);
     await writeFile(join(root, "other.ts"), "export const other = 1;\n");
     assert.equal((await graph("sync")).counts.unresolved, 0);
+    // What changed outside the project alone, an index that is asked to read
+    // everything again finds.
+    process.env.GOMODCACHE = join(product, "no-module-cache");
+    await writeFile(join(root, "go.mod"), `${goMod}// Again.\n`);
+    assert.equal((await graph("index")).counts.unresolved, 1);
+    process.env.GOMODCACHE = modules;
+    assert.equal((await graph("index")).counts.unresolved, 1);
+    const { counts: anew, sync } = await graph("index", { full: true });
+    assert.equal(anew.unresolved, 0);
+    assert.equal(sync.report.indexed, anew.files);
     // The build records exactly the files on its list, and refuses to go on
     // without one, or with a built file its manifest does not record.
     const build = () =>

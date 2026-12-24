@@ -158,18 +158,38 @@ try {
   const whole = await readFile(record);
   await writeFile(record, "{ unfinished");
   app = await startStudio({ path: root });
-  const direct = await browser.newPage();
-  await direct.goto(app.url);
-  await direct
-    .getByRole("button", { name: "Architecture", exact: true })
-    .click();
-  const errors = direct.locator(".error-message");
-  await expect(errors).toHaveCount(2);
+  // One screen has both failures; at the other the saved draft's is still on
+  // its way when the file is repaired.
+  const answer = Promise.withResolvers();
+  const screens = [];
+  for (const late of [false, true]) {
+    const screen = await browser.newPage();
+    if (late)
+      await screen.route(
+        "**/api/architecture/draft*",
+        async (route) => {
+          const response = await route.fetch();
+          await answer.promise;
+          await route.fulfill({ response });
+        },
+        { times: 1 },
+      );
+    await screen.goto(app.url);
+    await screen
+      .getByRole("button", { name: "Architecture", exact: true })
+      .click();
+    await expect(screen.locator(".error-message")).toHaveCount(late ? 1 : 2);
+    screens.push(screen);
+  }
   await writeFile(record, whole);
-  await expect(errors).toHaveCount(0);
-  await expect(
-    direct.getByRole("button", { name: "Add planning record" }),
-  ).toBeEnabled();
+  await expect(screens[1].locator(".error-message")).toHaveCount(0);
+  answer.resolve();
+  for (const screen of screens) {
+    await expect(
+      screen.getByRole("button", { name: "Add planning record" }),
+    ).toBeEnabled();
+    await expect(screen.locator(".error-message")).toHaveCount(0);
+  }
   console.log(
     "Architecture recovery: incomplete input persisted, restored across server restart, explicitly committed and draft cleared; drafts are per tab and another tab's can be taken over.",
   );
