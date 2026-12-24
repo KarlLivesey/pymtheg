@@ -8,7 +8,7 @@ import {
 } from "../../syntax-tree.js";
 import { parentOf } from "./parse-parents.js";
 import type { Json } from "../../types.js";
-import { implies, possible } from "./cfg.js";
+import { implies, possible, writtenConditions } from "./cfg.js";
 import { macroProfile } from "./macro-rules.js";
 import { macroInput } from "./macro-rules-scope.js";
 import { boundPaths, implPredicates } from "./parse-bounds.js";
@@ -48,6 +48,45 @@ export type ProcMacroRole = {
   name?: string | undefined;
   conditional: boolean;
 };
+
+/**
+ * The types of a tuple's fields from the first under a cfg on. Where one is
+ * absent the later ones move up, so with each condition on or off any of
+ * these types can be at the place of another.
+ */
+function tupleVersions(list: Node, conditionsOn: (n: Node) => string[]) {
+  const outer = conditionsOn(list);
+  const gates = new Map<string, string[]>();
+  const types: string[] = [];
+  // Attributes stand before the field's visibility, where it has one.
+  let first: Node | undefined;
+  for (const c of list.namedChildren) {
+    if (c.type === "attribute_item" || c.type.endsWith("comment")) continue;
+    first ??= c;
+    if (c.type === "visibility_modifier") continue;
+    const own = conditionsOn(first).filter((each) => !outer.includes(each));
+    first = undefined;
+    if (own.length) gates.set(own.join(), own);
+    if (gates.size) types.push(c.text);
+  }
+  return [...gates].flatMap(([name, own]) =>
+    [own, [`not(all(${own.join(",")}))`]].flatMap((conditions) =>
+      types.map((text) => ({
+        name,
+        text,
+        conditions: [...outer, ...conditions],
+      })),
+    ),
+  );
+}
+
+/** What the code of an item asks of its build. */
+function bodyConditions(n: Node, kind: string) {
+  const body =
+    kind === "macro" ? n : (field(n, "body") ?? field(n, "value") ?? undefined);
+  const asked = body?.text.includes("cfg") ? writtenConditions(body.text) : [];
+  return asked.length ? { bodyConditions: asked } : {};
+}
 
 /** What the functions and closures a function takes are given. */
 function takes(n: Node) {
@@ -162,6 +201,9 @@ export function itemData(
           ],
         }
       : {}),
+    ...(/^(?:function|method|const|static|macro)$/.test(actualKind)
+      ? bodyConditions(n, actualKind)
+      : {}),
     // C-10: written signature and field types for receiver typing.
     ...(actualKind === "function" || actualKind === "method"
       ? {
@@ -243,9 +285,25 @@ export function itemData(
                 )
                 .map((c) => compact(field(c, "name")!.text))
             : [];
+          // One written once per build has a type for each.
+          const fieldVersions = (named?.namedChildren ?? []).flatMap((c) => {
+            const name = compact(field(c, "name")?.text ?? "");
+            return gatedFields.indexOf(name) !== gatedFields.lastIndexOf(name)
+              ? [
+                  {
+                    name,
+                    text: field(c, "type")?.text ?? "",
+                    conditions: conditionsOn(c),
+                  },
+                ]
+              : [];
+          });
+          if (ordered)
+            fieldVersions.push(...tupleVersions(ordered, conditionsOn));
           return {
             fields,
             ...(gatedFields.length ? { gatedFields } : {}),
+            ...(fieldVersions.length ? { fieldVersions } : {}),
             typeGenerics:
               field(
                 n.type === "enum_variant" ? (parentOf(parentOf(n)) ?? n) : n,

@@ -766,6 +766,7 @@ test("a module behind a non-default feature: by itself its links name the featur
     assert.equal(off.state.state, "used", JSON.stringify(off.state));
     assert.deepEqual(off.state.featureGated, {
       files: 1,
+      links: 0,
       setting: "graph.rustAllFeatures",
     });
     assert.equal(off.state.allFeatures, undefined);

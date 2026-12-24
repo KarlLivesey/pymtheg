@@ -634,11 +634,15 @@ answers, then runs `rust-analyzer scip` with the toolchain the project root
 selects (it needs `rust-src`; rustup never installs anything) and joins its
 answers to the parsed links. It is offline (`CARGO_NET_OFFLINE`) and uses one
 configuration: the host or configured build target with default features, all
-targets and `cfg(test)`. **Links are per configuration**: a route answer makes
+targets and `cfg(test)`. Features are those of a build of the whole workspace:
+one that another member asks of a shared package is on for all of them, where
+`cargo build -p` for one member may leave it off. **Links are per
+configuration**: a route answer makes
 no claim about other features, targets or cfgs, and each carries
 `selection: "seen"` or `"none-seen"`. Code only a non-default feature
 compiles gets no route answer, and its links say which feature
-(`featureGate`). `"rustAllFeatures": true` under `graph` has `graph index` run
+(`featureGate`); the report says how many there are, from 200 on.
+`"rustAllFeatures": true` under `graph` has `graph index` run
 again with every feature on, once the default answers are stored, for that
 code and for names the default index skipped. That runs the build scripts and
 proc macros of those features' dependencies too; nothing is downloaded. An
@@ -646,10 +650,14 @@ answer stands only if every build of its code gives the same one: with and
 without `test`, and for code behind a feature with the default features, those
 it needs, and any others. That includes a call on a type whose place another
 type takes there, however the code names it. Otherwise it is withheld
-(`differs-by-build`). Not noticed yet: a method of a library type reached
-through another library type, one of the project's own traits on a library type
-in a field or a `let` written once per build, impls of one generic trait with
-other arguments per build, and a conditional `include!`. Each link records the
+(`differs-by-build`). Behind a feature, in a function where anything can differ
+between its builds, no method and no item of a trait is an answer, also where
+it is the same in all of them; plain paths are. This is not a proof: a value's
+type can depend on a feature in ways that are not noticed. In code without a
+feature these are not noticed yet: a method of a library type reached through
+another library type, one of the project's own traits on a type of the language
+or a library in a field or a `let` written once per build, and impls of one
+generic trait with other arguments per build. Each link records the
 configuration that supplied its answer. The run after an edit under an MCP
 server leaves that code waiting for the next `graph index`. An item whose name is
 written in a macro call among a file's items gets a symbol, and links to it a
