@@ -15,7 +15,7 @@ import {
 import { itemPresence, possible } from "./resolve-lazy.js";
 import { macroIdentityAccepts } from "./resolve-macro-identity.js";
 import { conditionsFor } from "./resolve-places.js";
-import { empty, merge } from "./resolve-scope-reads.js";
+import { UNKNOWN, empty, merge } from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Namespace, Place } from "./resolve-types.js";
 
@@ -237,7 +237,19 @@ export function conditional(
         (possibleFailure?.length ? "; failed-file-unseen-declarations" : ""),
     };
   }
-  return !items.length || present(st, items, loc)
-    ? found
-    : { ...found, complete: false, reason: MAY_BE_ABSENT };
+  if (!items.length || present(st, items, loc)) return found;
+  const unlisted =
+    found.unlisted ??
+    (found.complete
+      ? undefined
+      : (found.reason || UNKNOWN)
+          .split(/;\s*/)
+          .filter((reason) => reason !== MAY_BE_ABSENT)
+          .join("; "));
+  return {
+    ...found,
+    complete: false,
+    reason: MAY_BE_ABSENT,
+    ...(unlisted ? { unlisted } : {}),
+  };
 }

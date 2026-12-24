@@ -33,6 +33,8 @@ export type SymbolFact = {
   bodyConditions: string[];
   /** The names a macro writes. */
   body: string[];
+  /** A type's parameters by name, and what each is if left out. */
+  defaults?: [name: string, type: string][];
   file: string;
   kind: string;
   name: string;
@@ -158,6 +160,23 @@ type Updated = readonly { path: string }[];
 type Facts = readonly { symbols: GraphSymbol[]; links: GraphLink[] }[];
 type ByPath = Map<string, { result: AnalyzedFile["result"] }>;
 
+/** A type's written defaults, an alias's in two lists. */
+function defaultsOf(data: Record<string, Json>): Pick<SymbolFact, "defaults"> {
+  const { typeDefaults, generics, genericDefaults } = data as {
+    typeDefaults?: [string, string][];
+    generics?: string[];
+    genericDefaults?: (string | null)[];
+  };
+  const defaults =
+    typeDefaults ??
+    (genericDefaults?.some(Boolean)
+      ? genericDefaults.flatMap((text, i): [string, string][] =>
+          generics![i]!.startsWith("'") ? [] : [[generics![i]!, text ?? ""]],
+        )
+      : undefined);
+  return defaults ? { defaults } : {};
+}
+
 function symbolFacts(
   selection: SelectionFacts,
   updated: Updated,
@@ -220,6 +239,7 @@ function symbolFacts(
           []) as SymbolFact["fieldVersions"],
         bodyConditions: (data.bodyConditions ?? []) as string[],
         body: (data.macroNames ?? []) as string[],
+        ...defaultsOf(data),
         file: f.path,
         kind: symbol.kind,
         name: symbol.name,
