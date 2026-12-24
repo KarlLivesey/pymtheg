@@ -512,6 +512,12 @@ test("seeded edits through one production session each equal a cold index", asyn
             `p${i}/${name}.d.ts`,
             "declare namespace Widget { const create: () => string; }\n",
           ]),
+          // A script's own name, which the checker's globalThis exports too.
+          [`p${i}/name.d.ts`, "declare const make: () => string;\n"],
+          [
+            `p${i}/again.d.ts`,
+            "export {};\ndeclare global { namespace globalThis { const make: () => number; } }\n",
+          ],
           [`p${i}/use.ts`, "export const result = Widget.create();\n"],
         ]).flat(),
       ),
