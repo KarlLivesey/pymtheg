@@ -80,9 +80,9 @@ function settingsOf(
   // Relative `paths` start at the config that wrote them.
   if (options.paths)
     kept.push(["pathsBasePath", options.baseUrl ?? options.pathsBasePath]);
-  // Type packages are looked for in every folder above the config's.
-  if (!options.types || options.types.length)
-    kept.push(["types from", model.packageFolders(directory)]);
+  // Type packages are looked for in every folder above the config's: also
+  // with `types` empty, those that a file's `/// <reference types>` names.
+  kept.push(["types from", model.packageFolders(directory)]);
   if (options.types?.some((name) => ts.isExternalModuleNameRelative(name)))
     kept.push(["types beside", directory]);
   return JSON.stringify(kept.sort(([a], [b]) => (a < b ? -1 : 1)));
