@@ -63,11 +63,7 @@ import {
 import { contentHash } from "../../identity.js";
 import { moduleVersion } from "../module-version.js";
 
-export {
-  analysisInput,
-  uncertaintyReasons,
-  type ToolchainDecisions,
-} from "./index-input.js";
+export { analysisInput, type ToolchainDecisions } from "./index-input.js";
 export { rustPhases } from "./index-phases.js";
 
 // The leading number is a readable label; bumping it is no longer required.
