@@ -2,9 +2,9 @@
 
 ## 0.9.8
 
-This release needs less processor work for a first index of TypeScript projects with installed packages, indexes projects that use Yarn Plug'n'Play correctly, and adds `pymtheg graph index --full`.
+In our tests, a first index of five TypeScript projects with installed packages took 3% to 13% less processor work than with 0.9.7. This release also cures indexes that ended as incomplete when Pymtheg runs under Yarn Plug'n'Play, and adds `pymtheg graph index --full`.
 
-Upgrading from 0.9.7 does not change your planning database. Your code is indexed again at the next sync: by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+Upgrading from 0.9.7 does not change your planning database. Your Rust, TypeScript and JavaScript code is indexed again at the next sync; Go files that did not change keep their index. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
 
 In a trusted Rust project, the answers from rust-analyzer that 0.9.7 kept are used again if the tools and the project's inputs are still the same. If the command line says that the Rust toolchain is stale, run `pymtheg graph index`.
 
@@ -19,8 +19,8 @@ In a trusted Rust project, the answers from rust-analyzer that 0.9.7 kept are us
 
 ### Plans
 
-- A planned call that the code may make through an interface or trait is now reported as unconfirmed, with the call that may run it. Before, it was reported as missing. If the interface inherits the method from a library's interface, it is still reported as missing (#2629).
-- Possible callers of a method now include calls through an interface that inherits the method from another interface of the project, in TypeScript (#2629).
+- When the code calls a method of an interface or trait, and the graph shows that the planned method implements it, the planned call is now reported as unconfirmed, with the call that may run it. Before, it could be reported as missing. It still is if the interface inherits the method from a library's interface, or if a TypeScript class fits the interface without naming it in `implements` (#2629).
+- In TypeScript, the possible callers of a method now include calls of a method that the implemented interface inherits from another interface of the project (#2629).
 
 ### Fixes
 
@@ -28,7 +28,8 @@ In a trusted Rust project, the answers from rust-analyzer that 0.9.7 kept are us
 - When a damaged planning record is repaired while Studio is open, the error messages on the Architecture screen go away and "Add planning record" works again without reloading the page (#2632, #2634).
 - An MCP server that is closed while it runs rust-analyzer in the background now waits until that run has stopped. Before, it could end with a warning about an unsettled await (#2632).
 - Studio also keeps notices of an automatic sync beside its progress, for example about little free memory (#2636).
-- In a trusted Rust project, `pymtheg graph index` reports how many files it indexed in all its rounds. Before, it could say that none were indexed (#2636).
+- In a trusted Rust project, `pymtheg graph index` reports how many files it indexed in all its rounds. Before, it could say that none were indexed. After an index that was interrupted, its progress counts against all files that are read again (#2636).
+- If `rustc` once takes more than a minute to answer, a running server asks it again the next time. Before, it went without the facts about standard macros until it was started again (#2629).
 
 ## 0.9.7
 
