@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: MIT
-import { useRef, type ReactNode, type RefObject } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
 import { CopyId } from "./CopyId";
 import { CopyLocation, DeclarationSource } from "./DeclarationSource";
@@ -20,6 +26,8 @@ export function CodeLinkActions({
   label,
   open,
   onToggle,
+  onSource,
+  fallback,
   onOpenCode,
   children,
 }: {
@@ -29,15 +37,29 @@ export function CodeLinkActions({
   label: string;
   open: boolean;
   onToggle: () => void;
+  /** Told which source the preview shows (its digest), "" for none. */
+  onSource?: (digest: string) => void;
+  /** Takes the focus when the row is gone. */
+  fallback?: RefObject<HTMLElement | null>;
   /** Existing links already offer this action beside the preview button. */
   onOpenCode?: OpenCode;
   children?: ReactNode;
 }) {
-  const toggle = useRef<HTMLButtonElement>(null);
+  const button = useRef<HTMLElement>(null);
+  const leaving = useFocusOnRemoval(fallback, button);
+  // The button goes before the preview when both do.
+  const toggle = useMemo(
+    () => ({
+      get current() {
+        return button.current ?? fallback?.current ?? null;
+      },
+    }),
+    [fallback],
+  );
   return (
     <>
       <button
-        ref={toggle}
+        ref={leaving}
         type="button"
         className="text-link"
         aria-expanded={open}
@@ -52,6 +74,7 @@ export function CodeLinkActions({
           key={id}
           id={id}
           refresh={refresh}
+          onSource={onSource}
           onOpenCode={onOpenCode}
           toggle={toggle}
         />
@@ -64,13 +87,15 @@ export function CodeLinkActions({
 function SourcePreview({
   id,
   refresh,
+  onSource,
   onOpenCode,
   toggle,
 }: {
   id: string;
   refresh: string | object;
+  onSource: ((digest: string) => void) | undefined;
   onOpenCode: OpenCode | undefined;
-  toggle: RefObject<HTMLButtonElement | null>;
+  toggle: RefObject<HTMLElement | null>;
 }) {
   const leaving = useFocusOnRemoval(toggle);
   // The source shown stays, with the focus in it, while it is read again.
@@ -83,6 +108,11 @@ function SourcePreview({
     "code-graph/source?id=" + encodeURIComponent(id),
     refresh,
   );
+  const digest = (!error && source?.digest) || "";
+  useEffect(() => {
+    onSource?.(digest);
+    return () => onSource?.("");
+  }, [onSource, digest]);
   if (!error && source === undefined)
     return <p role="status">Loading source…</p>;
   if (error || source?.id !== id || !source.text)

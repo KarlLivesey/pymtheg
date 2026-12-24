@@ -106,10 +106,18 @@ export function RecordCodeLinks({
   // Every read replaces the rows: the open preview is kept by what its row is
   // about, and closes once no row is about it any more.
   const [preview, setPreview] = useState("");
+  const [previewed, setPreviewed] = useState("");
   const previewOf = (row: string) => ({
     open: preview === row,
     onToggle: () => setPreview(preview === row ? "" : row),
+    onSource: setPreviewed,
   });
+  const linkRow = (link: Links["links"][number]) =>
+    `link ${link.id} ${link.ref}`;
+  // Whoever has a link's source open decides by what they see: nothing of the
+  // row is changed until that is the code the link is about.
+  const showsOther = (link: Links["links"][number]) =>
+    !!link.ref && preview === linkRow(link) && previewed !== link.sourceDigest;
   // An edit can fail after a newer read has already shown the saved links.
   // Its error belongs to this record, not to any particular read.
   const [editError, setEditError] = useState("");
@@ -192,7 +200,8 @@ export function RecordCodeLinks({
     if (removing === link.id) return <span role="status">Removing link…</span>;
     const open =
       confirming?.link === link.id && confirming.expectedTarget === link.target;
-    const blocked = !open && (reading || !!removing);
+    const waits = reading || showsOther(link);
+    const blocked = !open && (waits || !!removing);
     // Keep focus on the same button. A second activation keeps the link.
     return (
       <span
@@ -220,8 +229,8 @@ export function RecordCodeLinks({
             <button
               type="button"
               className="text-link"
-              aria-disabled={reading}
-              onClick={() => void remove()}
+              aria-disabled={waits}
+              onClick={() => void (waits || remove())}
             >
               Remove
             </button>
@@ -273,6 +282,7 @@ export function RecordCodeLinks({
                 id={proposedId}
                 onOpenCode={onOpenCode}
                 label={`${proposal.name ?? "the proposal"} in ${proposal.path ?? "the planned location"}`}
+                fallback={heading}
                 {...previewOf(`proposal ${proposedId}`)}
               >
                 <button
@@ -316,7 +326,8 @@ export function RecordCodeLinks({
                     id={link.ref}
                     refresh={links}
                     label={`linked ${link.name} in ${link.path}`}
-                    {...previewOf(`link ${link.id} ${link.ref}`)}
+                    fallback={heading}
+                    {...previewOf(linkRow(link))}
                   >
                     <button
                       type="button"
@@ -340,9 +351,16 @@ export function RecordCodeLinks({
                       <button
                         type="button"
                         className="text-link"
-                        aria-disabled={reading || removing === link.id}
+                        aria-disabled={
+                          reading || showsOther(link) || removing === link.id
+                        }
                         onClick={() => {
-                          if (reading || removing === link.id) return;
+                          if (
+                            reading ||
+                            showsOther(link) ||
+                            removing === link.id
+                          )
+                            return;
                           void accept(link);
                         }}
                       >
@@ -398,6 +416,7 @@ export function RecordCodeLinks({
                     id={c.ref}
                     onOpenCode={onOpenCode}
                     label={`${c.identity} in ${c.path}`}
+                    fallback={heading}
                     {...previewOf(`candidate ${c.ref}`)}
                   >
                     <button
