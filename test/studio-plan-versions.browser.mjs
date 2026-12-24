@@ -719,7 +719,7 @@ try {
     await expect(linked).toContainText("code changed");
     await expect(matches).toContainText("startFresh (function)");
     await expect(preview).toHaveCount(0);
-    await previewTotal.click();
+    // The linked one stays open over every read, with the code of now.
     await expect(linked.getByRole("region", { name: "Source" })).toContainText(
       "return startFresh(2);",
     );
