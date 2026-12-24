@@ -240,7 +240,11 @@ function factsOf(
     }
     if (!untypedValues.has(node)) {
       const type = literalType(node) ?? checker.getTypeAtLocation(node);
-      if (!(type.flags & ts.TypeFlags.Any)) return typed(type, node);
+      if (!(type.flags & ts.TypeFlags.Any))
+        // Which one it is can change with a file read before (merged-overloads.ts).
+        return ex.unordered(node)
+          ? unknown("a type that rests on the order types are met in")
+          : typed(type, node);
     }
     if (ts.isIdentifier(node)) return declared(declarationOf(node));
     if (ts.isPropertyAccessExpression(node))
@@ -333,11 +337,14 @@ function factsOf(
       ts.isVariableDeclarationList(declaration.parent) &&
       !ts.isForOfStatement(declaration.parent.parent) &&
       !ts.isForInStatement(declaration.parent.parent)
-    )
+    ) {
+      if (writtenElsewhere(declaration))
+        return unknown("a value that other code can set");
       return assigned(declaration, [
         "any of",
         declaration.initializer ? [valueOf(declaration.initializer)] : [],
       ]);
+    }
     return unknown("a value that is not followed");
   }
   /** `first`, with what else is written to the name. */
@@ -641,6 +648,26 @@ function isOrdinary(name: ts.Identifier): boolean {
       (ts.isVariableDeclaration(declaration) &&
         !functionOf(declaration) &&
         !objectOf(declaration)),
+  );
+}
+/** Whether a variable has a value this file does not give it: one that is only
+ * declared here, or one that is not constant and that other files can name
+ * without an import, as a script's or a namespace's. */
+function writtenElsewhere(declaration: ts.VariableDeclaration): boolean {
+  if (ts.getCombinedModifierFlags(declaration) & ts.ModifierFlags.Ambient)
+    return true;
+  if (ts.getCombinedNodeFlags(declaration) & ts.NodeFlags.Const) return false;
+  const statement = declaration.parent.parent;
+  if (!ts.isVariableStatement(statement)) return false;
+  if (ts.isModuleBlock(statement.parent))
+    return !!statement.modifiers?.some(
+      ({ kind }) => kind === ts.SyntaxKind.ExportKeyword,
+    );
+  return (
+    ts.isSourceFile(statement.parent) &&
+    !ts.isExternalModule(statement.parent) &&
+    !(statement.parent as { commonJsModuleIndicator?: unknown })
+      .commonJsModuleIndicator
   );
 }
 const isCallee = (

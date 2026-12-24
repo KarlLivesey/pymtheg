@@ -627,6 +627,22 @@ test("what every caller in the project hands over settles an untyped parameter",
       `import { bundled } from "../lib/bundled.js"; import { Y } from "../lib/kinds.js"; export function all() { ${"void 0; ".repeat(3000)} function inner(item) { item.start(); } inner(1); bundled(new Y()); }\n`,
       ["X", "Y"],
     ],
+    // Which overload answers is an order nobody wrote: an X or a Y.
+    ordered: [
+      'import { ordered } from "../lib/ordered.js";\nimport { both } from "../lib/merge.js";\nordered(both.open());\n',
+      ["X"],
+    ],
+    // A value there is, and nothing here says which.
+    ambient: [
+      'import { ambient } from "../lib/ambient.js";\ndeclare const sink: any;\nambient(sink);\n',
+      ["X"],
+      "ts",
+    ],
+    shared: [
+      'import { shared } from "../lib/shared.js";\nnamespace Kit { export let sink: any; }\nshared(Kit.sink);\nnamespace Kit { shared(sink); }\n',
+      ["X"],
+      "ts",
+    ],
     broken: ["broken(new Y());\nconst = ;\n", ["X"]],
     passed: [
       'import { passed } from "../lib/passed.js";\nimport { Y } from "../lib/kinds.js";\nconst on = (item) => passed(item);\non(new Y());\n',
@@ -644,6 +660,8 @@ test("what every caller in the project hands over settles an untyped parameter",
     "lib/kinds.ts":
       "export class X { start() {} }\nexport class Y { start() {} }\n",
     "lib/named-again.js": 'export { named as again } from "./named.js";\n',
+    "lib/merge.ts":
+      'import type { X, Y } from "./kinds.js";\ntype Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\nexport declare const both: Merge<{ open(): X } | { open(): Y }>;\n',
     "lib/group.js": 'export * as group from "./grouped.js";\n',
     "lib/regroup.js":
       'import * as again from "./regrouped.js";\nexport { again };\n',
@@ -668,10 +686,10 @@ test("what every caller in the project hands over settles an untyped parameter",
     "pkg/src/shown.ts":
       'import { X } from "../../lib/kinds.js";\nexport function shown(plugin: any) { plugin.start(); }\nexport function inner(plugin: any) { plugin.start(); }\nshown(new X()); inner(new X());\n',
   };
-  for (const [name, [second]] of Object.entries(ways)) {
+  for (const [name, [second, , extension = "js"]] of Object.entries(ways)) {
     files[`lib/${name}.js`] = starts(name);
     files[`use/${name}-first.js`] = call(name, "new X()");
-    files[`use/${name}-second.js`] = second;
+    files[`use/${name}-second.${extension}`] = second;
   }
   await project(files, async (graph) => {
     const targets = (link) =>
