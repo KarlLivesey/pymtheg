@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
 import { count } from "../../work.js";
+import { saidByOne } from "./empty-interfaces.js";
 import type { ExtractionState } from "./extract-context.js";
 
 /** The checker's diagnostics for chosen nodes (public on the object, not typed). */
@@ -68,7 +69,8 @@ export function unitConflictReaders(state: ExtractionState) {
    * `skipLibCheck` is off, checks every declaration of each global name that
    * two or more units declare: variables (`var`, `let`, `const`), functions,
    * classes, interfaces with their members, type aliases, enums and
-   * namespaces. They are read in every global scope: a script file,
+   * namespaces. A name only one unit says anything about is left out
+   * (`saidByOne`). They are read in every global scope: a script file,
    * `declare global`, and `global {}` inside an ambient `declare module "x"`
    * (how `@types/node` declares `URL`, `Buffer`, `console` and `process`).
    * Deny by default (review round 3): any diagnostic of that checker, whatever
@@ -188,9 +190,14 @@ export function unitConflictReaders(state: ExtractionState) {
     }
     const shared = new Set(
       [...byName.entries()]
-        .filter(([, list]) => new Set(list.map(({ unit }) => unit)).size > 1)
+        .filter(
+          ([, list]) =>
+            new Set(list.map(({ unit }) => unit)).size > 1 &&
+            !saidByOne(checker, list),
+        )
         .map(([name]) => name),
     );
+    count("typescript.conflictNames", shared.size);
     if (!shared.size) {
       unitConflictsByProgram.set(program, unitConflicts);
       return unitConflicts;

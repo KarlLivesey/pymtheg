@@ -166,12 +166,12 @@ type Updated = readonly { path: string }[];
 type Facts = readonly { symbols: GraphSymbol[]; links: GraphLink[] }[];
 type ByPath = Map<string, { result: AnalyzedFile["result"] }>;
 
-/** The macros called at the top level of one that by itself leaves nothing. */
+/** The macros called anywhere in one that by itself leaves nothing. */
 const leftByMacro = (profile: MacroProfile | undefined) =>
   profile?.readable &&
   profile.neutral &&
   (profile.drops || !!profile.forwards?.every(onlyShows))
-    ? profile.nested
+    ? [...profile.nested, ...profile.bodyMacros.map(({ name }) => name)]
     : undefined;
 
 /** A type's written defaults, and every parameter of an alias, whose right
