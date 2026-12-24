@@ -27,12 +27,7 @@ import {
   UNREAD_KEY,
   type Place,
 } from "./handed-facts.js";
-import {
-  checkoutOf,
-  leadsAmong,
-  showings,
-  type Lead,
-} from "./handed-leads.js";
+import { checkoutOf, leadsAmong, showings, type Lead } from "./handed-leads.js";
 import {
   least,
   loadSides,
@@ -66,8 +61,8 @@ async function unreadUses(
   const failed = (names: readonly string[], path: string) => {
     for (const name of names) if (!words.has(name)) words.set(name, path);
   };
+  // One that could not be decoded has no text.
   for (const { path, text } of await stored.failed())
-    // One that could not be decoded has no text.
     if (text) failed(wordsOf(text), path);
     else any ??= path;
   const leads: [file: string, leads: readonly Lead[]][] = [];
@@ -95,11 +90,14 @@ async function unreadUses(
       ...(member === undefined ? [] : [member]),
     ]);
     const writer =
-      [...names].map((name) => name !== "default" && words.get(name)).find(Boolean) ||
+      [...names]
+        .map((name) => name !== "default" && words.get(name))
+        .find(Boolean) ||
       // An import gives it any name, and names the file, or for `index` its
       // folder.
       (names.has("default") && writesPath(words, file));
-    if (writer) return [writer, "a file that could not be read writes its name"];
+    if (writer)
+      return [writer, "a file that could not be read writes its name"];
     const from = leading(shown, member);
     return from === undefined
       ? undefined

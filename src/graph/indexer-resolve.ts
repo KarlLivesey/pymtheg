@@ -71,8 +71,7 @@ export async function resolveModule(
 ): Promise<void> {
   const { store, options, report } = run;
   const ownContexts = run.contexts.filter(
-    (file) =>
-      needsContext(module, file.path) || file.mentionedTo === module.id,
+    (file) => needsContext(module, file.path) || file.mentionedTo === module.id,
   );
   let result: ResolutionResult = { resolutions: [], links: [] };
   // A library version must come from a context file this module read.

@@ -37,7 +37,8 @@ function namesIn(clause: string): string[] | null {
  * where it imports nothing. A name in the place of a member (`all.run`,
  * `{ run }`, `all["run"]`) can be one of a module taken as a whole. */
 export function mentionedIn(text: string): string | undefined {
-  if (!/\bimport\b|\brequire\b|\bfrom\b|<script\b/i.test(text)) return undefined;
+  if (!/\bimport\b|\brequire\b|\bfrom\b|<script\b/i.test(text))
+    return undefined;
   const taken = new Map<string, Lead>();
   let members: string[] | undefined;
   for (const [, clause, from, loaded, bare, script] of text.matchAll(IMPORT)) {
@@ -49,7 +50,9 @@ export function mentionedIn(text: string): string | undefined {
       : [...new Set(Array.from(text.matchAll(MEMBER), ([, name]) => name!))];
     taken.set(
       JSON.stringify([written, names]),
-      names ? [written, names, false] : [written, ["default", ...members!], false],
+      names
+        ? [written, names, false]
+        : [written, ["default", ...members!], false],
     );
   }
   return taken.size ? JSON.stringify([...taken.values()]) : undefined;

@@ -101,10 +101,9 @@ export function wholeModules(
       const thing = thingOf(symbol);
       if (!thing) return [];
       if ("place" in thing) return [[name, thing.place]];
-      return exportedOf(thing.module, seen).map(([, place]): [string, Place] => [
-        name,
-        place,
-      ]);
+      return exportedOf(thing.module, seen).map(
+        ([, place]): [string, Place] => [name, place],
+      );
     });
   }
   /** The names under which it, and the modules in it, show such things. */

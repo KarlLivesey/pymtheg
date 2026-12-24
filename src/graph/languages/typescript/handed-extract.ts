@@ -27,13 +27,10 @@ import { isStackLimit } from "./nesting-limit.js";
 import { argumentParameters } from "./parameter-syntax.js";
 import { importedNames } from "./handed-imports.js";
 import { wholeModules, type Found } from "./handed-modules.js";
-import {
-  isAsked,
-  isImporting,
-  localValue,
-} from "./handed-names.js";
+import { isAsked, isImporting, localValue } from "./handed-names.js";
 import { typesHandedOver } from "./handed-types.js";
 import { fromVirtual } from "./project.js";
+import { restoreNames } from "./rename.js";
 import { anchorOf, enclosingAnchor, keyOf } from "./symbols.js";
 import { isInLeftOut } from "./symbols-walk.js";
 
@@ -414,8 +411,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     const { strict, strictNullChecks = strict } = program.getCompilerOptions();
     if (strictNullChecks)
       return (type.isUnion() ? type.types : [type]).some(
-        ({ flags }) =>
-          flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void),
+        ({ flags }) => flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void),
       );
     return !(
       ts.isLiteralExpression(node) ||
@@ -587,12 +583,16 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   const whole = commonJsModuleIndicator && !externalModuleIndicator;
   for (const [name, place] of exported) {
     const shows = (about(place).shows ??= []);
-    for (const one of whole ? [name, "default"] : [name])
+    const written = restoreNames(name, context.fresh);
+    for (const one of whole ? [written, "default"] : [written])
       if (!shows.includes(one)) shows.push(one);
   }
   const declarations = [
     ...identifiersNamed(file, askedNames)
-      .filter((name) => ts.getNameOfDeclaration(name.parent as ts.Declaration) === name)
+      .filter(
+        (name) =>
+          ts.getNameOfDeclaration(name.parent as ts.Declaration) === name,
+      )
       .map(({ parent }) => parent),
     // `export default function (plugin) { … }`
     ...file.statements.filter(

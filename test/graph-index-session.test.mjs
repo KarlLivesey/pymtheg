@@ -884,14 +884,22 @@ test("an edit of a caller, in a project the called file never reads, settles the
         { "app/notes.md": "Call `run` to start: run(plugin).\n" },
         "X",
       ],
-      ["and gives an example", { "app/notes.md": 'import { run } from "lib";\n' }, "X,?"],
+      [
+        "and gives an example",
+        { "app/notes.md": 'import { run } from "lib/run.js";\n' },
+        "X,?",
+      ],
       ["and goes", { "app/notes.md": null, "app/demo.html": null }, "X"],
       [
         "an import that is not followed",
         { "app/c.ts": 'import { run } from "@/run.js";\nrun(1);\n' },
         "X,?",
       ],
-      ["of something else", { "app/c.ts": 'import { go } from "@/run.js";\ngo(1);\n' }, "X"],
+      [
+        "of something else",
+        { "app/c.ts": 'import { go } from "@/run.js";\ngo(1);\n' },
+        "X",
+      ],
       ["and goes", { "app/c.ts": null }, "X"],
       ["renamed, not by its callers", { "lib/run.ts": run("go") }, "?"],
       [

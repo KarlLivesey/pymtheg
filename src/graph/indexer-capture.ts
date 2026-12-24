@@ -11,11 +11,7 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compare, contentHash } from "./identity.js";
 import type { IndexReport } from "./indexer.js";
-import {
-  message,
-  needsContext,
-  ownsContext,
-} from "./indexer-common.js";
+import { message, needsContext, ownsContext } from "./indexer-common.js";
 import { mentionsIn } from "./command-snapshot.js";
 import { claimLanguage, type LanguageRegistry } from "./registry.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";

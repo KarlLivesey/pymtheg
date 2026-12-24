@@ -762,7 +762,10 @@ test("what every caller in the project hands over settles an untyped parameter",
   // sources; the last shows only what it exports.
   const starting = "function run(plugin) { plugin.start(); }\n";
   const packages = {
-    object: [{ main: "index.js" }, { "index.js": `${starting}module.exports = { run };\n` }],
+    object: [
+      { main: "index.js" },
+      { "index.js": `${starting}module.exports = { run };\n` },
+    ],
     required: [
       { main: "index.js" },
       {
@@ -779,7 +782,9 @@ test("what every caller in the project hands over settles an untyped parameter",
     ],
     equals: [
       { main: "index.ts" },
-      { "index.ts": `${starting.replace("plugin)", "plugin: any)")}export = run;\n` },
+      {
+        "index.ts": `${starting.replace("plugin)", "plugin: any)")}export = run;\n`,
+      },
     ],
     declared: [
       { main: "dist/index.js", types: "index.d.ts" },
@@ -798,7 +803,8 @@ test("what every caller in the project hands over settles an untyped parameter",
     hidden: [
       { main: "index.js" },
       {
-        "index.js": 'const { run } = require("./run");\nexports.go = () => run(new (require("../../lib/kinds.js").X)());\n',
+        "index.js":
+          'const { run } = require("./run");\nexports.go = () => run(new (require("../../lib/kinds.js").X)());\n',
         "run.js": `${starting}module.exports = { run };\n`,
       },
     ],
@@ -811,8 +817,10 @@ test("what every caller in the project hands over settles an untyped parameter",
     files[`shows/${name}/test.js`] =
       `import kit from "./${source.replace(".ts", ".js")}";\nimport { X } from "../../lib/kinds.js";\nkit${name === "equals" ? "" : ".run"}(new X());\n`;
   }
-  const called = (name, take = `import { ${name} } from "../lib/${name}.js";`) =>
-    `${take}\nimport { X } from "../lib/kinds.js";\n${name}(new X());\n`;
+  const called = (
+    name,
+    take = `import { ${name} } from "../lib/${name}.js";`,
+  ) => `${take}\nimport { X } from "../lib/kinds.js";\n${name}(new X());\n`;
   Object.assign(files, {
     "lib/standard.js": `export default ${starts("standard").slice(7)}`,
     "use/standard-first.js": called(
@@ -820,7 +828,10 @@ test("what every caller in the project hands over settles an untyped parameter",
       'import standard from "../lib/standard.js";',
     ),
     "lib/again.js": `export default ${starts("again").slice(7)}`,
-    "use/again-first.js": called("again", 'import again from "../lib/again.js";'),
+    "use/again-first.js": called(
+      "again",
+      'import again from "../lib/again.js";',
+    ),
     "lib/onward-as.js":
       'import { onward as own } from "./onward.js";\nexport { own as one };\n',
     "lib/inside.ts":
@@ -849,7 +860,8 @@ test("what every caller in the project hands over settles an untyped parameter",
       'import { built } from "../inner/built.js";',
     ),
   });
-  for (const name of ["inside", "later", "perhaps", "built"]) delete files[`lib/${name}.js`];
+  for (const name of ["inside", "later", "perhaps", "built"])
+    delete files[`lib/${name}.js`];
   await project(files, async (graph) => {
     const file = {
       inside: "lib/inside.ts",
@@ -862,11 +874,7 @@ test("what every caller in the project hands over settles an untyped parameter",
     const targets = (link) =>
       link.data.targets?.map(({ key }) => key.replace("method:", "")) ?? [];
     for (const [name, [, kinds]] of Object.entries(ways)) {
-      const link = graph.link(
-        file[name] ?? `lib/${name}.js`,
-        "start",
-        "calls",
-      );
+      const link = graph.link(file[name] ?? `lib/${name}.js`, "start", "calls");
       const said = JSON.stringify(link.data);
       assert.deepEqual(
         targets(link),
@@ -909,7 +917,11 @@ test("what every caller in the project hands over settles an untyped parameter",
       const { data, resolution } = graph.link(file, "start", "calls");
       assert.deepEqual(targets({ data }), ["X.start"], name);
       const said = JSON.stringify(data);
-      assert.equal(resolution, name === "hidden" ? "resolved" : "unresolved", said);
+      assert.equal(
+        resolution,
+        name === "hidden" ? "resolved" : "unresolved",
+        said,
+      );
     }
     const [shown, inner] = graph
       .links("pkg/src/shown.ts", "start", "calls")

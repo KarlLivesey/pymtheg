@@ -47,8 +47,7 @@ export function askedName(node: ts.Node): string | undefined {
     isAsked(node) ||
     (ts.isModuleDeclaration(node) && ts.isIdentifier(node.name)) ||
     (ts.isVariableDeclaration(node) &&
-      inner(node.initializer)?.kind ===
-        ts.SyntaxKind.ObjectLiteralExpression);
+      inner(node.initializer)?.kind === ts.SyntaxKind.ObjectLiteralExpression);
   const name = holds && ts.getNameOfDeclaration(node as ts.Declaration);
   return name && ts.isIdentifier(name) ? name.text : undefined;
 }

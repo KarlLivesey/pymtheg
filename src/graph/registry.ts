@@ -71,10 +71,9 @@ export function languageRegistry(
         (name) =>
           !validPattern(name) || name.includes("/") || /[*?]/.test(name),
       ) ||
-      [
-        ...(module.patterns ?? []),
-        ...(module.contextFiles ?? []),
-      ].some((pattern) => !validPattern(pattern))
+      [...(module.patterns ?? []), ...(module.contextFiles ?? [])].some(
+        (pattern) => !validPattern(pattern),
+      )
     )
       throw Error("Invalid file claim");
     ids.add(module.id);

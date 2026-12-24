@@ -11,6 +11,7 @@ import type { Lead } from "./handed-leads.js";
 import type { Thing, WholeModules } from "./handed-modules.js";
 import { identifiersNamed } from "./identifier-index.js";
 import { fromVirtual } from "./project.js";
+import { restoreNames } from "./rename.js";
 
 export interface Imported {
   /** Names of the file to look at. */
@@ -38,10 +39,7 @@ export function isPathArgument(node: ts.Node): node is ts.StringLiteralLike {
   );
 }
 
-export function importedNames(
-  ex: Extraction,
-  modules: WholeModules,
-): Imported {
+export function importedNames(ex: Extraction, modules: WholeModules): Imported {
   const { checker, file, importer } = ex;
   const names = new Set<string>();
   const leads: Lead[] = [];
@@ -60,7 +58,11 @@ export function importedNames(
     whole: boolean,
   ): void {
     if ((whole || taken.length) && !isOutside(specifier))
-      leads.push([specifier.text, [...new Set(taken)], whole]);
+      leads.push([
+        specifier.text,
+        [...new Set(taken)].map((name) => restoreNames(name, ex.context.fresh)),
+        whole,
+      ]);
   }
   /** What the file takes of a module it has under a name. */
   function takenBy(name: ts.Identifier): { taken: string[]; whole: boolean } {
@@ -122,7 +124,10 @@ export function importedNames(
     for (const one of held) names.add(one);
   }
 
-  function declaration({ importClause, moduleSpecifier }: ts.ImportDeclaration) {
+  function declaration({
+    importClause,
+    moduleSpecifier,
+  }: ts.ImportDeclaration) {
     if (!importClause || importClause.isTypeOnly) return;
     const from = moduleSpecifier as ts.StringLiteralLike;
     const { name, namedBindings } = importClause;
