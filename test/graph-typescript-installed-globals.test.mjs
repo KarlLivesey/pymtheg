@@ -269,8 +269,8 @@ test("a global whose variable declarations disagree on the type is not a merged 
   );
   assert.equal(agree.data.mergedGlobal, true);
   // Every name the set's own packages share judges it: `helper` agrees, and
-  // `shared` makes its two packages alternatives. A third package's fault
-  // with one of them, in a name the other does not declare, does not.
+  // `shared` makes its two packages alternatives. A fault in a name that
+  // only one of the two declares, here with a third package, does not.
   const helper = async (a, b, c, own = {}, order = "abc") => {
     const link = await globalsCase(
       {
@@ -310,6 +310,28 @@ interface Shared extends Base${type} {}
       await helper(...heirs, "interface Shared {}\n", {}, order),
       undefined,
       order,
+    );
+  // Two agree, and a third does not: a fourth can come first, and then no
+  // fault names either of the two. Nor where one contradicts itself.
+  const fourth = typesPackage("env-d", shared("number"));
+  const twice = shared("number") + shared("string");
+  for (const order of ["abcd", "dabc"])
+    assert.equal(
+      await helper(
+        shared("number"),
+        shared("number"),
+        shared("string"),
+        fourth,
+        order,
+      ),
+      undefined,
+      order,
+    );
+  for (const order of ["abc", "bac"])
+    assert.equal(
+      await helper(twice, shared("number"), "", {}, order),
+      undefined,
+      `twice, ${order}`,
     );
   for (const file of ["src/aaa.d.ts", "src/zzz.d.ts"]) {
     const own = (text) => ({ [file]: text });
