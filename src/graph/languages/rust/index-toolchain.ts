@@ -102,13 +102,9 @@ export function decideToolchain(
   byPath: Map<string, { result: AnalyzedFile["result"] }>,
   resolutions: Map<string, LinkResolution>,
   toolchain: NonNullable<RustAnalysisInput["toolchain"]>,
-  moduleGated: ReadonlySet<string> = new Set(),
-  moduleTwin: ReadonlySet<string> = new Set(),
   /** Each symbol's module-chain conditions (`test` included). */
   moduleChain: ReadonlyMap<string, string[]> = new Map(),
 ): ToolchainDecisions {
-  void moduleGated;
-  void moduleTwin;
   const counts: Record<string, number> = {};
   // A file's links come surface first (parse.ts), not in written order:
   // the sample is the first by position (pruned as it grows).

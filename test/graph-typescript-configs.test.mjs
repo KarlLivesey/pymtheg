@@ -421,6 +421,21 @@ const alikeProjects = (apart) => {
     [`${name}/src/dep.ts`]: "export function dep(): void {}\n",
     [`${name}/src/use.ts`]: 'import { dep } from "~/dep";\ndep();\n',
   });
+  // A type package that only a file names, each project's own version. With
+  // settings no other project has: the compiler looks from the folder of the
+  // first project of a program, and only then from the file's.
+  const named = (name, version) => ({
+    [`${name}/tsconfig.json`]: config({ types: [], target: "es2019" }),
+    [`${name}/use.ts`]:
+      '/// <reference types="named" />\nnamed();\nexport {};\n',
+    [`${name}/node_modules/@types/named/package.json`]: JSON.stringify({
+      name: "@types/named",
+      version,
+      types: "index.d.ts",
+    }),
+    [`${name}/node_modules/@types/named/index.d.ts`]:
+      "declare function named(): void;\n",
+  });
   // Both install one version of a package, which re-exports another one that
   // each has in a version of its own.
   const copies = (name, version) => ({
@@ -491,6 +506,8 @@ const alikeProjects = (apart) => {
       'export declare const key = "\\u005f_APP__";\n',
     ...copies("copy-a", "1.0.0"),
     ...copies("copy-b", "2.0.0"),
+    ...named("named-a", "1.0.0"),
+    ...named("named-b", "2.0.0"),
     "order/tsconfig.json": config(),
     "order/one.ts": overload("One"),
     "order/two.ts": overload("Two"),
@@ -563,6 +580,10 @@ test("projects of the same settings share a program where nothing tells them apa
         (name) =>
           graph.link(`${name}/use.ts`, "answer", "calls").libraries[0].version,
       );
+      result.named = ["named-a", "named-b"].map(
+        (name) =>
+          graph.link(`${name}/use.ts`, "named", "calls").libraries[0].version,
+      );
       result.packages = ["typed/a", "typed/b"].map(
         (name) =>
           graph.link(`${name}/use.ts`, "go", "calls").libraries[0].symbol,
@@ -594,7 +615,7 @@ test("projects of the same settings share a program where nothing tells them apa
     return result;
   };
   const alone = await analysed(alikeProjects(true));
-  assert.equal(alone.programs, 30);
+  assert.equal(alone.programs, 32);
   const shared = await analysed(alikeProjects(false));
   assert.ok(shared.programs < alone.programs - 2, `${shared.programs}`);
   assert.deepEqual(shared.targets, [
@@ -617,6 +638,7 @@ test("projects of the same settings share a program where nothing tells them apa
   assert.deepEqual(shared.rows, alone.rows);
   assert.deepEqual(shared.kits, ["library", "unresolved"]);
   assert.deepEqual(shared.versions, ["1.0.0", "2.0.0"]);
+  assert.deepEqual(shared.named, ["1.0.0", "2.0.0"]);
   assert.deepEqual(shared.trims, ["unresolved", "library"]);
   assert.deepEqual(shared.packages, alone.packages);
   assert.notEqual(shared.packages[0], shared.packages[1]);

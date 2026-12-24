@@ -223,3 +223,20 @@ export function attachedAttributes(
   }
   return "unscanned:" + text.slice(blockStart, start);
 }
+
+/** `reviewSourceDigest` of a symbol in its file's text, as a link to it has
+ * it: whoever shows that source can tell whether it is what is reviewed. */
+export function sourceDigestOf(
+  symbol: GraphSymbol,
+  file: string,
+  fileSymbols: readonly GraphSymbol[],
+): string {
+  const { start, end } = codeRange(symbol);
+  const text = file.slice(start, end);
+  const above = attachedAttributes(file, symbol, fileSymbols);
+  return reviewSourceDigest(
+    symbol.id,
+    text,
+    fingerprintText(text, above).attributes,
+  );
+}

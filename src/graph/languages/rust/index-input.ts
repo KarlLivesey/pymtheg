@@ -57,6 +57,10 @@ export type RustAnalysisInput = {
     /** Why links that wait for a feature have no answer. */
     whyOff?: string;
   };
+  /** Where to keep this pass's decisions for the one after it (kept-decisions.ts). */
+  keepDecisions?: string;
+  /** Where a pass before this one kept them. */
+  keptDecisions?: string;
   /** C-36: annotate only these files; every file still supplies facts. */
   scope?: readonly string[];
   /** With `scope`: also make the scope's resolve-phase decisions (analyze-and-resolve.ts). */
@@ -231,10 +235,14 @@ export function analysisInput(
         : ((d.conditions ?? []) as string[]),
     ),
   ];
+  const { decisions, ...data } = metadata;
+  void decisions;
   return {
     path: f.path,
     result: {
       ...f.result,
+      // Of a pass without the toolchain: only the scoped analysis reads it.
+      ...(route && f.result.data ? { data } : {}),
       links: f.result.links.map((l) => {
         const previous = (l.data ?? {}) as Record<string, Json>;
         const record = (previous.toolchainLibrary ?? previous.toolchain) as
