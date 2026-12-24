@@ -432,14 +432,14 @@ export const rustPhases = {
       ...f,
       result: byPath.get(f.path)?.result ?? f.result,
     }));
-    // Without the toolchain route, the resolver sees each file's positions as
-    // labels (positions.ts): the same for every edit that leaves its surface
-    // unchanged. What it hands back is mapped to raw offsets below. The route
-    // joins rust-analyzer's raw offsets, so with it positions stay raw.
+    // In a kept process the resolver sees each file's positions as labels
+    // (positions.ts): the same for every edit that leaves its surface
+    // unchanged. What it hands back is mapped to raw offsets below. Any other
+    // pass, and the route, which joins rust-analyzer's raw offsets, keep the
+    // positions as they are: only their order is ever asked.
     const labels = updated.map((f, i) => {
-      if (toolchain) return undefined;
       const entry = entries[i];
-      if (!entry) return labelPositions(f.result);
+      if (toolchain || !entry) return undefined;
       if (entry.labels === undefined)
         entry.labels = labelPositions(f.result) ?? null;
       return entry.labels ?? undefined;
