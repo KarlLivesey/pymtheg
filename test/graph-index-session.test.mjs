@@ -842,6 +842,11 @@ test("an edit of a caller, in a project the called file never reads, settles the
       ],
       ["a new file calls", { "app/new.ts": calls("run(new Z());") }, "X,Z"],
       ["not to be read", { "app/new.ts": calls("run(new Z(;") }, "X,?"],
+      [
+        "in bytes that are no text",
+        { "app/new.ts": Buffer.from(calls("run(new Z()); // é"), "latin1") },
+        "X,?",
+      ],
       ["and goes", { "app/new.ts": null }, "X"],
       [
         "a component calls, which is not read",
