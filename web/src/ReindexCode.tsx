@@ -163,6 +163,13 @@ function progressDetails(progress?: GraphProgress | null) {
   );
 }
 
+const noticesOf = ({ notices }: { notices?: readonly string[] }) =>
+  notices?.map((notice) => (
+    <p key={notice} role="status" className="index-notice">
+      {notice}
+    </p>
+  ));
+
 function indexStatus(run: IndexView, statusError?: string) {
   if (run.state === "checking") return " Checking whether indexing started…";
   if (run.state === "unconfirmed")
@@ -371,6 +378,7 @@ export function ReindexCode({
           {retry}
         </span>
         {syncing && progressDetails(autoSync.progress)}
+        {syncing && noticesOf(autoSync)}
       </div>
     );
   }
@@ -397,13 +405,7 @@ export function ReindexCode({
         {retry}
       </span>
       {running && progressDetails(run.progress)}
-      {run &&
-        "notices" in run &&
-        run.notices?.map((notice) => (
-          <p key={notice} role="status" className="index-notice">
-            {notice}
-          </p>
-        ))}
+      {run && "notices" in run && noticesOf(run)}
     </div>
   );
 }
