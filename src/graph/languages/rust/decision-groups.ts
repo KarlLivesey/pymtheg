@@ -1,25 +1,51 @@
 // SPDX-License-Identifier: MIT
 // A resolution's decisions and added links grouped by the file of the links
 // they belong to, so they can be handed over a page of files at a time.
-import { compare } from "../../identity.js";
-import type { AddedLink, LinkResolution } from "../../types.js";
+import { compare, parsedLinkIds } from "../../identity.js";
+import type { AnalyzedFile, ResolutionResult } from "../../types.js";
 import type { DecisionGroup } from "./phase-runner.js";
 
 /** Files per decision message, and per emitted page. */
 export const DECISION_PAGE = 256;
 
+export type ParsedLink = { id: string; file: string };
+
+/** The parsed links of analysed files, as the store knows them. */
+export function* linksOf(
+  projectId: string,
+  files: readonly AnalyzedFile[],
+): Generator<ParsedLink> {
+  for (const { path, result } of files) {
+    const id = parsedLinkIds(projectId, "rust", path);
+    for (let at = 0; at < result.links.length; at++)
+      yield { id: id(at), file: path };
+  }
+}
+
+export function* pagesOf<T>(items: readonly T[], size: number): Generator<T[]> {
+  for (let start = 0; start < items.length; start += size)
+    yield items.slice(start, start + size);
+}
+
+/** What a resolution whose decisions were handed over by file still says. */
+export const withoutDecisions = <T extends ResolutionResult>(whole: T): T => ({
+  ...whole,
+  resolutions: [],
+  links: [],
+});
+
 /**
  * Groups `resolutions` by the file of the link each decides (from `links`)
- * and `added` by their own file, in path order. A decision for a link not
+ * and the added `links` by their own file, in path order. A decision for a link not
  * in `links` is grouped under no file (""), so its check fails as the
  * whole check would.
  */
 export function decisionGroups(
-  links: readonly { id: string; file: string }[],
-  resolutions: readonly LinkResolution[],
-  added: readonly AddedLink[],
+  links: Iterable<ParsedLink>,
+  { resolutions, links: added }: ResolutionResult,
 ): DecisionGroup[] {
-  const fileOf = new Map(links.map((link) => [link.id, link.file]));
+  const fileOf = new Map<string, string>();
+  for (const link of links) fileOf.set(link.id, link.file);
   const groups = new Map<string, DecisionGroup>();
   const group = (file: string) => {
     let found = groups.get(file);

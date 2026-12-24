@@ -338,11 +338,9 @@ test("gates: a source-only target the toolchain disagrees with is kept and count
   );
   assert.equal(made.resolution, "library", JSON.stringify(made));
   assert.equal(made.data.toolchain, undefined);
-  // The analysis cannot see source-only library targets; the resolve
-  // phase keeps the library target and withdraws the answer.
-  assert.equal(made.data.toolchainOutcome, "kept:source-only");
-  // Sol review of 3d7fe37e, item 8: the analysis decided it, the resolve
-  // phase withdrew it: the state counts the stored links, so not this one.
+  // One run of the resolver decides and labels, so the label knows it.
+  assert.equal(made.data.toolchainOutcome, "kept:source-only-library");
+  // The state counts the stored links, so not this one.
   const stored = dump.links.filter(
     (l) => l.data?.toolchain && l.data.toolchain.from !== "definite",
   ).length;
