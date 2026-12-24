@@ -66,6 +66,8 @@ export const statistics = {
   renewals: 0,
   /** Type aliases followed for the members of a type (merged-overloads.ts). */
   aliasesFollowed: 0,
+  /** Scopes of type parameters worked out there. */
+  scopesAnswered: 0,
 };
 
 /** Where a run's outlines leave the `ModuleNames` they read, by path, for its

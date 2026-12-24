@@ -204,7 +204,8 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     "type Right = { side(): 2 };",
     "type Side<O> = O extends U ? Left : Right;",
     "type Tested<R> = { [K in keyof R]: R[K] extends { run: (x: infer I) => void } ? I extends { open(): infer O } ? O extends U ? Left : Right : never : never };",
-    "type Passed<R> = { [K in keyof R]: R[K] extends { run: (x: infer I) => void } ? I extends { open(): infer O } ? Side<O> : never : never };",
+    "type Opened<I> = I extends { open(): infer O } ? O : never;",
+    "type Passed<R> = { [K in keyof R]: R[K] extends { run: (x: infer I) => void } ? Side<Opened<I>> : never };",
     "type Renamed<R> = { [K in keyof R]: R[K] extends infer V ? V extends { run: unknown } ? Left : Right : never };",
     "type Carried<T, O> = T extends { run: unknown } ? Left & { of?: O } : Right;",
     "type Unused<R> = { [K in keyof R]: Carried<R[K], ReturnType<() => R[K]>> };",
@@ -214,15 +215,30 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     "declare function renamed<R>(from: R): Renamed<R>;",
     "declare function unused<R>(from: R): Unused<R>;",
     "const from = { a: { run: uv.run } };",
-    "either2(tested(from), tested(from)).a.side();",
-    "either2(passed(from), passed(from)).a.side();",
-    "either2(renamed(from), renamed(from)).a.side();",
-    "either2(unused(from), unused(from)).a.side();",
+    "const more = { a: { run: uv.run }, b: 1 };",
+    "either2(tested(from), tested(more)).a.side();",
+    "either2(passed(from), passed(more)).a.side();",
+    "either2(renamed(from), renamed(more)).a.side();",
+    "either2(unused(from), unused(more)).a.side();",
     "const copy = { ...andNot(px, py), extra: 1 };",
     "copy.open().close();",
     // An interface is written for it, whatever its own argument is.
     "declare function wrapped<T>(value: T): Nested<Box<T>>;",
     "wrapped(use(px, py).open()).same();",
+    // A member written as the alias's parameter has the argument's type.
+    "wrapped(use(px, py).open()).not.same();",
+    "interface Held<T> extends Same<Box<T>> { held: Box<T>; it: T }",
+    "declare function holder<T>(value: T): AndNot<Held<Box<T>>>;",
+    "holder(use(px, py).open()).not.it.same();",
+    // Not where the argument is inferred, or hides another of its places.
+    "inferred(use(px, py).open()).not.open();",
+    "type Pair<A, B> = A & { not: B };",
+    "declare function hiding<T>(value: T): Pair<Pair<Box<X>, T>, X>;",
+    "hiding(use(px, py).open()).not.open();",
+    "type Either<T> = { not: T extends string ? never : T; at: { it: T }['it'] };",
+    "declare function either<T>(value: T): Either<T>;",
+    "either(use(px, py).open()).not.open();",
+    "either(use(px, py).open()).at.open();",
     // What is only inferred for one is X or Y, by the order.
     "inferred(use(px, py).open()).open();",
     "",
@@ -236,6 +252,15 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       ),
       `declare function top<T>(value: T): Level${levels}<Box<T>>;`,
       "top(use(px, py).open()).same();",
+      // Every interface passes three parameters on, a level for each five.
+      "interface Pass0<A, B, C> { it: A }",
+      ...Array.from(
+        { length: levels / 5 },
+        (_, at) =>
+          `interface Pass${at + 1}<A, B, C> extends Pass${at}<A, B, C> {}`,
+      ),
+      `declare function pass<T>(value: T): Pass${levels / 5}<Box<T>, T, T>;`,
+      "pass(use(px, py).open()).it.same();",
       "",
     ].join("\n");
   const followed = [];
@@ -320,6 +345,23 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
               ["method:Left.[type].side"],
             ],
           );
+          const written = (end) =>
+            calls.filter(({ range }) =>
+              unwritten.slice(0, range.end).endsWith(end),
+            );
+          for (const end of [".not.same", ".not.it.same"]) {
+            const [{ data }] = written(end);
+            assert.equal(data.reason, undefined, end);
+            assert.deepEqual(
+              data.targets.map(({ key }) => key),
+              ["method:Box.same"],
+            );
+          }
+          const withheld = [...written(".not.open"), ...written(".at.open")];
+          assert.deepEqual(
+            withheld.map(({ data }) => data.reason),
+            Array(4).fill("receiver-unverified"),
+          );
           const merges = calls.filter(({ targetName }) =>
             targetName.endsWith(".close"),
           );
@@ -345,13 +387,16 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
             data.targets.map(({ key }) => key),
             ["method:Box.same"],
           );
-          followed.push(statistics.aliasesFollowed);
+          const { aliasesFollowed, scopesAnswered } = statistics;
+          followed.push([aliasesFollowed, scopesAnswered]);
           if (levels < 20) return;
-          const [five, ten, twenty] = followed
-            .slice(1)
-            .map((count, at) => count - followed[at]);
-          assert.ok(ten > five, `${five} ${ten} ${twenty}`);
-          assert.equal(twenty - ten, 2 * (ten - five));
+          for (const counted of [0, 1]) {
+            const [five, ten, twenty] = followed
+              .slice(1)
+              .map((counts, at) => counts[counted] - followed[at][counted]);
+            assert.ok(ten > five, `${five} ${ten} ${twenty}`);
+            assert.equal(twenty - ten, 2 * (ten - five));
+          }
         },
       })),
       { name: "without them", edit: { "src/unwritten.ts": unwritten } },
