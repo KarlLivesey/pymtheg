@@ -311,6 +311,8 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     for (const [lines, minified] of [
       [bundle.join(""), true],
       [bundle.join("\n"), false],
+      [bundle.join(""), true],
+      [bundle.join("\n"), false],
     ]) {
       await writeFile(join(root, "bundle.js"), lines);
       const known = async (command, ...args) =>

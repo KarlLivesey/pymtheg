@@ -87,8 +87,9 @@ test("the index report names the TypeScript analysis path", async () => {
     } finally {
       graphStore.close(store);
     }
-    // A body edit no other walk read is scoped beside k.ts's walk; one in
-    // the file k.ts's walk read is not.
+    // A body edit no other walk read is scoped beside k.ts's walk. After one
+    // in the file k.ts's walk read, k.ts is analysed again with it, though it
+    // looks up who makes an object. Two edited files are not scoped.
     await write(
       "src/f.ts",
       f.replace("  return 'f';", "  void 1;\n  return 'f';") +
@@ -99,12 +100,15 @@ test("the index report names the TypeScript analysis path", async () => {
       "src/h.ts",
       "export const pick = { run() { void 0; return 1; } };\n",
     );
+    assert.deepEqual(await index(), [{ module: "typescript", path: "scoped" }]);
+    await write("src/h.ts", "export const pick = { run() { return 1; } };\n");
+    await write("src/f.ts", f);
     assert.deepEqual(await index(), [
-      { module: "typescript", path: "full", declined: ["receiver walk input"] },
+      { module: "typescript", path: "full", declined: ["not one edited file"] },
     ]);
     assert.match(
       text,
-      /^Analysis typescript: full \(scoped declined: receiver walk input\)$/m,
+      /^Analysis typescript: full \(scoped declined: not one edited file\)$/m,
     );
     // A failure a sync keeps (#926) stands as stored outside the programs
     // that load the edited file: a body edit is still scoped. In one of
