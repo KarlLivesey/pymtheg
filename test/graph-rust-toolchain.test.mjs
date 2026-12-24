@@ -678,6 +678,39 @@ test("build scripts: an unfinished one withholds only the answers in or through 
       },
       false,
     ],
+    // The same, with the files in a package of their own below that one.
+    [
+      "gates",
+      {
+        metadata: {
+          targets: [
+            {
+              kind: ["custom-build"],
+              name: "build-script-build",
+              src_path: "@ROOT@/build.rs",
+            },
+          ],
+          manifest: "@ROOT@/Cargo.toml",
+          packages: [
+            {
+              id: "inner 0.1.0",
+              name: "inner",
+              version: "0.1.0",
+              manifest_path: "@ROOT@/src/Cargo.toml",
+              targets: [
+                {
+                  kind: ["lib"],
+                  name: "inner",
+                  src_path: "@ROOT@/src/a.rs",
+                },
+              ],
+            },
+          ],
+        },
+        buildOutputs: [{ dir: "gates-0123456789abcdef", output: false }],
+      },
+      true,
+    ],
   ]) {
     await scratch(async (root) => {
       const project = join(root, "project");

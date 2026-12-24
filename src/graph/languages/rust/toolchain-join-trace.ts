@@ -185,7 +185,7 @@ function entryOf(
   if (!checkoutCrates.has(`${p.crate} ${p.version}`))
     return { k: "library", crate: p.crate };
   const def = defs.get(o.key);
-  if (!def) return { k: "generated" };
+  if (!def) return { k: "generated", crate: p.crate };
   const name = textSlice(rec.texts.get(def.path)!, def.s, def.e).replace(
     /^r#/,
     "",
@@ -216,7 +216,7 @@ function entryOf(
         owner = sym;
     if (owner) return { k: "field", owner: owner.id, name };
   }
-  return { k: "generated" };
+  return { k: "generated", crate: p.crate };
 }
 
 function traceOf(

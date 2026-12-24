@@ -15,7 +15,7 @@ import { fileFacts } from "../../identity.js";
 import type { LibraryImpls } from "./library-impls.js";
 import { joinScip, type JoinOutcome } from "./toolchain-join.js";
 import { macroItems, withMacroItems } from "./toolchain-macro-items.js";
-import { gapOf, withoutScriptOutputs } from "./toolchain-script-gaps.js";
+import { gapsByFile, withoutScriptOutputs } from "./toolchain-script-gaps.js";
 import {
   runAnalyzer,
   type AnalyzerRun,
@@ -36,8 +36,9 @@ export function joinPass(
 ) {
   const withheld = { ...run.withheld };
   const gapSymbols = new Set<string>();
+  const gapOf = gapsByFile(run);
   for (const file of files) {
-    const gap = gapOf(run.scriptGaps, file.path);
+    const gap = gapOf(file.path);
     if (!gap) continue;
     withheld[file.path] ??= `build script of ${gap.package} did not finish`;
     for (const symbol of fileFacts(projectId, file).symbols)
@@ -64,11 +65,7 @@ export function joinPass(
     false,
     missingSites,
   );
-  const scriptWithheld = withoutScriptOutputs(
-    joined,
-    run.scriptGaps,
-    gapSymbols,
-  );
+  const scriptWithheld = withoutScriptOutputs(joined, run, gapSymbols);
   return { joined, items, withheld, scriptWithheld };
 }
 

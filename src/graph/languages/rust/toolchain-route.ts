@@ -30,7 +30,7 @@ import {
   type RootRun,
 } from "./toolchain-roots.js";
 import type { RustProbe } from "./toolchain-install.js";
-import { gapOf } from "./toolchain-script-gaps.js";
+import { gapsByFile } from "./toolchain-script-gaps.js";
 import {
   allFeaturesPass,
   degraded,
@@ -344,8 +344,9 @@ async function route(
   if (sub) {
     // The files the run's gaps reach give no answers (as joinPass withholds them).
     const subWithheld = { ...run.withheld };
+    const gapOf = gapsByFile(run);
     for (const file of rust) {
-      const gap = gapOf(run.scriptGaps, file.path);
+      const gap = gapOf(file.path);
       if (gap)
         subWithheld[file.path] ??=
           `build script of ${gap.package} did not finish`;

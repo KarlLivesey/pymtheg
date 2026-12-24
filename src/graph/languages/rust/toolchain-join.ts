@@ -107,13 +107,13 @@ export interface SelectedTarget {
  * C-43 design B: one binding on an answered link's trace, as rust-analyzer
  * resolved it in its one configuration: a checkout item (its graph id), an
  * item of the checkout's crates with no declaration the graph has (macro
- * output), a named field (the graph id of the type declaring it, and its
- * name), a local binding (and whether its definition is in the index), or
- * an item of another crate.
+ * output; its crate, where the package is told), a named field (the graph id
+ * of the type declaring it, and its name), a local binding (and whether its
+ * definition is in the index), or an item of another crate.
  */
 export type TraceEntry =
   | { k: "item"; id: string; written?: string }
-  | { k: "generated" }
+  | { k: "generated"; crate?: string }
   | { k: "field"; owner: string; name: string }
   | { k: "local"; defined: boolean }
   | { k: "library"; crate: string };

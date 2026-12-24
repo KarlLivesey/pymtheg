@@ -656,17 +656,26 @@ export async function runAnalyzer(
         ?.split(sep)
         .join("/");
     mark("gaps");
+    const folders = (dirs: readonly string[]) =>
+      dirs.map(inProject).filter((dir): dir is string => dir !== undefined);
+    const everyFolder = folders([...packageDirs.values()].flat());
     const scriptGaps: ScriptGap[] = [];
     for (const name of missing?.scripts ?? []) {
       const dirs = packageDirs.get(name);
       if (!dirs) partial.push(`build script of ${name} did not finish`);
-      else
+      else {
+        const own = folders(dirs);
+        const below = everyFolder.filter((folder) =>
+          own.some((dir) =>
+            dir ? folder.startsWith(`${dir}/`) : folder !== "",
+          ),
+        );
         scriptGaps.push({
           package: name,
-          folders: dirs
-            .map(inProject)
-            .filter((dir): dir is string => dir !== undefined),
+          folders: own,
+          ...(below.length ? { below } : {}),
         });
+      }
     }
     // Kept only when complete: a partial index or a failed proc macro may
     // come from the environment (a missing system library), which the key
