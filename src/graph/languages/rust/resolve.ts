@@ -20,6 +20,7 @@ import { collectOpaqueCrateAliases } from "./resolve-lookup-path.js";
 import { indexAttributeSites } from "./resolve-macro-identity.js";
 import { collectStandardImportProviders } from "./resolve-macro-safety.js";
 import { indexMembers } from "./resolve-members.js";
+import { indexDerefImpls, indexNames } from "./resolve-name-tables.js";
 import { indexImportsInScope } from "./resolve-methods.js";
 import { indexSymbols } from "./resolve-places.js";
 import { reportMissing, retryLibrarySites } from "./resolve-retry.js";
@@ -132,6 +133,7 @@ export function finishResolutions(st: RustResolver): LinkResolution[] {
 export function setUpResolver(st: RustResolver) {
   readAttributeContexts(st);
   indexSymbols(st);
+  indexNames(st);
   layoutCrates(st);
   indexMacrosAndImports(st);
   collectOpaqueCrateAliases(st);
@@ -140,6 +142,7 @@ export function setUpResolver(st: RustResolver) {
   prepareScopeEffects(st);
   finishSetup(st);
   indexMembers(st);
+  indexDerefImpls(st);
   indexImportsInScope(st);
   indexAttributeSites(st);
   st.libraryRefusals = [];
