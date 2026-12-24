@@ -516,3 +516,71 @@ export const end = () => {\n  void 0;\n};\n`;
     typescriptModule(),
   );
 });
+
+test("TypeScript re-index equals cold: edits inside functions of a file that projects of one program share", async () => {
+  // Alike but for where their output and source are, so one program, until a
+  // file names the package itself: that leads each to its own source.
+  const options = (rootDir) =>
+    JSON.stringify({
+      compilerOptions: {
+        module: "nodenext",
+        types: [],
+        lib: ["es2022"],
+        outDir: "../out",
+        rootDir,
+      },
+      include: [".", "../common"],
+    });
+  const common = (body) =>
+    `export async function give() {\n  ${body}\n}\nexport function apart() {\n  void 0;\n}\n`;
+  const use =
+    'import { give } from "../common/f.js";\nconst made = await give();\nmade.go();\n';
+  const source = (name) =>
+    `export class ${name} {\n  go() {}\n}\nexport const make = () => new ${name}();\n`;
+  const edit = (body) => ({ "common/f.ts": common(body) });
+  const own = 'const { make } = await import("root/x");\n  return make();';
+  const targets = (store) =>
+    ["p/use.ts", "q/use.ts"].map(
+      (file) =>
+        graphStore
+          .linksForFile(store, file)
+          .find(({ targetName }) => targetName === "made.go").data.targets?.[0]
+          .file,
+    );
+  await equalAfterEdits(
+    {
+      "package.json": JSON.stringify({
+        name: "root",
+        type: "module",
+        exports: { "./x": "./out/x.js" },
+      }),
+      "p/tsconfig.json": options("../srca"),
+      "q/tsconfig.json": options("../srcb"),
+      "p/use.ts": use,
+      "q/use.ts": use,
+      "common/f.ts": common("return { go() {} };"),
+      "srca/x.ts": source("InA"),
+      "srcb/x.ts": source("InB"),
+    },
+    [
+      {
+        name: "a local",
+        edit: edit("const more = 1;\n  void more;\n  return { go() {} };"),
+      },
+      {
+        name: "what each project answers otherwise",
+        edit: edit(own),
+        check: (store) =>
+          assert.deepEqual(targets(store), ["srca/x.ts", "srcb/x.ts"]),
+      },
+      { name: "a local beside it", edit: edit(`void 1;\n  ${own}`) },
+      {
+        name: "and alike again",
+        edit: edit("return { go() {} };"),
+        check: (store) =>
+          assert.deepEqual(targets(store), ["common/f.ts", "common/f.ts"]),
+      },
+    ],
+    typescriptModule(),
+  );
+});
