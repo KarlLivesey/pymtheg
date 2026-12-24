@@ -133,8 +133,8 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     'import type { Box, Merge, X, Y } from "./merge";\ndeclare const named: Merge<X | Y>;\nnamed.open().close();\ndeclare const boxes: Merge<Box<X> | Box<Y>>;\nboxes.get().close();\ndeclare const written: X & Y;\nwritten.open().close();\ndeclare function pick<T>(a: T, b: T): T;\ndeclare const x: X, y: Y;\npick(y, x).close();\nboxes.same().get();\n';
   // Each value has a type that merges X and Y in an order nobody wrote.
   const unwritten = [
-    'import type { Box, Fn, Merge, Plugin, X, Y } from "./merge";',
-    'import { fx, fy, px, py } from "./merge";',
+    'import type { Box, Fn, Merge, Plugin, U, X, Y } from "./merge";',
+    'import { fu, fv, fx, fy, px, py } from "./merge";',
     "type Api<P> = P extends Plugin<infer I>[] ? I : never;",
     "declare function use<P extends Plugin<any>[]>(...p: P): Api<P>;",
     "use(px, py).open().close();",
@@ -197,6 +197,27 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     "type Loop<T> = Same<T> & { next: Loop<T> };",
     "declare function loop<P extends Plugin<any>[]>(...p: P): Loop<Api<P>>;",
     "loop(px, py).open().close();",
+    // A member a mapped type makes, of a receiver that is not followed: the
+    // template declares it, unless a condition tests an inferred type.
+    "declare function either2<T>(a: T, b: T): T;",
+    "type Left = { side(): 1 };",
+    "type Right = { side(): 2 };",
+    "type Side<O> = O extends U ? Left : Right;",
+    "type Tested<R> = { [K in keyof R]: R[K] extends { run: (x: infer I) => void } ? I extends { open(): infer O } ? O extends U ? Left : Right : never : never };",
+    "type Passed<R> = { [K in keyof R]: R[K] extends { run: (x: infer I) => void } ? I extends { open(): infer O } ? Side<O> : never : never };",
+    "type Renamed<R> = { [K in keyof R]: R[K] extends infer V ? V extends { run: unknown } ? Left : Right : never };",
+    "type Carried<T, O> = T extends { run: unknown } ? Left & { of?: O } : Right;",
+    "type Unused<R> = { [K in keyof R]: Carried<R[K], ReturnType<() => R[K]>> };",
+    "declare const uv: { run: typeof fu } | { run: typeof fv };",
+    "declare function tested<R>(from: R): Tested<R>;",
+    "declare function passed<R>(from: R): Passed<R>;",
+    "declare function renamed<R>(from: R): Renamed<R>;",
+    "declare function unused<R>(from: R): Unused<R>;",
+    "const from = { a: { run: uv.run } };",
+    "either2(tested(from), tested(from)).a.side();",
+    "either2(passed(from), passed(from)).a.side();",
+    "either2(renamed(from), renamed(from)).a.side();",
+    "either2(unused(from), unused(from)).a.side();",
     "const copy = { ...andNot(px, py), extra: 1 };",
     "copy.open().close();",
     // An interface is written for it, whatever its own argument is.
@@ -232,9 +253,9 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       // Types the compiler lists in the order it first meets them: `one.ts`
       // asks for the second of each pair before `z.ts` asks for both.
       "src/merge.ts":
-        "export interface X {\n  open(): X;\n  close(): void;\n}\nexport interface Y {\n  open(): Y;\n  close(): void;\n}\nexport interface Box<T> {\n  get(): T;\n  same(): Box<T>;\n}\nexport type Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\nexport interface Plugin<A> {\n  install: (app: A) => void;\n}\nexport type Fn<A> = (x: A) => void;\nexport declare const px: Plugin<X>, py: Plugin<Y>;\nexport declare const fx: (x: X) => void, fy: (x: Y) => void;\n",
+        "export interface X {\n  open(): X;\n  close(): void;\n}\nexport interface Y {\n  open(): Y;\n  close(): void;\n}\nexport interface Box<T> {\n  get(): T;\n  same(): Box<T>;\n}\nexport type Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\nexport interface Plugin<A> {\n  install: (app: A) => void;\n}\nexport type Fn<A> = (x: A) => void;\nexport declare const px: Plugin<X>, py: Plugin<Y>;\nexport declare const fx: (x: X) => void, fy: (x: Y) => void;\nexport interface U {\n  open(): U;\n  u(): void;\n}\nexport interface V {\n  open(): V;\n  v(): void;\n}\nexport declare const fu: (x: U) => void, fv: (x: V) => void;\n",
       "src/one.ts":
-        'import { Box, Merge, Y, fy, py } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>): void {\n  y.close();\n  box.get().close();\n  py.install(y);\n  fy(y);\n}\n',
+        'import { Box, Merge, V, Y, fv, fy, py } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>, v: V): void {\n  v.v();\n  fv(v);\n  y.close();\n  box.get().close();\n  py.install(y);\n  fy(y);\n}\n',
       "src/unwritten.ts": unwritten,
       "src/z.ts": merged,
     },
@@ -286,6 +307,19 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
             ["method:Box.same"],
           );
           assert.equal(last(".open").reason, "receiver-unverified");
+          assert.deepEqual(
+            calls
+              .filter(({ range }) =>
+                unwritten.slice(0, range.end).endsWith(").a.side"),
+              )
+              .map(({ data }) => data.reason ?? data.targets.map((t) => t.key)),
+            [
+              "receiver-unverified",
+              "receiver-unverified",
+              ["method:Left.[type].side"],
+              ["method:Left.[type].side"],
+            ],
+          );
           const merges = calls.filter(({ targetName }) =>
             targetName.endsWith(".close"),
           );
