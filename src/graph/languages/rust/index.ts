@@ -301,7 +301,7 @@ async function sourcesFor(
   root: string | undefined,
 ) {
   await prepareDependencyParser();
-  const factsFolder = await usedDependencyFactsFolder(VERSION, root);
+  const factsFolder = await usedDependencyFactsFolder(root);
   // The toolchain's facts go with the contexts this run derived them for.
   // So do their parsed locks.
   const { standardMacros, locks } =
