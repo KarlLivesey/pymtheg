@@ -263,7 +263,8 @@ export function targetResolution(state: ExtractionState) {
               (symbol) =>
                 ex.resolveChecked({ ...found, symbol }, meaning).targets,
             )
-            .sort((a, b) => (place(a) < place(b) ? -1 : 1)),
+            .sort((a, b) => (place(a) < place(b) ? -1 : 1))
+            .filter((at, i, all) => !i || place(at) !== place(all[i - 1]!)),
           reason: "receiver-unverified",
           receiver: found.receiver,
         };

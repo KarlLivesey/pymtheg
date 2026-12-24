@@ -2,7 +2,8 @@
 // Calls whose overload the compiler chose by an order nobody wrote. An
 // intersection inferred from a union (`Merge<A | B>`) lists its members, and
 // so their overloads, in the order the compiler first met the union's types:
-// another file asked about earlier can change which of them answers. A member
+// another file asked about earlier can change which of them answers. Every
+// intersection counts as such unless its order is shown to be written. A member
 // taken from such a call's result is a definite target only if it is the same
 // one in every type the result can have.
 import ts from "typescript";
@@ -39,32 +40,97 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     return symbol?.declarations ?? [];
   }
 
-  const merges: Answers = new Map();
-  /** `infer` in a pattern; with `taken`, as what a function takes. */
-  const infers = (type: ts.Node, taken: boolean): boolean =>
-    (ts.isInferTypeNode(type) && !taken) ||
-    !!ts.forEachChild(
-      type,
-      (child) => infers(child, taken && !ts.isParameter(type)) || undefined,
-    );
-  /** A type parameter by itself: a condition on it is asked of each member
-   * of a union alone, so nothing is merged. */
-  const isParameter = (type: ts.TypeNode) =>
-    ts.isTypeReferenceNode(type) &&
-    declaredBy(type).some(ts.isTypeParameterDeclaration);
   /**
-   * Whether a type can come from one that makes an intersection of a union,
-   * by inferring what functions take. The order of every other intersection
-   * is written.
+   * Whether a written type says the order of all it merges: it is a class, an
+   * interface, a literal or a function, or is put together of such types.
+   * What a type parameter or a condition stands for is written elsewhere.
    */
-  const mergesUnion = (from: ts.Node) =>
-    search(from, merges, (node) =>
-      ts.isConditionalTypeNode(node) &&
-      !isParameter(node.checkType) &&
-      infers(node.extendsType, true)
-        ? true
-        : undefined,
+  function ordered(type: ts.TypeNode | undefined, depth = 0): boolean {
+    // An alias of itself, which the compiler reports, has no order.
+    if (!type || depth > 50) return false;
+    if (ts.isParenthesizedTypeNode(type)) return ordered(type.type, depth + 1);
+    if (ts.isIntersectionTypeNode(type) || ts.isUnionTypeNode(type))
+      return type.types.every((part) => ordered(part, depth + 1));
+    if (ts.isTypeReferenceNode(type)) {
+      const declarations = declaredBy(type);
+      return declarations.some(
+        (declaration) =>
+          ts.isInterfaceDeclaration(declaration) ||
+          ts.isClassDeclaration(declaration) ||
+          (ts.isTypeAliasDeclaration(declaration) &&
+            ordered(declaration.type, depth + 1)),
+      );
+    }
+    return (
+      ts.isTypeLiteralNode(type) ||
+      ts.isFunctionTypeNode(type) ||
+      ts.isConstructorTypeNode(type) ||
+      ts.isLiteralTypeNode(type) ||
+      type.kind === ts.SyntaxKind.UndefinedKeyword
     );
+  }
+  /** Whether a type is an intersection, or can be one: what a type parameter
+   * or a computed type extends counts. */
+  const intersects = (type: ts.Type): boolean => {
+    const plain = checker.getApparentType(checker.getNonNullableType(type));
+    return (
+      plain.isIntersection() ||
+      (plain.isUnion() && plain.types.some(intersects))
+    );
+  };
+  /** Whether the type a declaration gives is written there, order and all. */
+  const declaresOrder = (declaration: ts.Declaration, depth: number) => {
+    if (ts.isFunctionLike(declaration) && !ts.isAccessor(declaration))
+      return true;
+    const type = writtenType(declaration);
+    if (type) return ordered(type);
+    const { initializer } = declaration as { initializer?: ts.Expression };
+    return (
+      ts.isVariableDeclaration(declaration) &&
+      !!initializer &&
+      writtenOrder(initializer, depth + 1)
+    );
+  };
+  /**
+   * Whether the order of all that a value's type merges is written where the
+   * value comes from. Nothing else is known to say it: a type inferred from a
+   * union merges its members in the order the compiler met them.
+   */
+  function writtenOrder(value: ts.Expression, depth = 0): boolean {
+    if (depth > 50) return false;
+    const type = checker.getTypeAtLocation(value);
+    if (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value))
+      return writtenOrder(value.expression, depth + 1);
+    if (ts.isAsExpression(value) || ts.isTypeAssertionExpression(value))
+      return ordered(value.type);
+    if (ts.isCallExpression(value) || ts.isNewExpression(value)) {
+      const { declaration } = checker.getResolvedSignature(value) ?? {};
+      return !!declaration && ordered(writtenType(declaration));
+    }
+    const member = ts.isPropertyAccessExpression(value);
+    if (!member && !ts.isIdentifier(value)) return false;
+    let symbol = checker.getSymbolAtLocation(member ? value.name : value);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias)
+      symbol = checker.getAliasedSymbol(symbol);
+    if (!symbol?.declarations?.length) return false;
+    // Narrowed to a type its declaration does not name.
+    const declared = checker.getNonNullableType(
+      checker.getTypeOfSymbol(symbol),
+    );
+    const now = checker.getNonNullableType(type);
+    if (
+      now !== declared &&
+      !(declared.isUnion() && declared.types.includes(now))
+    )
+      return false;
+    if (!symbol.declarations.every((one) => declaresOrder(one, depth)))
+      return false;
+    if (!member) return true;
+    // Merged by the owner's type, or by one that it extends.
+    return intersects(checker.getTypeAtLocation(value.expression))
+      ? writtenOrder(value.expression, depth + 1)
+      : symbol.declarations.length === 1;
+  }
   /**
    * For each intersection with several callable members, the overloads of all
    * of them: the compiler's own list leaves out one identical to another's.
@@ -113,29 +179,28 @@ export function mergedOverloads(checker: ts.TypeChecker) {
             value.parameters.some((parameter) => !writtenType(parameter)),
         );
         return left.length > 1 && (callback || severalResults(left));
-      }) && mergesUnion(call.expression)
+      }) && !writtenOrder(call.expression)
     );
   }
 
   // ----- a type computed from one overload (`ReturnType<…>`) -----
-  /** `infer` in a pattern as what a function gives. */
-  const infersResult = (pattern: ts.Node): boolean =>
-    ts.isFunctionLike(pattern)
-      ? !!pattern.type && infers(pattern.type, false)
-      : !!ts.forEachChild(pattern, (part) => infersResult(part) || undefined);
+  const infers = (pattern: ts.Node): boolean =>
+    ts.isInferTypeNode(pattern) ||
+    !!ts.forEachChild(pattern, (part) => infers(part) || undefined);
+  /** Whether a type is of several overloads that nobody put in an order. */
+  const severalOverloads = (type: ts.TypeNode) =>
+    mergedSignatures(
+      checker.getTypeAtLocation(type),
+      ts.SignatureKind.Call,
+    ).some(severalResults);
   /** The compiler infers from one overload of a function, the last. */
   function undecidedType(node: ts.Node): boolean {
     if (ts.isConditionalTypeNode(node))
-      return infersResult(node.extendsType) && mergesUnion(node.checkType);
+      return infers(node.extendsType) && severalOverloads(node.checkType);
     return (
       ts.isTypeReferenceNode(node) &&
       declaredBy(node).some(ts.isTypeAliasDeclaration) &&
-      !!node.typeArguments?.some((argument) =>
-        mergedSignatures(
-          checker.getTypeAtLocation(argument),
-          ts.SignatureKind.Call,
-        ).some(severalResults),
-      )
+      !!node.typeArguments?.some(severalOverloads)
     );
   }
 
