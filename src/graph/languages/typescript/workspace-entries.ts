@@ -31,6 +31,13 @@ const inputExtension = /\.[cm]?[jt]sx?$/;
 const declaration = /\.d\.(?:ts|mts|cts)$/;
 const outputExtension = /\.(?:[cm]?js|jsx|d\.[cm]?ts)$/;
 
+/** A config that writes files, and its place among all configs read. */
+interface Writer {
+  readonly order: number;
+  readonly config: string;
+  readonly parsed: ts.ParsedCommandLine;
+}
+
 /** Invert the compiler's per-input emit names using the captured config. */
 export function workspaceEntries(
   manifests: readonly Manifest[],
@@ -59,6 +66,7 @@ export function workspaceEntries(
     Map<string, string[]>
   >();
   const emitted = new Map<string, UnbuiltEntry | null>();
+  let writers: ReadonlyMap<string, readonly Writer[]> | undefined;
   const commonRootProven = new WeakMap<ts.ParsedCommandLine, boolean>();
   return {
     available: configs.size > 0 || packages.size > 0,
@@ -175,16 +183,32 @@ export function workspaceEntries(
       emitted.set(output, (known = emitterOf(output) ?? null));
     return known ?? undefined;
   }
-  function emitterOf(output: string): UnbuiltEntry | undefined {
-    let found: UnbuiltEntry | undefined;
+  /** The configs that write files, by each folder they write them below. */
+  function writersInto() {
+    const found = new Map<string, Writer[]>();
+    let order = 0;
     for (const [config, parsed] of parsedConfigs) {
       const { outDir, declarationDir, noEmit, outFile } = parsed.options;
-      if (
-        noEmit ||
-        outFile ||
-        ![outDir, declarationDir].some((dir) => dir && below(output, dir))
-      )
-        continue;
+      if (noEmit || outFile) continue;
+      const writer = { order: order++, config, parsed };
+      for (const dir of new Set([outDir, declarationDir]))
+        if (dir) found.set(dir, [...(found.get(dir) ?? []), writer]);
+    }
+    return found;
+  }
+  /** Those that can write a file, in the order the configs were read. */
+  function writersOf(output: string): Writer[] {
+    writers ??= writersInto();
+    const found = new Set<Writer>();
+    for (let dir = output; dir !== "/" && dir !== "."; ) {
+      dir = posix.dirname(dir);
+      for (const writer of writers.get(dir) ?? []) found.add(writer);
+    }
+    return [...found].sort((a, b) => a.order - b.order);
+  }
+  function emitterOf(output: string): UnbuiltEntry | undefined {
+    let found: UnbuiltEntry | undefined;
+    for (const { config, parsed } of writersOf(output)) {
       // 18003: the config has no inputs, so it writes nothing.
       if (parsed.errors.some(({ code }) => code !== 18003)) return undefined;
       for (const file of emitting(parsed, output)) {
