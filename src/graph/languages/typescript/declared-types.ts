@@ -30,12 +30,11 @@ export function declareNamedTypes(
   };
   // program-reader: declared-types (scoped-readers.ts PROGRAM_READERS)
   const files = program.getSourceFiles();
-  const own = (file: ts.SourceFile) => !program.isSourceFileDefaultLibrary(file);
+  const own = (file: ts.SourceFile) =>
+    !program.isSourceFileDefaultLibrary(file);
   for (const source of [
     ...files.filter((file) => !own(file)),
-    ...files
-      .filter(own)
-      .sort((a, b) => compare(a.fileName, b.fileName)),
+    ...files.filter(own).sort((a, b) => compare(a.fileName, b.fileName)),
   ])
     source.statements.forEach(visit);
 }

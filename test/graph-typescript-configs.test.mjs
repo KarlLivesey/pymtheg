@@ -493,10 +493,11 @@ const alikeProjects = (apart) => {
   });
   // Overloads of a global merge in the order a project loads their files.
   const overload = (name) =>
-    `export {};\ndeclare global {\n  interface ${name} { go(): void }\n  function select(n: number): ${name};\n}\n`;
+    `export {};\ndeclare global {\n  interface ${name} { go(): void; still(): void }\n  function select(n: number): ${name};\n}\n`;
+  // Which member of a union an inference takes does not follow that order.
   const ordered = (name, first, second) => ({
     [`${name}/tsconfig.json`]: config(),
-    [`${name}/use.ts`]: `import "../order/${first}";\nimport "../order/${second}";\nselect(1).go();\n`,
+    [`${name}/use.ts`]: `import "../order/${first}";\nimport "../order/${second}";\nselect(1).go();\ndeclare function given<T>(take: (value: T) => void): T;\ntype Each<T> = T extends unknown ? (value: T) => void : never;\ndeclare const either: Each<One | Two>;\ngiven(either).still();\n`,
   });
   const beside = (name) => ({
     [`${name}/tsconfig.json`]: JSON.stringify({
@@ -656,6 +657,8 @@ test("projects of the same settings share a program where nothing tells them apa
         ["way-b/src/use.ts", "dep"],
         ["order-a/use.ts", "go"],
         ["order-b/use.ts", "go"],
+        ["order-a/use.ts", "still"],
+        ["order-b/use.ts", "still"],
         ["keyed/use.ts", "start"],
         ["beside-a/use.ts", "local"],
         ["beside-b/use.ts", "local"],
@@ -682,6 +685,8 @@ test("projects of the same settings share a program where nothing tells them apa
     // The overloads of the file loaded last come first.
     "order/two.ts#global.Two.go",
     "order/one.ts#global.One.go",
+    "order/two.ts#global.Two.still",
+    "order/two.ts#global.Two.still",
     null,
     "beside-a/local.d.ts#local",
     "beside-b/local.d.ts#local",

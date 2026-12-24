@@ -24,10 +24,10 @@ import type { LanguageModule } from "../dist/graph/types.js";
 import type { LanguageRegistry } from "../dist/graph/registry.js";
 import type { SqliteGraphStore } from "../dist/graph/store.js";
 
-/** One round of edits (path → text) and what its re-index must show. */
+/** One round of edits (path → text, null: removed) and what its re-index must show. */
 export interface EditStep {
   name: string;
-  edit: Record<string, string>;
+  edit: Record<string, string | null>;
   scoped?: boolean;
   reused?: boolean;
   /** How many files the re-index extracts. */
@@ -137,7 +137,9 @@ export async function equalAfterEdits(
     // checks for every language. Every index after it is compared.
     await indexProject(root, registry, graphStore.graphStorage(incremental));
     for (const step of steps) {
-      for (const [path, text] of Object.entries(step.edit)) write(path, text);
+      for (const [path, text] of Object.entries(step.edit))
+        if (text === null) rmSync(join(root, path));
+        else write(path, text);
       const report = await compare(
         step.name,
         step.scoped,
