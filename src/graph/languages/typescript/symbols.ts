@@ -433,7 +433,8 @@ const DATA = new Set<ts.SyntaxKind>([
 function isInlineCallable(node: ts.Node): boolean {
   // A type in a JSDoc comment is not walked, so nothing in it has a key.
   if (node.flags & ts.NodeFlags.JSDoc) return false;
-  if (ts.isPropertySignature(node)) return !!node.type && !DATA.has(node.type.kind);
+  if (ts.isPropertySignature(node))
+    return !!node.type && !DATA.has(node.type.kind);
   if (ts.isMethodSignature(node)) return true;
   if (ts.isPropertyAssignment(node) && DATA.has(unwrap(node.initializer).kind))
     return false;
