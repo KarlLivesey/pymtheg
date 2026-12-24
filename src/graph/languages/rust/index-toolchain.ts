@@ -348,7 +348,16 @@ export function decideToolchain(
       .at(-1)!
       .trim();
     const turns = (at: ReturnType<Places>) =>
-      exchanged(second ? pairsBehind : pairs, at, file, target, library, called, enclosing, second);
+      exchanged(
+        second ? pairsBehind : pairs,
+        at,
+        file,
+        target,
+        library,
+        called,
+        enclosing,
+        second,
+      );
     if (!second)
       return turns(
         places(file, [
