@@ -352,7 +352,11 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
       // A source outside the folder of the inputs moves the output only if a
       // file in it can lead there.
       await graph.write("tsconfig.json", config());
-      await graph.write("tool.js", "export const tool = 1;");
+      await graph.write("src/b.ts", "export {};");
+      await graph.write(
+        "tool.js",
+        'import { open } from "./dist/a.js"; open();',
+      );
       for (const [first, target] of [
         ["", "src/a.ts#open"],
         ["/* don't */ export const path = '../tool.js'; ", "src/a.ts#open"],
@@ -361,7 +365,7 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
       ]) {
         await graph.write("src/a.ts", first + plain);
         clean(await graph.reindex());
-        const call = open();
+        const call = graph.link("tool.js", "open", "calls");
         assert.equal(
           call.resolution === "resolved" ? graph.target(call) : null,
           target,
