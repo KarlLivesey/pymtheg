@@ -17,7 +17,6 @@ import {
   meanings,
   named,
   outside,
-  sameForm,
   withoutLengths,
   type Node,
   type Site,
@@ -162,17 +161,15 @@ export function exchanges(
   };
   const unify = (a: Type, b: Type, out: Set<Pair>) => {
     // A method is found through what holds a value (`Box<A>` beside `B`): then
-    // any type written in the one can stand for any in the other. Two tuples,
-    // or two of one type, hold theirs by position where they are written
-    // alike: what is the same in both is then in no doubt.
-    const within =
-      behind &&
-      !(
-        (a.is.length + b.is.length === 0 ||
-          a.is.some((node) => b.is.includes(node))) &&
-        sameForm(a, b)
-      );
-    const [some, others] = within ? [heads(a), heads(b)] : [a.is, b.is];
+    // any type written in the one can stand for any in the other. Two of one
+    // type, or two tuples as long, hold theirs by position: what is alike in
+    // both is then in no doubt.
+    const alike =
+      a.is.length + b.is.length === 0
+        ? a.args.length === b.args.length
+        : a.is.some((node) => b.is.includes(node));
+    const [some, others] =
+      behind && !alike ? [heads(a), heads(b)] : [a.is, b.is];
     for (const from of some)
       for (const to of others) {
         if (from === to) continue;
@@ -183,6 +180,8 @@ export function exchanges(
       }
     a.args.forEach((each, i) => {
       if (b.args[i]) unify(each, b.args[i], out);
+      // The same type has something there that is not written.
+      else if (behind && alike) unify(leaf(heads(each)), leaf([ANY]), out);
     });
   };
   interface Version {
