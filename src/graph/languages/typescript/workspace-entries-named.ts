@@ -33,6 +33,8 @@ interface Leading {
   /** Where its aliases are read from. */
   readonly folder: string;
   readonly options: ts.CompilerOptions;
+  /** What it says beside its aliases, as text. */
+  readonly says: string;
 }
 /** The options that decide where a module name leads. */
 const resolving = (
@@ -40,27 +42,61 @@ const resolving = (
     optionDeclarations: { name: string; affectsModuleResolution?: true }[];
   }
 ).optionDeclarations
-  .filter((option) => option.affectsModuleResolution)
+  .filter((option) => option.affectsModuleResolution && option.name !== "paths")
   .map(({ name }) => name);
-/** The configs that can lead a package name elsewhere: one of those that say
- * the same, as all that extend one base do. */
+
+/**
+ * The configs that can lead a package name elsewhere: by each alias they
+ * have, and by conditions. Of those that say the same, one: all that extend
+ * one base do.
+ */
 function leadingConfigs(
   parsedConfigs: ReadonlyMap<string, ts.ParsedCommandLine>,
-): Leading[] {
-  const found = new Map<string, Leading>();
+) {
+  const byAlias = new Map<string, Leading[]>();
+  const byConditions = new Map<string, Leading>();
+  const known = new Set<string>();
   for (const [config, { options }] of parsedConfigs) {
-    if (!options.paths && !options.customConditions?.length) continue;
-    const { baseUrl, pathsBasePath } = options;
+    const { baseUrl, pathsBasePath, paths, customConditions } = options;
+    if (!paths && !customConditions?.length) continue;
     const folder =
       baseUrl ??
       (typeof pathsBasePath === "string"
         ? pathsBasePath
         : posix.dirname(config));
-    const says = resolving.map((name) => options[name] ?? null);
-    const key = JSON.stringify([options.paths ? folder : null, says]);
-    if (!found.has(key)) found.set(key, { config, folder, options });
+    const says = JSON.stringify(resolving.map((name) => options[name] ?? null));
+    if (customConditions?.length && !byConditions.has(says)) {
+      const others = { ...options };
+      delete others.paths;
+      byConditions.set(says, { config, folder, options: others, says });
+    }
+    const all = JSON.stringify([folder, says, paths]);
+    if (!paths || known.has(all)) continue;
+    known.add(all);
+    for (const alias of Object.keys(paths))
+      byAlias.set(alias, [
+        ...(byAlias.get(alias) ?? []),
+        { config, folder, options, says },
+      ]);
   }
-  return [...found.values()];
+  /** Those with an alias for this name, one of each that lead it alike. */
+  return (specifier: string) => {
+    const found = new Map<string, { mapped: boolean; leading: Leading }>();
+    for (const [alias, configs] of byAlias) {
+      if (!matchesPathAlias(specifier, [alias])) continue;
+      for (const leading of configs) {
+        const { folder, says } = leading;
+        const paths = Object.entries(leading.options.paths!).filter(([each]) =>
+          matchesPathAlias(specifier, [each]),
+        );
+        const key = JSON.stringify([folder, says, paths]);
+        if (!found.has(key)) found.set(key, { mapped: true, leading });
+      }
+    }
+    for (const [says, leading] of byConditions)
+      found.set(says, { mapped: false, leading });
+    return [...found.values()];
+  };
 }
 
 export function namedSources(
@@ -74,7 +110,7 @@ export function namedSources(
       path,
     ]),
   );
-  const leading = leadingConfigs(parsedConfigs);
+  const leadingFor = leadingConfigs(parsedConfigs);
   const known = new Map<string, readonly [string, string] | null>();
   /** The one source named for `specifier`, and the file that names it. */
   function namedFor(
@@ -82,21 +118,23 @@ export function namedSources(
     root: string,
     from: string,
     host: ts.ModuleResolutionHost,
+    mode: ts.ResolutionMode,
   ) {
-    const key = `${root}\0${specifier}`;
+    const key = `${root}\0${specifier}\0${mode}`;
     const before = known.get(key);
     if (before !== undefined) return before;
     const named = new Map<string, string>();
-    for (const { config, folder, options } of leading) {
-      const { paths, customConditions } = options;
-      const mapped = matchesPathAlias(specifier, Object.keys(paths ?? {}));
-      if (!mapped && !customConditions?.length) continue;
+    for (const { mapped, leading } of leadingFor(specifier)) {
+      const { config, folder, options } = leading;
       count("typescript.namedSources");
       const file = ts.resolveModuleName(
         specifier,
         mapped ? posix.join(folder, "index.ts") : from,
         options,
         host,
+        undefined,
+        undefined,
+        mode,
       ).resolvedModule?.resolvedFileName;
       const source = file && (host.realpath?.(file) ?? file);
       if (
@@ -121,8 +159,9 @@ export function namedSources(
     outputs: readonly string[],
     from: string,
     host: ts.ModuleResolutionHost,
+    mode: ts.ResolutionMode,
   ): UnbuiltEntry | undefined => {
-    const [source, by] = namedFor(specifier, root, from, host) ?? [];
+    const [source, by] = namedFor(specifier, root, from, host, mode) ?? [];
     const output =
       source && outputs.find((path) => samePath(root, path, source));
     return output

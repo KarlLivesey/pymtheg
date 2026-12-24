@@ -396,7 +396,34 @@ test("the checkout names the source of a package entry that is not built", async
       "packages/checked/test/tsconfig.json":
         '{"compilerOptions":{"module":"ESNext","moduleResolution":"node"}}',
       "packages/checked/test/own.ts": 'import { open } from "checked"; open();',
-      "use.ts": ["conditions", "conditions/web", "mapped", "twice", "checked"]
+      // Two configs that only check, and disagree on what the output is of.
+      ...lib("apart", "./dist/index.js", ["index.ts", "../examples/index.ts"]),
+      "packages/apart/tsconfig.json":
+        '{"compilerOptions":{"rootDir":"./src","outDir":"dist","declaration":true,"noEmit":true},"include":["src"]}',
+      "packages/apart/examples/tsconfig.json":
+        '{"extends":"../tsconfig.json","compilerOptions":{"rootDir":"."},"include":["."]}',
+      // Which of two files a package's own name is, as the code loads it.
+      "packages/both/package.json":
+        '{"name":"both","exports":{".":{"import":"./esm.mjs","require":"./index.js"}}}',
+      "packages/both/esm.mjs": "export function open() {}",
+      "packages/both/index.js":
+        "function open() {}\nmodule.exports = { open };",
+      "packages/both/test/tsconfig.json":
+        '{"compilerOptions":{"module":"commonjs","moduleResolution":"node","allowJs":true}}',
+      "packages/both/test/required.js":
+        'const { open } = require("both"); open();',
+      "packages/both/test/compiled.ts": 'import { open } from "both"; open();',
+      "packages/both/modules/tsconfig.json":
+        '{"compilerOptions":{"module":"esnext","moduleResolution":"node"}}',
+      "packages/both/modules/own.ts": 'import { open } from "both"; open();',
+      "use.ts": [
+        "conditions",
+        "conditions/web",
+        "mapped",
+        "twice",
+        "checked",
+        "apart",
+      ]
         .map(
           (name, at) => `import { open as o${at} } from "${name}"; o${at}();`,
         )
@@ -410,14 +437,23 @@ test("the checkout names the source of a package entry that is not built", async
         return call.resolution === "resolved" ? graph.target(call) : null;
       };
       assert.deepEqual(
-        [0, 1, 2, 3, 4].map((at) => target("use.ts", `o${at}`)),
+        [0, 1, 2, 3, 4, 5].map((at) => target("use.ts", `o${at}`)),
         [
           "packages/conditions/src/index.ts#open",
           null,
           "packages/mapped/src/index.ts#open",
           null,
           "packages/checked/src/index.ts#open",
+          null,
         ],
+      );
+      assert.deepEqual(
+        ["test/required.js", "test/compiled.ts", "modules/own.ts"].map((file) =>
+          target(`packages/both/${file}`, "open"),
+        ),
+        ["index.js", "index.js", "esm.mjs"].map(
+          (file) => `packages/both/${file}#open`,
+        ),
       );
       assert.equal(
         target("packages/checked/test/own.ts", "open"),
