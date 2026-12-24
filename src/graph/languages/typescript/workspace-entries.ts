@@ -3,6 +3,8 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { count } from "../../work.js";
 import { matchesPathAlias, relativeSpecifier } from "./project-paths.js";
+import { parseWithinLimit } from "./nesting-limit.js";
+import { moduleNames } from "./module-names.js";
 import type { Manifest } from "./workspace.js";
 import {
   below,
@@ -13,7 +15,7 @@ import {
 export { entryProvenance } from "./workspace-entries-provenance.js";
 
 export interface UnbuiltEntry {
-  proof: "tsconfig-emit" | "project-reference";
+  proof: "tsconfig-emit" | "project-reference" | "named-source";
   build: string;
   assumed?: true;
   stripInternal?: true;
@@ -43,6 +45,7 @@ interface JsonImport {
   specifier: string;
 }
 
+/** A config that writes files, and its place among all configs read. */
 interface Writer {
   order: number;
   config: string;
@@ -70,28 +73,23 @@ export function workspaceEntries(
     string,
     { paths: Set<string>; patterns: string[][] }
   >();
-  const internalSources = new Map<string, boolean>();
   const cache = new Map<string, OutputProof | null>();
   const inputsByOutput = new WeakMap<
     ts.ParsedCommandLine,
     Map<string, string[]>
   >();
+  const emitted = new Map<string, UnbuiltEntry | null>();
   let writers: ReadonlyMap<string, readonly Writer[]> | undefined;
+  let stripping: readonly string[] | undefined;
   let imports: readonly JsonImport[] | undefined;
   const commonRootProven = new WeakMap<ts.ParsedCommandLine, boolean>();
-  const nativeConfigs = new WeakMap<
-    ts.ParsedCommandLine,
-    ts.ParsedCommandLine
-  >();
-  const declarationsByStem = new Set(
-    [...captured.keys()]
-      .filter((file) => declaration.test(file))
-      .map((file) => posix.basename(file).replace(declaration, "")),
-  );
   return {
     available: configs.size > 0 || packages.size > 0,
     explicitEntry,
+    declaredOutput,
     emittedFrom,
+    ownPackage,
+    strips,
     proof(root: string, output: string, plainOnly: boolean) {
       // A missing JavaScript entry cannot be checked with the options and
       // types of the TypeScript source that would emit it.
@@ -102,32 +100,19 @@ export function workspaceEntries(
       cache.set(key, match ?? null);
       return match;
     },
-    forReference(parsed: ts.ParsedCommandLine) {
-      if (!parsed.options.composite || parsed.options.outFile) return parsed;
-      let result = nativeConfigs.get(parsed);
-      if (!result) {
-        // The IDE redirect always prefers source, even over a real .d.ts.
-        // Composite fixes the common root, so removing a built input from the
-        // redirect inventory cannot change the remaining output names.
-        const fileNames = parsed.fileNames.filter(
-          (file) =>
-            declaration.test(file) ||
-            !declarationsByStem.has(
-              posix.basename(file, posix.extname(file)),
-            ) ||
-            !ts
-              .getOutputFileNames(parsed, file, false)
-              .some((output) => declaration.test(output) && files.has(output)),
-        );
-        result =
-          fileNames.length === parsed.fileNames.length
-            ? parsed
-            : { ...parsed, fileNames };
-        nativeConfigs.set(parsed, result);
-      }
-      return result;
-    },
   };
+
+  /** The folder of a file's own package, if that has this name and says in
+   * `exports` what the name leads to. */
+  function ownPackage(specifier: string, from: string) {
+    const root = packageOf(from);
+    const { name, exports } = packages.get(root ?? "")?.json ?? {};
+    return typeof name === "string" &&
+      exports &&
+      (specifier === name || specifier.startsWith(name + "/"))
+      ? root
+      : undefined;
+  }
 
   function explicitEntry(root: string, output: string) {
     const manifest = packages.get(root);
@@ -229,7 +214,7 @@ export function workspaceEntries(
   }
 
   /**
-   * The one source that the compiler writes to a missing file, by the output
+   * The one source that the compiler writes to a file, by the output
    * folders of the configs; undefined if two sources could give it, or a
    * config with that folder has errors or inputs that do not say its common
    * folder. Only configs whose settings the checkout holds are asked: one
@@ -237,8 +222,13 @@ export function workspaceEntries(
    * also where it could name another source.
    */
   function emittedFrom(output: string): UnbuiltEntry | undefined {
+    let known = emitted.get(output);
+    if (known === undefined)
+      emitted.set(output, (known = emitterOf(output) ?? null));
+    return known ?? undefined;
+  }
+  function emitterOf(output: string): UnbuiltEntry | undefined {
     let found: UnbuiltEntry | undefined;
-    if (files.has(output)) return undefined;
     for (const { config, parsed } of writersOf(output)) {
       // 18003: the config has no inputs, so it writes nothing.
       if (parsed.errors.some(({ code }) => code !== 18003)) return undefined;
@@ -283,42 +273,49 @@ export function workspaceEntries(
       if (!declaration.test(file) && !below("/" + file, root)) return false;
     }
     // An imported JSON file is an input too, wherever it lies.
-    const { paths, baseUrl } = parsed.options;
+    const { paths = {}, baseUrl } = parsed.options;
+    const { files: named = [], include = [] } = (parsed.raw ?? {}) as {
+      files?: unknown[];
+      include?: unknown[];
+    };
+    const json = (path: unknown) =>
+      typeof path === "string" && path.endsWith(".json");
     return (
       !compiler.getResolveJsonModule(parsed.options) ||
-      (imports ??= jsonImports()).every(({ from, specifier }) =>
-        relativeSpecifier(specifier)
-          ? below(posix.join(posix.dirname(from), specifier), root)
-          : !baseUrl &&
-            !specifier.startsWith("#") &&
-            !matchesPathAlias(specifier, Object.keys(paths ?? {})),
-      )
+      // One that the config names, or an alias leads to, may lie anywhere.
+      (![...named, ...include, ...Object.values(paths).flat()].some(json) &&
+        (imports ??= jsonImports()).every(({ from, specifier }) =>
+          relativeSpecifier(specifier)
+            ? below(posix.join(posix.dirname(from), specifier), root)
+            : !baseUrl &&
+              !specifier.startsWith("#") &&
+              !matchesPathAlias(specifier, Object.keys(paths)),
+        ))
     );
   }
   /** Every import of a JSON file in the checkout. */
   function jsonImports() {
     const found: JsonImport[] = [];
-    for (const [path, text] of captured)
-      if (inputExtension.test(path) && text.includes(".json"))
-        for (const { fileName } of ts.preProcessFile(text, true, true)
-          .importedFiles)
-          if (fileName.endsWith(".json"))
-            found.push({ from: "/" + path, specifier: fileName });
+    for (const [path, text] of captured) {
+      if (!inputExtension.test(path) || !text.includes(".json")) continue;
+      const parsed = parseWithinLimit(path, text, ts.ScriptTarget.Latest, true);
+      // A file past the nesting limit fails, and says nothing.
+      if ("failure" in parsed) continue;
+      for (const specifier of moduleNames(parsed.source))
+        if (specifier.endsWith(".json"))
+          found.push({ from: "/" + path, specifier });
+    }
     return found;
   }
 
-  function mayStrip(root: string) {
-    let present = internalSources.get(root);
-    if (present === undefined) {
-      present = false;
-      for (const [path, text] of captured)
-        if (below("/" + path, root) && text.includes("@internal")) {
-          present = true;
-          break;
-        }
-      internalSources.set(root, present);
-    }
-    return present;
+  /** Whether a config over this package leaves out `@internal` members. */
+  function strips(root: string) {
+    stripping ??= [...parsedConfigs]
+      .filter(([, { options }]) => options.stripInternal)
+      .map(([path]) => path);
+    return stripping.some(
+      (path) => below(root, posix.dirname(path)) || below(path, root),
+    );
   }
 
   function find(
@@ -329,12 +326,15 @@ export function workspaceEntries(
     const manifest = packages.get(root);
     if (!manifest || packageOf(output) !== root) return undefined;
     const matches: UnbuiltEntry[] = [];
+    let written = false;
     // Without a plain tsc build, a package config maps only an output the
     // manifest declares (types, main, exports, typesVersions), by the
     // compiler's own outDir/rootDir emit names (assumption-marked).
     const declared = declaredOutput(root, output);
     for (const config of configs.get(root) ?? []) {
       if (config.assumed && (plainOnly || !declared)) continue;
+      // A config that writes nothing speaks only where none that writes does.
+      if (config.parsed.options.noEmit && written) continue;
       const { parsed } = config;
       const { options } = parsed;
       const folder = options.declarationDir ?? options.outDir;
@@ -351,12 +351,7 @@ export function workspaceEntries(
         if (!options.rootDir && !options.composite) {
           if (!closedCommonRoot(parsed)) return false;
         }
-        // A re-export can pull in a source outside the configured input set.
-        const sourceRoot = config.assumed
-          ? (options.rootDir ??
-            (options.composite ? posix.dirname(config.path) : "/"))
-          : "/";
-        if (options.stripInternal && mayStrip(sourceRoot)) return false;
+        written ||= !options.noEmit;
         matches.push({
           proof: "tsconfig-emit",
           build: config.build,

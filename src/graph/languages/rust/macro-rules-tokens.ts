@@ -40,6 +40,14 @@ export const isScopeNeutralMacro = (name: string): boolean =>
   consumingBuiltins.has(name) ||
   FIRST_PIECE_ONLY.has(name);
 
+/** The standard macros of `std::fmt`: they borrow what they show, and decide
+ * no type of it, as `assert_eq!` and `dbg!` can. */
+const SHOWING = new Set(
+  "format print println eprint eprintln write writeln panic".split(" "),
+);
+export const onlyShows = (path: string): boolean =>
+  SHOWING.has(standardFormatName(path) ?? "");
+
 export const standardFormatName = (path: string): string | null => {
   const m = /^(?:(?:::)?(?:std|core|alloc)::)?([a-z_]+)$/.exec(path);
   return m && (formatStandardMacros.has(m[1]!) || FIRST_PIECE_ONLY.has(m[1]!))
