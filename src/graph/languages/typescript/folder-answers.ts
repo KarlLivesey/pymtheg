@@ -52,7 +52,8 @@ export const foldersOf = (model: ProjectModel, { directory }: ProjectGroup) =>
  */
 export function typePackages(model: ProjectModel, group: ProjectGroup): string {
   const host = model.asking(group);
-  const { types: _, ...options } = group.options;
+  const options = { ...group.options };
+  delete options.types;
   const names = ts.getAutomaticTypeDirectiveNames(options, host);
   const found = host.resolveTypeReferenceDirectiveReferences!(
     names,

@@ -468,9 +468,7 @@ export function rememberResolutions(
     once(
       memo.types,
       file,
-      names.map((name) =>
-        typeof name === "string" ? name : (name as ts.FileReference).fileName,
-      ),
+      names.map((name) => (typeof name === "string" ? name : name.fileName)),
       () => own.resolveTypeReferenceDirectiveReferences(names, file, ...rest),
     );
 }

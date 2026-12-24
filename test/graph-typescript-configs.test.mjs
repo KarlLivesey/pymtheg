@@ -417,21 +417,26 @@ const alikeProjects = (apart) => {
     }),
     [`${name}/use.ts`]: 'import { viaExports } from "kit";\nviaExports();\n',
   });
-  const alias = (name) => ({
-    [`${name}/tsconfig.json`]: config({ paths: { "~/*": ["./src/*"] } }),
+  const alias = (name, options) => ({
+    [`${name}/tsconfig.json`]: config({
+      paths: { "~/*": ["./src/*"] },
+      ...options,
+    }),
     [`${name}/src/dep.ts`]: "export function dep(): void {}\n",
     [`${name}/src/use.ts`]: 'import { dep } from "~/dep";\ndep();\n',
   });
-  // A type package in each project's own version: that only a file names, or
-  // loaded by itself; and in folders without a config, whose options are the
-  // very same. With settings no other project has: the compiler looks from
-  // the folder of the first project of a program, and only then from the file's.
+  // A type package in each project's own version, that only a file names:
+  // the project's own, or an installed one all load. Without a config the
+  // options are the very same. With settings no other project has: the
+  // compiler looks from the folder of the first project of a program, and only
+  // then from the file's.
   const versioned = (name, version, options) => ({
     ...(options
       ? { [`${name}/tsconfig.json`]: config({ target: "es2019", ...options }) }
       : { [`${name}/package.json`]: JSON.stringify({ name }) }),
-    [`${name}/use.ts`]:
-      '/// <reference types="named" />\nnamed();\nexport {};\n',
+    [`${name}/use.ts`]: options
+      ? '/// <reference types="named" />\nnamed();\nexport {};\n'
+      : 'import "names";\nnamed();\n',
     [`${name}/node_modules/@types/named/package.json`]: JSON.stringify({
       name: "@types/named",
       version,
@@ -439,6 +444,10 @@ const alikeProjects = (apart) => {
     }),
     [`${name}/node_modules/@types/named/index.d.ts`]:
       "declare function named(): void;\n",
+  });
+  const way = (name) => ({
+    ...alias(name, { target: "es2018" }),
+    [`${name}/src/use.ts`]: 'import { dep } from "../../way/common";\ndep();\n',
   });
   // Both install one version of a package, which re-exports another one that
   // each has in a version of its own.
@@ -516,6 +525,13 @@ const alikeProjects = (apart) => {
     ...versioned("found-b", "2.0.0", {}),
     ...versioned("loose-a", "1.0.0"),
     ...versioned("loose-b", "2.0.0"),
+    "node_modules/names/package.json": '{"name":"names","types":"index.d.ts"}',
+    "node_modules/names/index.d.ts":
+      '/// <reference types="named" />\nexport {};\n',
+    // A file both load names what each one's `paths`, written alike, lead to.
+    "way/common.ts": 'export { dep } from "~/dep";\n',
+    ...way("way-a"),
+    ...way("way-b"),
     "order/tsconfig.json": config(),
     "order/one.ts": overload("One"),
     "order/two.ts": overload("Two"),
@@ -616,6 +632,8 @@ test("projects of the same settings share a program where nothing tells them apa
         ["own-b/lib/use.ts", "self"],
         ["alias-a/src/use.ts", "dep"],
         ["alias-b/src/use.ts", "dep"],
+        ["way-a/src/use.ts", "dep"],
+        ["way-b/src/use.ts", "dep"],
         ["order-a/use.ts", "go"],
         ["order-b/use.ts", "go"],
         ["keyed/use.ts", "start"],
@@ -626,7 +644,7 @@ test("projects of the same settings share a program where nothing tells them apa
     return result;
   };
   const alone = await analysed(alikeProjects(true));
-  assert.equal(alone.programs, 36);
+  assert.equal(alone.programs, 39);
   const shared = await analysed(alikeProjects(false));
   assert.ok(shared.programs < alone.programs - 2, `${shared.programs}`);
   assert.deepEqual(shared.targets, [
@@ -639,6 +657,8 @@ test("projects of the same settings share a program where nothing tells them apa
     "own-b/lib/index.ts#self",
     "alias-a/src/dep.ts#dep",
     "alias-b/src/dep.ts#dep",
+    "way-a/src/dep.ts#dep",
+    "way-b/src/dep.ts#dep",
     // The overloads of the file loaded last come first.
     "order/two.ts#global.Two.go",
     "order/one.ts#global.One.go",

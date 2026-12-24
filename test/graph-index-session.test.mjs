@@ -706,7 +706,8 @@ test("seeded edits through one production session each equal a cold index", asyn
         ["an edit", { "a/use.ts": `${use}env();\n` }, 1, "11131", "1113-"],
       ]) {
         for (const [path, text] of Object.entries(files))
-          if (text === null) rmSync(join(places.root, path), { recursive: true });
+          if (text === null)
+            rmSync(join(places.root, path), { recursive: true });
           else places.write(path, text);
         assert.equal(await indexed(name), programs, name);
         assert.deepEqual(

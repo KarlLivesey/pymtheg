@@ -145,7 +145,9 @@ export function projectRuns(
       return;
     }
     const key =
-      folders.get(same)!.size > 1 && !sharingTesting.withoutGuess ? same + typePackages(model, group) : same;
+      folders.get(same)!.size > 1 && !sharingTesting.withoutGuess
+        ? same + typePackages(model, group)
+        : same;
     const size = model.sourceSize(group);
     const last = open.get(key);
     if (
