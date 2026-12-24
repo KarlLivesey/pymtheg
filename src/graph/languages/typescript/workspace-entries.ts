@@ -77,7 +77,6 @@ export function workspaceEntries(
     string,
     { paths: Set<string>; patterns: string[][] }
   >();
-  const internalSources = new Map<string, boolean>();
   const cache = new Map<string, OutputProof | null>();
   const inputsByOutput = new WeakMap<
     ts.ParsedCommandLine,
@@ -377,24 +376,9 @@ export function workspaceEntries(
     stripping ??= [...parsedConfigs]
       .filter(([, { options }]) => options.stripInternal)
       .map(([path]) => path);
-    return (
-      stripping.some(
-        (path) => below(root, posix.dirname(path)) || below(path, root),
-      ) && mayStrip(root)
+    return stripping.some(
+      (path) => below(root, posix.dirname(path)) || below(path, root),
     );
-  }
-  function mayStrip(root: string) {
-    let present = internalSources.get(root);
-    if (present === undefined) {
-      present = false;
-      for (const [path, text] of captured)
-        if (below("/" + path, root) && text.includes("@internal")) {
-          present = true;
-          break;
-        }
-      internalSources.set(root, present);
-    }
-    return present;
   }
 
   function find(
@@ -405,14 +389,15 @@ export function workspaceEntries(
     const manifest = packages.get(root);
     if (!manifest || packageOf(output) !== root) return undefined;
     const matches: UnbuiltEntry[] = [];
+    let written = false;
     // Without a plain tsc build, a package config maps only an output the
     // manifest declares (types, main, exports, typesVersions), by the
     // compiler's own outDir/rootDir emit names (assumption-marked).
     const declared = declaredOutput(root, output);
     for (const config of configs.get(root) ?? []) {
       if (config.assumed && (plainOnly || !declared)) continue;
-      // A config that writes nothing speaks only where no other does.
-      if (config.parsed.options.noEmit && matches.length) continue;
+      // A config that writes nothing speaks only where none that writes does.
+      if (config.parsed.options.noEmit && written) continue;
       const { parsed } = config;
       const { options } = parsed;
       const folder = options.declarationDir ?? options.outDir;
@@ -429,12 +414,7 @@ export function workspaceEntries(
         if (!options.rootDir && !options.composite) {
           if (!closedCommonRoot(parsed)) return false;
         }
-        // A re-export can pull in a source outside the configured input set.
-        const sourceRoot = config.assumed
-          ? (options.rootDir ??
-            (options.composite ? posix.dirname(config.path) : "/"))
-          : "/";
-        if (options.stripInternal && mayStrip(sourceRoot)) return false;
+        written ||= !options.noEmit;
         matches.push({
           proof: "tsconfig-emit",
           build: config.build,

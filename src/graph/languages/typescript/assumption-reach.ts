@@ -90,7 +90,16 @@ function declaresModule(source: Source, name: string): boolean {
 /** What a file declares globally: a script's own names, `declare global`,
  * `export as namespace`, JavaScript's `globalThis.x = ...`, and the modules
  * of a script, in quotes. */
-export function globalNames(file: ts.SourceFile): string[] {
+export const globalNames = (file: ts.SourceFile): string[] =>
+  globalTables(file)
+    .flatMap((table) => [...(table?.keys() ?? [])])
+    .map((name) => ts.unescapeLeadingUnderscores(name));
+
+/** The symbols by those names, in the compiler's tables: a file bound by a
+ * program. */
+export function globalTables(
+  file: ts.SourceFile,
+): readonly (ts.SymbolTable | undefined)[] {
   const source = file as Source;
   const tables: (ts.SymbolTable | undefined)[] = [
     source.jsGlobalAugmentations,
@@ -103,9 +112,7 @@ export function globalNames(file: ts.SourceFile): string[] {
       tables.push(
         (name.parent as unknown as { symbol?: ts.Symbol }).symbol?.exports,
       );
-  return tables
-    .flatMap((table) => [...(table?.keys() ?? [])])
-    .map((name) => ts.unescapeLeadingUnderscores(name));
+  return tables;
 }
 
 /** A checker, with its lookup of a name (not public). */

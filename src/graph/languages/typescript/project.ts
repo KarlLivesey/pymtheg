@@ -43,7 +43,17 @@ import {
   scanImports,
   type ImportScan,
 } from "./project-inferred.js";
-import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
+import {
+  type KnownTypes,
+  nearestTypes,
+  type OutsideTypes,
+} from "./nearest-types.js";
+import type { AddedPackage } from "./added-types.js";
+import {
+  declarationParses,
+  type NodeGlobals,
+  readNodeGlobals,
+} from "./node-type-globals.js";
 import {
   createHost,
   askingHost,
@@ -110,6 +120,10 @@ export interface ProjectGroup {
    */
   name?: string;
   options: ts.CompilerOptions;
+  /** Type packages in `types` that only the nearest config of an inferred
+   * project names: its program drops one that does more than add to it
+   * (added-types.ts). */
+  added?: readonly AddedPackage[];
   /** The parsed config selected ambient packages before the snapshot host forced defaults. */
   explicitTypes?: boolean;
   /** The global names the installed `@types/node` above the config declares (node-type-globals.ts). */
@@ -138,6 +152,8 @@ export interface ModelMemo {
   renames: ReadonlyMap<string, RenameEntry>;
   /** A loose file's scanned imports and references (project-inferred.ts). */
   scans: ReadonlyMap<string, ScanEntry>;
+  /** What was found of the type packages of loose files (nearest-types.ts). */
+  types: KnownTypes;
   /** An upper bound on the heap it holds (`heapBound` of every entry). */
   bytes: number;
 }
@@ -316,6 +332,9 @@ export interface ModelShare {
   matched: Map<string, readonly string[]>;
   /** What each installed Node type package declares, by its entry file. */
   nodePackages: Map<string, NodeGlobals | undefined>;
+  /** The type packages an inferred project loads, by its name, where its
+   * nearest config names more than are loaded without it (`nearestTypes`). */
+  outsideTypes: Map<string, OutsideTypes>;
 }
 
 /**
@@ -610,23 +629,25 @@ export function projectModel(
     return group !== undefined && group.config !== null;
   };
   const nodePackages = new Map(shared?.nodePackages);
+  const declarations = {
+    fileExists: access.fileExists,
+    readFile: access.readFile,
+    directoryExists: access.directoryExists,
+    getDirectories: access.getDirectories,
+    realpath: access.real,
+  };
+  const parse = declarationParses(declarations);
   if (dependencies) {
     // Node's own declarations, for a program that shows Node evidence
     // without them (extract-checked.ts): one read per installed package.
     const nodeGlobals = new Map<string, NodeGlobals | undefined>();
-    const host = {
-      fileExists: access.fileExists,
-      readFile: access.readFile,
-      directoryExists: access.directoryExists,
-      realpath: access.real,
-    };
     for (const group of groups) {
       if (!group.roots.length) continue;
       const directory = posix.join("/", group.directory);
       if (!nodeGlobals.has(directory))
         nodeGlobals.set(
           directory,
-          readNodeGlobals(host, directory, nodePackages),
+          readNodeGlobals(declarations, directory, nodePackages, parse),
         );
       const found = nodeGlobals.get(directory);
       if (found) group.nodeGlobals = found;
@@ -722,6 +743,26 @@ export function projectModel(
     redirects,
     answers: new WeakMap(),
   };
+  const knownTypes: KnownTypes = new Map(previous?.types);
+  const outsideTypes =
+    shared?.outsideTypes ??
+    (dependencies
+      ? nearestTypes(
+          groups,
+          {
+            ...declarations,
+            parse,
+            asking: (group) => askingHost(state, group),
+          },
+          knownTypes,
+        )
+      : new Map<string, OutsideTypes>());
+  for (const group of groups) {
+    const outside = group.name && outsideTypes.get(group.name);
+    if (!outside) continue;
+    group.options.types = [...outside.types];
+    group.added = outside.added;
+  }
   const packageFolders = new Map<string, readonly string[]>();
   const host = (group: ProjectGroup): ts.CompilerHost =>
     createHost(state, group);
@@ -729,12 +770,15 @@ export function projectModel(
   let memoBytes = 64 * 1024 + heapBound(freshKey);
   for (const entry of renamesMemo.values()) memoBytes += entry.bytes;
   for (const entry of scansMemo.values()) memoBytes += entry.bytes;
+  for (const [key, answers] of knownTypes)
+    memoBytes += heapBound([key, answers.map((answer) => [...answer])]);
   return {
     keptParses: () => keptParses(state.parses),
     memo: memo && {
       fresh: detached(freshKey),
       renames: renamesMemo,
       scans: scansMemo,
+      types: knownTypes,
       bytes: memoBytes,
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
@@ -791,7 +835,15 @@ export function projectModel(
     renames,
     fresh,
     renameErrors,
-    share: { fresh, renames, renameErrors, inferred, matched, nodePackages },
+    share: {
+      fresh,
+      renames,
+      renameErrors,
+      inferred,
+      matched,
+      nodePackages,
+      outsideTypes,
+    },
     parseFailures,
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),

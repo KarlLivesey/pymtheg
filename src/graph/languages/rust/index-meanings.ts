@@ -125,9 +125,24 @@ export function meanings(
   /** What a name is, with what is written for its parameters. An alias is the type it names. */
   const whole = (nodes: Node[], args: Type[] = [], depth = DEPTH): Type => {
     const each = nodes.map((node): Type => {
-      const alias = symbolFact.get(node);
-      if (alias?.kind !== "type" || !alias.type || depth === 0)
-        return { is: [node], args };
+      const fact = symbolFact.get(node);
+      // One that is left out is the default its declaration writes, which can
+      // name those before it.
+      const given = [...args];
+      const defaults = (behind && depth > 0 && fact?.defaults) || [];
+      const put = (type: Type): Type => {
+        const i = defaults.findIndex(
+          ([name]) => type.parameter === name || type.is[0] === `~::${name}`,
+        );
+        return i < 0
+          ? { ...type, args: type.args.map(put) }
+          : (given[i] ?? leaf([ANY]));
+      };
+      for (const [, text] of defaults.slice(args.length))
+        if (text) given.push(put(typed(text, fact!, depth - 1)));
+      if (fact?.kind !== "type" || !fact.type || depth === 0)
+        return { is: [node], args: given };
+      if (defaults.length) return put(typed(fact.type, fact, depth - 1));
       // Its parameters stand in the order they are written.
       const names: string[] = [];
       const fill = (type: Type): Type => {
@@ -136,7 +151,7 @@ export function meanings(
         if (!names.includes(type.parameter)) names.push(type.parameter);
         return args[names.indexOf(type.parameter)] ?? leaf([]);
       };
-      return fill(typed(alias.type, alias, depth - 1));
+      return fill(typed(fact.type, fact, depth - 1));
     });
     return each.length === 1
       ? each[0]!
