@@ -10,7 +10,12 @@ import {
   dependencyRealpath,
 } from "../../dependency-inputs.js";
 import { workspaceRoute } from "./project-files.js";
-import { fromVirtual, matchesPathAlias, toVirtual } from "./project-paths.js";
+import {
+  fromVirtual,
+  matchesPathAlias,
+  relativeSpecifier,
+  toVirtual,
+} from "./project-paths.js";
 
 /** A lookup through a workspace package link, as a path in its target. */
 export function workspaceOutput(
@@ -192,8 +197,6 @@ export function installResolvers(
         )
           return result;
         if (from === undefined) return result;
-        const route = workspaceRoute(fs, selected, from, physicalWorkspace);
-        if (!route) return result;
         const lookups = (
           result as ts.ResolvedModuleWithFailedLookupLocations & {
             failedLookupLocations?: readonly string[];
@@ -214,6 +217,21 @@ export function installResolvers(
           notes.set(target, proof);
           return target;
         };
+        const aliased = matchesPathAlias(
+          selected,
+          Object.keys(importingOptions.paths ?? {}),
+        );
+        if (!resolved && (aliased || relativeSpecifier(selected))) {
+          // A path into an output folder: the compiler's own settings name
+          // the source of the first file it looked for that has one.
+          for (const lookup of lookups ?? []) {
+            const source = entries.emittedFrom(lookup);
+            if (source) return { ...result, resolvedModule: redirect(source) };
+          }
+          return result;
+        }
+        const route = workspaceRoute(fs, selected, from, physicalWorkspace);
+        if (!route) return result;
         if (resolved) {
           const output = workspaceOutput(resolved.resolvedFileName, route);
           if (!output) return result;
@@ -238,10 +256,6 @@ export function installResolvers(
             }),
           };
         }
-        if (
-          matchesPathAlias(selected, Object.keys(importingOptions.paths ?? {}))
-        )
-          return result;
         const candidates = new Map<string, OutputProof>();
         const missingOutput = (lookup: string) => {
           // Only failed probes through the selected package link, never a

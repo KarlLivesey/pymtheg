@@ -17,6 +17,7 @@ import {
   meanings,
   named,
   outside,
+  sameForm,
   withoutLengths,
   type Node,
   type Site,
@@ -161,8 +162,16 @@ export function exchanges(
   };
   const unify = (a: Type, b: Type, out: Set<Pair>) => {
     // A method is found through what holds a value (`Box<A>` beside `B`): then
-    // any type written in the one can stand for any in the other.
-    const within = behind && !a.is.some((node) => b.is.includes(node));
+    // any type written in the one can stand for any in the other. Two tuples,
+    // or two of one type, hold theirs by position where they are written
+    // alike: what is the same in both is then in no doubt.
+    const within =
+      behind &&
+      !(
+        (a.is.length + b.is.length === 0 ||
+          a.is.some((node) => b.is.includes(node))) &&
+        sameForm(a, b)
+      );
     const [some, others] = within ? [heads(a), heads(b)] : [a.is, b.is];
     for (const from of some)
       for (const to of others) {
