@@ -806,18 +806,19 @@ test(
           close(store);
         }
       };
-      // What one build has stays open, and is a possible target.
+      // What only one build has stays open, and is a possible target.
+      const made = dump.links.find((l) => l.targetName === "double::made");
       read("warm.sqlite", (store) => {
-        const mock = findSymbols(store).find(
-          (one) => one.identity === "impl MockDb::get_db",
+        const [target] = findSymbols(store).filter(({ id }) =>
+          made.data.targets.includes(id),
         );
         assert.deepEqual(
-          possibleCalls(store, mock, 10).map(({ matchKind, link }) => [
+          possibleCalls(store, target, 10).map(({ matchKind, link }) => [
             matchKind,
             link.targetName,
             link.resolution,
           ]),
-          [["target-hint", "Db::get_db", "unresolved"]],
+          [["target-hint", "double::made", "unresolved"]],
         );
       });
       const partCode = () =>
