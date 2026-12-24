@@ -712,6 +712,31 @@ try {
       "return start(1);",
       "return n + 1;",
     ]);
+    // The keyboard stays where it is while the links are read again: on the
+    // row's button, and below in the source itself.
+    const hideTotal = linked.getByRole("button", {
+      name: "Hide source for linked total in app.ts",
+    });
+    await expect(hideTotal).toBeFocused();
+    const held = Promise.withResolvers();
+    await page.route(
+      /\/api\/architecture\/code-links\?/,
+      async (route) => {
+        await held.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await createRequirement({ ...options, id: "R92", title: "One more" });
+    await expect(linked).toContainText("Updating linked code…");
+    await expect(hideTotal).toBeFocused();
+    held.resolve();
+    await expect(linked).not.toContainText("Updating linked code…");
+    await expect(hideTotal).toBeFocused();
+    const copyTotal = linked.getByRole("button", {
+      name: "Copy location (app.ts:2)",
+    });
+    await copyTotal.focus();
     await writeFile(
       join(root, "app.ts"),
       "export function startFresh(n: number) { return n + 1; }\nexport function total() { return startFresh(2); }\n",
@@ -723,6 +748,7 @@ try {
     await expect(linked.getByRole("region", { name: "Source" })).toContainText(
       "return startFresh(2);",
     );
+    await expect(copyTotal).toBeFocused();
     await expect(linked).toContainText("code changed");
     await expect(
       matches.getByRole("button", { name: "Link start", exact: true }),

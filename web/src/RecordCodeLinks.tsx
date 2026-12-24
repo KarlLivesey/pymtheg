@@ -311,9 +311,10 @@ export function RecordCodeLinks({
                 {link.recordChanged && (
                   <> · this record changed since the link was reviewed</>
                 )}{" "}
-                {!reading && link.ref && (
+                {link.ref && (
                   <CodeLinkActions
                     id={link.ref}
+                    refresh={links}
                     label={`linked ${link.name} in ${link.path}`}
                     {...previewOf(`link ${link.id} ${link.ref}`)}
                   >

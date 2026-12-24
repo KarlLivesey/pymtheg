@@ -73,8 +73,10 @@ function SourcePreview({
   toggle: RefObject<HTMLButtonElement | null>;
 }) {
   const leaving = useFocusOnRemoval(toggle);
+  // The source shown stays, with the focus in it, while it is read again.
   const {
-    data: source,
+    data,
+    previous: source = data,
     error,
     retry,
   } = usePanelRead<SymbolSource | null>(
