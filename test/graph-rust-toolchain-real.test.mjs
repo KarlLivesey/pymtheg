@@ -74,9 +74,11 @@ test(
           '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n' +
           // Asked for by one of two features, by a flag the build script
           // prints for `other`, and through a type that is another one then.
-          '#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\nmod kinds;\npub fn session() -> kinds::Context {\n    kinds::Context {}\n}\npub fn uses_session() {\n    session().value();\n}\npub fn handle() -> kinds::Handle {\n    kinds::Handle {}\n}\n#[cfg(all(feature = "other", not(feature = "third")))]\npub fn backend() {}\n#[cfg(any(not(feature = "other"), feature = "third"))]\npub fn backend() {}\npub fn plain(y: &Two) {\n    y.value();\n}\n' +
+          '#[cfg(feature = "other")]\npub type Word = u8;\n#[cfg(not(feature = "other"))]\npub type Word = u16;\npub fn word() -> Word {\n    1\n}\n#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\nmod kinds;\npub fn session() -> kinds::Context {\n    kinds::Context {}\n}\npub fn uses_session() {\n    session().value();\n}\npub fn handle() -> kinds::Handle {\n    kinds::Handle {}\n}\n#[cfg(all(feature = "other", not(feature = "third")))]\npub fn backend() {}\n#[cfg(any(not(feature = "other"), feature = "third"))]\npub fn backend() {}\npub fn plain(y: &Two) {\n    y.value();\n}\n' +
           // The same type by another name, and as a function pointer's argument.
-          "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\npub struct Held {\n    #[cfg(test)]\n    pub kind: One,\n    #[cfg(not(test))]\n    pub kind: Two,\n}\npub fn uses_held(held: &Held) {\n    held.kind.value();\n}\nmod common {\n    pub fn fetch() {}\n}\nmod mock {\n    pub fn fetch() {}\n}\nuse common::*;\n#[cfg(test)]\nuse mock::fetch;\npub fn load() {\n    fetch();\n}\npub trait Mock {\n    fn go(&self) {}\n}\npub trait Live {\n    fn go(&self) {}\n}\npub struct Env;\n#[cfg(test)]\nimpl Mock for Env {}\n#[cfg(not(test))]\nimpl Live for Env {}\npub fn uses_env() {\n    Env.go();\n}\n#[cfg(test)]\npub fn apply(_: fn(One)) {}\n#[cfg(not(test))]\npub fn apply(_: fn(Two)) {}\npub fn uses_apply() {\n    apply(|v| v.value());\n}\n#[cfg(bundled)]\npub fn bundled() {}\n#[cfg(not(bundled))]\npub fn bundled() {}\nmod chooser;\nmod fake;\npub fn read() {}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n",
+          "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\npub struct Held {\n    #[cfg(test)]\n    pub kind: One,\n    #[cfg(not(test))]\n    pub kind: Two,\n}\npub fn uses_held(held: &Held) {\n    held.kind.value();\n}\npub struct Client {\n    #[cfg(test)]\n    pub backend: Box<One>,\n    #[cfg(not(test))]\n    pub backend: Two,\n}\npub fn uses_client(client: &Client) {\n    client.backend.value();\n}\nmod common {\n    pub fn fetch() {}\n}\nmod mock {\n    pub fn fetch() {}\n}\nuse common::*;\n#[cfg(test)]\nuse mock::fetch;\npub fn load() {\n    fetch();\n}\npub trait Mock {\n    fn go(&self) {}\n}\npub trait Live {\n    fn go(&self) {}\n}\npub struct Env;\n#[cfg(test)]\nimpl Mock for Env {}\n#[cfg(not(test))]\nimpl Live for Env {}\npub fn uses_env() {\n    Env.go();\n}\n#[cfg(test)]\npub fn apply(_: fn(One)) {}\n#[cfg(not(test))]\npub fn apply(_: fn(Two)) {}\npub fn uses_apply() {\n    apply(|v| v.value());\n}\n#[cfg(bundled)]\npub fn bundled() {}\n#[cfg(not(bundled))]\npub fn bundled() {}\nmod chooser;\nmod fake;\npub fn read() {}\npub trait Encode {\n    fn encode(&self);\n}\nimpl Encode for u64 {\n    fn encode(&self) {}\n}\nimpl Encode for u8 {\n    fn encode(&self) {}\n}\npub struct Message {\n    #[cfg(test)]\n    pub data: Option<u64>,\n    #[cfg(not(test))]\n    pub data: Option<u8>,\n}\npub fn send() {\n    let n = 2u8;\n    n.encode();\n}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n" +
+          // Traits that a conditional glob brings, for one type.
+          'pub mod short {\n    pub trait Sized2 {\n        fn size(&self) {}\n    }\n    impl Sized2 for crate::Env {}\n}\npub mod long {\n    pub trait Sized4 {\n        fn size(&self) {}\n    }\n    impl Sized4 for crate::Env {}\n}\n#[cfg(feature = "fast")]\npub mod extended {\n    #[cfg(feature = "other")]\n    use crate::short::*;\n    #[cfg(not(feature = "other"))]\n    use crate::long::*;\n    pub fn sizes() {\n        crate::Env.size();\n    }\n}\n',
         // A type's name in another module, and a third feature that decides
         // between two versions of a function.
         "app/src/fake.rs": "pub fn read() {}\n",
@@ -91,8 +93,8 @@ test(
           "fn main() {",
           'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
         ),
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
-        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n`,
+        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n    platform::packet().data.width();\n    platform::Takes::takes(&platform::frame(), platform::held());\n}\nfn through(table: &platform::Table) {\n    use platform::Width as _;\n    table.keys().width();\n}\nfn literal() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let v = 1u8;\n    #[cfg(not(feature = "other"))]\n    let v = 1u16;\n    v.width();\n}\nfn called() {\n    use platform::Width as _;\n    crate::word().width();\n    crate::word().leading_zeros();\n}\nfn patterned() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let (p, _) = (1u8, 0);\n    #[cfg(not(feature = "other"))]\n    let p = 1u16;\n    p.width();\n    crate::single();\n}\nfn boxed() {\n    platform::client().backend.value();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
+        "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n\n[target.'cfg(not(target_family = "unix"))'.dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["win"] }\n`,
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
         "Cargo.lock": readFileSync(join(project, "Cargo.lock"), "utf8").replace(
@@ -100,9 +102,9 @@ test(
           ' "macros",\n "platform-core",\n]\n\n[[package]]\nname = "platform-core"\nversion = "0.1.0"\n',
         ),
         "platform/Cargo.toml":
-          '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\n',
+          '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\nwin = []\n',
         "platform/src/lib.rs":
-          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\npub fn held() -> Handle {\n    Handle {}\n}\n',
+          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\npub struct Client {\n    #[cfg(feature = "alt")]\n    pub backend: Box<One>,\n    #[cfg(not(feature = "alt"))]\n    pub backend: Two,\n}\npub fn client() -> Client {\n    todo!()\n}\npub trait Width {\n    fn width(&self);\n}\nimpl Width for [u8; 2] {\n    fn width(&self) {}\n}\nimpl Width for [u8; 4] {\n    fn width(&self) {}\n}\n#[cfg(feature = "alt")]\npub const WIDTH: usize = 2;\n#[cfg(not(feature = "alt"))]\npub const WIDTH: usize = 4;\nimpl Width for u8 {\n    fn width(&self) {}\n}\nimpl Width for u16 {\n    fn width(&self) {}\n}\npub struct Frame(\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u16,\n    #[cfg(feature = "alt")] pub u8,\n);\npub fn frame() -> Frame {\n    Frame(0, 0, 0)\n}\npub fn sized() -> [u8; WIDTH] {\n    [0; WIDTH]\n}\npub const WIDE: usize = 2;\npub const NARROW: usize = 4;\nimpl Width for [u32; WIDE] {\n    fn width(&self) {}\n}\nimpl Width for [u16; NARROW] {\n    fn width(&self) {}\n}\n#[derive(Default)]\npub struct Packet {\n    #[cfg(feature = "alt")]\n    pub data: [u32; WIDE],\n    #[cfg(not(feature = "alt"))]\n    pub data: [u16; NARROW],\n}\npub fn packet() -> Packet {\n    Packet::default()\n}\npub trait Takes<T> {\n    fn takes(&self, _: T) {}\n}\nimpl Takes<One> for Frame {\n    fn takes(&self, _: One) {}\n}\nimpl Takes<Two> for Frame {\n    fn takes(&self, _: Two) {}\n}\n#[cfg(feature = "alt")]\npub type Table = std::collections::HashMap<u8, u8>;\n#[cfg(not(feature = "alt"))]\npub type Table = std::collections::BTreeMap<u8, u8>;\nimpl Width for std::collections::hash_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\nimpl Width for std::collections::btree_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\n',
         "app/src/steps.rs": [
           "pub struct Steps;",
           "impl Iterator for Steps {",
@@ -223,11 +225,40 @@ test(
           ["crate::native", undefined],
           ["crate::picked", undefined],
           ["crate::single", "single"],
+          // A path that is the same in every build, in a function that is not.
+          ["crate::single", "single"],
+          // By a name of the type that is another by build.
+          ["crate::word().leading_zeros", undefined],
+          ["crate::word().width", undefined],
+          ["crate::word", "word"],
+          ["crate::word", "word"],
+          ["p.width", undefined],
+          // Which impl it is follows from an argument.
+          ["platform::Takes::takes", undefined],
           // Through a dependency by the name `app` gives it.
           // The tests are built with another feature of it than the program.
           ["platform::choose", undefined],
+          // A type that another build has in a box.
+          ["platform::client().backend.value", undefined],
+          ["platform::client", "client"],
+          // A field of a tuple, and an array, that is another by build.
+          ["platform::frame().2.width", undefined],
+          ["platform::frame", "frame"],
+          ["platform::frame", "frame"],
           ["platform::held().value", undefined],
           ["platform::held", "held"],
+          ["platform::held", "held"],
+          // Asked for on another platform only.
+          ["platform::on_windows", undefined],
+          ["platform::packet().data.width", undefined],
+          ["platform::packet", "packet"],
+          ["platform::sized().width", undefined],
+          ["platform::sized", "sized"],
+          // What a library makes of a type that is another by build.
+          ["table.keys().width", undefined],
+          ["table.keys", undefined],
+          // A `let` with a literal, written once per build.
+          ["v.width", undefined],
           ["x.value", undefined],
         ],
       );
@@ -239,13 +270,18 @@ test(
               l.kind === "calls" &&
               l.targetName === name,
           )
+          .sort((a, b) => a.range.start - b.range.start)
           .map((l) => l.targetSymbol?.identity);
       assert.deepEqual(calls(every, "by_other"), [undefined]);
+      assert.deepEqual(calls(every, "crate::Env.size"), [undefined]);
       assert.deepEqual(calls(dump, "x.value"), [undefined]);
       assert.deepEqual(calls(dump, "session().value"), [undefined]);
       assert.deepEqual(calls(dump, "opened().value"), [undefined]);
       assert.deepEqual(calls(dump, "h.value"), [undefined]);
       assert.deepEqual(calls(dump, "held.kind.value"), [undefined]);
+      assert.deepEqual(calls(dump, "client.backend.value"), [undefined]);
+      // A type of the language is not that field's in code without a feature.
+      assert.deepEqual(calls(dump, "n.encode"), ["impl Encode for u8::encode"]);
       assert.deepEqual(calls(dump, "fetch"), [undefined]);
       assert.deepEqual(
         dump.links

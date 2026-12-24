@@ -9,6 +9,7 @@
  */
 import { dirname, join, relative, sep } from "node:path";
 import { z } from "zod";
+import { holds, manifestCondition } from "./cfg.js";
 import {
   markedVersion,
   type Metadata,
@@ -154,6 +155,11 @@ export interface PackageBuilds {
    * its units may be without it.
    */
   unsure?: string[];
+  /**
+   * One list per unit in any case. `flags` also has the features another
+   * platform asks for. Only what is behind a feature is asked by these.
+   */
+  built?: string[][];
   /** Roots of targets that need a feature that is off, and of the others. */
   off: string[];
   on: string[];
@@ -164,6 +170,12 @@ export interface PackageBuilds {
   features?: Record<string, string[]>;
   /** The project's crates by the names code of this package has for them. */
   crates?: Record<string, string>;
+  /** The project's packages behind the names that its features ask by. */
+  asks?: Record<string, string>;
+  /** The features its tests ask of the project's packages, by folder. */
+  tests?: Record<string, string[]>;
+  /** A procedural macro: it and what it needs are built for the host. */
+  host?: true;
   /** What its build script printed, if it has one. */
   printed?: string[];
 }
@@ -200,6 +212,8 @@ function devFolders(targets: readonly MetadataTarget[]): string[] {
 export function packageBuilds(
   { metadata, outputs }: BuiltWorkspace,
   common: readonly string[],
+  /** The target's name, which `common` has the flags of. */
+  target: string,
   unitFeatures: UnitFeatures,
 ): PackageBuilds[] {
   const nodes = new Map(metadata.resolve?.nodes.map((node) => [node.id, node]));
@@ -208,6 +222,29 @@ export function packageBuilds(
       source == null ? [[id, dirname(manifest_path ?? "")] as const] : [],
     ),
   );
+  const names = new Map(metadata.packages.map(({ id, name }) => [id, name]));
+  const flagsHere = new Set(common);
+  /** Whether a dependency written for a platform is one of this target. */
+  const here = (platform: string | null | undefined) =>
+    platform == null ||
+    platform === target ||
+    holds(manifestCondition(platform) ?? "?", flagsHere) === true;
+  /** The dependencies of a kind that Cargo resolved to a package here. */
+  const asked = (pkg: Package, kind: string | null) =>
+    (pkg.dependencies ?? []).flatMap((dependency) => {
+      if (dependency.kind !== kind || !here(dependency.target)) return [];
+      const found = (nodes.get(pkg.id)?.deps ?? []).filter(
+        ({ pkg: id }) => names.get(id) === dependency.name,
+      );
+      const home = found.length === 1 ? homes.get(found[0]!.pkg) : undefined;
+      return home === undefined ? [] : [{ ...dependency, home }];
+    });
+  const tests = (pkg: Package) => {
+    const byHome: Record<string, string[]> = {};
+    for (const { home, features = [] } of asked(pkg, "dev"))
+      (byHome[home] ??= []).push(...features);
+    return byHome;
+  };
   return metadata.packages
     .filter((pkg) => pkg.source == null)
     .map((pkg) => {
@@ -240,6 +277,7 @@ export function packageBuilds(
               unsure: outputs.get(pkg.id)?.cfgs ?? [],
             }
           : {}),
+        ...(units.length ? { built: units.map(flags) } : {}),
         off: roots(false),
         on: roots(true),
         dev: devFolders(pkg.targets),
@@ -256,6 +294,16 @@ export function packageBuilds(
             homes.has(id) ? [[name, homes.get(id)!]] : [],
           ),
         ]) as Record<string, string>,
+        asks: Object.fromEntries(
+          asked(pkg, null).map(({ name, rename, home }) => [
+            rename ?? name,
+            home,
+          ]),
+        ),
+        tests: tests(pkg),
+        ...(pkg.targets.some(({ kind }) => kind.includes("proc-macro"))
+          ? { host: true as const }
+          : {}),
         ...(pkg.targets.some(({ kind }) => kind.includes("custom-build"))
           ? { printed: outputs.get(pkg.id)?.cfgs ?? [] }
           : {}),

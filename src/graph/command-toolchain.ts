@@ -78,9 +78,10 @@ export interface ToolchainModuleState {
   };
   /**
    * Rust, with the all-features pass off: how many skipped files only a
-   * non-default feature compiles, and the setting that answers them.
+   * non-default feature compiles, how many links wait for a feature in these
+   * and others, and the setting that answers them.
    */
-  featureGated?: { files: number; setting: string };
+  featureGated?: { files: number; links: number; setting: string };
   /** Rust: why no macro expansion could be read, so answers under attribute macros stay withheld. */
   expansionsUnavailable?: string;
   /**
@@ -222,6 +223,7 @@ function rustState(
       ? {
           featureGated: available.featureGated as {
             files: number;
+            links: number;
             setting: string;
           },
         }

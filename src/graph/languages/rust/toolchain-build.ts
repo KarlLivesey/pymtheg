@@ -86,6 +86,8 @@ export async function builtProject(
     sysroot: string;
     /** Only a selected manifest names its target to Cargo. */
     target: string | undefined;
+    /** The target it builds for in any case. */
+    buildFor: string;
     features: readonly string[];
   },
 ): Promise<BuiltProject | undefined> {
@@ -141,6 +143,7 @@ export async function builtProject(
     packages: packageBuilds(
       workspace,
       [...cfg, "rust_analyzer"],
+      run.buildFor,
       run.cargoRun.unitFeatures,
     ).map((pkg) => ({
       ...pkg,
@@ -148,15 +151,20 @@ export async function builtProject(
       off: pkg.off.map(within),
       on: pkg.on.map(within),
       dev: pkg.dev.map(within),
-      crates: Object.fromEntries(
-        Object.entries(pkg.crates ?? {}).map(([name, folder]) => [
-          name,
-          within(folder),
-        ]),
-      ),
+      crates: named(pkg.crates, (name, folder) => [name, within(folder)]),
+      asks: named(pkg.asks, (name, folder) => [name, within(folder)]),
+      tests: named(pkg.tests, (folder, features) => [within(folder), features]),
     })),
   };
 }
+
+const named = <T>(
+  record: Record<string, T> | undefined,
+  each: (key: string, value: T) => [string, T],
+): Record<string, T> =>
+  Object.fromEntries(
+    Object.entries(record ?? {}).map(([key, value]) => each(key, value)),
+  );
 
 /**
  * The build scripts and proc macros this build left out, by its own

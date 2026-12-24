@@ -48,6 +48,38 @@ function dnf(s: string, negate = false): Clause[] {
     conjunction ? [new Map<string, boolean>()] : [],
   );
 }
+/**
+ * The condition of a manifest's `[target.'cfg(…)'.…]`, written as source
+ * conditions and rustc's flags are: no blanks outside quotes. Undefined for
+ * a target's name.
+ */
+export const manifestCondition = (target: string): string | undefined => {
+  const condition = /^cfg\((.*)\)$/s.exec(target.trim())?.[1];
+  return condition === undefined ? undefined : withoutBlanks(condition);
+};
+const withoutBlanks = (condition: string) =>
+  condition.replace(/\s+(?=(?:[^"]*"[^"]*")*[^"]*$)/g, "");
+/** What every `cfg(…)` and `cfg_attr(…)` in a text asks, in a macro's too. */
+export function writtenConditions(text: string): string[] {
+  const found = new Set<string>();
+  for (const { 0: head, 1: attribute, index } of text.matchAll(
+    /\bcfg(_attr)?\s*\(/g,
+  )) {
+    const start = index + head.length;
+    let depth = 1;
+    let quoted = false;
+    let end = start;
+    for (; end < text.length && depth; end++) {
+      const c = text[end];
+      if (c === '"') quoted = !quoted;
+      else if (!quoted) depth += c === "(" ? 1 : c === ")" ? -1 : 0;
+    }
+    const inner = text.slice(start, end - 1);
+    const asked = withoutBlanks((attribute ? split(inner)[0] : inner) ?? "");
+    if (asked) found.add(asked);
+  }
+  return [...found];
+}
 /** More ways to turn code on than are looked at one by one. */
 const ALTERNATIVES = 16;
 /**

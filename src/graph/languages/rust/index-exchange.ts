@@ -16,6 +16,7 @@ import {
   meanings,
   named,
   outside,
+  withoutLengths,
   type Node,
   type Site,
   type Type,
@@ -52,13 +53,67 @@ export interface Exchanges {
   statements: Map<string, { conditions: string[]; names: Node[] }[]>;
   /** Whether a type has a member of a name. */
   has: (node: Node, name: string) => boolean;
+  /**
+   * Members of impls that differ only in an array's length or a const
+   * argument. Such a value is not followed from build to build, so behind a
+   * feature none of them is an answer.
+   */
+  byConstant: ReadonlySet<Node>;
+  /** What picks a member's impl among others of its trait for its type. */
+  chosenBy: ReadonlyMap<Node, Node[]>;
 }
 
+/** The members an impl has beside another for other constants. */
+function constantMembers(facts: Iterable<SymbolFact>): Set<Node> {
+  const all = [...facts];
+  // One that is a type's name too is taken for the type.
+  const constants = new Set(
+    all.filter(({ kind }) => kind === "const").map(({ name }) => name),
+  );
+  for (const { kind, name } of all)
+    if (/^(?:struct|enum|union|type|trait)$/.test(kind)) constants.delete(name);
+  /** By member and impl without its constants: the impls as written. */
+  const alike = new Map<string, Map<string, Node[]>>();
+  for (const { kind, name, identity, id } of all) {
+    const at = identity.search(/\bimpl\b/);
+    if (at < 0 || kind === "impl" || !identity.endsWith(`::${name}`)) continue;
+    const written = identity
+      .slice(at, -name.length - 2)
+      .replace(/\b\w+\s*::\s*(?=\w)/g, "");
+    let text = withoutLengths(written);
+    for (let before = ""; before !== text; ) {
+      before = text;
+      text = text.replace(/\{[^{}]*\}/g, "_");
+    }
+    text = text
+      .replace(/'.'|-?\b\d\w*|\b(?:true|false)\b/g, "_")
+      .replace(/(?<=[<,]\s*)[A-Za-z_]\w*(?=\s*[,>])/g, (argument) =>
+        constants.has(argument) ? "_" : argument,
+      );
+    const key = `${name}\0${text}`;
+    const impls = alike.get(key) ?? new Map<string, Node[]>();
+    alike.set(key, impls);
+    add(impls, written, id);
+  }
+  return new Set(
+    [...alike.values()].flatMap((impls) =>
+      impls.size > 1 ? [...impls.values()].flat() : [],
+    ),
+  );
+}
+
+/** Every name in a type. */
+const heads = ({ is, args }: Type): Node[] => [...is, ...args.flatMap(heads)];
 const RESULT = new Set(["function", "method", "const", "static"]);
 export function exchanges(
   selection: SelectionFacts,
   /** The project's crates, as a path names them, with their folders. */
   crates: ReadonlyMap<string, string>,
+  /**
+   * For answers of the second run, behind a feature. Without it nothing here
+   * may differ from what the default run's code has always been asked.
+   */
+  behind = false,
 ): Exchanges {
   const { symbolFact, importsByFile, moduleChain } = selection;
   const {
@@ -71,7 +126,7 @@ export function exchanges(
     traits,
     found,
     contents,
-  } = meanings(selection, crates);
+  } = meanings(selection, crates, behind);
 
   const open: { from: Node; to: Node; cause: Cause }[] = [];
   const all = new Map<string, Cause>();
@@ -86,8 +141,12 @@ export function exchanges(
     return all.get(key)!;
   };
   const unify = (a: Type, b: Type, cause: Cause) => {
-    for (const from of a.is)
-      for (const to of b.is) if (from !== to) open.push({ from, to, cause });
+    // A method is found through what holds a value (`Box<A>` beside `B`): then
+    // any type written in the one can stand for any in the other.
+    const within = behind && !a.is.some((node) => b.is.includes(node));
+    const [some, others] = within ? [heads(a), heads(b)] : [a.is, b.is];
+    for (const from of some)
+      for (const to of others) if (from !== to) open.push({ from, to, cause });
     a.args.forEach((each, i) => {
       if (b.args[i]) unify(each, b.args[i], cause);
     });
@@ -176,6 +235,13 @@ export function exchanges(
         ? [...types, { is: leaf([ANY]), conditions: [], file }]
         : types,
     );
+    if (behind)
+      for (const { name, text, conditions } of fact.fieldVersions)
+        add(groups, [fact.id, name].join("\0"), {
+          is: typed(text, fact),
+          conditions,
+          file,
+        });
   }
   // A type that has another trait in another build has that trait's methods.
   for (const [type, impls] of traits)
@@ -285,7 +351,6 @@ export function exchanges(
           unify(one.written, other.written, cause);
   }
 
-  const heads = ({ is, args }: Type): Node[] => [...is, ...args.flatMap(heads)];
   const statements: Exchanges["statements"] = new Map();
   for (const [id, list] of selection.gatedStatements)
     statements.set(
@@ -307,16 +372,39 @@ export function exchanges(
         };
       }),
     );
+  // `impl Conv<u8> for M` beside `impl Conv<u16> for M`.
+  const chosenBy = new Map<Node, Node[]>();
+  for (const [holder, impls] of behind ? traits : [])
+    for (const { trait, written, impl } of impls) {
+      const others = impls.filter(
+        (other) =>
+          other.impl !== impl &&
+          other.trait.some((node) => trait.includes(node)),
+      );
+      if (!others.length || !written.args.length) continue;
+      const by = written.args.flatMap(heads).map(named);
+      for (const id of [...(members.get(holder)?.values() ?? [])].flat()) {
+        const fact = symbolFact.get(id);
+        if (
+          fact?.file === impl.file &&
+          impl.start <= fact.start &&
+          fact.end <= impl.end
+        )
+          chosenBy.set(id, by);
+      }
+    }
   return {
     causes,
     statements,
+    chosenBy,
     has: (node, name) => found(node, name).length > 0,
+    byConstant: behind ? constantMembers(symbolFact.values()) : new Set(),
   };
 }
 
 /** Whether another build of the place can have another item there. */
 export function exchanged(
-  { causes, statements, has }: Exchanges,
+  { causes, statements, has, chosenBy }: Exchanges,
   place: PlaceBuilds,
   /** The file it is in. */
   file: string,
@@ -325,6 +413,8 @@ export function exchanged(
   library: { unit: string; symbol: string } | undefined,
   called: string,
   enclosing: string | undefined,
+  /** Whether it is of a second run: behind a feature. */
+  second: boolean,
 ): boolean {
   const live = (cause: Cause) => {
     let known = place.swapped.get(cause);
@@ -347,10 +437,15 @@ export function exchanged(
     return false;
   };
   if (target && some(target)) return true;
+  if (chosenBy.get(target ?? "")?.some((node) => some(node))) return true;
   if (library) {
     const crate = beyond(library.unit.replaceAll("-", "_"), "").slice(1, -2);
     // Its types, its traits and its own name; not the modules on the way.
-    for (const [name] of library.symbol.matchAll(/\b[A-Z]\w*|\w+$/g))
+    for (const [name] of library.symbol.matchAll(
+      second
+        ? /\b(?:[A-Z]\w*|[iuf]\d+|[iu]size|bool|char|str)\b|\w+$/g
+        : /\b[A-Z]\w*|\w+$/g,
+    ))
       if (some(`~${name}`, crate)) return true;
   }
   return (statements.get(enclosing ?? "") ?? []).some(

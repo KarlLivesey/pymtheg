@@ -27,6 +27,10 @@ export type SymbolFact = {
   otherwise: string[];
   /** Types written in it for some builds only, where a field is written twice. */
   twiceTyped: { text: string; conditions: string[] }[];
+  /** The types of its fields that are written once per build. */
+  fieldVersions: { name: string; text: string; conditions: string[] }[];
+  /** What its code asks of its build. */
+  bodyConditions: string[];
   /** The names a macro writes. */
   body: string[];
   file: string;
@@ -212,6 +216,9 @@ function symbolFacts(
                   : [];
               })
             : [],
+        fieldVersions: (data.fieldVersions ??
+          []) as SymbolFact["fieldVersions"],
+        bodyConditions: (data.bodyConditions ?? []) as string[],
         body: (data.macroNames ?? []) as string[],
         file: f.path,
         kind: symbol.kind,
