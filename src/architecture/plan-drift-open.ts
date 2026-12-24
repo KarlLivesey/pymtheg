@@ -4,10 +4,11 @@
  * A planned connection between two records is `unconfirmed` rather than
  * `missing` only when an unresolved link in either record's code could be
  * it: a link of a kind that can show the planned kind, whose recorded
- * possible targets, or else whose written name, reach the other record's
- * code. Any other unresolved link says nothing about this connection. The
- * name test is the one `command-possible.ts` uses for possible calls: the
+ * possible targets, or whose written name unless every target is recorded,
+ * reach the other record's code. Any other unresolved link says nothing
+ * about this connection. The name test is the one `command-possible.ts` uses for possible calls: the
  * last segment of the written name against a symbol's name. */
+import { targetsListed } from "../graph/target-lists.js";
 import type { GraphLink, GraphSymbol } from "../graph/types.js";
 
 /** What an unresolved link records about where it may go. */
@@ -18,6 +19,8 @@ export interface OpenLink {
   targetName: string;
   /** Recorded possible targets: symbol ids, or `file` and `key`. */
   hints: (string | { file: string; key: string })[];
+  /** Whether those are all it can go to, or known not to be. */
+  listed?: ReturnType<typeof targetsListed>;
   /** A resolved call of a trait's method, which may run an impl's. */
   dispatched?: true;
 }
@@ -62,6 +65,7 @@ export function openLink(link: GraphLink): OpenLink {
     file: link.file,
     targetName: link.targetName,
     hints,
+    listed: targetsListed(data),
   };
 }
 
@@ -126,15 +130,19 @@ export function couldReach(
   if (plannedKind !== "general" && !shows[link.kind]?.includes(plannedKind))
     return false;
   if (!other.modules.has(link.module)) return false;
-  if (link.hints.length)
-    return link.hints.some((hint) =>
+  if (
+    link.hints.some((hint) =>
       typeof hint === "string"
         ? other.ids.has(hint)
         : other.keys.has(`${hint.file}\0${hint.key}`),
-    );
+    )
+  )
+    return true;
+  if (link.listed === "all") return false;
   const name = lastSegment(link.targetName, link.kind);
-  // A name the source does not spell can be anything.
-  if (!name) return true;
+  // A name the source does not spell can be anything; where targets are
+  // recorded, only if some are known to be left out.
+  if (!name) return !link.hints.length || link.listed === "some";
   if (other.names.has(name)) return true;
   // An import names a module: a file or folder of the other code.
   return link.kind === "imports" && other.places.has(name);
