@@ -136,9 +136,12 @@ test("conflicting emit configurations leave the missing package entry unresolved
       "packages/app/tsconfig.json":
         '{"references":[{"path":"../lib/tsconfig.one.json"},{"path":"../lib/tsconfig.two.json"}]}',
       "packages/app/use.ts": 'import { run } from "fixture-library"; run();',
+      "path.ts": 'import { run } from "./packages/lib/dist/index.js"; run();',
     },
     async (graph, report) => {
       clean(report);
+      const path = graph.link("path.ts", "run", "calls");
+      assert.equal(path.resolution, "unresolved");
       for (const file of ["use.ts", "packages/app/use.ts"]) {
         const call = graph.link(file, "run", "calls");
         assert.equal(call.resolution, "unresolved");
@@ -185,6 +188,7 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
           )
           .join("\n") +
         '\nimport { other } from "unconfigured/dist/other"; other();' +
+        '\nimport { open as path } from "./packages/plain/dist/index"; path();' +
         '\nimport * as all from "unconfigured"; all.open().toFixed();\nfunction own() {} own();',
       "tsconfig.json":
         '{"files":["use.ts","global.ts","hidden.ts","virtual.ts","apart.ts"]}',
@@ -206,6 +210,14 @@ test("a plain tsc build proves a declaration entry; without one a declared entry
       assert.equal(
         graph.link("use.ts", "plain", "calls").data.assumes,
         undefined,
+      );
+      // A path into the output folder needs no package entry.
+      const path = graph.link("use.ts", "path", "calls");
+      assert.equal(graph.target(path), "packages/plain/src/index.ts#open");
+      assert.equal(path.data.assumes, undefined);
+      assert.equal(
+        path.data.unbuiltEntry.config,
+        "packages/plain/tsconfig.build.json",
       );
       const assumed = graph.link("use.ts", "unconfigured", "calls");
       assert.equal(
@@ -258,9 +270,15 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
         "export interface Hidden {} export function open() {}",
       "use.ts":
         'import type { Hidden } from "fixture-library"; import { open } from "fixture-library"; export type Alias = Hidden; open();',
+      "path.mjs":
+        'import { open } from "./packages/lib/dist/index.js"; open();',
     },
     async (graph, report) => {
       clean(report);
+      assert.equal(
+        graph.target(graph.link("path.mjs", "open", "calls")),
+        "packages/lib/src/index.ts#open",
+      );
       for (const [name, kind] of [
         ["Hidden", "imports"],
         ["Hidden", "references"],
