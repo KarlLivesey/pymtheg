@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from "react";
 import { useChanged } from "./useChanged";
 import { api } from "./api";
 import {
@@ -116,9 +123,12 @@ type SelectionTarget =
 export function useArchitectureOverview({
   refresh,
   setError,
+  onRead,
 }: {
   refresh: number;
-  setError: (message: string) => void;
+  setError: Dispatch<SetStateAction<string>>;
+  /** An overview was read: the design can be read (again). */
+  onRead: () => void;
 }) {
   const [activeRevision, setActiveRevision] = useState("");
   const [sources, setSources] = useState<
@@ -169,6 +179,8 @@ export function useArchitectureOverview({
     >(null);
   const [impactCount, setImpactCount] = useState(30);
   const loading = useRef<AbortController | null>(null);
+  /** What the last overview that could not be read said. */
+  const unread = useRef("");
   const selection = useRef<AbortController | null>(null);
   const [opening, setOpening] = useState<{
     target: SelectionTarget;
@@ -198,21 +210,32 @@ export function useArchitectureOverview({
     revision?: string,
     loadFolder = false,
   ) {
-    return overviewSchema.parse(
-      await api(
-        "architecture?summary=1" +
-          (revision ? "&revision=" + encodeURIComponent(revision) : "") +
-          (loadFolder ? "&load=1" : ""),
-        undefined,
-        request.signal,
-      ),
-    );
+    try {
+      return overviewSchema.parse(
+        await api(
+          "architecture?summary=1" +
+            (revision ? "&revision=" + encodeURIComponent(revision) : "") +
+            (loadFolder ? "&load=1" : ""),
+          undefined,
+          request.signal,
+        ),
+      );
+    } catch (e) {
+      // One that a newer read ended says nothing of the design.
+      if (!request.signal.aborted) unread.current = String(e);
+      throw e;
+    }
   }
   function showOverview(
     request: AbortController,
     data: import("zod").infer<typeof overviewSchema>,
   ) {
     if (request.signal.aborted) return data;
+    // An error shown for another reason stays.
+    const before = unread.current;
+    if (before) setError((shown) => (shown === before ? "" : shown));
+    unread.current = "";
+    onRead();
     cancelSelection();
     setIndex(data.index);
     setSummary(data.summary ?? null);
