@@ -124,12 +124,7 @@ const KEPT_PARSES = "scoped-parses";
 const LIBRARY_FILES = "library-files";
 /** Above this estimate (ModelMemo.bytes) the memo is not kept. */
 export const MODEL_MEMO_BYTES = 64 * 1024 * 1024;
-import {
-  COMPILER_MANIFEST,
-  compilerVersion,
-  installedCompiler,
-  OUTLINED_NAMES,
-} from "./module-claims.js";
+import { OUTLINED_NAMES } from "./module-claims.js";
 import { receiverStatistics } from "./receiver-arms.js";
 import type { ModuleNames } from "./rename.js";
 import {
@@ -175,20 +170,6 @@ function readable(file: GraphFile): boolean {
     contentHash(bytes) === file.hash ||
     contentHash(bytes.swap16()) === file.hash
   );
-}
-
-/** The compiler this program works with is still the installed one: a child
- * process would otherwise work with the new one beside it. */
-function checkCompiler(): void {
-  try {
-    const now = installedCompiler();
-    if (now !== compilerVersion)
-      throw Error(
-        `TypeScript ${now} has taken the place of ${compilerVersion}, which this program works with`,
-      );
-  } catch (error) {
-    throw new InstallationError(COMPILER_MANIFEST, error);
-  }
 }
 
 /**
@@ -582,7 +563,6 @@ export function typescriptAnalysis(
   // again cost each edit's sync a quarter of a second.
   const analyze = module.analyze;
   module.analyze = (given) => {
-    checkCompiler();
     // Taken: unless this analysis keeps them again, they are let go on
     // every way out of it (`release`).
     given.kept?.take(LIBRARY_FILES, MODULE_VERSION);

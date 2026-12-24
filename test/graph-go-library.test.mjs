@@ -722,18 +722,8 @@ async function oneSavedGraph(modules) {
     const stored = await graph("status", { noSync: true });
     assert.deepEqual(stored.counts, whole);
     assert.ok(stored.warnings.some(({ code }) => code === "index-incomplete"));
-    // Another compiler in its place under a running program ends its next run.
-    const running = await import(
-      pathToFileURL(join(product, "dist/graph/commands.js")).href
-    );
-    await running.executeGraph({ command: "index", root });
-    await other();
-    await writeFile(join(root, "a/t.ts"), "export const t = 2;\n");
-    await assert.rejects(
-      running.executeGraph({ command: "index", root }),
-      /TypeScript 5\.0\.\S+ has taken the place of .*restart this program/,
-    );
     // Another compiler's is missed as that asks for it, after Go is done.
+    await other();
     await refused(rm, library);
     await writeFile(manifest, bundled);
     // A file that stops the reader: every index warns and tries it again.
