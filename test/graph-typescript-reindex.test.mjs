@@ -568,6 +568,17 @@ export const end = () => {\n  void 0;\n};\n`;
         edit: { "src/late.ts": late("", "true", "this.kind = [1];") },
       },
       {
+        name: "a body that no longer parses",
+        edit: { "src/late.ts": late("if (") },
+        check: (store, report) =>
+          assert.deepEqual(report.failed, ["src/late.ts"]),
+      },
+      {
+        name: "and does again",
+        edit: { "src/late.ts": late("") },
+        check: (store, report) => assert.deepEqual(report.failed, []),
+      },
+      {
         name: "an import in a body",
         edit: {
           "src/late.ts": late(

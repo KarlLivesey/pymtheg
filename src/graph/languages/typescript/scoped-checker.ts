@@ -146,7 +146,7 @@ export function checkerSurface(
   };
   // A type can be the same and rest on an overload chosen by an order nobody
   // wrote: members of it are then no definite targets.
-  const unordered = mergedOverloads(checker);
+  const { unordered } = mergedOverloads(checker);
   const order = (node: ts.Node) => (unordered(node) ? " unordered" : "");
   const visit = (node: ts.Node): void => {
     if (--left < 0) throw new SurfaceLimit();

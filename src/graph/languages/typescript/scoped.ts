@@ -25,6 +25,8 @@ import ts from "typescript";
 import { parseWithinLimit, parsedWithinLimit } from "./nesting-limit.js";
 import { NODE_NAMES } from "./extract-context.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
+import { isLeftOut } from "./minified.js";
+import { walkedFile } from "./symbols-walk.js";
 import type { Json, ParseResult, SymbolDraft } from "../../types.js";
 import { surfaceTesting, type SurfacePart } from "./scoped-readers.js";
 
@@ -173,6 +175,7 @@ export function syntacticSurface(
  */
 const READ_BY_DEPENDENTS = new Set<SurfacePart>([
   "shallow",
+  "left-out",
   "all",
   "write",
   "assign",
@@ -413,6 +416,26 @@ function surfaceParts(
   };
   visit(source);
   if (!open) return undefined;
+  // What others ask of the file besides what its text says. Whether it is a
+  // module is above and in the programs' comparison (`moduleKindOf`), and one
+  // that failed, before or now, is never analysed alone.
+  // In order, whether each outermost function's body is left out: its line
+  // breaks decide that, so the same tokens can say otherwise.
+  if (walkedFile(source).leavesOut) {
+    let bodies = "";
+    const each = (node: ts.Node): void => {
+      const inBody =
+        ts.isFunctionLike(node.parent) &&
+        (node.parent as { body?: ts.Node }).body === node;
+      if (inBody && isLeftOut(node)) bodies += "1";
+      else {
+        if (inBody) bodies += "0";
+        ts.forEachChild(node, each);
+      }
+    };
+    ts.forEachChild(source, each);
+    add("left-out", bodies);
+  }
   // Outside function bodies: every token. In a JavaScript file every token
   // and every JSDoc, bodies included: the binder declares members from
   // statements inside bodies there (`this.x =`, expando and CommonJS
