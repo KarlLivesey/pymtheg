@@ -834,8 +834,8 @@ export function projectModel(
           if (fs.outputs.has(dir)) return true;
         return false;
       });
-      if (builds.configured(route.target))
-        return "workspace-entry-source-not-stated";
+      const stated = builds.reason(route.target);
+      if (stated) return stated;
       return missingOutput
         ? "workspace-build-output-missing"
         : "workspace-entry-unavailable";

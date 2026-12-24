@@ -1,25 +1,41 @@
 // SPDX-License-Identifier: MIT
 /**
  * The source of a missing build output, where a build config of the package
- * states both: one object of it names the output file and one source file, in
- * plain values. The config is read as text and never run, whatever tool it is
- * for; what it computes, or leaves to a pattern, is not stated.
+ * states both in one of its objects: the output file beside one source file;
+ * or the output's folder, with the source of its name. A source is named by
+ * the key that the config writes for it, else by its own base name, and a
+ * `[name]` in a file name stands for that. The config is read as text and
+ * never run, whatever tool it is for; what it computes is not stated.
  */
 import { posix } from "node:path";
 import ts from "typescript";
 import { toVirtual } from "./project-paths.js";
+import { configValues } from "./config-values.js";
 import type { Manifest } from "./workspace.js";
 import type { UnbuiltEntry } from "./workspace-entries.js";
 import { below } from "./workspace-entries-configs.js";
 
 const configName = /\.config\.[cm]?[jt]s$/;
 const code = /\.[cm]?[jt]sx?$/;
+const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
 
 /** One object of a build config: the files it names. */
 interface Statement {
   readonly config: string;
   readonly sources: ReadonlySet<string>;
   readonly outputs: ReadonlySet<string>;
+  /** Folders, and file names in one with `[name]` for the source's. */
+  readonly folders: ReadonlySet<string>;
+  readonly patterns: ReadonlySet<string>;
+  /** The name each source goes by, and the source. */
+  readonly named: readonly (readonly [string, string])[];
+}
+
+/** What all build configs of a package state. */
+interface Stated {
+  readonly found: readonly Statement[];
+  readonly configured: boolean;
+  readonly unreadable: boolean;
 }
 
 export function buildSources(
@@ -35,8 +51,11 @@ export function buildSources(
     ]),
   );
   const has = (path: string) => originals.has(path.slice(1));
-  const trees = new Map<string, ts.SourceFile>();
-  const statements = new Map<string, readonly Statement[]>();
+  const { valueOf, pathOf, propertiesOf, objectsOf } = configValues(
+    has,
+    (path) => originals.get(path.slice(1))!,
+  );
+  const known = new Map<string, Stated>();
 
   function packageOf(file: string) {
     for (let dir = posix.dirname(file); ; dir = posix.dirname(dir)) {
@@ -65,251 +84,148 @@ export function buildSources(
     return found;
   }
 
-  function treeOf(file: string) {
-    let tree = trees.get(file);
-    if (!tree)
-      trees.set(
-        file,
-        (tree = ts.createSourceFile(
-          file,
-          originals.get(file.slice(1))!,
-          ts.ScriptTarget.Latest,
-          true,
-        )),
-      );
-    return tree;
+  /** Whether a property's value is written out, a function, or a yes or no:
+   * nothing computed that could be the source. */
+  function writtenOut(node: ts.Expression): boolean {
+    if (pathOf(node) !== undefined) return true;
+    const value = ts.isIdentifier(node) ? valueOf(node) : node;
+    return (
+      !!value &&
+      (isYesOrNo(value) ||
+        ts.isObjectLiteralExpression(value) ||
+        ts.isArrayLiteralExpression(value) ||
+        ts.isFunctionLike(value) ||
+        ts.isLiteralExpression(value) ||
+        value.kind === ts.SyntaxKind.TrueKeyword ||
+        value.kind === ts.SyntaxKind.FalseKeyword)
+    );
   }
 
-  /** What a name stands for: a constant of the file, or of one it imports. */
-  function valueOf(name: ts.Identifier): ts.Expression | undefined {
-    const file = name.getSourceFile();
-    for (const statement of file.statements) {
-      if (
-        ts.isVariableStatement(statement) &&
-        statement.declarationList.flags & ts.NodeFlags.Const
-      )
-        for (const { name: own, initializer } of statement.declarationList
-          .declarations)
-          if (ts.isIdentifier(own) && own.text === name.text)
-            return initializer;
-      if (!ts.isImportDeclaration(statement)) continue;
-      const bindings = statement.importClause?.namedBindings;
-      const from = (statement.moduleSpecifier as ts.StringLiteral).text;
-      const path = posix.join(posix.dirname(file.fileName), from);
-      if (!bindings || !ts.isNamedImports(bindings) || !has(path)) continue;
-      for (const { name: own, propertyName } of bindings.elements)
-        if (own.text === name.text)
-          return exported(path, (propertyName ?? own).text);
-    }
-    return undefined;
-  }
-  function exported(file: string, name: string): ts.Expression | undefined {
-    for (const statement of treeOf(file).statements)
-      if (
-        ts.isVariableStatement(statement) &&
-        statement.declarationList.flags & ts.NodeFlags.Const
-      )
-        for (const { name: own, initializer } of statement.declarationList
-          .declarations)
-          if (ts.isIdentifier(own) && own.text === name) return initializer;
-    return undefined;
-  }
+  const COMPARED = new Set([
+    ts.SyntaxKind.EqualsEqualsToken,
+    ts.SyntaxKind.EqualsEqualsEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsToken,
+    ts.SyntaxKind.ExclamationEqualsEqualsToken,
+  ]);
+  const isYesOrNo = (node: ts.Expression) =>
+    (ts.isPrefixUnaryExpression(node) &&
+      node.operator === ts.SyntaxKind.ExclamationToken) ||
+    (ts.isBinaryExpression(node) && COMPARED.has(node.operatorToken.kind));
 
-  /** A path in plain values, from the folder a script runs in: the package's. */
-  function pathOf(node: ts.Expression, depth = 0): string | undefined {
-    if (depth > 20) return undefined;
-    if (ts.isStringLiteralLike(node)) return node.text;
-    if (ts.isIdentifier(node)) {
-      if (node.text === "__dirname")
-        return posix.dirname(node.getSourceFile().fileName);
-      const value = valueOf(node);
-      return value && pathOf(value, depth + 1);
-    }
-    if (ts.isPropertyAccessExpression(node))
-      return node.getText() === "import.meta.dirname"
-        ? posix.dirname(node.getSourceFile().fileName)
-        : undefined;
-    if (!ts.isCallExpression(node)) return undefined;
-    const name = nodeFunction(node.expression);
-    const [first] = node.arguments;
-    if (!first) return undefined;
-    if (name === "url.fileURLToPath")
-      return first.getText() === "import.meta.url"
-        ? node.getSourceFile().fileName
-        : undefined;
-    if (name === "path.dirname") {
-      const path = pathOf(first, depth + 1);
-      return path && posix.dirname(path);
-    }
-    if (name !== "path.resolve" && name !== "path.join") return undefined;
-    const parts = node.arguments.map((part) => pathOf(part, depth + 1));
-    return parts.every((part) => part !== undefined)
-      ? name === "path.resolve"
-        ? parts.reduce((path, part) => posix.resolve(path, part), "/")
-        : posix.join(...parts)
-      : undefined;
-  }
-
-  /** `path.join` for a function that the file has from Node's own module. */
-  function nodeFunction(callee: ts.Expression): string | undefined {
-    const owner = ts.isPropertyAccessExpression(callee)
-      ? callee.expression
-      : callee;
-    if (!ts.isIdentifier(owner)) return undefined;
-    for (const statement of callee.getSourceFile().statements) {
-      let from: string | undefined;
-      let names: readonly (ts.Node & { name?: ts.Node })[] = [];
-      if (ts.isImportDeclaration(statement)) {
-        from = (statement.moduleSpecifier as ts.StringLiteral).text;
-        const { name, namedBindings } = statement.importClause ?? {};
-        names = [
-          ...(name ? [name] : []),
-          ...(namedBindings
-            ? ts.isNamespaceImport(namedBindings)
-              ? [namedBindings.name]
-              : namedBindings.elements
-            : []),
-        ];
-      } else if (ts.isVariableStatement(statement))
-        for (const { name, initializer } of statement.declarationList
-          .declarations)
-          if (
-            initializer &&
-            ts.isCallExpression(initializer) &&
-            initializer.expression.getText() === "require" &&
-            initializer.arguments[0] &&
-            ts.isStringLiteralLike(initializer.arguments[0])
-          ) {
-            from = initializer.arguments[0].text;
-            names = ts.isObjectBindingPattern(name) ? name.elements : [name];
-          }
-      const module = /^(?:node:)?(path|url)$/.exec(from ?? "")?.[1];
-      if (!module) continue;
-      for (const each of names) {
-        const own = (each.name ?? each) as ts.Identifier;
-        if (own.text !== owner.text) continue;
-        const original = (each as ts.ImportSpecifier | ts.BindingElement)
-          .propertyName;
-        return `${module}.${
-          ts.isPropertyAccessExpression(callee)
-            ? callee.name.text
-            : original
-              ? original.getText()
-              : own.text
-        }`;
-      }
-    }
-    return undefined;
-  }
-
-  /** The files that one object names, in its own objects and lists too. */
-  function filesIn(root: string, object: ts.ObjectLiteralExpression) {
+  /** What one object names, in its own objects and lists too. */
+  function statedIn(
+    root: string,
+    config: string,
+    object: ts.ObjectLiteralExpression,
+  ): Statement | undefined {
+    const properties = propertiesOf(object);
+    if (!properties || ![...properties.values()].every(writtenOut))
+      return undefined;
     const sources = new Set<string>();
     const outputs = new Set<string>();
+    const folders = new Set<string>();
+    const patterns = new Set<string>();
+    const named: [string, string][] = [];
     const seen = new Set<ts.Node>();
-    const read = (node: ts.Expression) => {
-      if (seen.has(node)) return;
-      seen.add(node);
-      if (ts.isObjectLiteralExpression(node)) {
-        for (const property of node.properties)
-          if (ts.isPropertyAssignment(property)) read(property.initializer);
-          else if (ts.isSpreadAssignment(property)) read(property.expression);
-          else if (ts.isShorthandPropertyAssignment(property))
-            read(property.name);
-        return;
-      }
-      if (ts.isArrayLiteralExpression(node)) {
-        for (const item of node.elements)
-          read(ts.isSpreadElement(item) ? item.expression : item);
-        return;
-      }
-      const path = pathOf(node);
-      if (path === undefined) {
-        const value = ts.isIdentifier(node) && valueOf(node);
-        if (value) read(value);
+    let open = false;
+    const add = (path: string, key: string | undefined) => {
+      if (path.includes("[name]")) {
+        patterns.add(path);
         return;
       }
       const file = posix.resolve(root, path);
-      if (!code.test(file) || !below(file, root)) return;
-      if (has(file)) sources.add(file);
+      if (!below(file, root)) return;
+      if (!code.test(file)) {
+        folders.add(file);
+        return;
+      }
+      // Files that a pattern finds are not named one by one.
+      if (/[*{]/.test(path)) open = true;
+      const emitted = emittedFrom(file);
+      const source = has(file) ? file : emitted && "/" + emitted.source;
+      if (!source) outputs.add(file);
       else {
-        const source = emittedFrom(file)?.source;
-        if (source) sources.add("/" + source);
-        else outputs.add(file);
+        sources.add(source);
+        named.push([key ?? posix.basename(file).replace(code, ""), source]);
       }
     };
-    read(object);
-    return { sources, outputs };
-  }
-
-  /** Whether each property of an object is written out, or a function. */
-  function writtenOut(object: ts.ObjectLiteralExpression): boolean {
-    const plain = (node: ts.Expression): boolean => {
-      if (pathOf(node) !== undefined) return true;
+    /** `key` is what an object inside the config's own writes for a value. */
+    const read = (node: ts.Expression, key?: string) => {
+      const path = pathOf(node);
+      if (path !== undefined) {
+        add(path, key);
+        return;
+      }
       const value = ts.isIdentifier(node) ? valueOf(node) : node;
-      return (
-        !!value &&
-        (ts.isObjectLiteralExpression(value) ||
-          ts.isArrayLiteralExpression(value) ||
-          ts.isFunctionLike(value) ||
-          ts.isLiteralExpression(value) ||
-          value.kind === ts.SyntaxKind.TrueKeyword ||
-          value.kind === ts.SyntaxKind.FalseKeyword)
-      );
+      if (!value || seen.has(value)) return;
+      seen.add(value);
+      if (ts.isObjectLiteralExpression(value)) {
+        const inner = propertiesOf(value);
+        if (!inner) open = true;
+        for (const [name, each] of inner ?? []) read(each, name);
+      } else if (ts.isArrayLiteralExpression(value))
+        for (const item of value.elements)
+          read(ts.isSpreadElement(item) ? item.expression : item);
     };
-    return object.properties.every((property) => {
-      if (ts.isPropertyAssignment(property)) return plain(property.initializer);
-      if (ts.isShorthandPropertyAssignment(property))
-        return plain(property.name);
-      if (!ts.isSpreadAssignment(property)) return true;
-      const value = ts.isIdentifier(property.expression)
-        ? valueOf(property.expression)
-        : property.expression;
-      return (
-        !!value && ts.isObjectLiteralExpression(value) && writtenOut(value)
-      );
-    });
+    for (const each of properties.values()) read(each);
+    return open
+      ? undefined
+      : { config, sources, outputs, folders, patterns, named };
   }
 
-  /** The objects that a config gives: the outermost ones of its export. */
-  function objectsOf(config: string) {
-    const found: ts.ObjectLiteralExpression[] = [];
-    const seen = new Set<ts.Node>();
-    const visit = (node: ts.Node) => {
-      if (seen.has(node)) return;
-      seen.add(node);
-      const value = ts.isIdentifier(node) ? valueOf(node) : undefined;
-      if (value) visit(value);
-      else if (ts.isObjectLiteralExpression(node)) found.push(node);
-      else ts.forEachChild(node, visit);
-    };
-    for (const statement of treeOf(config).statements)
-      if (ts.isExportAssignment(statement)) visit(statement.expression);
-      else if (
-        ts.isExpressionStatement(statement) &&
-        ts.isBinaryExpression(statement.expression) &&
-        statement.expression.left.getText() === "module.exports"
-      )
-        visit(statement.expression.right);
+  /** What the build configs of a package state. One that cannot be read,
+   * whatever stands in it, states nothing: it must never stop an index. */
+  function read(root: string): Stated {
+    const found: Statement[] = [];
+    let unreadable = false;
+    const configs = configsOf(root);
+    for (const config of configs)
+      try {
+        for (const object of objectsOf(config)) {
+          const statement = statedIn(root, config, object);
+          if (statement) found.push(statement);
+        }
+      } catch {
+        unreadable = true;
+      }
+    return { found, configured: configs.size > 0, unreadable };
+  }
+  function statedBy(root: string): Stated {
+    let stated = known.get(root);
+    if (!stated) known.set(root, (stated = read(root)));
+    return stated;
+  }
+
+  /** The sources of an object whose names lead to an output, where it names
+   * the folder: as they are, or in a file name with `[name]`. */
+  function sourcesNamed(root: string, each: Statement, output: string) {
+    const found = new Set<string>();
+    for (const [name, source] of each.named)
+      for (const folder of each.folders)
+        if (posix.join(folder, name) === output) found.add(source);
+        else
+          for (const pattern of each.patterns)
+            if (
+              posix.join(folder, stem(pattern.replaceAll("[name]", name))) ===
+              output
+            )
+              found.add(source);
     return found;
-  }
-
-  function read(root: string): readonly Statement[] {
-    return [...configsOf(root)].flatMap((config) =>
-      objectsOf(config)
-        .filter(writtenOut)
-        .map((object) => ({ config, ...filesIn(root, object) })),
-    );
   }
 
   /** The source stated for a missing output, if all that state it agree. */
   function sourceOf(output: string): UnbuiltEntry | undefined {
     const root = packageOf(output);
     if (root === undefined || !code.test(output)) return undefined;
-    let stated = statements.get(root);
-    if (!stated) statements.set(root, (stated = read(root)));
-    const by = stated.filter(({ outputs }) => outputs.has(output));
-    const sources = new Set(by.flatMap((each) => [...each.sources]));
+    const by: Statement[] = [];
+    const sources = new Set<string>();
+    for (const each of statedBy(root).found) {
+      const found = each.outputs.has(output)
+        ? each.sources
+        : sourcesNamed(root, each, stem(output));
+      if (found.size) by.push(each);
+      for (const source of found) sources.add(source);
+    }
     const [source] = sources;
     return source && sources.size === 1
       ? {
@@ -324,8 +240,16 @@ export function buildSources(
   }
   return {
     sourceOf,
-    /** Whether the package in this folder has a build config to state it. */
-    configured: (root: string) =>
-      packages.has(root) && configsOf(root).size > 0,
+    /** Why the package in this folder has no source for an entry, if it has
+     * a build config that could have stated it. */
+    reason(root: string) {
+      if (!packages.has(root)) return undefined;
+      const { configured, unreadable } = statedBy(root);
+      return unreadable
+        ? "workspace-build-config-unreadable"
+        : configured
+          ? "workspace-entry-source-not-stated"
+          : undefined;
+    },
   };
 }

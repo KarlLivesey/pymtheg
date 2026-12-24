@@ -67,6 +67,12 @@ export function installResolvers(
     fs.files.has(real(resolved.resolvedFileName))
       ? { ...resolved, packageId: undefined }
       : resolved;
+  /** With its package's settings on `@internal`: what a build leaves out of
+   * its declarations is withheld one by one. */
+  const trimmed = (root: string, source: UnbuiltEntry | undefined) =>
+    source && entries.strips(root)
+      ? { ...source, stripInternal: true as const }
+      : source;
   /** The source that a build config states for the entry that is asked for:
    * the first of `outputs`, whatever extension the compiler looks for. */
   function statedSource(outputs: readonly string[]) {
@@ -116,11 +122,14 @@ export function installResolvers(
       .filter((path) => outputs[0] && stem(path) === stem(outputs[0]))
       .map((path) => entries.proof(root, path, false))
       .find((found) => found);
-    if (proof === "conflicting" || entries.strips(root)) return undefined;
+    if (proof === "conflicting") return undefined;
     return (
       proof ||
-      (namedSource(specifier, root, outputs, from, created) ??
-        statedSource(outputs))
+      trimmed(
+        root,
+        namedSource(specifier, root, outputs, from, created) ??
+          statedSource(outputs),
+      )
     );
   }
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
@@ -337,15 +346,17 @@ export function installResolvers(
               ? [output]
               : [];
           });
-          const source =
+          const source = trimmed(
+            route.target,
             namedSource(
               selected,
               route.target,
               outputs,
               containingFile,
               created,
-            ) ?? statedSource(outputs);
-          return source && !entries.strips(route.target)
+            ) ?? statedSource(outputs),
+          );
+          return source
             ? { ...result, resolvedModule: redirect(source) }
             : result;
         };

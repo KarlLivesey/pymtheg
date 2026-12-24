@@ -375,9 +375,9 @@ test("the checkout names the source of a package entry that is not built", async
   );
 });
 
-test("a build config that names an entry's file and one source leads to it", async () => {
+test("a build config that states an entry's file or folder and its source leads to it", async () => {
   const stated = (input, file) =>
-    `import { resolve } from "node:path";\nimport { shared } from "./shared.config.js";\nexport default tool([{ ...shared, input: ${input}, output: [{ file: ${file}, banner: read("x.js") }], plugins: [Promise.resolve(), ["a", "b"].join()] }]);`;
+    `import { resolve } from "node:path";\nimport { shared } from "./shared.config.js";\nexport default tool([{ ...shared, input: ${input}, output: [{ file: ${file}, banner: read("x.js") }], plugins: [Promise.resolve(), ["a", "b"].join()], sourcemap: !process.env.CI }]);`;
   const lib = (name, files) => [
     [
       `packages/${name}/package.json`,
@@ -397,15 +397,34 @@ test("a build config that names an entry's file and one source leads to it", asy
     ]),
   ];
   const here = 'resolve(import.meta.dirname, "dist/main.js")';
-  const names = ["stated", "computed", "folder", "twice", "several"];
+  const names = ["stated", "folder", "keyed", "pattern"];
+  const open = ["computed", "twice", "several", "replaced", "found"];
   await project(
     Object.fromEntries([
       ["package.json", '{"workspaces":["packages/*"],"type":"module"}'],
       ...lib("stated", { "tool.config.js": stated('"src/one.ts"', here) }),
-      // The source is computed; or only the folder of the output is named.
-      ...lib("computed", { "tool.config.js": stated("find()", here) }),
+      // The output's folder: a source goes by its own name, or by its key.
       ...lib("folder", {
-        "tool.config.js": stated('"src/main.ts"', '"dist"'),
+        "tool.config.js": stated('["src/main.ts", "src/two.ts"]', '"dist"'),
+      }),
+      ...lib("keyed", {
+        "tool.config.js": stated(
+          '{ main: "src/two.ts", other: "src/main.ts" }',
+          '"dist"',
+        ),
+      }),
+      ...lib("pattern", {
+        "tool.config.js":
+          'export default { input: { main: "src/one.ts" }, output: { dir: "dist", names: "[name].js" } };',
+      }),
+      // Computed, replaced by a later property, or found by a pattern.
+      ...lib("computed", { "tool.config.js": stated("find()", here) }),
+      ...lib("replaced", {
+        "tool.config.js":
+          'const base = tool({ input: "src/main.ts", dir: "dist" });\nexport default { ...base, input: "src/two.ts" };',
+      }),
+      ...lib("found", {
+        "tool.config.js": stated('["src/main.ts", "src/*.ts"]', '"dist"'),
       }),
       ...lib("twice", {
         "a.config.js": stated('"src/one.ts"', here),
@@ -416,7 +435,7 @@ test("a build config that names an entry's file and one source leads to it", asy
       }),
       [
         "use.ts",
-        names
+        [...names, ...open]
           .map(
             (name) => `import { open as ${name} } from "${name}"; ${name}();`,
           )
@@ -425,14 +444,22 @@ test("a build config that names an entry's file and one source leads to it", asy
     ]),
     async (graph, report) => {
       clean(report);
-      const [found, ...open] = names.map((name) =>
-        graph.link("use.ts", name, "calls"),
+      const calls = (each) =>
+        each.map((name) => graph.link("use.ts", name, "calls"));
+      const found = calls(names);
+      assert.deepEqual(
+        found.map((link) => graph.target(link)),
+        [
+          "packages/stated/src/one.ts#open",
+          "packages/folder/src/main.ts#open",
+          "packages/keyed/src/two.ts#open",
+          "packages/pattern/src/one.ts#open",
+        ],
       );
-      assert.equal(graph.target(found), "packages/stated/src/one.ts#open");
-      assert.deepEqual(found.data.assumes, [
+      assert.deepEqual(found[0].data.assumes, [
         "ts-unbuilt-entry-is-stated-by-build",
       ]);
-      for (const link of open)
+      for (const link of calls(open))
         assert.deepEqual(
           [link.resolution, link.data.reason, link.data.assumes],
           ["unresolved", "workspace-entry-source-not-stated", undefined],
