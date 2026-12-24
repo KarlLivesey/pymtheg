@@ -21,6 +21,27 @@ export interface NodeTypesHost {
   realpath: (path: string) => string;
 }
 
+/** Reads a declaration file's parse; undefined for one that cannot be read,
+ * or that nests past the limit (nesting-limit.ts). */
+export type ReadParse = (path: string) => ts.SourceFile | undefined;
+
+/** Parses each file once for all who read type packages before there is a
+ * program; it holds the parses only as long as it is held itself. */
+export function declarationParses(host: NodeTypesHost): ReadParse {
+  const parses = new Map<string, ts.SourceFile | undefined>();
+  return (path) => {
+    if (parses.has(path)) return parses.get(path);
+    const text = host.readFile(path);
+    const parsed =
+      text === undefined
+        ? undefined
+        : parseWithinLimit(path, text, ts.ScriptTarget.Latest);
+    const source = parsed && !("failure" in parsed) ? parsed.source : undefined;
+    parses.set(path, source);
+    return source;
+  };
+}
+
 /** A member's key in its owner, as `memberKey` gives it for both sides. */
 export function memberKey(member: ts.Node): string {
   if (ts.isCallSignatureDeclaration(member)) return "()";
@@ -49,6 +70,7 @@ export function readNodeGlobals(
   host: NodeTypesHost,
   directory: string,
   known: Map<string, NodeGlobals | undefined>,
+  parse: ReadParse,
 ): NodeGlobals | undefined {
   const resolved = ts.resolveTypeReferenceDirective(
     "node",
@@ -64,12 +86,12 @@ export function readNodeGlobals(
   ).resolvedTypeReferenceDirective;
   const entry = resolved?.resolvedFileName;
   if (!entry || !resolved.isExternalLibraryImport) return undefined;
-  if (!known.has(entry)) known.set(entry, packageGlobals(host, entry));
+  if (!known.has(entry)) known.set(entry, packageGlobals(parse, entry));
   return known.get(entry);
 }
 
 function packageGlobals(
-  host: NodeTypesHost,
+  parse: ReadParse,
   entry: string,
 ): NodeGlobals | undefined {
   const root = posix.dirname(entry);
@@ -141,13 +163,9 @@ function packageGlobals(
     const path = pending.pop()!;
     if (seen.has(path)) continue;
     seen.add(path);
-    const text = host.readFile(path);
+    const source = parse(path);
     // An unreadable file of the package may declare anything.
-    if (text === undefined) return undefined;
-    // Past the nesting limit, as an unreadable file (nesting-limit.ts).
-    const parsed = parseWithinLimit(path, text, ts.ScriptTarget.Latest);
-    if ("failure" in parsed) return undefined;
-    const source = parsed.source;
+    if (!source) return undefined;
     for (const reference of source.referencedFiles) {
       const next = posix.normalize(
         posix.join(posix.dirname(path), reference.fileName),

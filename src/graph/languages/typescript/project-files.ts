@@ -4,6 +4,7 @@ import ts from "typescript";
 import { compare } from "../../identity.js";
 import {
   type DependencyInputs,
+  dependencyDirectories,
   dependencyDirectoryExists,
   dependencyFileExists,
   dependencyRealpath,
@@ -205,6 +206,15 @@ export function snapshotAccess(
         dependencyDirectoryExists(dependencies, dependencyPath(directory)))
     );
   };
+  const getDirectories = (name: string): string[] => {
+    const captured = virtualEntries(fs, realVirtualPath(fs, name)).directories;
+    const installed = dependencies
+      ? dependencyDirectories(dependencies, dependencyPath(name))
+      : [];
+    return installed.length
+      ? [...new Set([...captured, ...installed])]
+      : captured;
+  };
   const configRead = { installed: false };
   const parseHost: ts.ParseConfigHost = {
     useCaseSensitiveFileNames: true,
@@ -253,6 +263,7 @@ export function snapshotAccess(
     fileExists,
     readFile,
     directoryExists,
+    getDirectories,
     parseHost,
     /** Set when the config parser reads a file through `node_modules`. */
     configRead,
