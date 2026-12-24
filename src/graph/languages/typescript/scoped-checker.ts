@@ -190,8 +190,21 @@ export function checkerSurface(
       );
     ts.forEachChild(node, implicitReturns);
   };
+  /** The types of members that bodies declare (JavaScript). */
+  const members = (node: ts.Node): void => {
+    if (ts.isFunctionLike(node) && (node as { body?: ts.Node }).body) {
+      for (const member of declaredFromBody((node as { body?: ts.Node }).body!)) {
+        step();
+        const { symbol } = member as unknown as { symbol: ts.Symbol };
+        out.push(`member ${symbol.name} ${describe(checker.getTypeOfSymbol(symbol))}`);
+      }
+      return;
+    }
+    ts.forEachChild(node, members);
+  };
   try {
     visit(source);
+    if (source.flags & ts.NodeFlags.JavaScriptFile) members(source);
     if (!surfaceTesting.omit.has("implicit-return")) implicitReturns(source);
   } catch (error) {
     if (error instanceof SurfaceLimit || error instanceof RangeError)
@@ -202,6 +215,52 @@ export function checkerSurface(
 }
 
 class SurfaceLimit extends Error {}
+
+/** What a body declares for itself, by writing it. */
+const OWN_DECLARATIONS = new Set([
+  ts.SyntaxKind.Parameter,
+  ts.SyntaxKind.VariableDeclaration,
+  ts.SyntaxKind.BindingElement,
+  ts.SyntaxKind.FunctionDeclaration,
+  ts.SyntaxKind.FunctionExpression,
+  ts.SyntaxKind.ArrowFunction,
+  ts.SyntaxKind.ClassDeclaration,
+  ts.SyntaxKind.ClassExpression,
+  ts.SyntaxKind.Constructor,
+  ts.SyntaxKind.PropertyDeclaration,
+  ts.SyntaxKind.MethodDeclaration,
+  ts.SyntaxKind.GetAccessor,
+  ts.SyntaxKind.SetAccessor,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.PropertyAssignment,
+  ts.SyntaxKind.ShorthandPropertyAssignment,
+  ts.SyntaxKind.JsxAttributes,
+  ts.SyntaxKind.JsxAttribute,
+]);
+/**
+ * The nodes in a function's body that the binder made declarations though
+ * nothing is declared there in writing, as it does in JavaScript: `this.x =`,
+ * `exports.x =`, `F.x =`, `Object.defineProperty(F, "x", …)`. A node of any
+ * other kind that has a symbol is one of them, so what a later compiler
+ * declares in a new way is not missed.
+ */
+export function declaredFromBody(body: ts.Node): ts.Node[] {
+  const found: ts.Node[] = [];
+  const visit = (node: ts.Node): void => {
+    const { symbol } = node as { symbol?: ts.Symbol };
+    if (
+      symbol &&
+      (!OWN_DECLARATIONS.has(node.kind) ||
+        // `module.exports = { a, b }` exports each name.
+        (ts.isShorthandPropertyAssignment(node) &&
+          symbol.flags & ts.SymbolFlags.Alias))
+    )
+      found.push(node);
+    ts.forEachChild(node, visit);
+  };
+  visit(body);
+  return found;
+}
 
 /**
  * A declaration's place in its file without positions: its named ancestors,

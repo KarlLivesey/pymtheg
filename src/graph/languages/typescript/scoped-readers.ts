@@ -174,7 +174,9 @@ export type SurfacePart =
   | "node-name"
   | "scope"
   | "shallow"
-  | "all"
+  | "member"
+  | "jsdoc"
+  | "arguments"
   | "receiver"
   | "inferred"
   | "implicit-return";
