@@ -41,7 +41,8 @@ import {
   scanImports,
   type ImportScan,
 } from "./project-inferred.js";
-import { nearestTypes } from "./nearest-types.js";
+import { type KnownTypes, nearestTypes } from "./nearest-types.js";
+import type { AddedTypes } from "./added-types.js";
 import {
   declarationParses,
   type NodeGlobals,
@@ -141,6 +142,8 @@ export interface ModelMemo {
   renames: ReadonlyMap<string, RenameEntry>;
   /** A loose file's scanned imports and references (project-inferred.ts). */
   scans: ReadonlyMap<string, ScanEntry>;
+  /** What was found of the type packages of loose files (nearest-types.ts). */
+  types: ReadonlyMap<string, AddedTypes>;
   /** An upper bound on the heap it holds (`heapBound` of every entry). */
   bytes: number;
 }
@@ -661,21 +664,13 @@ export function projectModel(
         if (directory === ".") break;
       }
     }
-  const outsideTypes =
-    shared?.outsideTypes ??
-    (dependencies
-      ? nearestTypes(groups, declarations, parse)
-      : new Map<string, string[]>());
-  for (const group of groups) {
-    const types = group.name && outsideTypes.get(group.name);
-    if (types) group.options.types = types;
-  }
   const budgets = new Map<
     ProjectGroup,
     { bytes: number; names: Set<string>; limited: boolean }
   >();
   const parseFailures = new Map<string, string>();
   const originals = new Map(files.map((file) => [file.path, file.text]));
+  const hashes = new Map(files.map((file) => [file.path, file.hash]));
   // A project with more source than one program may hold: its largest
   // files (then path order) are left out until the rest fits.
   const omitted = new Map<string, string>();
@@ -736,6 +731,26 @@ export function projectModel(
     redirects,
     answers: new WeakMap(),
   };
+  const knownTypes: KnownTypes = new Map(previous?.types);
+  const outsideTypes =
+    shared?.outsideTypes ??
+    (dependencies
+      ? nearestTypes(
+          groups,
+          {
+            ...declarations,
+            parse,
+            scanOf,
+            hashOf: (path) => hashes.get(path.slice(1)) ?? "",
+            asking: (group) => askingHost(state, group),
+          },
+          knownTypes,
+        )
+      : new Map<string, string[]>());
+  for (const group of groups) {
+    const types = group.name && outsideTypes.get(group.name);
+    if (types) group.options.types = types;
+  }
   const packageFolders = new Map<string, readonly string[]>();
   const host = (group: ProjectGroup): ts.CompilerHost =>
     createHost(state, group);
@@ -743,12 +758,19 @@ export function projectModel(
   let memoBytes = 64 * 1024 + heapBound(freshKey);
   for (const entry of renamesMemo.values()) memoBytes += entry.bytes;
   for (const entry of scansMemo.values()) memoBytes += entry.bytes;
+  for (const [key, { touching, beside, modules, names }] of knownTypes)
+    memoBytes += heapBound([
+      key,
+      [...touching, ...modules, ...names],
+      [...beside].map(([path, found]) => [path, [...found]]),
+    ]);
   return {
     keptParses: () => keptParses(state.parses),
     memo: memo && {
       fresh: detached(freshKey),
       renames: renamesMemo,
       scans: scansMemo,
+      types: knownTypes,
       bytes: memoBytes,
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,

@@ -37,23 +37,19 @@ export function libFile(path: string): ts.SourceFile | undefined {
   if (!/^lib\.[\w.]+\.d\.ts$|^lib\.d\.ts$/.test(name)) return undefined;
   const known = libCache.get(name);
   if (known) return known;
-  const text = libText(name);
-  if (text === undefined) return undefined;
-  statistics.libraryParses++;
-  const parsed = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
-  libCache.set(name, parsed);
-  return parsed;
-}
-/** The text of a library file by its name, without a parse of it. */
-export function libText(name: string): string | undefined {
   const file = `node_modules/typescript@${compilerVersion}/lib/${name}`;
+  let text: string;
   try {
-    return readOwnFile("typescript", file).toString("utf8");
+    text = readOwnFile("typescript", file).toString("utf8");
   } catch (error) {
     const { file, cause } = error as InstallationError;
     noteMissingLibrary({ file, reason: message(cause) });
     return undefined;
   }
+  statistics.libraryParses++;
+  const parsed = ts.createSourceFile(path, text, ts.ScriptTarget.Latest, true);
+  libCache.set(name, parsed);
+  return parsed;
 }
 /**
  * C-40: forgets the parsed library files, when an analysis returns whose

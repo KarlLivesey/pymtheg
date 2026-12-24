@@ -421,6 +421,11 @@ test("a file that no config includes sees the type packages its nearest config n
       "interface Second { same(): void }\ndeclare global { let check: () => Second }\nexport {};\n",
     // Another platform's own classes in place of the library's.
     platform: "declare class Response { equal(): void }\n",
+    // One more signature for the library, and one member it has already.
+    wider: "interface Response { json<T>(): T; added(): void }\n",
+    meta: "interface ImportMeta { url: string; readonly env: MetaEnv }\ninterface MetaEnv { mode(): void }\n",
+    framework:
+      "interface Claimed { equal(): void }\ndeclare function claim(value: unknown): Claimed;\ndeclare function $(value: string): Claimed;\n",
     own: "export interface Own { equal(): void }\nexport declare function expect(value: unknown): Own;\n",
   };
   for (const [name, text] of Object.entries(packages)) {
@@ -455,6 +460,17 @@ test("a file that no config includes sees the type packages its nearest config n
     "roots/typings/local/index.d.ts":
       "declare namespace runner { interface Checks { visible(): void } }\n",
     "roots/test/use.ts": use,
+    // What the project's own files declare stays theirs.
+    "mine/tsconfig.json": config("framework"),
+    "mine/test/claim.d.ts":
+      "interface Mine { equal(): void }\ndeclare function claim(value: string): Mine;\n",
+    "mine/test/use.ts":
+      '/// <reference path="./claim.d.ts" />\nclaim("a").equal();\n',
+    "mine/test/own.js": "function $(a) { return a; }\n$(3);\n",
+    "mine/test/free.ts": "export {};\nclaim(1).equal();\n",
+    "library/tsconfig.json": config("wider", "meta"),
+    "library/test/use.ts":
+      'export {};\nnew Response("").json();\nimport.meta.url.slice(1);\nnew URL("./x", import.meta.url);\nimport.meta.resolve("x");\nimport.meta.env.mode();\n',
     "differ/tsconfig.json": config("matchers"),
     "differ/tsconfig.build.json": config("first"),
     "differ/test/use.ts": use,
@@ -491,6 +507,33 @@ test("a file that no config includes sees the type packages its nearest config n
       "roots/typings/local/index.d.ts",
       JSON.stringify(local),
     );
+    const declared = (link) =>
+      graphStore.findSymbols(store).find(({ id }) => id === link.targetId)
+        ?.file;
+    assert.equal(
+      declared(call("mine/test/use.ts", "(expression).equal")),
+      "mine/test/claim.d.ts",
+    );
+    assert.equal(declared(call("mine/test/own.js", "$")), "mine/test/own.js");
+    assert.equal(
+      target(call("mine/test/free.ts", "(expression).equal")).unit,
+      "framework",
+    );
+    // The library's members stay; a property both write as `string` is one.
+    for (const [name, unit] of [
+      ["(expression).json", "dom"],
+      ["(expression).slice", "es"],
+      ["(expression).resolve", "dom"],
+      ["URL", "dom"],
+      ["(expression).mode", "meta"],
+    ]) {
+      const link = call("library/test/use.ts", name);
+      assert.equal(link.resolution, "library", `${name} ${link.data.reason}`);
+      assert.deepEqual(
+        units(link).map((each) => each.split(":")[1]),
+        [unit],
+      );
+    }
     // Two configs of one folder disagree: what is installed for all stays.
     assert.equal(
       target(call("differ/test/use.ts", "(expression).equal")).unit,
