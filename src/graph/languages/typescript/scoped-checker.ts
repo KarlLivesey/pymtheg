@@ -39,9 +39,9 @@ export function checkerSurface(
     // review). An anonymous one (an object or type literal, a function or
     // arrow expression, their members) is described here by its place, with
     // all it holds (type-identity.ts).
-    if (inBody(declaration) && !structural(declaration))
-      throw new SurfaceLimit();
-    return `here:${placeOf(declaration)}`;
+    if (!inBody(declaration)) return `here:${placeOf(declaration)}`;
+    if (!structural(declaration)) throw new SurfaceLimit();
+    return `here:${placeOf(declaration)} ${writtenAs(declaration, step)}`;
   };
   const { describe, signature: signatureFacts } = typeIdentities(
     checker,
@@ -121,6 +121,38 @@ function placeOf(node: ts.Node): string {
   for (let at = node; at.parent; at = at.parent)
     parts.push(labelsIn(at.parent).get(at) ?? `${ts.SyntaxKind[at.kind]}?`);
   return parts.reverse().join("/");
+}
+const written = new WeakMap<ts.Node, string>();
+/**
+ * A declaration inside a body as it is written, token by token: a modifier or
+ * a mark that its type does not show is then seen too, and a comment is not.
+ * Without the bodies of functions, and without the values of properties, whose
+ * types are described.
+ */
+function writtenAs(declaration: ts.Node, step: () => void): string {
+  const known = written.get(declaration);
+  if (known !== undefined) return known;
+  const source = declaration.getSourceFile();
+  const tokens: string[] = [];
+  const visit = (node: ts.Node): void => {
+    step();
+    // In a JavaScript file a JSDoc comment can give a type.
+    if (ts.isJSDoc(node) && !(node.flags & ts.NodeFlags.JavaScriptFile)) return;
+    const children = node.getChildren(source);
+    if (!children.length) return void tokens.push(node.getText(source));
+    const left = leftOut(node);
+    for (const child of children) if (child !== left) visit(child);
+  };
+  visit(declaration);
+  const text = JSON.stringify(tokens.join(" "));
+  written.set(declaration, text);
+  return text;
+}
+function leftOut(node: ts.Node): ts.Node | undefined {
+  if (ts.isFunctionLike(node)) return (node as { body?: ts.Node }).body;
+  if (ts.isPropertyAssignment(node) || ts.isPropertyDeclaration(node))
+    return node.initializer;
+  return expando(node) ? (node as ts.BinaryExpression).right : undefined;
 }
 const labels = new WeakMap<ts.Node, ReadonlyMap<ts.Node, string>>();
 /** The children of a node by kind and name, those alike by their order. */

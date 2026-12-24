@@ -28,6 +28,7 @@ type Conditional = ts.ConditionalType & {
   combinedMapper?: Mapper;
 };
 type ObjectType = ts.ObjectType & { mapper?: Mapper; target?: ts.Type };
+type Mapped = ObjectType & { declaration?: ts.MappedTypeNode };
 type Signature = ts.Signature & {
   flags: number;
   minArgumentCount: number;
@@ -203,9 +204,17 @@ export function typeIdentities(
       type.target ? describe(type.target) : "",
       replaced(type.mapper),
       constraint && constraint !== type ? describe(constraint) : "",
+      // `K extends keyof T` is not the `K extends string` it comes down to.
+      (type.symbol?.declarations ?? []).map(writtenConstraint).join(),
       standard ? describe(standard) : "",
     ].join(" ");
   }
+  const writtenConstraint = (declaration: ts.Node): string =>
+    ts.isTypeParameterDeclaration(declaration)
+      ? at(ts.getEffectiveConstraintOfTypeParameter(declaration))
+      : "";
+  const at = (node: ts.TypeNode | undefined): string =>
+    node ? describe(checker.getTypeAtLocation(node)) : "-";
   function replaced(mapper: Mapper | undefined): string {
     if (!mapper) return "";
     step();
@@ -219,21 +228,29 @@ export function typeIdentities(
   }
 
   function object(type: ObjectType): string {
-    const at = symbolAt(type.symbol);
+    const place = symbolAt(type.symbol);
     const { objectFlags } = type;
     if (objectFlags & ObjectFlags.Reference) {
       const { target } = type as ts.TypeReference;
       const given = all(checker.getTypeArguments(type as ts.TypeReference));
       // A generic class or interface refers to itself.
       return target === type
-        ? `${at}${given}${named(type)}`
-        : `${at}${describe(target)}${given}`;
+        ? `${place}${given}${named(type)}`
+        : `${place}${describe(target)}${given}`;
     }
     if (objectFlags & (ObjectFlags.Class | ObjectFlags.Interface))
-      return `${at}${named(type)}`;
+      return `${place}${named(type)}`;
     // Every other type is what it holds, wherever it was written: a literal, a
     // mapped or spread type, or one that a function of another file gives.
-    return `${at}${holds(type)}`;
+    return `${place}${objectFlags & ObjectFlags.Mapped ? mapped(type) : ""}${holds(type)}`;
+  }
+  /** What a mapped type says of its members: while its keys wait for a type
+   * argument it has none to describe. */
+  function mapped(type: Mapped): string {
+    const { declaration, mapper } = type;
+    if (!declaration) throw new Undescribed("a mapped type from nowhere");
+    const { readonlyToken, questionToken, typeParameter } = declaration;
+    return ` mapped ${readonlyToken?.kind}.${questionToken?.kind}${at(typeParameter.constraint)}${at(declaration.nameType)}${at(declaration.type)}${replaced(mapper)}`;
   }
   /** A class, an interface or a tuple is its declaration; one in the edited
    * file with all it holds too. */
@@ -252,13 +269,8 @@ export function typeIdentities(
   function holds(type: ts.ObjectType): string {
     const properties = checker.getPropertiesOfType(type).map((property) => {
       step();
-      // What may be written to it is told apart only where a type says both.
-      if (
-        property.flags & SymbolFlags.SetAccessor &&
-        type.objectFlags & ObjectFlags.Instantiated
-      )
-        throw new Undescribed("an accessor of an instantiated type");
-      return `${symbolAt(property)}:${describe(checker.getTypeOfSymbol(property))}`;
+      const read = describe(checker.getTypeOfSymbol(property));
+      return `${symbolAt(property)}:${read}${property.flags & SymbolFlags.SetAccessor ? setBy(property, type) : ""}`;
     });
     const signatures = [ts.SignatureKind.Call, ts.SignatureKind.Construct].map(
       (kind) => checker.getSignaturesOfType(type, kind).map(signature).join(),
@@ -270,6 +282,15 @@ export function typeIdentities(
           `${describe(keyType)}:${describe(value)}${isReadonly ? " readonly" : ""}@${declaration ? placeOf(declaration) : ""}`,
       );
     return `[${properties.join()}|${signatures.join("|")}|${indexes.join()}]`;
+  }
+
+  /** What a setter takes, which can be another type than the getter gives. */
+  function setBy(property: ts.Symbol, { objectFlags }: ts.ObjectType): string {
+    if (objectFlags & ObjectFlags.Instantiated)
+      throw new Undescribed("an accessor of an instantiated type");
+    const setter = property.declarations?.find(ts.isSetAccessorDeclaration);
+    const taken = setter?.parameters.at(-1);
+    return ` set ${taken ? describe(checker.getTypeAtLocation(taken)) : "-"}`;
   }
 
   function signature(one: ts.Signature): string {

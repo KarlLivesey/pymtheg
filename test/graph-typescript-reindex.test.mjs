@@ -676,6 +676,111 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
   );
 });
 
+/** What a returned type holds that no member of it shows: `make` as it is,
+ * the text the edit replaces and its new text, and what reads the type. */
+const heldTypes = () => {
+  const mapped = (as = "", mark = "") =>
+    `export function make<T>(t: T) {\n  return t as unknown as { [K in keyof T${as}]${mark}: A };\n}\n`;
+  const given = "type M = ReturnType<typeof make<{ x: 1 }>>;\n";
+  const one = "type M = ReturnType<typeof make>;\n";
+  const pick =
+    'declare function pick(x: "dark" | "light"): A;\ndeclare function pick(x: string): B;\n';
+  const setter = (type) =>
+    `export function make() {\n  return {\n    get on(): ${type("unknown")} { return undefined; },\n    set on(v: ${type("(e: A) => void")}) { void v; },\n  };\n}\n`;
+  return {
+    "a mapped type's value": [
+      mapped(),
+      "]: A",
+      "]: B",
+      `${given}export const use = (m: M) => m.x.go();\n`,
+    ],
+    "by a call": [
+      mapped(),
+      "]: A",
+      "]: B",
+      "export const m = make({ x: 1 });\nm.x.go();\nexport type M = typeof m;\nexport const use = (m: M) => m.x.go();\n",
+    ],
+    "of a returned function": [
+      "export function make() {\n  return <T,>(t: T) => t as unknown as { [K in keyof T]: A };\n}\n",
+      "]: A",
+      "]: B",
+      `${one}export const use = (m: M) => m({ x: 1 }).x.go();\n`,
+    ],
+    "made in another file": [
+      'import { hold } from "../h";\nexport function make<T>(t: T) {\n  return hold(t, new A());\n}\n',
+      "new A()",
+      "new B()",
+      `${given}export const use = (m: M) => m.x.go();\n`,
+    ],
+    "its names": [
+      mapped(" as `a${K & string}`"),
+      "`a$",
+      "`b$",
+      `${given}export const use = (m: M) => m.ax.go();\n`,
+    ],
+    "its mark": [
+      mapped(),
+      "]: A",
+      "]?: A",
+      `${given}declare const u: undefined extends M["x"] ? A : B;\nu.go();\n`,
+    ],
+    "a const type parameter": [
+      "export function make() {\n  return { id<T>(x: T) { return x; } };\n}\n",
+      "<T>",
+      "<const T>",
+      `${pick}${one}export const use = (m: M) => pick(m.id({ mode: "dark" }).mode).go();\n`,
+    ],
+    "a readonly member": [
+      "declare const raw: any;\nexport function make() {\n  return raw as { item: number };\n}\n",
+      "{ item",
+      "{ readonly item",
+      `${one}type Same<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false;\ndeclare const w: Same<M, { item: number }> extends true ? A : B;\nw.go();\n`,
+    ],
+    "what a setter takes": [
+      setter((type) => type),
+      "e: A",
+      "e: B",
+      `${one}export const use = (m: M) => { m.on = (e) => e.go(); };\n`,
+    ],
+    "a constraint as written": [
+      "export function make<T>(t: T) {\n  void t;\n  return <K extends keyof T>(k: K) => k;\n}\n",
+      "K extends keyof T",
+      "K extends string | number | symbol",
+      'type M = ReturnType<typeof make<{ dark: 1 }>>;\ndeclare const p: ReturnType<M> extends "dark" ? A : B;\np.go();\n',
+    ],
+    "by another parameter": [
+      "export function make<T, U>(t: T, u: U) {\n  void [t, u];\n  return <K extends T>(k: K) => k;\n}\n",
+      "K extends T",
+      "K extends U",
+      "type M = ReturnType<typeof make<A, B>>;\nexport const use = (k: ReturnType<M>) => k.go();\n",
+    ],
+  };
+};
+
+test("TypeScript re-index equals cold: what a type holds that no member shows", async () => {
+  const kinds = 'import { A, B } from "../h";\nvoid [A, B];\n';
+  const files = {
+    "tsconfig.json": tsconfig(),
+    "src/h.ts":
+      "export class A { go() {} }\nexport class B { go() {} }\nexport function hold<T, V>(t: T, v: V) {\n  void v;\n  return t as unknown as { [K in keyof T]: V };\n}\n",
+  };
+  const steps = Object.entries(heldTypes()).map(
+    ([name, [make, from, to, reader]], at) => {
+      const text = kinds + make;
+      assert.ok(text.includes(from), name);
+      files[`src/${at}/f.ts`] = text;
+      files[`src/${at}/g.ts`] =
+        `import { make } from "./f";\n${kinds}void make;\n${reader}`;
+      return {
+        name,
+        edit: { [`src/${at}/f.ts`]: kinds + make.replace(from, to) },
+        scoped: true,
+      };
+    },
+  );
+  await equalAfterEdits(files, steps, typescriptModule());
+});
+
 test("TypeScript re-index equals cold: types that print alike and are not", async () => {
   const api = (body) =>
     `import { copy, ref, type Api, type Web } from "./h";\nexport function useThing(api: Api, web: Web) {\n  ${body}\n}\n`;
