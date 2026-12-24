@@ -18,12 +18,25 @@ export interface Imported {
   leads: Lead[];
 }
 
-/** Whether a text in a call's arguments has the form of a path to a module. */
-export const isPathArgument = (node: ts.Node): node is ts.StringLiteralLike =>
-  ts.isStringLiteralLike(node) &&
-  /^\.{1,2}(?:\/|$)/.test(node.text) &&
-  (ts.isCallExpression(node.parent) || ts.isNewExpression(node.parent)) &&
-  node.parent.expression !== node;
+/** Whether a text is handed to a call that can load the module it is a path
+ * to, and give it here: by what the call gives, or to a function handed over
+ * beside it. */
+export function isPathArgument(node: ts.Node): node is ts.StringLiteralLike {
+  if (!ts.isStringLiteralLike(node) || !/^\.{1,2}(?:\/|$)/.test(node.text))
+    return false;
+  const call = node.parent;
+  if (!ts.isCallExpression(call) && !ts.isNewExpression(call)) return false;
+  if (call.expression === node) return false;
+  const statement = ts.isAwaitExpression(call.parent)
+    ? call.parent.parent
+    : call.parent;
+  return (
+    !ts.isExpressionStatement(statement) ||
+    !!call.arguments?.some(
+      (one) => ts.isFunctionLike(one) && one.parameters.length > 0,
+    )
+  );
+}
 
 export function importedNames(
   ex: Extraction,
@@ -46,7 +59,7 @@ export function importedNames(
     taken: readonly string[],
     whole: boolean,
   ): void {
-    if (!isOutside(specifier))
+    if ((whole || taken.length) && !isOutside(specifier))
       leads.push([specifier.text, [...new Set(taken)], whole]);
   }
   /** What the file takes of a module it has under a name. */
@@ -77,11 +90,14 @@ export function importedNames(
       return;
     }
     if (!specifier) return;
-    if (as !== undefined && as !== "default") lead(specifier, [as], false);
-    else {
-      const { taken, whole } = takenBy(name);
-      lead(specifier, ["default", ...taken], whole);
-    }
+    if (as !== undefined && as !== "default")
+      return lead(specifier, [as], false);
+    const { taken, whole } = takenBy(name);
+    // Read by its members alone, it is the object, or CommonJS module, that
+    // has them.
+    if (as === "default")
+      lead(specifier, whole ? ["default", ...taken] : taken, false);
+    else lead(specifier, taken, whole);
   }
   /** Whether only a declaration file of the checkout has it: the module
    * beside that file is what runs. */

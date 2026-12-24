@@ -93,6 +93,8 @@ export type Said = [file: string, facts: KeyedFacts][];
 export type UnreadUse = (
   place: Place,
   said: Said,
+  /** What the object has the function under. */
+  member?: string,
 ) => readonly [file: string, why: string] | undefined;
 /** The facts of the files read so far, and what they settled. */
 export interface Solved {
@@ -354,8 +356,8 @@ export async function settle(
       addUnknown(state, reasonAt(why, file, symbol));
 
     if (!own) unknown("a function whose file could not be read", ...place);
-    for (const { place, said } of uses) {
-      const [writer, why] = unreadUse(place, said) ?? [];
+    for (const { place, said, member } of uses) {
+      const [writer, why] = unreadUse(place, said, member) ?? [];
       if (writer !== undefined) unknown(why!, writer);
     }
     /** The calls that hand over each value, which counts once. */

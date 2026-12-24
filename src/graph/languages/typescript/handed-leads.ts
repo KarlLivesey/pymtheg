@@ -31,10 +31,9 @@ export const packageIn = (written: string) =>
     .join("/");
 const builtins = new Set(builtinModules);
 
-/** Where an import leads: to some of these modules, or to a place that is not
- * known, which may give out anything of the checkout, and as a whole what is
- * in this package. */
-type Way = { to: ReadonlySet<string> } | { package: string | undefined };
+/** Where an import leads: to some of these modules, or to a package of the
+ * checkout, by its folder, whose entry can give out anything in it. */
+type Way = { to: ReadonlySet<string> } | { package: string };
 
 export interface Checkout {
   way: (from: string, written: string) => Way | undefined;
@@ -48,6 +47,7 @@ export function checkoutOf(
 ): Checkout {
   const byStem = new Map<string, Set<string>>();
   const byLast = new Map<string, Set<string>>();
+  const filled = new Set(sources.map((path) => posix.dirname(path)));
   for (const path of sources) {
     const stem = stemOf(path);
     for (const [index, key] of [
@@ -67,31 +67,45 @@ export function checkoutOf(
     }
   };
   function way(from: string, written: string): Way | undefined {
-    if (written.includes("${")) return { package: undefined };
+    const last = lastOf(stemOf(written));
     if (/^\.{1,2}(?:\/|$)/.test(written)) {
       const at = posix.join(posix.dirname(from), written);
-      const to = byStem.get(stemOf(at).replace(/\/$/, ""));
-      // Nothing there: what a build puts there can be made of anything.
-      return to ? { to } : { package: packageOf(at) };
+      const there = byStem.get(stemOf(at).replace(/\/$/, ""));
+      if (there) return { to: there };
+      // A folder with nothing of the checkout in it can be built from it. One
+      // that has some has no such module.
+      const folder = posix.dirname(at);
+      const to =
+        folder === posix.dirname(from) || filled.has(folder)
+          ? undefined
+          : byLast.get(last);
+      return to && { to };
     }
     if (/^[a-z][a-z\d+.-]*:/i.test(written)) return undefined;
     if (written.startsWith("/")) {
       // From the root of a site, which can be any folder.
       const stem = stemOf(written);
       const to = new Set(
-        [...(byLast.get(lastOf(stem)) ?? [])].filter((path) =>
+        [...(byLast.get(last) ?? [])].filter((path) =>
           `/${stemOf(path)}`.endsWith(stem),
         ),
       );
-      return to.size ? { to } : { package: undefined };
+      return { to };
     }
     const name = packageIn(written);
-    const folder = names.get(name);
-    if (folder !== undefined) return { package: folder };
+    const own = names.get(name);
+    if (own) {
+      if (name !== written) {
+        const at = posix.join(own.folder, written.slice(name.length + 1));
+        const to = byStem.get(stemOf(at)) ?? byLast.get(last);
+        return to && { to };
+      }
+      return own.known ? undefined : { package: own.folder };
+    }
     if (builtins.has(name) || outside.has(name)) return undefined;
     // An alias that something else resolves (`@/run`): by its last part.
-    const to = byLast.get(lastOf(stemOf(written)));
-    return to ? { to } : { package: undefined };
+    const to = byLast.get(last);
+    return to && { to };
   }
   return { way, packageOf };
 }
@@ -99,7 +113,8 @@ export function checkoutOf(
  * takes from outside. */
 function packagesOf(manifests: readonly ContextFile[]) {
   const folders = new Set<string>();
-  const names = new Map<string, string>();
+  /** `known`: what its entries show is followed apart (package-shown.ts). */
+  const names = new Map<string, { folder: string; known: boolean }>();
   const outside = new Set<string>();
   for (const { path, text } of manifests) {
     if (posix.basename(path) !== "package.json") continue;
@@ -109,9 +124,18 @@ function packagesOf(manifests: readonly ContextFile[]) {
     } catch {
       continue;
     }
+    if (/(?:^|\/)node_modules\//.test(path)) {
+      if (typeof json.name === "string") outside.add(json.name);
+      continue;
+    }
     const folder = posix.dirname(path);
     folders.add(folder);
-    if (typeof json.name === "string") names.set(json.name, folder);
+    if (typeof json.name === "string")
+      names.set(json.name, {
+        folder,
+        known:
+          json.private !== true && !!(json.exports ?? json.main ?? json.module),
+      });
     for (const field of [
       "dependencies",
       "devDependencies",
@@ -131,6 +155,8 @@ export function leadsAmong(
   { way, packageOf }: Checkout,
 ): (
   shownBy: readonly (readonly [module: string, names: readonly string[]])[],
+  /** What an object that is shown has the function under. */
+  member?: string,
 ) => string | undefined {
   interface Followed {
     file: string;
@@ -138,9 +164,7 @@ export function leadsAmong(
     whole: boolean;
   }
   const toModule = new Map<string, Followed[]>();
-  const named = new Map<string, string>();
-  /** Taken as a whole, by the package it can be made of. */
-  const packages = new Map<string, Followed[]>();
+  const toPackage = new Map<string, Followed[]>();
   const add = (index: Map<string, Followed[]>, key: string, one: Followed) => {
     const known = index.get(key);
     if (known) known.push(one);
@@ -151,23 +175,22 @@ export function leadsAmong(
       const found = way(file, written);
       if (!found) continue;
       const one = { file, taken: new Set(taken), whole };
-      if ("to" in found) for (const module of found.to) add(toModule, module, one);
-      else {
-        for (const name of taken)
-          if (name !== "default" && !named.has(name)) named.set(name, file);
-        if (found.package !== undefined && (whole || one.taken.has("default")))
-          add(packages, found.package, one);
-      }
+      if ("to" in found)
+        for (const module of found.to) add(toModule, module, one);
+      else add(toPackage, found.package, one);
     }
-  return (shownBy) => {
+  return (shownBy, member) => {
     for (const [module, names] of shownBy) {
-      for (const { file, taken, whole } of toModule.get(module) ?? [])
-        if (whole || names.some((name) => taken.has(name))) return file;
-      for (const name of names) if (named.has(name)) return named.get(name);
-      for (const { file, taken, whole } of packages.get(
-        packageOf(module) ?? "",
-      ) ?? [])
-        if (whole || (names.includes("default") && taken.has("default")))
+      const leading = [
+        ...(toModule.get(module) ?? []),
+        ...(toPackage.get(packageOf(module) ?? "") ?? []),
+      ];
+      for (const { file, taken, whole } of leading)
+        if (
+          whole ||
+          names.some((name) => taken.has(name)) ||
+          (member !== undefined && taken.has(member))
+        )
           return file;
     }
     return undefined;

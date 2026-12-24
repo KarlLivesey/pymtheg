@@ -86,17 +86,21 @@ async function unreadUses(
   const checkout = checkoutOf(await stored.paths(), contexts);
   const leading = leadsAmong(leads, checkout);
 
-  return ([file, symbol], said) => {
+  return ([file, symbol], said, member) => {
     if (any !== undefined) return [any, "a file that could not be read"];
     const shown = showings(said);
-    const names = new Set([nameIn(symbol), ...shown.flatMap(([, all]) => all)]);
+    const names = new Set([
+      nameIn(symbol),
+      ...shown.flatMap(([, all]) => all),
+      ...(member === undefined ? [] : [member]),
+    ]);
     const writer =
       [...names].map((name) => name !== "default" && words.get(name)).find(Boolean) ||
       // An import gives it any name, and names the file, or for `index` its
       // folder.
       (names.has("default") && writesPath(words, file));
     if (writer) return [writer, "a file that could not be read writes its name"];
-    const from = leading(shown);
+    const from = leading(shown, member);
     return from === undefined
       ? undefined
       : [from, "an import that is not followed can lead to it"];

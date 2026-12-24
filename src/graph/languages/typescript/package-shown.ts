@@ -96,10 +96,26 @@ export function shownFiles(
       ),
     ),
   ];
-  const importsAFile = (path: string) =>
+  const sourceAt = (path: string) =>
+    [
+      path,
+      ...[".js", ".cjs", ".mjs", ".ts", ".tsx", ".jsx"].flatMap((ending) => [
+        path + ending,
+        `${path}/index${ending}`,
+      ]),
+      path.replace(/js$/, "ts"),
+      path.replace(/js$/, "tsx"),
+    ].find((at) => captured.has(at.slice(1)));
+  /** The modules beside it that a file imports. */
+  const filesImported = (path: string) =>
     ts
       .preProcessFile(captured.get(path.slice(1)) ?? "", true, true)
-      .importedFiles.some(({ fileName }) => /^\.{1,2}(?:\/|$)/.test(fileName));
+      .importedFiles.flatMap(({ fileName }) =>
+        /^\.{1,2}(?:\/|$)/.test(fileName) &&
+        (code.test(fileName) || !posix.extname(fileName))
+          ? [posix.join(posix.dirname(path), fileName)]
+          : [],
+      );
   const outputsFrom = (source: string) =>
     inputsNamed(stemOf(source)).flatMap(([parsed, file]) =>
       file === source ? outputsOf(parsed, file) : [],
@@ -115,16 +131,14 @@ export function shownFiles(
     };
     /** The sources a file a user gets is made of. */
     const madeOf = (path: string): readonly string[] => {
-      const direct = [
-        path,
-        ...[".js", ".cjs", ".mjs", ".ts", "/index.js", "/index.ts"].map(
-          (ending) => path + ending,
-        ),
-      ].find((at) => captured.has(at.slice(1)));
+      const direct = sourceAt(path);
       if (direct === undefined) return sourcesOf(path);
       // Built output that is checked in shows functions of files it does not
       // name.
-      if (/\.[cm]?js$/.test(direct) && !importsAFile(direct)) found.alone = true;
+      const imports = filesImported(direct);
+      if (/\.[cm]?js$/.test(direct) && !imports.length) found.alone = true;
+      if (imports.some((at) => !sourceAt(at) && !sourcesOf(at).length))
+        found.open = true;
       return [direct];
     };
     /** One entry with its conditions. Each file of it has to be led to its
@@ -141,8 +155,14 @@ export function shownFiles(
         .flatMap((target) => packagePath(root, target) ?? [])
         .filter((path) => code.test(path) || !posix.extname(path));
       const runs = paths.filter((path) => !declaration.test(path));
-      // Declarations say nothing that the code beside them does not show.
+      // Declarations that the compiler writes for a source say that the code
+      // beside them is made of it. Written by hand they say nothing.
+      const said = paths
+        .filter((path) => declaration.test(path) && !path.includes("*"))
+        .flatMap(sourcesOf);
+      for (const source of said) found.files.add(source);
       for (const path of runs.length ? runs : paths) {
+        if (said.length && !path.includes("*") && !sourceAt(path)) continue;
         if (path.includes("*")) {
           found.patterns.push(
             new RegExp(

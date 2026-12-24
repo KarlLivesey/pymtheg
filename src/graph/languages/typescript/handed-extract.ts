@@ -581,9 +581,14 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   const module = checker.getSymbolAtLocation(file);
   const exported =
     module && modules.namesIn(module).size ? modules.exportedOf(module) : [];
+  // An import of a CommonJS module as its default gives all it exports.
+  const { commonJsModuleIndicator, externalModuleIndicator } =
+    file as unknown as Record<string, unknown>;
+  const whole = commonJsModuleIndicator && !externalModuleIndicator;
   for (const [name, place] of exported) {
     const shows = (about(place).shows ??= []);
-    if (!shows.includes(name)) shows.push(name);
+    for (const one of whole ? [name, "default"] : [name])
+      if (!shows.includes(one)) shows.push(one);
   }
   const declarations = [
     ...identifiersNamed(file, askedNames)

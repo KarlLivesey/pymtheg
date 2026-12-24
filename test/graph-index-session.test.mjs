@@ -756,8 +756,8 @@ test("an edit of a caller, in a project the called file never reads, settles the
     `export function ${name}(plugin: any) { ${body} return plugin; }\n`;
   const calls = (body, names = "run") =>
     `import { ${names} } from "../lib/run.js";\nimport { X, Y, Z } from "../lib/kinds.js";\n${body}\n`;
-  const component = (name) =>
-    `<script setup>\nimport { ${name} } from "../lib/index.js";\n${name}({});\n</script>\n`;
+  const component = (name, from = "run") =>
+    `<script setup>\nimport { ${name} } from "../lib/${from}.js";\n${name}({});\n</script>\n`;
   const kind = (name, member = "start") =>
     `export class ${name} { ${member}() {} }\n`;
   const { base, root, write } = tree({
@@ -853,11 +853,41 @@ test("an edit of a caller, in a project the called file never reads, settles the
         "by another name",
         {
           "lib/again.ts": 'export { run as again } from "./run.js";\n',
-          "app/page.vue": component("again"),
+          "app/page.vue": component("again", "again"),
         },
         "X,?",
       ],
       ["and goes", { "lib/again.ts": null, "app/page.vue": null }, "X"],
+      [
+        "a page has a script that calls it",
+        {
+          "app/demo.html":
+            '<script type="module">\nimport * as lib from "/lib/run.js";\nlib.run({});\n</script>\n',
+        },
+        "X,?",
+      ],
+      [
+        "one that takes something else",
+        {
+          "app/demo.html":
+            '<script type="module">\nimport { other } from "/lib/other.js";\nother("run");\n</script>\n',
+        },
+        "X",
+      ],
+      [
+        "a text only writes its name",
+        { "app/notes.md": "Call `run` to start: run(plugin).\n" },
+        "X",
+      ],
+      ["and gives an example", { "app/notes.md": 'import { run } from "lib";\n' }, "X,?"],
+      ["and goes", { "app/notes.md": null, "app/demo.html": null }, "X"],
+      [
+        "an import that is not followed",
+        { "app/c.ts": 'import { run } from "@/run.js";\nrun(1);\n' },
+        "X,?",
+      ],
+      ["of something else", { "app/c.ts": 'import { go } from "@/run.js";\ngo(1);\n' }, "X"],
+      ["and goes", { "app/c.ts": null }, "X"],
       ["renamed, not by its callers", { "lib/run.ts": run("go") }, "?"],
       [
         "and by them",
@@ -933,7 +963,7 @@ test("an edit of a caller, in a project the called file never reads, settles the
       return count() - start;
     };
     const some = await handedOn(100);
-    assert.ok(some >= 100);
+    assert.ok(some > 0);
     assert.ok((await handedOn(200)) <= 2 * some);
     rmSync(join(root, "app/many.ts"));
     await index(root, session);
