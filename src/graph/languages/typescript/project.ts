@@ -17,6 +17,7 @@ import {
 } from "./workspace.js";
 import { shownFiles, type Shown } from "./package-shown.js";
 import { workspaceEntries, type UnbuiltEntry } from "./workspace-entries.js";
+import { namedSources } from "./workspace-entries-named.js";
 import {
   freshNames,
   renameShadowed,
@@ -728,6 +729,7 @@ export function projectModel(
     denoSelfExport,
     workspace,
     entries,
+    namedSource: namedSources(parsedConfigs, manifests, originals),
     parsedConfigs,
     originals,
     programBudget,
