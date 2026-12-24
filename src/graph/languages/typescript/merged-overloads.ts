@@ -13,6 +13,7 @@ import {
   searchInputs,
   writtenType,
 } from "./failed-inputs.js";
+import { statistics } from "./module-claims.js";
 import { acceptingOverloads } from "./overloads.js";
 
 type Call = ts.CallExpression | ts.NewExpression;
@@ -263,39 +264,67 @@ export function mergedOverloads(checker: ts.TypeChecker) {
    * answers. A parameter of anything else is inferred, and has none.
    * An alias that leads back to itself is not such a type.
    */
-  function sameMembers(
-    type: ts.TypeNode | undefined,
-    given: ReadonlyMap<ts.Declaration, boolean> = new Map(),
-    following: readonly ts.Declaration[] = [],
-  ): boolean {
-    if (!type) return false;
-    if (ts.isParenthesizedTypeNode(type))
-      return sameMembers(type.type, given, following);
-    if (ts.isIntersectionTypeNode(type))
-      return type.types.every((part) => sameMembers(part, given, following));
-    if (ts.isTypeLiteralNode(type)) return true;
-    if (!ts.isTypeReferenceNode(type)) return false;
-    return declaredBy(type).some((declaration) => {
-      if (ts.isTypeParameterDeclaration(declaration))
-        return given.get(declaration) === true;
-      if (!ts.isTypeAliasDeclaration(declaration))
+  function sameMembers(asked: ts.TypeNode | undefined): boolean {
+    // Kept for this one question, by the alias and what is given for its
+    // parameters: aliases can name others twice, level upon level. No answer
+    // depends on what was asked before.
+    const known = new Map<ts.Declaration, Map<string, boolean>>();
+    const following = new Set<ts.Declaration>();
+    /** How often an alias led back to one being followed. */
+    let returns = 0;
+    const same = (
+      type: ts.TypeNode | undefined,
+      given: ReadonlyMap<ts.Declaration, boolean>,
+    ): boolean => {
+      if (!type) return false;
+      if (ts.isParenthesizedTypeNode(type)) return same(type.type, given);
+      if (ts.isIntersectionTypeNode(type))
+        return type.types.every((part) => same(part, given));
+      if (ts.isTypeLiteralNode(type)) return true;
+      if (!ts.isTypeReferenceNode(type)) return false;
+      return declaredBy(type).some((declaration) => {
+        if (ts.isTypeParameterDeclaration(declaration))
+          return given.get(declaration) === true;
+        if (ts.isTypeAliasDeclaration(declaration))
+          return sameAlias(declaration, type.typeArguments, given);
         return (
           ts.isInterfaceDeclaration(declaration) ||
           ts.isClassDeclaration(declaration)
         );
-      if (following.includes(declaration)) return false;
+      });
+    };
+    function sameAlias(
+      alias: ts.TypeAliasDeclaration,
+      written: readonly ts.TypeNode[] | undefined,
+      given: ReadonlyMap<ts.Declaration, boolean>,
+    ): boolean {
+      if (following.has(alias)) {
+        returns++;
+        return false;
+      }
       const own = new Map<ts.Declaration, boolean>();
-      declaration.typeParameters?.forEach((parameter, index) => {
-        const argument = type.typeArguments?.[index];
+      alias.typeParameters?.forEach((parameter, index) => {
+        const argument = written?.[index];
         own.set(
           parameter,
-          argument
-            ? sameMembers(argument, given, following)
-            : sameMembers(parameter.default, own, following),
+          argument ? same(argument, given) : same(parameter.default, own),
         );
       });
-      return sameMembers(declaration.type, own, [...following, declaration]);
-    });
+      const answers = known.get(alias) ?? new Map<string, boolean>();
+      known.set(alias, answers);
+      const key = [...own.values()].join();
+      const before = answers.get(key);
+      if (before !== undefined) return before;
+      const returned = returns;
+      statistics.aliasesFollowed++;
+      following.add(alias);
+      const answer = same(alias.type, own);
+      following.delete(alias);
+      // A no that rests on where the question came from is not kept.
+      if (answer || returns === returned) answers.set(key, answer);
+      return answer;
+    }
+    return same(asked, new Map());
   }
   /** Whether an argument of any type is taken for a parameter. */
   const takesAny = (parameter: ts.ParameterDeclaration | undefined) => {
