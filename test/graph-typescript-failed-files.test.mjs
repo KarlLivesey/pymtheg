@@ -391,6 +391,10 @@ test("a file typed by a failed file: what the compiler chose with it fails, what
         "class Box<T> { a!: A; t!: T; }",
         "declare const box: Box<Base>;",
         "box.a.m(); // beside",
+        // Not followed to where it was made, and typed by the unread file.
+        "type Open<T> = { run(): void; value?: T };",
+        "declare const opens: AsyncIterable<Open<Base>>;",
+        "for await (const open of opens) open.run(); // unfollowed",
         // `Two` may take `m` and `own` from the unread base; `Three` has its own.
         "interface Two extends A, Base { own(): void; }",
         "declare const two: Two;",
@@ -421,6 +425,7 @@ test("a file typed by a failed file: what the compiler chose with it fails, what
       ])
         failedLink(at(`// ${marker}`, "m"), bad, marker);
       failedLink(at("// reduced", "lm"), bad, "reduced");
+      failedLink(at("// unfollowed", "run"), bad, "unfollowed");
       flagged(graph, at("// filtered", "lm"), "use.ts#Local.lm", "filtered");
       flagged(graph, at("// beside", "m"), "use.ts#A.m", "beside");
       const [built] = graph

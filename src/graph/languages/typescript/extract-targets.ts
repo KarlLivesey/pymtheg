@@ -234,13 +234,17 @@ export function targetResolution(state: ExtractionState) {
     const failed =
       context.anyFailed &&
       from &&
-      ex.throughReceiver(
+      (ex.throughReceiver(
         from,
         found.name,
         result.targets.length || result.libraryFacts?.length
           ? (found.symbol?.declarations ?? [])
           : undefined,
-      );
+      ) ??
+        // A possible target is no answer: an unread file can have left it open.
+        (result.reason === "receiver-unverified"
+          ? ex.throughReceiver(from, found.name, undefined)
+          : undefined));
     if (failed) return invalid(failed.files, failed.via, found.receiver);
     if (
       from &&
