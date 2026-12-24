@@ -41,7 +41,6 @@ import {
   dependencySources,
   openDependencySources,
   readsHold,
-  type DependencyReads,
   sourcesPlace,
   type DependencySources,
 } from "./dependency-source.js";
@@ -214,11 +213,9 @@ type Reads = readonly (readonly [string, string])[];
 function keepReads(
   kept: KeptState | undefined,
   output: { resolution?: unknown; dependencyReads?: Reads },
-  /** What the toolchain route read of the libraries. */
-  route: DependencyReads = new Map(),
 ) {
   if (!kept || !output.resolution || !output.dependencyReads) return;
-  const reads = [...output.dependencyReads, ...route];
+  const reads = [...output.dependencyReads];
   kept.set(CARGO_SOURCES, readsKey(), reads, { save: true });
   count("analyze.rust.dependencyReads", reads.length);
 }
@@ -399,7 +396,6 @@ const rust: LanguageModule = {
               trusted: toolchain !== undefined,
             },
       ));
-    const libraryReads: DependencyReads = new Map();
     // C-43: the opt-in toolchain route's answers, joined to the parsed links.
     const route = toolchain
       ? await rustRoute(
@@ -412,10 +408,7 @@ const rust: LanguageModule = {
               (await resolvedContexts()).contexts,
               checkout,
             );
-            return openLibraryImpls(
-              { ...openDependencySources(sources), reads: libraryReads },
-              sysroot,
-            );
+            return openLibraryImpls(openDependencySources(sources), sysroot);
           },
         )
       : undefined;
@@ -675,7 +668,8 @@ const rust: LanguageModule = {
         )
       : synchronousStretch(() => rustPhases.analyze(context, linkProgress));
     count("analyze.rust.lookupCuts", output.cuts);
-    keepReads(kept, output, libraryReads);
+    // They let a later sync skip this module, which none does with a toolchain.
+    if (!toolchain) keepReads(kept, output);
     if (toolchain && output.toolchain)
       toolchain.note({
         status: "merged",
