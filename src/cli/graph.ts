@@ -105,7 +105,7 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
   const gated = rust?.featureGated;
   if (gated && gated.links >= WORTH_A_RUN)
     lines.push(
-      `  ${gated.links} links are in code behind features that are off; "rustAllFeatures": true under graph answers it, in a second run`,
+      `  ${gated.links} links are in code behind features that are off; "rustAllFeatures": true under graph has a second run look at them`,
     );
   // C-109: the declared compiler inputs the route verified and used.
   const declared = rust?.inputs as { gitlinks?: unknown[] } | undefined;
