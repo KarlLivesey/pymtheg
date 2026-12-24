@@ -9,6 +9,7 @@ import { test } from "node:test";
 import * as graphStore from "../dist/graph/store.js";
 import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import { NODE_NAMES } from "../dist/graph/languages/typescript/extract-context.js";
+import { statistics } from "../dist/graph/languages/typescript/module-claims.js";
 import {
   equalAfterEdits,
   shapeTest,
@@ -129,7 +130,94 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
   const f =
     'import { state, B } from "./h";\nexport function set(): void {\n  void state;\n  void B;\n}\nexport const own = { other: 1 };\n';
   const merged =
-    'import type { Box, Merge, X, Y } from "./merge";\ndeclare const named: Merge<X | Y>;\nnamed.open().close();\ndeclare const boxes: Merge<Box<X> | Box<Y>>;\nboxes.get().close();\ndeclare const written: X & Y;\nwritten.open().close();\ndeclare function pick<T>(a: T, b: T): T;\ndeclare const x: X, y: Y;\npick(y, x).close();\n';
+    'import type { Box, Merge, X, Y } from "./merge";\ndeclare const named: Merge<X | Y>;\nnamed.open().close();\ndeclare const boxes: Merge<Box<X> | Box<Y>>;\nboxes.get().close();\ndeclare const written: X & Y;\nwritten.open().close();\ndeclare function pick<T>(a: T, b: T): T;\ndeclare const x: X, y: Y;\npick(y, x).close();\nboxes.same().get();\n';
+  // Each value has a type that merges X and Y in an order nobody wrote.
+  const unwritten = [
+    'import type { Box, Fn, Merge, Plugin, X, Y } from "./merge";',
+    'import { fx, fy, px, py } from "./merge";',
+    "type Api<P> = P extends Plugin<infer I>[] ? I : never;",
+    "declare function use<P extends Plugin<any>[]>(...p: P): Api<P>;",
+    "use(px, py).open().close();",
+    "type All<T> = T extends readonly ((x: infer I) => void)[] ? I : never;",
+    "declare const list: All<(typeof fx | typeof fy)[]>;",
+    "list.open().close();",
+    "declare const pair: All<[typeof fx, typeof fy]>;",
+    "pair.open().close();",
+    "type Each<T> = T extends Record<string, (x: infer I) => void> ? I : never;",
+    "declare const each: Each<{ a: typeof fx; b: typeof fy }>;",
+    "each.open().close();",
+    "type Run<T> = T extends { run: (x: infer I) => void } ? I : never;",
+    "declare const run: Run<{ run: typeof fx | typeof fy }>;",
+    "run.open().close();",
+    "type At<P extends unknown[]> = P[number] extends Plugin<infer I> ? I : never;",
+    "declare const at: At<[Plugin<X>, Plugin<Y>]>;",
+    "at.open().close();",
+    "type Named<U> = (U extends unknown ? Fn<U> : never) extends Fn<infer I> ? I : never;",
+    "declare const named: Named<X | Y>;",
+    "named.open().close();",
+    "type Boxed<T> = T extends (x: Box<infer I>) => void ? I : never;",
+    "declare const boxed: Boxed<(x: Box<X> | Box<Y>) => void>;",
+    "boxed.open().close();",
+    "declare function build<A>(m: { [K in keyof A]: Plugin<A[K]> }): A;",
+    "declare const both: Plugin<X> | Plugin<Y>;",
+    "build({ run: both }).run.open().close();",
+    "declare const held: Box<Merge<X | Y>>;",
+    "held.get().open().close();",
+    "interface V { get(): X & Y } interface W { get(): Y & X }",
+    "declare const twice: Merge<V | W>;",
+    "twice.get().close();",
+    "type Flat<T> = { [K in keyof T]: T[K] } & {};",
+    "declare const flat: Flat<Merge<X | Y>>;",
+    "flat.open().close();",
+    "const spread = { ...use(px, py), extra: 1 };",
+    "spread.open().close();",
+    "interface Extended extends Merge<X | Y> { z: 1 }",
+    "declare const extended: Extended;",
+    "extended.open().close();",
+    "declare function is(value: unknown): value is Merge<X | Y>;",
+    "export function narrow(value: { z: 1 }): void {",
+    "  if (is(value)) value.open().close();",
+    "}",
+    // The same through aliases: what stands for a parameter decides.
+    "type Same<T> = T;",
+    "type AndNot<T> = T & { not: T };",
+    "type Nested<T, U = Same<T>> = AndNot<U & T>;",
+    "declare function same<P extends Plugin<any>[]>(...p: P): Same<Api<P>>;",
+    "same(px, py).open().close();",
+    "declare function andNot<P extends Plugin<any>[]>(...p: P): AndNot<Api<P>>;",
+    "andNot(px, py).open().close();",
+    "declare function nested<P extends Plugin<any>[]>(...p: P): Nested<Api<P>>;",
+    "nested(px, py).open().close();",
+    "declare function flatSame<P extends Plugin<any>[]>(...p: P): Same<Flat<Api<P>>>;",
+    "flatSame(px, py).open().close();",
+    "declare function inferred<T>(value: T): AndNot<T>;",
+    "inferred(use(px, py)).open().close();",
+    "declare function indexed<P extends Plugin<any>[]>(...p: P): Same<{ it: Api<P> }['it']>;",
+    "indexed(px, py).open().close();",
+    "type Loop<T> = Same<T> & { next: Loop<T> };",
+    "declare function loop<P extends Plugin<any>[]>(...p: P): Loop<Api<P>>;",
+    "loop(px, py).open().close();",
+    "const copy = { ...andNot(px, py), extra: 1 };",
+    "copy.open().close();",
+    // An interface is written for it, whatever its own argument is.
+    "declare function wrapped<T>(value: T): Nested<Box<T>>;",
+    "wrapped(use(px, py).open()).same();",
+    // What is only inferred for one is X or Y, by the order.
+    "inferred(use(px, py).open()).open();",
+    "",
+  ].join("\n");
+  const tower = (levels) =>
+    [
+      "type Level0<T> = T;",
+      ...Array.from(
+        { length: levels },
+        (_, at) => `type Level${at + 1}<T> = Level${at}<T> & Level${at}<T>;`,
+      ),
+      `declare function top<T>(value: T): Level${levels}<Box<T>>;`,
+      "top(use(px, py).open()).same();",
+      "",
+    ].join("\n");
+  const followed = [];
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
@@ -144,9 +232,10 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       // Types the compiler lists in the order it first meets them: `one.ts`
       // asks for the second of each pair before `z.ts` asks for both.
       "src/merge.ts":
-        "export interface X {\n  open(): X;\n  close(): void;\n}\nexport interface Y {\n  open(): Y;\n  close(): void;\n}\nexport interface Box<T> {\n  get(): T;\n}\nexport type Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\n",
+        "export interface X {\n  open(): X;\n  close(): void;\n}\nexport interface Y {\n  open(): Y;\n  close(): void;\n}\nexport interface Box<T> {\n  get(): T;\n  same(): Box<T>;\n}\nexport type Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\nexport interface Plugin<A> {\n  install: (app: A) => void;\n}\nexport type Fn<A> = (x: A) => void;\nexport declare const px: Plugin<X>, py: Plugin<Y>;\nexport declare const fx: (x: X) => void, fy: (x: Y) => void;\n",
       "src/one.ts":
-        'import { Box, Merge, Y } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>): void {\n  y.close();\n  box.get().close();\n}\n',
+        'import { Box, Merge, Y, fy, py } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>): void {\n  y.close();\n  box.get().close();\n  py.install(y);\n  fy(y);\n}\n',
+      "src/unwritten.ts": unwritten,
       "src/z.ts": merged,
     },
     [
@@ -154,12 +243,14 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         name: "a comment where merged types choose an overload",
         edit: { "src/z.ts": merged + "// edit\n" },
         scoped: true,
-        check: (store) =>
+        check: (store) => {
+          const calls = graphStore.linksForFile(store, "src/z.ts");
+          const closed = calls.filter(({ targetName }) =>
+            targetName.endsWith(".close"),
+          );
+          const keys = ({ data }) => data.targets.map((t) => t.key);
           assert.deepEqual(
-            graphStore
-              .linksForFile(store, "src/z.ts")
-              .filter(({ targetName }) => targetName.endsWith(".close"))
-              .map(({ data }) => data.reason ?? data.targets.map((t) => t.key)),
+            closed.map((link) => link.data.reason ?? keys(link)),
             [
               // Which of two interfaces, or of two boxes, nobody wrote.
               "receiver-unverified",
@@ -168,8 +259,68 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
               ["method:X.close"],
               ["method:X.close"],
             ],
-          ),
+          );
+          // Both are shown; and a box of either has the one `get`.
+          assert.deepEqual(keys(closed[0]), [
+            "method:X.close",
+            "method:Y.close",
+          ]);
+          const same = calls.findLast(({ targetName }) =>
+            targetName.endsWith(".get"),
+          );
+          assert.equal(same.data.reason, undefined);
+          assert.deepEqual(keys(same), ["method:Box.get"]);
+        },
       },
+      {
+        name: "a comment where an order nobody wrote is inferred",
+        edit: { "src/unwritten.ts": unwritten + "// edit\n" },
+        scoped: true,
+        check: (store) => {
+          const calls = graphStore.linksForFile(store, "src/unwritten.ts");
+          const last = (name) =>
+            calls.findLast(({ targetName }) => targetName.endsWith(name)).data;
+          assert.equal(last(".same").reason, undefined);
+          assert.deepEqual(
+            last(".same").targets.map(({ key }) => key),
+            ["method:Box.same"],
+          );
+          assert.equal(last(".open").reason, "receiver-unverified");
+          const merges = calls.filter(({ targetName }) =>
+            targetName.endsWith(".close"),
+          );
+          assert.equal(merges.length, 23);
+          for (const { data, range } of merges)
+            assert.deepEqual(
+              [data.reason, data.targets.map(({ key }) => key)],
+              ["receiver-unverified", ["method:X.close", "method:Y.close"]],
+              `offset ${range.start}`,
+            );
+        },
+      },
+      // Each alias names the one before it twice: the work grows by the
+      // levels, not by doubling.
+      ...[0, 5, 10, 20].map((levels) => ({
+        name: `aliases ${levels} levels deep`,
+        edit: { "src/unwritten.ts": unwritten + tower(levels) },
+        check: (store) => {
+          const { data } = graphStore
+            .linksForFile(store, "src/unwritten.ts")
+            .findLast(({ targetName }) => targetName.endsWith(".same"));
+          assert.deepEqual(
+            data.targets.map(({ key }) => key),
+            ["method:Box.same"],
+          );
+          followed.push(statistics.aliasesFollowed);
+          if (levels < 20) return;
+          const [five, ten, twenty] = followed
+            .slice(1)
+            .map((count, at) => count - followed[at]);
+          assert.ok(ten > five, `${five} ${ten} ${twenty}`);
+          assert.equal(twenty - ten, 2 * (ten - five));
+        },
+      })),
+      { name: "without them", edit: { "src/unwritten.ts": unwritten } },
       {
         name: "a member write added with an export",
         edit: {
@@ -493,6 +644,17 @@ export const end = () => {\n  void 0;\n};\n`;
         edit: { "src/late.ts": late("", "true", "this.kind = [1];") },
       },
       {
+        name: "a body that no longer parses",
+        edit: { "src/late.ts": late("if (") },
+        check: (store, report) =>
+          assert.deepEqual(report.failed, ["src/late.ts"]),
+      },
+      {
+        name: "and does again",
+        edit: { "src/late.ts": late("") },
+        check: (store, report) => assert.deepEqual(report.failed, []),
+      },
+      {
         name: "an import in a body",
         edit: {
           "src/late.ts": late(
@@ -705,6 +867,166 @@ many.yes(); end.yes();
         edit: inside("const second = helper, third = helper; module.exports = { second, third };"),
       },
       { name: "and none", edit: inside("") },
+    ],
+    typescriptModule(),
+  );
+});
+
+/** What a returned type holds that no member of it shows: `make` as it is,
+ * the text the edit replaces and its new text, and what reads the type. */
+const heldTypes = () => {
+  const mapped = (as = "", mark = "") =>
+    `export function make<T>(t: T) {\n  return t as unknown as { [K in keyof T${as}]${mark}: A };\n}\n`;
+  const given = "type M = ReturnType<typeof make<{ x: 1 }>>;\n";
+  const one = "type M = ReturnType<typeof make>;\n";
+  const pick =
+    'declare function pick(x: "dark" | "light"): A;\ndeclare function pick(x: string): B;\n';
+  const setter = (type) =>
+    `export function make() {\n  return {\n    get on(): ${type("unknown")} { return undefined; },\n    set on(v: ${type("(e: A) => void")}) { void v; },\n  };\n}\n`;
+  return {
+    "a mapped type's value": [
+      mapped(),
+      "]: A",
+      "]: B",
+      `${given}export const use = (m: M) => m.x.go();\n`,
+    ],
+    "by a call": [
+      mapped(),
+      "]: A",
+      "]: B",
+      "export const m = make({ x: 1 });\nm.x.go();\nexport type M = typeof m;\nexport const use = (m: M) => m.x.go();\n",
+    ],
+    "of a returned function": [
+      "export function make() {\n  return <T,>(t: T) => t as unknown as { [K in keyof T]: A };\n}\n",
+      "]: A",
+      "]: B",
+      `${one}export const use = (m: M) => m({ x: 1 }).x.go();\n`,
+    ],
+    "made in another file": [
+      'import { hold } from "../h";\nexport function make<T>(t: T) {\n  return hold(t, new A());\n}\n',
+      "new A()",
+      "new B()",
+      `${given}export const use = (m: M) => m.x.go();\n`,
+    ],
+    "its names": [
+      mapped(" as `a${K & string}`"),
+      "`a$",
+      "`b$",
+      `${given}export const use = (m: M) => m.ax.go();\n`,
+    ],
+    "its mark": [
+      mapped(),
+      "]: A",
+      "]?: A",
+      `${given}declare const u: undefined extends M["x"] ? A : B;\nu.go();\n`,
+    ],
+    "a const type parameter": [
+      "export function make() {\n  return { id<T>(x: T) { return x; } };\n}\n",
+      "<T>",
+      "<const T>",
+      `${pick}${one}export const use = (m: M) => pick(m.id({ mode: "dark" }).mode).go();\n`,
+    ],
+    "a readonly member": [
+      "declare const raw: any;\nexport function make() {\n  return raw as { item: number };\n}\n",
+      "{ item",
+      "{ readonly item",
+      `${one}type Same<X, Y> = (<T>() => T extends X ? 1 : 2) extends (<T>() => T extends Y ? 1 : 2) ? true : false;\ndeclare const w: Same<M, { item: number }> extends true ? A : B;\nw.go();\n`,
+    ],
+    "what a setter takes": [
+      setter((type) => type),
+      "e: A",
+      "e: B",
+      `${one}export const use = (m: M) => { m.on = (e) => e.go(); };\n`,
+    ],
+    "a constraint as written": [
+      "export function make<T>(t: T) {\n  void t;\n  return <K extends keyof T>(k: K) => k;\n}\n",
+      "K extends keyof T",
+      "K extends string | number | symbol",
+      'type M = ReturnType<typeof make<{ dark: 1 }>>;\ndeclare const p: ReturnType<M> extends "dark" ? A : B;\np.go();\n',
+    ],
+    "by another parameter": [
+      "export function make<T, U>(t: T, u: U) {\n  void [t, u];\n  return <K extends T>(k: K) => k;\n}\n",
+      "K extends T",
+      "K extends U",
+      "type M = ReturnType<typeof make<A, B>>;\nexport const use = (k: ReturnType<M>) => k.go();\n",
+    ],
+  };
+};
+
+test("TypeScript re-index equals cold: what a type holds that no member shows", async () => {
+  const kinds = 'import { A, B } from "../h";\nvoid [A, B];\n';
+  const files = {
+    "tsconfig.json": tsconfig(),
+    "src/h.ts":
+      "export class A { go() {} }\nexport class B { go() {} }\nexport function hold<T, V>(t: T, v: V) {\n  void v;\n  return t as unknown as { [K in keyof T]: V };\n}\n",
+  };
+  const steps = Object.entries(heldTypes()).map(
+    ([name, [make, from, to, reader]], at) => {
+      const text = kinds + make;
+      assert.ok(text.includes(from), name);
+      files[`src/${at}/f.ts`] = text;
+      files[`src/${at}/g.ts`] =
+        `import { make } from "./f";\n${kinds}void make;\n${reader}`;
+      return {
+        name,
+        edit: { [`src/${at}/f.ts`]: kinds + make.replace(from, to) },
+        scoped: true,
+      };
+    },
+  );
+  await equalAfterEdits(files, steps, typescriptModule());
+});
+
+test("TypeScript re-index equals cold: types that print alike and are not", async () => {
+  const api = (body) =>
+    `import { copy, ref, type Api, type Web } from "./h";\nexport function useThing(api: Api, web: Web) {\n  ${body}\n}\n`;
+  const mode = (body) =>
+    `export function mode() {\n  ${body}\n}\nexport function parsed(x: string) {\n  void x;\n  return 1;\n}\n`;
+  const read = (body) =>
+    `import * as lib from "not-installed";\nvoid lib;\nexport function read(x: string) {\n  ${body}\n}\n`;
+  const all = (value) =>
+    `return { value: ${value}, list: [${value}], later: () => ${value} };`;
+  const step = (name, edit) => ({ name, edit, scoped: true });
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/h.ts":
+        "export type Api = { a: { open(): void } };\nexport type Web = { b: { open(): void } };\nexport function ref<T>(value: T) {\n  return { value };\n}\ntype Copy<T> = { [K in keyof T]: T[K] };\nexport function copy<T>(value: T): Copy<{ value: T }> {\n  return { value };\n}\n",
+      "src/f.ts": api("void web;\n  return ref(api.a);"),
+      "src/g.ts":
+        'import type { useThing } from "./f";\ntype Thing = ReturnType<typeof useThing>;\ndeclare const thing: Thing;\nthing.value.open();\n',
+      "src/mode.ts": mode('return Math.random() ? "dark" : "light";'),
+      "src/pick.ts":
+        'import { mode } from "./mode";\ndeclare const box: { one: { one(): void }; two: { two(): void } };\nfunction pick(x: "dark" | "light"): { go(): void };\nfunction pick(x: string): { go(y?: number): void };\nfunction pick(x: string) {\n  void x;\n  return { go() {} };\n}\nlet m = mode();\nconst o = { mode: mode() };\npick(m).go();\npick(o.mode).go();\nvoid box;\n',
+      "src/read.ts": read("return lib.parse(x);"),
+      "src/reads.ts":
+        'import { read } from "./read";\nconst got = read("");\ngot.value.go();\ngot.list[0].go();\ngot.later().go();\ngot.go();\n',
+    },
+    [
+      step("another argument of a function elsewhere", {
+        "src/f.ts": api("void api;\n  return ref(web.b);"),
+      }),
+      step("in a mapped type", {
+        "src/f.ts": api("void web;\n  return copy(api.a);"),
+      }),
+      step("and its other argument", {
+        "src/f.ts": api("void api;\n  return copy(web.b);"),
+      }),
+      step("literals that no longer widen", {
+        "src/mode.ts": mode(
+          'return Math.random() ? ("dark" as const) : ("light" as const);',
+        ),
+      }),
+      step("and do", {
+        "src/mode.ts": mode('return Math.random() ? "dark" : "light";'),
+      }),
+      step("any in place of a type with an error", {
+        "src/read.ts": read("return JSON.parse(x);"),
+      }),
+      step("the same inside other types", {
+        "src/read.ts": read(all("lib.parse(x)")),
+      }),
+      step("and any there", { "src/read.ts": read(all("JSON.parse(x)")) }),
     ],
     typescriptModule(),
   );

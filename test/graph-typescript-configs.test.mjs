@@ -187,6 +187,26 @@ test("a broken config fails its subtree but not files owned by a deeper valid co
   );
 });
 
+test("options the compiler throws on, with or without a file, fail only that config's files", async () => {
+  const good = "export function good(): void {}\ngood();\n";
+  await project(
+    {
+      "bad/tsconfig.json": '{"compilerOptions":{"paths":{"foo":["./x",null]}}}',
+      "bad/one.ts": good,
+      "bad/two.ts": 'import "foo";\n',
+      "good/tsconfig.json": "{}",
+      "good/use.ts": good,
+    },
+    (graph, report) => {
+      assert.deepEqual(report.failed, ["bad/one.ts", "bad/two.ts"]);
+      assert.equal(
+        graph.target(graph.link("good/use.ts", "good", "calls")),
+        "good/use.ts#good",
+      );
+    },
+  );
+});
+
 test("a config extending an external package is reported as a limitation on its files", async () => {
   await project(
     {
@@ -743,6 +763,28 @@ export const val = choose(mode()).run();
           files["a/b.d.ts"],
         ),
     );
+  // Projects that differ in options no parse depends on share their files.
+  for (const [options, parses] of [
+    [{ target: "esnext" }, 2],
+    [{ target: "esnext", jsx: "react-jsx" }, 3],
+    [{ target: "es5" }, 3],
+  ]) {
+    const before = statistics.parses;
+    await project(
+      {
+        "a/tsconfig.json": settings({ target: "es2020", jsx: "preserve" }),
+        "a/model.ts": "export function go(): void {}\n",
+        "b/tsconfig.json": settings(options),
+        "b/use.ts": 'import { go } from "../a/model";\ngo();\n',
+      },
+      (graph) =>
+        assert.equal(
+          graph.target(graph.link("b/use.ts", "go", "calls")),
+          "a/model.ts#go",
+        ),
+    );
+    assert.equal(statistics.parses - before, parses, JSON.stringify(options));
+  }
   // A file both load names a type package that is another one for each,
   // whichever of the two comes first. Configs that say nothing the compiler
   // knows are only their own projects' fault.

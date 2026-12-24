@@ -2,8 +2,10 @@
 // Calls whose overload the compiler chose by an order nobody wrote. An
 // intersection inferred from a union (`Merge<A | B>`) lists its members, and
 // so their overloads, in the order the compiler first met the union's types:
-// another file asked about earlier can change which of them answers. A member
-// taken from such a call's result is not a definite target.
+// another file asked about earlier can change which of them answers. Every
+// intersection counts as such unless its order is shown to be written. A member
+// taken from such a call's result is a definite target only if it is the same
+// one in every type the result can have.
 import ts from "typescript";
 import {
   callTaking,
@@ -11,6 +13,7 @@ import {
   searchInputs,
   writtenType,
 } from "./failed-inputs.js";
+import { statistics } from "./module-claims.js";
 import { acceptingOverloads } from "./overloads.js";
 
 type Call = ts.CallExpression | ts.NewExpression;
@@ -31,44 +34,141 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       () => true,
     );
   /** The declarations a written type names, its import followed. */
-  function declaredBy(type: ts.TypeReferenceNode) {
-    let symbol = checker.getSymbolAtLocation(type.typeName);
+  function declaredBy(
+    type: ts.TypeReferenceNode | ts.ExpressionWithTypeArguments,
+  ) {
+    let symbol = checker.getSymbolAtLocation(
+      ts.isTypeReferenceNode(type) ? type.typeName : type.expression,
+    );
     if (symbol && symbol.flags & ts.SymbolFlags.Alias)
       symbol = checker.getAliasedSymbol(symbol);
     return symbol?.declarations ?? [];
   }
 
-  /** Whether a written type says the order of every member it merges. */
-  function ordered(type: ts.TypeNode | undefined, depth = 0): boolean {
-    // An alias of itself, which the compiler reports, has no order.
-    if (!type || depth > 50) return false;
-    if (ts.isParenthesizedTypeNode(type)) return ordered(type.type, depth);
-    if (ts.isIntersectionTypeNode(type))
-      return type.types.every((member) => ordered(member, depth));
-    if (ts.isTypeLiteralNode(type) || ts.isFunctionTypeNode(type)) return true;
-    return (
-      ts.isTypeReferenceNode(type) &&
-      declaredBy(type).some(
+  const orders = new Map<ts.Declaration, boolean>();
+  /** Whether the type a declaration names is ordered, with all it extends.
+   * One that leads back to itself, which the compiler reports, is not. */
+  function declaredOrder(
+    declaration:
+      | ts.TypeAliasDeclaration
+      | ts.InterfaceDeclaration
+      | ts.ClassDeclaration,
+  ): boolean {
+    const known = orders.get(declaration);
+    if (known !== undefined) return known;
+    orders.set(declaration, false);
+    const found = ts.isTypeAliasDeclaration(declaration)
+      ? ordered(declaration.type)
+      : (declaration.heritageClauses ?? []).every(
+          ({ token, types }) =>
+            token !== ts.SyntaxKind.ExtendsKeyword || types.every(ordered),
+        );
+    orders.set(declaration, found);
+    return found;
+  }
+  /**
+   * Whether a written type says the order of all it merges: it is a class, an
+   * interface, a literal or a function, or is put together of such types.
+   * What a type parameter or a condition stands for is written elsewhere.
+   */
+  function ordered(type: ts.TypeNode | undefined): boolean {
+    if (!type) return false;
+    if (ts.isParenthesizedTypeNode(type)) return ordered(type.type);
+    if (ts.isIntersectionTypeNode(type) || ts.isUnionTypeNode(type))
+      return type.types.every(ordered);
+    if (
+      ts.isTypeReferenceNode(type) ||
+      ts.isExpressionWithTypeArguments(type)
+    ) {
+      const types = declaredBy(type).filter(
         (declaration) =>
           ts.isInterfaceDeclaration(declaration) ||
           ts.isClassDeclaration(declaration) ||
-          (ts.isTypeAliasDeclaration(declaration) &&
-            ordered(declaration.type, depth + 1)),
-      )
+          ts.isTypeAliasDeclaration(declaration),
+      );
+      return types.length > 0 && types.every(declaredOrder);
+    }
+    return (
+      ts.isTypeLiteralNode(type) ||
+      ts.isFunctionTypeNode(type) ||
+      ts.isConstructorTypeNode(type) ||
+      ts.isLiteralTypeNode(type) ||
+      type.kind === ts.SyntaxKind.UndefinedKeyword
     );
   }
-  /** Whether the value called, or whose member is, has such a type written. */
-  function writtenOrder(callee: ts.Expression): boolean {
-    const value = ts.isPropertyAccessExpression(callee)
-      ? callee.expression
-      : callee;
-    const symbol = checker.getSymbolAtLocation(value);
-    const target =
-      symbol && symbol.flags & ts.SymbolFlags.Alias
-        ? checker.getAliasedSymbol(symbol)
-        : symbol;
-    const declaration = target?.valueDeclaration;
-    return !!declaration && ordered(writtenType(declaration));
+  /**
+   * Whether a member stands among those the owner's own declaration writes,
+   * or a module exports. A type the compiler made (mapped, spread) has copies
+   * of members that others declare, and one that extends has theirs.
+   */
+  const ownMember = (owner: ts.Type, member: ts.Symbol): boolean => {
+    const plain = checker.getApparentType(checker.getNonNullableType(owner));
+    if (plain.isUnion())
+      return plain.types.every((part) => {
+        const own = checker.getPropertyOfType(part, member.name);
+        return !!own && ownMember(part, own);
+      });
+    if (plain.isIntersection()) return false;
+    const { members, exports } = plain.symbol ?? {};
+    const own =
+      members?.get(member.escapedName) ?? exports?.get(member.escapedName);
+    return (
+      !!own?.declarations &&
+      !!member.declarations?.every((one) => own.declarations!.includes(one))
+    );
+  };
+  /** Whether the type a declaration gives is written there, order and all. */
+  const declaresOrder = (declaration: ts.Declaration, depth: number) => {
+    if (ts.isFunctionLike(declaration) && !ts.isAccessor(declaration))
+      return true;
+    const type = writtenType(declaration);
+    if (type) return ordered(type);
+    const { initializer } = declaration as { initializer?: ts.Expression };
+    return (
+      ts.isVariableDeclaration(declaration) &&
+      !!initializer &&
+      writtenOrder(initializer, depth + 1)
+    );
+  };
+  /**
+   * Whether the order of all that a value's type merges is written where the
+   * value comes from. Nothing else is known to say it: a type inferred from a
+   * union merges its members in the order the compiler met them.
+   */
+  function writtenOrder(value: ts.Expression, depth = 0): boolean {
+    if (depth > 50) return false;
+    const type = checker.getTypeAtLocation(value);
+    if (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value))
+      return writtenOrder(value.expression, depth + 1);
+    if (ts.isAsExpression(value) || ts.isTypeAssertionExpression(value))
+      return ordered(value.type);
+    if (ts.isCallExpression(value) || ts.isNewExpression(value)) {
+      const { declaration } = checker.getResolvedSignature(value) ?? {};
+      return !!declaration && ordered(writtenType(declaration));
+    }
+    const member = ts.isPropertyAccessExpression(value);
+    if (!member && !ts.isIdentifier(value)) return false;
+    let symbol = checker.getSymbolAtLocation(member ? value.name : value);
+    if (symbol && symbol.flags & ts.SymbolFlags.Alias)
+      symbol = checker.getAliasedSymbol(symbol);
+    if (!symbol?.declarations?.length) return false;
+    // Narrowed to a type its declaration does not name.
+    const declared = checker.getNonNullableType(
+      checker.getTypeOfSymbol(symbol),
+    );
+    const now = checker.getNonNullableType(type);
+    if (
+      now !== declared &&
+      !(declared.isUnion() && declared.types.includes(now))
+    )
+      return false;
+    if (!symbol.declarations.every((one) => declaresOrder(one, depth)))
+      return false;
+    if (!member) return true;
+    return (
+      ownMember(checker.getTypeAtLocation(value.expression), symbol) ||
+      writtenOrder(value.expression, depth + 1)
+    );
   }
   /**
    * For each intersection with several callable members, the overloads of all
@@ -91,17 +191,21 @@ export function mergedOverloads(checker: ts.TypeChecker) {
         checker.getReturnTypeOfSignature(signature),
       ),
     ).size > 1;
+  const calledAs = (call: Call) =>
+    ts.isNewExpression(call)
+      ? ts.SignatureKind.Construct
+      : ts.SignatureKind.Call;
+  const mergedIn = (call: Call) =>
+    mergedSignatures(
+      checker.getTypeAtLocation(call.expression),
+      calledAs(call),
+    );
   /**
    * Whether overloads of several merged members accept a call, and give
    * different results, or a `callback` its parameters.
    */
   function undecided(call: Call, callback: boolean): boolean {
-    const merged = mergedSignatures(
-      checker.getTypeAtLocation(call.expression),
-      ts.isNewExpression(call)
-        ? ts.SignatureKind.Construct
-        : ts.SignatureKind.Call,
-    );
+    const merged = mergedIn(call);
     return (
       merged.some((signatures) => {
         const left = acceptingOverloads(
@@ -119,34 +223,23 @@ export function mergedOverloads(checker: ts.TypeChecker) {
   }
 
   // ----- a type computed from one overload (`ReturnType<…>`) -----
-  const merges: Answers = new Map();
-  /** `infer` in a pattern; with `taken`, as what a function takes. */
-  const infers = (type: ts.Node, taken: boolean): boolean =>
-    (ts.isInferTypeNode(type) && !taken) ||
-    !!ts.forEachChild(
-      type,
-      (child) => infers(child, taken && !ts.isParameter(type)) || undefined,
-    );
-  /** Whether a written type leads to one that makes an intersection of a union. */
-  const mergesUnion = (type: ts.TypeNode) =>
-    search(type, merges, (node) =>
-      ts.isConditionalTypeNode(node) && infers(node.extendsType, true)
-        ? true
-        : undefined,
-    );
+  const infers = (pattern: ts.Node): boolean =>
+    ts.isInferTypeNode(pattern) ||
+    !!ts.forEachChild(pattern, (part) => infers(part) || undefined);
+  /** Whether a type is of several overloads that nobody put in an order. */
+  const severalOverloads = (type: ts.TypeNode) =>
+    mergedSignatures(
+      checker.getTypeAtLocation(type),
+      ts.SignatureKind.Call,
+    ).some(severalResults);
   /** The compiler infers from one overload of a function, the last. */
   function undecidedType(node: ts.Node): boolean {
     if (ts.isConditionalTypeNode(node))
-      return infers(node.extendsType, false) && mergesUnion(node.checkType);
+      return infers(node.extendsType) && severalOverloads(node.checkType);
     return (
       ts.isTypeReferenceNode(node) &&
       declaredBy(node).some(ts.isTypeAliasDeclaration) &&
-      !!node.typeArguments?.some((argument) =>
-        mergedSignatures(
-          checker.getTypeAtLocation(argument),
-          ts.SignatureKind.Call,
-        ).some(severalResults),
-      )
+      !!node.typeArguments?.some(severalOverloads)
     );
   }
 
@@ -161,5 +254,157 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     return (call && undecided(call, true)) || undefined;
   };
   /** Whether the type of `value` rests on such a call. */
-  return (value: ts.Node): boolean => search(value, answers, chosen);
+  const unordered = (value: ts.Node) => search(value, answers, chosen);
+
+  /**
+   * Whether a written type has members of the same declarations whatever its
+   * type arguments are: it is a class, an interface or a literal, or is put
+   * together of such types. A parameter of an alias stands for the argument
+   * written for it, which is asked where it is written: `given` has the
+   * answers. A parameter of anything else is inferred, and has none.
+   * An alias that leads back to itself is not such a type.
+   */
+  function sameMembers(asked: ts.TypeNode | undefined): boolean {
+    // Kept for this one question, by the alias and what is given for its
+    // parameters: aliases can name others twice, level upon level. No answer
+    // depends on what was asked before.
+    const known = new Map<ts.Declaration, Map<string, boolean>>();
+    const following = new Set<ts.Declaration>();
+    /** How often an alias led back to one being followed. */
+    let returns = 0;
+    const same = (
+      type: ts.TypeNode | undefined,
+      given: ReadonlyMap<ts.Declaration, boolean>,
+    ): boolean => {
+      if (!type) return false;
+      if (ts.isParenthesizedTypeNode(type)) return same(type.type, given);
+      if (ts.isIntersectionTypeNode(type))
+        return type.types.every((part) => same(part, given));
+      if (ts.isTypeLiteralNode(type)) return true;
+      if (!ts.isTypeReferenceNode(type)) return false;
+      return declaredBy(type).some((declaration) => {
+        if (ts.isTypeParameterDeclaration(declaration))
+          return given.get(declaration) === true;
+        if (ts.isTypeAliasDeclaration(declaration))
+          return sameAlias(declaration, type.typeArguments, given);
+        return (
+          ts.isInterfaceDeclaration(declaration) ||
+          ts.isClassDeclaration(declaration)
+        );
+      });
+    };
+    function sameAlias(
+      alias: ts.TypeAliasDeclaration,
+      written: readonly ts.TypeNode[] | undefined,
+      given: ReadonlyMap<ts.Declaration, boolean>,
+    ): boolean {
+      if (following.has(alias)) {
+        returns++;
+        return false;
+      }
+      const own = new Map<ts.Declaration, boolean>();
+      alias.typeParameters?.forEach((parameter, index) => {
+        const argument = written?.[index];
+        own.set(
+          parameter,
+          argument ? same(argument, given) : same(parameter.default, own),
+        );
+      });
+      const answers = known.get(alias) ?? new Map<string, boolean>();
+      known.set(alias, answers);
+      const key = [...own.values()].join();
+      const before = answers.get(key);
+      if (before !== undefined) return before;
+      const returned = returns;
+      statistics.aliasesFollowed++;
+      following.add(alias);
+      const answer = same(alias.type, own);
+      following.delete(alias);
+      // A no that rests on where the question came from is not kept.
+      if (answer || returns === returned) answers.set(key, answer);
+      return answer;
+    }
+    return same(asked, new Map());
+  }
+  /** Whether an argument of any type is taken for a parameter. */
+  const takesAny = (parameter: ts.ParameterDeclaration | undefined) => {
+    if (!parameter?.type) return false;
+    const type = checker.getTypeAtLocation(parameter.type);
+    return (
+      !!(type.flags & (ts.TypeFlags.Any | ts.TypeFlags.Unknown)) ||
+      (!!(type.flags & ts.TypeFlags.TypeParameter) && !type.getConstraint())
+    );
+  };
+  /** Whether a call has the same signature whatever its arguments' types are
+   * that rest on an order: it is the first one, and takes them all. */
+  function sameSignature(call: Call): boolean {
+    const chosen = checker.getResolvedSignature(call)?.declaration;
+    const [first] = checker.getSignaturesOfType(
+      checker.getTypeAtLocation(call.expression),
+      calledAs(call),
+    );
+    if (!chosen || chosen !== first?.declaration) return false;
+    const parameters = chosen.parameters as readonly ts.ParameterDeclaration[];
+    return !!call.arguments?.every(
+      (argument, index) => !unordered(argument) || takesAny(parameters[index]),
+    );
+  }
+  /**
+   * The types a value can have, whichever order the compiler meets types in,
+   * each true up to its type arguments; undefined where they are not known.
+   */
+  function typesOf(value: ts.Expression, depth = 0): ts.Type[] | undefined {
+    const now = () => [checker.getTypeAtLocation(value)];
+    if (!unordered(value)) return now();
+    if (depth > 50) return undefined;
+    if (ts.isParenthesizedExpression(value) || ts.isNonNullExpression(value))
+      return typesOf(value.expression, depth + 1);
+    if (ts.isCallExpression(value) || ts.isNewExpression(value)) {
+      if (!typesOf(value.expression, depth + 1)) return undefined;
+      const merged = mergedIn(value).flat();
+      if (merged.length)
+        return merged.map((one) => checker.getReturnTypeOfSignature(one));
+      const { declaration } = checker.getResolvedSignature(value) ?? {};
+      return declaration &&
+        sameMembers(writtenType(declaration)) &&
+        sameSignature(value)
+        ? now()
+        : undefined;
+    }
+    // A member of one type, whose own type does not follow from arguments.
+    if (!ts.isPropertyAccessExpression(value)) return undefined;
+    const members = membersInAnyOrder(
+      value.expression,
+      value.name.text,
+      depth + 1,
+    );
+    return members?.length === 1 &&
+      members[0]!.declarations!.every((member) =>
+        sameMembers(writtenType(member)),
+      )
+      ? now()
+      : undefined;
+  }
+  /**
+   * The members of a name in all types that such a value can have, each
+   * declaration once; undefined where they are not known.
+   */
+  function membersInAnyOrder(
+    value: ts.Expression,
+    name: string,
+    depth = 0,
+  ): readonly ts.Symbol[] | undefined {
+    const found = new Map<ts.Declaration, ts.Symbol>();
+    for (const type of typesOf(value, depth) ?? []) {
+      const member = checker.getPropertyOfType(
+        checker.getApparentType(checker.getNonNullableType(type)),
+        name,
+      );
+      const [first] = member?.declarations ?? [];
+      if (!first) return undefined;
+      found.set(first, member!);
+    }
+    return found.size ? [...found.values()] : undefined;
+  }
+  return { unordered, membersInAnyOrder };
 }

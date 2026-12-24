@@ -3,18 +3,17 @@ import { posix } from "node:path";
 import ts from "typescript";
 import {
   type DependencyInputs,
-  dependencyDirectories,
   readDependency,
 } from "../../dependency-inputs.js";
 import type { denoImports } from "./deno.js";
 import type { workspaceLinks } from "./workspace.js";
 import type { UnbuiltEntry, workspaceEntries } from "./workspace-entries.js";
+import type { namedSources } from "./workspace-entries-named.js";
 import type { ProjectGroup } from "./project.js";
 import {
   realVirtualPath,
   type SnapshotAccess,
   type VirtualFileSystem,
-  virtualEntries,
 } from "./project-files.js";
 import { grouped, LIB_ROOT, libFile } from "./project-paths.js";
 import { parseWithinLimit } from "./nesting-limit.js";
@@ -99,6 +98,7 @@ export interface HostState {
   ) => string | undefined;
   workspace: ReturnType<typeof workspaceLinks>;
   entries: ReturnType<typeof workspaceEntries>;
+  namedSource: ReturnType<typeof namedSources>;
   parsedConfigs: Map<string, ts.ParsedCommandLine>;
   originals: ReadonlyMap<string, string>;
   programBudget: { characters: number };
@@ -120,7 +120,7 @@ export interface HostState {
 }
 
 /** What every host over the snapshot looks files up with. */
-export function lookupHost({ fs, access, dependencies }: HostState) {
+export function lookupHost({ access }: HostState) {
   const { real, fileExists, readFile, directoryExists } = access;
   return {
     useCaseSensitiveFileNames: () => true,
@@ -132,18 +132,7 @@ export function lookupHost({ fs, access, dependencies }: HostState) {
       name.startsWith(LIB_ROOT + "/") ? libFile(name)?.text : readFile(name),
     directoryExists: (name: string) =>
       name === LIB_ROOT || directoryExists(name),
-    getDirectories: (name: string) => {
-      const captured = virtualEntries(
-        fs,
-        realVirtualPath(fs, name),
-      ).directories;
-      const installed = dependencies
-        ? dependencyDirectories(dependencies, access.dependencyPath(name))
-        : [];
-      return installed.length
-        ? [...new Set([...captured, ...installed])]
-        : captured;
-    },
+    getDirectories: access.getDirectories,
     realpath: real,
   };
 }
@@ -171,7 +160,6 @@ export function createHost(
     fs,
     dependencies,
     parsedConfigs,
-    entries,
     originals,
     programBudget,
     budgets,
@@ -332,7 +320,7 @@ export function createHost(
     readDirectory: (...args) => [...parseHost.readDirectory(...args)],
     getParsedCommandLine(name) {
       const parsed = parsedConfigs.get(realVirtualPath(fs, name));
-      return parsed && entries.forReference(parsed);
+      return parsed;
     },
   };
   // An internal host hook: the compiler resolves `lib` replacement packages

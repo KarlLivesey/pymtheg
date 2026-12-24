@@ -81,8 +81,6 @@ export interface Config {
   parsed: ts.ParsedCommandLine;
   build: string;
   assumed?: true;
-  byStem?: Map<string, string[]>;
-  commonRootProven?: boolean;
 }
 
 /** Each package's emitting configs, the packages a literal tsc build
@@ -159,7 +157,6 @@ export function packageConfigs(
       plainPackages.has(root) ||
       (!scriptsOf(packages.get(root)!)?.build &&
         [...invalidBuildTrees].some((parent) => below(root, parent))) ||
-      parsed.options.noEmit ||
       !(parsed.options.declaration || parsed.options.composite) ||
       !parsed.fileNames.length ||
       (!parsed.options.outDir && !parsed.options.declarationDir)
@@ -170,5 +167,10 @@ export function packageConfigs(
     list.push({ path, parsed, build: packages.get(root)!.path, assumed: true });
     configs.set(root, list);
   }
+  for (const list of configs.values())
+    list.sort(
+      (a, b) =>
+        Number(!!a.parsed.options.noEmit) - Number(!!b.parsed.options.noEmit),
+    );
   return { configs, plainPackages, invalidBuildTrees };
 }

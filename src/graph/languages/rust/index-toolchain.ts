@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
 // C-43: the toolchain route's answers, decided against the source-only ones.
+import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { addToGroup } from "../../../shared/groups.js";
 import { compare } from "../../identity.js";
 import {
   DIFFERS_BY_BUILD,
   MAY_BE_ABSENT,
+  targetsListed,
   uncertaintyReasons,
 } from "../../target-lists.js";
 import type {
@@ -47,8 +49,8 @@ type Disagreement = {
   sourceOnly: string;
   toolchain: string;
 };
-/** Whether a link lists every declaration of its conditional name, this not
- * among them. The answer is then the join's error, not one build's. */
+/** Whether a link lists declarations of a conditional name, this not among
+ * them: too little to take the answer, also where the list is not whole. */
 const outsideListed = (
   { targets, uncertainty }: Record<string, Json>,
   target?: string,
@@ -149,7 +151,12 @@ export function decideToolchain(
   ): Record<string, Json> => {
     const { targetId, library, candidateIds } = resolutions.get(id) ?? {};
     if (targetId || library || candidateIds) return {};
-    if ("target" in answer && outsideListed(rest, answer.target)) return {};
+    if (
+      "target" in answer &&
+      targetsListed(rest) === "all" &&
+      outsideListed(rest, answer.target)
+    )
+      return {};
     return {
       uncertainty: [
         ...uncertaintyReasons(rest.uncertainty),
@@ -455,6 +462,26 @@ export function decideToolchain(
         true)
     );
   };
+  /**
+   * Whether a macro of this name, called as a statement, leaves nothing for
+   * the code after it in any build: no version of it, nor any other macro of
+   * the name, and only standard macros called where its names would land.
+   */
+  const leavesNothing = (name: string) => {
+    const versions = macrosNamed(name);
+    return (
+      versions.length > 0 &&
+      versions.every(({ leavesNothingBut }) =>
+        leavesNothingBut?.every(
+          (each) => isScopeNeutralMacro(each) && !macrosNamed(each).length,
+        ),
+      )
+    );
+  };
+  const macrosNamed = (name: string) =>
+    (checkout.symbolsByName.get(name) ?? [])
+      .map((id) => checkout.symbolFact.get(id)!)
+      .filter(({ kind }) => kind === "macro");
   /** Asks all links of a file before any of them is decided. */
   const settle = (file: string, links: Asked[1][], ids: readonly string[]) => {
     const all = links.map((link, i): { known?: string; asked: Asked[] } => {
@@ -495,7 +522,11 @@ export function decideToolchain(
         if (asked.length === 1) alone.set(link, own);
         const macro =
           link.kind === "macros" && checkout.symbolFact.get(each[4] ?? "");
-        return own || (!!macro && differsFor(each, macro));
+        // Hygiene keeps what such a macro binds from the code after it.
+        return (
+          (own || (!!macro && differsFor(each, macro))) &&
+          !(macro && each[2].statement && leavesNothing(macro.name))
+        );
       });
       const body = differs && bodyOf(file, link);
       if (body) unsettled.add(body);
