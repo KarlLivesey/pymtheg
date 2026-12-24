@@ -11,6 +11,7 @@ import { executeGraph } from "../dist/graph/commands.js";
 import typescript from "../dist/graph/languages/typescript/index.js";
 import { languageRegistry, openSqliteGraphStore } from "../dist/graph/index.js";
 import * as graphStore from "../dist/graph/store.js";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 
 const manifest = (name, version) =>
   JSON.stringify({ name, version, types: "index.d.ts" });
@@ -268,6 +269,37 @@ test("a global whose variable declarations disagree on the type is not a merged 
     "shared",
   );
   assert.equal(agree.data.mergedGlobal, true);
+});
+
+test("an interface that adds nothing is no conflict and is not checked; one that brings another base is", async () => {
+  // `shared` agrees: only what is said of `Thing` can set the two apart.
+  const says = "declare var shared: () => void;\n";
+  const layout = (other) => ({
+    "tsconfig.json": config({ lib: ["es2022"], types: ["env-a", "env-b"] }),
+    ...typesPackage(
+      "env-a",
+      `${says}interface Top { top: number }\ninterface Mid extends Top { mid: number }\ninterface Thing extends Mid { own: string }\n`,
+    ),
+    ...typesPackage("env-b", other.startsWith("export") ? other : says + other),
+    "src/main.ts": "shared();\nexport {};\n",
+  });
+  for (const [other, names, merged] of [
+    // The base itself, and one further up, each with the same members.
+    ["interface Thing extends Mid {}\n", 1, true],
+    ["interface Thing extends Top {}\n", 1, true],
+    // The same name for another interface, whose member has another type.
+    [
+      "export {};\ninterface Top { top: string }\ndeclare global { var shared: () => void; interface Thing extends Top {} }\n",
+      2,
+      undefined,
+    ],
+    ["interface Thing { own: number }\n", 2, undefined],
+  ]) {
+    resetGraphWork();
+    const link = await globalsCase(layout(other), "src/main.ts", "shared");
+    assert.equal(link.data.mergedGlobal, merged, other);
+    assert.equal(graphWork.counts["typescript.conflictNames"], names, other);
+  }
 });
 
 test("a merged global beside an unread file that declares no global keeps its set", async () => {
