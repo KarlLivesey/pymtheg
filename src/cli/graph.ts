@@ -327,6 +327,7 @@ export async function graphCommand(
         [
           "--json",
           "--no-sync",
+          "--full",
           "--case-sensitive",
           "--include-possible",
           "--verbose",
@@ -346,6 +347,8 @@ export async function graphCommand(
       throw Error(
         `${positional.length ? `Unknown graph action ${quote(positional[0])}` : "No graph action"}. Actions: ${graphActionNames.join(", ")}. See ${identity.cli} graph --help.`,
       );
+    if (flags.has("--full") && positional[0] !== "index")
+      throw Error("--full is an option of graph index");
     // C-50: the command runs in a worker. An abort terminates it only inside
     // a module section; elsewhere the worker is asked to cancel.
     const request: GraphRequest = {
@@ -353,6 +356,7 @@ export async function graphCommand(
       args: positional.slice(1),
       root: values.get("--root"),
       noSync: flags.has("--no-sync"),
+      full: flags.has("--full"),
       caseSensitive: flags.has("--case-sensitive"),
       includePossible: flags.has("--include-possible"),
       depth: values.has("--depth") ? Number(values.get("--depth")) : undefined,
@@ -448,6 +452,8 @@ async function sourceFirstIndex(
     return settled;
   };
   const first = await run({ ...request, rustSourceFirst: true }, settle);
+  // Every file was read again: what follows is for Rust's toolchain alone.
+  request = { ...request, full: false };
   if (!pending(first) || signal.aborted) return first;
   let response = first;
   if (first.toolchain?.rust?.state === "stale") {

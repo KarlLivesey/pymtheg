@@ -81,6 +81,9 @@ export interface GraphRequest {
   args?: readonly string[];
   root?: string | undefined;
   noSync?: boolean;
+  /** An `index` that reads and analyses every file again, as after a new
+   * version. The CLI's alone. */
+  full?: boolean;
   /**
    * A sync that would start the Rust toolchain route publishes source-only
    * Rust answers instead (state `stale`, pending) unless the route's index
@@ -401,6 +404,7 @@ async function executeGraphOnce(
   // it has to index.
   const verifyFirst =
     request.command === "index" &&
+    !request.full &&
     !options.registry &&
     !options.session?.injectedRegistry;
   let store: SqliteGraphStore | null = null;
