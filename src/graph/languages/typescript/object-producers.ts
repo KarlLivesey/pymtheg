@@ -185,41 +185,20 @@ export function propertyWriteKeys(
   return keys;
 }
 
-/**
- * Follow only captured, explicit value producers for newly accepted literal
- * members. The checker binds names, but its structural type can merge distinct
- * objects. It cannot tell us which literal supplied a value.
- */
-export function objectProducers(
+/** Every write a program's files make: to bindings, with their values, and
+ * to properties, by name; open ones have a key that is not known. */
+export interface KnownWrites {
+  bindings: Map<ts.Symbol, (ts.Expression | null)[]>;
+  properties: Map<string, Set<ts.Expression>>;
+  openProperties: Set<ts.Expression>;
+}
+/** Read when it is first asked for, once for a program's files. */
+export function programWrites(
   program: ts.Program,
   checker: ts.TypeChecker,
   isWrite: (node: ts.Node) => number,
-) {
-  const cache = new WeakMap<ts.Node, Values>();
-  /**
-   * Nodes whose read found no producers without a cut. That answer reads
-   * only the program and memo entries that never change, so it is the same
-   * on every later read. Without this, every lookup re-read each unknown
-   * write target in the program (`mayWrite`): quadratic in a large program.
-   */
-  const unknown = new WeakSet<ts.Node>();
-  const active = new Set<ts.Node>();
-  /** Reads cut by a cycle, remembered with their context (object-producers-cuts.ts). */
-  const cutState = cutReads();
-  /** Reads made by the current lookup (MAX_LOOKUP_READS). */
-  let reads = 0;
-  /** The write targets of each key, and the open writes, indexed (`mayWrite`). */
-  const namedTargets = new Map<string, WriteTargets<ts.Expression, Producer>>();
-  let openTargets: WriteTargets<ts.Expression, Producer> | undefined;
-  const returns = new WeakMap<Callable, ReturnValues>();
-  let writes:
-    | {
-        bindings: Map<ts.Symbol, (ts.Expression | null)[]>;
-        properties: Map<string, Set<ts.Expression>>;
-        openProperties: Set<ts.Expression>;
-      }
-    | undefined;
-
+): () => KnownWrites {
+  let writes: KnownWrites | undefined;
   function writtenKey(expression: ts.Expression): string | undefined {
     const key = unwrap(expression);
     if (!ts.isIdentifier(key)) return literalKey(key);
@@ -239,8 +218,7 @@ export function objectProducers(
     return undefined;
   }
 
-  function knownWrites() {
-    if (writes) return writes;
+  function scanned(): KnownWrites {
     const bindings = new Map<ts.Symbol, (ts.Expression | null)[]>();
     const properties = new Map<string, Set<ts.Expression>>();
     const openProperties = new Set<ts.Expression>();
@@ -286,9 +264,41 @@ export function objectProducers(
     // program-reader: object-producers (scoped-readers.ts PROGRAM_READERS)
     for (const file of program.getSourceFiles())
       if (!file.isDeclarationFile) scan(file);
-    return (writes = { bindings, properties, openProperties });
+    return { bindings, properties, openProperties };
   }
+  return () => (writes ??= scanned());
+}
 
+/**
+ * Follow only captured, explicit value producers for newly accepted literal
+ * members. The checker binds names, but its structural type can merge distinct
+ * objects. It cannot tell us which literal supplied a value.
+ *
+ * One file's lookups share what they have read, and no other file's: a cut
+ * lookup's answer can depend on what was read before it, and a file analysed
+ * alone (analysis-scoped.ts) must come out as it does among all.
+ */
+export function objectProducers(
+  checker: ts.TypeChecker,
+  knownWrites: () => KnownWrites,
+) {
+  const cache = new WeakMap<ts.Node, Values>();
+  /**
+   * Nodes whose read found no producers without a cut. That answer reads
+   * only the program and memo entries that never change, so it is the same
+   * on every later read. Without this, every lookup re-read each unknown
+   * write target in the program (`mayWrite`): quadratic in a large program.
+   */
+  const unknown = new WeakSet<ts.Node>();
+  const active = new Set<ts.Node>();
+  /** Reads cut by a cycle, remembered with their context (object-producers-cuts.ts). */
+  const cutState = cutReads();
+  /** Reads made by the current lookup (MAX_LOOKUP_READS). */
+  let reads = 0;
+  /** The write targets of each key, and the open writes, indexed (`mayWrite`). */
+  const namedTargets = new Map<string, WriteTargets<ts.Expression, Producer>>();
+  let openTargets: WriteTargets<ts.Expression, Producer> | undefined;
+  const returns = new WeakMap<Callable, ReturnValues>();
   function combine<T>(
     inputs: readonly T[],
     get: (input: T) => Values | undefined,
