@@ -806,6 +806,20 @@ test(
           close(store);
         }
       };
+      // What one build has stays open, and is a possible target.
+      read("warm.sqlite", (store) => {
+        const mock = findSymbols(store).find(
+          (one) => one.identity === "impl MockDb::get_db",
+        );
+        assert.deepEqual(
+          possibleCalls(store, mock, 10).map(({ matchKind, link }) => [
+            matchKind,
+            link.targetName,
+            link.resolution,
+          ]),
+          [["target-hint", "Db::get_db", "unresolved"]],
+        );
+      });
       const partCode = () =>
         read("warm.sqlite", (store, view) => {
           const [symbol] = findSymbols(store, { name: "Part" });

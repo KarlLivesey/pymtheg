@@ -177,6 +177,7 @@ export const rootsOf = (list: readonly Crate[]): Crates =>
 const EARLIER_LINK_FACTS = new Set([
   "targets",
   "targetCount",
+  "possibleLibrary",
   "uncertainty",
   "assumes",
   "cause",
