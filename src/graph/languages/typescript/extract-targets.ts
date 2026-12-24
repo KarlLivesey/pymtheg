@@ -246,12 +246,22 @@ export function targetResolution(state: ExtractionState) {
       from &&
       (result.targets.length || result.libraryFacts?.length) &&
       ex.unordered(from)
-    )
-      return {
-        targets: [],
-        reason: "receiver-unverified",
-        receiver: found.receiver,
-      };
+    ) {
+      const members =
+        found.name !== undefined && ts.isExpression(from)
+          ? ex.membersInAnyOrder(from, found.name)
+          : undefined;
+      // One declaration, whatever order types are met in: that is the target.
+      const [only] = found.symbol?.declarations ?? [];
+      if (members?.length !== 1 || members[0]!.declarations![0] !== only)
+        return {
+          targets: (members ?? []).flatMap(
+            (symbol) => ex.resolveChecked({ ...found, symbol }, meaning).targets,
+          ),
+          reason: "receiver-unverified",
+          receiver: found.receiver,
+        };
+    }
     if (!found.receiver) return result;
     if (
       !result.lexicalLibrary &&
