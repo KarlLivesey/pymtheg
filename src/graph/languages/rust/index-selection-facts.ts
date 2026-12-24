@@ -174,7 +174,8 @@ const leftByMacro = (profile: MacroProfile | undefined) =>
     ? profile.nested
     : undefined;
 
-/** A type's written defaults, an alias's in two lists. */
+/** A type's written defaults, and every parameter of an alias, whose right
+ * side can name them in another order. */
 function defaultsOf(data: Record<string, Json>): Pick<SymbolFact, "defaults"> {
   const { typeDefaults, generics, genericDefaults } = data as {
     typeDefaults?: [string, string][];
@@ -183,7 +184,7 @@ function defaultsOf(data: Record<string, Json>): Pick<SymbolFact, "defaults"> {
   };
   const defaults =
     typeDefaults ??
-    (genericDefaults?.some(Boolean)
+    (genericDefaults?.length
       ? genericDefaults.flatMap((text, i): [string, string][] =>
           generics![i]!.startsWith("'") ? [] : [[generics![i]!, text ?? ""]],
         )
