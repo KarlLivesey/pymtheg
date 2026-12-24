@@ -56,7 +56,7 @@ export function typesOf(host: LookupHost, group: ProjectGroup): string {
   const beside = posix.join("/", group.directory, "__inferred type names__.ts");
   return JSON.stringify(
     ts
-      .getAutomaticTypeDirectiveNames(optionsFrom(group), host)
+      .getAutomaticTypeDirectiveNames({ ...optionsFrom(group), types: undefined } as unknown as ts.CompilerOptions, host)
       .map((name) => [name, placeOf(typeDirective(host, group, name, beside))]),
   );
 }
@@ -65,71 +65,72 @@ export function typesOf(host: LookupHost, group: ProjectGroup): string {
 export const foldersOf = (model: ProjectModel, { directory }: ProjectGroup) =>
   model.packageFolders(directory).join("\n");
 
-/**
- * For each file of a program `host` is to build, one of the projects that load
- * it: the one a root belongs to, then that of the file that led to it. One
- * project stands for all that find packages in the same folders.
- */
-export function loadersOf(
-  model: ProjectModel,
-  host: ts.CompilerHost,
-  groups: readonly ProjectGroup[],
-): (file: string) => ProjectGroup | undefined {
-  const loaders = new Map<string, ProjectGroup>();
-  const standing = new Map<string, ProjectGroup>();
-  for (const group of groups) {
-    const folders = foldersOf(model, group);
-    if (!standing.has(folders)) standing.set(folders, group);
-    for (const root of group.roots)
-      if (!loaders.has(root)) loaders.set(root, standing.get(folders)!);
-  }
-  const leads = (from: string, to: string | undefined) => {
-    const loader = loaders.get(from);
-    if (to !== undefined && loader && !loaders.has(to)) loaders.set(to, loader);
-  };
-  const read = host.getSourceFile.bind(host);
-  host.getSourceFile = (name, ...rest) => {
-    const source = read(name, ...rest);
-    for (const { fileName } of source?.referencedFiles ?? [])
-      leads(name, posix.resolve(posix.dirname(name), fileName));
-    return source;
-  };
-  const modules = host.resolveModuleNameLiterals?.bind(host);
-  if (modules)
-    host.resolveModuleNameLiterals = (names, from, ...rest) => {
-      const found = modules(names, from, ...rest);
-      for (const { resolvedModule } of found)
-        leads(from, resolvedModule?.resolvedFileName);
-      return found;
-    };
-  const types = host.resolveTypeReferenceDirectiveReferences?.bind(host);
-  if (types)
-    host.resolveTypeReferenceDirectiveReferences = (names, from, ...rest) => {
-      const found = types(names, from, ...rest);
-      for (const { resolvedTypeReferenceDirective: type } of found)
-        leads(from, type?.resolvedFileName);
-      return found;
-    };
-  return (file) => loaders.get(file);
-}
+type Asks = ts.SourceFile & {
+  imports?: readonly ts.StringLiteral[];
+  ambientModuleNames?: readonly string[];
+  moduleAugmentations?: readonly (ts.StringLiteral | ts.Identifier)[];
+};
+export const counts = { members: 0, differ: 0, asked: 0, known: 0 };
+const { getResolvedModuleFromModuleSpecifier: _ } = {} as { getResolvedModuleFromModuleSpecifier?: unknown };
+void _;
 
-/** Whether each type package the project's files name is, from its own
- * folder, the one that `program` has, which asked from another's for some. */
-export function sameAnswers(
+/** Whether every answer in `program` that the project's files ask for is the
+ * one the project gets from its own options and folder. */
+export function verified(
   program: ts.Program,
   model: ProjectModel,
   group: ProjectGroup,
   files: readonly ts.SourceFile[],
+  known: Map<string, string>,
+  settings: string,
 ): boolean {
-  let same = true;
-  for (const file of files)
-    if (file.typeReferenceDirectives.length)
-      (program as CompilerProgram).forEachResolvedTypeReferenceDirective(
-        (answer, name, mode, from) => {
-          const own = typeDirective(model.lookups, group, name, from, mode);
-          same &&= placeOf(own) === placeOf(answer as TypeDirective);
-        },
-        file,
-      );
-  return same;
+  counts.members++;
+  const compiler = program as CompilerProgram & {
+    getResolvedModuleFromModuleSpecifier(name: ts.StringLiteralLike): ts.ResolvedModuleWithFailedLookupLocations | undefined;
+    getAutomaticTypeDirectiveResolutions(): ReadonlyMap<string, TypeDirective> & { forEach(f: (r: TypeDirective, name: string) => void): void };
+  };
+  const host = model.asking(group);
+  const folders = foldersOf(model, group);
+  const share = process.env.VERIFY !== "all";
+  const beside = posix.join("/", group.directory, "__inferred type names__.ts");
+  const typesAt = (names: readonly (ts.FileReference | string)[], from: string, source?: ts.SourceFile) =>
+    host.resolveTypeReferenceDirectiveReferences
+      ? host.resolveTypeReferenceDirectiveReferences(names, from, undefined, group.options, source, undefined)
+      : names.map((name) => typeDirective(model.lookups, group, typeof name === "string" ? name : name.fileName, from, source && typeof name !== "string" ? ts.getModeForFileReference(name, source.impliedNodeFormat) : undefined));
+  const fail = () => { counts.differ++; return false; };
+  const automatic = known.get(`auto ${folders} ${settings}`) ?? (() => { const names = ts.getAutomaticTypeDirectiveNames(group.options, host); const list = typesAt(names, beside).map((each, i) => `${names[i]} ${placeOf(each as TypeDirective)}`).join("|"); if (share) known.set(`auto ${folders} ${settings}`, list); return list; })();
+  const has: string[] = [];
+  compiler.getAutomaticTypeDirectiveResolutions()?.forEach((each, name) => has.push(`${name} ${placeOf(each)}`));
+  if ([...new Set(automatic ? automatic.split("|") : [])].join("|") !== has.join("|")) return fail();
+  for (const file of files as readonly Asks[]) {
+    const directory = posix.dirname(file.fileName);
+    const names = [...(file.imports ?? []), ...(file.moduleAugmentations ?? []).filter((each): each is ts.StringLiteral => ts.isStringLiteral(each))].filter(({ text }) => !ts.isExternalModuleNameRelative(text) && !file.ambientModuleNames?.includes(text));
+    const open: ts.StringLiteral[] = [];
+    for (const name of names) {
+      const led = compiler.getResolvedModuleFromModuleSpecifier(name)?.resolvedModule?.resolvedFileName ?? "";
+      const key = `${settings}\0${directory}\0${name.text}\0${ts.getModeForUsageLocation(file, name, group.options)}`;
+      const answer = share ? known.get(key) : undefined;
+      if (answer === undefined) open.push(name);
+      else { counts.known++; if (answer !== led) return fail(); }
+    }
+    if (open.length) {
+      counts.asked += open.length;
+      const found = host.resolveModuleNameLiterals!(open, file.fileName, undefined, group.options, file, undefined);
+      for (const [i, name] of open.entries()) {
+        const to = found[i]!.resolvedModule?.resolvedFileName ?? "";
+        if (share) known.set(`${settings}\0${directory}\0${name.text}\0${ts.getModeForUsageLocation(file, name, group.options)}`, to);
+        if (to !== (compiler.getResolvedModuleFromModuleSpecifier(name)?.resolvedModule?.resolvedFileName ?? "")) return fail();
+      }
+    }
+    if (file.typeReferenceDirectives.length) {
+      const key = `types ${folders}\0${settings}\0${directory}\0${file.impliedNodeFormat}\0${file.typeReferenceDirectives.map((r) => `${r.fileName} ${r.resolutionMode}`).join()}`;
+      let mine = share ? known.get(key) : undefined;
+      if (mine === undefined) { counts.asked += file.typeReferenceDirectives.length; mine = [...new Set(typesAt(file.typeReferenceDirectives, file.fileName, file).map((each, i) => `${file.typeReferenceDirectives[i]!.fileName} ${placeOf(each as TypeDirective)}`))].sort().join("|"); if (share) known.set(key, mine); }
+      const theirs: string[] = [];
+      compiler.forEachResolvedTypeReferenceDirective((each, name) => theirs.push(`${name} ${placeOf(each as TypeDirective)}`), file);
+      if ([...new Set(theirs)].sort().join("|") !== mine) return fail();
+    }
+  }
+  return true;
 }
+if (process.env.VCOUNT) process.on("exit", () => counts.members && process.getBuiltinModule("node:fs").appendFileSync(process.env.VCOUNT!, JSON.stringify(counts) + "\n"));

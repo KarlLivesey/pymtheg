@@ -150,6 +150,26 @@ export function lookupHost({ fs, access, dependencies }: HostState) {
   };
 }
 
+/** What a project's own program would ask names and type packages with. */
+export function askingHost(
+  state: HostState,
+  group: ProjectGroup,
+): ts.CompilerHost {
+  const created = {
+    ...lookupHost(state),
+    useCaseSensitiveFileNames: () => true,
+    getCurrentDirectory: () => posix.join("/", group.directory),
+    getCanonicalFileName: (name: string) => name,
+  } as unknown as ts.CompilerHost;
+  installResolvers(state, created, group);
+  rememberResolutions(
+    { modules: new Map(), types: new Map() },
+    created,
+    group,
+  );
+  return created;
+}
+
 /** A compiler host over the snapshot. */
 export function createHost(
   state: HostState,

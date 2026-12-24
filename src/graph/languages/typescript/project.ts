@@ -46,6 +46,7 @@ import type { LookupHost } from "./folder-answers.js";
 import {
   createHost,
   lookupHost,
+  askingHost,
   type HostState,
   type ProgramLoad,
   type SharedAnswers,
@@ -199,6 +200,7 @@ export interface ProjectModel {
   packageFolders(directory: string): readonly string[];
   /** What type packages are looked up with (folder-answers.ts). */
   lookups: LookupHost;
+  asking(group: ProjectGroup): ts.CompilerHost;
   /** The characters of source a group's own files hold. */
   sourceSize(group: ProjectGroup): number;
   /** One group of several projects of the same settings, whose program
@@ -735,6 +737,7 @@ export function projectModel(
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
     lookups: { ...lookupHost(state) },
+    asking: (group) => askingHost(state, group),
     packageFolders(directory) {
       const known = packageFolders.get(directory);
       if (known) return known;

@@ -29,12 +29,7 @@ import {
   type Loaded,
 } from "./project-view.js";
 import { additions } from "./shared-names.js";
-import {
-  foldersOf,
-  loadersOf,
-  sameAnswers,
-  typesOf,
-} from "./folder-answers.js";
+import { foldersOf, typesOf, verified } from "./folder-answers.js";
 
 /**
  * Options that decide neither a type nor where an import leads: output
@@ -83,11 +78,13 @@ function settingsOf(
   if (options.paths && base !== undefined)
     values.paths = Object.entries(options.paths).map(([pattern, places]) => [
       pattern,
-      places.map((place) =>
-        posix.isAbsolute(place)
-          ? posix.normalize(place)
-          : posix.join(base, place),
-      ),
+      Array.isArray(places)
+        ? places.map((place) =>
+            posix.isAbsolute(place)
+              ? posix.normalize(place)
+              : posix.join(base, place),
+          )
+        : [base, places],
     ]);
   for (const name of STRICT) values[name] ??= options.strict === true;
   const kept = Object.entries(values).filter(
@@ -245,11 +242,6 @@ function splitProjects(
   let groups = asked;
   const all = model.sharedGroup(groups, answers);
   const host = model.host(all);
-  const [first] = groups;
-  const apartBy = groups.filter(
-    (group) => foldersOf(model, group) !== foldersOf(model, first!),
-  );
-  if (apartBy.length) answers.loadedBy = loadersOf(model, host, groups);
   const identities = withoutIdentities(host);
   const program = ts.createProgram({
     rootNames: all.roots.filter(
@@ -283,9 +275,14 @@ function splitProjects(
     (members.length > 1 &&
       splitProjects(model, members, ownOutput, sharedAnswers())) ||
     members.map((group) => single([group]));
-  const differ = apartBy.filter(
-    (group) => !sameAnswers(program, model, group, own.get(group)!.files),
-  );
+  const known = new Map<string, string>();
+  const differ =
+    process.env.VERIFY === "none"
+      ? []
+      : groups.filter(
+          (group) =>
+            (ownOutput || asksForFailed(model, program, group, new Set(own.get(group)!.files)) || !(own.get(group)!.files as Source[]).some(importsItself)) && !verified(program, model, group, own.get(group)!.files, known, settingsOf(group, true) + JSON.stringify([group.options.paths, group.options.pathsBasePath])),
+        );
   groups = groups.filter((group) => !differ.includes(group));
   const alone = new Set<ProjectGroup>();
   // A file that turns the default libraries off does so for the program:
@@ -309,7 +306,7 @@ function splitProjects(
       return [
         ...without.map((group) => single([group])),
         ...again(others),
-        ...again(differ),
+        ...differ.map((group) => single([group])),
       ];
     }
   }
@@ -390,7 +387,7 @@ function splitProjects(
     members,
     answers,
   }));
-  found.push(...again(differ));
+  found.push(...differ.map((group) => single([group])));
   const bySettings = new Map<string, ProjectGroup[]>();
   for (const group of apart) {
     const key = settingsOf(group, true);
