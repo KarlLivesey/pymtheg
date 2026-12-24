@@ -419,19 +419,23 @@ test("a file that no config includes sees the type packages its nearest config n
       "interface First { same(): void }\ndeclare function check(): First;\n",
     second:
       "interface Second { same(): void }\ndeclare global { let check: () => Second }\nexport {};\n",
+    // Another platform's own classes in place of the library's.
+    platform: "declare class Response { equal(): void }\\n",
     own: "export interface Own { equal(): void }\nexport declare function expect(value: unknown): Own;\n",
   };
   for (const [name, text] of Object.entries(packages)) {
     await write(`node_modules/${name}/package.json`, manifest(name, "1.0.0"));
     await write(`node_modules/${name}/index.d.ts`, text);
   }
+  // A package without declarations is no missing part of the project.
+  await write("node_modules/@types/empty/package.json", '{"name":"empty"}');
   const config = (...types) =>
     JSON.stringify({ compilerOptions: { types }, include: ["src"] });
   const use = "expect(1).equal();\nexpect(2).visible();\n";
   for (const [path, text] of Object.entries({
-    "one/tsconfig.json": config("runner", "matchers", "rival", "absent"),
+    "one/tsconfig.json": config("runner", "matchers", "rival", "platform", "absent"),
     "one/src/index.ts": "export {};\n",
-    "one/test/use.ts": use,
+    "one/test/use.ts": use + 'new Response("").text();\n',
     "one/test/own.ts": 'import { expect } from "own";\nexpect(1).equal();\n',
     "two/tsconfig.json": config("matchers", "first", "second"),
     "two/test/use.ts": use + "check().same();\n",
@@ -454,6 +458,9 @@ test("a file that no config includes sees the type packages its nearest config n
       target(call("one/test/own.ts", "(expression).equal")).unit,
       "own",
     );
+    // The library's own class stays when a package would replace it.
+    const text = call("one/test/use.ts", "(expression).text");
+    assert.equal(text.resolution, "library", JSON.stringify(text));
     // Two frameworks declare `check`: neither is taken, the matchers are.
     const same = call("two/test/use.ts", "(expression).same");
     assert.equal(same.resolution, "unresolved", JSON.stringify(same));

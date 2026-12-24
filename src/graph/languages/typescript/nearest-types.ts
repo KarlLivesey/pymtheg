@@ -4,9 +4,9 @@
 // test framework's globals in that same config (`types`). Such a file sees,
 // beside every installed `@types` package, what the nearest config above it
 // names. Nothing is taken away, and no other option of the config is used:
-// it was not written for this file. A package that declares a global value
-// another one or the library declares too is not taken: the file does not
-// say which of two test frameworks runs it.
+// it was not written for this file. Of two packages that declare the same
+// global value, as two test frameworks do, neither is taken: the file does
+// not say which one runs it. Nor is one that replaces a value of the library.
 import { posix } from "node:path";
 import ts from "typescript";
 import {
@@ -14,6 +14,7 @@ import {
   globalValueReader,
   type GlobalValues,
   libraryValues,
+  replacesLibrary,
 } from "./global-values.js";
 import type { NodeTypesHost } from "./node-type-globals.js";
 import type { ProjectGroup } from "./project.js";
@@ -61,20 +62,6 @@ export function nearestTypes(
         ...(configs.get(group.directory) ?? []),
         group,
       ]);
-  const installed = new Map<string, readonly string[]>();
-  /** Every `@types` package a project in this folder loads by itself. */
-  function automaticFrom(folder: string, options: ts.CompilerOptions) {
-    let names = installed.get(folder);
-    if (!names)
-      installed.set(
-        folder,
-        (names = ts.getAutomaticTypeDirectiveNames(options, {
-          ...host,
-          getCurrentDirectory: () => posix.join("/", folder),
-        })),
-      );
-    return names;
-  }
   /** The file a type package is, asked for from a folder. */
   const fileOf = (name: string, folder: string, options: ts.CompilerOptions) =>
     ts.resolveTypeReferenceDirective(
@@ -83,8 +70,29 @@ export function nearestTypes(
       options,
       host,
     ).resolvedTypeReferenceDirective?.resolvedFileName;
+  const installed = new Map<string, ReadonlyMap<string, string>>();
+  /** Every `@types` package a project in this folder loads by itself, with
+   * its file. One without declarations is left out: naming it would make it
+   * a missing part of the project. */
+  function automaticFrom(folder: string, options: ts.CompilerOptions) {
+    let found = installed.get(folder);
+    if (!found) {
+      const names = ts.getAutomaticTypeDirectiveNames(options, {
+        ...host,
+        getCurrentDirectory: () => posix.join("/", folder),
+      });
+      found = new Map(
+        names.flatMap((name) => {
+          const file = fileOf(name, folder, options);
+          return file ? [[name, file] as const] : [];
+        }),
+      );
+      installed.set(folder, found);
+    }
+    return found;
+  }
   let read: ((entry: string) => GlobalValues | undefined) | undefined;
-  let library: GlobalValues | undefined;
+  let library: ReadonlySet<string> | undefined;
   /**
    * The names an inferred project loads: all `@types` packages, as without a
    * config, then those of the nearest config that are there, that are the
@@ -99,7 +107,7 @@ export function nearestTypes(
     const automatic = automaticFrom(group.directory, options);
     const entries = new Map<string, string>();
     for (const name of named.types) {
-      if (automatic.includes(name.replace(/^@types\//, ""))) continue;
+      if (automatic.has(name.replace(/^@types\//, ""))) continue;
       const file = fileOf(name, named.from, options);
       if (file && file === fileOf(name, group.directory, options))
         entries.set(name, file);
@@ -107,18 +115,15 @@ export function nearestTypes(
     if (!entries.size) return undefined;
     const valuesOf = (read ??= globalValueReader(host, options));
     library ??= libraryValues(options);
-    const present = automatic.flatMap(
-      (name) => fileOf(name, group.directory, options) ?? [],
-    );
     const added = [...entries.keys()].filter((name) => {
       const file = entries.get(name)!;
       const values = valuesOf(file);
-      if (!values || clash(values, library!)) return false;
-      return [...present, ...entries.values()].every((other) => {
+      if (!values || replacesLibrary(values, library!)) return false;
+      return [...automatic.values(), ...entries.values()].every((other) => {
         const others = other === file ? values : valuesOf(other);
         return others !== undefined && !clash(values, others);
       });
     });
-    return added.length ? [...automatic, ...added] : undefined;
+    return added.length ? [...automatic.keys(), ...added] : undefined;
   };
 }

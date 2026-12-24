@@ -6,9 +6,22 @@ import type { NodeTypesHost } from "./node-type-globals.js";
 import { parseWithinLimit } from "./nesting-limit.js";
 import { LIB_ROOT, libFile } from "./project-paths.js";
 
-/** Each global value (variable, function, class or enum) with the files that
- * declare it. Types and namespaces are left out: those are made to merge. */
-export type GlobalValues = ReadonlyMap<string, ReadonlySet<string>>;
+/** A global value (variable, function, class or enum). Types and namespaces
+ * are left out: those are made to merge. */
+interface GlobalValue {
+  /** The packages that declare it. */
+  packages: Set<string>;
+  /** One of them with a word that allows no second declaration: `let`,
+   * `const`, `class` or `enum`, unlike `var` and `function`. */
+  once: boolean;
+}
+export type GlobalValues = ReadonlyMap<string, GlobalValue>;
+type Declared = readonly [name: string, once: boolean];
+
+/** The package an installed file lies in, by its name: two versions of one
+ * package are the same one here. */
+const packageOf = (path: string) =>
+  /^(?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path)?.[1] ?? path;
 
 const DECLARATIONS = /\.d\.(?:[cm]?ts|[^/]+\.ts)$/;
 
@@ -16,22 +29,24 @@ const isGlobalBlock = (statement: ts.Statement) =>
   (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0;
 
 /** The values declared in these statements, all of one global scope. */
-function* valuesIn(statements: readonly ts.Statement[]): Iterable<string> {
+function* valuesIn(statements: readonly ts.Statement[]): Iterable<Declared> {
   for (const statement of statements)
     if (ts.isVariableStatement(statement)) {
+      const once =
+        (statement.declarationList.flags & ts.NodeFlags.BlockScoped) !== 0;
       for (const { name } of statement.declarationList.declarations)
-        if (ts.isIdentifier(name)) yield name.text;
+        if (ts.isIdentifier(name)) yield [name.text, once];
     } else if (
       (ts.isFunctionDeclaration(statement) ||
         ts.isClassDeclaration(statement) ||
         ts.isEnumDeclaration(statement)) &&
       statement.name
     )
-      yield statement.name.text;
+      yield [statement.name.text, !ts.isFunctionDeclaration(statement)];
 }
 
 /** The values of every `declare global`, also inside `declare module "x"`. */
-function* augmentedIn(statements: readonly ts.Statement[]): Iterable<string> {
+function* augmentedIn(statements: readonly ts.Statement[]): Iterable<Declared> {
   for (const statement of statements) {
     if (
       !ts.isModuleDeclaration(statement) ||
@@ -53,7 +68,7 @@ export function globalValueReader(
 ) {
   const modules = ts.createModuleResolutionCache("/", (name) => name, options);
   interface FileFacts {
-    values: readonly string[];
+    values: readonly Declared[];
     next: readonly string[];
   }
   const files = new Map<string, FileFacts | undefined>();
@@ -96,22 +111,28 @@ export function globalValueReader(
     return facts;
   }
   return (entry: string): GlobalValues | undefined => {
-    const values = new Map<string, Set<string>>();
+    const values = new Map<string, GlobalValue>();
     const seen = new Set([entry]);
     for (const path of seen) {
       const facts = factsOf(path);
       if (!facts) return undefined;
-      for (const name of facts.values)
-        values.set(name, (values.get(name) ?? new Set()).add(path));
+      for (const [name, once] of facts.values) {
+        const value = values.get(name) ?? { packages: new Set(), once: false };
+        value.packages.add(packageOf(path));
+        value.once ||= once;
+        values.set(name, value);
+      }
       for (const next of facts.next) seen.add(next);
     }
     return values;
   };
 }
 
-/** The global values of the compiler's own library for these options. */
-export function libraryValues(options: ts.CompilerOptions): GlobalValues {
-  const values = new Map<string, Set<string>>();
+/** The names of the global values in the compiler's own library. */
+export function libraryValues(
+  options: ts.CompilerOptions,
+): ReadonlySet<string> {
+  const names = new Set<string>();
   const seen = new Set([ts.getDefaultLibFileName(options)]);
   for (const file of seen) {
     const text = libFile(`${LIB_ROOT}/${file}`)?.text ?? "";
@@ -121,19 +142,28 @@ export function libraryValues(options: ts.CompilerOptions): GlobalValues {
     for (const [, name] of text.matchAll(
       /^declare (?:var|let|const|function|class) (\w+)/gm,
     ))
-      values.set(name!, (values.get(name!) ?? new Set()).add(file));
+      names.add(name!);
   }
-  return values;
+  return names;
 }
 
-/** Whether both declare one global, and neither merely includes the other's
- * declaration of it. */
+/** Whether a package replaces a value of the library, and does not merely
+ * declare it again as a program may. */
+export const replacesLibrary = (
+  values: GlobalValues,
+  library: ReadonlySet<string>,
+): boolean =>
+  [...values].some(([name, { once }]) => once && library.has(name));
+
+/** Whether both declare one global, and neither merely brings along the
+ * package the other has it from. */
 export function clash(one: GlobalValues, other: GlobalValues): boolean {
   const covers = (all: ReadonlySet<string>, some: ReadonlySet<string>) =>
-    [...some].every((file) => all.has(file));
-  for (const [name, files] of one) {
-    const others = other.get(name);
-    if (others && !covers(files, others) && !covers(others, files)) return true;
+    [...some].every((name) => all.has(name));
+  for (const [name, { packages }] of one) {
+    const others = other.get(name)?.packages;
+    if (others && !covers(packages, others) && !covers(others, packages))
+      return true;
   }
   return false;
 }
