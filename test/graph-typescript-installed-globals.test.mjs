@@ -303,6 +303,10 @@ test("an augmentation contributes its members, not the installed module's identi
       target(call("main.ts", "value.original")).symbol,
       "Value.prototype.original",
     );
+    const opened = graphStore
+      .links(store)
+      .find((link) => link.targetName === "augment-kit");
+    assert.equal(target(opened).unit, "augment-kit");
     const added = call("main.ts", "value.added");
     assert.equal(added.resolution, "resolved");
     assert.equal(
