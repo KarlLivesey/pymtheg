@@ -18,7 +18,7 @@ import {
   standardSafe,
 } from "./resolve-macro-safety.js";
 import { methods } from "./resolve-methods.js";
-import { merge } from "./resolve-scope-reads.js";
+import { merge, openReason } from "./resolve-scope-reads.js";
 import { opaqueAttribute } from "./resolve-standard-macros.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Found, Place } from "./resolve-types.js";
@@ -296,7 +296,7 @@ export function macroBodyCalls(
               ...(targets.length > 16
                 ? { targetCount: targets.length }
                 : { targets: targets.map((t) => t.id).sort() }),
-              uncertainty: [...new Set(reasons)].join("; "),
+              uncertainty: openReason(found, [...new Set(reasons)].join("; ")),
             },
           });
       }
