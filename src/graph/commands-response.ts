@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
 // The graph command's answer, read in one store snapshot: counts, failed
 // files, the toolchain state, warnings and the query's result.
+import { existsSync } from "node:fs";
+import { storagePath } from "../storage/local.js";
+import { tryLock } from "./languages/rust/toolchain-run-folder.js";
 import { queryBoundWarning } from "./query-bound.js";
 import { readMetadata, type CommandMetadata } from "./command-checkpoint.js";
 import type { VerifiedCompletion } from "./commands-freshness.js";
@@ -191,6 +194,19 @@ export function commandResponse(input: ResponseInput): GraphResponse {
     });
   }
   pushUnfinishedScripts(response);
+  if (request.command === "status" && toolchains.rust !== undefined) {
+    // The lock a background index holds while it works (rust-upgrade.ts).
+    const lock = storagePath(input.root, "rustUpgrade");
+    const held = existsSync(lock) && tryLock(lock);
+    if (held === "held")
+      response.warnings.push({
+        code: "rust-index-running",
+        message:
+          "A background index is working out Rust's toolchain-backed links; until it is done, answers are those of the last one.",
+        files: [],
+      });
+    else if (held) held.close();
+  }
   // status and --no-sync never run the toolchain: whatever its inputs did
   // since the last sync (Go version, go.sum, a local replace target, Go
   // files the index does not capture) is not seen. Say so.

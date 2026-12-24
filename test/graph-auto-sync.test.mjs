@@ -54,6 +54,16 @@ import {
 } from "../dist/graph/live-inventory.js";
 import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
+import { initializeWorkspace } from "../dist/project/workspace.js";
+import {
+  environment,
+  fakeToolchain,
+  GATES,
+  gateScip,
+  metadata,
+  runs,
+  writeProject,
+} from "./rust-toolchain-harness.ts";
 import { knownDerivedLocks } from "../dist/graph/languages/rust/cargo-derived-lock.js";
 import {
   keptDerived,
@@ -855,7 +865,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
       ".pymtheg/rebuildable/graph-sync.lease",
       JSON.stringify({ pid: process.pid, host: hostname() }) + "\n",
     );
-    const session = async () => {
+    const session = async (root, env = {}) => {
       const opened = new Client({ name: "auto-sync", version: "1" });
       await opened.connect(
         new StdioClientTransport({
@@ -868,13 +878,14 @@ test("a running MCP server keeps the graph equal to a cold index as files change
             ...process.env,
             PYMTHEG_AUTO_SYNC: "1",
             PYMTHEG_GRAPH_DAEMON_LINGER_MS: "0",
+            ...env,
           },
           stderr: "pipe",
         }),
       );
       return opened;
     };
-    client = await session();
+    client = await session(root);
     const graphCall = async (action) => {
       let reply = await client.callTool({
         name: "code_graph",
@@ -928,7 +939,7 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     const graph = join(root, ".pymtheg/rebuildable/code-graph.sqlite");
     // With nothing to index, auto-sync waits: it watches, and no daemon,
     // sync process or index is made.
-    const daemons = () =>
+    const processesOf = (root, ...words) =>
       process.platform !== "linux"
         ? []
         : readdirSync("/proc")
@@ -941,10 +952,11 @@ test("a running MCP server keeps the graph equal to a cold index as files change
                 return false;
               }
               return (
-                args.includes("graph-daemon") &&
+                words.every((word) => args.includes(word)) &&
                 (args.includes(root) || args.includes(realpathSync(root)))
               );
             });
+    const daemons = () => processesOf(root, "graph-daemon");
     let waiting = await status();
     while (!waiting.autoSync || waiting.autoSync.mode === "off")
       waiting = await status();
@@ -1236,9 +1248,76 @@ test("a running MCP server keeps the graph equal to a cold index as files change
     client = undefined;
     await first.close();
     await until(() => !alive(daemon));
-    client = await session();
+    client = await session(root);
     if ((await synced(revision)) === null) return;
     await equalToCold("after the folder was made again");
+    await client.close();
+    // One background Rust run for a project, the daemon's: it is finished
+    // when the last client has left, and the next session has its answers.
+    const crate = join(base, "crate");
+    writeProject(crate, GATES);
+    const scip = join(base, "answer.scip");
+    writeFileSync(scip, gateScip());
+    const go = join(base, "go");
+    const tools = fakeToolchain(join(base, "tools"), {
+      scip,
+      metadata: metadata(),
+      until: go,
+    });
+    await initializeWorkspace(crate, undefined, { trust: "trusted" });
+    const env = {
+      ...environment(tools),
+      PYMTHEG_GRAPH_DAEMON_LINGER_MS: "1",
+    };
+    const leaseOf = () =>
+      JSON.parse(
+        readFileSync(
+          join(crate, ".pymtheg/rebuildable/code-graph-sync.lease"),
+          "utf8",
+        ),
+      ).pid;
+    /** The process of the run that is held now. */
+    const held = async () => {
+      await until(() => existsSync(tools.ready));
+      const pid = Number(readFileSync(tools.ready, "utf8"));
+      rmSync(tools.ready);
+      return pid;
+    };
+    client = await session(crate, env);
+    await graphCall("index");
+    const run = await held();
+    // Not one more that waits for its turn, the server's.
+    if (process.platform === "linux")
+      assert.equal(processesOf(crate, "graph", "index", "--root").length, 1);
+    const working = async () =>
+      (await graphCall("status")).summary.warnings.includes(
+        "rust-index-running",
+      );
+    assert.equal(await working(), true);
+    const itsDaemon = leaseOf();
+    await client.close();
+    assert.ok(alive(run) && alive(itsDaemon));
+    writeFileSync(go, "");
+    await until(() => !alive(itsDaemon));
+    assert.equal(runs(tools), 1);
+    client = await session(crate, env);
+    const rust = async () => (await graphCall("status")).summary.toolchain.rust;
+    assert.equal((await rust()).state, "used");
+    assert.equal(await working(), false);
+    // A run ends with the process that started it, also a killed one; the
+    // server then makes it, as without a daemon.
+    rmSync(go);
+    write(crate, "src/b.rs", GATES["src/b.rs"] + "pub fn more() {}\n");
+    await graphCall("index");
+    const second = await held();
+    process.kill(leaseOf(), "SIGKILL");
+    await until(() => !alive(second));
+    write(crate, "src/b.rs", GATES["src/b.rs"] + "pub fn other() {}\n");
+    await graphCall("index");
+    const third = await held();
+    assert.equal(runs(tools), 3);
+    process.kill(client.transport.pid, "SIGKILL");
+    await until(() => !alive(third));
   } finally {
     await client?.close();
     rmSync(base, { recursive: true, force: true });

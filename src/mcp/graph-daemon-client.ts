@@ -61,6 +61,8 @@ export type DaemonRequest =
   // closing the connection releases its holds too.
   | { id: number; op: "hold" }
   | { id: number; op: "release" }
+  // A client's sync left the Rust route pending (rust-upgrade.ts).
+  | { id: number; op: "upgrade"; explicit: boolean }
   | { id: number; op: "retire" };
 
 export interface DaemonClient {
@@ -177,6 +179,18 @@ export async function holdRunningDaemon(
     // The daemon went away: nothing to hold.
   }
   return () => closeDaemonClient(client);
+}
+
+/** Has the daemon run the Rust route; false when it cannot be asked. */
+export async function upgradeByDaemon(
+  client: DaemonClient,
+  explicit: boolean,
+): Promise<boolean> {
+  try {
+    return (await ask(client, { op: "upgrade", explicit })).taken === true;
+  } catch {
+    return false;
+  }
 }
 
 export async function daemonStatus(

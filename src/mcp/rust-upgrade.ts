@@ -9,11 +9,18 @@
  * not started again until the next explicit index. Closing the server stops
  * it: the CLI ends its toolchain processes on SIGTERM.
  *
- * Every server on a project and its auto-sync daemon find the same edit and
- * start one each. They take turns (`upgradeTurn`): the first makes the run,
- * and those after it find its answers stored.
+ * With a shared daemon the run is the daemon's (`handOver`): there is one
+ * for the project, and a server that ends does not throw it away. A server
+ * whose daemon is gone starts one itself. Several such servers, or one of
+ * another version beside the daemon, take turns (`upgradeTurn`): the first
+ * makes the run, and those after it find its answers stored.
+ *
+ * The run holds one end of a pipe from its starter (its stdin). The system
+ * closes that when the starter ends in any way, also killed, and the run
+ * then stops as on SIGTERM (`endWithStarter`).
  */
 import { spawn, type ChildProcess } from "node:child_process";
+import { fstatSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
@@ -24,6 +31,8 @@ export interface RustUpgrade {
   readonly root: string;
   readonly launch: (root: string) => ChildProcess;
   child: ChildProcess | undefined;
+  /** Asks the shared daemon to make the run; false when there is none. */
+  handOver: ((explicitIndex: boolean) => Promise<boolean>) | undefined;
   /** The last upgrade exited unsuccessfully. */
   failed: boolean;
   closed: boolean;
@@ -47,7 +56,7 @@ export function createRustUpgrade(
           [cliMain(), "graph", "index", "--root", at, "--json"],
           {
             cwd: at,
-            stdio: "ignore",
+            stdio: ["pipe", "ignore", "ignore"],
             detached: true,
             // An edit waits for this process: the second pass, for code
             // behind features, is left to an explicit index.
@@ -55,6 +64,7 @@ export function createRustUpgrade(
           },
         )),
     child: undefined,
+    handOver: undefined,
     failed: false,
     closed: false,
     exited: Promise.resolve(),
@@ -89,13 +99,18 @@ export function upgradeAfter(
   explicitIndex: boolean,
 ): void {
   if (explicitIndex) upgrade.failed = false;
-  if (
-    rustState !== "stale" ||
-    upgrade.child ||
-    upgrade.failed ||
-    upgrade.closed
-  )
-    return;
+  if (rustState !== "stale" || upgrade.closed) return;
+  if (!upgrade.handOver) return startUpgrade(upgrade);
+  void upgrade.handOver(explicitIndex).then(
+    (taken) => {
+      if (!taken) startUpgrade(upgrade);
+    },
+    () => startUpgrade(upgrade),
+  );
+}
+
+function startUpgrade(upgrade: RustUpgrade): void {
+  if (upgrade.child || upgrade.failed || upgrade.closed) return;
   const child = upgrade.launch(upgrade.root);
   upgrade.child = child;
   upgrade.exited = new Promise((resolve) => {
@@ -109,6 +124,24 @@ export function upgradeAfter(
     child.once("exit", (code) => done(code !== 0));
   });
   child.unref();
+  // Held for as long as this process lives, without keeping it alive.
+  child.stdin?.on("error", () => {});
+  (child.stdin as { unref?: () => void } | null)?.unref?.();
+}
+
+/**
+ * For a run a server or the daemon started: `stop` once that process is
+ * gone. Without the pipe (an older starter gives none) nothing is watched.
+ */
+export function endWithStarter(stop: () => void): void {
+  try {
+    const stdin = fstatSync(0);
+    if (!stdin.isFIFO() && !stdin.isSocket()) return;
+  } catch {
+    return;
+  }
+  process.stdin.once("end", stop).once("error", stop).resume();
+  (process.stdin as { unref?: () => void }).unref?.();
 }
 
 /** Stops a running upgrade (its process group) and starts no more. */
