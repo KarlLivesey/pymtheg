@@ -51,12 +51,11 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       return true;
     let known = bases.get(declaration);
     if (known === undefined) {
-      known = !!declaration.heritageClauses?.every(
+      known = (declaration.heritageClauses ?? []).every(
         ({ token, types }) =>
           token !== ts.SyntaxKind.ExtendsKeyword ||
           types.every((type) => ordered(type, depth + 1)),
       );
-      known ||= !declaration.heritageClauses;
       bases.set(declaration, known);
     }
     return known;
@@ -72,7 +71,10 @@ export function mergedOverloads(checker: ts.TypeChecker) {
     if (ts.isParenthesizedTypeNode(type)) return ordered(type.type, depth + 1);
     if (ts.isIntersectionTypeNode(type) || ts.isUnionTypeNode(type))
       return type.types.every((part) => ordered(part, depth + 1));
-    if (ts.isTypeReferenceNode(type) || ts.isExpressionWithTypeArguments(type)) {
+    if (
+      ts.isTypeReferenceNode(type) ||
+      ts.isExpressionWithTypeArguments(type)
+    ) {
       const types = declaredBy(type).filter(
         (declaration) =>
           ts.isInterfaceDeclaration(declaration) ||
