@@ -702,6 +702,28 @@ export const val = choose(mode()).run();
           files["a/b.d.ts"],
         ),
     );
+  // Projects that differ in options no parse depends on share their files.
+  for (const [options, parses] of [
+    [{ target: "esnext" }, 2],
+    [{ target: "esnext", jsx: "react-jsx" }, 3],
+    [{ target: "es5" }, 3],
+  ]) {
+    const before = statistics.parses;
+    await project(
+      {
+        "a/tsconfig.json": settings({ target: "es2020", jsx: "preserve" }),
+        "a/model.ts": "export function go(): void {}\n",
+        "b/tsconfig.json": settings(options),
+        "b/use.ts": 'import { go } from "../a/model";\ngo();\n',
+      },
+      (graph) =>
+        assert.equal(
+          graph.target(graph.link("b/use.ts", "go", "calls")),
+          "a/model.ts#go",
+        ),
+    );
+    assert.equal(statistics.parses - before, parses, JSON.stringify(options));
+  }
 });
 
 test("unreadable sources are reported failed and never cleaned by analysis", async () => {
