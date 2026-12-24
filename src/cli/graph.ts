@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { knownCallers } from "../graph/known-callers.js";
 import {
   type GraphCommand,
   type GraphProgress,
@@ -166,6 +167,8 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
       lines.push(
         `  ${link.certainty}${link.decidedBy === "toolchain" ? " (toolchain)" : ""} ${link.kind}: ${link.source ? symbolLine(link.source) : quote(link.file)} -> ${link.target ? symbolLine(link.target) : link.resolution === "library" ? libraryText(link.libraries![0]!) : link.resolution === "resolved" ? "all of [" + [...link.targets.map((item) => (item.symbol ? symbolLine(item.symbol) : item.id)), ...(link.libraries ?? []).map(libraryText)].join("; ") + "]" : quote(link.targetName)} at ${locationText(link.file, link, verbose)}`,
       );
+      const known = knownCallers(link.data);
+      if (known) lines.push(`    ${known}`);
       if (verbose && link.data !== undefined)
         lines.push(`    Stored details: ${quote(link.data)}`);
     }

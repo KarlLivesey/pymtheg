@@ -16,8 +16,6 @@ const identityIn = (key: string) =>
 
 /** How a settled link says it, in its data. */
 interface Callers {
-  /** Why the call was open. */
-  open: string;
   /** The calls that hand the values over. */
   from: Json[];
   /** What is not known, and where: the targets are possible then. */
@@ -37,21 +35,7 @@ export function asAnalysed(data: Json | undefined): Json | undefined {
     [key: string]: unknown;
   };
   if (!callers) return data;
-  if ("reason" in rest)
-    for (const name of ["targets", "possibleLibraries"]) delete rest[name];
-  else {
-    // `callers` stands where the reason stood.
-    return Object.fromEntries(
-      Object.entries(data as { [key: string]: Json }).flatMap(
-        ([name, value]) =>
-          name === "callers"
-            ? [["reason", callers.open]]
-            : name === "targets" || name === "libraryFacts"
-              ? []
-              : [[name, value]],
-      ),
-    );
-  }
+  for (const name of ["targets", "possibleLibraries"]) delete rest[name];
   return rest as Json;
 }
 
@@ -65,13 +49,11 @@ export interface Targets {
 /** How many callers, and reasons, a link names. */
 export const NAMED = 8;
 export function decision(
-  one: Targets & { link: GraphLink; data: Json | undefined; reason: string },
-  ids: string[],
+  one: Targets & { link: GraphLink; data: Json | undefined },
 ): LinkResolution {
-  const { places, libraries, from, unknown, link, data, reason } = one;
+  const { places, libraries, from, unknown, link, data } = one;
   const targets = places.map(([file, key]) => ({ file, key }));
   const callers: Callers = {
-    open: reason,
     from: from.map((text) => placed(...(JSON.parse(text) as [string, string]))),
     ...(unknown.length && {
       unknown: unknown
@@ -80,8 +62,7 @@ export function decision(
       ...(unknown.length > NAMED && { more: unknown.length - NAMED }),
     }),
   };
-  if (unknown.length)
-    return {
+  return {
       linkId: link.id,
       targetId: null,
       data: {
@@ -97,24 +78,4 @@ export function decision(
         }),
       } as unknown as Json,
     };
-  const settled = {
-    ...Object.fromEntries(
-      Object.entries(data as object).map(([name, value]) =>
-        name === "reason" ? ["callers", callers] : [name, value],
-      ),
-    ),
-    ...(targets.length && { targets }),
-    ...(libraries.length && { libraryFacts: libraries }),
-  } as unknown as Json;
-  const linkId = link.id;
-  if (ids.length + libraries.length > 1)
-    return {
-      linkId,
-      data: settled,
-      candidateIds: ids,
-      ...(libraries.length && { libraries }),
-    };
-  return libraries.length
-    ? { linkId, data: settled, library: libraries[0]! }
-    : { linkId, data: settled, targetId: ids[0]! };
 }

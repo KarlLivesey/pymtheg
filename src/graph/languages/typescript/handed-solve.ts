@@ -50,8 +50,6 @@ export interface Held {
   unknown: Set<string>;
   /** Too many kinds: nothing is taken from it. */
   beyond: boolean;
-  /** It can be undefined. */
-  absent: boolean;
 }
 export const least = (names: Iterable<string>) =>
   [...new Set(names)].sort().slice(0, NAMED);
@@ -80,8 +78,6 @@ interface Flow {
   calls?: readonly string[];
   /** What is taken of each kind; undefined: the kind itself. */
   step?: (kind: Kind) => Step;
-  /** What stands in for it where it is undefined. */
-  instead?: Node;
   /** The results it already leads to, by key. */
   results?: Set<string>;
 }
@@ -155,11 +151,6 @@ export async function settle(
     state.held.kinds.clear();
     freshOf(state);
   }
-  function addAbsent(state: State): void {
-    if (state.held.absent) return;
-    state.held.absent = true;
-    freshOf(state);
-  }
   function addKind(state: State, kind: Kind, from: From): void {
     const { held } = state;
     if (held.beyond) return;
@@ -189,13 +180,6 @@ export async function settle(
   ): void {
     const { to, step, calls } = flow;
     for (const why of unknown) addUnknown(to, why);
-    // A member, or what a call gives, can be undefined by itself.
-    if (held.absent && !step)
-      if (flow.instead) {
-        const { instead } = flow;
-        delete flow.instead;
-        rest(to, instead);
-      } else addAbsent(to);
     if (held.beyond) return goBeyond(to);
     for (const key of kinds) {
       count("resolve.typescript.handedOn");
@@ -240,7 +224,6 @@ export async function settle(
         kinds: new Map(),
         unknown: new Set<string>(),
         beyond: false,
-        absent: false,
       };
       state = { node, held, flows: [], fresh: undefined };
       states.set(key, state);
@@ -295,9 +278,6 @@ export async function settle(
       case "function":
         addKind(state, { place: [value[1], value[2]] }, written);
         break;
-      case "absent":
-        addAbsent(state);
-        break;
       case "parameter":
         rest(state, {
           at: "parameter",
@@ -314,7 +294,6 @@ export async function settle(
       case "member":
       case "result": {
         const [, base] = value;
-        addAbsent(state);
         rest(state, at(base), {
           step: (kind) => {
             const taken =
@@ -339,38 +318,27 @@ export async function settle(
     wanted: Wanted,
   ): boolean {
     // The function itself, and the objects it is kept in under a name.
-    const uses: { said: Said; member?: string }[] = [{ said }];
+    const places: { said: Said; member?: string }[] = [{ said }];
     let whole = true;
-    for (const [, { uses: found }] of said)
-      for (const { holder, member } of found ?? [])
-        if (holder && member !== undefined) {
-          const said = saidOf(holder, wanted);
-          if (said) uses.push({ said, member });
-          else whole = false;
-        }
+    for (const [, { kept }] of said)
+      for (const [holder, member] of kept ?? []) {
+        const said = saidOf(holder, wanted);
+        if (said) places.push({ said, member });
+        else whole = false;
+      }
     if (!whole) return false;
     const unknown = (why: string, file: string, symbol = "") =>
       addUnknown(state, reasonAt(why, file, symbol));
 
-    if (!own) unknown("a function whose file could not be read", ...place);
-    for (const { said, member } of uses)
-      for (const [file, { shown }] of said)
-        if (shown)
-          unknown(
-            member === undefined
-              ? "other code can call it: its module exports it"
-              : "other code can call it: its module exports an object with it",
-            file,
-          );
+    if (!own) unknown("a function whose file is not read alike", ...place);
     /** The calls that hand over each value, which counts once. */
     const values = new Map<string, { node: Node; calls: Set<string> }>();
+    // What it is where no argument is given.
     const fallback = own?.defaults[index] ?? undefined;
-    const instead: Node | undefined =
-      fallback === undefined
-        ? undefined
-        : { at: "value", file: place[0], index: fallback };
-    for (const { said, member } of uses)
-      for (const [file, { calls, uses }] of said) {
+    if (fallback !== undefined)
+      rest(state, { at: "value", file: place[0], index: fallback });
+    for (const { said, member } of places)
+      for (const [file, { calls }] of said)
         for (const call of calls ?? []) {
           if (call.member !== member) continue;
           const given = call.args[index];
@@ -382,19 +350,10 @@ export async function settle(
             const from = JSON.stringify([file, call.in]);
             if (known) known.calls.add(from);
             else values.set(nodeKey(node), { node, calls: new Set([from]) });
-          } else if (instead) rest(state, instead);
-          else addAbsent(state);
+          }
         }
-        for (const use of uses ?? [])
-          if (use.holder && use.member !== undefined) continue;
-          else if (use.member === undefined || use.member === member)
-            unknown(use.how, file, use.in);
-      }
     for (const { node, calls } of values.values())
-      rest(state, node, {
-        calls: least(calls),
-        ...(instead && { instead }),
-      });
+      rest(state, node, { calls: least(calls) });
     return true;
   }
   function saidOf(place: Place, wanted: Wanted): Said | undefined {

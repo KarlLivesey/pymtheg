@@ -77,17 +77,7 @@ export async function joinHanded(
       const targets = targetsOf(join, one);
       return targets ? [{ ...one, ...targets }] : [];
     });
-    const symbols = await stored.symbolsOf([
-      ...new Set(settled.flatMap(({ places }) => places.map(([file]) => file))),
-    ]);
-    const idOf = ([file, key]: Place) =>
-      symbols.get(file)?.find((symbol) => symbol.key === key)?.id;
-    for (const one of settled) {
-      const ids = one.places.flatMap((place) => idOf(place) ?? []);
-      if (ids.length < one.places.length)
-        one.unknown.push(["", "", "a target that is not in the graph"]);
-      decisions.set(one.link.id, decision(one, ids));
-    }
+    for (const one of settled) decisions.set(one.link.id, decision(one));
   }
   return decisions;
 }

@@ -558,12 +558,10 @@ sees the installed `@types` packages and those its nearest config names in
   type packages (`console.log` in the DOM and `@types/node`) is a candidate set
   marked `mergedGlobal`.
 - **Untyped parameters:** in `function run(plugin) { plugin.start(); }` the
-  project's calls of `run` say what `start` can be. It is `resolved` where all
-  callers are known: only its own file can name `run`, each use there is a
-  call that is read, and every value has the member. Otherwise, as for every
-  function its module exports, the targets of the known callers are shown as
-  possible, and `data.callers` names the callers and what is not known. This
-  holds for functions declared by name, not for methods.
+  calls of `run` that the project shows say what `start` can be. These targets
+  are possible, never `resolved`, as other code may call `run` too;
+  `data.callers` names the callers. This holds for functions declared by
+  name, not for methods.
 - **Unresolved:** other members of `any`, `unknown` or index-signature
   receivers; computed `require` and `import()`; calls through other parameters
   and reassigned functions; receivers the walk cannot follow

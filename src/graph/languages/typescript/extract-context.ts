@@ -22,7 +22,7 @@ import type { valueReferences } from "./extract-values.js";
 import type { objectImplements } from "./extract-implements.js";
 import type { FailedMerge } from "./failed-bindings.js";
 import type { OpenCall } from "./handed-extract.js";
-import { askedName, namesUnseenBy } from "./handed-names.js";
+import { askedName } from "./handed-names.js";
 import { isLoad } from "./handed-modules.js";
 import { indexIdentifiers } from "./identifier-index.js";
 import type { NodeGlobals } from "./node-type-globals.js";
@@ -227,8 +227,6 @@ export interface ExtractionState {
   askedNames: ReadonlySet<string>;
   /** Its `import("…")` and `require("…")`. */
   loads: readonly ts.CallExpression[];
-  /** Something in it can name a function without writing its name. */
-  namesUnseen: boolean;
   propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[];
   moduleKey: string;
   range: (node: ts.Node) => { start: number; end: number };
@@ -303,7 +301,6 @@ export function extractionState(
   const scopedNames = new Set<string>();
   const askedNames = new Set<string>();
   const loads: ts.CallExpression[] = [];
-  let namesUnseen = false;
   const propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[] = [];
   const collectNames = (node: ts.Node): void => {
     if (isScopedDeclaration(node)) {
@@ -319,7 +316,6 @@ export function extractionState(
       if (written) propertyWrites.push(written);
     }
     if (ts.isCallExpression(node) && isLoad(node)) loads.push(node);
-    namesUnseen ||= namesUnseenBy(node);
     const asked = askedName(node);
     if (asked !== undefined) askedNames.add(asked);
   };
@@ -351,7 +347,6 @@ export function extractionState(
     scopedNames,
     askedNames,
     loads,
-    namesUnseen,
     propertyWrites,
     moduleKey,
     range,

@@ -21,6 +21,9 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
+import { formatGraph } from "../dist/cli/graph.js";
+import { createGraphView } from "../dist/mcp/graph-view.js";
+import { nodeDetail } from "../dist/studio/code-graph-detail.js";
 import {
   abandonRun,
   beginSessionRun,
@@ -858,22 +861,13 @@ test("an edit of a caller, in a project the called file never reads, settles the
       [
         "one its module does not export",
         { "lib/made.ts": made("X"), "lib/own.ts": own() },
-        "X",
-        "lib/own.ts",
+        "X,?", "lib/own.ts",
       ],
       [
         "what another file gives it",
         { "lib/made.ts": made("Y") },
-        "Y",
-        "lib/own.ts",
+        "Y,?", "lib/own.ts",
       ],
-      [
-        "exported",
-        { "lib/own.ts": own("export { own };\n") },
-        "Y,?",
-        "lib/own.ts",
-      ],
-      ["and no longer", { "lib/own.ts": own() }, "Y", "lib/own.ts"],
     ]) {
       for (const [name, text] of Object.entries(files))
         if (text === null) rmSync(join(root, name));
@@ -940,28 +934,45 @@ test("an edit of a caller, in a project the called file never reads, settles the
   } finally {
     dropSession(session);
   }
-  // A graph of the schema before, which had no keys for what files hand over.
+  // The sentence with what is known, where each of the three shows a call.
+  const asked = await executeGraph(
+    { command: "callees", args: ["go"], root, noSync: true },
+    {},
+  );
+  const known =
+    /Possible: X\.start, Y\.start, by the calls the project shows \(app\/a\.ts, .*Other code may call it too\./;
+  assert.match(formatGraph(asked), known);
+  assert.ok(
+    [...createGraphView(asked).linkRows.values()].some(
+      ({ certainty, possible }) =>
+        certainty === "unresolved" && known.test(possible),
+    ),
+  );
+  // A graph an older version made, which had no keys for what files hand over.
   const graph = (options) =>
     openSqliteGraphStore(graphAt(root), undefined, options);
   const older = graph();
   const project = older.projectId;
   older.db.exec(
-    "DROP TABLE fact_key; DELETE FROM graph_meta WHERE key IN ('schema-version','command-complete'); UPDATE graph_meta SET value='7' WHERE key='schema'; UPDATE file SET version='older'",
+    "DROP TABLE fact_key; DELETE FROM graph_meta WHERE key='command-complete'; UPDATE file SET version='older'",
   );
   graphStore.close(older);
   assert.equal(targets("app/result.ts", ".start"), "X,Y,?");
-  // Brought up in place by a run that stopped there, then by a whole one.
+  // Brought up by a run that stopped there, then by a whole one.
   graphStore.close(graph());
   assert.equal((await index(root)).sync.complete, true);
   assert.deepEqual(await differencesFromCold(base, root, production), []);
-  const newer = graph();
-  assert.equal(newer.projectId, project);
-  newer.db.exec(
-    "UPDATE graph_meta SET value='1000' WHERE key='schema'; UPDATE graph_meta SET value='9.9.9' WHERE key='schema-version'",
-  );
-  graphStore.close(newer);
-  for (const readOnly of [true, false])
-    assert.throws(() => graph({ readOnly }), /use Pymtheg 9\.9\.9 or a later/);
+  const store = graph({ readOnly: true });
+  try {
+    assert.equal(store.projectId, project);
+    const { id } = graphStore
+      .findSymbols(store)
+      .find(({ name, file }) => name === "go" && file === "lib/run.ts");
+    const [call] = nodeDetail(store, { type: "symbol", id }).handedOver;
+    assert.match(call.known, known);
+  } finally {
+    graphStore.close(store);
+  }
 });
 
 test("another process's complete index between the session's completion read and its baseline drops what the session kept", async () => {

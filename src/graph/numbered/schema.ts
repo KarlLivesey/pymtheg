@@ -9,7 +9,7 @@ import { problemStatus } from "../store-schema.js";
 import { fileOfKey, firstKey } from "./keys.js";
 
 /** The schema version a graph stored by number records. */
-export const NUMBERED_SCHEMA = "8";
+export const NUMBERED_SCHEMA = "7";
 
 /** A link's class, as its row holds it. */
 export const linkStates = ["unresolved", "library", "resolved"] as const;
@@ -75,9 +75,13 @@ export function emptyGraph(db: DatabaseSync): void {
   db.exec("CREATE INDEX library_public ON library(public)");
 }
 
-/** Adds the rows of `fact_key` to a graph without them, empty. */
-export function createFactKeys(db: DatabaseSync, finished: boolean): void {
-  db.exec(`CREATE TABLE fact_key${factKeys};${finished ? factKeyIndex : ""}`);
+/** Adds the rows of `fact_key` to a graph an older version made, which has
+ * none, inside the caller's transaction. That version opens such a graph
+ * still: it analyses every file again (module-version.ts), as this one does
+ * after it, so rows that it did not keep are never read. */
+export function addFactKeys(db: DatabaseSync, finished: boolean): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS fact_key${factKeys};
+    ${finished ? factKeyIndex : ""}`);
 }
 
 /** Finds a symbol by its public id: the first 8 bytes tell nearly all apart. */

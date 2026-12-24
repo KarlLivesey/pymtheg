@@ -52,18 +52,6 @@ export function askedName(node: ts.Node): string | undefined {
   return name && ts.isIdentifier(name) ? name.text : undefined;
 }
 
-/** Whether code can use a function here and not write its name: by a text
- * that is run, a `with`, or the function that is running. */
-export const namesUnseenBy = (node: ts.Node): boolean =>
-  ts.isWithStatement(node) ||
-  (ts.isCallExpression(node) &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === "eval") ||
-  (ts.isPropertyAccessExpression(node) &&
-    node.name.text === "callee" &&
-    ts.isIdentifier(node.expression) &&
-    node.expression.text === "arguments");
-
 /** The value a name written in an expression has in its file, by the scopes
  * around it. Undefined: none, or the scopes alone do not say. */
 export function localValue(name: ts.Identifier): ts.Symbol | undefined {

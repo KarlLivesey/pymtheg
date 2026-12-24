@@ -23,8 +23,6 @@ export type Value =
   /** What a call gives, with its number of arguments (-1: not known). */
   | readonly ["result", number, number]
   | readonly ["any of", readonly number[]]
-  /** Undefined, where a default stands in for it. */
-  | readonly ["absent"]
   /** A value that is not followed, and why. */
   | readonly ["unknown", string];
 
@@ -97,15 +95,11 @@ export interface KeyedFacts {
   /** Direct calls: the symbol they are in, and a value for each argument (-1
    * for one that is typed). Of an object, the calls of its members. */
   calls?: { in: string; args: number[]; member?: string }[];
-  /** Every other use, but for imports and exports; of an object, of the
-   * member named, or of all. A function kept in an object as `member` can be
-   * called from there: `holder` is that object. */
-  uses?: { in: string; how: string; holder?: Place; member?: string }[];
+  /** The objects a function is kept in, and its name there: it can be called
+   * from them. */
+  kept?: [holder: Place, member: string][];
   /** A value of the file rests on what the function returns. */
   result?: true;
-  /** In its own file: the module shows it to others, who can call it from
-   * where no import is followed. */
-  shown?: true;
   /** Of an object: the functions kept in it. */
   keeps?: Place[];
 }
@@ -115,28 +109,25 @@ export const factKey = (place: Place): string => JSON.stringify(place);
 export const placeOf = (key: string): Place => JSON.parse(key) as Place;
 /** The key of files with calls that a value can settle. */
 export const OPEN_KEY = "open";
-/**
- * What several projects' readings of one file say together: the same, or that
- * the file uses these functions in ways that are not known.
- */
+/** What several projects' readings of one file say together: nothing where
+ * they differ, and then its functions are not followed. */
 export function tiedFacts(datas: readonly { [key: string]: Json }[]): {
   [key: string]: Json;
 } {
-  const same = (name: string) =>
-    datas.every(
-      (data) => JSON.stringify(data[name]) === JSON.stringify(datas[0]![name]),
-    );
-  const { handed, keyed } = datas[0]!;
-  if (same("handed") && same("keyed"))
-    return { ...(handed && { handed }), ...(keyed && { keyed }) };
-  const names = new Set(datas.flatMap((data) => Object.keys(data.keyed ?? {})));
-  names.delete(OPEN_KEY);
-  const how = "its file is read differently by its projects";
-  return {
-    keyed: Object.fromEntries(
-      [...names].sort().map((name) => [name, { uses: [{ in: "", how }] }]),
-    ),
-  };
+  const [first] = datas.map(({ handed, keyed }) => ({
+    ...(handed && { handed }),
+    ...(keyed && { keyed }),
+  }));
+  const text = JSON.stringify(first);
+  return datas.every(
+    ({ handed, keyed }) =>
+      JSON.stringify({
+        ...(handed && { handed }),
+        ...(keyed && { keyed }),
+      }) === text,
+  )
+    ? first!
+    : {};
 }
 
 /** Why a call is open where the values its callers hand over can settle it. */

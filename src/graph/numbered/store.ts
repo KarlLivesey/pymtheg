@@ -29,6 +29,7 @@ import {
 import type { ContextFile, HeldLinks } from "../types.js";
 import type { Decided } from "./decided-files.js";
 import {
+  addFactKeys,
   byPublicId,
   createTables,
   givePagesBack,
@@ -38,13 +39,6 @@ import {
 import { idBytes } from "./keys.js";
 import { stopPoints } from "./stop-points.js";
 import { textColumn } from "./text.js";
-import {
-  bringUp,
-  isNumberedSchema,
-  noteSchema,
-  refusedSchema,
-  schemaOf,
-} from "./upgrade.js";
 
 export interface NumberedStore extends WriteTurns {
   readonly db: DatabaseSync;
@@ -193,44 +187,45 @@ export function openNumberedStore(
   }
 }
 
-/** The project a graph belongs to, once its schema is known to be this one,
- * or an older one that is read as it is. */
+/** The project a graph belongs to, once its schema is known to be this one. */
 export function readGraphProject(db: DatabaseSync): string {
   if (!db.prepare("SELECT 1 FROM sqlite_master LIMIT 1").get())
     throw new GraphIndexUnborn();
-  const meta = (key: string) =>
-    db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
-  if (!isCreated(db))
+  if (!isCreated(db) || metaOf(db, "schema") !== NUMBERED_SCHEMA)
     throw Error("Unsupported graph schema; rebuild the index");
-  if (!isNumberedSchema(meta("schema"))) throw refusedSchema(db);
-  const project = meta("project");
+  const project = metaOf(db, "project");
   if (typeof project !== "string")
     throw Error("Graph has no project identity; rebuild the index");
   return project;
 }
-const isCreated = (db: DatabaseSync) =>
-  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name='graph_meta'").get();
-const isCurrent = (db: DatabaseSync) =>
-  isCreated(db) && schemaOf(db) === NUMBERED_SCHEMA;
-/** Creates a new graph, or brings an older one up in place: all of it, or
- * nothing when it is stopped. */
+const hasTable = (db: DatabaseSync, name: string) =>
+  !!db.prepare("SELECT 1 FROM sqlite_master WHERE name=?").get(name);
+const isCreated = (db: DatabaseSync) => hasTable(db, "graph_meta");
+const metaOf = (db: DatabaseSync, key: string) =>
+  db.prepare("SELECT value FROM graph_meta WHERE key=?").get(key)?.value;
+/** Whether a graph lacks what this version adds to those of its schema. */
+const lacksFactKeys = (db: DatabaseSync) =>
+  metaOf(db, "schema") === NUMBERED_SCHEMA &&
+  !hasTable(
+    db,
+    metaOf(db, "graph-finished") === undefined ? "fact_key" : "fact_key_file",
+  );
 function createOnce(db: DatabaseSync, projectId: string | undefined): void {
-  if (isCurrent(db)) return;
+  if (isCreated(db) && !lacksFactKeys(db)) return;
   beginImmediate(db);
   try {
     // Another process may have done it while this one waited.
     if (isCreated(db)) {
-      if (!isNumberedSchema(schemaOf(db))) throw refusedSchema(db);
-      bringUp(db);
+      if (lacksFactKeys(db))
+        addFactKeys(db, metaOf(db, "graph-finished") !== undefined);
     } else {
       db.exec(
         "CREATE TABLE graph_meta(key TEXT PRIMARY KEY,value TEXT NOT NULL)",
       );
       createTables(db);
-      noteSchema(db);
-      db.prepare("INSERT INTO graph_meta VALUES ('project',?)").run(
-        projectId ?? randomUUID(),
-      );
+      db.prepare(
+        "INSERT INTO graph_meta VALUES ('schema',?),('project',?)",
+      ).run(NUMBERED_SCHEMA, projectId ?? randomUUID());
     }
     db.exec("COMMIT");
   } catch (error) {

@@ -204,9 +204,6 @@ export interface StoredFacts {
   filesWith(keys: readonly string[]): Promise<readonly string[]>;
   /** Files' data (`ParseResult.data`), by path. */
   dataOf(paths: readonly string[]): Promise<ReadonlyMap<string, Json>>;
-  symbolsOf(
-    paths: readonly string[],
-  ): Promise<ReadonlyMap<string, readonly GraphSymbol[]>>;
 }
 /**
  * What an analysis decided of its own files, by reference to the results it

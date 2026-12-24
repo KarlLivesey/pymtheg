@@ -119,7 +119,7 @@ export function handedFacts(state: ExtractionState): { [key: string]: Json } {
 }
 function factsOf(state: ExtractionState): { [key: string]: Json } {
   const ex = state as Extraction;
-  const { askedNames, checker, file, openCalls, program } = state;
+  const { askedNames, checker, file, openCalls } = state;
 
   const types = typesHandedOver(ex);
   const facts: HandedFacts = { values: [], types: [], units: [], open: [] };
@@ -347,11 +347,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
         return unknown("a value that other code can set");
       return assigned(declaration, [
         "any of",
-        [
-          declaration.initializer
-            ? valueOf(declaration.initializer)
-            : add(["absent"]),
-        ],
+        declaration.initializer ? [valueOf(declaration.initializer)] : [],
       ]);
     }
     return unknown("a value that is not followed");
@@ -396,29 +392,7 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
           ));
       return [like ? "like" : "type", types.placeOf(part)];
     });
-    if (mayBeAbsent(type, node)) values.push(["absent"]);
     return values.length === 1 ? values[0]! : ["any of", values.map(add)];
-  }
-  /** Whether a value can be undefined, so that a default stands in for it.
-   * Without strict checks the type does not say it. */
-  function mayBeAbsent(type: ts.Type, node: ts.Expression): boolean {
-    const { strict, strictNullChecks = strict } = program.getCompilerOptions();
-    if (strictNullChecks)
-      return (type.isUnion() ? type.types : [type]).some(
-        ({ flags }) => flags & (ts.TypeFlags.Undefined | ts.TypeFlags.Void),
-      );
-    return !(
-      ts.isLiteralExpression(node) ||
-      ts.isTemplateExpression(node) ||
-      ts.isNewExpression(node) ||
-      ts.isObjectLiteralExpression(node) ||
-      ts.isArrayLiteralExpression(node) ||
-      ts.isFunctionLike(node) ||
-      ts.isClassLike(node) ||
-      node.kind === ts.SyntaxKind.TrueKeyword ||
-      node.kind === ts.SyntaxKind.FalseKeyword ||
-      node.kind === ts.SyntaxKind.NullKeyword
-    );
   }
   // ----- what this file does with the functions -----
   const modules = wholeModules(ex, (declaration) => {
@@ -444,17 +418,8 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   ]);
   for (const name of watched.size ? identifiersNamed(file, watched) : []) {
     if (isOwnName(name) || isOrdinary(name)) continue;
-    const found = usedAt(name);
-    if (!found) {
-      for (const place of modules.heldBy(name))
-        (about(place).uses ??= []).push({
-          in: within(name),
-          how: "what holds it is used as a value",
-        });
-      continue;
-    }
-    // What the module exports is told below, with its names.
-    if (isImporting(name)) continue;
+    const found = isImporting(name) ? undefined : usedAt(name);
+    if (!found) continue;
     if (found.fn) used(name, found.fn);
     else holderUsed(name, found.place);
   }
@@ -493,24 +458,19 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   }
   function used(name: ts.Identifier, fn: Settled): void {
     const at = standing(name);
-    if (isTypeOnly(at)) return;
-    const facts = about(fn.place);
     if (isCallee(at)) {
       const args = given(at.parent, fn.untyped);
-      (facts.calls ??= []).push({ in: within(name), args });
+      (about(fn.place).calls ??= []).push({ in: within(name), args });
       return;
     }
     const kept = keptIn(at);
-    if (kept) (about(kept.holder).keeps ??= []).push(fn.place);
-    (facts.uses ??= []).push({
-      in: within(name),
-      how: kept ? "kept in an object" : "used as a value",
-      ...kept,
-    });
+    if (!kept) return;
+    (about(kept[0]).keeps ??= []).push(fn.place);
+    (about(fn.place).kept ??= []).push(kept);
   }
   /** The object a function is kept in under a name, where that object can be
    * followed: a constant's, or what a module exports as a whole. */
-  function keptIn(at: ts.Node): { holder: Place; member: string } | undefined {
+  function keptIn(at: ts.Node): [holder: Place, member: string] | undefined {
     const property = ts.isShorthandPropertyAssignment(at.parent)
       ? at.parent
       : ts.isPropertyAssignment(at.parent) && at.parent.initializer === at
@@ -523,52 +483,28 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       holder = holder.parent;
     if (objectOf(holder) !== literal) return undefined;
     const place = holderAt(holder);
-    // Its own functions can call one another through `this`.
-    return place && !usesThis(literal)
-      ? { holder: place, member: property.name.text }
-      : undefined;
+    return place && [place, property.name.text];
   }
-  /** An object that holds functions is followed while its members are read by
-   * name. What a member is, its own file says. */
+  /** The calls of the functions an object holds. What a member is, its own
+   * file says. */
   function holderUsed(name: ts.Identifier, holder: Place): void {
-    const at = standing(name);
-    if (isTypeOnly(at)) return;
-    const note = (how: string, member?: string) =>
-      (about(holder).uses ??= []).push({
-        in: within(name),
-        how,
-        ...(member !== undefined && { member }),
-      });
-    const access = at.parent;
-    if (
-      !ts.isPropertyAccessExpression(access) ||
-      access.expression !== at ||
-      syntax.getAssignmentTargetKind(access)
-    )
-      return void note("its object is used as a value");
-    const member = access.name.text;
-    const signatures = checker.getTypeAtLocation(access).getCallSignatures();
-    const untyped = signatures[0]?.parameters.map(
+    const access = standing(name).parent;
+    if (!ts.isPropertyAccessExpression(access)) return;
+    const used = standing(access.name);
+    if (!isCallee(used)) return;
+    const [signature] = checker.getTypeAtLocation(access).getCallSignatures();
+    const untyped = signature?.parameters.map(
       (parameter) =>
         !!(checker.getTypeOfSymbol(parameter).flags & ts.TypeFlags.Any),
     );
-    if (!untyped?.includes(true)) return;
-    const used = standing(access.name);
-    if (isTypeOnly(used)) return;
-    if (!isCallee(used)) return void note("used as a value", member);
-    (about(holder).calls ??= []).push({
-      in: within(name),
-      args: given(used.parent, untyped),
-      member,
-    });
+    if (untyped?.includes(true))
+      (about(holder).calls ??= []).push({
+        in: within(name),
+        args: given(used.parent, untyped),
+        member: access.name.text,
+      });
   }
   // ----- what this file has itself -----
-  const module = checker.getSymbolAtLocation(file);
-  const exported =
-    module && modules.namesIn(module).size ? modules.placesIn(module) : [];
-  const here = fromVirtual(file.fileName);
-  for (const place of exported)
-    if (place[0] === here) about(place).shown = true;
   const declarations = [
     ...identifiersNamed(file, askedNames)
       .filter(
@@ -584,16 +520,6 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   for (const declaration of declarations) {
     const fn = settledOf(declaration);
     if (!fn) continue;
-    const unseen =
-      !module && !ts.findAncestor(declaration.parent, ts.isFunctionLike)
-        ? "other code can call it: it is a script's function"
-        : state.namesUnseen
-          ? "its file can call it without its name"
-          : isDeclaredAgain(declaration)
-            ? "it is declared more than once"
-            : undefined;
-    if (unseen !== undefined)
-      (about(fn.place).uses ??= []).push({ in: keyOf(file), how: unseen });
     const returns = returned(fn.node);
     about(fn.place).own = {
       defaults: argumentParameters(fn.node).map(({ initializer }, index) =>
@@ -601,14 +527,6 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       ),
       ...(returns && { returns }),
     };
-  }
-  /** Whether a name has more than one function: a call can reach another. */
-  function isDeclaredAgain(declaration: ts.Node): boolean {
-    const name = ts.getNameOfDeclaration(declaration as ts.Declaration);
-    const symbol = name && checker.getSymbolAtLocation(name);
-    return !!symbol?.declarations?.some(
-      (other) => other !== declaration && functionOf(other),
-    );
   }
   /** Whether a value starts at a name of this file, or at a function: what
    * another file or the environment gives without one is not followed. */
@@ -717,14 +635,6 @@ const isCallee = (
   at: ts.Node,
 ): at is ts.Expression & { parent: ts.CallExpression } =>
   ts.isCallExpression(at.parent) && at.parent.expression === at;
-const isTypeOnly = ({ parent }: ts.Node) =>
-  ts.isTypeOfExpression(parent) || ts.isTypeQueryNode(parent);
-/** Whether an object's functions can use it as `this`. */
-function usesThis(node: ts.Node): boolean {
-  if (node.kind === ts.SyntaxKind.ThisKeyword) return true;
-  if (ts.isClassLike(node)) return false;
-  return !!ts.forEachChild(node, usesThis);
-}
 /** The constant whose initializer a function is. */
 function enclosingConstant(fn: ts.Node): ts.VariableDeclaration | undefined {
   let at = fn;
@@ -739,7 +649,6 @@ function followed(values: readonly Value[], at: number): boolean {
     seen.add(index);
     const value = values[index]!;
     switch (value[0]) {
-      case "absent":
       case "unknown":
         return false;
       case "any of":

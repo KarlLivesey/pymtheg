@@ -78,7 +78,6 @@ export function storedFacts(store: GraphStorage, module: string): StoredFacts {
             result.data === undefined ? [] : [[path, result.data]],
         ),
       ),
-    symbolsOf: (paths) => read(async () => store.symbolsOfFiles!(paths)),
   };
 }
 

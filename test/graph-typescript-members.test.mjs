@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { knownCallers } from "../dist/graph/known-callers.js";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { project, clean } from "./graph-typescript-fixture.ts";
@@ -681,7 +682,7 @@ test("what every caller in the project hands over settles an untyped parameter",
   };
   const files = {
     "tsconfig.json":
-      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","own"],"exclude":["own/plain"]}',
+      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","own"]}',
     "package.json": '{"type":"module"}',
     "lib/kinds.ts":
       "export class X { start() {} }\nexport class Y { start() {} }\n",
@@ -708,62 +709,29 @@ test("what every caller in the project hands over settles an untyped parameter",
     files[`use/${name}-first.js`] = call(name, "new X()");
     files[`use/${name}-second.${extension}`] = second;
   }
-  // Functions that only their own file can name: definite where each use of
-  // them there is followed (the second value), and possible where not.
-  // Handed what another file gives, which no analysis of one file follows.
+  // Values that reach a function another way: through a result of another
+  // file's function, an object, a default.
   const run =
     'import { given } from "./made.js";\nfunction run(plugin) { plugin.start(); }\nrun(given(1));\n';
   const own = {
-    called: [`${run}export const go = () => run(new Y());\n`, ["X", "Y"], true],
-    given: [
-      `import { made } from "./made.js";\n${run}run(made(1));\n`,
-      ["X", "Y"],
-      true,
-    ],
-    kept: [`${run}const kit = { run };\nkit.run(new Y());\n`, ["X", "Y"], true],
-    // A default stands in for what is undefined.
+    made: [`import { made } from "./made.js";\n${run}run(made(1));\n`, ["X", "Y"]],
+    kept: [`${run}const kit = { run };\nkit.run(new Y());\n`, ["X", "Y"]],
     replaced: [
       `${run.replace("plugin)", "plugin = /** @type {any} */ (new Y()))")}run(undefined);\n`,
       ["X", "Y"],
-      true,
     ],
-    perhaps: [
-      `import { perhaps } from "./made.js";\nfunction run(plugin = /** @type {any} */ (new Y())) { plugin.start(); }\nrun(perhaps(1));\n`,
-      ["X", "Y"],
-      true,
-    ],
-    // What a generic function gives rests on its call.
+    // What it gives rests on the call, which is not followed.
     generic: [
       `${run.replace("plugin", "plugin: any")}function pick<T>(value: T, other: any): T { return value; }\nconst kept: any = { item: new Y() };\nrun(pick(kept.item, {}));\n`,
       ["X"],
-      false,
       "ts",
     ],
-    handed: [`${run}queueMicrotask(run);\n`, ["X"], false],
-    gone: [`${run}const kit = { run };\nObject.values(kit);\n`, ["X"], false],
-    global: [`${run}globalThis.run = run;\n`, ["X"], false],
-    renamed: [`${run}export { run as other };\n`, ["X"], false],
-    grouped: [`${run}export const kit = { run };\n`, ["X"], false],
-    evaluated: [`${run}eval("run(1)");\n`, ["X"], false],
-    running: [
-      `${run.replace("start(); ", "start(); if (globalThis.on) arguments.callee(1); ")}`,
-      ["X"],
-      false,
-    ],
-    twice: [`${run}function run(plugin) { void plugin; }\n`, ["X"], false],
   };
-  for (const [name, [text, , , extension = "js"]] of Object.entries(own))
+  for (const [name, [text, , extension = "js"]] of Object.entries(own))
     files[`own/${name}.${extension}`] =
-      `import { X, Y } from "../lib/kinds.js";\nvoid Y;\n${text}`;
+      `import { X, Y } from "../lib/kinds.js";\nvoid [X, Y];\n${text}`;
   files["own/made.ts"] =
-    'import { X, Y } from "../lib/kinds.js";\nexport function made(on: any): any { void on; return new Y(); }\nexport function given(on: any): any { void on; return new X(); }\nexport function perhaps(on: any): any { return on ? new X() : undefined; }\n';
-  // A script without imports: any other can call it.
-  files["own/plain/tsconfig.json"] =
-    '{"compilerOptions":{"allowJs":true,"module":"commonjs","types":[]}}';
-  files["own/plain/script.js"] =
-    "function run(plugin) { plugin.start(); }\nrun(ownMade(1));\n";
-  files["own/plain/made.ts"] =
-    'function ownMade(on: any): any { void on; return null as unknown as import("../../lib/kinds.js").X; }\n';
+    'import { X, Y } from "../lib/kinds.js";\nexport function made(on: any): any { void on; return new Y(); }\nexport function given(on: any): any { void on; return new X(); }\n';
   const called = (
     name,
     take = `import { ${name} } from "../lib/${name}.js";`,
@@ -809,14 +777,8 @@ test("what every caller in the project hands over settles an untyped parameter",
         kinds.map((kind) => `${kind}.start`),
         `${name} ${said}`,
       );
-      // Its module exports it: what is known is possible, however much it is.
+      // However many callers are known: other code can call it too.
       assert.equal(link.resolution, "unresolved", said);
-      assert.ok(
-        link.data.callers.unknown.some(({ why }) =>
-          why.startsWith("other code can call it: its module exports "),
-        ),
-        said,
-      );
       assert.ok(
         link.data.callers.from.some(
           ({ file }) => file === `use/${name}-first.js`,
@@ -824,10 +786,11 @@ test("what every caller in the project hands over settles an untyped parameter",
         said,
       );
     }
-    for (const [name, [, kinds, all, extension = "js"]] of [
-      ...Object.entries(own),
-      ["plain/script", ["", ["X"], false]],
-    ]) {
+    assert.equal(
+      knownCallers(graph.link("lib/called.js", "start", "calls").data),
+      "Possible: X.start, Y.start, by the calls the project shows (use/called-first.js#use, use/called-second.js#use). Other code may call it too.",
+    );
+    for (const [name, [, kinds, extension = "js"]] of Object.entries(own)) {
       const link = graph.link(`own/${name}.${extension}`, "start", "calls");
       const said = `${name} ${JSON.stringify(link.data)}`;
       assert.deepEqual(
@@ -835,17 +798,16 @@ test("what every caller in the project hands over settles an untyped parameter",
         kinds.map((kind) => `${kind}.start`),
         said,
       );
-      assert.equal(link.resolution, all ? "resolved" : "unresolved", said);
-      assert.equal(!!link.data.callers?.unknown, !all, said);
+      assert.equal(link.resolution, "unresolved", said);
     }
-    assert.ok(
-      graph
-        .link("lib/missing.js", "start", "calls")
-        .data.callers.unknown.some(
-          ({ file, why }) =>
-            file === "use/missing-second.js" &&
-            why === "globalThis has no member other",
-        ),
+    assert.deepEqual(
+      graph.link("lib/missing.js", "start", "calls").data.callers.unknown,
+      [
+        {
+          file: "use/missing-second.js",
+          why: "globalThis has no member other",
+        },
+      ],
     );
     const written = graph.link("lib/written.js", "start", "calls");
     assert.equal(written.resolution, "unresolved");

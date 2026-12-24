@@ -6,7 +6,7 @@
 import { openDatabase } from "../storage/local.js";
 import * as numbered from "./numbered/reads.js";
 import { atSyntaxLevel } from "./numbered/read.js";
-import { isNumberedSchema, schemaOf } from "./numbered/upgrade.js";
+import { NUMBERED_SCHEMA } from "./numbered/schema.js";
 import { closeNumberedStore, openNumberedStore } from "./numbered/store.js";
 import * as folders from "./store-folders.js";
 import * as runs from "./store-runs.js";
@@ -84,7 +84,9 @@ function isNumbered(path: string): boolean {
     return (
       !!db
         .prepare("SELECT 1 FROM sqlite_master WHERE name='graph_meta'")
-        .get() && isNumberedSchema(schemaOf(db))
+        .get() &&
+      db.prepare("SELECT value FROM graph_meta WHERE key='schema'").get()
+        ?.value === NUMBERED_SCHEMA
     );
   } finally {
     db.close();

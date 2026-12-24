@@ -6,7 +6,6 @@ import ts from "typescript";
 import type { Extraction } from "./extract-context.js";
 import type { Settled } from "./handed-extract.js";
 import type { Place } from "./handed-facts.js";
-import { isImporting } from "./handed-names.js";
 import { isDynamicImportCallee } from "./import-syntax.js";
 
 /** A module loaded by a call: `import("…")` or `require("…")`. */
@@ -81,18 +80,6 @@ export function wholeModules(
     }
     return undefined;
   }
-  /** What a module exports, with all that the modules in it do. */
-  function placesIn(module: ts.Symbol, seen = new Set<ts.Symbol>()): Place[] {
-    if (seen.has(module)) return [];
-    seen.add(module);
-    // `module.exports = …`, `export = …`: what the module is as a whole.
-    const itself = module.exports?.get(ts.InternalSymbolName.ExportEquals);
-    return [...checker.getExportsOfModule(module), itself].flatMap((symbol) => {
-      const thing = thingOf(symbol);
-      if (!thing) return [];
-      return "place" in thing ? [thing.place] : placesIn(thing.module, seen);
-    });
-  }
   /** The names under which it, and the modules in it, show such things. */
   function namesIn(module: ts.Symbol): ReadonlySet<string> {
     const known = namesOf.get(module);
@@ -122,19 +109,5 @@ export function wholeModules(
         ex.inCheckout(declaration),
     );
 
-  /** What a name can use that stands for a module as a whole. */
-  function heldBy(name: ts.Identifier): Place[] {
-    if (
-      isImporting(name) ||
-      ts.isTypeQueryNode(name.parent) ||
-      ts.isQualifiedName(name.parent) ||
-      (ts.isPropertyAccessExpression(name.parent) &&
-        name.parent.expression === name)
-    )
-      return [];
-    const thing = thingOf(checker.getSymbolAtLocation(name));
-    return thing && "module" in thing ? placesIn(thing.module) : [];
-  }
-
-  return { heldBy, namesIn, placesIn, thingOf };
+  return { namesIn, thingOf };
 }
