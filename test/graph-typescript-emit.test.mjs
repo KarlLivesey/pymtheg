@@ -377,7 +377,7 @@ test("the checkout names the source of a package entry that is not built", async
 
 test("a build config that names an entry's file and one source leads to it", async () => {
   const stated = (input, file) =>
-    `import { resolve } from "node:path";\nimport { shared } from "./shared.config.js";\nexport default tool([{ ...shared, input: ${input}, output: [{ file: ${file}, banner: read("x.js") }] }]);`;
+    `import { resolve } from "node:path";\nimport { shared } from "./shared.config.js";\nexport default tool([{ ...shared, input: ${input}, output: [{ file: ${file}, banner: read("x.js") }], plugins: [Promise.resolve(), ["a", "b"].join()] }]);`;
   const lib = (name, files) => [
     [
       `packages/${name}/package.json`,

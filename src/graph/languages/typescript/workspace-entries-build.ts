@@ -130,24 +130,76 @@ export function buildSources(
         ? posix.dirname(node.getSourceFile().fileName)
         : undefined;
     if (!ts.isCallExpression(node)) return undefined;
-    const name = ts.isPropertyAccessExpression(node.expression)
-      ? node.expression.name.text
-      : node.expression.getText();
+    const name = nodeFunction(node.expression);
     const [first] = node.arguments;
-    // Node's own functions on paths.
-    if (name === "fileURLToPath" && first?.getText() === "import.meta.url")
-      return node.getSourceFile().fileName;
-    if (name === "dirname" && first) {
+    if (!first) return undefined;
+    if (name === "url.fileURLToPath")
+      return first.getText() === "import.meta.url"
+        ? node.getSourceFile().fileName
+        : undefined;
+    if (name === "path.dirname") {
       const path = pathOf(first, depth + 1);
       return path && posix.dirname(path);
     }
-    if (name !== "resolve" && name !== "join") return undefined;
+    if (name !== "path.resolve" && name !== "path.join") return undefined;
     const parts = node.arguments.map((part) => pathOf(part, depth + 1));
     return parts.every((part) => part !== undefined)
-      ? name === "resolve"
-        ? parts.reduce((path, part) => posix.resolve("/", path, part))
+      ? name === "path.resolve"
+        ? parts.reduce((path, part) => posix.resolve(path, part), "/")
         : posix.join(...parts)
       : undefined;
+  }
+
+  /** `path.join` for a function that the file has from Node's own module. */
+  function nodeFunction(callee: ts.Expression): string | undefined {
+    const owner = ts.isPropertyAccessExpression(callee)
+      ? callee.expression
+      : callee;
+    if (!ts.isIdentifier(owner)) return undefined;
+    for (const statement of callee.getSourceFile().statements) {
+      let from: string | undefined;
+      let names: readonly (ts.Node & { name?: ts.Node })[] = [];
+      if (ts.isImportDeclaration(statement)) {
+        from = (statement.moduleSpecifier as ts.StringLiteral).text;
+        const { name, namedBindings } = statement.importClause ?? {};
+        names = [
+          ...(name ? [name] : []),
+          ...(namedBindings
+            ? ts.isNamespaceImport(namedBindings)
+              ? [namedBindings.name]
+              : namedBindings.elements
+            : []),
+        ];
+      } else if (ts.isVariableStatement(statement))
+        for (const { name, initializer } of statement.declarationList
+          .declarations)
+          if (
+            initializer &&
+            ts.isCallExpression(initializer) &&
+            initializer.expression.getText() === "require" &&
+            initializer.arguments[0] &&
+            ts.isStringLiteralLike(initializer.arguments[0])
+          ) {
+            from = initializer.arguments[0].text;
+            names = ts.isObjectBindingPattern(name) ? name.elements : [name];
+          }
+      const module = /^(?:node:)?(path|url)$/.exec(from ?? "")?.[1];
+      if (!module) continue;
+      for (const each of names) {
+        const own = (each.name ?? each) as ts.Identifier;
+        if (own.text !== owner.text) continue;
+        const original = (each as ts.ImportSpecifier | ts.BindingElement)
+          .propertyName;
+        return `${module}.${
+          ts.isPropertyAccessExpression(callee)
+            ? callee.name.text
+            : original
+              ? original.getText()
+              : own.text
+        }`;
+      }
+    }
+    return undefined;
   }
 
   /** The files that one object names, in its own objects and lists too. */
