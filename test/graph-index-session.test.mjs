@@ -522,6 +522,43 @@ test("seeded edits through one production session each equal a cold index", asyn
         ]).flat(),
       ),
     );
+    const env = (folder, major) => ({
+      [`${folder}node_modules/@types/env/package.json`]: JSON.stringify({
+        name: "@types/env",
+        version: `${major}.0.0`,
+        types: "index.d.ts",
+      }),
+      [`${folder}node_modules/@types/env/index.d.ts`]:
+        "interface Env { one(): void }\ndeclare function env(): Env;\n",
+    });
+    const use =
+      'import { made } from "lib/common";\nimport { later } from "lib/later";\nenv();\nmade.one();\nlater();\n';
+    const placesOf = (folder, options) => [
+      [
+        `${folder}/tsconfig.json`,
+        JSON.stringify({
+          compilerOptions: { paths: { "lib/*": ["../lib/*"] }, ...options },
+        }),
+      ],
+      // Its own folder of packages, with nothing the others lack.
+      [`${folder}/node_modules/${folder}/package.json`, "{}"],
+      [`${folder}/use.ts`, use],
+    ];
+    const places = tree(
+      Object.fromEntries([
+        ...Object.entries(env("", "1")),
+        [
+          "lib/common.ts",
+          '/// <reference types="env" />\nexport const made = env();\n',
+        ],
+        ...placesOf("a"),
+        ...placesOf("b"),
+        // These start with no type package: only a file names one.
+        ...placesOf("c", { types: [] }),
+        ...placesOf("d", { types: [] }),
+        ...placesOf("e", { paths: { "lib/*": ["../other/*", "../lib/*"] } }),
+      ]),
+    );
     // An edit's scoped analysis reads the stored record of a file that
     // imports a failed one; the sync is cancelled at that read.
     const cancelled = tree({
@@ -594,10 +631,78 @@ test("seeded edits through one production session each equal a cold index", asyn
       assert.equal((await index(merged.root, merging)).sync.complete, true);
       await assertReleased("checkers", checkers);
       dropSession(merging);
+      // Projects whose `paths` and type packages lead to the same places
+      // share a program, until something appears that only one of them sees.
+      const placed = indexSession();
+      const indexed = async (name) => {
+        const before = statistics.programs;
+        assert.equal((await index(places.root, placed)).sync.complete, true);
+        const programs = statistics.programs - before;
+        assert.deepEqual(
+          await differencesFromCold(places.base, places.root, production),
+          [],
+          name,
+        );
+        return programs;
+      };
+      /** The version of `env` that each project's call of a name leads to. */
+      const versions = (name) => {
+        const store = openSqliteGraphStore(graphAt(places.root));
+        try {
+          return ["a", "b", "c", "d", "e"]
+            .map((folder) =>
+              graphStore
+                .links(store)
+                .filter((link) => link.targetName === name)
+                .find(({ file }) => file === `${folder}/use.ts`)
+                ?.data.libraryFacts?.[0].version.at(0),
+            )
+            .map((version) => version ?? "-")
+            .join("");
+        } finally {
+          graphStore.close(store);
+        }
+      };
+      // One of a and b, one of c and d, one of e, and one of lib.
+      assert.equal(await indexed("at first"), 4);
+      assert.deepEqual(
+        [versions("env"), versions("made.one")],
+        ["11111", "11111"],
+      );
+      for (const [name, files, programs, called, made] of [
+        [
+          "a file no `paths` led to",
+          { "lib/later.ts": "export const later = () => 1;\n" },
+          ...[4, "11111", "11111"],
+        ],
+        [
+          "a file only the `paths` of e look for first",
+          { "other/common.ts": "export const made = { one: () => 2 };\n" },
+          ...[4, "11111", "1111-"],
+        ],
+        ["a type package only b finds", env("b/", "2"), 5, "12111", "1211-"],
+        [
+          "a type package only d finds, which only a file names",
+          env("d/", "3"),
+          ...[6, "12131", "1213-"],
+        ],
+        ["an edit", { "a/use.ts": `${use}env();\n` }, 1, "12131", "1213-"],
+      ]) {
+        for (const [path, text] of Object.entries(files))
+          places.write(path, text);
+        assert.equal(await indexed(name), programs, name);
+        assert.deepEqual(
+          [versions("env"), versions("made.one")],
+          [called, made],
+          name,
+        );
+      }
+      dropSession(placed);
     } finally {
       rmSync(wasm.base, { recursive: true, force: true });
       rmSync(cancelled.base, { recursive: true, force: true });
       rmSync(merged.base, { recursive: true, force: true });
+      rmSync(places.base, { recursive: true, force: true });
     }
   } finally {
     rmSync(base, { recursive: true, force: true });

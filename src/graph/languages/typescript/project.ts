@@ -42,8 +42,10 @@ import {
   type ImportScan,
 } from "./project-inferred.js";
 import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
+import type { LookupHost } from "./folder-answers.js";
 import {
   createHost,
+  lookupHost,
   type HostState,
   type ProgramLoad,
   type SharedAnswers,
@@ -195,6 +197,8 @@ export interface ProjectModel {
   dependencyLimit(group: ProjectGroup): boolean;
   /** The folders with a `node_modules`, from a checkout folder up. */
   packageFolders(directory: string): readonly string[];
+  /** What type packages are looked up with (folder-answers.ts). */
+  lookups: LookupHost;
   /** The characters of source a group's own files hold. */
   sourceSize(group: ProjectGroup): number;
   /** One group of several projects of the same settings, whose program
@@ -730,6 +734,7 @@ export function projectModel(
       bytes: memoBytes,
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
+    lookups: { ...lookupHost(state) },
     packageFolders(directory) {
       const known = packageFolders.get(directory);
       if (known) return known;

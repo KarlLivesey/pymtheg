@@ -11,6 +11,7 @@ import {
 } from "../../dependency-inputs.js";
 import { workspaceRoute } from "./project-files.js";
 import { fromVirtual, matchesPathAlias, toVirtual } from "./project-paths.js";
+import { typeDirective, type LookupHost } from "./folder-answers.js";
 
 /** A lookup through a workspace package link, as a path in its target. */
 export function workspaceOutput(
@@ -22,6 +23,32 @@ export function workspaceOutput(
   if (lookup.startsWith(route.target === "/" ? "/" : route.target + "/"))
     return lookup;
   return undefined;
+}
+
+/** What the compiler keeps of where a name led, by the folder of the file that
+ * has it, and for the folders above. */
+interface NameCache {
+  getFromNonRelativeNameCache: () => undefined;
+  getOrCreateCacheForNonRelativeName: () => {
+    get: () => undefined;
+    set: () => void;
+  };
+}
+/**
+ * A cache that keeps an answer for the file's own folder only. For those above
+ * the compiler takes it before it looks for a package without types
+ * (TypeScript 5.9, `loadModuleFromNearestNodeModulesDirectory`), so that what
+ * a name leads to would follow which file asked for it first.
+ */
+function byFolder<
+  T extends ts.ModuleResolutionCache | ts.TypeReferenceDirectiveResolutionCache,
+>(cache: T): T {
+  const nothing = { get: () => undefined, set: () => undefined };
+  const above: NameCache = {
+    getFromNonRelativeNameCache: () => undefined,
+    getOrCreateCacheForNonRelativeName: () => nothing,
+  };
+  return Object.assign(cache, above);
 }
 
 /**
@@ -61,10 +88,12 @@ export function installResolvers(
       ? { ...resolved, packageId: undefined }
       : resolved;
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
-    const cache = ts.createModuleResolutionCache(
-      created.getCurrentDirectory(),
-      (name) => name,
-      group.options,
+    const cache = byFolder(
+      ts.createModuleResolutionCache(
+        created.getCurrentDirectory(),
+        (name) => name,
+        group.options,
+      ),
     );
     // With an import map somewhere, no answer is kept for another file, only
     // what the package.json files hold.
@@ -76,6 +105,8 @@ export function installResolvers(
         cache.getPackageJsonInfoCache(),
       );
     created.getModuleResolutionCache = () => cache;
+    const loaderOf = (file: string) =>
+      state.answers.get(group)?.loadedBy?.(file);
     created.resolveModuleNameLiterals = (
       literals,
       containingFile,
@@ -298,11 +329,13 @@ export function installResolvers(
         return { ...retry, resolvedModule: redirect(proof) };
       });
     if (checkoutPackageIds) {
-      const typeCache = ts.createTypeReferenceDirectiveResolutionCache(
-        created.getCurrentDirectory(),
-        (name) => created.getCanonicalFileName(name),
-        undefined,
-        cache.getPackageJsonInfoCache(),
+      const typeCache = byFolder(
+        ts.createTypeReferenceDirectiveResolutionCache(
+          created.getCurrentDirectory(),
+          (name) => created.getCanonicalFileName(name),
+          undefined,
+          cache.getPackageJsonInfoCache(),
+        ),
       );
       const defaultMode = (
         ts as typeof ts & {
@@ -325,15 +358,26 @@ export function installResolvers(
             source &&
               defaultMode(source, redirected?.commandLine.options ?? options),
           );
-          const resolution = ts.resolveTypeReferenceDirective(
-            typeof reference === "string" ? reference : reference.fileName,
-            containingFile,
-            options,
-            created,
-            redirected,
-            typeCache,
-            mode,
-          );
+          const name =
+            typeof reference === "string" ? reference : reference.fileName;
+          const loader = loaderOf(containingFile);
+          const resolution = loader
+            ? typeDirective(
+                created as LookupHost,
+                loader,
+                name,
+                containingFile,
+                mode,
+              )
+            : ts.resolveTypeReferenceDirective(
+                name,
+                containingFile,
+                options,
+                created,
+                redirected,
+                typeCache,
+                mode,
+              );
           const resolvedTypeReferenceDirective = checkoutIdentity(
             resolution.resolvedTypeReferenceDirective,
           );
@@ -376,10 +420,12 @@ export function rememberResolutions(
   created: ts.CompilerHost,
   group: ProjectGroup,
 ): void {
-  const cache = ts.createModuleResolutionCache(
-    created.getCurrentDirectory(),
-    (name) => name,
-    group.options,
+  const cache = byFolder(
+    ts.createModuleResolutionCache(
+      created.getCurrentDirectory(),
+      (name) => name,
+      group.options,
+    ),
   );
   const modules: NonNullable<ts.CompilerHost["resolveModuleNameLiterals"]> =
     created.resolveModuleNameLiterals?.bind(created) ??
