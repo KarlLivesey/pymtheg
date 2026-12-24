@@ -23,6 +23,8 @@ import { describe, test as nodeTest } from "node:test";
 import { executeGraph } from "../dist/graph/commands.js";
 import { openSqliteGraphStore } from "../dist/graph/index.js";
 import { setRunControls } from "../dist/graph/languages/rust/toolchain-route.js";
+import { graphWork } from "../dist/graph/work.js";
+import { toolchainWorkDirectory } from "../dist/project/local-trust.js";
 import { systemClock } from "../dist/backends/process.js";
 import { storagePath } from "../dist/storage/local.js";
 import { controlledClock } from "./controlled-clock.ts";
@@ -255,12 +257,34 @@ serial(
         assert.equal(again.sync.durationMs, 0);
         assert.equal(again.toolchain.rust.state, "stale");
         assert.equal(runs(tools), 0);
+        // Its decisions wait for the run with the toolchain, which takes them.
+        const waiting = () =>
+          readdirSync(join(toolchainWorkDirectory(project), "rust")).filter(
+            (name) => name.startsWith("decisions-"),
+          ).length;
+        const taken = () =>
+          graphWork.counts["analyze.rust.decisionsTaken"] ?? 0;
+        const links = () => {
+          const store = openSqliteGraphStore(storagePath(project, "graph"));
+          try {
+            return graphStore.moduleLinks(store, "rust");
+          } finally {
+            graphStore.close(store);
+          }
+        };
+        assert.deepEqual([waiting(), taken()], [1, 0]);
         const upgraded = await executeGraph({
           command: "index",
           root: project,
         });
         assert.equal(upgraded.toolchain.rust.state, "used");
         assert.equal(runs(tools), 1);
+        assert.deepEqual([waiting(), taken()], [0, 1]);
+        // A run that finds none decides the same.
+        const withThem = links();
+        await executeGraph({ command: "index", root: project, full: true });
+        assert.equal(taken(), 1);
+        assert.deepEqual(links(), withThem);
         for (const suffix of ["", "-wal", "-shm"])
           await rm(storagePath(project, "graph") + suffix, { force: true });
         const cached = await executeGraph({

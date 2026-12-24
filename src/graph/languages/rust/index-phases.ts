@@ -26,7 +26,6 @@ import { nameDeltaScope, surfaceNameDelta } from "./name-delta.js";
 import { linkOrder, pathOrder, symbolOrder } from "./order.js";
 import {
   analysisInput,
-  beyondTest,
   cratesOf,
   decodedInput,
   OPEN_DATA,
@@ -38,6 +37,7 @@ import {
 } from "./index-input.js";
 import { decideToolchain } from "./index-toolchain.js";
 import { macroCallOf } from "./toolchain-macro-items.js";
+import { keepDecisions, keptDecisions, noRemarks } from "./kept-decisions.js";
 import { withToolchainAnswers } from "./index-answers.js";
 import {
   absentSources,
@@ -365,6 +365,8 @@ export const rustPhases = {
     decisionCuts: number;
     /** The kept process's setup stood for this pass's (keptSetup). */
     keptSetupReused?: true;
+    /** A source-only pass had decided it all (kept-decisions.ts). */
+    decisionsTaken?: true;
     /** What its reader read outside the checkout (DependencyReads). */
     dependencyReads?: [string, string][];
   } {
@@ -562,28 +564,21 @@ export const rustPhases = {
           }
         : link;
     };
-    const unknown = new Map<
-      string,
-      {
-        targets?: string[];
-        targetCount?: number;
-        reason: string;
-        files?: string[] | undefined;
-        attributes?: string[] | undefined;
+    // A source-only pass over these sources can have decided it all. Macro
+    // calls' items are this run's own: each is where its file is.
+    const known = given.keptDecisions
+      ? keptDecisions(given.keptDecisions)
+      : undefined;
+    for (const { symbols, links } of known ? facts : [])
+      for (const link of links.filter(macroCallOf)) {
+        const { key } = link.data as { key?: Json };
+        const item = symbols.find((symbol) => symbol.key === key);
+        if (item)
+          known!.resolutions.push({ linkId: link.id, targetId: item.id });
       }
-    >();
-    const presence = new Map<string, string[]>();
-    const conditions = new Map<string, string[]>();
-    const assumedScope = new Set<string>();
-    const notes = new Map<string, Record<string, Json>>();
-    // C-43 review: symbols declared in a cfg-gated module (or a module no
-    // declaration reaches), for the toolchain's cfg-variant guard only.
-    const moduleGated = new Set<string>();
-    // Of those, the ones whose module path has a twin at some level of the
-    // chain, or whose module conditions cannot be seen.
-    const moduleTwin = new Set<string>();
-    // Design B: every symbol's module-chain conditions (`test` included).
-    const moduleChain = new Map<string, string[]>();
+    const remarks = known?.remarks ?? noRemarks();
+    const { unknown, presence, conditions, notes, assumedScope, moduleChain } =
+      remarks;
     const decide: RustDecisionScope = inScope ? { files: inScope } : {};
     // This pass is the resolve phase's too (analyze-and-resolve.ts): it hands
     // its decisions over with the derived links, so the resolver runs once.
@@ -628,13 +623,7 @@ export const rustPhases = {
       (symbol, attributes, gates, modules) => {
         presence.set(symbol.id, attributes);
         conditions.set(symbol.id, gates);
-        if (beyondTest(modules)) moduleGated.add(symbol.id);
         if (modules.length) moduleChain.set(symbol.id, modules);
-        if (
-          modules.includes("?module-twin") ||
-          modules.includes("?module-not-declared")
-        )
-          moduleTwin.add(symbol.id);
       },
       (link, gates) => conditions.set(link.id, gates),
       undefined,
@@ -642,7 +631,7 @@ export const rustPhases = {
       (link, extra) => notes.set(link.id, extra),
       (link, assumed) => {
         unknown.delete(link.id);
-        if (assumed) assumedScope.add(link.id);
+        if (assumed) assumedScope.set(link.id, true);
       },
       undefined,
       decide,
@@ -680,32 +669,41 @@ export const rustPhases = {
           `Rust setup reads more than the surface: ${differing.join(", ")}`,
         );
     }
-    const whole = handOver
-      ? analyzeAndResolve(
-          args,
-          outside,
-          keptSetup && setupKey !== undefined
-            ? {
-                ...(reuse ? { reuse: keptSetup.snapshot! } : {}),
-                keep: (snapshot) => (keptSetup.snapshot = snapshot),
-                ...(process.env.PYMTHEG_TEST === "1" ||
-                process.env.PYMTHEG_RUST_SETUP_CHECK
-                  ? {
-                      check: (st: RustResolver) => {
-                        const differing = keptSetupDifferences(st, args);
-                        if (differing.length)
-                          throw Error(
-                            `Rust kept setup differs from a fresh one: ${differing.join(", ")}`,
-                          );
-                      },
-                    }
-                  : {}),
-              }
-            : undefined,
-        )
-      : undefined;
+    const whole = known
+      ? known
+      : handOver
+        ? analyzeAndResolve(
+            args,
+            outside,
+            keptSetup && setupKey !== undefined
+              ? {
+                  ...(reuse ? { reuse: keptSetup.snapshot! } : {}),
+                  keep: (snapshot) => (keptSetup.snapshot = snapshot),
+                  ...(process.env.PYMTHEG_TEST === "1" ||
+                  process.env.PYMTHEG_RUST_SETUP_CHECK
+                    ? {
+                        check: (st: RustResolver) => {
+                          const differing = keptSetupDifferences(st, args);
+                          if (differing.length)
+                            throw Error(
+                              `Rust kept setup differs from a fresh one: ${differing.join(", ")}`,
+                            );
+                        },
+                      }
+                    : {}),
+                }
+              : undefined,
+          )
+        : undefined;
 
     const resolutions = whole ? whole.resolutions : resolveRust(...args);
+    if (whole && given.keepDecisions)
+      keepDecisions(
+        given.keepDecisions,
+        { ...whole, derived: whole.derived.map(rawLink) },
+        remarks,
+        reader?.reads ?? new Map<string, string>(),
+      );
     // The resolver reads no macro call's items: they are where their file is.
     for (const { symbols } of facts) {
       const chain = moduleChain.get(
@@ -793,8 +791,6 @@ export const rustPhases = {
           byPath,
           new Map(resolutions.map((r) => [r.linkId, r])),
           toolchain,
-          moduleGated,
-          moduleTwin,
           moduleChain,
         )
       : undefined;
@@ -837,7 +833,14 @@ export const rustPhases = {
     return {
       files: inScope ? analyzed.filter((a) => inScope.has(a.path)) : analyzed,
       ...(handedOver ? { resolution: handedOver } : {}),
-      ...(reader ? { dependencyReads: [...reader.reads] } : {}),
+      ...(known
+        ? {
+            decisionsTaken: true as const,
+            dependencyReads: [...known.reads],
+          }
+        : reader
+          ? { dependencyReads: [...reader.reads] }
+          : {}),
       cuts: decide.runCuts ?? 0,
       decisionCuts: decide.decisionCuts ?? 0,
       ...(reuse ? { keptSetupReused: true as const } : {}),
