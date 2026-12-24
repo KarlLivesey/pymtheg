@@ -349,6 +349,25 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
         clean(await graph.reindex());
         assert.equal(open().resolution, "unresolved", source);
       }
+      // A source outside the folder of the inputs moves the output only if a
+      // file in it can lead there.
+      await graph.write("tsconfig.json", config());
+      await graph.write("tool.js", "export const tool = 1;");
+      for (const [first, target] of [
+        ["", "src/a.ts#open"],
+        ["/* don't */ export const path = '../tool.js'; ", "src/a.ts#open"],
+        ["/* don't */ import '../tool.js'; ", null],
+        ["import '#tool'; ", null],
+      ]) {
+        await graph.write("src/a.ts", first + plain);
+        clean(await graph.reindex());
+        const call = open();
+        assert.equal(
+          call.resolution === "resolved" ? graph.target(call) : null,
+          target,
+          first,
+        );
+      }
     },
   );
 });
