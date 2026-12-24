@@ -17,7 +17,31 @@ export interface ScriptGap {
   package: string;
   /** Relative to the project; empty for a package outside the checkout. */
   folders: string[];
+  /** What the script said, if it ran and failed (toolchain-script-messages). */
+  reason?: string;
+  /** How many packages' scripts never started because this one failed. */
+  waiting?: number;
+  /** It is one of those that never started. */
+  waits?: true;
 }
+
+export type UnfinishedScript = Pick<
+  ScriptGap,
+  "package" | "reason" | "waiting"
+>;
+
+/** The scripts to name: the failed ones, not those that wait for them. */
+export const unfinishedScripts = (
+  gaps: readonly ScriptGap[],
+): UnfinishedScript[] =>
+  gaps
+    .filter(({ waits }) => !waits)
+    .slice(0, 20)
+    .map(({ package: name, reason, waiting }) => ({
+      package: name,
+      ...(reason ? { reason } : {}),
+      ...(waiting ? { waiting } : {}),
+    }));
 
 const crateKey = (name: string) => name.replace(/-/g, "_");
 

@@ -683,7 +683,9 @@ ten minutes, `rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
 not finish; no answer is used), `unavailable` with the reason (no root
 `Cargo.toml`, several build targets, missing tools or `rust-src`, a failed
 run) or `stale` (inputs changed; the next explicit index
-refreshes it). The result is cached in your cache folder and keyed by the
+refreshes it). A build script that fails is named with what it said; only
+links through its package and those that need it stay withheld, and
+`graph index --full` runs it again. The result is cached in your cache folder and keyed by the
 tools, configuration and project inputs. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust
 --rust-inputs FILE` can declare prepared contents for unpopulated Git

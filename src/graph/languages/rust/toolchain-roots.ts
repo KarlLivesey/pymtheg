@@ -8,6 +8,7 @@
  * definitions in its own run. A root that cannot run, or runs partially,
  * withholds the answers of its own files only.
  */
+import type { UnfinishedScript } from "./toolchain-script-gaps.js";
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
@@ -28,6 +29,7 @@ export interface RootPart {
   withheld: Record<string, string>;
   partial: string[];
   facts: CargoFacts;
+  scripts: UnfinishedScript[];
   expansions: Expansions;
   builds?: PackageBuilds[];
   /** The key the freshness check computes for this root (resolved, or the base key when not cached). */
@@ -286,6 +288,9 @@ export function joinRoots(
       ),
       documents: answers.documents,
       partial: [],
+      unfinishedScripts: parts
+        .flatMap(({ scripts }) => scripts)
+        .slice(0, 20) as unknown as Json,
       roots: roots
         .filter((dir) => !usable.has(dir))
         .slice(0, 20)

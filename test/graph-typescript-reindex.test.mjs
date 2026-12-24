@@ -533,7 +533,8 @@ export class Job {\n  item: A;\n  constructor() {\n    this.item = new A();\n  }
   run(flag: boolean) {\n    if (flag) return;\n    void this.item;\n  }\n}
 export function give(flag: boolean) {\n  const size = 1;\n  return { size, left: flag ? new A() : new A() };\n}
 export function pick() {\n  return made;\n}
-export const end = () => {\n  void 0;\n};\n`;
+export const end = () => {\n  void 0;\n};
+export const flat = (list: string[]): string => {\n  const all = list.map((one) => {\n    return one;\n  });\n  return all.join();\n};\n`;
   const edit = (from, to) => {
     assert.ok(f.includes(from), from);
     return { "src/f.ts": f.replace(from, to) };
@@ -542,6 +543,8 @@ export const end = () => {\n  void 0;\n};\n`;
     `import { fail } from "./fail";\nexport function named() {\n  void 0;\n}\nexport class Late {\n  kind;\n  constructor() {\n    ${made}\n  }\n  leave() {\n    ${body}\n  }\n}\nexport function leave() {\n  ${body}\n}\nexport const quit = () => {\n  ${body}\n};\nexport function isLate(value: unknown) {\n  void fail;\n  return ${check};\n}\nexport function sure(value: unknown): asserts value is Late {\n  ${sure}\n}\n`;
   const old = (member, given) =>
     `function Old() {\n  this.name = "";\n  ${member}\n}\nfunction init() {\n  ${given}\n}\ninit();\nexports.Old = Old;\nexports.first = "";\n`;
+  const inner = (gives, stops) =>
+    `export function make() {\n  return { go() {} };\n}\nexport function holder() {\n  const inner = (): ReturnType<typeof make> | undefined => {\n    ${gives}\n  };\n  const stop = () => {\n    ${stops}\n  };\n  return { gate: inner(), stop };\n}\n`;
   // Files that see f.ts: sees.ts, far.ts, and look.ts, which looks up what
   // makes an object. Of \`end\` a caller sees whether it comes back.
   await equalAfterEdits(
@@ -566,8 +569,34 @@ export const end = () => {\n  void 0;\n};\n`;
         'import { pick } from "./f";\nconst other = { go() {} };\nconst one = Math.random() ? pick() : other;\none.go();\n',
       "src/apart.ts":
         "function made() {}\nconst tools = { run: made };\ntools.run();\n",
+      "src/inner.ts": inner("return make();", ""),
+      // What `gate` is rests on whether an inner function's end is reached,
+      // which its written type does not say, and `left` on one whose type does.
+      "src/gates.ts":
+        'import { holder } from "./inner";\nfunction backup() {\n  return { go() { return 2; } };\n}\nconst { gate = backup() } = holder();\ngate.go();\ndeclare const left: [ReturnType<ReturnType<typeof holder>["stop"]>] extends [never] ? ReturnType<typeof backup> : string;\nleft.go();\n',
     },
     [
+      {
+        name: "whether an inner function's end is reached",
+        edit: {
+          "src/inner.ts": inner("if (Math.random()) return make();", ""),
+        },
+        scoped: true,
+      },
+      {
+        name: "never, and its type says so",
+        edit: {
+          "src/inner.ts": inner(
+            "if (Math.random()) return make();",
+            "throw 0;",
+          ),
+        },
+        scoped: true,
+      },
+      {
+        name: "all undone",
+        edit: { "src/inner.ts": inner("return make();", "") },
+      },
       {
         name: "a local in a method that gives nothing",
         edit: edit(
@@ -576,9 +605,15 @@ export const end = () => {\n  void 0;\n};\n`;
         ),
         scoped: true,
         compared: false,
-        // And apart.ts, which looks an object up and sees none of them: a
+        // And apart.ts and gates.ts, which look objects up and see none of it: a
         // lookup can follow a value into any file, found or not.
-        extracted: 5,
+        extracted: 6,
+      },
+      {
+        name: "a line before a callback, which moves it",
+        edit: edit("const all", "const added = 1;\n  void added;\n  const all"),
+        scoped: true,
+        extracted: 6,
       },
       {
         name: "the body of a constructor",

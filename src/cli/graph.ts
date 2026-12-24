@@ -477,6 +477,7 @@ async function sourceFirstIndex(
     request = { ...request, dependencyAnswers: settled.answers };
     return settled;
   };
+  if (request.full) request = { ...request, scriptsSince: Date.now() };
   const first = await run({ ...request, rustSourceFirst: true }, settle);
   // Every file was read again: what follows is for Rust's toolchain alone.
   request = { ...request, full: false };
