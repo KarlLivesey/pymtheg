@@ -192,11 +192,13 @@ async function mentioningHash(
     const key = statKey(info);
     const known = cache?.known.get(path);
     if (known?.stat === key && known.mentions !== undefined) {
-      count("inventory.filesTrusted");
+      count("inventory.mentionsTrusted");
       cache!.next.set(path, known);
       return known.mentions ? known.hash : undefined;
     }
-    const bytes = await readFile(join(root, path));
+    const bytes = await readFile(join(root, path), {
+      flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
+    });
     count("inventory.mentionsRead");
     const mentions = mentionsIn(modules, bytes) !== undefined;
     const hash = contentHash(bytes);
