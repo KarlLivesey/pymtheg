@@ -258,24 +258,44 @@ export function mergedOverloads(checker: ts.TypeChecker) {
   /**
    * Whether a written type has members of the same declarations whatever its
    * type arguments are: it is a class, an interface or a literal, or is put
-   * together of such types.
+   * together of such types. A parameter of an alias stands for the argument
+   * written for it, which is asked where it is written: `given` has the
+   * answers. A parameter of anything else is inferred, and has none.
+   * An alias that leads back to itself is not such a type.
    */
-  function sameMembers(type: ts.TypeNode | undefined, depth = 0): boolean {
-    if (!type || depth > 50) return false;
+  function sameMembers(
+    type: ts.TypeNode | undefined,
+    given: ReadonlyMap<ts.Declaration, boolean> = new Map(),
+    following: readonly ts.Declaration[] = [],
+  ): boolean {
+    if (!type) return false;
     if (ts.isParenthesizedTypeNode(type))
-      return sameMembers(type.type, depth + 1);
+      return sameMembers(type.type, given, following);
     if (ts.isIntersectionTypeNode(type))
-      return type.types.every((part) => sameMembers(part, depth + 1));
+      return type.types.every((part) => sameMembers(part, given, following));
     if (ts.isTypeLiteralNode(type)) return true;
-    return (
-      ts.isTypeReferenceNode(type) &&
-      declaredBy(type).some((declaration) =>
-        ts.isTypeAliasDeclaration(declaration)
-          ? sameMembers(declaration.type, depth + 1)
-          : ts.isInterfaceDeclaration(declaration) ||
-            ts.isClassDeclaration(declaration),
-      )
-    );
+    if (!ts.isTypeReferenceNode(type)) return false;
+    return declaredBy(type).some((declaration) => {
+      if (ts.isTypeParameterDeclaration(declaration))
+        return given.get(declaration) === true;
+      if (!ts.isTypeAliasDeclaration(declaration))
+        return (
+          ts.isInterfaceDeclaration(declaration) ||
+          ts.isClassDeclaration(declaration)
+        );
+      if (following.includes(declaration)) return false;
+      const own = new Map<ts.Declaration, boolean>();
+      declaration.typeParameters?.forEach((parameter, index) => {
+        const argument = type.typeArguments?.[index];
+        own.set(
+          parameter,
+          argument
+            ? sameMembers(argument, given, following)
+            : sameMembers(parameter.default, own, following),
+        );
+      });
+      return sameMembers(declaration.type, own, [...following, declaration]);
+    });
   }
   /** Whether an argument of any type is taken for a parameter. */
   const takesAny = (parameter: ts.ParameterDeclaration | undefined) => {

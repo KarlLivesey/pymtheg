@@ -178,6 +178,25 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     "export function narrow(value: { z: 1 }): void {",
     "  if (is(value)) value.open().close();",
     "}",
+    // The same through aliases: what stands for a parameter decides.
+    "type Same<T> = T;",
+    "type AndNot<T> = T & { not: T };",
+    "type Nested<T, U = Same<T>> = AndNot<U & T>;",
+    "declare function same<P extends Plugin<any>[]>(...p: P): Same<Api<P>>;",
+    "same(px, py).open().close();",
+    "declare function andNot<P extends Plugin<any>[]>(...p: P): AndNot<Api<P>>;",
+    "andNot(px, py).open().close();",
+    "declare function nested<P extends Plugin<any>[]>(...p: P): Nested<Api<P>>;",
+    "nested(px, py).open().close();",
+    "declare function flatSame<P extends Plugin<any>[]>(...p: P): Same<Flat<Api<P>>>;",
+    "flatSame(px, py).open().close();",
+    "declare function inferred<T>(value: T): AndNot<T>;",
+    "inferred(use(px, py)).open().close();",
+    "const copy = { ...andNot(px, py), extra: 1 };",
+    "copy.open().close();",
+    // An interface is written for it, whatever its own argument is.
+    "declare function wrapped<T>(value: T): Nested<Box<T>>;",
+    "wrapped(use(px, py)).same();",
     "",
   ].join("\n");
   await equalAfterEdits(
@@ -239,10 +258,19 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         edit: { "src/unwritten.ts": unwritten + "// edit\n" },
         scoped: true,
         check: (store) => {
-          const merges = graphStore
-            .linksForFile(store, "src/unwritten.ts")
-            .filter(({ targetName }) => targetName.endsWith(".close"));
-          assert.equal(merges.length, 15);
+          const calls = graphStore.linksForFile(store, "src/unwritten.ts");
+          const kept = calls.find(({ targetName }) =>
+            targetName.endsWith(".same"),
+          );
+          assert.equal(kept.data.reason, undefined);
+          assert.deepEqual(
+            kept.data.targets.map(({ key }) => key),
+            ["method:Box.same"],
+          );
+          const merges = calls.filter(({ targetName }) =>
+            targetName.endsWith(".close"),
+          );
+          assert.equal(merges.length, 21);
           for (const { data, range } of merges)
             assert.deepEqual(
               [data.reason, data.targets.map(({ key }) => key)],
