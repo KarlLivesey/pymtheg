@@ -463,21 +463,41 @@ export function decideToolchain(
     );
   };
   /**
-   * Whether a macro of this name, called as a statement, leaves nothing for
-   * the code after it in any build: no version of it, nor any other macro of
-   * the name, and only standard macros called where its names would land.
+   * Whether a macro, called by this name as a statement, leaves nothing for
+   * the code after it in any build: none that the name can be does, and they
+   * call only standard macros.
    */
-  const leavesNothing = (name: string) => {
-    const versions = macrosNamed(name);
-    return (
-      versions.length > 0 &&
-      versions.every(({ leavesNothingBut }) =>
-        leavesNothingBut?.every(
-          (each) => isScopeNeutralMacro(each) && !macrosNamed(each).length,
-        ),
-      )
+  const leavesNothing = (written: string, macro: string) => {
+    const names = new Set([lastSegment(written), macro]);
+    for (const name of names)
+      for (const from of importsAs(name)) names.add(from);
+    return [...names].every((name) =>
+      macrosNamed(name).length
+        ? macrosNamed(name).every(({ leavesNothingBut }) =>
+            leavesNothingBut?.every(
+              (each) =>
+                isScopeNeutralMacro(each) &&
+                !macrosNamed(each).length &&
+                !importsAs(each).length,
+            ),
+          )
+        : importsAs(name).length > 0,
     );
   };
+  /** What each name can be by a `use` that is not in every build, or that
+   * gives it: the name there, or none (`""`) for one outside the index. */
+  const importsAs = (name: string) => {
+    if (!imported) {
+      imported = new Map();
+      for (const { name, path, glob, conditions, targets } of [
+        ...checkout.importsByFile.values(),
+      ].flat())
+        if (!glob && (conditions.length || lastSegment(path) !== name))
+          addToGroup(imported, name, targets.length ? lastSegment(path) : "");
+    }
+    return imported.get(name) ?? [];
+  };
+  let imported: Map<string, string[]> | undefined;
   const macrosNamed = (name: string) =>
     (checkout.symbolsByName.get(name) ?? [])
       .map((id) => checkout.symbolFact.get(id)!)
@@ -525,7 +545,7 @@ export function decideToolchain(
         // Hygiene keeps what such a macro binds from the code after it.
         return (
           (own || (!!macro && differsFor(each, macro))) &&
-          !(macro && each[2].statement && leavesNothing(macro.name))
+          !(macro && each[2].statement && leavesNothing(link.targetName, macro.name))
         );
       });
       const body = differs && bodyOf(file, link);
