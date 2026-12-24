@@ -1,5 +1,32 @@
 # Changes
 
+## 0.9.9
+
+This release leaves the inside of minified functions out of the code graph. In trusted Rust projects, an index that uses the answers from rust-analyzer repeats less work. In our tests, a first index of pocketbase, which has 17 files with minified code, took 55% less processor work than with 0.9.8.
+
+Upgrading from 0.9.8 does not change your planning database. Your code is indexed again at the next sync. That sync is started by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.8 kept are used again if the tools and the project's inputs are still the same. With `"rustAllFeatures": true`, the next index makes these answers again, first with the default features and then, if needed, with all features. If the command line says that the Rust toolchain is stale, run `pymtheg graph index`.
+
+### Minified code
+
+- In a JavaScript or TypeScript file of more than 20,000 characters, a function's body is no longer in the graph if the body starts on a line with more than 2,000 characters of code. Text, comments and data do not count towards the 2,000. What other files import from such a file keeps its links (#2638).
+- In our tests, a first index took 55% less processor work than 0.9.8 on pocketbase, 39% less on pebble and 6% less on cli/cli (#2638).
+- `graph index` and `graph status` say how many files have such functions, and `graph file` says it of the file. Answers about the callers, references, impact and paths of a JavaScript or TypeScript symbol say it too, because a caller may be inside one. So do MCP and Studio (#2638).
+- A link to something inside such a function is unresolved, with the reason `minified-code`. A requirement link to such a symbol, or a plan that names its file and the symbol, says that it cannot be checked (#2638).
+
+### Rust
+
+- In a trusted Rust project, `pymtheg graph index --full` took 26% less processor work on axum than with 0.9.8, when the answers from rust-analyzer were still valid. In one run of each, a first index of axum, which includes the run of rust-analyzer, took 8% less (#2640).
+- With `"rustAllFeatures": true`, code behind features gets fewer wrong links. In our test project with 3,379 places, definite answers that were wrong in some build fell from 46 to 4. Pymtheg also withholds some correct answers now, so those fell from 684 to 676 (#2608).
+- When 200 links or more are in code behind features that are off, `graph index` says how many and names the setting (#2608).
+
+### Fixes
+
+- Some links to Rust libraries that have their right target no longer carry a misleading note in `--verbose` and `--json` that their code is switched off or waits for a feature (#2640).
+- In a trusted Rust project, uses of a local variable could stay unresolved in a file that belongs to two crates. This is fixed (#2640).
+- In Studio, a source preview that is open under "Linked code" stays open when the links are read again (#2639).
+
 ## 0.9.8
 
 In our tests, a first index of five TypeScript projects with installed packages took 3% to 13% less processor work than with 0.9.7. This release also cures indexes that ended as incomplete when Pymtheg runs under Yarn Plug'n'Play, and adds `pymtheg graph index --full`.

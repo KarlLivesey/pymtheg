@@ -712,27 +712,76 @@ try {
       "return start(1);",
       "return n + 1;",
     ]);
+    // The keyboard stays where it is while the links are read again: on the
+    // row's button, and below in the source itself.
+    const hideTotal = linked.getByRole("button", {
+      name: "Hide source for linked total in app.ts",
+    });
+    await expect(hideTotal).toBeFocused();
+    const held = Promise.withResolvers();
+    await page.route(
+      /\/api\/architecture\/code-links\?/,
+      async (route) => {
+        await held.promise;
+        await route.continue();
+      },
+      { times: 1 },
+    );
+    await createRequirement({ ...options, id: "R92", title: "One more" });
+    await expect(linked).toContainText("Updating linked code…");
+    await expect(hideTotal).toBeFocused();
+    held.resolve();
+    await expect(linked).not.toContainText("Updating linked code…");
+    await expect(hideTotal).toBeFocused();
+    const copyTotal = (line) =>
+      linked.getByRole("button", { name: `Copy location (app.ts:${line})` });
+    await copyTotal(2).focus();
+    // The links arrive before the source: what is shown is not yet the code
+    // they are about, so nothing of the row can be decided by it.
+    const source = Promise.withResolvers();
+    await page.route(/\/api\/code-graph\/source\?/, async (route) => {
+      await source.promise;
+      await route.continue();
+    });
+    const startFresh =
+      "\nexport function startFresh(n: number) { return n + 1; }\n";
     await writeFile(
       join(root, "app.ts"),
-      "export function startFresh(n: number) { return n + 1; }\nexport function total() { return startFresh(2); }\n",
+      `${startFresh}export function total() { return startFresh(2); }\n`,
     );
     await expect(linked).toContainText("code changed");
+    await expect(linked).not.toContainText("Updating linked code…");
+    const decisions = ["Accept change to total", "Remove link to total"].map(
+      (name) => linked.getByRole("button", { name }),
+    );
+    for (const decision of decisions)
+      await expect(decision).toHaveAttribute("aria-disabled", "true");
+    source.resolve();
+    for (const decision of decisions)
+      await expect(decision).toHaveAttribute("aria-disabled", "false");
     await expect(matches).toContainText("startFresh (function)");
     await expect(preview).toHaveCount(0);
     // The linked one stays open over every read, with the code of now.
     await expect(linked.getByRole("region", { name: "Source" })).toContainText(
       "return startFresh(2);",
     );
+    await expect(copyTotal(3)).toBeFocused();
     await expect(linked).toContainText("code changed");
     await expect(
       matches.getByRole("button", { name: "Link start", exact: true }),
     ).toHaveCount(0);
+    // The linked code is gone, and its preview with the focus in it.
+    await writeFile(join(root, "app.ts"), startFresh);
+    await expect(linked).toContainText("not found");
+    await expect(
+      linked.getByRole("heading", { name: "Linked code" }),
+    ).toBeFocused();
     // An exact selector can locate the renamed declaration from the new index.
     await linked
       .getByRole("checkbox", { name: "Use a graph selector" })
       .check();
-    await search.fill("app.ts:1:18");
-    await expect(matches).toContainText("startFresh (function) in app.ts:1:1");
+    await search.fill("app.ts:2:18");
+    await expect(matches).toContainText("startFresh (function) in app.ts:2:1");
     // Closing Studio leaves nothing writing: the daemon it was the last
     // client of (no linger here) has released its lease and its socket.
     await app.close();

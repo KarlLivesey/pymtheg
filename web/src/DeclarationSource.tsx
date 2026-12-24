@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import type { SymbolSource } from "../../src/studio/code-graph-detail";
-import { CopyId, CopyText } from "./CopyId";
+import { CopyText } from "./CopyId";
 
 export function CopyLocation({
   source,
@@ -9,9 +9,10 @@ export function CopyLocation({
 }) {
   const location = `${source.file}:${source.line}`;
   return (
-    <CopyId
-      key={`${source.id ?? ""}:${location}`}
-      id={location}
+    <CopyText
+      // A declaration that moves keeps its button, and the focus on it.
+      key={source.id ?? location}
+      text={location}
       label="Copy location"
       accessibleName={`Copy location (${location})`}
       manualLabel="Copy location manually"
