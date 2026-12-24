@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Parsed dependency facts kept between runs. A dependency file's facts depend
 // only on its text and on where it sits in its crate, so they are kept under
-// the crate's lock checksum and the text's hash, for one module version.
+// the crate's lock checksum and the text's hash, for one version of the code
+// that makes and keeps them: this file and what it runs, with the grammar and
+// tables (scripts/module-hashes.mjs). The rest of the module only reads them,
+// so a change there keeps them.
 // They live in the user's cache folder like the toolchain's (D22), never in
 // the checkout, so nothing found in a working tree is read back as facts
 // (nothing is kept when the cache folder resolves inside the checkout).
@@ -12,20 +15,22 @@ import { deserialize, serialize } from "node:v8";
 import { threadId } from "node:worker_threads";
 import { usedCacheFolder } from "../../cache-prune.js";
 import { contentHash } from "../../identity.js";
+import { sourceHash } from "../module-version.js";
 import { fileFacts, type FileFacts } from "./dependency-facts.js";
 
+const FACTS_VERSION = sourceHash("rust-dependency-facts");
+
 /**
- * The folder for one module version's dependency facts, once its build is
+ * The folder for the dependency facts this code makes, once it is
  * stamped as used and the namespace pruned (cache-prune.ts): called once
  * per run, not per file. Undefined, so nothing is kept, read back or
  * removed, when the project root is unknown or the cache folder resolves
  * inside the checkout (or in a test run without its own cache folder).
  */
 export async function usedDependencyFactsFolder(
-  version: string,
   root: string | undefined,
 ): Promise<string | undefined> {
-  const key = contentHash(`${version}\u0000${process.versions.v8}`);
+  const key = contentHash(`${FACTS_VERSION}\u0000${process.versions.v8}`);
   return usedCacheFolder(root, "rust-dependency-facts", key.slice(0, 24));
 }
 

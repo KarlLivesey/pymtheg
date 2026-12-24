@@ -30,11 +30,12 @@ import {
   type RootRun,
 } from "./toolchain-roots.js";
 import type { RustProbe } from "./toolchain-install.js";
-import { gapOf } from "./toolchain-script-gaps.js";
+import { gapOf, unfinishedScripts } from "./toolchain-script-gaps.js";
 import {
   allFeaturesPass,
   degraded,
   joinPass,
+  retried,
 } from "./toolchain-all-features.js";
 import {
   ALL_FEATURES_SETTING,
@@ -301,7 +302,11 @@ async function route(
     workDir,
     base,
     request.signal,
-    request.rustAllFeatures ? { ...controls, joined: true } : controls,
+    {
+      ...controls,
+      ...(request.rustAllFeatures ? { joined: true } : {}),
+      ...retried(request),
+    },
     (key) => {
       known.key = key;
     },
@@ -355,6 +360,7 @@ async function route(
       withheld: subWithheld,
       partial,
       facts: run.facts,
+      scripts: unfinishedScripts(run.scriptGaps),
       expansions: run.expansions,
       ...(run.builds ? { builds: run.builds } : {}),
       // As the freshness check resolves it: an uncached run by its base key.
@@ -456,7 +462,12 @@ async function route(
     documents: joined.documents,
     partial,
     ...(degraded(run).length ? { degraded: degraded(run).slice(0, 20) } : {}),
-    ...(run.scriptGaps.length ? { buildScriptWithheld: scriptWithheld } : {}),
+    ...(run.scriptGaps.length
+      ? {
+          buildScriptWithheld: scriptWithheld,
+          unfinishedScripts: unfinishedScripts(run.scriptGaps),
+        }
+      : {}),
     ...(allFeatures ? { allFeatures } : {}),
     ...((gates.size || waiting.length) && !allFeatures
       ? {

@@ -531,8 +531,9 @@ definite only where they hold in every build that can contain the site.
 
 Uses the TypeScript compiler over the captured snapshot and its own library
 declarations. Each file is analysed under its owning `tsconfig`/`jsconfig`;
-files no config includes are grouped by nearest `package.json`. Source files
-may be UTF-8 or UTF-16 with a byte-order mark.
+files no config includes are grouped by nearest `package.json`. Such a file
+sees the installed `@types` packages and those its nearest config names in
+`types`, where they only add to what it has. Source files may be UTF-8 or UTF-16 with a byte-order mark.
 
 - **Definite:** imports and exports to the original declaration (barrels,
   `export *`, renames, defaults); CommonJS `require` with a literal path; calls,
@@ -549,6 +550,8 @@ may be UTF-8 or UTF-16 with a byte-order mark.
   An unbuilt workspace package can be mapped through its compiler
   output settings. Every answer that can come through it, library targets
   included, has `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`.
+  A path into an output folder that is not there leads to the source that
+  the same settings name for it, when they name one only.
 - **Library targets:** web and JavaScript declarations, installed package
   declarations (pnpm, npm and Yarn `node_modules` layouts) with the package
   version, Deno import maps and npm aliases. A global declared by several
@@ -674,7 +677,9 @@ ten minutes, `rust-analyzer` one hour each, 256 MiB of output, a 1 GiB index.
 not finish; no answer is used), `unavailable` with the reason (no root
 `Cargo.toml`, several build targets, missing tools or `rust-src`, a failed
 run) or `stale` (inputs changed; the next explicit index
-refreshes it). The result is cached in your cache folder and keyed by the
+refreshes it). A build script that fails is named with what it said; only
+links through its package and those that need it stay withheld, and
+`graph index --full` runs it again. The result is cached in your cache folder and keyed by the
 tools, configuration and project inputs. Without a root `Cargo.toml`,
 `graph.rustManifest` can select one simple binary. `pymtheg trust
 --rust-inputs FILE` can declare prepared contents for unpopulated Git

@@ -437,7 +437,8 @@ export const rustPhases = {
     // (positions.ts): the same for every edit that leaves its surface
     // unchanged. What it hands back is mapped to raw offsets below. Any other
     // pass, and the route, which joins rust-analyzer's raw offsets, keep the
-    // positions as they are: only their order is ever asked.
+    // positions as they are: only order and equality are ever asked (they
+    // are keys too, for instance in `macroSites`).
     const labels = updated.map((f, i) => {
       const entry = entries[i];
       if (toolchain || !entry) return undefined;

@@ -6,6 +6,7 @@ import * as graphStore from "../dist/graph/store.js";
 import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { GRAPH_HEAP_MB } from "../dist/graph/worker-heap.js";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
+import { sharingTesting } from "../dist/graph/languages/typescript/shared-projects.js";
 
 test("a broken config fails only the files it governs and is never silently ignored", async () => {
   await project(
@@ -181,6 +182,26 @@ test("a broken config fails its subtree but not files owned by a deeper valid co
       assert.equal(
         graphStore.getFile(graph.store, "inner/ok.ts").result.status,
         "clean",
+      );
+    },
+  );
+});
+
+test("options the compiler throws on, with or without a file, fail only that config's files", async () => {
+  const good = "export function good(): void {}\ngood();\n";
+  await project(
+    {
+      "bad/tsconfig.json": '{"compilerOptions":{"paths":{"foo":["./x",null]}}}',
+      "bad/one.ts": good,
+      "bad/two.ts": 'import "foo";\n',
+      "good/tsconfig.json": "{}",
+      "good/use.ts": good,
+    },
+    (graph, report) => {
+      assert.deepEqual(report.failed, ["bad/one.ts", "bad/two.ts"]);
+      assert.equal(
+        graph.target(graph.link("good/use.ts", "good", "calls")),
+        "good/use.ts#good",
       );
     },
   );
@@ -416,18 +437,26 @@ const alikeProjects = (apart) => {
     }),
     [`${name}/use.ts`]: 'import { viaExports } from "kit";\nviaExports();\n',
   });
-  const alias = (name) => ({
-    [`${name}/tsconfig.json`]: config({ paths: { "~/*": ["./src/*"] } }),
+  const alias = (name, options) => ({
+    [`${name}/tsconfig.json`]: config({
+      paths: { "~/*": ["./src/*"] },
+      ...options,
+    }),
     [`${name}/src/dep.ts`]: "export function dep(): void {}\n",
     [`${name}/src/use.ts`]: 'import { dep } from "~/dep";\ndep();\n',
   });
-  // A type package that only a file names, each project's own version. With
-  // settings no other project has: the compiler looks from the folder of the
-  // first project of a program, and only then from the file's.
-  const named = (name, version) => ({
-    [`${name}/tsconfig.json`]: config({ types: [], target: "es2019" }),
-    [`${name}/use.ts`]:
-      '/// <reference types="named" />\nnamed();\nexport {};\n',
+  // A type package in each project's own version, that only a file names:
+  // the project's own, or an installed one all load. Without a config the
+  // options are the very same. With settings no other project has: the
+  // compiler looks from the folder of the first project of a program, and only
+  // then from the file's.
+  const versioned = (name, version, options) => ({
+    ...(options
+      ? { [`${name}/tsconfig.json`]: config({ target: "es2019", ...options }) }
+      : { [`${name}/package.json`]: JSON.stringify({ name }) }),
+    [`${name}/use.ts`]: options
+      ? '/// <reference types="named" />\nnamed();\nexport {};\n'
+      : 'import "names";\nnamed();\n',
     [`${name}/node_modules/@types/named/package.json`]: JSON.stringify({
       name: "@types/named",
       version,
@@ -435,6 +464,10 @@ const alikeProjects = (apart) => {
     }),
     [`${name}/node_modules/@types/named/index.d.ts`]:
       "declare function named(): void;\n",
+  });
+  const way = (name) => ({
+    ...alias(name, { target: "es2018" }),
+    [`${name}/src/use.ts`]: 'import { dep } from "../../way/common";\ndep();\n',
   });
   // Both install one version of a package, which re-exports another one that
   // each has in a version of its own.
@@ -506,8 +539,19 @@ const alikeProjects = (apart) => {
       'export declare const key = "\\u005f_APP__";\n',
     ...copies("copy-a", "1.0.0"),
     ...copies("copy-b", "2.0.0"),
-    ...named("named-a", "1.0.0"),
-    ...named("named-b", "2.0.0"),
+    ...versioned("named-a", "1.0.0", { types: [] }),
+    ...versioned("named-b", "2.0.0", { types: [] }),
+    ...versioned("found-a", "1.0.0", {}),
+    ...versioned("found-b", "2.0.0", {}),
+    ...versioned("loose-a", "1.0.0"),
+    ...versioned("loose-b", "2.0.0"),
+    "node_modules/names/package.json": '{"name":"names","types":"index.d.ts"}',
+    "node_modules/names/index.d.ts":
+      '/// <reference types="named" />\nexport {};\n',
+    // A file both load names what each one's `paths`, written alike, lead to.
+    "way/common.ts": 'export { dep } from "~/dep";\n',
+    ...way("way-a"),
+    ...way("way-b"),
     "order/tsconfig.json": config(),
     "order/one.ts": overload("One"),
     "order/two.ts": overload("Two"),
@@ -580,9 +624,12 @@ test("projects of the same settings share a program where nothing tells them apa
         (name) =>
           graph.link(`${name}/use.ts`, "answer", "calls").libraries[0].version,
       );
-      result.named = ["named-a", "named-b"].map(
-        (name) =>
-          graph.link(`${name}/use.ts`, "named", "calls").libraries[0].version,
+      result.named = ["named", "found", "loose"].map((name) =>
+        ["a", "b"].map(
+          (each) =>
+            graph.link(`${name}-${each}/use.ts`, "named", "calls").libraries[0]
+              .version,
+        ),
       );
       result.packages = ["typed/a", "typed/b"].map(
         (name) =>
@@ -605,6 +652,8 @@ test("projects of the same settings share a program where nothing tells them apa
         ["own-b/lib/use.ts", "self"],
         ["alias-a/src/use.ts", "dep"],
         ["alias-b/src/use.ts", "dep"],
+        ["way-a/src/use.ts", "dep"],
+        ["way-b/src/use.ts", "dep"],
         ["order-a/use.ts", "go"],
         ["order-b/use.ts", "go"],
         ["keyed/use.ts", "start"],
@@ -615,7 +664,7 @@ test("projects of the same settings share a program where nothing tells them apa
     return result;
   };
   const alone = await analysed(alikeProjects(true));
-  assert.equal(alone.programs, 32);
+  assert.equal(alone.programs, 39);
   const shared = await analysed(alikeProjects(false));
   assert.ok(shared.programs < alone.programs - 2, `${shared.programs}`);
   assert.deepEqual(shared.targets, [
@@ -628,6 +677,8 @@ test("projects of the same settings share a program where nothing tells them apa
     "own-b/lib/index.ts#self",
     "alias-a/src/dep.ts#dep",
     "alias-b/src/dep.ts#dep",
+    "way-a/src/dep.ts#dep",
+    "way-b/src/dep.ts#dep",
     // The overloads of the file loaded last come first.
     "order/two.ts#global.Two.go",
     "order/one.ts#global.One.go",
@@ -638,10 +689,20 @@ test("projects of the same settings share a program where nothing tells them apa
   assert.deepEqual(shared.rows, alone.rows);
   assert.deepEqual(shared.kits, ["library", "unresolved"]);
   assert.deepEqual(shared.versions, ["1.0.0", "2.0.0"]);
-  assert.deepEqual(shared.named, ["1.0.0", "2.0.0"]);
+  assert.deepEqual(shared.named, Array(3).fill(["1.0.0", "2.0.0"]));
   assert.deepEqual(shared.trims, ["unresolved", "library"]);
   assert.deepEqual(shared.packages, alone.packages);
   assert.notEqual(shared.packages[0], shared.packages[1]);
+  // Put together whatever `paths` and type packages they have: that each has
+  // its own answers then rests on asking for them.
+  sharingTesting.withoutGuess = true;
+  try {
+    const without = await analysed(alikeProjects(false));
+    for (const name of ["rows", "targets", "named", "versions", "kits"])
+      assert.deepEqual(without[name], shared[name], name);
+  } finally {
+    sharingTesting.withoutGuess = false;
+  }
   // A file only the compiler's later syntax phase refuses is found once the
   // program is built: the projects are then analysed each in its own.
   const refused = { "two/typed.js": "export const n: number = 1;\n" };
@@ -702,6 +763,131 @@ export const val = choose(mode()).run();
           files["a/b.d.ts"],
         ),
     );
+  // Projects that differ in options no parse depends on share their files.
+  for (const [options, parses] of [
+    [{ target: "esnext" }, 2],
+    [{ target: "esnext", jsx: "react-jsx" }, 3],
+    [{ target: "es5" }, 3],
+  ]) {
+    const before = statistics.parses;
+    await project(
+      {
+        "a/tsconfig.json": settings({ target: "es2020", jsx: "preserve" }),
+        "a/model.ts": "export function go(): void {}\n",
+        "b/tsconfig.json": settings(options),
+        "b/use.ts": 'import { go } from "../a/model";\ngo();\n',
+      },
+      (graph) =>
+        assert.equal(
+          graph.target(graph.link("b/use.ts", "go", "calls")),
+          "a/model.ts#go",
+        ),
+    );
+    assert.equal(statistics.parses - before, parses, JSON.stringify(options));
+  }
+  // A file both load names a type package that is another one for each,
+  // whichever of the two comes first. Configs that say nothing the compiler
+  // knows are only their own projects' fault.
+  const found = (version) => ({
+    "package.json": JSON.stringify({
+      name: "@types/env",
+      version,
+      types: "index.d.ts",
+    }),
+    "index.d.ts":
+      "interface Env { one(): void }\ndeclare function env(): Env;\n",
+  });
+  const under = (folder, files) =>
+    Object.fromEntries(
+      Object.entries(files).map(([name, text]) => [`${folder}/${name}`, text]),
+    );
+  for (const [name, withoutGuess] of [
+    ["a", false],
+    ["z", false],
+    ["a", true],
+    ["z", true],
+  ]) {
+    sharingTesting.withoutGuess = withoutGuess;
+    const leads = settings({ paths: { "lib/*": ["../b/*"] } });
+    try {
+      await project(
+        {
+          ...under("node_modules/@types/env", found("1.0.0")),
+          ...under("b/node_modules/@types/env", found("2.0.0")),
+          [`${name}/tsconfig.json`]: leads,
+          [`${name}/use.ts`]:
+            'import { made } from "lib/common";\nmade.one();\n',
+          "b/tsconfig.json": leads,
+          "b/common.ts":
+            '/// <reference types="env" />\nexport const made = env();\nmade.one();\n',
+          "c/tsconfig.json": settings({ paths: { foo: "./foo" } }),
+          "c/use.ts": "export const c = 1;\n",
+          ...Object.assign(
+            {},
+            ...[
+              { paths: { foo: [["./foo"]] } },
+              { paths: { foo: [1] } },
+              { paths: { foo: [{}] } },
+              { types: [1] },
+              { typeRoots: [1] },
+              { lib: 1, target: {} },
+            ].map((options, at) =>
+              under(`odd-${at}`, {
+                "tsconfig.json": settings(options),
+                "use.ts": "export const c = 1;\n",
+              }),
+            ),
+          ),
+        },
+        (graph, report) => {
+          assert.deepEqual(
+            report.failed.filter((path) => !path.startsWith("odd-")),
+            [],
+          );
+          assert.deepEqual(
+            [`${name}/use.ts`, "b/common.ts"].map(
+              (file) =>
+                graph.links(file, "one", "calls")[0].libraries[0].version,
+            ),
+            ["1.0.0", "2.0.0"],
+            `${name}, ${withoutGuess ? "without" : "with"} the guess`,
+          );
+        },
+      );
+    } finally {
+      sharingTesting.withoutGuess = false;
+    }
+  }
+  // An installed folder without a package.json belongs to the checkout's
+  // package: its output leads each project to its own source.
+  const from = (root) => ({
+    "tsconfig.json": settings({
+      module: "nodenext",
+      outDir: "../out",
+      rootDir: `../${root}`,
+    }),
+    "use.ts": 'import { x } from "gen";\nx();\n',
+  });
+  await project(
+    {
+      "package.json": JSON.stringify({
+        name: "root",
+        exports: { "./x": "./out/x.js" },
+      }),
+      "node_modules/gen/index.d.ts": 'export { x } from "root/x";\n',
+      "srca/x.ts": "export function x(): void {}\n",
+      "srcb/x.ts": "export function x(): void {}\n",
+      ...under("p", from("srca")),
+      ...under("q", from("srcb")),
+    },
+    (graph) =>
+      assert.deepEqual(
+        ["p", "q"].map((name) =>
+          graph.target(graph.link(`${name}/use.ts`, "x", "calls")),
+        ),
+        ["srca/x.ts#x", "srcb/x.ts#x"],
+      ),
+  );
 });
 
 test("unreadable sources are reported failed and never cleaned by analysis", async () => {

@@ -190,6 +190,7 @@ export function commandResponse(input: ResponseInput): GraphResponse {
       files: [],
     });
   }
+  pushUnfinishedScripts(response);
   // status and --no-sync never run the toolchain: whatever its inputs did
   // since the last sync (Go version, go.sum, a local replace target, Go
   // files the index does not capture) is not seen. Say so.
@@ -600,4 +601,31 @@ function resultCounts(
     callers: length(data?.callers),
     observedLinks: length(data?.observedLinks),
   };
+}
+
+/** Names the Rust build scripts that failed, in their own words. */
+function pushUnfinishedScripts(response: GraphResponse) {
+  const rust = response.toolchain?.rust;
+  const scripts = new Map(
+    [
+      ...(rust?.allFeatures?.unfinishedScripts ?? []),
+      ...(rust?.unfinishedScripts ?? []),
+    ].map((script) => [script.package, script]),
+  );
+  const shown = 5;
+  for (const { package: name, reason, waiting } of [...scripts.values()].slice(
+    0,
+    shown,
+  ))
+    response.warnings.push({
+      code: "rust-build-script-failed",
+      message: `The build script of ${name} did not finish${waiting ? `, and ${waiting} more never started because of it` : ""}; links through these packages stay as the source alone gives them.${reason ? ` It said: ${reason}` : ""}`,
+      files: [],
+    });
+  if (scripts.size)
+    response.warnings.push({
+      code: "rust-build-scripts-retry",
+      message: `${scripts.size > shown ? `${scripts.size - shown} more build scripts did not finish (--json). ` : ""}Once what they need is installed, "pymtheg graph index --full" runs them again.`,
+      files: [],
+    });
 }

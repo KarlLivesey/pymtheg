@@ -142,8 +142,8 @@ is still unclear.
 
 ## Roles and models
 
-- Run three Claude Opus 5.6 builders in parallel on independent work, one
-  pull request per builder (22 December 2026). Each builds and verifies
+- Run up to four Claude Opus 5.6 builders on medium effort in parallel on
+  independent work, one pull request per builder (24 December 2026). Each builds and verifies
   their change. The lead briefs them, triages findings and merges. Aim for
   independently mergeable pieces that finish in minutes. Split any PR that
   would take over an hour.
@@ -151,6 +151,8 @@ is still unclear.
   `reasoningEffort: "high"` to each item needing review (22 December 2026).
   Run reviews in parallel. Three PRs ready for review get three separate
   reviewers. Review every PR at its exact head and recheck after each push.
+  While Astra is not available, Claude Opus 5.6 on medium effort reviews
+  (24 December 2026).
 - Verify the provider, model and effort at launch. Builders and reviewers
   do not start further agents.
 - During active work, give Karl a short progress update about every five

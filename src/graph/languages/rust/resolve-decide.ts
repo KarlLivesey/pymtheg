@@ -32,7 +32,12 @@ import { startScopeEffects } from "./resolve-macro-scope.js";
 import { adjustBindings } from "./resolve-scope-audit.js";
 import { stdPathLibrary } from "./resolve-std-paths.js";
 import { relevantFailures } from "./resolve-scope-effects.js";
-import { auditReads, lookupReads } from "./resolve-scope-reads.js";
+import {
+  UNKNOWN,
+  auditReads,
+  lookupReads,
+  openReason,
+} from "./resolve-scope-reads.js";
 import type { RustResolver } from "./resolve-state.js";
 import type { Data, OpaqueOrigin, Refusal } from "./resolve-types.js";
 import { rustDecisionOrder } from "./resolve.js";
@@ -282,7 +287,7 @@ export function decideLink(st: RustResolver, l: GraphLink): void {
     st.uncertain?.(
       l,
       unique(found.symbols),
-      found.reason || "namespace/import/alias structure is unknown",
+      openReason(found, found.reason || UNKNOWN),
       undefined,
       found.opaqueAttributes,
     );

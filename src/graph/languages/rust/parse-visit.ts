@@ -9,6 +9,7 @@ import {
   isMacroItemKeyword,
   macroInput,
 } from "./macro-rules.js";
+import { isScopeNeutralMacro } from "./macro-rules-tokens.js";
 import { createCallLinks } from "./parse-calls.js";
 import type { ParseContext } from "./parse-context.js";
 import { itemData } from "./parse-item-data.js";
@@ -183,6 +184,12 @@ export function createVisitor(cx: ParseContext) {
       if (m)
         link(m, owner, scope, "macros", compact(m.text), {
           genericBindings: genericBindings(fn ?? n),
+          // Its value is dropped (not a standard macro's: that has one text).
+          ...(!isScopeNeutralMacro(compact(m.text)) &&
+          parentOf(n)?.type === "expression_statement" &&
+          parentOf(n)!.children.at(-1)?.type === ";"
+            ? { statement: true }
+            : {}),
           ...(input.names.some(isMacroItemKeyword)
             ? { macroInputCanSupplyItemKeyword: true }
             : {}),
