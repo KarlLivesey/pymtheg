@@ -90,6 +90,19 @@ export function userCacheDirectory(
  * is ever run or read as toolchain output.
  */
 export function toolchainWorkDirectory(root: string): string {
+  const work = toolchainWorkPath(root);
+  const cache = userCacheDirectory();
+  // The cache folders are user-only; a folder the user named is left as it is.
+  mkdirSync(cache, { recursive: true, mode: 0o700 });
+  if (!process.env.PYMTHEG_CACHE_HOME || basename(cache) === "pymtheg")
+    chmodSync(cache, 0o700);
+  mkdirSync(work, { recursive: true, mode: 0o700 });
+  chmodSync(join(cache, "toolchain"), 0o700);
+  chmodSync(work, 0o700);
+  return work;
+}
+/** Where that folder is, made or not. */
+export function toolchainWorkPath(root: string): string {
   // A test run must never touch the user's real cache (as for trust answers).
   if (process.env.PYMTHEG_TEST && !process.env.PYMTHEG_CACHE_HOME)
     throw Error(
@@ -101,17 +114,8 @@ export function toolchainWorkDirectory(root: string): string {
   } catch {
     /* a missing root keys by its path */
   }
-  const cache = userCacheDirectory();
-  // The cache folders are user-only; a folder the user named is left as it is.
-  mkdirSync(cache, { recursive: true, mode: 0o700 });
-  if (!process.env.PYMTHEG_CACHE_HOME || basename(cache) === "pymtheg")
-    chmodSync(cache, 0o700);
   const key = createHash("sha256").update(real).digest("hex").slice(0, 24);
-  const work = join(cache, "toolchain", key);
-  mkdirSync(work, { recursive: true, mode: 0o700 });
-  chmodSync(join(cache, "toolchain"), 0o700);
-  chmodSync(work, 0o700);
-  return work;
+  return join(userCacheDirectory(), "toolchain", key);
 }
 /**
  * Tools the toolchain routes build from Pymtheg's own source (the Go

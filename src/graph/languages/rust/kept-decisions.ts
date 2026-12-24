@@ -152,7 +152,11 @@ export function keepDecisions(
     }
     renameSync(partial, path);
   } catch {
-    rmSync(partial, { force: true });
+    try {
+      rmSync(partial, { force: true });
+    } catch {
+      /* no folder to write in */
+    }
   }
 }
 
