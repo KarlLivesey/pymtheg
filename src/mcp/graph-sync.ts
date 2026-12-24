@@ -266,7 +266,8 @@ export async function startProjectSync(
       );
       // A query waiting for this sync reports where it is (graph.ts).
       const report = (progress: GraphProgress) => {
-        autoSync.progress = progress;
+        if (progress.phase !== "notice") autoSync.progress = progress;
+        autoSync.notices = job.notices;
       };
       job.listeners.add(report);
       const started = performance.now();
@@ -275,6 +276,7 @@ export async function startProjectSync(
       } finally {
         job.listeners.delete(report);
         autoSync.progress = undefined;
+        autoSync.notices = [];
       }
       // The worker reports its memory after the answer: the trace waits
       // for it, the sync does not.

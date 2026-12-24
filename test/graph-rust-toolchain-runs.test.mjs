@@ -288,8 +288,19 @@ serial(
         assert.equal(pending.toolchain.rust.state, "used");
         assert.equal(pending.toolchain.rust.allFeatures.state, "pending");
         assert.equal(runs(tools), 1);
-        const all = await executeGraph(request);
+        // The command makes both rounds, and reports what they did together.
+        for (const suffix of ["", "-wal", "-shm"])
+          await rm(storagePath(project, "graph") + suffix, { force: true });
+        const all = JSON.parse(
+          execFileSync(
+            process.execPath,
+            ["dist/cli/main.js", "graph", "index", "--json", "--root", project],
+            { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
+          ),
+        );
         assert.equal(all.toolchain.rust.allFeatures.state, "used");
+        assert.equal(all.sync.report.indexed, all.counts.files);
+        assert.equal(all.sync.report.unchanged, 0);
         assert.equal(runs(tools), 2);
         const before = readFileSync(tools.processCalls, "utf8");
         await rm(join(project, "src"), { recursive: true });

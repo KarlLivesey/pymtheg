@@ -708,26 +708,35 @@ try {
     join(root, "second.ts"),
     "// Input\r\nexport function run( {",
   );
-  // What a run says stays beside its progress, and once it has ended without
-  // a result.
-  const notice = "Only 1.0 GB of memory is free.";
+  // What a run says stays beside its progress, also of an automatic one, and
+  // once it has ended without a result.
+  const notices = ["Only 1.0 GB of memory is free."];
+  const progress = { phase: "parse", done: 1, total: 2 };
   const replies = [
-    { state: "running", progress: { phase: "parse", done: 1, total: 2 } },
-    { state: "error", error: "the graph worker ended" },
+    { state: "running", progress, notices },
+    {
+      state: "cancelled",
+      autoSync: { mode: "watching", pending: true, progress, notices },
+    },
+    { state: "error", error: "the graph worker ended", notices },
   ];
-  let ended = false;
+  let at = 0;
   await page.route("**/api/code-index", (route) =>
-    route.fulfill({
-      json: { id: "told", notices: [notice], ...replies[Number(ended)] },
-    }),
+    route.fulfill({ json: { id: "told", ...replies[at] } }),
   );
   await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
   const told = graph.locator(".reindex-code");
-  await expect(told).toContainText("Parsing · 1 of 2 files");
-  await expect(told).toContainText(notice);
-  ended = true;
-  await expect(told).toContainText("did not finish: the graph worker ended");
-  await expect(told).toContainText(notice);
+  const cancel = told.getByRole("button", { name: "Cancel indexing" });
+  await expect(cancel).toBeVisible();
+  for (const text of ["Parsing · 1 of 2 files", ...notices])
+    await expect(told).toContainText(text);
+  at = 1;
+  await expect(cancel).toHaveCount(0);
+  for (const text of ["Parsing · 1 of 2 files", ...notices])
+    await expect(told).toContainText(text);
+  at = 2;
+  for (const text of ["did not finish: the graph worker ended", ...notices])
+    await expect(told).toContainText(text);
   await page.unroute("**/api/code-index");
   await graph.getByRole("button", { name: "Re-index code" }).press("Enter");
   await search.focus();

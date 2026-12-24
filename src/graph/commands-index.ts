@@ -113,13 +113,15 @@ export async function runCommandIndex(
       .filter((file) => file.status === "failed" && !file.cacheable)
       .map((file) => file.path),
   );
-  const parseTotal = inventory.filter(
-    (file) =>
-      file.module &&
-      !file.reason &&
-      (dirty.has(file.path) || retry.has(file.path)) &&
-      registry.modules.find((m) => m.id === file.module)?.parse,
-  ).length;
+  const filesToParse = (every: boolean) =>
+    inventory.filter(
+      (file) =>
+        file.module &&
+        !file.reason &&
+        (every || dirty.has(file.path) || retry.has(file.path)) &&
+        registry.modules.find((m) => m.id === file.module)?.parse,
+    ).length;
+  let parseTotal = filesToParse(false);
   const inModule = <T>(call: () => T | Promise<T>): Promise<T> =>
     input.moduleCall(call);
   let rustRefresh: ToolchainRequest["rustRefresh"];
@@ -130,7 +132,7 @@ export async function runCommandIndex(
     signal,
     inModule,
     options.progress,
-    parseTotal,
+    () => parseTotal,
     () => captured,
     () => rustRefresh,
   );
@@ -203,7 +205,10 @@ export async function runCommandIndex(
             : undefined;
           // As after a run that did not finish: nothing stored is taken for
           // unchanged.
-          if (request.full) return true;
+          if (request.full || result === true) {
+            parseTotal = filesToParse(true);
+            return true;
+          }
         }
         return result;
       };

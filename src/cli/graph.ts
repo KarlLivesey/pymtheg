@@ -426,6 +426,22 @@ type GraphRun = (
   settleDependencies?: Settle,
 ) => Promise<GraphResponse>;
 
+/** The report of a later round, with what the one before it read counted in. */
+function afterRound(before: GraphResponse, now: GraphResponse): GraphResponse {
+  const [earlier, report] = [before.sync.report, now.sync.report];
+  if (!earlier || !report) return now;
+  // The later round found those of the earlier one unchanged.
+  const unchanged = Math.max(0, report.unchanged - earlier.indexed);
+  const indexed = report.indexed + report.unchanged - unchanged;
+  const removed = report.removed + earlier.removed;
+  const sync = {
+    ...now.sync,
+    durationMs: (before.sync.durationMs ?? 0) + (now.sync.durationMs ?? 0),
+    report: { ...report, indexed, unchanged, removed },
+  };
+  return { ...now, sync };
+}
+
 /**
  * An index publishes source-only Rust answers first, then runs the Rust
  * toolchain route when its index is not cached, with progress, and then its
@@ -467,7 +483,7 @@ async function sourceFirstIndex(
     process.stderr.write(
       "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
     );
-    response = await run(request);
+    response = afterRound(first, await run(request));
   }
   if (
     response.toolchain?.rust?.allFeatures?.state !== "pending" ||
@@ -478,5 +494,5 @@ async function sourceFirstIndex(
   process.stderr.write(
     "graph rust toolchain: links with default features are ready; running cargo and rust-analyzer again for code behind other features\n",
   );
-  return run(request);
+  return afterRound(response, await run(request));
 }
