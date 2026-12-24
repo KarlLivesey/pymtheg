@@ -544,7 +544,7 @@ test(
 
 const SEL_CRATE = {
   "Cargo.toml":
-    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "waits", "host", "shared", "double"]\nresolver = "2"\n',
+    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "waits", "announces", "mentions", "host", "shared", "double"]\nresolver = "2"\n',
   // Built without its feature, the program is not the one Cargo runs.
   "src/bin/needs.rs": "fn main() {\n    sel::make();\n}\n",
   // One crate, built with another feature for the build script.
@@ -575,10 +575,22 @@ const SEL_CRATE = {
   // Its own script needs what that one prints, so it never starts.
   "waits/Cargo.toml":
     '[package]\nname = "waits"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nbroken = { path = "../broken" }\n',
+  // Two that need a variable of the user's: one says so to Cargo, one only
+  // as it fails.
+  "announces/Cargo.toml":
+    '[package]\nname = "announces"\nversion = "0.1.0"\nedition = "2021"\n',
+  "announces/build.rs":
+    'fn main() {\n    println!("cargo:rerun-if-env-changed=MOON_HOME");\n    assert!(std::env::var_os("MOON_HOME").is_some());\n}\n',
+  "announces/src/lib.rs": "pub fn announces() {}\n",
+  "mentions/Cargo.toml":
+    '[package]\nname = "mentions"\nversion = "0.1.0"\nedition = "2021"\n',
+  "mentions/build.rs":
+    'fn main() {\n    std::env::var_os("MOON_PATH").expect("no moon; try setting `MOON_PATH`");\n}\n',
+  "mentions/src/lib.rs": "pub fn mentions() {}\n",
   "waits/build.rs": "fn main() {}\n",
   "waits/src/lib.rs": "pub fn waits() {}\n",
   "broken/build.rs":
-    'fn main() {\n    println!("cargo:rerun-if-changed=build.rs");\n    eprintln!("The moon\\u{7} is missing in {}.", std::env::var("CARGO_MANIFEST_DIR").unwrap());\n    panic!("no moon, no build");\n}\n',
+    'fn main() {\n    println!("cargo:rerun-if-changed=build.rs");\n    eprintln!("The moon\\u{7} is missing in {}.", std::env::var("CARGO_MANIFEST_DIR").unwrap());\n    panic!("no moon in {}, see RUSTC_WRAPPER", std::env::var("MOON_HOME").unwrap_or_default());\n}\n',
   "broken/src/lib.rs":
     "pub fn one() {}\npub fn two() { Iterator::for_each([1].iter(), |_| one()); }\n",
   "src/lib.rs": [
@@ -746,7 +758,13 @@ test(
   "real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows",
   needsAnalyzer,
   async (t) => {
-    const environment = await ownCargoHome(t);
+    // The last would have Cargo run a program that is not there.
+    const environment = {
+      ...(await ownCargoHome(t)),
+      MOON_HOME: "/far/moon",
+      MOON_PATH: "/far/moon/bin",
+      RUSTC_WRAPPER: "/far/wrapper",
+    };
     await scratch(async (root) => {
       const project = join(root, "sel");
       writeProject(join(root, "registry"), REGISTRY);
@@ -778,7 +796,8 @@ test(
       assert.deepEqual(dump.state.unfinishedScripts, [
         {
           package: "broken",
-          reason: "The moon is missing in broken. … no moon, no build",
+          reason:
+            "The moon is missing in broken. … no moon in $MOON_HOME, see RUSTC_WRAPPER",
           waiting: 1,
         },
       ]);
@@ -970,6 +989,15 @@ test(
       });
       assert.equal(warm.state.state, "used");
       sameRows(warm, cold);
+      // Started where the variables are not set, as a server can be: the run
+      // that had them is kept.
+      const { MOON_HOME, MOON_PATH, ...bare } = environment;
+      assert.ok(MOON_HOME && MOON_PATH);
+      const elsewhere = await index(project, root, {
+        ...options,
+        environment: bare,
+      });
+      assert.equal(elsewhere.state.cached, true);
       // What only rust-analyzer knows goes with it.
       const items = (of) => of.links.filter((l) => l.data?.macroCall).length;
       const without = await index(project, root, {

@@ -91,6 +91,7 @@ import {
 import { metadataOnlyMacros } from "./toolchain-macros.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 import { shortened, whyUnfinished } from "./toolchain-script-messages.js";
+import { lacksVariables } from "./toolchain-script-variables.js";
 
 export {
   ANALYZER_CONFIG,
@@ -226,7 +227,9 @@ export async function runAnalyzer(
       // Sol review of 3d7fe37e, item 3: a source Cargo resolved outside the
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
-      const now = record.inputs ? inputsFingerprint(record.inputs) : undefined;
+      const now = record.inputs
+        ? inputsFingerprint(record.inputs, install.user)
+        : undefined;
       const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
       signal?.throwIfAborted();
@@ -237,7 +240,8 @@ export async function runAnalyzer(
       ) {
         if (
           controls.scriptsSince !== undefined &&
-          record.scriptGaps?.length &&
+          (record.scriptGaps?.length ||
+            lacksVariables(record.inputs?.variables ?? {}, install.user)) &&
           (await stat(`${stem}.json`)).mtimeMs < controls.scriptsSince
         )
           throw Error("its build scripts are to run again");
@@ -518,6 +522,8 @@ export async function runAnalyzer(
       "sysroot" in recording
         ? await builtProject(install, env, options, limitMs, {
             cargoRun,
+            folder: run,
+            outputs: target,
             project,
             sysroot: recording.sysroot,
             target: manifest ? buildFor : undefined,
@@ -625,6 +631,9 @@ export async function runAnalyzer(
       folders: [...resolvedFolders].sort(),
       files: [...resolvedFiles].sort(),
       ...(registry ? { registry } : {}),
+      ...(Object.keys(built?.variables ?? {}).length
+        ? { variables: built!.variables }
+        : {}),
     };
     if (registry && registryState(registry) !== registryAtResolve)
       return {
@@ -652,7 +661,8 @@ export async function runAnalyzer(
         unavailable:
           "the declared native inputs changed during the Rust toolchain run",
       };
-    const fingerprint = inputsFingerprint(inputs);
+    // As the run was: a variable it did not pass, only named, changes the key.
+    const fingerprint = inputsFingerprint(inputs, {});
     let cacheIdentity: string | undefined;
     // A package's checkout folders, relative to the project; a package
     // whose folder Cargo did not report cannot be scoped, so the whole
