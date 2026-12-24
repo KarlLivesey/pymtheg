@@ -331,15 +331,18 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       if (answer || returns === returned) answers.set(key, answer);
       return answer;
     }
-    /** What is given in a scope, asked where each argument is written. */
+    const scopes = new Map<Scope, Given>();
+    /** What is given in a scope, asked where each argument is written: once,
+     * as every parameter can pass on those of the scope around it. */
     const givenIn = (scope: Scope): Given => {
+      const before = scopes.get(scope);
+      if (before) return before;
+      statistics.scopesAnswered++;
       const answers = new Map<ts.Declaration, boolean>();
-      // A default is written among the parameters before it.
+      // A default is written among the parameters before it: in this scope.
+      scopes.set(scope, answers);
       for (const [parameter, { type, scope: outer }] of scope)
-        answers.set(
-          parameter,
-          same(type, outer === scope ? answers : givenIn(outer)),
-        );
+        answers.set(parameter, same(type, givenIn(outer)));
       return answers;
     };
     return same(asked, givenIn(scope));

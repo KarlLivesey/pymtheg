@@ -229,6 +229,15 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       ),
       `declare function top<T>(value: T): Level${levels}<Box<T>>;`,
       "top(use(px, py).open()).same();",
+      // Every interface passes three parameters on, a level for each five.
+      "interface Pass0<A, B, C> { it: A }",
+      ...Array.from(
+        { length: levels / 5 },
+        (_, at) =>
+          `interface Pass${at + 1}<A, B, C> extends Pass${at}<A, B, C> {}`,
+      ),
+      `declare function pass<T>(value: T): Pass${levels / 5}<Box<T>, T, T>;`,
+      "pass(use(px, py).open()).it.same();",
       "",
     ].join("\n");
   const followed = [];
@@ -342,13 +351,16 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
             data.targets.map(({ key }) => key),
             ["method:Box.same"],
           );
-          followed.push(statistics.aliasesFollowed);
+          const { aliasesFollowed, scopesAnswered } = statistics;
+          followed.push([aliasesFollowed, scopesAnswered]);
           if (levels < 20) return;
-          const [five, ten, twenty] = followed
-            .slice(1)
-            .map((count, at) => count - followed[at]);
-          assert.ok(ten > five, `${five} ${ten} ${twenty}`);
-          assert.equal(twenty - ten, 2 * (ten - five));
+          for (const counted of [0, 1]) {
+            const [five, ten, twenty] = followed
+              .slice(1)
+              .map((counts, at) => counts[counted] - followed[at][counted]);
+            assert.ok(ten > five, `${five} ${ten} ${twenty}`);
+            assert.equal(twenty - ten, 2 * (ten - five));
+          }
         },
       })),
       { name: "without them", edit: { "src/unwritten.ts": unwritten } },
