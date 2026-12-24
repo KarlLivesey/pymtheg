@@ -230,10 +230,11 @@ export function workspaceEntries(
 
   /**
    * The one source that the compiler writes to a missing file, by the output
-   * folders of the configs that were read; undefined if two sources could
-   * give it, or a config below whose output folder it lies has errors or
-   * inputs that do not say its common folder. A config whose base is not
-   * there names no output folder of its base's, and is not asked.
+   * folders of the configs; undefined if two sources could give it, or a
+   * config with that folder has errors or inputs that do not say its common
+   * folder. Only configs whose settings the checkout holds are asked: one
+   * that extends a package, or a base that is not there, is passed over,
+   * also where it could name another source.
    */
   function emittedFrom(output: string): UnbuiltEntry | undefined {
     let found: UnbuiltEntry | undefined;
