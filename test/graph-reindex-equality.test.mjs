@@ -310,10 +310,11 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
       },
       include,
     });
+  const used = (body) => `export function used(): void {\n  ${body}\n}\n`;
   const outside = (resolution) => (store) => {
     const link = graphStore
       .links(store)
-      .find(({ file }) => file === "test/use.ts");
+      .find(({ file, kind }) => file === "test/use.ts" && kind === "calls");
     assert.equal(link.resolution, resolution, JSON.stringify(link.data));
   };
   const steps = [
@@ -379,6 +380,36 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
     },
     {
       name: "the config names the package again",
+      edit: (t) => t.write("tsconfig.json", settings(["checks"])),
+      check: outside("library"),
+    },
+    {
+      name: "the file's call moves into a function another such file calls",
+      edit: (t) => {
+        t.write("test/use.ts", used("check();"));
+        t.write("test/reads.ts", 'import { used } from "./use";\nused();\n');
+      },
+      check: outside("library"),
+    },
+    {
+      name: "an edit inside that function",
+      edit: (t) => t.write("test/use.ts", used("void 0;\n  check();")),
+      route: "scoped",
+      check: outside("library"),
+    },
+    {
+      name: "the config names no packages after it",
+      edit: (t) => t.write("tsconfig.json", settings()),
+      check: outside("unresolved"),
+    },
+    {
+      name: "an edit inside the function without them",
+      edit: (t) => t.write("test/use.ts", used("check();\n  void 0;")),
+      route: "scoped",
+      check: outside("unresolved"),
+    },
+    {
+      name: "the config names them after it",
       edit: (t) => t.write("tsconfig.json", settings(["checks"])),
       check: outside("library"),
     },

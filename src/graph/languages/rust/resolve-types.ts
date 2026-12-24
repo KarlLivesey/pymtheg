@@ -63,6 +63,11 @@ export interface Found {
   symbols: readonly GraphSymbol[];
   complete: boolean;
   reason?: string;
+  /**
+   * Why other declarations may be missing here, where the reason does not say
+   * so. No decision reads it: only the link that stays open (`openReason`).
+   */
+  unlisted?: string;
   /** Explanation for an empty result that did not make lookup incomplete. */
   emptyReason?: string;
   failedFiles?: string[];
