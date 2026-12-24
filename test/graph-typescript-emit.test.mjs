@@ -293,6 +293,76 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
   );
 });
 
+test("the checkout names the source of a package entry that is not built", async () => {
+  const lib = (name, exports, files) => ({
+    [`packages/${name}/package.json`]: JSON.stringify({ name, exports }),
+    ...Object.fromEntries(
+      files.map((file) => [
+        `packages/${name}/src/${file}`,
+        "export function open() {}",
+      ]),
+    ),
+  });
+  await project(
+    {
+      "package.json": '{"workspaces":["packages/*"],"type":"module"}',
+      // Another condition of the same entry, with the same path.
+      ...lib(
+        "conditions",
+        {
+          ".": { "@own/source": "./src/index.ts", default: "./dist/index.js" },
+          "./web": { browser: "./src/browser.ts", default: "./dist/web.js" },
+        },
+        ["index.ts", "browser.ts", "web.ts"],
+      ),
+      // A `paths` entry of a config, here of a project that is not the importer's.
+      ...lib("mapped", "./dist/index.js", ["index.ts"]),
+      ...lib("twice", "./dist/index.js", ["index.ts", "other/index.ts"]),
+      "packages/mapped/tsconfig.json":
+        '{"compilerOptions":{"paths":{"mapped":["./src"],"twice":["../twice/src"]}},"files":["src/index.ts"]}',
+      "packages/twice/tsconfig.json":
+        '{"compilerOptions":{"paths":{"twice":["./src/other"]}},"files":["src/index.ts"]}',
+      // The output settings of a config that only checks; a file of the
+      // package imports it by its own name, which `node` does not allow.
+      ...lib("checked", "./dist/index.js", ["index.ts"]),
+      "packages/checked/tsconfig.json":
+        '{"compilerOptions":{"rootDir":"src","outDir":"dist","declaration":true,"noEmit":true},"files":["src/index.ts"]}',
+      "packages/checked/test/tsconfig.json":
+        '{"compilerOptions":{"module":"ESNext","moduleResolution":"node"}}',
+      "packages/checked/test/own.ts": 'import { open } from "checked"; open();',
+      "use.ts": ["conditions", "conditions/web", "mapped", "twice", "checked"]
+        .map(
+          (name, at) => `import { open as o${at} } from "${name}"; o${at}();`,
+        )
+        .join("\n"),
+    },
+    async (graph, report) => {
+      clean(report);
+      const target = (file, name) => {
+        const call = graph.link(file, name, "calls");
+        return call.resolution === "resolved" ? graph.target(call) : null;
+      };
+      assert.deepEqual(
+        [0, 1, 2, 3, 4].map((at) => target("use.ts", `o${at}`)),
+        [
+          "packages/conditions/src/index.ts#open",
+          null,
+          "packages/mapped/src/index.ts#open",
+          null,
+          "packages/checked/src/index.ts#open",
+        ],
+      );
+      assert.equal(
+        target("packages/checked/test/own.ts", "open"),
+        "packages/checked/src/index.ts#open",
+      );
+      assert.deepEqual(graph.link("use.ts", "o2", "calls").data.assumes, [
+        "ts-unbuilt-entry-is-compiler-emit",
+      ]);
+    },
+  );
+});
+
 test("only configured output directories establish that a workspace entry needs building", async () => {
   await project(
     {

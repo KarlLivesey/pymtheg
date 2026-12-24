@@ -66,6 +66,43 @@ export function installResolvers(
     fs.files.has(real(resolved.resolvedFileName))
       ? { ...resolved, packageId: undefined }
       : resolved;
+  /**
+   * A package's own name, imported by a file of the package. Node leads it
+   * through the package's `exports`, whatever this project's settings do.
+   */
+  function ownPackage(
+    specifier: string,
+    from: string,
+    options: ts.CompilerOptions,
+  ): ts.ResolvedModuleFull | UnbuiltEntry | undefined {
+    const root = entries.ownPackage(specifier, from);
+    if (root === undefined) return undefined;
+    const own = ts.resolveModuleName(
+      specifier,
+      from,
+      {
+        ...options,
+        module: ts.ModuleKind.ESNext,
+        moduleResolution: ts.ModuleResolutionKind.Bundler,
+      },
+      created,
+    ) as ts.ResolvedModuleWithFailedLookupLocations & {
+      failedLookupLocations?: readonly string[];
+    };
+    const file = own.resolvedModule;
+    if (file && fileExists(file.resolvedFileName))
+      return checkoutIdentity(file);
+    const lookups = own.failedLookupLocations ?? [];
+    // The compiler looks for the entry with each extension in turn.
+    const stem = (path: string) => path.replace(/(?:\.d)?\.[cm]?[jt]sx?$/, "");
+    const outputs = lookups.filter((path) => entries.explicitEntry(root, path));
+    const proof = lookups
+      .filter((path) => outputs[0] && stem(path) === stem(outputs[0]))
+      .map((path) => entries.proof(root, path, false))
+      .find((found) => found);
+    if (proof === "conflicting" || entries.strips(root)) return undefined;
+    return proof || namedSource(specifier, root, outputs, from, created);
+  }
   if (deno.active || workspaceRecovery || checkoutPackageIds) {
     const cache = ts.createModuleResolutionCache(
       created.getCurrentDirectory(),
@@ -203,6 +240,14 @@ export function installResolvers(
           }
           return result;
         }
+        const own = resolved
+          ? undefined
+          : ownPackage(selected, containingFile, options);
+        if (own)
+          return {
+            ...result,
+            resolvedModule: "proof" in own ? redirect(own) : own,
+          };
         const route = workspaceRoute(fs, selected, from, physicalWorkspace);
         if (!route) return result;
         if (resolved) {

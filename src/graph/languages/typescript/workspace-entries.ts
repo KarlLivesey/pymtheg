@@ -67,6 +67,7 @@ export function workspaceEntries(
     available: configs.size > 0 || packages.size > 0,
     explicitEntry,
     emittedFrom,
+    ownPackage,
     strips,
     proof(root: string, output: string, plainOnly: boolean) {
       // A missing JavaScript entry cannot be checked with the options and
@@ -104,6 +105,18 @@ export function workspaceEntries(
       return result;
     },
   };
+
+  /** The folder of a file's own package, if that has this name and says in
+   * `exports` what the name leads to. */
+  function ownPackage(specifier: string, from: string) {
+    const root = packageOf(from);
+    const { name, exports } = packages.get(root ?? "")?.json ?? {};
+    return typeof name === "string" &&
+      exports &&
+      (specifier === name || specifier.startsWith(name + "/"))
+      ? root
+      : undefined;
+  }
 
   function explicitEntry(root: string, output: string) {
     const manifest = packages.get(root);
