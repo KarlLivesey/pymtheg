@@ -41,13 +41,7 @@ import {
   featureGates,
   fileConditions,
 } from "./toolchain-feature-gates.js";
-import {
-  enoughWaits,
-  offFiles,
-  offReasons,
-  waitingPackages,
-  type OffReason,
-} from "./toolchain-features.js";
+import { offFiles, waitingPackages, whyOff } from "./toolchain-features.js";
 import { inputsReport, verifyRustInputs } from "./toolchain-inputs.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import {
@@ -95,7 +89,7 @@ export interface RouteAnswers {
   /** The conditions of the files the default pass has off as a whole. */
   fileConditions?: ReadonlyMap<string, string[]>;
   /** Why links that wait for a feature have no answer. */
-  offReasons?: OffReason[];
+  whyOff?: string;
 }
 
 /**
@@ -379,8 +373,9 @@ async function route(
   // Files where a proc macro failed to expand give no answers, nor do the
   // files of a package whose build script did not finish.
   const libraryImpls = await openLibrary(install.sysroot);
-  const missingSites =
-    request.rustAllFeatures === false ? undefined : new Map<string, number[]>();
+  const missingSites = request.rustAllFeatures
+    ? new Map<string, number[]>()
+    : undefined;
   const { joined, items, withheld, scriptWithheld } = joinPass(
     run,
     rust,
@@ -409,10 +404,8 @@ async function route(
     !partial.length && !plan.manifest
       ? waitingPackages(rust, builds, conditions)
       : [];
-  const every = request.rustAllFeatures === true;
   const allFeatures =
-    missingSites &&
-    (every ? gates.size || waiting.length : enoughWaits(waiting))
+    missingSites && (gates.size || waiting.length)
       ? await allFeaturesPass(
           request,
           {
@@ -421,7 +414,6 @@ async function route(
             rust,
             files: unindexed,
             missingSites,
-            waiting: every ? undefined : { waiting, rust, builds },
             contexts,
             workDir,
             base,
@@ -429,14 +421,13 @@ async function route(
             cacheOnly:
               !run.cached ||
               !!previous ||
-              request.rustRefresh?.mode === "source-first" ||
-              request.rustRefresh?.mode === "default-only",
+              request.rustRefresh?.mode === "source-first",
             projectId,
             libraryImpls,
-            configuration: (second, features) =>
+            configuration: (second) =>
               configurationFor(install, second.target, second.cfgFlags).replace(
                 "default features",
-                features,
+                "all features",
               ),
           },
           joined,
@@ -445,7 +436,7 @@ async function route(
           (second) => (allFeaturesBuilds = second),
         )
       : undefined;
-  const offWhy = offReasons(waiting, allFeatures, !missingSites);
+  const why = whyOff(allFeatures);
   request.note({
     status: "available",
     rustAnalyzer: install.analyzer,
@@ -467,8 +458,14 @@ async function route(
     ...(degraded(run).length ? { degraded: degraded(run).slice(0, 20) } : {}),
     ...(run.scriptGaps.length ? { buildScriptWithheld: scriptWithheld } : {}),
     ...(allFeatures ? { allFeatures } : {}),
-    ...(gates.size && !allFeatures
-      ? { featureGated: { files: gates.size, setting: ALL_FEATURES_SETTING } }
+    ...((gates.size || waiting.length) && !allFeatures
+      ? {
+          featureGated: {
+            files: gates.size,
+            links: waiting.reduce((sum, { links }) => sum + links, 0),
+            setting: ALL_FEATURES_SETTING,
+          },
+        }
       : {}),
     withheld: withheld as unknown as Json,
     // Why answers under attribute macros stay withheld, when none is read.
@@ -490,7 +487,7 @@ async function route(
       configuration,
       configurations,
     ),
-    offReasons: offWhy,
+    ...(why ? { whyOff: why } : {}),
     fileConditions: conditions,
     ...(run.builds ? { builds: run.builds } : {}),
     ...(allFeaturesBuilds ? { allFeaturesBuilds } : {}),

@@ -141,11 +141,21 @@ export function exchanges(
     if (!all.has(key)) all.set(key, cause);
     return all.get(key)!;
   };
-  const unify = (a: Type, b: Type, cause: Cause) => {
+  const unify = (a: Type, b: Type, cause: Cause, field = false) => {
     for (const from of a.is)
-      for (const to of b.is) if (from !== to) open.push({ from, to, cause });
+      for (const to of b.is)
+        if (from !== to)
+          open.push({
+            from,
+            to,
+            // In other code such a type is seldom that field's.
+            cause:
+              field && OWN_TYPE.test(from)
+                ? once({ ...cause, behind: true })
+                : cause,
+          });
     a.args.forEach((each, i) => {
-      if (b.args[i]) unify(each, b.args[i], cause);
+      if (b.args[i]) unify(each, b.args[i], cause, field);
     });
   };
   interface Version {
@@ -157,6 +167,7 @@ export function exchanges(
     trait?: true;
     /** `Cause.behind` */
     behind?: true;
+    field?: true;
   }
   const compare = (versions: readonly Version[]) => {
     for (const left of versions)
@@ -173,6 +184,7 @@ export function exchanges(
               behind: left.behind,
               file: left.file,
             }),
+            left.field,
           );
       }
   };
@@ -229,18 +241,14 @@ export function exchanges(
           file,
         })),
       );
-    for (const { name, text, conditions } of fact.fieldVersions) {
-      const is = typed(text, fact);
+    for (const { name, text, conditions } of fact.fieldVersions)
       add(groups, [fact.id, name].join("\0"), {
-        is,
+        is: typed(text, fact),
         conditions,
         file,
-        // In other code one of these is seldom that field's.
-        ...(name.startsWith("(") || heads(is).every((n) => OWN_TYPE.test(n))
-          ? { behind: true }
-          : {}),
+        field: true,
+        ...(name.startsWith("(") ? { behind: true } : {}),
       });
-    }
   }
   // A type that has another trait in another build has that trait's methods.
   for (const [type, impls] of traits)
@@ -442,7 +450,11 @@ export function exchanged(
   if (library) {
     const crate = beyond(library.unit.replaceAll("-", "_"), "").slice(1, -2);
     // Its types, its traits and its own name; not the modules on the way.
-    for (const [name] of library.symbol.matchAll(/\b[A-Z]\w*|\w+$/g))
+    for (const [name] of library.symbol.matchAll(
+      second
+        ? /\b(?:[A-Z]\w*|[iuf]\d+|[iu]size|bool|char|str)\b|\w+$/g
+        : /\b[A-Z]\w*|\w+$/g,
+    ))
       if (some(`~${name}`, crate)) return true;
   }
   return (statements.get(enclosing ?? "") ?? []).some(

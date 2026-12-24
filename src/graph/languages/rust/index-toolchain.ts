@@ -17,6 +17,7 @@ import {
   type ToolchainDecisions,
 } from "./index-input.js";
 import {
+  inScopeChain,
   lastSegment,
   selectionFacts,
   type SymbolFact,
@@ -25,7 +26,6 @@ import { designB, importNamespaces, insideOpaque } from "./index-selection.js";
 import { differsAt, differsByBuild, openBuilds } from "./index-builds.js";
 import { narrowBuilds, openPlaces, type Places } from "./index-narrow.js";
 import { exchanged, exchanges } from "./index-exchange.js";
-import { offReason } from "./toolchain-features.js";
 import { wantedFeatures } from "./cfg.js";
 import {
   isSwitchedOff,
@@ -373,8 +373,8 @@ export function decideToolchain(
   // a type picks is an answer: no method, and no item of a trait.
   const alone = new Map<Asked[1], boolean>();
   const unsettled = new Set<SymbolFact>();
-  const pickedByType = ([, , rest, trace, target, library]: Asked) =>
-    !!rest.method ||
+  const pickedByType = (asked: Asked) => !!asked[2].method || ofTrait(asked);
+  const ofTrait = ([, , , trace, target, library]: Asked) =>
     !!(trace as { dispatch?: true } | undefined)?.dispatch ||
     /<.* as /.test(library?.symbol ?? "") ||
     / for /.test(checkout.symbolFact.get(target ?? "")?.identity ?? "");
@@ -383,7 +383,25 @@ export function decideToolchain(
     if (alone.get(link) ?? differsAlone(...asked)) return true;
     if (!isSecond(asked) || !pickedByType(asked)) return false;
     const body = bodyOf(file, link);
-    return !!body && (unsettled.has(body) || differsFor(asked, body));
+    if (body && (unsettled.has(body) || differsFor(asked, body))) return true;
+    return ofTrait(asked) && traitsDiffer(asked);
+  };
+  /** Whether a `use` that can bring the trait of a method is conditional. */
+  const traitsDiffer = (asked: Asked) => {
+    const [file, , { scope }] = asked;
+    const uses = (checkout.importsByFile.get(file) ?? []).filter(
+      (use) =>
+        !use.notTrait &&
+        use.conditions.length &&
+        inScopeChain(use.scope, typeof scope === "string" ? scope : ""),
+    );
+    return (
+      uses.length > 0 &&
+      (waysOf(asked)?.some((at) =>
+        uses.some(({ conditions }) => at.decides(conditions, file)),
+      ) ??
+        true)
+    );
   };
   /** Asks all links of a file before any of them is decided. */
   const settle = (file: string, links: Asked[1][], ids: readonly string[]) => {
@@ -450,10 +468,11 @@ export function decideToolchain(
           : toolchain.fileConditions?.[f.path];
         const own = ((data.conditions ?? []) as Json[]).map(String);
         const gate = outer?.some((each) => wantedFeatures(each).length);
-        const featureGate = offReason(toolchain.offReasons ?? [], f.path, [
-          ...(outer ?? []),
-          ...own,
-        ]);
+        const waits = [...(outer ?? []), ...own].find(
+          (each) => wantedFeatures(each).length,
+        );
+        const featureGate =
+          waits && toolchain.whyOff && `${waits}; ${toolchain.whyOff}`;
         const known = resolutions.get(facts[i]!.links[j]!.id);
         if (
           !gate &&

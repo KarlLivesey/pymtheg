@@ -67,23 +67,21 @@ export interface ToolchainModuleState {
   degraded?: string[];
   /**
    * Rust: the second pass, over code the default configuration does not
-   * compile: the files it leaves out whole, and whether the pass was used,
-   * is pending (the next index makes it) or found no package worth it.
+   * compile: the files it leaves out whole, and whether the pass was used
+   * or is pending (the next index makes it).
    */
   allFeatures?: {
     files: number;
     state: string;
     reason?: string;
-    /** The features turned on, by package, and those left out. */
-    features?: string[];
-    left?: { folder: string; features: string[]; why: string }[];
     degraded?: string[];
   };
   /**
    * Rust, with the all-features pass off: how many skipped files only a
-   * non-default feature compiles, and the setting that answers them.
+   * non-default feature compiles, how many links wait for a feature in these
+   * and others, and the setting that answers them.
    */
-  featureGated?: { files: number; setting: string };
+  featureGated?: { files: number; links: number; setting: string };
   /** Rust: why no macro expansion could be read, so answers under attribute macros stay withheld. */
   expansionsUnavailable?: string;
   /**
@@ -225,25 +223,17 @@ function rustState(
       ? {
           featureGated: available.featureGated as {
             files: number;
+            links: number;
             setting: string;
           },
         }
       : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
-          allFeatures: (({
-            files,
-            state,
-            reason,
-            features,
-            left,
-            degraded,
-          }) => ({
+          allFeatures: (({ files, state, reason, degraded }) => ({
             files,
             state,
             ...(reason === undefined ? {} : { reason }),
-            ...(features ? { features } : {}),
-            ...(left?.length ? { left: left.slice(0, 20) } : {}),
             ...(degraded ? { degraded: degraded.slice(0, 20) } : {}),
           }))(
             available.allFeatures as NonNullable<

@@ -45,6 +45,8 @@ function writeProgress(progress: GraphProgress) {
 /** Frontier rows and observed links a path that found no route prints. */
 const shownFrontiers = 10;
 
+/** Fewer links than this do not make a second toolchain run worth naming. */
+const WORTH_A_RUN = 200;
 /** Text for a person. Verbose adds offsets, symbol refs and stored link details (all in --json). */
 export function formatGraph(response: GraphResponse, verbose = false): string {
   const symbolLine = (symbol: DisplaySymbol) => symbolText(symbol, verbose);
@@ -96,19 +98,15 @@ export function formatGraph(response: GraphResponse, verbose = false): string {
               : "Toolchain rust: on, not indexed yet",
     );
   const second = rust?.allFeatures;
-  if (second?.state === "pending")
+  if (second)
     lines.push(
-      "  Code behind features: not looked at yet. Run graph index again to look at it.",
+      `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}`,
     );
-  else if (second) {
+  const gated = rust?.featureGated;
+  if (gated && gated.links >= WORTH_A_RUN)
     lines.push(
-      `  Code behind features: ${second.state}${second.reason ? ` (${second.reason})` : ""}${second.features?.length ? `, with ${second.features.join("; ")}` : ""}`,
+      `  ${gated.links} links are in code behind features that are off; "rustAllFeatures": true under graph answers it, in a second run`,
     );
-    for (const { folder, features, why } of second.left ?? [])
-      lines.push(
-        `    left out in ${folder || "."}: ${features.join(", ")}: ${why}`,
-      );
-  }
   // C-109: the declared compiler inputs the route verified and used.
   const declared = rust?.inputs as { gitlinks?: unknown[] } | undefined;
   if (declared)
@@ -469,15 +467,10 @@ async function sourceFirstIndex(
     process.stderr.write(
       "graph rust toolchain: source-only Rust links are ready; running cargo and rust-analyzer to upgrade them\n",
     );
-    response = await run({ ...request, rustDefaultOnly: true });
+    response = await run(request);
   }
-  // Only a first index makes both runs, and one that finds nothing changed
-  // the second: after an edit it is made when asked for once more.
-  const { indexed, removed, firstIndex } = first.sync.report ?? {};
-  const asked = response === first && !indexed && !removed;
   if (
     response.toolchain?.rust?.allFeatures?.state !== "pending" ||
-    (!firstIndex && !asked) ||
     signal.aborted ||
     process.env[ONE_RUST_PASS]
   )

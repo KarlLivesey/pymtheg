@@ -19,7 +19,6 @@ import type { CargoFacts } from "./toolchain-cargo.js";
 import { folderListing } from "./toolchain-prepare.js";
 import type { Expansions } from "./toolchain-expansions.js";
 import type { InactiveRanges } from "./toolchain-inactive.js";
-import type { FeatureChoice, WaitingCode } from "./toolchain-features.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
 
@@ -47,8 +46,6 @@ export interface RunControls {
    * configuration does not compile (toolchain-route).
    */
   allFeatures?: boolean;
-  /** Or only what these packages wait for (toolchain-features). */
-  waiting?: WaitingCode;
 }
 
 /**
@@ -154,8 +151,6 @@ interface CacheRecord {
   inactive?: InactiveRanges;
   expansions?: Expansions;
   builds?: PackageBuilds[];
-  /** The features a second run turned on. */
-  choice?: FeatureChoice;
   target: string;
   cfgFlags?: string[];
   inputs?: ResolvedInputs;
@@ -304,7 +299,7 @@ export async function resolvedKey(
  */
 async function prune(workDir: string, keep: string): Promise<void> {
   // Each pass (default features, all features) keeps its own newest.
-  const suffix = /-(all)?features$/.exec(keep)?.[0] ?? "";
+  const suffix = keep.endsWith("-allfeatures") ? "-allfeatures" : "";
   const kind = new RegExp(`^scip-[0-9a-f]{32}${suffix}\\.json$`);
   const entries: { stem: string; time: bigint }[] = [];
   for (const name of await readdir(workDir)) {

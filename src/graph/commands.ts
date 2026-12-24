@@ -90,11 +90,6 @@ export interface GraphRequest {
    * is cached; a later `index` without this runs the route.
    */
   rustSourceFirst?: boolean;
-  /**
-   * The route's default pass only, also where another process has made it
-   * meanwhile; the second one is left to a later `index` without this.
-   */
-  rustDefaultOnly?: boolean;
   caseSensitive?: boolean;
   includePossible?: boolean;
   depth?: number | undefined;

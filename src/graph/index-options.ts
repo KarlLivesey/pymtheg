@@ -39,7 +39,7 @@ export function indexResultOptions(input: {
           toolchainDirectory: input.toolchainDirectory,
           toolsDirectory: input.toolsDirectory,
           ...(rustManifest === undefined ? {} : { rustManifest }),
-          ...(rustAllFeatures === undefined ? {} : { rustAllFeatures }),
+          ...(rustAllFeatures ? { rustAllFeatures } : {}),
           ...(rustInputs && toolchains.rust !== undefined
             ? { rustInputs }
             : {}),

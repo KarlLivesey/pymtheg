@@ -89,8 +89,6 @@ export async function builtProject(
     /** The target it builds for in any case. */
     buildFor: string;
     features: readonly string[];
-    /** Only these packages' crates, by folder, and what they depend on. */
-    only: ReadonlySet<string> | undefined;
   },
 ): Promise<BuiltProject | undefined> {
   const { metadata, cfg, cfgFlags, partial } = run.cargoRun;
@@ -136,11 +134,10 @@ export async function builtProject(
     env: configured,
   };
   return {
-    file: projectFile(
-      [workspace],
-      { sysroot: run.sysroot, cargo: install.cargo },
-      run.only && new Set([...run.only].map((dir) => join(run.project, dir))),
-    ),
+    file: projectFile([workspace], {
+      sysroot: run.sysroot,
+      cargo: install.cargo,
+    }),
     missing: unbuilt(run.cargoRun.units, metadata, workspace.outputs),
     ambiguousCrates: sharedKeys(metadata, markedVersion),
     packages: packageBuilds(

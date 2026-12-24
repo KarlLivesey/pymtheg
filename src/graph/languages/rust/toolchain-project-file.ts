@@ -130,41 +130,14 @@ const byId = (a: { id: string }, b: { id: string }) =>
 export function projectFile(
   workspaces: readonly BuiltWorkspace[],
   { sysroot, cargo }: { sysroot: string; cargo: string },
-  /** Only the packages in these folders, and what they depend on. */
-  only?: ReadonlySet<string>,
 ): ProjectFile {
-  let crates: ProjectCrate[] = [];
+  const crates: ProjectCrate[] = [];
   for (const workspace of workspaces) addWorkspace(crates, workspace, cargo);
-  if (only) crates = reachedFrom(crates, only);
   return {
     sysroot,
     sysroot_src: join(sysroot, "lib", "rustlib", "src", "rust", "library"),
     crates,
   };
-}
-
-/** The crates of the packages in these folders and all they depend on. */
-function reachedFrom(
-  crates: readonly ProjectCrate[],
-  folders: ReadonlySet<string>,
-): ProjectCrate[] {
-  const kept = new Set(
-    crates.flatMap(({ env }, at) =>
-      folders.has(env.CARGO_MANIFEST_DIR ?? "") ? [at] : [],
-    ),
-  );
-  // A set visits what is added to it on the way.
-  for (const at of kept)
-    for (const { crate } of crates[at]!.deps) kept.add(crate);
-  const order = [...kept].sort((a, b) => a - b);
-  const place = new Map(order.map((at, now) => [at, now]));
-  return order.map((at) => ({
-    ...crates[at]!,
-    deps: crates[at]!.deps.map((dep) => ({
-      ...dep,
-      crate: place.get(dep.crate)!,
-    })),
-  }));
 }
 
 type Package = Metadata["packages"][number];

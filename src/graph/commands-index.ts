@@ -188,7 +188,6 @@ export async function runCommandIndex(
           const second =
             request.command === "index" &&
             !request.rustSourceFirst &&
-            !request.rustDefaultOnly &&
             rust?.allFeatures?.state === "pending";
           if (state === "used" && !second)
             rustRefresh =
@@ -201,9 +200,7 @@ export async function runCommandIndex(
           // or leaves it to a later index, so source answers come at once.
           rustRefresh ??= request.rustSourceFirst
             ? { mode: "source-first" }
-            : request.rustDefaultOnly
-              ? { mode: "default-only" }
-              : undefined;
+            : undefined;
           // As after a run that did not finish: nothing stored is taken for
           // unchanged.
           if (request.full) return true;

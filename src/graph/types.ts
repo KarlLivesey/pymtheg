@@ -304,10 +304,7 @@ export interface ToolchainRequest {
   setting: Json;
   /** A selected Cargo.toml for a trusted, rootless Rust checkout. */
   rustManifest?: string;
-  /**
-   * `graph.rustAllFeatures`: the second pass with every feature on, or none;
-   * absent, with those enough of the project's code waits for.
-   */
+  /** `graph.rustAllFeatures`: run the all-features pass. */
   rustAllFeatures?: boolean;
   /** C-109: this machine's declared Rust compiler inputs (never committed). */
   rustInputs?: import("../shared/config.js").RustInputs;
@@ -320,8 +317,7 @@ export interface ToolchainRequest {
   /**
    * Command policy for Rust, read from the index run's ownership baseline.
    * `source-first` uses a cached index and otherwise leaves the run for a
-   * later index (state `stale`, pending). `default-only` leaves the second
-   * pass to a later one.
+   * later index (state `stale`, pending).
    */
   rustRefresh?:
     | {
@@ -330,8 +326,7 @@ export interface ToolchainRequest {
         probe: import("./languages/rust/toolchain.js").RustProbe;
       }
     | { mode: "defer" }
-    | { mode: "source-first" }
-    | { mode: "default-only" };
+    | { mode: "source-first" };
   signal?: AbortSignal;
   /** Adds a note to the index report (`toolchains`). */
   note(note: Json): void;
