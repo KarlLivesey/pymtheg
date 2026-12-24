@@ -38,6 +38,7 @@ import { decideToolchain } from "./index-toolchain.js";
 import { macroCallOf } from "./toolchain-macro-items.js";
 import { keepDecisions, keptDecisions, noRemarks } from "./kept-decisions.js";
 import { withToolchainAnswers } from "./index-answers.js";
+import { analyzeByTurn } from "./index-by-turn.js";
 import { remarkCallbacks, withRemarks } from "./index-remarks.js";
 import {
   absentSources,
@@ -351,6 +352,8 @@ export const rustPhases = {
       }),
     };
   },
+  /** See index-by-turn.ts. */
+  analyzeByTurn,
   analyze(
     encoded: RustAnalysisInput,
     linkProgress?: ProjectAnalysisContext["linkProgress"],

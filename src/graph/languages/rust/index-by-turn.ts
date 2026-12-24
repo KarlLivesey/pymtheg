@@ -10,6 +10,7 @@ import type {
   AddedLink,
   AnalyzedFile,
   Json,
+  LinkDraft,
   LinkResolution,
   ParseResult,
   ProjectAnalysisContext,
@@ -22,6 +23,7 @@ import {
   cratesOf,
   rootsOf,
   type RustAnalysisInput,
+  type RustRecord,
 } from "./index-input.js";
 import { remarkCallbacks, withRemarks } from "./index-remarks.js";
 import { noRemarks } from "./kept-decisions.js";
@@ -36,16 +38,41 @@ export type TakeFile = (
   decisions: { resolutions: LinkResolution[]; links: AddedLink[] },
 ) => void;
 
+/** A file's record with the links other files read, and how many more it has. */
+export type SharedRecord = RustRecord & { own: number };
+export type ByTurnInput = Pick<
+  RustAnalysisInput,
+  "projectId" | "contextFiles" | "dependencySources"
+> & { files: SharedRecord[] };
+
+/** The record without the links only its own file reads. The parser lists
+ * these last (parse.ts). */
+export function sharedRecord({ path, module, result }: RustRecord) {
+  const own = result.links.findIndex(({ kind }) => FILE_LOCAL_LINKS.has(kind));
+  const links = own < 0 ? result.links : result.links.slice(0, own);
+  return {
+    path,
+    module,
+    result: { ...result, links },
+    own: result.links.length - links.length,
+  };
+}
+/** The links `sharedRecord` leaves out. */
+export const ownLinks = ({ result: { links } }: RustRecord) =>
+  links.slice(links.findIndex(({ kind }) => FILE_LOCAL_LINKS.has(kind)) >>> 0);
+
+/**
+ * Analyses the whole project; `ownOf` gives the links left out of the file at
+ * a place of `files`, asked once for each, in order.
+ */
 export function analyzeByTurn(
   {
     projectId,
     files: listed,
     contextFiles: contexts,
     dependencySources,
-  }: Pick<
-    RustAnalysisInput,
-    "projectId" | "files" | "contextFiles" | "dependencySources"
-  >,
+  }: ByTurnInput,
+  ownOf: (index: number) => readonly LinkDraft[],
   take: TakeFile,
   linkProgress?: ProjectAnalysisContext["linkProgress"],
 ): {
@@ -53,7 +80,7 @@ export function analyzeByTurn(
   decisionCuts: number;
   dependencyReads?: [string, string][];
 } {
-  const files = pathOrder(listed),
+  const files = listed,
     contextFiles = pathOrder(contexts);
   const crates = cratesOf(contextFiles, files);
   const roots = rootsOf(crates);
@@ -65,17 +92,7 @@ export function analyzeByTurn(
     file.result.status === "failed"
       ? result
       : analysisInput({ path: file.path, result }, roots).result;
-  const sharedLinks = files.map(
-    ({ result: { links } }) =>
-      links.filter((link) => !FILE_LOCAL_LINKS.has(link.kind)).length,
-  );
-  const shared = files.map((file, i) =>
-    input(file, {
-      ...file.result,
-      // The parser lists them first (parse.ts).
-      links: file.result.links.slice(0, sharedLinks[i]),
-    }),
-  );
+  const shared = files.map((file) => input(file, file.result));
   const facts = files.map((file, i) =>
     fileFacts(projectId, { ...file, result: shared[i]! }),
   );
@@ -89,7 +106,7 @@ export function analyzeByTurn(
       const { links: drafts } = input(file, {
         ...file.result,
         symbols: [],
-        links: file.result.links.slice(sharedLinks[i]),
+        links: [...ownOf(i)],
       });
       const own = undecidedLinks(
         projectId,
@@ -149,7 +166,7 @@ export function analyzeByTurn(
       decide,
     ],
     turns(),
-    files.reduce((sum, { result }) => sum + result.links.length, 0),
+    files.reduce((sum, { result, own }) => sum + result.links.length + own, 0),
   );
   return {
     cuts: decide.runCuts ?? 0,
