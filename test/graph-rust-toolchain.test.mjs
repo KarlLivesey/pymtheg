@@ -11,7 +11,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { describe, test as nodeTest } from "node:test";
 import { formatGraph } from "../dist/cli/graph.js";
 import { executeGraph } from "../dist/graph/commands.js";
@@ -646,6 +646,13 @@ test("build scripts: an unfinished one withholds only the answers in or through 
     [KEY, `${"x".repeat(230)} FIRSTLINEsec`, HOLDS_VALUE],
     [KEY, `${"x".repeat(230)} ${KEY}`, `${"x".repeat(230)} $V`],
     [KEY, "FIRST\u0007LINE\u200dsec", HOLDS_VALUE],
+    [KEY, "bad MIDSECRET", HOLDS_VALUE],
+    // A path that is there, beside another in the same folder.
+    [
+      resolve("package.json"),
+      `no ${resolve("libfoo.so")} for ${resolve("package.json")}`,
+      `no ${resolve("libfoo.so")} for $V`,
+    ],
     ["build", "cannot build it", "cannot $V it"],
     ["a b c d", "abcd", HOLDS_VALUE],
     ["yes", "yes, no", "yes, no"],

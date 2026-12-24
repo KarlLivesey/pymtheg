@@ -8,6 +8,7 @@
  */
 import { randomBytes, randomUUID } from "node:crypto";
 import {
+  existsSync,
   linkSync,
   mkdirSync,
   readFileSync,
@@ -15,7 +16,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { readFile, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { isAbsolute, join } from "node:path";
 import { userConfigDirectory } from "../../../project/local-trust.js";
 import { hashParts } from "../../../shared/identity.js";
 import { cargoArtifacts } from "./cargo-units.js";
@@ -209,8 +210,15 @@ const debugForm = (value: string) =>
     .replace(/\t/g, "\\t")
     .replace(/\0/g, "\\0");
 
-/** What stays of a text however it was quoted, escaped or broken into lines. */
-const bare = (text: string) => text.replace(/[\s\p{Cc}\p{Cf}"'`\\]+/gu, "");
+/**
+ * What stays of a text however it was quoted, escaped, broken into lines or
+ * put in capitals (first those, as some small letters are two of them).
+ */
+const bare = (text: string) =>
+  text
+    .replace(/[\s\p{Cc}\p{Cf}"'`\\]+/gu, "")
+    .toUpperCase()
+    .toLowerCase();
 const PIECE = 8;
 /** A value as short as `1` or `yes` tells nothing, and is in every text. */
 const TELLS = 4;
@@ -220,11 +228,14 @@ const TELLS = 4;
  * stood; undefined if some of a value is still in it. A script can write a
  * value in any form, so the last look asks for less than the whole: any
  * piece of it, whatever is between its signs. What it encoded is not found.
+ * A path that is there on this machine is no secret, and shares its folders
+ * with others: it is replaced, but not looked for in pieces.
  */
 export function withoutValues(
   text: string,
   passed: Record<string, string>,
 ): string | undefined {
+  if (!Object.keys(passed).length) return text;
   const forms = Object.entries(passed)
     .flatMap(([name, value]) =>
       [value, debugForm(value), ...value.split(/\r?\n/)].map(
@@ -235,22 +246,24 @@ export function withoutValues(
     .sort(([, a], [, b]) => b.length - a.length);
   // All at once, so that no value is looked for in the name of another.
   const names = new Map(forms.map(([name, form]) => [form, name]));
-  const out = forms.length
-    ? text.replace(
-        new RegExp(
-          forms
-            .map(([, form]) => form.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"))
-            .join("|"),
-          "g",
-        ),
-        (form) => `$${names.get(form)!}`,
+  const written = forms.length
+    ? new RegExp(
+        forms
+          .map(([, form]) => form.replace(/[\\^$.*+?()[\]{}|/]/g, "\\$&"))
+          .join("|"),
+        "g",
       )
-    : text;
-  const left = bare(out);
+    : undefined;
+  const replaced = (by: (form: string) => string) =>
+    written ? text.replace(written, by) : text;
+  // Without the names: they are ours, not a piece of a value.
+  const left = bare(replaced(() => "$"));
   const pieces = new Set<string>();
   for (let at = 0; at + PIECE <= left.length; at++)
     pieces.add(left.slice(at, at + PIECE));
-  for (const value of Object.values(passed).map(bare)) {
+  for (const whole of Object.values(passed)) {
+    if (isAbsolute(whole) && existsSync(whole)) continue;
+    const value = bare(whole);
     if (value.length < TELLS) continue;
     if (value.length < PIECE) {
       if (left.includes(value)) return undefined;
@@ -259,5 +272,5 @@ export function withoutValues(
     for (let at = 0; at + PIECE <= value.length; at++)
       if (pieces.has(value.slice(at, at + PIECE))) return undefined;
   }
-  return out;
+  return replaced((form) => `$${names.get(form)!}`);
 }
