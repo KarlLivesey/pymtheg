@@ -3,7 +3,8 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { runtimeHashbang } from "./global-types.js";
-import { isMinified, MINIFIED } from "./minified.js";
+import { MINIFIED } from "./minified.js";
+import { walkedFile } from "./symbols-walk.js";
 import { isStackLimit } from "./nesting-limit.js";
 import { docBlockAbove, docAtStart } from "../../doc-comment.js";
 import type {
@@ -321,7 +322,7 @@ export function extractFile(
   addNotes(symbols, file.text, restore);
   return {
     status: diagnostics.length ? "partial" : "clean",
-    diagnostics: isMinified(file)
+    diagnostics: walkedFile(file).leavesOut
       ? [...diagnostics, { message: MINIFIED }]
       : diagnostics,
     symbols,

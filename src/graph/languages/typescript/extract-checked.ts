@@ -8,7 +8,7 @@ import { receiverArms, receiverStatistics } from "./receiver-arms.js";
 import { writtenReceiver } from "./receiver-written.js";
 import { libraryKey } from "./library.js";
 import { LOOKUP_BUDGET, objectProducers } from "./object-producers.js";
-import { isInLeftOut } from "./minified.js";
+import { isInLeftOut } from "./symbols-walk.js";
 import {
   anchorOf,
   bindingSpecifier,

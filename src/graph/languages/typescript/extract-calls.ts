@@ -2,7 +2,7 @@
 import ts from "typescript";
 import type { Json } from "../../types.js";
 import { mayAccept } from "./overloads.js";
-import { isInLeftOut } from "./minified.js";
+import { isInLeftOut } from "./symbols-walk.js";
 import { NAMES } from "./rename.js";
 import { anchorOf, keyOf, returnedFunction, unwrap } from "./symbols.js";
 import { constantFunction } from "./symbols-syntax.js";
@@ -178,8 +178,9 @@ export function callLinks(state: ExtractionState) {
         ? omittedArgumentResult(declaration)
         : undefined);
     const target = checked.targets[0]!;
-    if (!result || isInLeftOut(result) || anchorOf(result) !== result)
-      return undefined;
+    if (result && isInLeftOut(result))
+      return { targets: [], reason: "minified-code" };
+    if (!result || anchorOf(result) !== result) return undefined;
     return {
       ...checked,
       targets: [{ file: target.file, key: keyOf(result) }],

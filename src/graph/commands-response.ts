@@ -363,17 +363,23 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "Unresolved links may hide additional callers or paths; returned routes are observations, not a completeness proof.",
       files: [],
     });
-  // Read in part on purpose: said once for all, or for the file asked about.
-  const asked = response.data as {
-    path?: unknown;
-    symbol?: { file: string };
-  } | null;
+  // Read in part on purpose: said once for all, or for the files asked about.
+  type Item = { symbol?: { file: string } };
+  const asked = (response.data ?? {}) as Item & {
+    path?: string;
+    from?: Item["symbol"];
+    to?: Item["symbol"];
+    explore?: { symbols: Item[] };
+  };
+  const symbols = [asked.symbol, asked.from, asked.to].concat(
+    asked.explore?.symbols.map(({ symbol }) => symbol) ?? [],
+  );
+  const named = new Set([asked.path, ...symbols.map((symbol) => symbol?.file)]);
   const minified = files.filter(
     (file) =>
       file.status === "clean" &&
       file.diagnostic &&
-      (["index", "status"].includes(request.command) ||
-        file.path === (asked?.symbol?.file ?? asked?.path)),
+      (["index", "status"].includes(request.command) || named.has(file.path)),
   );
   if (minified.length)
     response.warnings.push({

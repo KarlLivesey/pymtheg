@@ -4,7 +4,7 @@ import type { LibraryTarget } from "../../types.js";
 import { LIB_ROOT } from "./project.js";
 import { propertyWriteKeys } from "./object-producers.js";
 import { bindingSpecifier, unwrap } from "./symbols.js";
-import { isInLeftOut } from "./minified.js";
+import { isInLeftOut } from "./symbols-walk.js";
 import {
   type Extraction,
   type ExtractionState,

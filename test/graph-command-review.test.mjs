@@ -279,10 +279,12 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     assert.equal(repaired.counts.partial, 0);
     assert.equal(repaired.sync.mode, "updated");
     // Minified code: the graph has what stands outside its function bodies,
-    // and says so. The same code on short lines is all there.
+    // and says so. The same code on short lines is all there, and so is code
+    // beside a long line of data or a long comment.
     const bundle = [
       "export function run(){return deep()}function deep(){return 1}",
       "export const made=(()=>{function hidden(){}return{hidden}})();",
+      "export const make=()=>{return function inner(){}};",
       ...Array.from(
         { length: 900 },
         (_, i) => `function f${i}(a){return a+${i}}`,
@@ -290,7 +292,16 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     ];
     await writeFile(
       join(root, "use.js"),
-      'import {run,made} from "./bundle.js";\nrun();\nmade.hidden();\n',
+      'import {run,made,make} from "./bundle.js";\nrun();\nmade.hidden();\nmake()();\n',
+    );
+    const numbers = "0,".repeat(11_000);
+    await writeFile(
+      join(root, "icon.tsx"),
+      `const label = () => "x";\nexport const Icon = () => (\n  <svg>\n    {/* <path d="${numbers}"/> */}\n    {label()}\n  </svg>\n);\n`,
+    );
+    await writeFile(
+      join(root, "table.js"),
+      `const bytes=[${numbers}];\nconst decode = (b) => b;\nexport function read(i) {\n  return decode(bytes[i]);\n}\n`,
     );
     const graph = (command, ...args) => executeGraph({ command, args, root });
     for (const [lines, minified] of [
@@ -303,6 +314,9 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
           .filter((warning) => warning.code === "minified-files")
           .flatMap((warning) => warning.files);
       const said = minified ? ["bundle.js"] : [];
+      const inside = minified
+        ? ["unresolved", "minified-code"]
+        : ["resolved", undefined];
       assert.deepEqual(await known("index"), said);
       assert.deepEqual(await known("file", "bundle.js"), said);
       assert.deepEqual(await known("file", "use.js"), []);
@@ -311,19 +325,31 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
       assert.deepEqual(
         data.links
           .filter((link) => link.kind === "calls")
-          .map((link) => [link.targetName, link.resolution, link.data?.reason]),
+          .map((link) => [link.targetName, link.resolution, link.data?.reason])
+          .sort(),
         [
+          ["(expression)", ...inside],
+          ["made.hidden", ...inside],
+          ["make", "resolved", undefined],
           ["run", "resolved", undefined],
-          minified
-            ? ["made.hidden", "unresolved", "minified-code"]
-            : ["made.hidden", "resolved", undefined],
         ],
       );
       const hidden = await graph("search", "hidden");
       assert.equal(hidden.data.matches.length > 0, !minified);
-      assert.deepEqual(await known("callers", "deep"), said);
-      const deep = await graph("callers", "deep");
-      assert.equal(deep.data.classCounts.definite, minified ? 0 : 1);
+      for (const query of [
+        ["callers", "deep"],
+        ["explore", "deep"],
+        ["path", "deep", "run"],
+      ])
+        assert.deepEqual(await known(...query), said);
+      for (const [name, count] of [
+        ["deep", minified ? 0 : 1],
+        ["label", 1],
+        ["decode", 1],
+      ]) {
+        const { classCounts } = (await graph("callers", name)).data;
+        assert.equal(classCounts.definite, count, name);
+      }
     }
   } finally {
     await rm(root, { recursive: true, force: true });
