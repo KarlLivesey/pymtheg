@@ -675,3 +675,57 @@ test("TypeScript re-index equals cold: edits inside functions of a file that pro
     typescriptModule(),
   );
 });
+
+test("TypeScript re-index equals cold: types that print alike and are not", async () => {
+  const api = (body) =>
+    `import { copy, ref, type Api, type Web } from "./h";\nexport function useThing(api: Api, web: Web) {\n  ${body}\n}\n`;
+  const mode = (body) =>
+    `export function mode() {\n  ${body}\n}\nexport function parsed(x: string) {\n  void x;\n  return 1;\n}\n`;
+  const read = (body) =>
+    `import * as lib from "not-installed";\nvoid lib;\nexport function read(x: string) {\n  ${body}\n}\n`;
+  const all = (value) => `return { value: ${value}, list: [${value}], later: () => ${value} };`;
+  const step = (name, edit) => ({ name, edit, scoped: true });
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/h.ts":
+        "export type Api = { a: { open(): void } };\nexport type Web = { b: { open(): void } };\nexport function ref<T>(value: T) {\n  return { value };\n}\ntype Copy<T> = { [K in keyof T]: T[K] };\nexport function copy<T>(value: T): Copy<{ value: T }> {\n  return { value };\n}\n",
+      "src/f.ts": api("void web;\n  return ref(api.a);"),
+      "src/g.ts":
+        'import type { useThing } from "./f";\ntype Thing = ReturnType<typeof useThing>;\ndeclare const thing: Thing;\nthing.value.open();\n',
+      "src/mode.ts": mode('return Math.random() ? "dark" : "light";'),
+      "src/pick.ts":
+        'import { mode } from "./mode";\ndeclare const box: { one: { one(): void }; two: { two(): void } };\nfunction pick(x: "dark" | "light"): { go(): void };\nfunction pick(x: string): { go(y?: number): void };\nfunction pick(x: string) {\n  void x;\n  return { go() {} };\n}\nlet m = mode();\nconst o = { mode: mode() };\npick(m).go();\npick(o.mode).go();\nvoid box;\n',
+      "src/read.ts": read("return lib.parse(x);"),
+      "src/reads.ts":
+        'import { read } from "./read";\nconst got = read("");\ngot.value.go();\ngot.list[0].go();\ngot.later().go();\ngot.go();\n',
+    },
+    [
+      step("another argument of a function elsewhere", {
+        "src/f.ts": api("void api;\n  return ref(web.b);"),
+      }),
+      step("in a mapped type", {
+        "src/f.ts": api("void web;\n  return copy(api.a);"),
+      }),
+      step("and its other argument", {
+        "src/f.ts": api("void api;\n  return copy(web.b);"),
+      }),
+      step("literals that no longer widen", {
+        "src/mode.ts": mode(
+          'return Math.random() ? ("dark" as const) : ("light" as const);',
+        ),
+      }),
+      step("and do", {
+        "src/mode.ts": mode('return Math.random() ? "dark" : "light";'),
+      }),
+      step("any in place of a type with an error", {
+        "src/read.ts": read("return JSON.parse(x);"),
+      }),
+      step("the same inside other types", {
+        "src/read.ts": read(all("lib.parse(x)")),
+      }),
+      step("and any there", { "src/read.ts": read(all("JSON.parse(x)")) }),
+    ],
+    typescriptModule(),
+  );
+});

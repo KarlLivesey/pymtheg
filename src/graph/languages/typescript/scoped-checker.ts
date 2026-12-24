@@ -2,16 +2,19 @@
 import ts from "typescript";
 import { mergedOverloads } from "./merged-overloads.js";
 import { surfaceTesting } from "./scoped-readers.js";
+import { typeIdentities, Undescribed } from "./type-identity.js";
 
 /** Nodes the checker surface reads per program before it gives up (counted). */
 export const SURFACE_STEPS = 200_000;
 
 /**
- * The checker surface of `fileName` in `program`: the printed inferred type
- * of every declaration outside function bodies without a written type (the
+ * The checker surface of `fileName` in `program`: what the inferred type is
+ * (type-identity.ts) of every declaration outside function bodies without a written type (the
  * return type of each signature, the type of each variable, property,
- * parameter, binding and object member), in source order. Undefined when the file is a script (its declarations are
- * global), when the checker exhausts its stack, or past SURFACE_STEPS.
+ * parameter, binding and object member), in source order. Undefined when the
+ * file is a script (its declarations are global), when the checker exhausts
+ * its stack, past SURFACE_STEPS, or where a type is not wholly described: the
+ * surface is then taken for another one.
  */
 export function checkerSurface(
   program: ts.Program,
@@ -21,10 +24,6 @@ export function checkerSurface(
 ): string | undefined {
   const source = program.getSourceFile(fileName);
   if (!source || !checker.getSymbolAtLocation(source)) return undefined;
-  const flags =
-    ts.TypeFormatFlags.NoTruncation |
-    ts.TypeFormatFlags.UseFullyQualifiedType |
-    ts.TypeFormatFlags.UseStructuralFallback;
   const out: string[] = [];
   let left = steps;
   const step = () => {
@@ -33,117 +32,23 @@ export function checkerSurface(
   /** Where a declaration is, or a refusal when a body of this file holds it. */
   const where = (declaration: ts.Node): string => {
     if (declaration.getSourceFile() !== source)
-      return `${declaration.getSourceFile().fileName}@${declaration.pos}`;
+      return `${declaration.getSourceFile().fileName}@${declaration.kind}:${declaration.pos}-${declaration.end}`;
     // A named declaration inside a function body (a local class, interface,
     // enum, type alias or function): its printed name can stand for
     // different declarations, and its members are not compared (C-38
     // review). An anonymous one (an object or type literal, a function or
-    // arrow expression, their members) is described here by its place, and
-    // `reach` compares its members and signatures.
+    // arrow expression, their members) is described here by its place, with
+    // all it holds (type-identity.ts).
     if (inBody(declaration) && !structural(declaration))
       throw new SurfaceLimit();
     return `here:${placeOf(declaration)}`;
   };
-  const seen = new Set<ts.Type>();
-  /**
-   * The declarations a type reaches: its symbol and alias, type arguments,
-   * union and intersection members, signatures, base types, and for a type
-   * this file declares or an anonymous type, its properties.
-   */
-  const reach = (type: ts.Type, into: string[]): void => {
-    if (seen.has(type)) return;
-    seen.add(type);
-    step();
-    const symbols = [type.aliasSymbol, type.getSymbol()].filter(
-      (symbol): symbol is ts.Symbol => !!symbol,
-    );
-    for (const symbol of symbols)
-      for (const declaration of symbol.declarations ?? [])
-        into.push(where(declaration));
-    for (const argument of type.aliasTypeArguments ?? []) reach(argument, into);
-    if (type.isUnionOrIntersection())
-      for (const part of type.types) reach(part, into);
-    if (!(type.flags & ts.TypeFlags.Object)) return;
-    const object = type as ts.ObjectType;
-    if (object.objectFlags & ts.ObjectFlags.Reference)
-      for (const argument of checker.getTypeArguments(type as ts.TypeReference))
-        reach(argument, into);
-    for (const kind of [ts.SignatureKind.Call, ts.SignatureKind.Construct])
-      for (const signature of checker.getSignaturesOfType(type, kind)) {
-        step();
-        if (signature.declaration) into.push(where(signature.declaration));
-        for (const parameter of signature.parameters)
-          reach(checker.getTypeOfSymbol(parameter), into);
-        if (signature.thisParameter)
-          reach(checker.getTypeOfSymbol(signature.thisParameter), into);
-        reach(checker.getReturnTypeOfSignature(signature), into);
-        // An inferred type predicate (`x is A`, TypeScript 5.5) narrows the
-        // caller's argument; its type is not part of the return type.
-        const predicate = checker.getTypePredicateOfSignature(signature);
-        if (predicate) {
-          into.push(
-            `predicate:${predicate.kind}:${predicate.parameterIndex ?? ""}`,
-          );
-          if (predicate.type) reach(predicate.type, into);
-        }
-      }
-    const declaredHere = symbols.some((symbol) =>
-      symbol.declarations?.some((d) => d.getSourceFile() === source),
-    );
-    if (!declaredHere && symbols.length) return;
-    if (object.objectFlags & (ts.ObjectFlags.Class | ts.ObjectFlags.Interface))
-      for (const base of checker.getBaseTypes(type as ts.InterfaceType) ?? [])
-        reach(base, into);
-    for (const property of checker.getPropertiesOfType(type)) {
-      step();
-      for (const declaration of property.declarations ?? [])
-        into.push(where(declaration));
-      reach(checker.getTypeOfSymbol(property), into);
-    }
-    // Index signatures: `{ [k: string]: Local }` reaches `Local`.
-    for (const info of checker.getIndexInfosOfType(type)) {
-      step();
-      if (info.declaration) into.push(where(info.declaration));
-      reach(info.keyType, into);
-      reach(info.type, into);
-    }
-  };
-  /** A type as printed, with the declarations it reaches. */
-  const describe = (type: ts.Type): string => {
-    const printed = checker.typeToString(type, undefined, flags);
-    // With NoTruncation the printer elides only a cycle, a type already
-    // printed further out (as `any`; reach() still walks it), or past a
-    // million characters, where the text is also cut and ends in `...`.
-    // That last is not a proof of anything. A `...` inside the text is a
-    // rest parameter, a spread binding or a variadic tuple.
-    // The printer stops expanding once its own length estimate passes a
-    // million characters; the text can then be shorter than that and need
-    // not end in `...`. Half that is far above any measured type.
-    if (printed.length >= 500_000 || printed.endsWith("..."))
-      throw new SurfaceLimit();
-    const reached: string[] = [];
-    reach(type, reached);
-    return `${printed} {${reached.join(" ")}}`;
-  };
-  /**
-   * What a signature tells callers beyond its parameters' written types: its
-   * return type, its type predicate (inferred for a function returning a
-   * boolean, TypeScript 5.5: `x is A`, with the narrowed type and what it
-   * reaches) and its `this` type.
-   */
-  const signatureFacts = (signature: ts.Signature): string => {
-    const parts = [describe(checker.getReturnTypeOfSignature(signature))];
-    const predicate = checker.getTypePredicateOfSignature(signature);
-    if (predicate)
-      parts.push(
-        `predicate ${predicate.kind} ${predicate.parameterIndex ?? ""} ${predicate.parameterName ?? ""} ${predicate.type ? describe(predicate.type) : ""}`,
-      );
-    if (signature.thisParameter)
-      parts.push(
-        `this ${describe(checker.getTypeOfSymbol(signature.thisParameter))}`,
-      );
-    return parts.join(" ");
-  };
+  const { describe, signature: signatureFacts } = typeIdentities(
+    checker,
+    where,
+    (declaration) => declaration.getSourceFile() === source,
+    step,
+  );
   // A type can be the same and rest on an overload chosen by an order nobody
   // wrote: members of it are then no definite targets.
   const { unordered } = mergedOverloads(checker);
@@ -194,7 +99,9 @@ export function checkerSurface(
     visit(source);
     if (!surfaceTesting.omit.has("implicit-return")) implicitReturns(source);
   } catch (error) {
-    if (error instanceof SurfaceLimit || error instanceof RangeError)
+    if (error instanceof SurfaceLimit ||
+      error instanceof Undescribed ||
+      error instanceof RangeError)
       return undefined;
     throw error;
   }
@@ -209,33 +116,34 @@ class SurfaceLimit extends Error {}
  */
 function placeOf(node: ts.Node): string {
   const parts: string[] = [];
-  for (let at: ts.Node | undefined = node; at && !ts.isSourceFile(at); ) {
-    const parent: ts.Node | undefined = at.parent;
-    const name = (at as ts.NamedDeclaration).name;
-    const kind = ts.SyntaxKind[at.kind];
-    if (
+  for (let at = node; at.parent; at = at.parent)
+    parts.push(labelsIn(at.parent).get(at) ?? `${ts.SyntaxKind[at.kind]}?`);
+  return parts.reverse().join("/");
+}
+const labels = new WeakMap<ts.Node, ReadonlyMap<ts.Node, string>>();
+/** The children of a node by kind and name, those alike by their order. */
+function labelsIn(parent: ts.Node): ReadonlyMap<ts.Node, string> {
+  const known = labels.get(parent);
+  if (known) return known;
+  const found = new Map<ts.Node, string>();
+  const alike = new Map<string, number>();
+  ts.forEachChild(parent, (child) => {
+    const { name } = child as ts.NamedDeclaration;
+    const written =
       name &&
       (ts.isIdentifier(name) ||
         ts.isPrivateIdentifier(name) ||
         ts.isStringLiteralLike(name) ||
         ts.isNumericLiteral(name))
-    )
-      parts.push(`${kind}:${name.text}`);
-    else {
-      let index = 0;
-      if (parent) {
-        let seen = 0;
-        const target = at;
-        ts.forEachChild(parent, (child) => {
-          if (child === target) index = seen;
-          if (child.kind === target.kind) seen++;
-        });
-      }
-      parts.push(`${kind}#${index}`);
-    }
-    at = parent;
-  }
-  return parts.reverse().join("/");
+        ? name.text
+        : undefined;
+    const label = `${ts.SyntaxKind[child.kind]}${written === undefined ? "" : `:${JSON.stringify(written)}`}`;
+    const order = alike.get(label) ?? 0;
+    alike.set(label, order + 1);
+    found.set(child, `${label}#${order}`);
+  });
+  labels.set(parent, found);
+  return found;
 }
 
 /**
