@@ -85,15 +85,20 @@ export function checkerSurface(
    * (`HasImplicitReturn`): object-producers.ts reads it from every file of
    * the program (`returned`: an implicit return contributes `undefined`),
    * and an edit inside a body (a trailing `throw` replaced by a call) can
-   * change it.
+   * change it. Not of the functions inside a body: a line before one moves
+   * it, and every file whose lookups can read one is extracted again with an
+   * edit inside a body (`walkers` in analysis-scoped.ts).
    */
   const implicitReturns = (node: ts.Node): void => {
     step();
-    if (ts.isFunctionLike(node) && (node as { body?: ts.Node }).body)
+    const body = ts.isFunctionLike(node) && (node as { body?: ts.Node }).body;
+    if (body)
       out.push(
         `implicit-return ${placeOf(node)} ${!!(node.flags & ts.NodeFlags.HasImplicitReturn)}`,
       );
-    ts.forEachChild(node, implicitReturns);
+    ts.forEachChild(node, (child) => {
+      if (child !== body) implicitReturns(child);
+    });
   };
   /** The types of members that bodies declare (JavaScript). */
   const members = (node: ts.Node): void => {

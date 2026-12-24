@@ -74,7 +74,7 @@ test(
           'mod inner {\n    include!(concat!(env!("SHARED"), "/given.rs"));\n}\npub fn uses() {\n    inner::given().side();\n}\n#[cfg(not(has_generated))]\npub fn off() {\n    crate::util::helper();\n}\n',
         "app/src/lib.rs":
           readFileSync(join(project, "app/src/lib.rs"), "utf8") +
-          '#[cfg(feature = "other")]\nmacro_rules! tell { ($($a:tt)*) => { eprintln!($($a)*) }; }\n#[cfg(not(feature = "other"))]\nmacro_rules! tell { ($($a:tt)*) => {}; }\npub fn left(_: &Left) {}\npub fn right(_: &Right) {}\n#[cfg(feature = "other")]\nmacro_rules! fix { ($e:expr) => { $crate::left(&$e) }; }\n#[cfg(not(feature = "other"))]\nmacro_rules! fix { ($e:expr) => { $crate::right(&$e) }; }\nmod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n' +
+          '#[cfg(feature = "other")]\nmacro_rules! tell { ($($a:tt)*) => { eprintln!($($a)*) }; }\n#[cfg(not(feature = "other"))]\nmacro_rules! tell { ($($a:tt)*) => {}; }\npub fn left(_: &Left) {}\npub fn right(_: &Right) {}\n#[cfg(feature = "other")]\nmacro_rules! fix { ($e:expr) => { $crate::left(&$e) }; }\n#[cfg(not(feature = "other"))]\nmacro_rules! fix { ($e:expr) => { $crate::right(&$e) }; }\npub trait Wide {\n    fn wide(&self);\n}\nimpl Wide for u8 {\n    fn wide(&self) {}\n}\nimpl Wide for i32 {\n    fn wide(&self) {}\n}\npub fn narrow(_: &u8) {}\nmacro_rules! hush { ($e:expr) => {}; }\nmacro_rules! narrowed { ($e:expr) => { $crate::narrow(&$e) }; }\npub mod named {\n    #[cfg(feature = "other")]\n    pub(crate) use hush as say;\n    #[cfg(not(feature = "other"))]\n    pub(crate) use narrowed as say;\n}\nmod configured;\nmod made;\nmod steps;\n#[cfg(feature = "fast")]\nmod fast;\nmacro_rules! twice { ($n:ident) => { pub fn $n() {} }; }\n#[cfg(not(feature = "fast"))]\ntwice!(picked);\n#[cfg(feature = "fast")]\ntwice!(picked);\ntwice!(single);\n' +
           // One that changes what a name means to code that does not ask for it.
           '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n' +
           // Asked for by one of two features, by a flag the build script
@@ -98,7 +98,7 @@ test(
           "fn main() {",
           'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
         ),
-        "app/src/fast.rs": `fn told(left: Option<crate::Left>) {\n    tell!("{}", 1);\n    left.map(|two| two.value());\n}\nfn fixed() {\n    let three = Default::default();\n    fix!(three);\n    three.value();\n}\nfn kept(left: Option<crate::Left>) {\n    left.map(|one| one.value());\n}\npub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n    platform::packet().data.width();\n    platform::Takes::takes(&platform::frame(), platform::held());\n}\nfn through(table: &platform::Table) {\n    use platform::Width as _;\n    table.keys().width();\n}\n// One each: what is in doubt in a function is so for all of it.\nfn turned() {\n    platform::turned().0.value();\n}\nfn left_out_0() {\n    platform::given().0.transport.value();\n}\nfn left_out_1() {\n    platform::plain().0.transport.value();\n}\nfn left_out_2() {\n    platform::bare().transport.value();\n}\nfn left_out_3() {\n    platform::alias().0.transport.value();\n}\nfn left_out_4() {\n    use platform::Shown as _;\n    platform::lent().0.shown();\n}\nfn left_out_5() {\n    platform::pooled().0.all[0].value();\n}\nfn left_out_6() {\n    platform::keyed().0.hasher().value();\n}\nfn alike_0() {\n    platform::tried().ok().unwrap().value();\n}\nfn alike_1() {\n    platform::sent().ok().unwrap().value();\n}\nfn alike_2() {\n    platform::hashed().into_iter().last().unwrap().value();\n}\nfn alike_3() {\n    platform::shared().unwrap().value();\n}\nfn literal() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let v = 1u8;\n    #[cfg(not(feature = "other"))]\n    let v = 1u16;\n    v.width();\n}\nfn called() {\n    use platform::Width as _;\n    crate::word().width();\n    crate::word().leading_zeros();\n}\nfn patterned() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let (p, _) = (1u8, 0);\n    #[cfg(not(feature = "other"))]\n    let p = 1u16;\n    p.width();\n    crate::single();\n}\nfn boxed() {\n    platform::client().backend.value();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
+        "app/src/fast.rs": `fn told(left: Option<crate::Left>) {\n    tell!("{}", 1);\n    left.map(|two| two.value());\n}\nfn fixed() {\n    let three = Default::default();\n    fix!(three);\n    three.value();\n}\nfn renamed() {\n    use crate::Wide as _;\n    let four = 1;\n    crate::named::say!(four);\n    four.wide();\n}\nmod nested {\n    use crate::Wide as _;\n    macro_rules! print { ($s:tt, $e:expr) => { crate::narrow(&$e) }; }\n    #[cfg(feature = "other")]\n    macro_rules! show { ($($a:tt)*) => {}; }\n    #[cfg(not(feature = "other"))]\n    macro_rules! show { ($($a:tt)*) => {{ print!($($a)*); }}; }\n    fn shown() {\n        let five = 1;\n        show!("{}", five);\n        five.wide();\n    }\n}\nfn kept(left: Option<crate::Left>) {\n    left.map(|one| one.value());\n}\npub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n    platform::packet().data.width();\n    platform::Takes::takes(&platform::frame(), platform::held());\n}\nfn through(table: &platform::Table) {\n    use platform::Width as _;\n    table.keys().width();\n}\n// One each: what is in doubt in a function is so for all of it.\nfn turned() {\n    platform::turned().0.value();\n}\nfn counted() {\n    platform::counted().0.value();\n}\nfn left_out_0() {\n    platform::given().0.transport.value();\n}\nfn left_out_1() {\n    platform::plain().0.transport.value();\n}\nfn left_out_2() {\n    platform::bare().transport.value();\n}\nfn left_out_3() {\n    platform::alias().0.transport.value();\n}\nfn left_out_4() {\n    use platform::Shown as _;\n    platform::lent().0.shown();\n}\nfn left_out_5() {\n    platform::pooled().0.all[0].value();\n}\nfn left_out_6() {\n    platform::keyed().0.hasher().value();\n}\nfn alike_0() {\n    platform::tried().ok().unwrap().value();\n}\nfn alike_1() {\n    platform::sent().ok().unwrap().value();\n}\nfn alike_2() {\n    platform::hashed().into_iter().last().unwrap().value();\n}\nfn alike_3() {\n    platform::shared().unwrap().value();\n}\nfn literal() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let v = 1u8;\n    #[cfg(not(feature = "other"))]\n    let v = 1u16;\n    v.width();\n}\nfn called() {\n    use platform::Width as _;\n    crate::word().width();\n    crate::word().leading_zeros();\n}\nfn patterned() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let (p, _) = (1u8, 0);\n    #[cfg(not(feature = "other"))]\n    let p = 1u16;\n    p.width();\n    crate::single();\n}\nfn boxed() {\n    platform::client().backend.value();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n\n[target.'cfg(not(target_family = "unix"))'.dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["win"] }\n`,
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
@@ -109,7 +109,7 @@ test(
         "platform/Cargo.toml":
           '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\nwin = []\n',
         "platform/src/lib.rs":
-          'pub struct Link<T = Http> {\n    pub transport: T,\n}\npub struct Http;\nimpl Http {\n    pub fn value(&self) {}\n}\npub struct Mocked;\nimpl Mocked {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Given = (Link<Mocked>, u8);\n#[cfg(not(feature = "alt"))]\npub type Given = (Link, u8);\n#[cfg(feature = "alt")]\npub type Plain = (Link, u8);\n#[cfg(not(feature = "alt"))]\npub type Plain = (Link<Mocked>, u8);\n#[cfg(feature = "alt")]\npub type Bare = Link<Mocked>;\n#[cfg(not(feature = "alt"))]\npub type Bare = Link;\npub fn given() -> Given {\n    todo!()\n}\npub fn plain() -> Plain {\n    todo!()\n}\npub fn bare() -> Bare {\n    todo!()\n}\npub type Via<T = Http> = Link<T>;\n#[cfg(feature = "alt")]\npub type Alias = (Via<Mocked>, u8);\n#[cfg(not(feature = "alt"))]\npub type Alias = (Via, u8);\npub fn alias() -> Alias {\n    todo!()\n}\npub struct East;\nimpl East {\n    pub fn value(&self) {}\n}\npub struct West;\nimpl West {\n    pub fn value(&self) {}\n}\npub type Swapped<X, Y> = (Y, X);\n#[cfg(feature = "alt")]\npub type Turned = Swapped<East, West>;\n#[cfg(not(feature = "alt"))]\npub type Turned = (East, West);\npub fn turned() -> Turned {\n    todo!()\n}\npub trait Shown {\n    fn shown(self);\n}\nimpl Shown for One {\n    fn shown(self) {}\n}\nimpl Shown for &One {\n    fn shown(self) {}\n}\n#[cfg(feature = "alt")]\npub type Lent = (&\'static One, u8);\n#[cfg(not(feature = "alt"))]\npub type Lent = (One, u8);\npub fn lent() -> Lent {\n    todo!()\n}\npub struct Pool<A, B = Vec<A>> {\n    pub one: A,\n    pub all: B,\n}\n#[cfg(feature = "alt")]\npub type Pooled = (Pool<One, Vec<Two>>, u8);\n#[cfg(not(feature = "alt"))]\npub type Pooled = (Pool<One>, u8);\npub fn pooled() -> Pooled {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Keyed = (std::collections::HashMap<u8, u8, One>, u8);\n#[cfg(not(feature = "alt"))]\npub type Keyed = (std::collections::HashMap<u8, u8>, u8);\npub fn keyed() -> Keyed {\n    todo!()\n}\npub struct Same;\nimpl Same {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Tried = Result<Same, &\'static str>;\n#[cfg(not(feature = "alt"))]\npub type Tried = Result<Same, String>;\npub fn tried() -> Tried {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Sent = Result<Same, Box<dyn std::error::Error + Send + Sync>>;\n#[cfg(not(feature = "alt"))]\npub type Sent = Result<Same, Box<dyn std::error::Error>>;\npub fn sent() -> Sent {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Hashed = std::collections::HashSet<Same, Two>;\n#[cfg(not(feature = "alt"))]\npub type Hashed = std::collections::HashSet<Same>;\npub fn hashed() -> Hashed {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Shared = Option<&\'static Same>;\n#[cfg(not(feature = "alt"))]\npub type Shared = Option<Same>;\npub fn shared() -> Shared {\n    todo!()\n}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\npub struct Client {\n    #[cfg(feature = "alt")]\n    pub backend: Box<One>,\n    #[cfg(not(feature = "alt"))]\n    pub backend: Two,\n}\npub fn client() -> Client {\n    todo!()\n}\npub trait Width {\n    fn width(&self);\n}\nimpl Width for [u8; 2] {\n    fn width(&self) {}\n}\nimpl Width for [u8; 4] {\n    fn width(&self) {}\n}\n#[cfg(feature = "alt")]\npub const WIDTH: usize = 2;\n#[cfg(not(feature = "alt"))]\npub const WIDTH: usize = 4;\nimpl Width for u8 {\n    fn width(&self) {}\n}\nimpl Width for u16 {\n    fn width(&self) {}\n}\npub struct Frame(\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u16,\n    #[cfg(feature = "alt")] pub u8,\n);\npub fn frame() -> Frame {\n    Frame(0, 0, 0)\n}\npub fn sized() -> [u8; WIDTH] {\n    [0; WIDTH]\n}\npub const WIDE: usize = 2;\npub const NARROW: usize = 4;\nimpl Width for [u32; WIDE] {\n    fn width(&self) {}\n}\nimpl Width for [u16; NARROW] {\n    fn width(&self) {}\n}\n#[derive(Default)]\npub struct Packet {\n    #[cfg(feature = "alt")]\n    pub data: [u32; WIDE],\n    #[cfg(not(feature = "alt"))]\n    pub data: [u16; NARROW],\n}\npub fn packet() -> Packet {\n    Packet::default()\n}\npub trait Takes<T> {\n    fn takes(&self, _: T) {}\n}\nimpl Takes<One> for Frame {\n    fn takes(&self, _: One) {}\n}\nimpl Takes<Two> for Frame {\n    fn takes(&self, _: Two) {}\n}\n#[cfg(feature = "alt")]\npub type Table = std::collections::HashMap<u8, u8>;\n#[cfg(not(feature = "alt"))]\npub type Table = std::collections::BTreeMap<u8, u8>;\nimpl Width for std::collections::hash_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\nimpl Width for std::collections::btree_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\n',
+          'pub struct Link<T = Http> {\n    pub transport: T,\n}\npub struct Http;\nimpl Http {\n    pub fn value(&self) {}\n}\npub struct Mocked;\nimpl Mocked {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Given = (Link<Mocked>, u8);\n#[cfg(not(feature = "alt"))]\npub type Given = (Link, u8);\n#[cfg(feature = "alt")]\npub type Plain = (Link, u8);\n#[cfg(not(feature = "alt"))]\npub type Plain = (Link<Mocked>, u8);\n#[cfg(feature = "alt")]\npub type Bare = Link<Mocked>;\n#[cfg(not(feature = "alt"))]\npub type Bare = Link;\npub fn given() -> Given {\n    todo!()\n}\npub fn plain() -> Plain {\n    todo!()\n}\npub fn bare() -> Bare {\n    todo!()\n}\npub type Via<T = Http> = Link<T>;\n#[cfg(feature = "alt")]\npub type Alias = (Via<Mocked>, u8);\n#[cfg(not(feature = "alt"))]\npub type Alias = (Via, u8);\npub fn alias() -> Alias {\n    todo!()\n}\npub struct East;\nimpl East {\n    pub fn value(&self) {}\n}\npub struct West;\nimpl West {\n    pub fn value(&self) {}\n}\npub type Swapped<X, Y> = (Y, X);\n#[cfg(feature = "alt")]\npub type Turned = Swapped<East, West>;\n#[cfg(not(feature = "alt"))]\npub type Turned = (East, West);\npub fn turned() -> Turned {\n    todo!()\n}\npub struct North;\nimpl North {\n    pub fn value(&self) {}\n}\npub struct South;\nimpl South {\n    pub fn value(&self) {}\n}\npub type Counted<const N: usize, X, Y> = (Y, X, [u8; N]);\n#[cfg(feature = "alt")]\npub type Count = Counted<3, North, South>;\n#[cfg(not(feature = "alt"))]\npub type Count = (South, North, [u8; 3]);\npub fn counted() -> Count {\n    todo!()\n}\npub trait Shown {\n    fn shown(self);\n}\nimpl Shown for One {\n    fn shown(self) {}\n}\nimpl Shown for &One {\n    fn shown(self) {}\n}\n#[cfg(feature = "alt")]\npub type Lent = (&\'static One, u8);\n#[cfg(not(feature = "alt"))]\npub type Lent = (One, u8);\npub fn lent() -> Lent {\n    todo!()\n}\npub struct Pool<A, B = Vec<A>> {\n    pub one: A,\n    pub all: B,\n}\n#[cfg(feature = "alt")]\npub type Pooled = (Pool<One, Vec<Two>>, u8);\n#[cfg(not(feature = "alt"))]\npub type Pooled = (Pool<One>, u8);\npub fn pooled() -> Pooled {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Keyed = (std::collections::HashMap<u8, u8, One>, u8);\n#[cfg(not(feature = "alt"))]\npub type Keyed = (std::collections::HashMap<u8, u8>, u8);\npub fn keyed() -> Keyed {\n    todo!()\n}\npub struct Same;\nimpl Same {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Tried = Result<Same, &\'static str>;\n#[cfg(not(feature = "alt"))]\npub type Tried = Result<Same, String>;\npub fn tried() -> Tried {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Sent = Result<Same, Box<dyn std::error::Error + Send + Sync>>;\n#[cfg(not(feature = "alt"))]\npub type Sent = Result<Same, Box<dyn std::error::Error>>;\npub fn sent() -> Sent {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Hashed = std::collections::HashSet<Same, Two>;\n#[cfg(not(feature = "alt"))]\npub type Hashed = std::collections::HashSet<Same>;\npub fn hashed() -> Hashed {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Shared = Option<&\'static Same>;\n#[cfg(not(feature = "alt"))]\npub type Shared = Option<Same>;\npub fn shared() -> Shared {\n    todo!()\n}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\npub struct Client {\n    #[cfg(feature = "alt")]\n    pub backend: Box<One>,\n    #[cfg(not(feature = "alt"))]\n    pub backend: Two,\n}\npub fn client() -> Client {\n    todo!()\n}\npub trait Width {\n    fn width(&self);\n}\nimpl Width for [u8; 2] {\n    fn width(&self) {}\n}\nimpl Width for [u8; 4] {\n    fn width(&self) {}\n}\n#[cfg(feature = "alt")]\npub const WIDTH: usize = 2;\n#[cfg(not(feature = "alt"))]\npub const WIDTH: usize = 4;\nimpl Width for u8 {\n    fn width(&self) {}\n}\nimpl Width for u16 {\n    fn width(&self) {}\n}\npub struct Frame(\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u16,\n    #[cfg(feature = "alt")] pub u8,\n);\npub fn frame() -> Frame {\n    Frame(0, 0, 0)\n}\npub fn sized() -> [u8; WIDTH] {\n    [0; WIDTH]\n}\npub const WIDE: usize = 2;\npub const NARROW: usize = 4;\nimpl Width for [u32; WIDE] {\n    fn width(&self) {}\n}\nimpl Width for [u16; NARROW] {\n    fn width(&self) {}\n}\n#[derive(Default)]\npub struct Packet {\n    #[cfg(feature = "alt")]\n    pub data: [u32; WIDE],\n    #[cfg(not(feature = "alt"))]\n    pub data: [u16; NARROW],\n}\npub fn packet() -> Packet {\n    Packet::default()\n}\npub trait Takes<T> {\n    fn takes(&self, _: T) {}\n}\nimpl Takes<One> for Frame {\n    fn takes(&self, _: One) {}\n}\nimpl Takes<Two> for Frame {\n    fn takes(&self, _: Two) {}\n}\n#[cfg(feature = "alt")]\npub type Table = std::collections::HashMap<u8, u8>;\n#[cfg(not(feature = "alt"))]\npub type Table = std::collections::BTreeMap<u8, u8>;\nimpl Width for std::collections::hash_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\nimpl Width for std::collections::btree_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\n',
         "app/src/steps.rs": [
           "pub struct Steps;",
           "impl Iterator for Steps {",
@@ -281,6 +281,9 @@ test(
           // An alias that uses its parameters in another order.
           ["platform::turned().0.value", undefined],
           ["platform::turned", "turned"],
+          // The same type, written once after a constant.
+          ["platform::counted().0.value", "impl South::value"],
+          ["platform::counted", "counted"],
           // A default that names another parameter.
           ["platform::pooled().0.all[0].value", undefined],
           ["platform::pooled", "pooled"],
@@ -290,6 +293,10 @@ test(
           ["table.keys().width", undefined],
           ["table.keys", undefined],
           ["three.value", undefined],
+          // A macro's name that is another macro's by build, and a standard
+          // one's that is the project's own.
+          ["four.wide", undefined],
+          ["five.wide", undefined],
           // After a macro of which no version leaves anything, unlike `fix`,
           // whose argument has another type in each.
           ["two.value", "impl Left::value"],
@@ -544,7 +551,7 @@ test(
 
 const SEL_CRATE = {
   "Cargo.toml":
-    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "host", "shared", "double"]\nresolver = "2"\n',
+    '[package]\nname = "sel"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\ndefault = ["fast"]\nfast = []\nextra = []\nmock = []\n[[bin]]\nname = "needs"\nrequired-features = ["extra"]\n[workspace]\nmembers = ["broken", "waits", "announces", "mentions", "host", "shared", "double"]\nresolver = "2"\n',
   // Built without its feature, the program is not the one Cargo runs.
   "src/bin/needs.rs": "fn main() {\n    sel::make();\n}\n",
   // One crate, built with another feature for the build script.
@@ -571,8 +578,26 @@ const SEL_CRATE = {
     '#[cfg(feature = "scripts")]\npub fn pick() {}\n#[cfg(not(feature = "scripts"))]\npub fn pick() {}\n#[cfg(not(feature = "own"))]\npub fn plain() {}\n#[cfg(scripted)]\npub fn printed() {}\n#[cfg(not(scripted))]\npub fn printed() {}\n',
   // A build script that fails: only its own package goes without answers.
   "broken/Cargo.toml":
-    '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\n',
-  "broken/build.rs": "fn main() { std::process::exit(1) }\n",
+    '[package]\nname = "broken"\nversion = "0.1.0"\nedition = "2021"\nlinks = "broken"\n',
+  // Its own script needs what that one prints, so it never starts.
+  "waits/Cargo.toml":
+    '[package]\nname = "waits"\nversion = "0.1.0"\nedition = "2021"\n[dependencies]\nbroken = { path = "../broken" }\n',
+  // Two that need a variable of the user's: one says so to Cargo, one only
+  // as it fails.
+  "announces/Cargo.toml":
+    '[package]\nname = "announces"\nversion = "0.1.0"\nedition = "2021"\n',
+  "announces/build.rs":
+    'fn main() {\n    println!("cargo:rerun-if-env-changed=MOON_HOME");\n    println!("cargo:rerun-if-env-changed=MOON_KEY");\n    if let Ok(key) = std::env::var("MOON_KEY") {\n        println!("cargo:rustc-cfg=key=\\"{key}\\"");\n        println!("cargo:rustc-env=MOON_KEY={key}");\n        println!("cargo:rerun-if-changed=/far/{key}");\n    }\n    assert!(std::env::var_os("MOON_HOME").is_some());\n}\n',
+  "announces/src/lib.rs": "pub fn announces() {}\n",
+  "mentions/Cargo.toml":
+    '[package]\nname = "mentions"\nversion = "0.1.0"\nedition = "2021"\n',
+  "mentions/build.rs":
+    'fn main() {\n    std::env::var_os("MOON_PATH").expect("no moon; try setting `MOON_PATH`");\n}\n',
+  "mentions/src/lib.rs": "pub fn mentions() {}\n",
+  "waits/build.rs": "fn main() {}\n",
+  "waits/src/lib.rs": "pub fn waits() {}\n",
+  "broken/build.rs":
+    'fn main() {\n    println!("cargo:rerun-if-changed=build.rs");\n    eprintln!("The moon\\u{7} is missing in {}.", std::env::var("CARGO_MANIFEST_DIR").unwrap());\n    panic!("no moon in {}, see RUSTC_WRAPPER", std::env::var("MOON_HOME").unwrap_or_default());\n}\n',
   "broken/src/lib.rs":
     "pub fn one() {}\npub fn two() { Iterator::for_each([1].iter(), |_| one()); }\n",
   "src/lib.rs": [
@@ -740,7 +765,14 @@ test(
   "real rust-analyzer: a cfg-selected name is decided for the active configuration and labelled seen; a warm re-index stores the cold index's rows",
   needsAnalyzer,
   async (t) => {
-    const environment = await ownCargoHome(t);
+    // The last would have Cargo run a program that is not there.
+    const environment = {
+      ...(await ownCargoHome(t)),
+      MOON_HOME: "/far/moon",
+      MOON_PATH: "/far/moon/bin",
+      MOON_KEY: "tellNobody",
+      RUSTC_WRAPPER: "/far/wrapper",
+    };
     await scratch(async (root) => {
       const project = join(root, "sel");
       writeProject(join(root, "registry"), REGISTRY);
@@ -767,6 +799,15 @@ test(
       assert.equal(dump.state.state, "used", JSON.stringify(dump.state));
       assert.deepEqual(dump.state.degraded, [
         "build script of broken did not finish",
+        "build script of waits did not finish",
+      ]);
+      assert.deepEqual(dump.state.unfinishedScripts, [
+        {
+          package: "broken",
+          reason:
+            "The moon is missing in broken. … no moon in $MOON_HOME, see RUSTC_WRAPPER",
+          waiting: 1,
+        },
       ]);
       assert.ok(
         !dump.links.some(
@@ -956,6 +997,19 @@ test(
       });
       assert.equal(warm.state.state, "used");
       sameRows(warm, cold);
+      // Started where the variables are not set, as a server can be: the run
+      // that had them is kept.
+      const { MOON_HOME, MOON_PATH, MOON_KEY, ...bare } = environment;
+      assert.ok(MOON_HOME && MOON_PATH);
+      // What a script prints to Cargo stays in the run's own record.
+      assert.ok(!JSON.stringify([warm, cold]).includes(MOON_KEY));
+      for (const name of ["warm.sqlite", "cold.sqlite"])
+        assert.ok(!readFileSync(join(root, name)).includes(MOON_KEY));
+      const elsewhere = await index(project, root, {
+        ...options,
+        environment: bare,
+      });
+      assert.equal(elsewhere.state.cached, true);
       // What only rust-analyzer knows goes with it.
       const items = (of) => of.links.filter((l) => l.data?.macroCall).length;
       const without = await index(project, root, {
@@ -1007,6 +1061,7 @@ test(
         "b/.cargo/config.toml": `${source}[env]\n"DATA.DIR" = { value = "data", relative = true }\n`,
       });
       const several = await index(roots, root, { environment });
+      assert.ok(!("unfinishedScripts" in several.state));
       const answer = (file, name) => {
         const l = several.links.find(
           (x) => x.file === file && x.targetName === name,

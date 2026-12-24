@@ -21,6 +21,11 @@ import type { Expansions } from "./toolchain-expansions.js";
 import type { InactiveRanges } from "./toolchain-inactive.js";
 import type { PackageBuilds } from "./toolchain-project-file.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
+import {
+  variablesNow,
+  type Environment,
+  type ScriptVariables,
+} from "./toolchain-script-variables.js";
 
 /** The SCIP index is read whole; a larger one is reported. */
 export const SCIP_LIMIT = 1024 * 1024 * 1024;
@@ -52,6 +57,8 @@ export interface RunControls {
    * have; without it such a record is as good as a new one.
    */
   joined?: boolean;
+  /** See `ToolchainRequest.scriptsSince`. */
+  scriptsSince?: number;
 }
 
 /**
@@ -73,6 +80,8 @@ export interface ResolvedInputs {
    * cache is not.
    */
   registry?: { cargoHome: string; packages: string[] };
+  /** The environment variables the build scripts named. */
+  variables?: ScriptVariables;
 }
 
 /**
@@ -119,7 +128,11 @@ const readdirSafe = (dir: string): string[] => {
 };
 
 /** The fingerprint of resolved inputs as they are now. */
-export function inputsFingerprint(inputs: ResolvedInputs): string {
+export function inputsFingerprint(
+  inputs: ResolvedInputs,
+  /** Where this process was started; empty: as the run was. */
+  user: Environment,
+): string {
   const fileListing = (path: string): string => {
     const info = statSync(path, { throwIfNoEntry: false });
     if (!info) return "absent";
@@ -144,6 +157,9 @@ export function inputsFingerprint(inputs: ResolvedInputs): string {
       .sort()
       .map((file) => `${file}\u0000${fileListing(file)}`),
     ...(inputs.registry ? ["registry", registryState(inputs.registry)] : []),
+    ...(inputs.variables
+      ? ["variables", variablesNow(inputs.variables, user)]
+      : []),
   );
 }
 
@@ -269,9 +285,10 @@ export async function readAnalyzerCache(
 export async function resolvedKey(
   workDir: string,
   key: string,
-  controls: RunControls = {},
-  signal?: AbortSignal,
-  expectedCacheIdentity?: string,
+  controls: RunControls,
+  signal: AbortSignal | undefined,
+  expectedCacheIdentity: string | undefined,
+  user: Environment,
 ): Promise<string | null> {
   try {
     const entry = await readAnalyzerCache(
@@ -290,7 +307,7 @@ export async function resolvedKey(
       return null;
     if (!entry) return key;
     return entry.record.inputs
-      ? hashParts(key, inputsFingerprint(entry.record.inputs))
+      ? hashParts(key, inputsFingerprint(entry.record.inputs, user))
       : key;
   } catch {
     signal?.throwIfAborted();
@@ -351,9 +368,11 @@ export async function writeAnalyzerCache(
 ): Promise<string> {
   const tmp = randomUUID();
   const metadata = JSON.stringify(record);
-  await writeFile(`${stem}.${tmp}.partial`, scip);
+  // For the user alone: what build scripts print to Cargo is in the record.
+  const mode = 0o600;
+  await writeFile(`${stem}.${tmp}.partial`, scip, { mode });
   await rename(`${stem}.${tmp}.partial`, `${stem}.scip`);
-  await writeFile(`${stem}.json.${tmp}.partial`, metadata);
+  await writeFile(`${stem}.json.${tmp}.partial`, metadata, { mode });
   await rename(`${stem}.json.${tmp}.partial`, `${stem}.json`);
   const metadataHash = createHash("sha256").update(metadata).digest("hex");
   const cacheIdentity = hashParts(metadataHash, record.scipHash);

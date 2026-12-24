@@ -29,6 +29,7 @@ import {
   readFile,
   realpath,
   rm,
+  stat,
   utimes,
   writeFile,
 } from "node:fs/promises";
@@ -89,6 +90,8 @@ import {
 } from "./toolchain-expansions.js";
 import { metadataOnlyMacros } from "./toolchain-macros.js";
 import type { ScriptGap } from "./toolchain-script-gaps.js";
+import { shortened, whyUnfinished } from "./toolchain-script-messages.js";
+import { lacksVariables } from "./toolchain-script-variables.js";
 
 export {
   ANALYZER_CONFIG,
@@ -181,7 +184,7 @@ export async function runAnalyzer(
   /** Source first, or a query's sync: a miss starts no run and answers `pending`. */
   cacheOnly = false,
 ): Promise<AnalyzerRun | Unavailable | { pending: true }> {
-  await mkdir(workDir, { recursive: true });
+  await mkdir(workDir, { recursive: true, mode: 0o700 });
   const {
     key,
     crateCache,
@@ -224,7 +227,9 @@ export async function runAnalyzer(
       // Sol review of 3d7fe37e, item 3: a source Cargo resolved outside the
       // checkout, or a build script's declared input, that changed since
       // makes the cached index stale: run again.
-      const now = record.inputs ? inputsFingerprint(record.inputs) : undefined;
+      const now = record.inputs
+        ? inputsFingerprint(record.inputs, install.user)
+        : undefined;
       const current = now === undefined ? key : hashParts(key, now);
       noteKey?.(current);
       signal?.throwIfAborted();
@@ -233,6 +238,13 @@ export async function runAnalyzer(
         (expectedKey === undefined || current === expectedKey) &&
         (now === undefined || now === record.inputsFingerprint)
       ) {
+        if (
+          controls.scriptsSince !== undefined &&
+          (record.scriptGaps?.length ||
+            lacksVariables(record.inputs?.variables ?? {}, install.user)) &&
+          (await stat(`${stem}.json`)).mtimeMs < controls.scriptsSince
+        )
+          throw Error("its build scripts are to run again");
         // An entry from before inactive ranges were kept is a miss.
         if (!record.inactive) throw Error("no inactive ranges");
         if (controls.joined && record.builds?.some(({ asks }) => !asks))
@@ -510,11 +522,14 @@ export async function runAnalyzer(
       "sysroot" in recording
         ? await builtProject(install, env, options, limitMs, {
             cargoRun,
+            folder: run,
+            outputs: target,
             project,
             sysroot: recording.sysroot,
             target: manifest ? buildFor : undefined,
             buildFor,
             features,
+            shorten: shortened(runReal, install.base.HOME),
           })
         : undefined;
     const readsCargo = !hasAnalyzerProject(project, manifest ?? "Cargo.toml");
@@ -616,6 +631,9 @@ export async function runAnalyzer(
       folders: [...resolvedFolders].sort(),
       files: [...resolvedFiles].sort(),
       ...(registry ? { registry } : {}),
+      ...(Object.keys(built?.variables ?? {}).length
+        ? { variables: built!.variables }
+        : {}),
     };
     if (registry && registryState(registry) !== registryAtResolve)
       return {
@@ -643,7 +661,8 @@ export async function runAnalyzer(
         unavailable:
           "the declared native inputs changed during the Rust toolchain run",
       };
-    const fingerprint = inputsFingerprint(inputs);
+    // As the run was: a variable it did not pass, only named, changes the key.
+    const fingerprint = inputsFingerprint(inputs, {});
     let cacheIdentity: string | undefined;
     // A package's checkout folders, relative to the project; a package
     // whose folder Cargo did not report cannot be scoped, so the whole
@@ -663,6 +682,7 @@ export async function runAnalyzer(
       else
         scriptGaps.push({
           package: name,
+          ...whyUnfinished(name, built?.failures),
           folders: dirs
             .map(inProject)
             .filter((dir): dir is string => dir !== undefined),

@@ -202,6 +202,20 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
     // An interface is written for it, whatever its own argument is.
     "declare function wrapped<T>(value: T): Nested<Box<T>>;",
     "wrapped(use(px, py).open()).same();",
+    // A member written as the alias's parameter has the argument's type.
+    "wrapped(use(px, py).open()).not.same();",
+    "interface Held<T> extends Same<Box<T>> { held: Box<T>; it: T }",
+    "declare function holder<T>(value: T): AndNot<Held<Box<T>>>;",
+    "holder(use(px, py).open()).not.it.same();",
+    // Not where the argument is inferred, or hides another of its places.
+    "inferred(use(px, py).open()).not.open();",
+    "type Pair<A, B> = A & { not: B };",
+    "declare function hiding<T>(value: T): Pair<Pair<Box<X>, T>, X>;",
+    "hiding(use(px, py).open()).not.open();",
+    "type Either<T> = { not: T extends string ? never : T; at: { it: T }['it'] };",
+    "declare function either<T>(value: T): Either<T>;",
+    "either(use(px, py).open()).not.open();",
+    "either(use(px, py).open()).at.open();",
     // What is only inferred for one is X or Y, by the order.
     "inferred(use(px, py).open()).open();",
     "",
@@ -215,6 +229,15 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       ),
       `declare function top<T>(value: T): Level${levels}<Box<T>>;`,
       "top(use(px, py).open()).same();",
+      // Every interface passes three parameters on, a level for each five.
+      "interface Pass0<A, B, C> { it: A }",
+      ...Array.from(
+        { length: levels / 5 },
+        (_, at) =>
+          `interface Pass${at + 1}<A, B, C> extends Pass${at}<A, B, C> {}`,
+      ),
+      `declare function pass<T>(value: T): Pass${levels / 5}<Box<T>, T, T>;`,
+      "pass(use(px, py).open()).it.same();",
       "",
     ].join("\n");
   const followed = [];
@@ -286,6 +309,23 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
             ["method:Box.same"],
           );
           assert.equal(last(".open").reason, "receiver-unverified");
+          const written = (end) =>
+            calls.filter(({ range }) =>
+              unwritten.slice(0, range.end).endsWith(end),
+            );
+          for (const end of [".not.same", ".not.it.same"]) {
+            const [{ data }] = written(end);
+            assert.equal(data.reason, undefined, end);
+            assert.deepEqual(
+              data.targets.map(({ key }) => key),
+              ["method:Box.same"],
+            );
+          }
+          const withheld = [...written(".not.open"), ...written(".at.open")];
+          assert.deepEqual(
+            withheld.map(({ data }) => data.reason),
+            Array(4).fill("receiver-unverified"),
+          );
           const merges = calls.filter(({ targetName }) =>
             targetName.endsWith(".close"),
           );
@@ -311,13 +351,16 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
             data.targets.map(({ key }) => key),
             ["method:Box.same"],
           );
-          followed.push(statistics.aliasesFollowed);
+          const { aliasesFollowed, scopesAnswered } = statistics;
+          followed.push([aliasesFollowed, scopesAnswered]);
           if (levels < 20) return;
-          const [five, ten, twenty] = followed
-            .slice(1)
-            .map((count, at) => count - followed[at]);
-          assert.ok(ten > five, `${five} ${ten} ${twenty}`);
-          assert.equal(twenty - ten, 2 * (ten - five));
+          for (const counted of [0, 1]) {
+            const [five, ten, twenty] = followed
+              .slice(1)
+              .map((counts, at) => counts[counted] - followed[at][counted]);
+            assert.ok(ten > five, `${five} ${ten} ${twenty}`);
+            assert.equal(twenty - ten, 2 * (ten - five));
+          }
         },
       })),
       { name: "without them", edit: { "src/unwritten.ts": unwritten } },
@@ -490,7 +533,8 @@ export class Job {\n  item: A;\n  constructor() {\n    this.item = new A();\n  }
   run(flag: boolean) {\n    if (flag) return;\n    void this.item;\n  }\n}
 export function give(flag: boolean) {\n  const size = 1;\n  return { size, left: flag ? new A() : new A() };\n}
 export function pick() {\n  return made;\n}
-export const end = () => {\n  void 0;\n};\n`;
+export const end = () => {\n  void 0;\n};
+export const flat = (list: string[]): string => {\n  const all = list.map((one) => {\n    return one;\n  });\n  return all.join();\n};\n`;
   const edit = (from, to) => {
     assert.ok(f.includes(from), from);
     return { "src/f.ts": f.replace(from, to) };
@@ -502,6 +546,8 @@ export const end = () => {\n  void 0;\n};\n`;
     `class Wide {\n  go() {}\n}\nclass Wider {\n  go() {}\n}\nfunction makeWide() {\n  return ${made};\n}\n`;
   const old = (member, given) =>
     `function Old() {\n  this.name = "";\n  ${member}\n}\nfunction init() {\n  ${given}\n}\ninit();\nexports.Old = Old;\nexports.first = "";\n`;
+  const inner = (gives, stops) =>
+    `export function make() {\n  return { go() {} };\n}\nexport function holder() {\n  const inner = (): ReturnType<typeof make> | undefined => {\n    ${gives}\n  };\n  const stop = () => {\n    ${stops}\n  };\n  return { gate: inner(), stop };\n}\n`;
   // Files that see f.ts: sees.ts, far.ts, and look.ts, which looks up what
   // makes an object. Of \`end\` a caller sees whether it comes back.
   await equalAfterEdits(
@@ -528,8 +574,34 @@ export const end = () => {\n  void 0;\n};\n`;
         'import { pick } from "./f";\nconst other = { go() {} };\nconst one = Math.random() ? pick() : other;\none.go();\n',
       "src/apart.ts":
         "function made() {}\nconst tools = { run: made };\ntools.run();\n",
+      "src/inner.ts": inner("return make();", ""),
+      // What `gate` is rests on whether an inner function's end is reached,
+      // which its written type does not say, and `left` on one whose type does.
+      "src/gates.ts":
+        'import { holder } from "./inner";\nfunction backup() {\n  return { go() { return 2; } };\n}\nconst { gate = backup() } = holder();\ngate.go();\ndeclare const left: [ReturnType<ReturnType<typeof holder>["stop"]>] extends [never] ? ReturnType<typeof backup> : string;\nleft.go();\n',
     },
     [
+      {
+        name: "whether an inner function's end is reached",
+        edit: {
+          "src/inner.ts": inner("if (Math.random()) return make();", ""),
+        },
+        scoped: true,
+      },
+      {
+        name: "never, and its type says so",
+        edit: {
+          "src/inner.ts": inner(
+            "if (Math.random()) return make();",
+            "throw 0;",
+          ),
+        },
+        scoped: true,
+      },
+      {
+        name: "all undone",
+        edit: { "src/inner.ts": inner("return make();", "") },
+      },
       {
         name: "a local in a method that gives nothing",
         edit: edit(
@@ -538,9 +610,15 @@ export const end = () => {\n  void 0;\n};\n`;
         ),
         scoped: true,
         compared: false,
-        // And apart.ts, which looks an object up and sees none of them: a
+        // And apart.ts and gates.ts, which look objects up and see none of it: a
         // lookup can follow a value into any file, found or not.
-        extracted: 5,
+        extracted: 6,
+      },
+      {
+        name: "a line before a callback, which moves it",
+        edit: edit("const all", "const added = 1;\n  void added;\n  const all"),
+        scoped: true,
+        extracted: 6,
       },
       {
         name: "the body of a constructor",

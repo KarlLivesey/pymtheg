@@ -15,6 +15,15 @@ import { markedVersion, sharedKeys, type Metadata } from "./toolchain-cargo.js";
 import type { CargoRunFacts, RunOptions } from "./toolchain-cargo-run.js";
 import { cancelled, type RustInstallation } from "./toolchain-install.js";
 import {
+  withoutValues,
+  withScriptVariables,
+  type ScriptVariables,
+} from "./toolchain-script-variables.js";
+import {
+  scriptFailures,
+  type ScriptFailure,
+} from "./toolchain-script-messages.js";
+import {
   buildOutputs,
   packageBuilds,
   projectFile,
@@ -29,6 +38,10 @@ export interface BuiltProject {
   packages: PackageBuilds[];
   /** What the build should have made and has not. */
   missing: { scripts: string[]; macros: string[] };
+  /** Why, for the scripts that failed. */
+  failures: Map<string, ScriptFailure>;
+  /** The variables the scripts named, for the run's key. */
+  variables: ScriptVariables;
   /** The packages an index made from the file still names alike. */
   ambiguousCrates: string[];
 }
@@ -76,12 +89,15 @@ async function configuredEnvironment(
 
 /** The project file, or undefined when rust-analyzer must do it all itself. */
 export async function builtProject(
-  install: Pick<RustInstallation, "cargo">,
+  install: Pick<RustInstallation, "cargo" | "user">,
   env: Record<string, string>,
   options: RunOptions,
   limitMs: number | undefined,
   run: {
     cargoRun: CargoRunFacts;
+    /** Kept between runs, as its target folder is. */
+    folder: string;
+    outputs: string;
     project: string;
     sysroot: string;
     /** Only a selected manifest names its target to Cargo. */
@@ -89,6 +105,8 @@ export async function builtProject(
     /** The target it builds for in any case. */
     buildFor: string;
     features: readonly string[];
+    /** Takes the run's own folders and the user's home out of a message. */
+    shorten: (text: string) => string;
   },
 ): Promise<BuiltProject | undefined> {
   const { metadata, cfg, cfgFlags, partial } = run.cargoRun;
@@ -99,26 +117,42 @@ export async function builtProject(
   // unit that fails leaves the others to finish. Cargo keeps that option for
   // nightly; its own switch lets a stable one take it without telling rustc,
   // whose nightly features would change what a build script finds.
-  const check = await runProcess(
-    install.cargo,
-    [
-      "check",
-      "--quiet",
-      "--workspace",
-      "--all-targets",
-      "--message-format=json",
-      "--keep-going",
-      ...(run.target ? ["--target", run.target] : []),
-      ...run.features,
-      "--compile-time-deps",
-      "-Zunstable-options",
-    ],
-    {
-      ...options(limitMs),
-      env: { ...env, __CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS: "nightly" },
+  const {
+    built: check,
+    variables,
+    passed,
+  } = await withScriptVariables(
+    { folder: run.folder, target: run.outputs },
+    env,
+    install.user,
+    async (given) => {
+      const result = await runProcess(
+        install.cargo,
+        [
+          "check",
+          "--quiet",
+          "--workspace",
+          "--all-targets",
+          "--message-format=json",
+          "--keep-going",
+          ...(run.target ? ["--target", run.target] : []),
+          ...run.features,
+          "--compile-time-deps",
+          "-Zunstable-options",
+        ],
+        {
+          ...options(limitMs),
+          env: {
+            ...given,
+            ...env,
+            __CARGO_TEST_CHANNEL_OVERRIDE_DO_NOT_USE_THIS: "nightly",
+          },
+        },
+      );
+      cancelled(result);
+      return result;
     },
   );
-  cancelled(check);
   // Cargo ends every build it started with this line, a failed one too.
   if (
     check.kind !== "exited" ||
@@ -133,12 +167,23 @@ export async function builtProject(
     cfgFlags,
     env: configured,
   };
+  const missing = unbuilt(run.cargoRun.units, metadata, workspace.outputs);
   return {
     file: projectFile([workspace], {
       sysroot: run.sysroot,
       cargo: install.cargo,
     }),
-    missing: unbuilt(run.cargoRun.units, metadata, workspace.outputs),
+    missing,
+    failures: scriptFailures(
+      check.stderr,
+      missing.scripts,
+      metadata,
+      (text) => {
+        const own = withoutValues(text, passed);
+        return own === undefined ? undefined : run.shorten(own);
+      },
+    ),
+    variables,
     ambiguousCrates: sharedKeys(metadata, markedVersion),
     packages: packageBuilds(
       workspace,

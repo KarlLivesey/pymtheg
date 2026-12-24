@@ -23,6 +23,7 @@ import {
   uninstalledTarget,
 } from "./languages/rust/toolchain-roots.js";
 import { verifyRustInputs } from "./languages/rust/toolchain-inputs.js";
+import type { UnfinishedScript } from "./languages/rust/toolchain-script-gaps.js";
 import type { RustInputs } from "../shared/config.js";
 import { matchesPattern } from "./registry.js";
 
@@ -65,6 +66,8 @@ export interface ToolchainModuleState {
    * packages are withheld, the rest are used.
    */
   degraded?: string[];
+  /** Rust: the build scripts among them that failed, and what each said. */
+  unfinishedScripts?: UnfinishedScript[];
   /**
    * Rust: the second pass, over code the default configuration does not
    * compile: the files it leaves out whole, and whether the pass was used
@@ -75,6 +78,7 @@ export interface ToolchainModuleState {
     state: string;
     reason?: string;
     degraded?: string[];
+    unfinishedScripts?: UnfinishedScript[];
   };
   /**
    * Rust, with the all-features pass off: how many skipped files only a
@@ -230,11 +234,18 @@ function rustState(
       : {}),
     ...(available.allFeatures && typeof available.allFeatures === "object"
       ? {
-          allFeatures: (({ files, state, reason, degraded }) => ({
+          allFeatures: (({
+            files,
+            state,
+            reason,
+            degraded,
+            unfinishedScripts,
+          }) => ({
             files,
             state,
             ...(reason === undefined ? {} : { reason }),
             ...(degraded ? { degraded: degraded.slice(0, 20) } : {}),
+            ...(unfinishedScripts ? { unfinishedScripts } : {}),
           }))(
             available.allFeatures as NonNullable<
               ToolchainModuleState["allFeatures"]
@@ -244,6 +255,9 @@ function rustState(
       : {}),
     ...(Array.isArray(available.degraded)
       ? { degraded: (available.degraded as string[]).slice(0, 20) }
+      : {}),
+    ...(Array.isArray(available.unfinishedScripts)
+      ? { unfinishedScripts: available.unfinishedScripts as UnfinishedScript[] }
       : {}),
     ...(typeof available.expansionsUnavailable === "string"
       ? { expansionsUnavailable: available.expansionsUnavailable }
@@ -500,7 +514,13 @@ export async function rustToolchainKey(
       prepared,
       signal,
     );
-    return await resolvedRustRouteKey(dir, key, signal, expectedCacheIdentity);
+    return await resolvedRustRouteKey(
+      dir,
+      key,
+      signal,
+      expectedCacheIdentity,
+      install.user,
+    );
   } catch (error) {
     signal?.throwIfAborted();
     void error;
