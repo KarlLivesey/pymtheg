@@ -574,10 +574,11 @@ may be UTF-8 or UTF-16 with a byte-order mark.
 
 ### Graph commands
 
-`pymtheg graph index [--full]|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL]`
-(`--root`, `--json`, `--no-sync`, `--case-sensitive`, `--include-possible`,
-`--verbose`, `--depth` default 5, `--limit` default 1,000, at most 10,000). The
-MCP tools run the same commands ([code guide](code-guide.md)).
+`pymtheg graph index|status|search TEXT|symbol SELECTOR|callers SELECTOR|callees SELECTOR|path FROM TO|impact SELECTOR|file PATH|uses UNIT [SYMBOL]`
+(`--root`, `--json`, `--full`, `--no-sync`, `--case-sensitive`,
+`--include-possible`, `--verbose`, `--depth` default 5, `--limit` default 1,000,
+at most 10,000). The MCP tools run the same commands
+([code guide](code-guide.md)).
 
 - Every query first syncs the index with the files; `--no-sync` answers from
   the index as it is, with stale-file warnings. `status` never indexes.
