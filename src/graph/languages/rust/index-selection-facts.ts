@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Design B: the checkout facts the selection label reads, gathered once per
 // toolchain decision from the analyzed files (see index-selection.ts).
+import type { MacroProfile } from "./macro-rules.js";
+import { onlyShows } from "./macro-rules-tokens.js";
 import type {
   AnalyzedFile,
   GraphLink,
@@ -33,6 +35,10 @@ export type SymbolFact = {
   bodyConditions: string[];
   /** The names a macro writes. */
   body: string[];
+  /** What a macro leaves for the code after it: nothing, if every macro it
+   * calls there is a neutral standard one. Undefined when it may leave
+   * something, or decide the type of an argument. */
+  leavesNothingBut?: string[] | undefined;
   /** A type's parameters by name, and what each is if left out. */
   defaults?: [name: string, type: string][];
   file: string;
@@ -160,7 +166,16 @@ type Updated = readonly { path: string }[];
 type Facts = readonly { symbols: GraphSymbol[]; links: GraphLink[] }[];
 type ByPath = Map<string, { result: AnalyzedFile["result"] }>;
 
-/** A type's written defaults, an alias's in two lists. */
+/** The macros called at the top level of one that by itself leaves nothing. */
+const leftByMacro = (profile: MacroProfile | undefined) =>
+  profile?.readable &&
+  profile.neutral &&
+  (profile.drops || !!profile.forwards?.every(onlyShows))
+    ? profile.nested
+    : undefined;
+
+/** A type's written defaults, and every parameter of an alias, whose right
+ * side can name them in another order. */
 function defaultsOf(data: Record<string, Json>): Pick<SymbolFact, "defaults"> {
   const { typeDefaults, generics, genericDefaults } = data as {
     typeDefaults?: [string, string][];
@@ -169,7 +184,7 @@ function defaultsOf(data: Record<string, Json>): Pick<SymbolFact, "defaults"> {
   };
   const defaults =
     typeDefaults ??
-    (genericDefaults?.some(Boolean)
+    (genericDefaults?.length
       ? genericDefaults.flatMap((text, i): [string, string][] =>
           generics![i]!.startsWith("'") ? [] : [[generics![i]!, text ?? ""]],
         )
@@ -239,6 +254,9 @@ function symbolFacts(
           []) as SymbolFact["fieldVersions"],
         bodyConditions: (data.bodyConditions ?? []) as string[],
         body: (data.macroNames ?? []) as string[],
+        leavesNothingBut: leftByMacro(
+          data.macroProfile as unknown as MacroProfile | undefined,
+        ),
         ...defaultsOf(data),
         file: f.path,
         kind: symbol.kind,
