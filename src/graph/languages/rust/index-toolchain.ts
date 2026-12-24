@@ -545,7 +545,11 @@ export function decideToolchain(
         // Hygiene keeps what such a macro binds from the code after it.
         return (
           (own || (!!macro && differsFor(each, macro))) &&
-          !(macro && each[2].statement && leavesNothing(link.targetName, macro.name))
+          !(
+            macro &&
+            each[2].statement &&
+            leavesNothing(link.targetName, macro.name)
+          )
         );
       });
       const body = differs && bodyOf(file, link);
