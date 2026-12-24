@@ -32,6 +32,7 @@ import {
 import {
   installResolvers,
   rememberResolutions,
+  resolversOf,
   type ResolutionMemo,
 } from "./project-resolution.js";
 import {
@@ -118,6 +119,49 @@ export interface HostState {
   answers: WeakMap<ProjectGroup, SharedAnswers>;
 }
 
+/** What every host over the snapshot looks files up with. */
+export function lookupHost({ fs, access, dependencies }: HostState) {
+  const { real, fileExists, readFile, directoryExists } = access;
+  return {
+    useCaseSensitiveFileNames: () => true,
+    fileExists: (name: string) =>
+      name.startsWith(LIB_ROOT + "/")
+        ? libFile(name) !== undefined
+        : fileExists(name),
+    readFile: (name: string) =>
+      name.startsWith(LIB_ROOT + "/") ? libFile(name)?.text : readFile(name),
+    directoryExists: (name: string) =>
+      name === LIB_ROOT || directoryExists(name),
+    getDirectories: (name: string) => {
+      const captured = virtualEntries(
+        fs,
+        realVirtualPath(fs, name),
+      ).directories;
+      const installed = dependencies
+        ? dependencyDirectories(dependencies, access.dependencyPath(name))
+        : [];
+      return installed.length
+        ? [...new Set([...captured, ...installed])]
+        : captured;
+    },
+    realpath: real,
+  };
+}
+
+/** What a project's own program would ask names and type packages with. */
+export function askingHost(
+  state: HostState,
+  group: ProjectGroup,
+): ts.CompilerHost {
+  const created = {
+    ...lookupHost(state),
+    getCurrentDirectory: () => posix.join("/", group.directory),
+    getCanonicalFileName: (name: string) => name,
+  } as unknown as ts.CompilerHost;
+  installResolvers(state, created, group);
+  return Object.assign(created, resolversOf(created, group));
+}
+
 /** A compiler host over the snapshot. */
 export function createHost(
   state: HostState,
@@ -137,15 +181,7 @@ export function createHost(
     parses,
     asked,
   } = state;
-  const {
-    real,
-    fileExists,
-    readFile,
-    directoryExists,
-    declarationPath,
-    dependencyPath,
-    parseHost,
-  } = state.access;
+  const { real, declarationPath, dependencyPath, parseHost } = state.access;
   const load = loadOf(group);
   const budget = budgets.get(group) ?? {
     bytes: 0,
@@ -291,33 +327,13 @@ export function createHost(
     },
     getCurrentDirectory: () => posix.join("/", group.directory),
     getCanonicalFileName: (name) => name,
-    useCaseSensitiveFileNames: () => true,
     getNewLine: () => "\n",
-    fileExists: (name) =>
-      name.startsWith(LIB_ROOT + "/")
-        ? libFile(name) !== undefined
-        : fileExists(name),
-    readFile: (name) =>
-      name.startsWith(LIB_ROOT + "/") ? libFile(name)?.text : readFile(name),
-    directoryExists: (name) => name === LIB_ROOT || directoryExists(name),
-    getDirectories: (name) => {
-      const captured = virtualEntries(
-        fs,
-        realVirtualPath(fs, name),
-      ).directories;
-      const installed = dependencies
-        ? dependencyDirectories(dependencies, dependencyPath(name))
-        : [];
-      return installed.length
-        ? [...new Set([...captured, ...installed])]
-        : captured;
-    },
+    ...lookupHost(state),
     readDirectory: (...args) => [...parseHost.readDirectory(...args)],
     getParsedCommandLine(name) {
       const parsed = parsedConfigs.get(realVirtualPath(fs, name));
       return parsed && entries.forReference(parsed);
     },
-    realpath: real,
   };
   // An internal host hook: the compiler resolves `lib` replacement packages
   // through it when it is present.
