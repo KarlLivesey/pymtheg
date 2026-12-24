@@ -19,7 +19,7 @@ In a trusted Rust project, the answers from rust-analyzer that 0.9.7 kept are us
 
 ### Plans
 
-- When the code calls a method of an interface or trait, and the graph shows that the planned method implements it, the planned call is now reported as unconfirmed, with the call that may run it. Before, it could be reported as missing. It still is if the interface inherits the method from a library's interface, or if a TypeScript class fits the interface without naming it in `implements` (#2629).
+- When the code calls a method of an interface or trait, and the graph shows that the planned method implements it, the planned call is now reported as unconfirmed, with the call that may run it. Before, it could be reported as missing. It still can be reported as missing if the interface inherits the method from a library's interface, or if a TypeScript class matches the interface by shape alone (#2629).
 - In TypeScript, the possible callers of a method now include calls of a method that the implemented interface inherits from another interface of the project (#2629).
 
 ### Fixes
