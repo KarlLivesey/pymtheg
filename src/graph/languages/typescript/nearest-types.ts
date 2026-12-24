@@ -58,13 +58,19 @@ function namedAbove(
     : undefined;
 }
 
-/** Reads the names for one inferred project at a time. */
+/**
+ * The type packages of every inferred project whose nearest config names some
+ * it does not load by itself, by the project's name: all `@types` packages, as
+ * without a config, then those the config names, found the way it finds them
+ * (`typeRoots`), that are there and that no other of them contradicts. One the
+ * project's folder would not lead to is named by its file.
+ */
 export function nearestTypes(
   groups: readonly ProjectGroup[],
   host: NodeTypesHost & {
     getDirectories: (path: string) => string[];
   },
-) {
+): Map<string, string[]> {
   const configs = new Map<string, ProjectGroup[]>();
   for (const group of groups)
     if (group.config !== null)
@@ -72,56 +78,84 @@ export function nearestTypes(
         ...(configs.get(group.directory) ?? []),
         group,
       ]);
+  const packages = ts.createModuleResolutionCache("/", (name) => name);
+  const caches = new Map<
+    ts.CompilerOptions,
+    ts.TypeReferenceDirectiveResolutionCache
+  >();
   /** The file a type package is, asked for from a folder. */
-  const fileOf = (name: string, folder: string, options: ts.CompilerOptions) =>
-    ts.resolveTypeReferenceDirective(
+  const fileOf = (
+    name: string,
+    folder: string,
+    options: ts.CompilerOptions,
+  ) => {
+    let cache = caches.get(options);
+    if (!cache)
+      caches.set(
+        options,
+        (cache = ts.createTypeReferenceDirectiveResolutionCache(
+          "/",
+          (path) => path,
+          options,
+          packages.getPackageJsonInfoCache(),
+        )),
+      );
+    return ts.resolveTypeReferenceDirective(
       name,
       posix.join("/", folder, "__inferred type names__.ts"),
       options,
       host,
+      undefined,
+      cache,
     ).resolvedTypeReferenceDirective?.resolvedFileName;
-  const installed = new Map<string, ReadonlyMap<string, string>>();
+  };
+  const automatic = new Map<string, ReadonlyMap<string, string>>();
   /** Every `@types` package a project in this folder loads by itself, with
    * its file. One without declarations is left out: naming it would make it
-   * a missing part of the project. */
-  function automaticFrom(folder: string, options: ts.CompilerOptions) {
-    let found = installed.get(folder);
-    if (!found) {
-      const names = ts.getAutomaticTypeDirectiveNames(options, {
-        ...host,
-        getCurrentDirectory: () => posix.join("/", folder),
-      });
-      found = new Map(
-        names.flatMap((name) => {
-          const file = fileOf(name, folder, options);
-          return file ? [[name, file] as const] : [];
-        }),
-      );
-      installed.set(folder, found);
-    }
+   * a missing part of the project. A folder that has none of its own loads
+   * those of the folder above. */
+  function automaticFrom(
+    folder: string,
+    options: ts.CompilerOptions,
+  ): ReadonlyMap<string, string> {
+    let found = automatic.get(folder);
+    if (found) return found;
+    found =
+      folder === "." ||
+      host.directoryExists(posix.join("/", folder, "node_modules/@types"))
+        ? readAutomatic(folder, options)
+        : automaticFrom(posix.dirname(folder), options);
+    automatic.set(folder, found);
     return found;
+  }
+  function readAutomatic(folder: string, options: ts.CompilerOptions) {
+    const names = ts.getAutomaticTypeDirectiveNames(options, {
+      ...host,
+      getCurrentDirectory: () => posix.join("/", folder),
+    });
+    return new Map(
+      names.flatMap((name) => {
+        const file = fileOf(name, folder, options);
+        return file ? [[name, file] as const] : [];
+      }),
+    );
   }
   let read: ((entry: string) => GlobalValues | undefined) | undefined;
   let library: ReadonlySet<string> | undefined;
-  /**
-   * The names an inferred project loads: all `@types` packages, as without a
-   * config, then those the nearest config names, found the way it finds them
-   * (`typeRoots`), that are there and that no other of them contradicts. One
-   * the project's folder would not lead to is named by its file.
-   */
-  return (group: ProjectGroup, paths: readonly string[]) => {
-    const named = namedAbove(configs, paths);
-    if (!named) return undefined;
-    // An inferred project's options are the same for all of them.
-    const options = group.options;
-    const automatic = automaticFrom(group.directory, options);
+  /** The names for the projects of one folder under one config. */
+  const typesOf = (
+    named: ProjectGroup,
+    folder: string,
+    options: ts.CompilerOptions,
+  ): string[] | undefined => {
+    const installed = automaticFrom(folder, options);
     const entries = new Map<string, string>();
     for (const name of named.options.types!) {
-      if (automatic.has(name.replace(/^@types\//, ""))) continue;
+      if (installed.has(name.replace(/^@types\//, ""))) continue;
       const file = fileOf(name, named.directory, named.options);
       if (file)
         entries.set(
-          fileOf(name, group.directory, options) === file ? name : file,
+          fileOf(name, folder, options) === file ? name : file,
           file,
         );
     }
@@ -132,11 +166,29 @@ export function nearestTypes(
       const file = entries.get(name)!;
       const values = valuesOf(file);
       if (!values || replacesLibrary(values, library!)) return false;
-      return [...automatic.values(), ...entries.values()].every((other) => {
+      return [...installed.values(), ...entries.values()].every((other) => {
         const others = other === file ? values : valuesOf(other);
         return others !== undefined && !clash(values, others);
       });
     });
-    return added.length ? [...automatic.keys(), ...added] : undefined;
+    return added.length ? [...installed.keys(), ...added] : undefined;
   };
+  const found = new Map<string, string[]>();
+  const known = new Map<string, string[] | undefined>();
+  // The options are the same for all inferred projects, but for `types`.
+  let inferred: ts.CompilerOptions | undefined;
+  for (const { name, directory, roots, options } of groups) {
+    if (name === undefined || !roots.length) continue;
+    const named = namedAbove(
+      configs,
+      roots.map((root) => root.slice(1)),
+    );
+    if (!named?.options.types?.length) continue;
+    const key = `${named.config}\0${directory}`;
+    inferred ??= { ...options, types: undefined };
+    if (!known.has(key)) known.set(key, typesOf(named, directory, inferred));
+    const types = known.get(key);
+    if (types) found.set(name, types);
+  }
+  return found;
 }

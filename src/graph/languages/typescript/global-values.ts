@@ -4,7 +4,7 @@
 import ts from "typescript";
 import type { NodeTypesHost } from "./node-type-globals.js";
 import { parseWithinLimit } from "./nesting-limit.js";
-import { LIB_ROOT, libFile } from "./project-paths.js";
+import { libText } from "./project-paths.js";
 
 /** A global value (variable, function, class or enum). Types and namespaces
  * are left out: those are made to merge. */
@@ -110,7 +110,12 @@ export function globalValueReader(
     files.set(path, facts);
     return facts;
   }
+  const packages = new Map<string, GlobalValues | undefined>();
   return (entry: string): GlobalValues | undefined => {
+    if (!packages.has(entry)) packages.set(entry, valuesFrom(entry));
+    return packages.get(entry);
+  };
+  function valuesFrom(entry: string): GlobalValues | undefined {
     const values = new Map<string, GlobalValue>();
     const seen = new Set([entry]);
     for (const path of seen) {
@@ -125,7 +130,7 @@ export function globalValueReader(
       for (const next of facts.next) seen.add(next);
     }
     return values;
-  };
+  }
 }
 
 /** The names of the global values in the compiler's own library. */
@@ -135,7 +140,7 @@ export function libraryValues(
   const names = new Set<string>();
   const seen = new Set([ts.getDefaultLibFileName(options)]);
   for (const file of seen) {
-    const text = libFile(`${LIB_ROOT}/${file}`)?.text ?? "";
+    const text = libText(file) ?? "";
     for (const { fileName } of ts.preProcessFile(text).libReferenceDirectives)
       seen.add(`lib.${fileName.toLowerCase()}.d.ts`);
     // These files are written by a generator, one declaration a line.

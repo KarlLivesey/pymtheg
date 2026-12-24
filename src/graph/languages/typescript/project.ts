@@ -315,6 +315,9 @@ export interface ModelShare {
   matched: Map<string, readonly string[]>;
   /** What each installed Node type package declares, by its entry file. */
   nodePackages: Map<string, NodeGlobals | undefined>;
+  /** The type packages an inferred project loads, by its name, where its
+   * nearest config names more than are loaded without it (`nearestTypes`). */
+  outsideTypes: Map<string, string[]>;
 }
 
 /**
@@ -652,22 +655,20 @@ export function projectModel(
         if (directory === ".") break;
       }
     }
-  if (dependencies && inferred.length) {
-    const typesAbove = nearestTypes(groups, {
-      fileExists: access.fileExists,
-      readFile: access.readFile,
-      directoryExists: access.directoryExists,
-      getDirectories: access.getDirectories,
-      realpath: access.real,
-    });
-    for (const group of groups) {
-      if (group.config !== null || !group.roots.length) continue;
-      const types = typesAbove(
-        group,
-        group.roots.map((root) => root.slice(1)),
-      );
-      if (types) group.options.types = types;
-    }
+  const outsideTypes =
+    shared?.outsideTypes ??
+    (dependencies
+      ? nearestTypes(groups, {
+          fileExists: access.fileExists,
+          readFile: access.readFile,
+          directoryExists: access.directoryExists,
+          getDirectories: access.getDirectories,
+          realpath: access.real,
+        })
+      : new Map<string, string[]>());
+  for (const group of groups) {
+    const types = group.name && outsideTypes.get(group.name);
+    if (types) group.options.types = types;
   }
   const budgets = new Map<
     ProjectGroup,
@@ -804,7 +805,15 @@ export function projectModel(
     renames,
     fresh,
     renameErrors,
-    share: { fresh, renames, renameErrors, inferred, matched, nodePackages },
+    share: {
+      fresh,
+      renames,
+      renameErrors,
+      inferred,
+      matched,
+      nodePackages,
+      outsideTypes,
+    },
     parseFailures,
     syntaxFailures,
     requested: (host) => asked.get(host) ?? new Set(),

@@ -300,6 +300,22 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
           link.resolution === "library" &&
           link.libraries?.some((item) => item.unit === "kit"),
       );
+  const settings = (types, include = ["src"]) =>
+    JSON.stringify({
+      compilerOptions: {
+        strict: true,
+        module: "nodenext",
+        moduleResolution: "nodenext",
+        ...(types && { types }),
+      },
+      include,
+    });
+  const outside = (resolution) => (store) =>
+    assert.equal(
+      graphStore.links(store).find((link) => link.file === "test/use.ts")
+        ?.resolution,
+      resolution,
+    );
   const steps = [
     {
       name: "an installed declaration's mode changes, not its bytes",
@@ -330,6 +346,54 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
           'import { open } from "kit";\n\nopen().locate();\nopen().close();\n',
         ),
     },
+    // The type packages of a file outside every config (nearest-types.ts).
+    {
+      name: "the config names a type package that is not there",
+      edit: (t) => t.write("tsconfig.json", settings(["checks"])),
+      check: outside("unresolved"),
+    },
+    {
+      name: "that package is installed",
+      edit: (t) => {
+        t.write("node_modules/checks/package.json", '{"types":"index.d.ts"}');
+        t.write(
+          "node_modules/checks/index.d.ts",
+          "declare function check(): void;\n",
+        );
+      },
+      check: outside("library"),
+    },
+    {
+      name: "the config includes the file",
+      edit: (t) =>
+        t.write("tsconfig.json", settings(["checks"], ["src", "test"])),
+      check: outside("library"),
+    },
+    {
+      name: "the config leaves the file out and names no packages",
+      edit: (t) => t.write("tsconfig.json", settings()),
+      check: outside("unresolved"),
+    },
+    {
+      name: "the config names the package again",
+      edit: (t) => t.write("tsconfig.json", settings(["checks"])),
+      check: outside("library"),
+    },
+    {
+      name: "a second config beside it disagrees",
+      edit: (t) => t.write("tsconfig.build.json", settings([])),
+      check: outside("unresolved"),
+    },
+    {
+      name: "the second config goes",
+      edit: (t) => t.remove("tsconfig.build.json"),
+      check: outside("library"),
+    },
+    {
+      name: "the package goes",
+      edit: (t) => t.remove("node_modules/checks/index.d.ts"),
+      check: outside("unresolved"),
+    },
   ];
   const compared = await equalAfterEveryStep(
     {
@@ -338,14 +402,8 @@ test("TypeScript with installed declarations: a re-index equals a cold index, al
         private: true,
         dependencies: { kit: "1.0.0" },
       }),
-      "tsconfig.json": JSON.stringify({
-        compilerOptions: {
-          strict: true,
-          module: "nodenext",
-          moduleResolution: "nodenext",
-        },
-        include: ["src"],
-      }),
+      "tsconfig.json": settings(),
+      "test/use.ts": "check();\n",
       "node_modules/kit/package.json": JSON.stringify({
         name: "kit",
         version: "1.0.0",
