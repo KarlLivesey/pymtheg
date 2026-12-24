@@ -3,7 +3,7 @@ import { browserExecutable, browserType } from "./browser-launch.ts";
 import { expect as baseExpect } from "@playwright/test";
 import assert from "node:assert/strict";
 import { startStudio } from "../dist/studio/server.js";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 const expect = baseExpect.configure({ timeout: 0 }),
@@ -150,6 +150,26 @@ try {
     other.getByRole("button", { name: "Add planning record", exact: true }),
   ).toBeEnabled();
   await other.close();
+  // Studio started while a record's file is broken: once that is repaired the
+  // design loads, and nothing says any more that it does not.
+  await app.close();
+  const records = join(root, ".pymtheg/design/plan/records");
+  const record = join(records, (await readdir(records))[0]);
+  const whole = await readFile(record);
+  await writeFile(record, "{ unfinished");
+  app = await startStudio({ path: root });
+  const direct = await browser.newPage();
+  await direct.goto(app.url);
+  await direct
+    .getByRole("button", { name: "Architecture", exact: true })
+    .click();
+  const errors = direct.locator(".error-message");
+  await expect(errors).toHaveCount(2);
+  await writeFile(record, whole);
+  await expect(errors).toHaveCount(0);
+  await expect(
+    direct.getByRole("button", { name: "Add planning record" }),
+  ).toBeEnabled();
   console.log(
     "Architecture recovery: incomplete input persisted, restored across server restart, explicitly committed and draft cleared; drafts are per tab and another tab's can be taken over.",
   );
