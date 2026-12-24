@@ -106,6 +106,19 @@ function settingsOf(
 }
 
 /**
+ * What a project's config says of it, undefined where that cannot be worked
+ * out: a config can hold anything in place of a list or a name. Such a project
+ * is put together with no other, so what then fails is only its own.
+ */
+function asked<T>(ask: () => T): T | undefined {
+  try {
+    return ask();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * The groups in runs to analyse together: those with the same settings, up
  * to `source` characters of their own text; every other group alone. By
  * index.
@@ -124,27 +137,30 @@ export function projectRuns(
     group.references?.length ||
     group.limitations.length
       ? undefined
-      : settingsOf(group, false),
+      : asked(() => ({
+          same: settingsOf(group, false),
+          folders: foldersOf(model, group),
+        })),
   );
   const folders = new Map<string, Set<string>>();
-  model.groups.forEach((group, index) => {
-    const key = settings[index];
-    if (key !== undefined)
+  for (const own of settings)
+    if (own)
       folders.set(
-        key,
-        (folders.get(key) ?? new Set()).add(foldersOf(model, group)),
+        own.same,
+        (folders.get(own.same) ?? new Set()).add(own.folders),
       );
-  });
   model.groups.forEach((group, index) => {
-    const same = settings[index];
-    if (same === undefined) {
+    const same = settings[index]?.same;
+    const key =
+      same !== undefined &&
+      folders.get(same)!.size > 1 &&
+      !sharingTesting.withoutGuess
+        ? asked(() => same + typePackages(model, group))
+        : same;
+    if (key === undefined) {
       runs.push([index]);
       return;
     }
-    const key =
-      folders.get(same)!.size > 1 && !sharingTesting.withoutGuess
-        ? same + typePackages(model, group)
-        : same;
     const size = model.sourceSize(group);
     const last = open.get(key);
     if (
@@ -164,7 +180,8 @@ export function projectRuns(
   // the parses of the one before (project-parses.ts).
   const alike = new Map<string, number[][]>();
   for (const run of runs) {
-    const key = optionsKey(model.groups[run[0]!]!);
+    const first = model.groups[run[0]!]!;
+    const key = asked(() => optionsKey(first)) ?? "";
     alike.set(key, [...(alike.get(key) ?? []), run]);
   }
   return [...alike.values()].flat();

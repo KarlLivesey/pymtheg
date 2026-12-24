@@ -75,10 +75,11 @@ export function typePackages(model: ProjectModel, group: ProjectGroup): string {
  * Own answers by question, for the projects that ask the very same one. For a
  * module name that is: the same options, `paths` and where they start among
  * them, the same file, whose folder and package.json decide the rest, the same
- * name and mode. An installed file never asks for a package of the checkout as
- * its own, so there the options for that are left out (TypeScript 5.9
- * `loadModuleFromTargetExportOrImport`, the one place that reads them for a
- * module). For a type package also the same folders to find it in.
+ * name and mode. The options that lead a package from its output to its source
+ * are left out for a file of an installed package, which asks for none of the
+ * checkout as its own (TypeScript 5.9 `loadModuleFromTargetExportOrImport`, the
+ * one place that reads them for a module). For a type package also the same
+ * folders to find it in.
  */
 export type KnownAnswers = Map<string, Map<string, string>>;
 
@@ -118,6 +119,21 @@ export function verified(
     ),
   );
   const types = answersFor(`${settings}\n${foldersOf(model, group)}`);
+  const scopes = answersFor("package scopes");
+  /** Whether the package.json a folder's files belong to, the next one above
+   * them, is an installed package's: without one of its own an installed folder
+   * belongs to the checkout's. */
+  const isInstalled = (folder: string): boolean => {
+    if (!`${folder}/`.includes("/node_modules/")) return false;
+    let answer = scopes.get(folder);
+    if (answer === undefined) {
+      const own =
+        host.fileExists(posix.join(folder, "package.json")) ||
+        isInstalled(posix.dirname(folder));
+      scopes.set(folder, (answer = own ? "installed" : ""));
+    }
+    return answer !== "";
+  };
   const typePackage = (
     name: ts.FileReference | string,
     from: string,
@@ -158,7 +174,7 @@ export function verified(
             ts.isExternalModuleNameRelative(name.text) ||
             file.ambientModuleNames?.includes(name.text) ||
             same(
-              file.fileName.includes("/node_modules/") ? installed : names,
+              isInstalled(posix.dirname(file.fileName)) ? installed : names,
               `${file.fileName}\n${name.text}\n${ts.getModeForUsageLocation(file, name, options)}`,
               () =>
                 moduleAt(

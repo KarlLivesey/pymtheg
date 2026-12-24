@@ -744,8 +744,8 @@ export const val = choose(mode()).run();
         ),
     );
   // A file both load names a type package that is another one for each,
-  // whichever of the two comes first. A `paths` that is not a list is only
-  // its own project's fault.
+  // whichever of the two comes first. Configs that say nothing the compiler
+  // knows are only their own projects' fault.
   const found = (version) => ({
     "package.json": JSON.stringify({
       name: "@types/env",
@@ -780,9 +780,28 @@ export const val = choose(mode()).run();
             '/// <reference types="env" />\nexport const made = env();\nmade.one();\n',
           "c/tsconfig.json": settings({ paths: { foo: "./foo" } }),
           "c/use.ts": "export const c = 1;\n",
+          ...Object.assign(
+            {},
+            ...[
+              { paths: { foo: [["./foo"]] } },
+              { paths: { foo: [1] } },
+              { paths: { foo: [{}] } },
+              { types: [1] },
+              { typeRoots: [1] },
+              { lib: 1, target: {} },
+            ].map((options, at) =>
+              under(`odd-${at}`, {
+                "tsconfig.json": settings(options),
+                "use.ts": "export const c = 1;\n",
+              }),
+            ),
+          ),
         },
         (graph, report) => {
-          assert.deepEqual(report.failed, []);
+          assert.deepEqual(
+            report.failed.filter((path) => !path.startsWith("odd-")),
+            [],
+          );
           assert.deepEqual(
             [`${name}/use.ts`, "b/common.ts"].map(
               (file) =>
@@ -797,6 +816,36 @@ export const val = choose(mode()).run();
       sharingTesting.withoutGuess = false;
     }
   }
+  // An installed folder without a package.json belongs to the checkout's
+  // package: its output leads each project to its own source.
+  const from = (root) => ({
+    "tsconfig.json": settings({
+      module: "nodenext",
+      outDir: "../out",
+      rootDir: `../${root}`,
+    }),
+    "use.ts": 'import { x } from "gen";\nx();\n',
+  });
+  await project(
+    {
+      "package.json": JSON.stringify({
+        name: "root",
+        exports: { "./x": "./out/x.js" },
+      }),
+      "node_modules/gen/index.d.ts": 'export { x } from "root/x";\n',
+      "srca/x.ts": "export function x(): void {}\n",
+      "srcb/x.ts": "export function x(): void {}\n",
+      ...under("p", from("srca")),
+      ...under("q", from("srcb")),
+    },
+    (graph) =>
+      assert.deepEqual(
+        ["p", "q"].map((name) =>
+          graph.target(graph.link(`${name}/use.ts`, "x", "calls")),
+        ),
+        ["srca/x.ts#x", "srcb/x.ts#x"],
+      ),
+  );
 });
 
 test("unreadable sources are reported failed and never cleaned by analysis", async () => {
