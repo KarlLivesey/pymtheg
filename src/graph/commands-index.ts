@@ -42,6 +42,11 @@ import type { SqliteGraphStore } from "./store.js";
 import type { LanguageModule, ToolchainRequest } from "./types.js";
 import { stage, stageSync } from "./work.js";
 import { noteGraphBefore, removeGraphBefore } from "../storage/graph.js";
+import { toolchainWorkDirectory } from "../project/local-trust.js";
+import {
+  dropDecisions,
+  rustFolder,
+} from "./languages/rust/decisions-folder.js";
 import * as graphStore from "./store.js";
 
 export interface CommandIndexInput {
@@ -290,6 +295,9 @@ export async function runCommandIndex(
       )
         invalidatedRustKey = rustRefresh.key;
     }
+    // Without Rust or its toolchain, no pass comes for what one kept.
+    if (!reportedToolchain?.rust)
+      dropDecisions(rustFolder(toolchainWorkDirectory(root)));
     const durationMs = performance.now() - started;
     metadata = await stage("command.metadata", () =>
       readMetadata(currentStore, readCounts),

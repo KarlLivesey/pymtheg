@@ -333,6 +333,11 @@ serial(
           join(project, "main.go"),
           "package main\nfunc main() {}\n",
         );
+        // Left by a run stopped between its passes.
+        writeFileSync(
+          join(toolchainWorkDirectory(project), "rust/decisions-left.jsonl"),
+          "",
+        );
         const query = { command: "search", args: ["caller"], root: project };
         const old = await executeGraph({ ...query, noSync: true });
         assert.equal(old.toolchain, undefined);
@@ -348,6 +353,7 @@ serial(
           assert.deepEqual(current.data.matches, []);
           assert.equal(current.modules.find((m) => m.id === "rust").files, 0);
         }
+        assert.equal(waiting(), 0);
         const store = openSqliteGraphStore(storagePath(project, "graph"));
         try {
           assert.deepEqual(graphStore.moduleLinks(store, "rust"), []);

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { join, resolve } from "node:path";
+import { resolve } from "node:path";
 import claims from "./claims.js";
 import type {
   AnalysisInput,
@@ -22,7 +22,8 @@ import { count } from "../../work.js";
 import { runRustPhase, type DecisionGroup } from "./phase-runner.js";
 import { carryResident, dropResident, residentScoped } from "./resident.js";
 import type { KeptState } from "../../session.js";
-import { decisionsPath, dropDecisions } from "./kept-decisions.js";
+import { dropDecisions, rustFolder } from "./decisions-folder.js";
+import { decisionsPath } from "./kept-decisions.js";
 import {
   decisionGroups,
   linksOf,
@@ -640,8 +641,7 @@ const rust: LanguageModule = {
     // The pass that follows takes this one's decisions. It is an index run of
     // its own, with a staging of its own, so they wait in a file
     // (kept-decisions.ts).
-    const decisionsFolder =
-      toolchain && join(resolve(toolchain.workDir), "rust");
+    const decisionsFolder = toolchain && rustFolder(resolve(toolchain.workDir));
     await dropResident(kept, projectId);
     // What this run took is let go: the full pass starts from a collected heap.
     kept?.release();

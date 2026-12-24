@@ -10,11 +10,14 @@
  * list of symbols that names, modules, globs, impls and traits are looked up
  * in (`indexSymbols`). Such an item has one link, which contains it.
  *
- * They wait in a file: whole or not there, named by everything they rest on,
- * so another version's, project's or source's is not found, and readable by
- * the user alone. It holds ids, names, conditions and reasons, as the store
- * does, and the paths of the dependencies' files. The pass that follows
- * removes it, the next index that of a run that was stopped between the two.
+ * They wait in a file: whole or not there, named by everything they rest on
+ * and holding that name, so another version's, project's or source's is not
+ * taken, and readable by the user alone. It holds ids, names, conditions and
+ * reasons, as the store does, and the paths of the dependencies' files. The
+ * pass that follows removes it, the next index that of a run that was stopped
+ * between the two.
+ * The taking pass holds them all at once, as one that decides does: they are
+ * the resolver's own lists (`st.resolutions`) and the remarks beside them.
  * A run beside this one can take it away, never change it; the pass then
  * decides again itself.
  */
@@ -23,15 +26,15 @@ import {
   closeSync,
   mkdirSync,
   openSync,
-  readdirSync,
   readSync,
   renameSync,
   rmSync,
   writeSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { contentHash } from "../../identity.js";
+import { DECISIONS, dropDecisions } from "./decisions-folder.js";
 import type {
   AddedLink,
   ContextFile,
@@ -81,7 +84,6 @@ export interface Decisions {
   derived: AddedLink[];
 }
 
-const PREFIX = "decisions-";
 /** Where decisions that rest on exactly this wait. */
 export function decisionsPath(
   folder: string,
@@ -95,7 +97,12 @@ export function decisionsPath(
     JSON.stringify([
       version,
       projectId,
-      files.map(({ path, hash, result }) => [path, hash, result.status]),
+      // Why a file failed is a reason its links can have.
+      files.map(({ path, hash, result: { status, diagnostics } }) =>
+        status === "failed"
+          ? [path, hash, status, diagnostics.map(({ message }) => message)]
+          : [path, hash, status],
+      ),
       contexts.map(({ path, status, text }) => [path, status, text]),
       {
         ...sources,
@@ -103,17 +110,7 @@ export function decisionsPath(
       },
     ]),
   );
-  return join(folder, `${PREFIX}${key}.jsonl`);
-}
-
-/** Removes a project's kept decisions, those of a run that ended early too. */
-export function dropDecisions(folder: string): void {
-  try {
-    for (const name of readdirSync(folder))
-      if (name.startsWith(PREFIX)) rmSync(join(folder, name), { force: true });
-  } catch {
-    /* none, or gone */
-  }
+  return join(folder, `${DECISIONS}${key}.jsonl`);
 }
 
 const CHUNK = 1 << 20;
@@ -141,6 +138,7 @@ export function keepDecisions(
         text += `${JSON.stringify(parts)}\n`;
         if (text.length >= CHUNK) write();
       };
+      line("for", basename(path));
       for (const read of reads) line("read", read);
       for (const decision of resolutions) line("decision", decision);
       for (const link of derived) line("link", link);
@@ -180,8 +178,8 @@ function* linesOf(path: string): Generator<string> {
 
 /**
  * The decisions kept at a path, with their remarks; undefined when there
- * are none, they are not as written, or a dependency's source has changed
- * since they were made.
+ * are none, they are not as written or not for this name, or a dependency's
+ * source has changed since they were made.
  */
 export function keptDecisions(
   path: string,
@@ -190,15 +188,17 @@ export function keptDecisions(
   const remarks = noRemarks();
   const reads: DependencyReads = new Map();
   const digest = createHash("sha256");
+  let own = false;
   try {
     for (const text of linesOf(path)) {
       const [name, value] = JSON.parse(text) as [string, never];
       if (name === "end")
-        return value === digest.digest("hex") && readsHold(reads)
+        return own && value === digest.digest("hex") && readsHold(reads)
           ? { ...decisions, remarks, reads }
           : undefined;
       digest.update(`${text}\n`);
-      if (name === "decision") decisions.resolutions.push(value);
+      if (name === "for") own = value === basename(path);
+      else if (name === "decision") decisions.resolutions.push(value);
       else if (name === "link") decisions.derived.push(value);
       else if (name === "read") reads.set(...(value as [string, string]));
       else
