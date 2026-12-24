@@ -43,7 +43,7 @@ export function asAnalysed(data: Json | undefined): Json | undefined {
   };
   if (!callers) return data;
   if ("reason" in rest)
-    for (const name of ["targets", "libraries"]) delete rest[name];
+    for (const name of ["targets", "possibleLibraries"]) delete rest[name];
   else {
     // `callers` stands where the reason stood.
     return Object.fromEntries(
@@ -95,7 +95,13 @@ export function decision(
         ...(data as object),
         callers,
         ...(targets.length && { targets }),
-        ...(libraries.length && { libraries }),
+        ...(libraries.length && {
+          possibleLibraries: libraries.map((library) => {
+            const { evidence: _evidence, ...rest } = library;
+            void _evidence;
+            return { ...rest, reason: "callers-not-all-known" };
+          }),
+        }),
       } as unknown as Json,
     };
   const { assumes = [] } = data as { assumes?: string[] };

@@ -655,6 +655,9 @@ test("what every caller in the project hands over settles an untyped parameter",
     "lib/written.js":
       "export function written(plugin) { plugin.start(); ({ plugin } = globalThis); }\n",
     "use/written.js": call("written", "new X()"),
+    "lib/trims.js": "export function trims(text) { text.trim(); }\n",
+    "use/trims.js":
+      'import { trims } from "../lib/trims.js";\ntrims(" a");\ntrims(globalThis.other);\n',
     // Shown to users: by an entry led from its output, or an entry with no
     // source here. The other file of the package is not.
     "pkg/package.json":
@@ -707,6 +710,11 @@ test("what every caller in the project hands over settles an untyped parameter",
     );
     const written = graph.link("lib/written.js", "start", "calls");
     assert.equal(written.resolution, "unresolved");
+    // What it may be in a library says why it is no answer.
+    const [trimmed] = graph.link("lib/trims.js", "trim", "calls").data
+      .possibleLibraries;
+    assert.equal(trimmed.symbol, "String.prototype.trim");
+    assert.equal(trimmed.reason, "callers-not-all-known");
     const [shown, inner] = graph
       .links("pkg/src/shown.ts", "start", "calls")
       .sort((a, b) => a.range.start - b.range.start);
