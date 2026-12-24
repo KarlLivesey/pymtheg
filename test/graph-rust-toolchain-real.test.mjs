@@ -707,7 +707,7 @@ test(
         ...SEL_CRATE,
         ".cargo/config.toml": source,
         "src/lib.rs": `${SEL_CRATE["src/lib.rs"]}\npub mod stored;\n`,
-        "src/stored.rs": `pub struct RealStore;\nimpl RealStore {\n    pub fn get(&self) -> u32 {\n        1\n    }\n}\npub struct MockStore;\nimpl MockStore {\n    pub fn get(&self) -> u32 {\n        2\n    }\n    pub fn put(&self) {}\n}\n#[cfg(test)]\npub type Store = MockStore;\n#[cfg(not(test))]\npub type Store = RealStore;\npub fn serve(store: &Store) -> u32 {\n    store.get()\n}\n${others}`,
+        "src/stored.rs": `pub struct RealStore;\nimpl RealStore {\n    pub fn get(&self) -> u32 {\n        1\n    }\n}\npub struct MockStore;\nimpl MockStore {\n    pub fn get(&self) -> u32 {\n        2\n    }\n    pub fn put(&self) {}\n}\n#[cfg(test)]\npub type Store = MockStore;\n#[cfg(not(test))]\npub type Store = RealStore;\npub fn serve(store: &Store) -> u32 {\n    store.get()\n}\nmacro_rules! makes { ($name:ident) => { pub fn $name() {} }; }\nmod pg {\n    pub fn connect() {}\n}\nmod my {\n    makes!(connect);\n}\n#[cfg(feature = "extra")]\nuse pg::connect;\n#[cfg(feature = "fast")]\nuse my::connect;\npub fn opens() {\n    connect();\n}\nmod a {\n    makes!(built);\n}\nmod b {\n    pub fn built() {}\n}\n#[cfg(test)]\nuse a::built;\n#[cfg(not(test))]\nuse b::built;\npub fn builds() {\n    built();\n}\n${others}`,
       });
       const options = { environment, store: "warm.sqlite" };
       const dump = await index(project, root, options);
@@ -868,6 +868,23 @@ test(
           },
         });
         assert.equal(reaches("impl RealStore::get", whole), false);
+        // One a macro makes is no declaration such a list could hold.
+        for (const [name, identity] of [
+          ["connect", "my::connect"],
+          ["built", "a::built"],
+        ]) {
+          const call = dump.links.find(
+            (l) =>
+              l.file === "src/stored.rs" &&
+              l.kind === "calls" &&
+              l.targetName === name,
+          );
+          assert.ok(
+            call.targetSymbol?.identity === identity ||
+              reaches(identity, openLink(call)),
+            JSON.stringify(call),
+          );
+        }
       });
       const partCode = () =>
         read("warm.sqlite", (store, view) => {
@@ -897,7 +914,7 @@ test(
         ...options,
         toolchains: null,
       });
-      assert.deepEqual([items(cold), items(without)], [7, 0]);
+      assert.deepEqual([items(cold), items(without)], [9, 0]);
       // So a version planned from the module does not see it come or go.
       const planned = (file) =>
         read(file, (store, view) => {

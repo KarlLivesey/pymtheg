@@ -5,6 +5,7 @@ import { compare } from "../../identity.js";
 import {
   DIFFERS_BY_BUILD,
   MAY_BE_ABSENT,
+  targetsListed,
   uncertaintyReasons,
 } from "../../target-lists.js";
 import type {
@@ -47,8 +48,8 @@ type Disagreement = {
   sourceOnly: string;
   toolchain: string;
 };
-/** Whether a link lists every declaration of its conditional name, this not
- * among them. The answer is then the join's error, not one build's. */
+/** Whether a link lists declarations of a conditional name, this not among
+ * them: too little to take the answer, also where the list is not whole. */
 const outsideListed = (
   { targets, uncertainty }: Record<string, Json>,
   target?: string,
@@ -149,7 +150,12 @@ export function decideToolchain(
   ): Record<string, Json> => {
     const { targetId, library, candidateIds } = resolutions.get(id) ?? {};
     if (targetId || library || candidateIds) return {};
-    if ("target" in answer && outsideListed(rest, answer.target)) return {};
+    if (
+      "target" in answer &&
+      targetsListed(rest) === "all" &&
+      outsideListed(rest, answer.target)
+    )
+      return {};
     return {
       uncertainty: [
         ...uncertaintyReasons(rest.uncertainty),
