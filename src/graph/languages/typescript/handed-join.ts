@@ -19,12 +19,7 @@ import {
   nameIn,
   type Targets,
 } from "./handed-decision.js";
-import {
-  factKey,
-  OPEN_KEY,
-  UNREAD_KEY,
-  type Place,
-} from "./handed-facts.js";
+import { factKey, OPEN_KEY, UNREAD_KEY, type Place } from "./handed-facts.js";
 import {
   least,
   loadSides,

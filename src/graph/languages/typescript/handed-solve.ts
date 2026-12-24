@@ -96,7 +96,10 @@ export interface Solved {
   done: Map<string, Held>;
 }
 
-export async function loadSides(join: Solved, paths: Iterable<string>): Promise<void> {
+export async function loadSides(
+  join: Solved,
+  paths: Iterable<string>,
+): Promise<void> {
   const wanted = [...paths].filter((path) => !join.sides.has(path));
   if (!wanted.length) return;
   const data = await join.stored.dataOf(wanted);
@@ -221,7 +224,11 @@ export async function settle(
     const key = nodeKey(node);
     let state = states.get(key);
     if (!state) {
-      const held = { kinds: new Map(), unknown: new Set<string>(), beyond: false };
+      const held = {
+        kinds: new Map(),
+        unknown: new Set<string>(),
+        beyond: false,
+      };
       state = { node, held, flows: [], fresh: undefined };
       states.set(key, state);
       unopened.push(state);
@@ -375,8 +382,7 @@ export async function settle(
     });
   }
 
-  for (const root of roots)
-    if (!join.done.has(nodeKey(root))) stateOf(root);
+  for (const root of roots) if (!join.done.has(nodeKey(root))) stateOf(root);
   while (unopened.length || waiting.length) {
     const closed: State[] = [];
     const wanted: Wanted = { files: new Set(), keys: new Set() };
@@ -426,7 +432,8 @@ function kindKey(
   const id = sideOf(kind.file)?.types[kind.type]?.id ?? "";
   return JSON.stringify([id, kind.method ?? "", kind.like ?? false]);
 }
-export const typeName = (id: string) => id.slice(0, id.lastIndexOf(" ")) || "object";
+export const typeName = (id: string) =>
+  id.slice(0, id.lastIndexOf(" ")) || "object";
 
 /** What a member of a value holds, or why that is not known. */
 function memberOf(
