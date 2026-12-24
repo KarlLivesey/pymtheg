@@ -3,15 +3,20 @@
 // version, the files it claims and its test counters. The module entry
 // (index.ts) reads only this file, so a process loads the compiler only
 // when it analyses TypeScript or JavaScript (module.ts).
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { moduleVersion } from "../module-version.js";
 
-/** The installed compiler's version, read from its package manifest. */
-export const compilerVersion = (
-  createRequire(import.meta.url)("typescript/package.json") as {
-    version: string;
-  }
-).version;
+/** Where the compiler is described, and the version that is installed there
+ * now: another one can take its place under a running server. */
+export const COMPILER_MANIFEST = createRequire(import.meta.url).resolve(
+  "typescript/package.json",
+);
+export const installedCompiler = () =>
+  (JSON.parse(readFileSync(COMPILER_MANIFEST, "utf8")) as { version: string })
+    .version;
+/** The version this program works with. */
+export const compilerVersion = installedCompiler();
 
 // The leading number is a readable label; bumping it is no longer required:
 // the module version carries a hash of its source (../module-version.ts).
