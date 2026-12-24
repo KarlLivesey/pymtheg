@@ -396,6 +396,10 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   // text, as a project past the limit does, and has the same graph.
   assert.equal(work("index.stagedAsText"), asText);
   assert.ok(work("analyze.rust.atHand") > 0);
+  // Its analysis made each file's own links at its turn, and so does the
+  // next one, in a thread that asks for them.
+  const byTurn = work("analyze.rust.byTurn");
+  assert.ok(byTurn > 0);
   numbered.closeNumberedStore(direct);
   direct = numbered.openNumberedStore(own, projectId);
   const changesOf = ({ db }) =>
@@ -429,6 +433,7 @@ test("a first index by number survives a second run, a kill and a restart", asyn
   const goFiles = parsing.filter(({ file }) => file.module === "go").length;
   assert.equal(work("store.filesWrittenLinked"), linked + goFiles);
   assert.ok(work("index.stagedAsText") - asText > now.length);
+  assert.equal(work("analyze.rust.byTurn"), byTurn + 1);
   assert.deepEqual(first.analysisErrors, []);
   assert.deepEqual(first.resolutionErrors, []);
   assert.equal(first.indexed, now.length);
