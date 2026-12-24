@@ -722,7 +722,7 @@ test("what every caller in the project hands over settles an untyped parameter",
   };
   const files = {
     "tsconfig.json":
-      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","pkg","inner"]}',
+      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","pkg","inner","shows"]}',
     "package.json": '{"type":"module"}',
     "lib/kinds.ts":
       "export class X { start() {} }\nexport class Y { start() {} }\n",
@@ -758,6 +758,59 @@ test("what every caller in the project hands over settles an untyped parameter",
     files[`use/${name}-first.js`] = call(name, "new X()");
     files[`use/${name}-second.${extension}`] = second;
   }
+  // Packages whose entry shows a function in another way, or is not all led to
+  // sources; the last shows only what it exports.
+  const starting = "function run(plugin) { plugin.start(); }\n";
+  const packages = {
+    object: [{ main: "index.js" }, { "index.js": `${starting}module.exports = { run };\n` }],
+    required: [
+      { main: "index.js" },
+      {
+        "index.js": 'module.exports = require("./run");\n',
+        "run.js": `${starting}module.exports = { run };\n`,
+      },
+    ],
+    spread: [
+      { main: "index.js" },
+      {
+        "index.js": 'module.exports = { ...require("./run") };\n',
+        "run.js": `${starting}module.exports = { run };\n`,
+      },
+    ],
+    equals: [
+      { main: "index.ts" },
+      { "index.ts": `${starting.replace("plugin)", "plugin: any)")}export = run;\n` },
+    ],
+    declared: [
+      { main: "dist/index.js", types: "index.d.ts" },
+      {
+        "index.d.ts": "export {};\n",
+        "src.js": `${starting}module.exports = { run };\n`,
+      },
+    ],
+    committed: [
+      { main: "dist/index.js" },
+      {
+        "dist/index.js": `${starting}module.exports = { run };\n`,
+        "src.js": `${starting}module.exports = { run };\n`,
+      },
+    ],
+    hidden: [
+      { main: "index.js" },
+      {
+        "index.js": 'const { run } = require("./run");\nexports.go = () => run(new (require("../../lib/kinds.js").X)());\n',
+        "run.js": `${starting}module.exports = { run };\n`,
+      },
+    ],
+  };
+  for (const [name, [entry, sources]] of Object.entries(packages)) {
+    files[`shows/${name}/package.json`] = JSON.stringify({ name, ...entry });
+    for (const [path, text] of Object.entries(sources))
+      files[`shows/${name}/${path}`] = text;
+    const source = Object.keys(sources).at(-1);
+    files[`shows/${name}/test.js`] =
+      `import kit from "./${source.replace(".ts", ".js")}";\nimport { X } from "../../lib/kinds.js";\nkit${name === "equals" ? "" : ".run"}(new X());\n`;
+  }
   const called = (name, take = `import { ${name} } from "../lib/${name}.js";`) =>
     `${take}\nimport { X } from "../lib/kinds.js";\n${name}(new X());\n`;
   Object.assign(files, {
@@ -781,6 +834,7 @@ test("what every caller in the project hands over settles an untyped parameter",
     "lib/later.cjs": `${starts("later").slice(7)}module.exports = { go: later };\n`,
     "lib/other.js":
       "export const other = globalThis.other;\nexport function apart(plugin) { void plugin; }\n",
+    "lib/beside.js": `import { X } from "./kinds.js";\n${starts("beside")}beside(new X());\n`,
     "lib/beside.d.ts": "export function beside(plugin: any): void;\n",
     "lib/replaced.js":
       'import { Y } from "./kinds.js";\nexport function replaced(plugin = /** @type {any} */ (new Y())) { plugin.start(); }\n',
@@ -803,6 +857,8 @@ test("what every caller in the project hands over settles an untyped parameter",
       perhaps: "lib/perhaps.ts",
       built: "inner/built.js",
     };
+    // Only the module itself is read where a declaration file is beside it.
+    const first = { beside: "lib/beside.js" };
     const targets = (link) =>
       link.data.targets?.map(({ key }) => key.replace("method:", "")) ?? [];
     for (const [name, [, kinds]] of Object.entries(ways)) {
@@ -827,7 +883,7 @@ test("what every caller in the project hands over settles an untyped parameter",
       );
       assert.ok(
         link.data.callers.from.some(
-          ({ file }) => file === `use/${name}-first.js`,
+          ({ file }) => file === (first[name] ?? `use/${name}-first.js`),
         ),
         said,
       );
@@ -848,6 +904,13 @@ test("what every caller in the project hands over settles an untyped parameter",
       .possibleLibraries;
     assert.equal(trimmed.symbol, "String.prototype.trim");
     assert.equal(trimmed.reason, "callers-not-all-known");
+    for (const [name, [, sources]] of Object.entries(packages)) {
+      const file = `shows/${name}/${Object.keys(sources).at(-1)}`;
+      const { data, resolution } = graph.link(file, "start", "calls");
+      assert.deepEqual(targets({ data }), ["X.start"], name);
+      const said = JSON.stringify(data);
+      assert.equal(resolution, name === "hidden" ? "resolved" : "unresolved", said);
+    }
     const [shown, inner] = graph
       .links("pkg/src/shown.ts", "start", "calls")
       .sort((a, b) => a.range.start - b.range.start);
