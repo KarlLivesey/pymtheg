@@ -42,7 +42,11 @@ import {
   type ImportScan,
 } from "./project-inferred.js";
 import { nearestTypes } from "./nearest-types.js";
-import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
+import {
+  declarationParses,
+  type NodeGlobals,
+  readNodeGlobals,
+} from "./node-type-globals.js";
 import {
   createHost,
   askingHost,
@@ -612,23 +616,25 @@ export function projectModel(
     return group !== undefined && group.config !== null;
   };
   const nodePackages = new Map(shared?.nodePackages);
+  const declarations = {
+    fileExists: access.fileExists,
+    readFile: access.readFile,
+    directoryExists: access.directoryExists,
+    getDirectories: access.getDirectories,
+    realpath: access.real,
+  };
+  const parse = declarationParses(declarations);
   if (dependencies) {
     // Node's own declarations, for a program that shows Node evidence
     // without them (extract-checked.ts): one read per installed package.
     const nodeGlobals = new Map<string, NodeGlobals | undefined>();
-    const host = {
-      fileExists: access.fileExists,
-      readFile: access.readFile,
-      directoryExists: access.directoryExists,
-      realpath: access.real,
-    };
     for (const group of groups) {
       if (!group.roots.length) continue;
       const directory = posix.join("/", group.directory);
       if (!nodeGlobals.has(directory))
         nodeGlobals.set(
           directory,
-          readNodeGlobals(host, directory, nodePackages),
+          readNodeGlobals(declarations, directory, nodePackages, parse),
         );
       const found = nodeGlobals.get(directory);
       if (found) group.nodeGlobals = found;
@@ -658,13 +664,7 @@ export function projectModel(
   const outsideTypes =
     shared?.outsideTypes ??
     (dependencies
-      ? nearestTypes(groups, {
-          fileExists: access.fileExists,
-          readFile: access.readFile,
-          directoryExists: access.directoryExists,
-          getDirectories: access.getDirectories,
-          realpath: access.real,
-        })
+      ? nearestTypes(groups, declarations, parse)
       : new Map<string, string[]>());
   for (const group of groups) {
     const types = group.name && outsideTypes.get(group.name);

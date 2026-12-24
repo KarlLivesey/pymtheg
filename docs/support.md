@@ -531,10 +531,9 @@ definite only where they hold in every build that can contain the site.
 
 Uses the TypeScript compiler over the captured snapshot and its own library
 declarations. Each file is analysed under its owning `tsconfig`/`jsconfig`;
-files no config includes are grouped by nearest `package.json`. Those see the
-installed `@types` packages and what the nearest config above them names in
-`types`, except packages that declare one global value twice, as two test
-frameworks do. Source files may be UTF-8 or UTF-16 with a byte-order mark.
+files no config includes are grouped by nearest `package.json`. Such a file
+sees the installed `@types` packages and those its nearest config names in
+`types`. Source files may be UTF-8 or UTF-16 with a byte-order mark.
 
 - **Definite:** imports and exports to the original declaration (barrels,
   `export *`, renames, defaults); CommonJS `require` with a literal path; calls,

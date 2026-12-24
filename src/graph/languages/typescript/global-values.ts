@@ -2,8 +2,7 @@
 // The global values a type package brings into a program, read from its
 // declaration files before there is a program.
 import ts from "typescript";
-import type { NodeTypesHost } from "./node-type-globals.js";
-import { parseWithinLimit } from "./nesting-limit.js";
+import type { NodeTypesHost, ReadParse } from "./node-type-globals.js";
 import { libText } from "./project-paths.js";
 
 /** A global value (variable, function, class or enum). Types and namespaces
@@ -24,6 +23,12 @@ const packageOf = (path: string) =>
   /^(?:.*\/)?node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(path)?.[1] ?? path;
 
 const DECLARATIONS = /\.d\.(?:[cm]?ts|[^/]+\.ts)$/;
+
+/** Told without a parse, as for most files of a package: a module, which has
+ * no global of its own, and no word of a block that adds one. */
+const declaresNothingGlobal = (text: string) =>
+  /^(?:import|export)\b/m.test(text) &&
+  !/\bglobal\b|\bmodule\s*["']/.test(text);
 
 const isGlobalBlock = (statement: ts.Statement) =>
   (statement.flags & ts.NodeFlags.GlobalAugmentation) !== 0;
@@ -65,6 +70,7 @@ function* augmentedIn(statements: readonly ts.Statement[]): Iterable<Declared> {
 export function globalValueReader(
   host: NodeTypesHost,
   options: ts.CompilerOptions,
+  parse: ReadParse,
 ) {
   const modules = ts.createModuleResolutionCache("/", (name) => name, options);
   interface FileFacts {
@@ -75,19 +81,12 @@ export function globalValueReader(
   function factsOf(path: string): FileFacts | undefined {
     if (files.has(path)) return files.get(path);
     const text = host.readFile(path);
-    const parsed =
-      text === undefined
-        ? undefined
-        : parseWithinLimit(path, text, ts.ScriptTarget.Latest);
+    const values = text === undefined ? undefined : valuesOf(path, text);
     let facts: FileFacts | undefined;
-    if (text !== undefined && parsed && !("failure" in parsed)) {
-      const { source } = parsed;
+    if (text !== undefined && values) {
       const names = ts.preProcessFile(text, true, false);
       facts = {
-        values: [
-          ...(ts.isExternalModule(source) ? [] : valuesIn(source.statements)),
-          ...augmentedIn(source.statements),
-        ],
+        values,
         next: [
           ...names.referencedFiles.map(({ fileName }) =>
             ts.resolveTripleslashReference(fileName, path),
@@ -109,6 +108,20 @@ export function globalValueReader(
     }
     files.set(path, facts);
     return facts;
+  }
+  /** The global values one file declares. */
+  function valuesOf(
+    path: string,
+    text: string,
+  ): readonly Declared[] | undefined {
+    if (declaresNothingGlobal(text)) return [];
+    const source = parse(path);
+    return (
+      source && [
+        ...(ts.isExternalModule(source) ? [] : valuesIn(source.statements)),
+        ...augmentedIn(source.statements),
+      ]
+    );
   }
   const packages = new Map<string, GlobalValues | undefined>();
   return (entry: string): GlobalValues | undefined => {

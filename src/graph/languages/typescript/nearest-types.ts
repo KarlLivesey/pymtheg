@@ -16,7 +16,7 @@ import {
   libraryValues,
   replacesLibrary,
 } from "./global-values.js";
-import type { NodeTypesHost } from "./node-type-globals.js";
+import type { NodeTypesHost, ReadParse } from "./node-type-globals.js";
 import type { ProjectGroup } from "./project.js";
 
 /** What tells one config's type packages from another's. */
@@ -70,6 +70,7 @@ export function nearestTypes(
   host: NodeTypesHost & {
     getDirectories: (path: string) => string[];
   },
+  parse: ReadParse,
 ): Map<string, string[]> {
   const configs = new Map<string, ProjectGroup[]>();
   for (const group of groups)
@@ -157,7 +158,7 @@ export function nearestTypes(
         entries.set(fileOf(name, folder, options) === file ? name : file, file);
     }
     if (!entries.size) return undefined;
-    const valuesOf = (read ??= globalValueReader(host, options));
+    const valuesOf = (read ??= globalValueReader(host, options, parse));
     library ??= libraryValues(options);
     const added = [...entries.keys()].filter((name) => {
       const file = entries.get(name)!;
