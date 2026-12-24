@@ -363,6 +363,7 @@ test("the checkout names the source of a package entry that is not built", async
       ]),
     ),
   });
+  resetGraphWork();
   await project(
     {
       "package.json": '{"workspaces":["packages/*"],"type":"module"}',
@@ -384,6 +385,9 @@ test("the checkout names the source of a package entry that is not built", async
         '{"compilerOptions":{"paths":{"mapped":["./src"],"twice":["../twice/src"]}},"files":["src/index.ts"]}',
       "packages/twice/tsconfig.json":
         '{"compilerOptions":{"paths":{"twice":["./src/other"]}},"files":["src/index.ts"]}',
+      // Says the same as the one it extends, and is not asked again.
+      "packages/twice/tsconfig.again.json":
+        '{"extends":"../mapped/tsconfig.json","files":["src/index.ts"]}',
       // The output settings of a config that only checks; a file of the
       // package imports it by its own name, which `node` does not allow.
       ...lib("checked", "./dist/index.js", ["index.ts"]),
@@ -400,6 +404,7 @@ test("the checkout names the source of a package entry that is not built", async
     },
     async (graph, report) => {
       clean(report);
+      assert.equal(graphWork.counts["typescript.namedSources"], 7);
       const target = (file, name) => {
         const call = graph.link(file, name, "calls");
         return call.resolution === "resolved" ? graph.target(call) : null;

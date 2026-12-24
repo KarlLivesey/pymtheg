@@ -81,6 +81,7 @@ export function workspaceEntries(
   >();
   const emitted = new Map<string, UnbuiltEntry | null>();
   let writers: ReadonlyMap<string, readonly Writer[]> | undefined;
+  let stripping: readonly string[] | undefined;
   let imports: readonly JsonImport[] | undefined;
   const commonRootProven = new WeakMap<ts.ParsedCommandLine, boolean>();
   return {
@@ -310,12 +311,14 @@ export function workspaceEntries(
 
   /** Whether a config over this package leaves out `@internal` members. */
   function strips(root: string) {
-    const over = [...parsedConfigs].some(
-      ([path, { options }]) =>
-        options.stripInternal &&
-        (below(root, posix.dirname(path)) || below(path, root)),
+    stripping ??= [...parsedConfigs]
+      .filter(([, { options }]) => options.stripInternal)
+      .map(([path]) => path);
+    return (
+      stripping.some(
+        (path) => below(root, posix.dirname(path)) || below(path, root),
+      ) && mayStrip(root)
     );
-    return over && mayStrip(root);
   }
   function mayStrip(root: string) {
     let present = internalSources.get(root);
