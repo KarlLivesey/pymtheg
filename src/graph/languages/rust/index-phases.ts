@@ -575,8 +575,7 @@ export const rustPhases = {
           known!.resolutions.push({ linkId: link.id, targetId: item.id });
       }
     const remarks = known?.remarks ?? noRemarks();
-    const { unknown, presence, conditions, notes, assumedScope, moduleChain } =
-      remarks;
+    const { moduleChain } = remarks;
     const decide: RustDecisionScope = inScope ? { files: inScope } : {};
     // This pass is the resolve phase's too (analyze-and-resolve.ts): it hands
     // its decisions over with the derived links, so the resolver runs once.
