@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { graphWork, resetGraphWork } from "../dist/graph/work.js";
 import { project, clean } from "./graph-typescript-fixture.ts";
 
 test("a missing declaration follows its exact emit path and the barrel's renamed exports", async () => {
@@ -301,6 +302,55 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
       }
     },
   );
+  // Without `rootDir` the output repeats the paths below the common folder
+  // of all inputs, and an imported JSON file is one of them.
+  const plain = "export function open() {}";
+  await project(
+    {
+      "package.json": '{"type":"module"}',
+      "tsconfig.json":
+        '{"compilerOptions":{"outDir":"dist","module":"NodeNext"},"include":["src"]}',
+      "src/a.ts": plain,
+      "src/b.ts": 'import { open } from "../dist/a.js"; open();',
+    },
+    async (graph, report) => {
+      clean(report);
+      const names = () => graphWork.counts["typescript.outputNames"];
+      const open = () => graph.link("src/b.ts", "open", "calls");
+      assert.equal(graph.target(open()), "src/a.ts#open");
+      const use = (n) =>
+        `import { open } from "../dist/a.js"; open();` +
+        Array.from({ length: n }, (_, i) => ` import "../dist/x${i}.js";`).join(
+          "",
+        );
+      const worked = [];
+      for (const n of [10, 20]) {
+        await graph.write("src/b.ts", use(n));
+        resetGraphWork();
+        clean(await graph.reindex());
+        worked.push(names());
+      }
+      // The names are worked out once for each input, not for each import.
+      assert.deepEqual(worked, [2, 2]);
+      const config = (paths) =>
+        JSON.stringify({
+          compilerOptions: { outDir: "dist", module: "NodeNext", ...paths },
+          include: ["src"],
+        });
+      for (const [source, paths] of [
+        [`import data from "../package.json"; ${plain} void data;`],
+        [
+          `/\`/; ${plain}\nexport * as data from "../package.json" with { type: "json" };`,
+        ],
+        [plain, { paths: { manifest: ["./package.json"] } }],
+      ]) {
+        await graph.write("tsconfig.json", config(paths));
+        await graph.write("src/a.ts", source);
+        clean(await graph.reindex());
+        assert.equal(open().resolution, "unresolved", source);
+      }
+    },
+  );
 });
 
 test("the checkout names the source of a package entry that is not built", async () => {
@@ -313,6 +363,7 @@ test("the checkout names the source of a package entry that is not built", async
       ]),
     ),
   });
+  resetGraphWork();
   await project(
     {
       "package.json": '{"workspaces":["packages/*"],"type":"module"}',
@@ -334,6 +385,9 @@ test("the checkout names the source of a package entry that is not built", async
         '{"compilerOptions":{"paths":{"mapped":["./src"],"twice":["../twice/src"]}},"files":["src/index.ts"]}',
       "packages/twice/tsconfig.json":
         '{"compilerOptions":{"paths":{"twice":["./src/other"]}},"files":["src/index.ts"]}',
+      // Says the same as the one it extends, and is not asked again.
+      "packages/twice/tsconfig.again.json":
+        '{"extends":"../mapped/tsconfig.json","files":["src/index.ts"]}',
       // The output settings of a config that only checks; a file of the
       // package imports it by its own name, which `node` does not allow.
       ...lib("checked", "./dist/index.js", ["index.ts"]),
@@ -350,6 +404,7 @@ test("the checkout names the source of a package entry that is not built", async
     },
     async (graph, report) => {
       clean(report);
+      assert.equal(graphWork.counts["typescript.namedSources"], 7);
       const target = (file, name) => {
         const call = graph.link(file, name, "calls");
         return call.resolution === "resolved" ? graph.target(call) : null;

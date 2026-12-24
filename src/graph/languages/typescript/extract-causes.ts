@@ -91,7 +91,7 @@ export function failedFileCauses(state: ExtractionState) {
   }
   return {
     ...known,
-    unordered,
+    ...unordered,
     receiverReason,
     bindingReason,
     bindingModuleReason,

@@ -46,6 +46,7 @@ import {
 import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
 import {
   createHost,
+  askingHost,
   type HostState,
   type ProgramLoad,
   type SharedAnswers,
@@ -197,6 +198,8 @@ export interface ProjectModel {
   dependencyLimit(group: ProjectGroup): boolean;
   /** The folders with a `node_modules`, from a checkout folder up. */
   packageFolders(directory: string): readonly string[];
+  /** What a group's own program would ask names and type packages with. */
+  asking(group: ProjectGroup): ts.CompilerHost;
   /** The characters of source a group's own files hold. */
   sourceSize(group: ProjectGroup): number;
   /** One group of several projects of the same settings, whose program
@@ -735,6 +738,7 @@ export function projectModel(
       bytes: memoBytes,
     },
     dependencyLimit: (group) => budgets.get(group)?.limited ?? false,
+    asking: (group) => askingHost(state, group),
     packageFolders(directory) {
       const known = packageFolders.get(directory);
       if (known) return known;

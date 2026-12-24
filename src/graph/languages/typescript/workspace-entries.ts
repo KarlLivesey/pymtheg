@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { posix } from "node:path";
 import ts from "typescript";
+import { count } from "../../work.js";
+import { matchesPathAlias, relativeSpecifier } from "./project-paths.js";
+import { parseWithinLimit } from "./nesting-limit.js";
+import { moduleNames } from "./module-names.js";
 import type { Manifest } from "./workspace.js";
-import { relativeSpecifier } from "./project-paths.js";
 import {
   below,
   packageConfigs,
@@ -31,11 +34,26 @@ const inputExtension = /\.[cm]?[jt]sx?$/;
 const declaration = /\.d\.(?:ts|mts|cts)$/;
 const outputExtension = /\.(?:[cm]?js|jsx|d\.[cm]?ts)$/;
 
+/** What the compiler does with these options, also where none is written. */
+const compiler = ts as unknown as {
+  getResolveJsonModule(options: ts.CompilerOptions): boolean;
+  /** The folder that output paths repeat the inputs' paths from. */
+  getCommonSourceDirectoryOfConfig(
+    parsed: ts.ParsedCommandLine,
+    ignoreCase: boolean,
+  ): string;
+};
+
+interface JsonImport {
+  from: string;
+  specifier: string;
+}
+
 /** A config that writes files, and its place among all configs read. */
 interface Writer {
-  readonly order: number;
-  readonly config: string;
-  readonly parsed: ts.ParsedCommandLine;
+  order: number;
+  config: string;
+  parsed: ts.ParsedCommandLine;
 }
 
 /** Invert the compiler's per-input emit names using the captured config. */
@@ -61,12 +79,16 @@ export function workspaceEntries(
   >();
   const internalSources = new Map<string, boolean>();
   const cache = new Map<string, OutputProof | null>();
-  const inputsByStem = new WeakMap<
+  const inputsByOutput = new WeakMap<
     ts.ParsedCommandLine,
     Map<string, string[]>
   >();
   const emitted = new Map<string, UnbuiltEntry | null>();
   let writers: ReadonlyMap<string, readonly Writer[]> | undefined;
+  const staying = new Map<string, boolean>();
+  let checkoutNames: ReadonlySet<string> | undefined;
+  let stripping: readonly string[] | undefined;
+  let imports: readonly JsonImport[] | undefined;
   const commonRootProven = new WeakMap<ts.ParsedCommandLine, boolean>();
   return {
     available: configs.size > 0 || packages.size > 0,
@@ -155,34 +177,25 @@ export function workspaceEntries(
     return explicitEntry(root, output) || explicitEntry(root, sibling);
   }
 
-  /** The inputs of a config that the compiler writes to this output. */
+  /** The inputs of a config that the compiler writes to this output. All
+   * its names are worked out once, from one common folder. */
   function emitting(parsed: ts.ParsedCommandLine, output: string) {
-    let byStem = inputsByStem.get(parsed);
-    if (!byStem) {
-      inputsByStem.set(parsed, (byStem = new Map<string, string[]>()));
+    let byOutput = inputsByOutput.get(parsed);
+    if (!byOutput) {
+      inputsByOutput.set(parsed, (byOutput = new Map<string, string[]>()));
+      const rootDir = compiler.getCommonSourceDirectoryOfConfig(parsed, false);
+      const options = { ...parsed.options, rootDir };
       for (const file of parsed.fileNames) {
         if (!inputExtension.test(file) || declaration.test(file)) continue;
-        const name = posix.basename(file).replace(inputExtension, "");
-        byStem.set(name, [...(byStem.get(name) ?? []), file]);
+        count("typescript.outputNames");
+        const one = { ...parsed, options, fileNames: [file] };
+        for (const name of ts.getOutputFileNames(one, file, false))
+          byOutput.set(name, [...(byOutput.get(name) ?? []), file]);
       }
     }
-    const stem = posix.basename(output).replace(outputExtension, "");
-    return (byStem.get(stem) ?? []).filter((file) =>
-      ts.getOutputFileNames(parsed, file, false).includes(output),
-    );
+    return byOutput.get(output) ?? [];
   }
 
-  /**
-   * The one source that the compiler writes to a file, by the output folders
-   * of every config; undefined if two sources, or a config that is not read
-   * whole, could give it.
-   */
-  function emittedFrom(output: string): UnbuiltEntry | undefined {
-    let known = emitted.get(output);
-    if (known === undefined)
-      emitted.set(output, (known = emitterOf(output) ?? null));
-    return known ?? undefined;
-  }
   /** The configs that write files, by each folder they write them below. */
   function writersInto() {
     const found = new Map<string, Writer[]>();
@@ -206,19 +219,34 @@ export function workspaceEntries(
     }
     return [...found].sort((a, b) => a.order - b.order);
   }
+
+  /**
+   * The one source that the compiler writes to a file, by the output
+   * folders of the configs; undefined if two sources could give it, or a
+   * config with that folder has errors or inputs that do not say its common
+   * folder. Only configs whose settings the checkout holds are asked: one
+   * that extends a package, or a base that is not there, is passed over,
+   * also where it could name another source.
+   */
+  function emittedFrom(output: string): UnbuiltEntry | undefined {
+    let known = emitted.get(output);
+    if (known === undefined)
+      emitted.set(output, (known = emitterOf(output) ?? null));
+    return known ?? undefined;
+  }
   function emitterOf(output: string): UnbuiltEntry | undefined {
     let found: UnbuiltEntry | undefined;
     for (const { config, parsed } of writersOf(output)) {
       // 18003: the config has no inputs, so it writes nothing.
       if (parsed.errors.some(({ code }) => code !== 18003)) return undefined;
+      const { rootDir, composite } = parsed.options;
+      if (!parsed.fileNames.length) continue;
+      if (!rootDir && !composite && !closedCommonRoot(parsed)) return undefined;
       for (const file of emitting(parsed, output)) {
-        const { rootDir, composite } = parsed.options;
         if (
           !captured.has(file.slice(1)) ||
           (found && found.source !== file.slice(1)) ||
-          (rootDir
-            ? !below(file, rootDir)
-            : !composite && !closedCommonRoot(parsed))
+          (rootDir && !below(file, rootDir))
         )
           return undefined;
         found ??= {
@@ -248,64 +276,112 @@ export function workspaceEntries(
     let root = posix.dirname(inputs[0]!);
     for (const file of inputs)
       while (!below(file, root)) root = posix.dirname(root);
-    const outside = (file: string) => !below(file, root);
+    const { paths = {}, baseUrl, rootDirs } = parsed.options;
+    const { files: named = [], include = [] } = (parsed.raw ?? {}) as {
+      files?: unknown[];
+      include?: unknown[];
+    };
+    const json = (path: unknown) =>
+      typeof path === "string" && path.endsWith(".json");
+    // An imported JSON file is an input too, wherever it lies.
+    const readsJson = compiler.getResolveJsonModule(parsed.options);
+    // One that the config names, or an alias leads to, may lie anywhere.
+    if (
+      readsJson &&
+      [...named, ...include, ...Object.values(paths).flat()].some(json)
+    )
+      return false;
     const alone =
       ![...captured.keys()].some(
-        (file) => !declaration.test(file) && outside("/" + file),
+        (file) => !declaration.test(file) && !below("/" + file, root),
       ) &&
-      !(
-        parsed.options.resolveJsonModule &&
-        [...files.keys()].some(
-          (file) => file.endsWith(".json") && outside(file),
-        )
-      );
-    return alone || importsStayIn(root, inputs, parsed.options);
+      (!readsJson ||
+        (imports ??= jsonImports()).every(({ from, specifier }) =>
+          relativeSpecifier(specifier)
+            ? below(posix.join(posix.dirname(from), specifier), root)
+            : !baseUrl &&
+              !specifier.startsWith("#") &&
+              !matchesPathAlias(specifier, Object.keys(paths)),
+        ));
+    return (
+      alone || (!parsed.options.paths && !baseUrl && !rootDirs && staysIn(root))
+    );
   }
 
-  /** Whether the inputs, and the files they import, import none outside. */
-  function importsStayIn(
-    root: string,
-    inputs: readonly string[],
-    { paths, baseUrl, rootDirs }: ts.CompilerOptions,
-  ) {
-    if (paths || baseUrl || rootDirs) return false;
-    const own = new Set([...packages.values()].map(({ json }) => json.name));
-    const read = new Set(inputs);
-    for (const file of read) {
-      const text = captured.get(file.slice(1));
-      if (text === undefined) return false;
-      const { importedFiles, referencedFiles } = ts.preProcessFile(text);
-      const named = [
-        ...referencedFiles.map(({ fileName }) => "./" + fileName),
-        ...importedFiles.map(({ fileName }) => fileName),
-      ];
-      for (const name of named) {
-        if (!relativeSpecifier(name)) {
-          // Another package of the checkout can be read from its source.
-          const [scope, rest] = name.split("/");
-          if (own.has(scope!.startsWith("@") ? `${scope}/${rest}` : scope))
-            return false;
-          continue;
-        }
-        const at = posix.join(posix.dirname(file), name);
-        if (at !== root && !below(at, root)) return false;
-        const stem = at.replace(inputExtension, "");
-        for (const end of [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx"])
-          for (const path of [stem + end, posix.join(at, "index" + end)])
-            if (captured.has(path.slice(1))) read.add(path);
+  /** Whether no source below a folder names a file outside it. An import by
+   * `#`, or of a package of the checkout, can lead anywhere. */
+  function staysIn(root: string) {
+    let stays = staying.get(root);
+    if (stays !== undefined) return stays;
+    checkoutNames ??= new Set(
+      [...packages.values()].flatMap(({ json: { name } }) =>
+        typeof name === "string" ? [name] : [],
+      ),
+    );
+    const names = checkoutNames;
+    const outside = (from: string, name: string) => {
+      if (/^\.{0,2}\//.test(name) || /^\.{1,2}$/.test(name)) {
+        const at = posix.resolve(posix.dirname(from), name);
+        return at !== root && !below(at, root);
+      }
+      const [scope, rest] = name.split("/");
+      return (
+        name.startsWith("#") ||
+        names.has(scope!.startsWith("@") ? `${scope}/${rest}` : scope!)
+      );
+    };
+    stays = true;
+    for (const [path, text] of captured) {
+      const from = "/" + path;
+      if (!inputExtension.test(path) || !below(from, root)) continue;
+      // Only a file with such a text in quotes is parsed.
+      if (
+        ![...text.matchAll(/(["'`])((?:(?!\1)[^\n])+)\1/g)].some(([, , quoted]) =>
+          outside(from, quoted!),
+        )
+      )
+        continue;
+      count("typescript.outsideParses");
+      const parsed = parseWithinLimit(path, text, ts.ScriptTarget.Latest, true);
+      if (
+        "failure" in parsed ||
+        moduleNames(parsed.source).some((name) => outside(from, name)) ||
+        parsed.source.referencedFiles.some(({ fileName }) =>
+          outside(from, "./" + fileName),
+        )
+      ) {
+        stays = false;
+        break;
       }
     }
-    return true;
+    staying.set(root, stays);
+    return stays;
+  }
+  /** Every import of a JSON file in the checkout. */
+  function jsonImports() {
+    const found: JsonImport[] = [];
+    for (const [path, text] of captured) {
+      if (!inputExtension.test(path) || !text.includes(".json")) continue;
+      const parsed = parseWithinLimit(path, text, ts.ScriptTarget.Latest, true);
+      // A file past the nesting limit fails, and says nothing.
+      if ("failure" in parsed) continue;
+      for (const specifier of moduleNames(parsed.source))
+        if (specifier.endsWith(".json"))
+          found.push({ from: "/" + path, specifier });
+    }
+    return found;
   }
 
   /** Whether a config over this package leaves out `@internal` members. */
   function strips(root: string) {
-    const over = [...parsedConfigs].some(
-      ([path, { options }]) =>
-        options.stripInternal &&
-        (below(root, posix.dirname(path)) || below(path, root)),
+    stripping ??= [...parsedConfigs]
+      .filter(([, { options }]) => options.stripInternal)
+      .map(([path]) => path);
+    return (
+      stripping.some(
+        (path) => below(root, posix.dirname(path)) || below(path, root),
+      ) && mayStrip(root)
     );
-    return over && mayStrip(root);
   }
   function mayStrip(root: string) {
     let present = internalSources.get(root);
