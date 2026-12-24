@@ -2,6 +2,11 @@
 // C-43: the toolchain route's answers, decided against the source-only ones.
 import { addToGroup } from "../../../shared/groups.js";
 import { compare } from "../../identity.js";
+import {
+  DIFFERS_BY_BUILD,
+  MAY_BE_ABSENT,
+  uncertaintyReasons,
+} from "../../target-lists.js";
 import type {
   AnalyzedFile,
   GraphLink,
@@ -12,7 +17,6 @@ import type {
 import {
   beyondTest,
   OPEN_DATA,
-  uncertaintyReasons,
   type RustAnalysisInput,
   type ToolchainDecisions,
 } from "./index-input.js";
@@ -42,6 +46,19 @@ type Disagreement = {
   name: string;
   sourceOnly: string;
   toolchain: string;
+};
+/** Whether a link lists every declaration of its conditional name, this not
+ * among them. The answer is then the join's error, not one build's. */
+const outsideListed = (
+  { targets, uncertainty }: Record<string, Json>,
+  target?: string,
+) => {
+  const listed = ((targets ?? []) as Json[]).map(String);
+  return (
+    listed.length > 0 &&
+    uncertaintyReasons(uncertainty).includes(MAY_BE_ABSENT) &&
+    (target === undefined || !listed.includes(target))
+  );
 };
 /** Where a disagreement is written: by file, then position. */
 const byPosition = (x: Disagreement, y: Disagreement) =>
@@ -121,6 +138,35 @@ export function decideToolchain(
     (isSwitchedOff(off, file, link, trace)
       ? ", which switches this code off"
       : "");
+  /**
+   * An open link whose answer holds in one build only: what that build gives
+   * is what the link may be, with the reason, never its target.
+   */
+  const mayBe = (
+    id: string,
+    rest: Record<string, Json>,
+    answer: { target: string } | { library: Json },
+  ): Record<string, Json> => {
+    const { targetId, library, candidateIds } = resolutions.get(id) ?? {};
+    if (targetId || library || candidateIds) return {};
+    if ("target" in answer && outsideListed(rest, answer.target)) return {};
+    return {
+      uncertainty: [
+        ...uncertaintyReasons(rest.uncertainty),
+        DIFFERS_BY_BUILD,
+      ].join("; "),
+      ...("target" in answer
+        ? {
+            targets: [
+              ...new Set([
+                ...((rest.targets ?? []) as Json[]).map(String),
+                answer.target,
+              ]),
+            ].sort(),
+          }
+        : { possibleLibrary: answer.library }),
+    };
+  };
   /** Marks an answer that is a trait's own method: an impl may run instead. */
   const dispatched = (trace: Json | undefined) =>
     (trace as { dispatch?: true } | undefined)?.dispatch
@@ -137,16 +183,12 @@ export function decideToolchain(
     l: AnalyzedFile["result"]["links"][number],
     data: Record<string, Json>,
     file: string,
+    id: string,
   ) => {
     const { tcl, tcTrace, ...rest } = data;
     // A complete list of cfg-conditional checkout targets cannot contain an
     // external library item. Mirror the checkout outside-candidate-set gate.
-    if (
-      ((rest.targets ?? []) as Json[]).length &&
-      uncertaintyReasons(rest.uncertainty).includes(
-        "conditional-name-may-be-absent",
-      )
-    ) {
+    if (outsideListed(rest)) {
       bump("library:kept:outside-candidate-set");
       return {
         ...l,
@@ -207,6 +249,7 @@ export function decideToolchain(
         ...l,
         data: {
           ...rest,
+          ...mayBe(id, rest, { library: tcl! }),
           toolchainOutcome: "library:withheld:differs-by-build",
         },
       };
@@ -468,7 +511,8 @@ export function decideToolchain(
     );
     a.result.links = a.result.links.map((l, j) => {
       const data = (l.data ?? {}) as Record<string, Json>;
-      if ("tcl" in data) return decideLibrary(l, data, f.path);
+      const id = facts[i]!.links[j]!.id;
+      if ("tcl" in data) return decideLibrary(l, data, f.path, id);
       if (!("tc" in data)) {
         // A file only a non-default feature compiles: the default pass has
         // no answer there, and the link says what would give one.
@@ -482,7 +526,7 @@ export function decideToolchain(
         );
         const featureGate =
           waits && toolchain.whyOff && `${waits}; ${toolchain.whyOff}`;
-        const known = resolutions.get(facts[i]!.links[j]!.id);
+        const known = resolutions.get(id);
         if (
           !gate &&
           l.kind !== "contains" &&
@@ -515,12 +559,11 @@ export function decideToolchain(
       // The strict join records a checkout symbol id; anything else names
       // no symbol.
       const target = typeof tc === "string" ? tc : "";
-      const id = facts[i]!.links[j]!.id;
       // Every answer not applied records why on the link
       // (`toolchainOutcome`), so the measurement counts each guard exactly.
-      const kept = (why: string) => {
+      const kept = (why: string, more?: Record<string, Json>) => {
         bump(why);
-        return { ...l, data: { ...rest, toolchainOutcome: why } };
+        return { ...l, data: { ...rest, ...more, toolchainOutcome: why } };
       };
       if (!checkout.identityOf.has(target)) return kept("withheld:no-symbol");
       const r = resolutions.get(id);
@@ -567,7 +610,7 @@ export function decideToolchain(
         r?.targetId !== target &&
         buildDiffers(f.path, l, rest, tcTrace, target)
       )
-        return kept("withheld:differs-by-build");
+        return kept("withheld:differs-by-build", mayBe(id, rest, { target }));
       const reasons = uncertaintyReasons(rest.uncertainty);
       // The selection label (no gate): what build conditions the trace met.
       const selection = beyondTest(rest.conditions as Json[] | undefined)
@@ -614,12 +657,7 @@ export function decideToolchain(
         // targets are every definition of a cfg-conditional name (a
         // complete lookup) narrows only within them; an answer outside
         // them is the join's error, never this configuration's answer.
-        const listed = ((rest.targets ?? []) as Json[]).map(String);
-        if (
-          listed.length &&
-          reasons.includes("conditional-name-may-be-absent") &&
-          !listed.includes(target)
-        )
+        if (outsideListed(rest, target))
           return kept("kept:outside-candidate-set");
         from = "unresolved";
       }
