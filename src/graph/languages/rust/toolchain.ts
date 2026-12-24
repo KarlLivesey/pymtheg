@@ -57,6 +57,7 @@ import {
   hasAnalyzerProject,
 } from "./toolchain-prepare.js";
 import {
+  ALL_FEATURES,
   inputsFingerprint,
   registryState,
   readAnalyzerCache,
@@ -213,7 +214,7 @@ export async function runAnalyzer(
         : ANALYZER_CONFIG;
   const stem = join(
     workDir,
-    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? "-allfeatures" : ""}`,
+    `scip-${key.slice(0, 32)}${controls.noDefaultFeatures ? "-nodefault" : ""}${controls.allFeatures ? ALL_FEATURES : ""}`,
   );
   const entry = await readAnalyzerCache(stem, true, signal, controls);
   if (!entry) noteKey?.(key);
@@ -234,6 +235,8 @@ export async function runAnalyzer(
       ) {
         // An entry from before inactive ranges were kept is a miss.
         if (!record.inactive) throw Error("no inactive ranges");
+        if (controls.joined && record.builds?.some(({ asks }) => !asks))
+          throw Error("a record too old to join the second pass to");
         const documents = analyzerDocuments(
           scip!,
           record.facts,

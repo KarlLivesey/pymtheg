@@ -46,6 +46,12 @@ export interface RunControls {
    * configuration does not compile (toolchain-route).
    */
   allFeatures?: boolean;
+  /**
+   * Set for the default pass when the second one is to be joined to it. That
+   * needs more of how Cargo builds each package than records before 0.9.9
+   * have; without it such a record is as good as a new one.
+   */
+  joined?: boolean;
 }
 
 /**
@@ -292,6 +298,9 @@ export async function resolvedKey(
   }
 }
 
+/** Ends the names of the second pass's records; `2` since 0.9.9. */
+export const ALL_FEATURES = "-allfeatures2";
+
 /**
  * Keeps the newest KEEP cached indexes. Records written in the same clock
  * tick (likelier on a fast machine) are ordered by name, so which index is
@@ -299,7 +308,7 @@ export async function resolvedKey(
  */
 async function prune(workDir: string, keep: string): Promise<void> {
   // Each pass (default features, all features) keeps its own newest.
-  const suffix = keep.endsWith("-allfeatures") ? "-allfeatures" : "";
+  const suffix = keep.endsWith(ALL_FEATURES) ? "-allfeatures\\d*" : "";
   const kind = new RegExp(`^scip-[0-9a-f]{32}${suffix}\\.json$`);
   const entries: { stem: string; time: bigint }[] = [];
   for (const name of await readdir(workDir)) {

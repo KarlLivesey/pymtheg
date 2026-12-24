@@ -278,16 +278,22 @@ export function decideToolchain(
   const off = switchedOffCode(toolchain.switchedOff, byPath, moduleOf);
   const modules = new Map(updated.map((f) => [f.path, moduleOf(f.path)]));
   const builds = openBuilds(toolchain.builds);
-  const allFeatures = openBuilds(toolchain.allFeaturesBuilds);
-  const places = openPlaces(toolchain.builds);
-  const pairs = exchanges(
-    checkout,
-    new Map(
-      (toolchain.builds ?? []).flatMap(({ crates }) =>
-        Object.entries(crates ?? {}),
-      ),
+  const allFeatures = openBuilds(
+    toolchain.allFeaturesBuilds?.map((pkg) =>
+      pkg.built ? { ...pkg, units: pkg.built } : pkg,
     ),
   );
+  const places = openPlaces(toolchain.builds);
+  const crates = new Map(
+    (toolchain.builds ?? []).flatMap(({ crates }) =>
+      Object.entries(crates ?? {}),
+    ),
+  );
+  const pairs = exchanges(checkout, crates);
+  // Asked more strictly behind a feature; the default run's answers never.
+  const pairsBehind = toolchain.allFeaturesBuilds
+    ? exchanges(checkout, crates, true)
+    : pairs;
   const narrowed = narrowBuilds(
     toolchain.builds ?? [],
     toolchain.allFeaturesBuilds ?? [],
@@ -342,7 +348,7 @@ export function decideToolchain(
       .at(-1)!
       .trim();
     const turns = (at: ReturnType<Places>) =>
-      exchanged(pairs, at, file, target, library, called, enclosing, second);
+      exchanged(second ? pairsBehind : pairs, at, file, target, library, called, enclosing, second);
     if (!second)
       return turns(
         places(file, [
@@ -350,7 +356,7 @@ export function decideToolchain(
           ...((rest.conditions ?? []) as Json[]).map(String),
         ]),
       );
-    if (target && pairs.byConstant.has(target)) return true;
+    if (target && pairsBehind.byConstant.has(target)) return true;
     const ways = waysOf(asked);
     return (
       !ways ||

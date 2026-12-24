@@ -118,10 +118,12 @@ export function narrowBuilds(
   const byFolder = new Map(on.map((pkg) => [pkg.folder, pkg]));
   // On by default is what every unit of the default run has.
   const defaults = new Map(
-    base.map(({ folder, flags, units = [], shipped = [] }) => [
+    base.map(({ folder, flags, units, shipped = [], built }) => [
       folder,
       flags.filter((flag) =>
-        [...units, ...shipped].every((unit) => unit.includes(flag)),
+        [...(built ?? units ?? []), ...shipped].every((unit) =>
+          unit.includes(flag),
+        ),
       ),
     ]),
   );

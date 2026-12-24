@@ -61,6 +61,8 @@ export function meanings(
   selection: SelectionFacts,
   /** The project's crates, as a path names them, with their folders. */
   crates: ReadonlyMap<string, string>,
+  /** For code behind a feature: a name in an array's length is no type. */
+  behind = false,
 ) {
   const { symbolFact, importsByFile } = selection;
   const free = [...symbolFact.values()].filter(
@@ -149,7 +151,7 @@ export function meanings(
   };
   const read = (text: string, at: Site, depth: number): Type => {
     const tokens =
-      withoutLengths(text).match(
+      (behind ? withoutLengths(text) : text).match(
         /->|[<>()[\]]|'?(?:::\s*)?[A-Za-z_]\w*(?:\s*::\s*[A-Za-z_]\w*)*/g,
       ) ?? [];
     let next = 0;

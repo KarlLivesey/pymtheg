@@ -301,7 +301,7 @@ async function route(
     workDir,
     base,
     request.signal,
-    controls,
+    request.rustAllFeatures ? { ...controls, joined: true } : controls,
     (key) => {
       known.key = key;
     },

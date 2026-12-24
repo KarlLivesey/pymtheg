@@ -155,6 +155,11 @@ export interface PackageBuilds {
    * its units may be without it.
    */
   unsure?: string[];
+  /**
+   * One list per unit in any case. `flags` also has the features another
+   * platform asks for. Only what is behind a feature is asked by these.
+   */
+  built?: string[][];
   /** Roots of targets that need a feature that is off, and of the others. */
   off: string[];
   on: string[];
@@ -265,17 +270,14 @@ export function packageBuilds(
       return {
         folder: dirname(pkg.manifest_path ?? ""),
         flags: flags(features),
-        // The metadata also has the features that another platform asks for.
-        ...(units.length &&
-        (units.length + shipped.length > 1 ||
-          units[0]!.length !== features.length ||
-          !units[0]!.every((each) => features.includes(each)))
+        ...(units.length && units.length + shipped.length > 1
           ? {
               units: units.map(flags),
               shipped: shipped.map(flags),
               unsure: outputs.get(pkg.id)?.cfgs ?? [],
             }
           : {}),
+        ...(units.length ? { built: units.map(flags) } : {}),
         off: roots(false),
         on: roots(true),
         dev: devFolders(pkg.targets),

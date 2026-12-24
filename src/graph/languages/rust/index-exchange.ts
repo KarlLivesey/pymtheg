@@ -39,8 +39,6 @@ export interface Cause {
   comes: readonly string[];
   /** Both can be there at once, so the index must be without the other. */
   apart?: true | undefined;
-  /** Known by a rule that is only for code behind a feature. */
-  behind?: true | undefined;
   file: string;
 }
 /** What another can stand for, and that other. */
@@ -106,14 +104,16 @@ function constantMembers(facts: Iterable<SymbolFact>): Set<Node> {
 
 /** Every name in a type. */
 const heads = ({ is, args }: Type): Node[] => [...is, ...args.flatMap(heads)];
-/** The types of the language itself, which too much code has. */
-const OWN_TYPE =
-  /^~::(?:[iu](?:8|16|32|64|128|size)|f(?:32|64)|bool|char|str)$/;
 const RESULT = new Set(["function", "method", "const", "static"]);
 export function exchanges(
   selection: SelectionFacts,
   /** The project's crates, as a path names them, with their folders. */
   crates: ReadonlyMap<string, string>,
+  /**
+   * For answers of the second run, behind a feature. Without it nothing here
+   * may differ from what the default run's code has always been asked.
+   */
+  behind = false,
 ): Exchanges {
   const { symbolFact, importsByFile, moduleChain } = selection;
   const {
@@ -126,7 +126,7 @@ export function exchanges(
     traits,
     found,
     contents,
-  } = meanings(selection, crates);
+  } = meanings(selection, crates, behind);
 
   const open: { from: Node; to: Node; cause: Cause }[] = [];
   const all = new Map<string, Cause>();
@@ -136,26 +136,19 @@ export function exchanges(
       cause.gone,
       cause.comes,
       cause.apart,
-      cause.behind,
     ]);
     if (!all.has(key)) all.set(key, cause);
     return all.get(key)!;
   };
-  const unify = (a: Type, b: Type, cause: Cause, field = false) => {
-    for (const from of a.is)
-      for (const to of b.is)
-        if (from !== to)
-          open.push({
-            from,
-            to,
-            // In other code such a type is seldom that field's.
-            cause:
-              field && OWN_TYPE.test(from)
-                ? once({ ...cause, behind: true })
-                : cause,
-          });
+  const unify = (a: Type, b: Type, cause: Cause) => {
+    // A method is found through what holds a value (`Box<A>` beside `B`): then
+    // any type written in the one can stand for any in the other.
+    const within = behind && !a.is.some((node) => b.is.includes(node));
+    const [some, others] = within ? [heads(a), heads(b)] : [a.is, b.is];
+    for (const from of some)
+      for (const to of others) if (from !== to) open.push({ from, to, cause });
     a.args.forEach((each, i) => {
-      if (b.args[i]) unify(each, b.args[i], cause, field);
+      if (b.args[i]) unify(each, b.args[i], cause);
     });
   };
   interface Version {
@@ -165,9 +158,6 @@ export function exchanges(
     /** Whether a glob brings it, or a trait. */
     glob?: true;
     trait?: true;
-    /** `Cause.behind` */
-    behind?: true;
-    field?: true;
   }
   const compare = (versions: readonly Version[]) => {
     for (const left of versions)
@@ -177,14 +167,7 @@ export function exchanges(
           unify(
             left.is,
             right.is,
-            once({
-              gone,
-              comes,
-              apart: left.trait,
-              behind: left.behind,
-              file: left.file,
-            }),
-            left.field,
+            once({ gone, comes, apart: left.trait, file: left.file }),
           );
       }
   };
@@ -241,14 +224,24 @@ export function exchanges(
           file,
         })),
       );
-    for (const { name, text, conditions } of fact.fieldVersions)
-      add(groups, [fact.id, name].join("\0"), {
-        is: typed(text, fact),
-        conditions,
-        file,
-        field: true,
-        ...(name.startsWith("(") ? { behind: true } : {}),
-      });
+    // A type of the language itself has no link.
+    const types = fact.twiceTyped.map(({ text, conditions }) => ({
+      is: typed(text, fact),
+      conditions,
+      file,
+    }));
+    compare(
+      types.length === 1
+        ? [...types, { is: leaf([ANY]), conditions: [], file }]
+        : types,
+    );
+    if (behind)
+      for (const { name, text, conditions } of fact.fieldVersions)
+        add(groups, [fact.id, name].join("\0"), {
+          is: typed(text, fact),
+          conditions,
+          file,
+        });
   }
   // A type that has another trait in another build has that trait's methods.
   for (const [type, impls] of traits)
@@ -381,7 +374,7 @@ export function exchanges(
     );
   // `impl Conv<u8> for M` beside `impl Conv<u16> for M`.
   const chosenBy = new Map<Node, Node[]>();
-  for (const [holder, impls] of traits)
+  for (const [holder, impls] of behind ? traits : [])
     for (const { trait, written, impl } of impls) {
       const others = impls.filter(
         (other) =>
@@ -405,7 +398,7 @@ export function exchanges(
     statements,
     chosenBy,
     has: (node, name) => found(node, name).length > 0,
-    byConstant: constantMembers(symbolFact.values()),
+    byConstant: behind ? constantMembers(symbolFact.values()) : new Set(),
   };
 }
 
@@ -424,7 +417,6 @@ export function exchanged(
   second: boolean,
 ): boolean {
   const live = (cause: Cause) => {
-    if (cause.behind && !second) return false;
     let known = place.swapped.get(cause);
     if (known === undefined)
       place.swapped.set(cause, (known = place.swaps(cause)));
@@ -445,8 +437,7 @@ export function exchanged(
     return false;
   };
   if (target && some(target)) return true;
-  if (second && chosenBy.get(target ?? "")?.some((node) => some(node)))
-    return true;
+  if (chosenBy.get(target ?? "")?.some((node) => some(node))) return true;
   if (library) {
     const crate = beyond(library.unit.replaceAll("-", "_"), "").slice(1, -2);
     // Its types, its traits and its own name; not the modules on the way.

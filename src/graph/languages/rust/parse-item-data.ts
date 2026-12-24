@@ -66,7 +66,7 @@ function tupleVersions(list: Node, conditionsOn: (n: Node) => string[]) {
     if (c.type === "visibility_modifier") continue;
     const own = conditionsOn(first).filter((each) => !outer.includes(each));
     first = undefined;
-    if (own.length) gates.set(`(${own.join()})`, own);
+    if (own.length) gates.set(own.join(), own);
     if (gates.size) types.push(c.text);
   }
   return [...gates].flatMap(([name, own]) =>

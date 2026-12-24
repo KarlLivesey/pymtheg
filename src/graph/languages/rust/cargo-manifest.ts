@@ -2,7 +2,6 @@
 // Reading Cargo manifests: typed values with Cargo's defaults, workspace
 // member globs and membership, and the dependency tables a manifest lists.
 import { posix as p } from "node:path";
-import { manifestCondition } from "./cfg.js";
 import { table, type TomlTable, type TomlValue } from "./toml.js";
 import type { Dependency, Edition } from "./cargo.js";
 
@@ -114,7 +113,13 @@ export function dependencyTables(root: TomlTable | null): {
     for (const [target, v] of Object.entries(table(root.target) ?? {})) {
       const owner = table(v);
       if (!owner) continue;
-      add(owner, manifestCondition(target) ?? "?target:" + target);
+      const condition =
+        target.startsWith("cfg(") && target.endsWith(")")
+          ? target
+              .slice(4, -1)
+              .replace(/\s+(?=(?:[^"\n]*"[^"\n]*")*[^"\n]*$)/g, "")
+          : "?target:" + target;
+      add(owner, condition);
     }
   }
   return result;
