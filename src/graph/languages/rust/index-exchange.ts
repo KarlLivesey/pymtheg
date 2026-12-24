@@ -104,6 +104,12 @@ function constantMembers(facts: Iterable<SymbolFact>): Set<Node> {
 
 /** Every name in a type. */
 const heads = ({ is, args }: Type): Node[] => [...is, ...args.flatMap(heads)];
+/** The names two types share, in one order: `K` and `V` of two kinds of map. */
+function inBoth(some: Node[], others: Node[]): Set<Node> {
+  const shared = some.filter((node) => others.includes(node));
+  const there = others.filter((node) => some.includes(node));
+  return new Set(shared.join("\0") === there.join("\0") ? shared : []);
+}
 const RESULT = new Set(["function", "method", "const", "static"]);
 export function exchanges(
   selection: SelectionFacts,
@@ -142,11 +148,19 @@ export function exchanges(
   };
   const unify = (a: Type, b: Type, cause: Cause) => {
     // A method is found through what holds a value (`Box<A>` beside `B`): then
-    // any type written in the one can stand for any in the other.
-    const within = behind && !a.is.some((node) => b.is.includes(node));
+    // any type written in the one can stand for any in the other. Two tuples
+    // hold theirs by position.
+    const within =
+      behind &&
+      a.is.length + b.is.length > 0 &&
+      !a.is.some((node) => b.is.includes(node));
     const [some, others] = within ? [heads(a), heads(b)] : [a.is, b.is];
+    const same = within ? inBoth(some, others) : undefined;
     for (const from of some)
-      for (const to of others) if (from !== to) open.push({ from, to, cause });
+      for (const to of others)
+        if (from !== to && !(same?.has(from) && same.has(to)))
+          open.push({ from, to, cause });
+    if (within) return;
     a.args.forEach((each, i) => {
       if (b.args[i]) unify(each, b.args[i], cause);
     });
