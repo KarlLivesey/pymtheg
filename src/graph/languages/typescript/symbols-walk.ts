@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { isLeftOut } from "./minified.js";
 import { isEntityName, unwrap } from "./symbols-syntax.js";
 
 /**
@@ -58,6 +59,7 @@ export function walkedFile(file: ts.SourceFile): Walked {
     if (ts.isIdentifier(expression)) values.add(expression.text);
   };
   const walk = (node: ts.Node): void => {
+    if (isLeftOut(node)) return;
     if (CANDIDATES.has(node.kind)) candidates.push(node);
     else if (ts.isCallExpression(node) || ts.isNewExpression(node)) {
       value(node.expression);

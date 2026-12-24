@@ -299,6 +299,11 @@ export function CodeGraphPanel({
         </p>
       )}
       {detail?.node.type === "file" &&
+        detail.status === "clean" &&
+        detail.diagnostic && (
+          <p className="muted">This file has {detail.diagnostic}.</p>
+        )}
+      {detail?.node.type === "file" &&
         (detail.status === "failed" || detail.status === "partial") && (
           <section
             className="code-graph-warning"

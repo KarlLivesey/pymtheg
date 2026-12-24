@@ -8,6 +8,7 @@ import { receiverArms, receiverStatistics } from "./receiver-arms.js";
 import { writtenReceiver } from "./receiver-written.js";
 import { libraryKey } from "./library.js";
 import { LOOKUP_BUDGET, objectProducers } from "./object-producers.js";
+import { isInLeftOut } from "./minified.js";
 import {
   anchorOf,
   bindingSpecifier,
@@ -118,6 +119,7 @@ export function checkedResolution(state: ExtractionState) {
     ): boolean => {
       const target = fromVirtual(declaration.getSourceFile().fileName);
       if (target === undefined || !captured.has(target)) return false;
+      if (isInLeftOut(declaration)) return false;
       const anchor = anchorOf(declaration);
       const member =
         !anchor &&

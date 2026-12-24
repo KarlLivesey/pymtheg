@@ -37,12 +37,11 @@ export const fileState = (
        FROM file f JOIN ${rows.result} r ON r.id=f.id JOIN word m ON m.id=f.module WHERE f.path=?`,
     ).get(textColumn(path));
     if (!row) return undefined;
-    const clean = row.status === "clean";
     return {
       module: textOf(row.module),
       status: row.status as string,
-      diagnostic: clean ? null : (row.diagnostic as string | null),
-      diagnosticStart: clean ? null : (row.start as number | null),
+      diagnostic: row.diagnostic as string | null,
+      diagnosticStart: row.start as number | null,
     };
   });
 

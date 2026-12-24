@@ -171,6 +171,7 @@ export interface GraphView {
   ): CodeFingerprint;
   inFile(path: string): GraphSymbol[];
   named(identity: string): GraphSymbol[];
+  /** Its parse status, and why the graph has not all of it, if so. */
   fileStatus(path: string): { status: string; reason: string } | null;
   fileHash(path: string): string | undefined;
   /** Whether a file writes a name, anywhere in its text. */
@@ -290,7 +291,7 @@ export function graphView(
           status: file.status,
           reason: file.diagnostic?.message ?? `File parsed ${file.status}`,
         };
-      return { status: "clean", reason: "" };
+      return { status: "clean", reason: file.diagnostic?.message ?? "" };
     },
     forgetFiles: () => {
       lastText = undefined;

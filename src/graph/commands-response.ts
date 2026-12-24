@@ -363,6 +363,24 @@ export function commandResponse(input: ResponseInput): GraphResponse {
         "Unresolved links may hide additional callers or paths; returned routes are observations, not a completeness proof.",
       files: [],
     });
+  // Read in part on purpose: said once for all, or for the file asked about.
+  const asked = response.data as {
+    path?: unknown;
+    symbol?: { file: string };
+  } | null;
+  const minified = files.filter(
+    (file) =>
+      file.status === "clean" &&
+      file.diagnostic &&
+      (["index", "status"].includes(request.command) ||
+        file.path === (asked?.symbol?.file ?? asked?.path)),
+  );
+  if (minified.length)
+    response.warnings.push({
+      code: "minified-files",
+      message: `${minified.length} ${minified.length === 1 ? "file has" : "files have"} ${minified[0]!.diagnostic!.message}.`,
+      files: minified.map((file) => file.path),
+    });
   if (response.truncated) response.warnings.push({ ...queryBoundWarning });
   response.resultCounts = resultCounts(response.data);
   const executionFailure =

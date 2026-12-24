@@ -278,6 +278,53 @@ test("real Rust and TypeScript stored unresolved target hints are visible as pos
     });
     assert.equal(repaired.counts.partial, 0);
     assert.equal(repaired.sync.mode, "updated");
+    // Minified code: the graph has what stands outside its function bodies,
+    // and says so. The same code on short lines is all there.
+    const bundle = [
+      "export function run(){return deep()}function deep(){return 1}",
+      "export const made=(()=>{function hidden(){}return{hidden}})();",
+      ...Array.from(
+        { length: 900 },
+        (_, i) => `function f${i}(a){return a+${i}}`,
+      ),
+    ];
+    await writeFile(
+      join(root, "use.js"),
+      'import {run,made} from "./bundle.js";\nrun();\nmade.hidden();\n',
+    );
+    const graph = (command, ...args) => executeGraph({ command, args, root });
+    for (const [lines, minified] of [
+      [bundle.join(""), true],
+      [bundle.join("\n"), false],
+    ]) {
+      await writeFile(join(root, "bundle.js"), lines);
+      const known = async (command, ...args) =>
+        (await graph(command, ...args)).warnings
+          .filter((warning) => warning.code === "minified-files")
+          .flatMap((warning) => warning.files);
+      const said = minified ? ["bundle.js"] : [];
+      assert.deepEqual(await known("index"), said);
+      assert.deepEqual(await known("file", "bundle.js"), said);
+      assert.deepEqual(await known("file", "use.js"), []);
+      const { data, exitCode } = await graph("file", "use.js");
+      assert.equal(exitCode, 0);
+      assert.deepEqual(
+        data.links
+          .filter((link) => link.kind === "calls")
+          .map((link) => [link.targetName, link.resolution, link.data?.reason]),
+        [
+          ["run", "resolved", undefined],
+          minified
+            ? ["made.hidden", "unresolved", "minified-code"]
+            : ["made.hidden", "resolved", undefined],
+        ],
+      );
+      const hidden = await graph("search", "hidden");
+      assert.equal(hidden.data.matches.length > 0, !minified);
+      assert.deepEqual(await known("callers", "deep"), said);
+      const deep = await graph("callers", "deep");
+      assert.equal(deep.data.classCounts.definite, minified ? 0 : 1);
+    }
   } finally {
     await rm(root, { recursive: true, force: true });
   }

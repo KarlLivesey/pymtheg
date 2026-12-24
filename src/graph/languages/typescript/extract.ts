@@ -3,6 +3,7 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { isDynamicImportCallee } from "./import-syntax.js";
 import { runtimeHashbang } from "./global-types.js";
+import { isMinified, MINIFIED } from "./minified.js";
 import { isStackLimit } from "./nesting-limit.js";
 import { docBlockAbove, docAtStart } from "../../doc-comment.js";
 import type {
@@ -320,7 +321,9 @@ export function extractFile(
   addNotes(symbols, file.text, restore);
   return {
     status: diagnostics.length ? "partial" : "clean",
-    diagnostics,
+    diagnostics: isMinified(file)
+      ? [...diagnostics, { message: MINIFIED }]
+      : diagnostics,
     symbols,
     links,
     data,

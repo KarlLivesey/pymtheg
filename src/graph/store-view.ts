@@ -49,12 +49,8 @@ export function fileState(
   return db
     .prepare(
       `SELECT status,json_extract(body,'$.module') AS module,
-         CASE WHEN status IN ('failed','partial') THEN
-           ${firstDiagnostic}
-         END AS diagnostic,
-         CASE WHEN status IN ('failed','partial') THEN
-           json_extract(${diagnostic},'$.range.start')
-         END AS diagnosticStart
+         ${firstDiagnostic} AS diagnostic,
+         json_extract(${diagnostic},'$.range.start') AS diagnosticStart
        FROM graph_files${fileSummaryIndex(db)} WHERE path=?`,
     )
     .get(path) as FileState | undefined;

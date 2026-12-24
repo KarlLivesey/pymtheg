@@ -4,6 +4,7 @@ import type { LibraryTarget } from "../../types.js";
 import { LIB_ROOT } from "./project.js";
 import { propertyWriteKeys } from "./object-producers.js";
 import { bindingSpecifier, unwrap } from "./symbols.js";
+import { isInLeftOut } from "./minified.js";
 import {
   type Extraction,
   type ExtractionState,
@@ -156,7 +157,21 @@ export function targetResolution(state: ExtractionState) {
       ex.limitHit = true;
       return { targets: [], reason: "compiler-limit" };
     }
-    return resolveTargets(query, meaning);
+    const result = resolveTargets(query, meaning);
+    return result.reason && result.reason !== "invalid-code" && leftOut(query)
+      ? { ...result, reason: "minified-code" }
+      : result;
+  }
+  /** Whether what a name stands for is declared where a minified file is not
+   * read. */
+  function leftOut(query: Lookup | ts.Symbol | undefined): boolean {
+    const symbol = query && "flags" in query ? query : query?.symbol;
+    if (!symbol || symbol === LIMIT) return false;
+    const declared =
+      symbol.flags & ts.SymbolFlags.Alias
+        ? checker.getAliasedSymbol(symbol)
+        : symbol;
+    return !!declared.declarations?.some(isInLeftOut);
   }
   /**
    * A name that binds a failed file fails. The compiler's other answers
