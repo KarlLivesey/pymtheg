@@ -9,7 +9,8 @@ import { readFileSync } from "node:fs";
 
 let hashes: Record<string, unknown> | undefined;
 
-export function moduleVersion(id: string, manual: string): string {
+/** The recorded hash of the sources that decide a module's results, or a part of them. */
+export function sourceHash(id: string): string {
   hashes ??= JSON.parse(
     readFileSync(new URL("./source-hashes.json", import.meta.url), "utf8"),
   ) as Record<string, unknown>;
@@ -18,5 +19,9 @@ export function moduleVersion(id: string, manual: string): string {
     throw Error(
       `No source hash for language module ${id}; run npm run build:core`,
     );
-  return `${manual}+${hash.slice(0, 12)}`;
+  return hash;
+}
+
+export function moduleVersion(id: string, manual: string): string {
+  return `${manual}+${sourceHash(id).slice(0, 12)}`;
 }
