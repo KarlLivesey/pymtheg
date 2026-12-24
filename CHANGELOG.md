@@ -1,5 +1,35 @@
 # Changes
 
+## 0.9.8
+
+This release needs less processor work for a first index of TypeScript projects with installed packages, indexes projects that use Yarn Plug'n'Play correctly, and adds `pymtheg graph index --full`.
+
+Upgrading from 0.9.7 does not change your planning database. Your code is indexed again at the next sync: by an agent's MCP server or Studio on its own, by the first query of the code graph that syncs, or by `pymtheg graph index`. This can take a while on a large project.
+
+In a trusted Rust project, the answers from rust-analyzer that 0.9.7 kept are used again if the tools and the project's inputs are still the same. If the command line says that the Rust toolchain is stale, run `pymtheg graph index`.
+
+### TypeScript
+
+- When several TypeScript projects of a repository load the same file, more of them now share one parsed copy. In our tests with packages installed, a first index took 13% less processor work than 0.9.7 on TanStack Query, 9% less on hono, 8% less on tRPC, 6% less on nest and 3% less on vite. Without installed packages we measured no clear difference (#2622).
+- A link could get the wrong target where two TypeScript projects shared a declaration file and conflicting declarations of an enum or namespace had been merged in the first. This is fixed (#2622, #2633).
+
+### `graph index --full`
+
+- `pymtheg graph index --full` reads and analyses every file again, also when nothing changed. Use it when an index looks wrong, or after a change outside the project that Pymtheg does not notice, such as another `GOMODCACHE`. The answers that rust-analyzer gave are kept while they are valid (#2634).
+
+### Plans
+
+- A planned call that the code may make through an interface or trait is now reported as unconfirmed, with the call that may run it. Before, it was reported as missing. If the interface inherits the method from a library's interface, it is still reported as missing (#2629).
+- Possible callers of a method now include calls through an interface that inherits the method from another interface of the project, in TypeScript (#2629).
+
+### Fixes
+
+- In a project where Pymtheg runs under Yarn Plug'n'Play, every file was read as empty, so each index ended as incomplete. This is fixed (#2629).
+- When a damaged planning record is repaired while Studio is open, the error messages on the Architecture screen go away and "Add planning record" works again without reloading the page (#2632, #2634).
+- An MCP server that is closed while it runs rust-analyzer in the background now waits until that run has stopped. Before, it could end with a warning about an unsettled await (#2632).
+- Studio also keeps notices of an automatic sync beside its progress, for example about little free memory (#2636).
+- In a trusted Rust project, `pymtheg graph index` reports how many files it indexed in all its rounds. Before, it could say that none were indexed (#2636).
+
 ## 0.9.7
 
 In our tests, a first index of a Go project without the Go toolchain took 23% to 31% less processor work than with 0.9.6. This release also shortens the link check of Rust projects whose test programs share a module, and makes `pymtheg graph index` cheaper after an edit.
