@@ -17,10 +17,23 @@ const LEAST_LENGTH = 20_000;
  * people write lines of up to 1,500. */
 const LONG_LINE = 2_000;
 
+/** Whether a file can have functions whose bodies are left out: it is long,
+ * and so is a line of it. Asked once, before each of its nodes is. */
+export function mayLeaveOut({ text }: ts.SourceFile): boolean {
+  if (text.length <= LEAST_LENGTH) return false;
+  for (let start = 0; start < text.length; ) {
+    const end = text.indexOf("\n", start);
+    if ((end < 0 ? text.length : end) - start > LONG_LINE) return true;
+    if (end < 0) return false;
+    start = end + 1;
+  }
+  return false;
+}
+
 /**
- * Whether a node is the body of a function that is left out: it begins on a
- * very long line. That is asked of each function, not of the file: people
- * write files with one such line in them. Neither the body nor
+ * Whether a node of such a file is the body of a function that is left out:
+ * it begins on a very long line. That is asked of each function, not of the
+ * file: people write files with one such line in them. Neither the body nor
  * what is under it is a symbol or has links.
  */
 export function isLeftOut(node: ts.Node): boolean {
@@ -31,12 +44,8 @@ export function isLeftOut(node: ts.Node): boolean {
   )
     return false;
   const file = node.getSourceFile();
-  if (file.text.length <= LEAST_LENGTH) return false;
-  const start = node.getStart(file);
-  const { line } = file.getLineAndCharacterOfPosition(start);
-  const lines = file.getLineStarts();
-  const length = (lines[line + 1] ?? file.text.length) - lines[line]!;
-  return length > LONG_LINE && codeOnLines(file)[line]! > LONG_LINE;
+  const { line } = file.getLineAndCharacterOfPosition(node.getStart(file));
+  return codeOnLines(file)[line]! > LONG_LINE;
 }
 
 const counted = new WeakMap<ts.SourceFile, readonly number[]>();

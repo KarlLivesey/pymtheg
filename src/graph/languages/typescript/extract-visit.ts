@@ -18,7 +18,7 @@ import {
   rangeOf,
   unwrap,
 } from "./symbols.js";
-import { skipsChildren } from "./symbols-walk.js";
+import { skipsChildren, walkedFile } from "./symbols-walk.js";
 import {
   CheckerLimit,
   type Extraction,
@@ -46,6 +46,7 @@ export function nodeVisitor(state: ExtractionState) {
     uncertainReason,
   } = state;
 
+  const { leavesOut } = walkedFile(file);
   function handle(node: ts.Node, owner: string): string | null {
     // The node's symbol (`declaredAt`), with its links.
     const declared = declaredAt(node);
@@ -438,7 +439,7 @@ export function nodeVisitor(state: ExtractionState) {
   }
   /** Visits a node: its own links in a guard, then its children. */
   function visit(node: ts.Node, owner: string): void {
-    if (isLeftOut(node)) return;
+    if (leavesOut && isLeftOut(node)) return;
     const key = `${node.kind}@${node.getStart(file)}`;
     ex.limited = context.skip.has(key);
     let next: string | null;

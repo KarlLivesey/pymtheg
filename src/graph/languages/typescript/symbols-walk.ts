@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
-import { isLeftOut } from "./minified.js";
+import { isLeftOut, mayLeaveOut } from "./minified.js";
 import { isEntityName, unwrap } from "./symbols-syntax.js";
 
 /**
@@ -57,12 +57,13 @@ export function walkedFile(file: ts.SourceFile): Walked {
   const types = new Set<string>();
   const candidates: ts.Node[] = [];
   const calls: (ts.CallExpression | ts.NewExpression)[] = [];
+  const asked = mayLeaveOut(file);
   let leavesOut = false;
   const value = (expression: ts.Node) => {
     if (ts.isIdentifier(expression)) values.add(expression.text);
   };
   const walk = (node: ts.Node): void => {
-    if (isLeftOut(node)) {
+    if (asked && isLeftOut(node)) {
       leavesOut = true;
       return;
     }
