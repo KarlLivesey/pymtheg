@@ -387,6 +387,22 @@ function note(inputs: DependencyInputs, path: string, location?: string) {
   if (location !== undefined) inputs.changed?.used.add(location);
 }
 
+/**
+ * What these inputs hold now; called, they hold that again: what an attempt
+ * that is given up has probed and read is no input of the analysis after it.
+ */
+export function heldInputs(inputs: DependencyInputs): () => void {
+  const kept = [inputs.entries, inputs.used, inputs.providers].map(
+    (map: Map<string, unknown>) => ({ map, held: [...map] }),
+  );
+  return () => {
+    for (const { map, held } of kept) {
+      map.clear();
+      for (const [key, value] of held) map.set(key, value);
+    }
+  };
+}
+
 /** An entry only probed: no bytes read and no stamp of its own kind. */
 const probedOnly = (entry: ContextFile) =>
   entry.hash === "" && !entry.dependency?.stamp.startsWith("\0");

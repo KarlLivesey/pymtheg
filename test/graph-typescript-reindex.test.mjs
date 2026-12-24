@@ -36,7 +36,6 @@ const SHAPES = [
   {
     name: "an inferred return type changed by a body edit",
     file: "src/f.ts",
-    visibleScoped: false,
     files: {
       "src/f.ts":
         "class A {\n  a() {}\n}\nclass B {\n  b() {}\n}\nexport function make(x: A | B) {\n  if (x instanceof A) return x;\n  throw 0;\n}\n" +
@@ -329,6 +328,190 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         },
         scoped: false,
       },
+    ],
+    typescriptModule(),
+  );
+});
+
+test("TypeScript re-index equals cold: ordinary edits inside functions", async () => {
+  const f = `export class A {\n  a() {}\n}\nexport class B {\n  b() {}\n}\nconst made = { go() {} };
+export class Job {\n  item: A;\n  constructor() {\n    this.item = new A();\n  }
+  run(flag: boolean) {\n    if (flag) return;\n    void this.item;\n  }\n}
+export function give(flag: boolean) {\n  const size = 1;\n  return { size, left: flag ? new A() : new A() };\n}
+export function pick() {\n  return made;\n}
+export const end = () => {\n  void 0;\n};\n`;
+  const edit = (from, to) => {
+    assert.ok(f.includes(from), from);
+    return { "src/f.ts": f.replace(from, to) };
+  };
+  const late = (body, check = "true", made = "", sure = "") =>
+    `import { fail } from "./fail";\nexport function named() {\n  void 0;\n}\nexport class Late {\n  kind;\n  constructor() {\n    ${made}\n  }\n  leave() {\n    ${body}\n  }\n}\nexport function leave() {\n  ${body}\n}\nexport const quit = () => {\n  ${body}\n};\nexport function isLate(value: unknown) {\n  void fail;\n  return ${check};\n}\nexport function sure(value: unknown): asserts value is Late {\n  ${sure}\n}\n`;
+  const old = (member, given) =>
+    `function Old() {\n  this.name = "";\n  ${member}\n}\nfunction init() {\n  ${given}\n}\ninit();\nexports.Old = Old;\nexports.first = "";\n`;
+  // Files that see f.ts: sees.ts, far.ts, and look.ts, which looks up what
+  // makes an object. Of \`end\` a caller sees whether it comes back.
+  await equalAfterEdits(
+    {
+      "tsconfig.json": tsconfig(),
+      "src/f.ts": f,
+      "src/fail.ts":
+        "export type One = 1;\nexport function fail(): never {\n  throw 0;\n}\n",
+      "src/sees.ts":
+        'import { end, give } from "./f";\ngive(true).left.a();\nend();\ngive(false).left.a();\n',
+      "src/late.ts": late(""),
+      "src/after.ts":
+        'import { isLate, Late, leave, named, sure } from "./late";\ndeclare const either: Late | string;\nleave();\nnew Late().leave();\nif (isLate(either)) either.leave();\nelse either.trim();\nnamed.extra?.toFixed();\nnew Late().kind?.push(1);\nleave();\ndeclare const some: unknown;\nsure(some);\nsome.leave();\n',
+      // Reads types alone: no walk of it goes into a body of late.ts.
+      "src/types.ts":
+        'import type { isLate, Late, quit } from "./late";\ndeclare const left: [ReturnType<typeof quit>] extends [never] ? Late : string;\nleft.leave();\ndeclare const kind: Late["kind"];\nkind.push(1);\ndeclare const is: typeof isLate extends (x: unknown) => x is Late ? Late : string;\nis.leave();\n',
+      "src/old.js": old("", ""),
+      "src/uses.js":
+        'const { Old, first, more } = require("./old");\nnew Old().name.trim();\nnew Old().late?.push(1);\nfirst.trim();\nmore?.toFixed();\n',
+      "src/far.ts": 'import { Job } from "./f";\nnew Job().run(true);\n',
+      "src/look.ts":
+        'import { pick } from "./f";\nconst other = { go() {} };\nconst one = Math.random() ? pick() : other;\none.go();\n',
+      "src/apart.ts":
+        "function made() {}\nconst tools = { run: made };\ntools.run();\n",
+    },
+    [
+      {
+        name: "a local in a method that gives nothing",
+        edit: edit(
+          "if (flag)",
+          "const local = 1;\n    void local;\n    if (flag)",
+        ),
+        scoped: true,
+        compared: false,
+        // And apart.ts, which looks an object up and sees none of them: a
+        // lookup can follow a value into any file, found or not.
+        extracted: 5,
+      },
+      {
+        name: "the body of a constructor",
+        edit: edit(
+          "this.item = new A();",
+          "const item = new A();\n    this.item = item;",
+        ),
+        scoped: true,
+      },
+      {
+        name: "a number in what a function gives",
+        edit: edit("size = 1", "size = 2"),
+        scoped: true,
+      },
+      {
+        name: "a string that nobody reads",
+        edit: edit("void 0;", 'void "text";'),
+        scoped: true,
+      },
+      {
+        name: "a line in the object it gives",
+        edit: edit("{ size, left", "{ size, more: 1, left"),
+        scoped: true,
+      },
+      {
+        name: "another type in it",
+        edit: edit("? new A() : new A()", "? new B() : new B()"),
+        scoped: true,
+      },
+      {
+        name: "another object, of the same type",
+        edit: edit("return made;", "return { go() {} };"),
+        scoped: true,
+      },
+      {
+        name: "a write to it",
+        edit: edit("return made;", "made.go = () => {};\n  return made;"),
+        scoped: true,
+      },
+      {
+        name: "a function that no longer comes back",
+        edit: {
+          "src/f.ts":
+            'import { fail } from "./fail";\n' +
+            f.replace("void 0;", "fail();"),
+        },
+        scoped: false,
+      },
+      { name: "all undone", edit: { "src/f.ts": f } },
+      // What only the lookups in look.ts read: which literals there are.
+      {
+        name: "a second return",
+        edit: edit(
+          "return made;",
+          "if (Math.random()) return { go() {} };\n  return made;",
+        ),
+        scoped: true,
+      },
+      {
+        name: "the literal in a local",
+        edit: edit("return made;", "const own = { go() {} };\n  return own;"),
+        scoped: true,
+      },
+      {
+        name: "a member more in the literal",
+        edit: edit(
+          "return made;",
+          "const own = { go() {}, stop() {} };\n  return own as typeof made;",
+        ),
+        scoped: true,
+      },
+      {
+        name: "and taken out again",
+        edit: edit(
+          "return made;",
+          "const own = { go() {} };\n  return own as typeof made;",
+        ),
+        scoped: true,
+      },
+      {
+        name: "nothing it finds",
+        edit: edit("return made;", "return globalThis as never;"),
+      },
+      // What a body tells others though it gives nothing back.
+      {
+        // The arrow function gives `never` then: `left` is a Late.
+        name: "functions that no longer come back",
+        edit: { "src/late.ts": late("fail();") },
+        scoped: true,
+      },
+      {
+        name: "a predicate the compiler infers",
+        edit: { "src/late.ts": late("", "value instanceof Late") },
+      },
+      {
+        name: "a member given to a function",
+        edit: { "src/late.ts": late("named.extra = 1;") },
+      },
+      {
+        name: "a property only a constructor gives a type",
+        edit: { "src/late.ts": late("", "true", "this.kind = [1];") },
+      },
+      {
+        name: "an import in a body",
+        edit: {
+          "src/late.ts": late(
+            'type One = import("./fail").One;\n  void import("./fail");',
+          ),
+        },
+      },
+      {
+        name: "a global in a body",
+        edit: {
+          "src/late.ts": late(
+            "declare global { interface Wide { go(): void } }",
+          ),
+        },
+      },
+      {
+        name: "the body of an assertion function",
+        edit: { "src/late.ts": late("", "true", "", "if (!value) throw 0;") },
+      },
+      {
+        name: "members a JavaScript body gives",
+        edit: { "src/old.js": old("this.late = [];", "exports.more = 1;") },
+      },
+      { name: "and does not", edit: { "src/old.js": old("", "") } },
     ],
     typescriptModule(),
   );

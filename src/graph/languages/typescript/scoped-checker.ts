@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 import ts from "typescript";
+import { mergedOverloads } from "./merged-overloads.js";
 import { surfaceTesting } from "./scoped-readers.js";
 
 /** Nodes the checker surface reads per program before it gives up (counted). */
@@ -143,12 +144,18 @@ export function checkerSurface(
       );
     return parts.join(" ");
   };
+  // A type can be the same and rest on an overload chosen by an order nobody
+  // wrote: members of it are then no definite targets.
+  const unordered = mergedOverloads(checker);
+  const order = (node: ts.Node) => (unordered(node) ? " unordered" : "");
   const visit = (node: ts.Node): void => {
     if (--left < 0) throw new SurfaceLimit();
     if (ts.isFunctionLike(node)) {
       const signature = checker.getSignatureFromDeclaration(node);
       if (signature && !annotated(node))
-        out.push(`${ts.SyntaxKind[node.kind]} ${signatureFacts(signature)}`);
+        out.push(
+          `${ts.SyntaxKind[node.kind]} ${signatureFacts(signature)}${order(node)}`,
+        );
       // Its parameters and type parameters, not its body.
       for (const parameter of node.parameters) visit(parameter);
       return;
@@ -164,7 +171,7 @@ export function checkerSurface(
       !annotated(node)
     )
       out.push(
-        `${ts.SyntaxKind[node.kind]} ${describe(checker.getTypeAtLocation(node.name))}`,
+        `${ts.SyntaxKind[node.kind]} ${describe(checker.getTypeAtLocation(node.name))}${order(node)}`,
       );
     ts.forEachChild(node, visit);
   };
