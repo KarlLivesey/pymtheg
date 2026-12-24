@@ -41,16 +41,6 @@ export const CONTEXT_PATTERNS = [
   ...importMapNames,
 ] as const;
 
-/** Component formats: a script beside a template, part of the program, which
- * this module does not read (handed-join.ts). */
-export const COMPONENT_PATTERNS = [
-  "*.vue",
-  "*.svelte",
-  "*.astro",
-  "*.marko",
-  "*.riot",
-] as const;
-
 /** Observation counters for tests (programs built, files extracted). Not a correctness input. */
 export const statistics = {
   programs: 0,

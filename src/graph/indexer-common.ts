@@ -30,22 +30,15 @@ export const placeholder = (result: ParseResult) =>
   result.diagnostics.length === 1 &&
   result.diagnostics[0]!.message === AWAITING_ANALYSIS;
 
-const readsContext = (module: LanguageModule, path: string) =>
+export const needsContext = (module: LanguageModule, path: string) =>
   module.contextFiles?.some((pattern) => matchesPattern(path, pattern)) ??
   false;
-/** A file only the module's resolver is given (`mentionFiles`). */
-export const mentions = (module: LanguageModule, path: string) =>
-  module.mentionFiles?.some((pattern) => matchesPattern(path, pattern)) ??
-  false;
-export const needsContext = (module: LanguageModule, path: string) =>
-  readsContext(module, path) || mentions(module, path);
 
-/** A captured context file the module analyses with: by pattern, or
- * followed. */
+/** A captured context file the module reads: by pattern, or followed. */
 export const ownsContext = (
   module: LanguageModule,
   file: { path: string; followedBy?: string },
-) => readsContext(module, file.path) || file.followedBy === module.id;
+) => needsContext(module, file.path) || file.followedBy === module.id;
 
 /** Whether a path is a clean context file that `module` read: only those
  * state a library's version. */

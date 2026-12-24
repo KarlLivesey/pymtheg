@@ -12,12 +12,11 @@ import { join } from "node:path";
 import { compare, contentHash } from "./identity.js";
 import type { IndexReport } from "./indexer.js";
 import {
-  mentions,
   message,
   needsContext,
   ownsContext,
 } from "./indexer-common.js";
-import { wordsOf } from "./words.js";
+import { mentionsIn } from "./command-snapshot.js";
 import { claimLanguage, type LanguageRegistry } from "./registry.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import type { ContextFile, GraphStorage, LanguageModule } from "./types.js";
@@ -159,26 +158,51 @@ export async function captureSources(
       diagnostics: diagnostic ? [{ message: diagnostic }] : [],
     };
   };
+  /** A file no module claims, where it mentions files of one that has some. */
+  const claiming = new Set([...claims.values()].map(({ id }) => id));
+  const asking = registry.modules.filter(
+    ({ id, mentions }) => mentions && claiming.has(id),
+  );
+  const readMentions = async (
+    path: string,
+  ): Promise<ContextFile | undefined> => {
+    if (!asking.length) return undefined;
+    try {
+      const bytes = await stage("index.read", () => readFile(join(root, path)));
+      const found = mentionsIn(asking, bytes);
+      return (
+        found && {
+          path,
+          text: found.text,
+          hash: contentHash(bytes),
+          status: "clean",
+          diagnostics: [],
+          mentionedTo: found.module,
+        }
+      );
+    } catch {
+      // Gone or unreadable: it says nothing.
+      return undefined;
+    }
+  };
   for (const path of paths) {
     const claim = claims.get(path);
     const context = registry.modules.some((module) =>
       needsContext(module, path),
     );
-    if (!claim && !context) continue;
+    if (!claim && !context) {
+      const mentioning = await readMentions(path);
+      if (mentioning) {
+        captures.set(path, mentioning);
+        contexts.push(mentioning);
+      }
+      continue;
+    }
     const hash = !context && claim ? unread?.(path, claim) : undefined;
     const capture =
       hash !== undefined
         ? { path, text: "", hash, status: "clean" as const, diagnostics: [] }
         : await read(path, !context && claim?.utf16Source === true);
-    // Large projects have thousands of these: only what is asked of them.
-    if (
-      context &&
-      !claim &&
-      registry.modules.every(
-        (module) => mentions(module, path) || !needsContext(module, path),
-      )
-    )
-      capture.text = wordsOf(capture.text).join(" ");
     captures.set(path, capture);
     if (context) contexts.push(capture);
   }
@@ -279,7 +303,8 @@ export function verifyCapture(
   // journal) may come and go.
   const named = new Set(contexts.flatMap((file) => file.missingContexts ?? []));
   const relevant = (path: string): boolean => {
-    if (named.has(path) || captures.get(path)?.followedBy) return true;
+    const { followedBy, mentionedTo } = captures.get(path) ?? {};
+    if (named.has(path) || followedBy || mentionedTo) return true;
     try {
       if (claimLanguage(registry, path)) return true;
     } catch {

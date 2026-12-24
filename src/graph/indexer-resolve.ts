@@ -6,7 +6,6 @@ import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   filesAt,
   message,
-  mentions,
   needsContext,
   parsedLinks,
   read,
@@ -71,8 +70,9 @@ export async function resolveModule(
   module: LanguageModule,
 ): Promise<void> {
   const { store, options, report } = run;
-  const ownContexts = run.contexts.filter((file) =>
-    needsContext(module, file.path),
+  const ownContexts = run.contexts.filter(
+    (file) =>
+      needsContext(module, file.path) || file.mentionedTo === module.id,
   );
   let result: ResolutionResult = { resolutions: [], links: [] };
   // A library version must come from a context file this module read.
@@ -87,9 +87,7 @@ export async function resolveModule(
   const scope = run.resolutionScopes.get(module.id);
   try {
     if (
-      ownContexts.some(
-        (file) => file.status === "failed" && !mentions(module, file.path),
-      ) ||
+      ownContexts.some((file) => file.status === "failed") ||
       report.analysisErrors.some((error) => error.module === module.id)
     )
       throw Error("Project analysis/context is incomplete");

@@ -73,6 +73,8 @@ export interface ContextFile extends SourceInput {
   dependency?: import("./dependency-inputs.js").DependencyStamp;
   /** The module whose `followContexts` named this checkout file. */
   followedBy?: string;
+  /** The module whose files the text mentions (`LanguageModule.mentions`). */
+  mentionedTo?: string;
   /** Further paths named by this context but absent from the filtered walk. */
   missingContexts?: string[];
 }
@@ -568,12 +570,13 @@ export interface LanguageModule {
   /** Snapshot-only project context. Same glob rules as patterns, independent of source claims. */
   contextFiles?: readonly string[];
   /**
-   * Files that can use what the module reads though it cannot read them, by
-   * the same rules. Only its resolver is given them, as context files with
-   * their words for text: one that changes has links decided again
+   * What the text of a file that no module claims, and none reads as context,
+   * says of the module's own files: undefined where nothing. Pure, by the text
+   * alone. Only the module's resolver is given it, as a context file with that
+   * for its text (`mentionedTo`): one that changes has links decided again
    * (`reachedFiles`) and nothing analysed.
    */
-  mentionFiles?: readonly string[];
+  mentions?: (text: string) => string | undefined;
   /**
    * Further walked checkout paths that the module's captured context files
    * name (a config's `extends`), captured as its context too. Pure: the
@@ -591,7 +594,7 @@ export interface LanguageModule {
   /**
    * The files whose links a scoped analysis can decide otherwise though it
    * did not analyse them: those that rest on facts of the ones it did, whose
-   * data was `before` and is `after` (`StoredFacts`), or on `mentionFiles`
+   * data was `before` and is `after` (`StoredFacts`), or on `mentions`
    * where some have changed.
    */
   reachedFiles?: (

@@ -16,7 +16,6 @@ import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   failure,
   message,
-  mentions,
   ownsContext,
   placeholder,
   read,
@@ -73,6 +72,8 @@ export interface AnalysisRun {
   contexts: readonly ContextFile[];
   changed: ReadonlySet<string>;
   changedContexts: readonly string[];
+  /** Contexts that mention a module's files (before or now), and the module. */
+  mentioningContexts: ReadonlyMap<string, string>;
   /** Followed context paths (before or now) and the module following each. */
   followedContexts: ReadonlyMap<string, string>;
   indexedBefore: boolean;
@@ -117,7 +118,9 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
   );
 
 const mentionsChanged = (run: AnalysisRun, module: LanguageModule) =>
-  run.changedContexts.some((path) => mentions(module, path));
+  run.changedContexts.some(
+    (path) => run.mentioningContexts.get(path) === module.id,
+  );
 
 /**
  * Whether `module` keeps its stored analysis without being run: it may
@@ -130,7 +133,7 @@ const mentionsChanged = (run: AnalysisRun, module: LanguageModule) =>
  * changed: its claimed files are the ones it had, none changed or is held,
  * no context it owns changed or failed, and no dependency input changed.
  * Its stored results and decisions then stand as its own reuse would give
- * them (an empty resolution scope, but for `mentionFiles` that changed),
+ * them (an empty resolution scope, but for `mentions` that changed),
  * without reading its input. Another
  * module's edit does not reach it: every resolver reads other modules'
  * files for their paths at most (indexer-resolve-input.ts).

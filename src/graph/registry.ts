@@ -74,7 +74,6 @@ export function languageRegistry(
       [
         ...(module.patterns ?? []),
         ...(module.contextFiles ?? []),
-        ...(module.mentionFiles ?? []),
       ].some((pattern) => !validPattern(pattern))
     )
       throw Error("Invalid file claim");
@@ -94,7 +93,7 @@ export type LanguageClaims = Pick<
   | "patterns"
   | "accepts"
   | "contextFiles"
-  | "mentionFiles"
+  | "mentions"
 >;
 /** The module that claims `path`, if any; an ambiguous claim throws. */
 export function claimLanguage<M extends LanguageClaims = LanguageModule>(

@@ -11,13 +11,15 @@ import { readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import type { KnownFile } from "./command-snapshot.js";
 
-const schema = "pymtheg.known-files/v1";
+const schema = "pymtheg.known-files/v2";
 type Row = [
   path: string,
   stat: string,
   hash: string,
   utf16: 0 | 1,
   undecodable: 0 | 1,
+  /** Null: a file of a module, not asked. */
+  mentions: 0 | 1 | null,
 ];
 
 export function loadKnownFiles(path: string): Map<string, KnownFile> {
@@ -31,13 +33,14 @@ export function loadKnownFiles(path: string): Map<string, KnownFile> {
     for (const row of data.files as unknown[]) {
       if (
         !Array.isArray(row) ||
-        row.length !== 5 ||
+        row.length !== 6 ||
         typeof row[0] !== "string" ||
         typeof row[1] !== "string" ||
         !row[1] ||
         typeof row[2] !== "string" ||
         (row[3] !== 0 && row[3] !== 1) ||
-        (row[4] !== 0 && row[4] !== 1)
+        (row[4] !== 0 && row[4] !== 1) ||
+        (row[5] !== 0 && row[5] !== 1 && row[5] !== null)
       )
         return new Map();
       known.set(row[0], {
@@ -45,6 +48,7 @@ export function loadKnownFiles(path: string): Map<string, KnownFile> {
         hash: row[2],
         utf16: row[3] === 1,
         undecodable: row[4] === 1,
+        ...(row[5] !== null && { mentions: row[5] === 1 }),
       });
     }
   } catch {
@@ -67,6 +71,7 @@ export function saveKnownFiles(
         entry.hash,
         entry.utf16 ? 1 : 0,
         entry.undecodable ? 1 : 0,
+        entry.mentions === undefined ? null : entry.mentions ? 1 : 0,
       ]);
   const staged = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
   try {
