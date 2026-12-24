@@ -79,7 +79,7 @@ test(
           '#[cfg(feature = "other")]\npub fn by_other() {}\n#[cfg(not(feature = "other"))]\npub fn by_other() {}\n' +
           // Asked for by one of two features, by a flag the build script
           // prints for `other`, and through a type that is another one then.
-          '#[cfg(feature = "other")]\npub type Word = u8;\n#[cfg(not(feature = "other"))]\npub type Word = u16;\npub fn word() -> Word {\n    1\n}\n#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\nmod kinds;\npub fn session() -> kinds::Context {\n    kinds::Context {}\n}\npub fn uses_session() {\n    session().value();\n}\npub fn handle() -> kinds::Handle {\n    kinds::Handle {}\n}\n#[cfg(all(feature = "other", not(feature = "third")))]\npub fn backend() {}\n#[cfg(any(not(feature = "other"), feature = "third"))]\npub fn backend() {}\npub fn plain(y: &Two) {\n    y.value();\n}\n' +
+          '#[cfg(feature = "other")]\npub type Word = u8;\n#[cfg(not(feature = "other"))]\npub type Word = u16;\npub fn word() -> Word {\n    1\n}\n#[cfg(any(feature = "fast", feature = "other"))]\npub fn either() {\n    by_other();\n}\npub struct Left;\nimpl Left {\n    pub fn value(&self) {}\n}\npub struct Right;\nimpl Right {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub fn sides() -> (Left, Option<Right>) {\n    todo!()\n}\n#[cfg(not(feature = "other"))]\npub fn sides() -> (Left, Option<Right>) {\n    todo!()\n}\n#[cfg(use_alt)]\npub fn flagged() {}\n#[cfg(not(use_alt))]\npub fn flagged() {}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "other")]\npub type Active = One;\n#[cfg(not(feature = "other"))]\npub type Active = Two;\n#[cfg(test)]\npub type Mode = One;\n#[cfg(not(test))]\npub type Mode = Two;\npub fn mode(x: &Mode) {\n    x.value();\n}\nmod kinds;\npub fn session() -> kinds::Context {\n    kinds::Context {}\n}\npub fn uses_session() {\n    session().value();\n}\npub fn handle() -> kinds::Handle {\n    kinds::Handle {}\n}\n#[cfg(all(feature = "other", not(feature = "third")))]\npub fn backend() {}\n#[cfg(any(not(feature = "other"), feature = "third"))]\npub fn backend() {}\npub fn plain(y: &Two) {\n    y.value();\n}\n' +
           // The same type by another name, and as a function pointer's argument.
           "pub mod facade {\n    pub use crate::kinds::Context as Session;\n}\npub fn opened() -> facade::Session {\n    kinds::Context {}\n}\npub fn invoke(f: fn(kinds::Context)) {\n    f(opened());\n}\npub fn uses_opened() {\n    opened().value();\n    invoke(|h| h.value());\n}\npub struct Held {\n    #[cfg(test)]\n    pub kind: One,\n    #[cfg(not(test))]\n    pub kind: Two,\n}\npub fn uses_held(held: &Held) {\n    held.kind.value();\n}\npub struct Client {\n    #[cfg(test)]\n    pub backend: Box<One>,\n    #[cfg(not(test))]\n    pub backend: Two,\n}\npub fn uses_client(client: &Client) {\n    client.backend.value();\n}\nmod common {\n    pub fn fetch() {}\n}\nmod mock {\n    pub fn fetch() {}\n}\nuse common::*;\n#[cfg(test)]\nuse mock::fetch;\npub fn load() {\n    fetch();\n}\npub trait Mock {\n    fn go(&self) {}\n}\npub trait Live {\n    fn go(&self) {}\n}\npub struct Env;\n#[cfg(test)]\nimpl Mock for Env {}\n#[cfg(not(test))]\nimpl Live for Env {}\npub fn uses_env() {\n    Env.go();\n}\n#[cfg(test)]\npub fn apply(_: fn(One)) {}\n#[cfg(not(test))]\npub fn apply(_: fn(Two)) {}\npub fn uses_apply() {\n    apply(|v| v.value());\n}\n#[cfg(bundled)]\npub fn bundled() {}\n#[cfg(not(bundled))]\npub fn bundled() {}\nmod chooser;\nmod fake;\npub fn read() {}\npub trait Encode {\n    fn encode(&self);\n}\nimpl Encode for u64 {\n    fn encode(&self) {}\n}\nimpl Encode for u8 {\n    fn encode(&self) {}\n}\npub struct Message {\n    #[cfg(test)]\n    pub data: Option<u64>,\n    #[cfg(not(test))]\n    pub data: Option<u8>,\n}\npub fn send() {\n    let n = 2u8;\n    n.encode();\n}\n#[cfg(native)]\npub fn native() {}\n#[cfg(not(native))]\npub fn native() {}\n" +
           // Traits that a conditional glob brings, for one type.
@@ -98,7 +98,7 @@ test(
           "fn main() {",
           'fn main() {\n    println!("cargo:rustc-check-cfg=cfg(use_alt)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_some() {\n        println!("cargo:rustc-cfg=use_alt");\n    }\n    // In neither run: only `fast` without the others.\n    println!("cargo:rustc-check-cfg=cfg(native)");\n    if env::var_os("CARGO_FEATURE_FAST").is_some() && env::var_os("CARGO_FEATURE_OTHER").is_none() {\n        println!("cargo:rustc-cfg=native");\n    }\n    // In both runs, but not with `other` alone.\n    println!("cargo:rustc-check-cfg=cfg(bundled)");\n    if env::var_os("CARGO_FEATURE_OTHER").is_none() || env::var_os("CARGO_FEATURE_THIRD").is_some() {\n        println!("cargo:rustc-cfg=bundled");\n    }',
         ),
-        "app/src/fast.rs": `pub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n    platform::packet().data.width();\n    platform::Takes::takes(&platform::frame(), platform::held());\n}\nfn through(table: &platform::Table) {\n    use platform::Width as _;\n    table.keys().width();\n}\nfn literal() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let v = 1u8;\n    #[cfg(not(feature = "other"))]\n    let v = 1u16;\n    v.width();\n}\nfn called() {\n    use platform::Width as _;\n    crate::word().width();\n    crate::word().leading_zeros();\n}\nfn patterned() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let (p, _) = (1u8, 0);\n    #[cfg(not(feature = "other"))]\n    let p = 1u16;\n    p.width();\n    crate::single();\n}\nfn boxed() {\n    platform::client().backend.value();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
+        "app/src/fast.rs": `fn kept(left: Option<crate::Left>) {\n    left.map(|one| one.value());\n}\npub fn uses() {\n    crate::picked();\n    crate::single();\n    crate::by_other();\n    crate::flagged();\n}\nfn read(x: &crate::Active) {\n    x.value();\n    crate::handle().value();\n    crate::backend();\n    crate::native();\n    crate::bundled();\n    platform::held().value();\n    platform::choose();\n    use platform::Width as _;\n    platform::frame().2.width();\n    platform::sized().width();\n    platform::packet().data.width();\n    platform::Takes::takes(&platform::frame(), platform::held());\n}\nfn through(table: &platform::Table) {\n    use platform::Width as _;\n    table.keys().width();\n}\n// One each: what is in doubt in a function is so for all of it.\nfn left_out_0() {\n    platform::given().0.transport.value();\n}\nfn left_out_1() {\n    platform::plain().0.transport.value();\n}\nfn left_out_2() {\n    platform::bare().transport.value();\n}\nfn left_out_3() {\n    platform::alias().0.transport.value();\n}\nfn left_out_4() {\n    use platform::Shown as _;\n    platform::lent().0.shown();\n}\nfn left_out_5() {\n    platform::pooled().0.all[0].value();\n}\nfn left_out_6() {\n    platform::keyed().0.hasher().value();\n}\nfn alike_0() {\n    platform::tried().ok().unwrap().value();\n}\nfn alike_1() {\n    platform::sent().ok().unwrap().value();\n}\nfn alike_2() {\n    platform::hashed().into_iter().last().unwrap().value();\n}\nfn alike_3() {\n    platform::shared().unwrap().value();\n}\nfn literal() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let v = 1u8;\n    #[cfg(not(feature = "other"))]\n    let v = 1u16;\n    v.width();\n}\nfn called() {\n    use platform::Width as _;\n    crate::word().width();\n    crate::word().leading_zeros();\n}\nfn patterned() {\n    use platform::Width as _;\n    #[cfg(feature = "other")]\n    let (p, _) = (1u8, 0);\n    #[cfg(not(feature = "other"))]\n    let p = 1u16;\n    p.width();\n    crate::single();\n}\nfn boxed() {\n    platform::client().backend.value();\n}\n#[cfg(test)]\nfn tested() {\n    platform::on_windows();\n}\nmacro_rules! once { ($n:ident) => { pub fn $n() {} }; }\nonce!(flash);\n`,
         "app/Cargo.toml": `${readFileSync(join(project, "app/Cargo.toml"), "utf8")}platform = { package = "platform-core", path = "../platform" }\n\n[features]\nfast = []\nother = ["platform/alt"]\nthird = []\n\n[dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["mock"] }\n\n[target.'cfg(not(target_family = "unix"))'.dev-dependencies]\nplatform = { package = "platform-core", path = "../platform", features = ["win"] }\n`,
         "Cargo.toml":
           '[workspace]\nmembers = ["app", "macros", "platform"]\nresolver = "2"\n',
@@ -109,7 +109,7 @@ test(
         "platform/Cargo.toml":
           '[package]\nname = "platform-core"\nversion = "0.1.0"\nedition = "2021"\n\n[features]\nalt = []\nmock = []\nwin = []\n',
         "platform/src/lib.rs":
-          'pub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\npub struct Client {\n    #[cfg(feature = "alt")]\n    pub backend: Box<One>,\n    #[cfg(not(feature = "alt"))]\n    pub backend: Two,\n}\npub fn client() -> Client {\n    todo!()\n}\npub trait Width {\n    fn width(&self);\n}\nimpl Width for [u8; 2] {\n    fn width(&self) {}\n}\nimpl Width for [u8; 4] {\n    fn width(&self) {}\n}\n#[cfg(feature = "alt")]\npub const WIDTH: usize = 2;\n#[cfg(not(feature = "alt"))]\npub const WIDTH: usize = 4;\nimpl Width for u8 {\n    fn width(&self) {}\n}\nimpl Width for u16 {\n    fn width(&self) {}\n}\npub struct Frame(\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u16,\n    #[cfg(feature = "alt")] pub u8,\n);\npub fn frame() -> Frame {\n    Frame(0, 0, 0)\n}\npub fn sized() -> [u8; WIDTH] {\n    [0; WIDTH]\n}\npub const WIDE: usize = 2;\npub const NARROW: usize = 4;\nimpl Width for [u32; WIDE] {\n    fn width(&self) {}\n}\nimpl Width for [u16; NARROW] {\n    fn width(&self) {}\n}\n#[derive(Default)]\npub struct Packet {\n    #[cfg(feature = "alt")]\n    pub data: [u32; WIDE],\n    #[cfg(not(feature = "alt"))]\n    pub data: [u16; NARROW],\n}\npub fn packet() -> Packet {\n    Packet::default()\n}\npub trait Takes<T> {\n    fn takes(&self, _: T) {}\n}\nimpl Takes<One> for Frame {\n    fn takes(&self, _: One) {}\n}\nimpl Takes<Two> for Frame {\n    fn takes(&self, _: Two) {}\n}\n#[cfg(feature = "alt")]\npub type Table = std::collections::HashMap<u8, u8>;\n#[cfg(not(feature = "alt"))]\npub type Table = std::collections::BTreeMap<u8, u8>;\nimpl Width for std::collections::hash_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\nimpl Width for std::collections::btree_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\n',
+          'pub struct Link<T = Http> {\n    pub transport: T,\n}\npub struct Http;\nimpl Http {\n    pub fn value(&self) {}\n}\npub struct Mocked;\nimpl Mocked {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Given = (Link<Mocked>, u8);\n#[cfg(not(feature = "alt"))]\npub type Given = (Link, u8);\n#[cfg(feature = "alt")]\npub type Plain = (Link, u8);\n#[cfg(not(feature = "alt"))]\npub type Plain = (Link<Mocked>, u8);\n#[cfg(feature = "alt")]\npub type Bare = Link<Mocked>;\n#[cfg(not(feature = "alt"))]\npub type Bare = Link;\npub fn given() -> Given {\n    todo!()\n}\npub fn plain() -> Plain {\n    todo!()\n}\npub fn bare() -> Bare {\n    todo!()\n}\npub type Via<T = Http> = Link<T>;\n#[cfg(feature = "alt")]\npub type Alias = (Via<Mocked>, u8);\n#[cfg(not(feature = "alt"))]\npub type Alias = (Via, u8);\npub fn alias() -> Alias {\n    todo!()\n}\npub trait Shown {\n    fn shown(self);\n}\nimpl Shown for One {\n    fn shown(self) {}\n}\nimpl Shown for &One {\n    fn shown(self) {}\n}\n#[cfg(feature = "alt")]\npub type Lent = (&\'static One, u8);\n#[cfg(not(feature = "alt"))]\npub type Lent = (One, u8);\npub fn lent() -> Lent {\n    todo!()\n}\npub struct Pool<A, B = Vec<A>> {\n    pub one: A,\n    pub all: B,\n}\n#[cfg(feature = "alt")]\npub type Pooled = (Pool<One, Vec<Two>>, u8);\n#[cfg(not(feature = "alt"))]\npub type Pooled = (Pool<One>, u8);\npub fn pooled() -> Pooled {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Keyed = (std::collections::HashMap<u8, u8, One>, u8);\n#[cfg(not(feature = "alt"))]\npub type Keyed = (std::collections::HashMap<u8, u8>, u8);\npub fn keyed() -> Keyed {\n    todo!()\n}\npub struct Same;\nimpl Same {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Tried = Result<Same, &\'static str>;\n#[cfg(not(feature = "alt"))]\npub type Tried = Result<Same, String>;\npub fn tried() -> Tried {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Sent = Result<Same, Box<dyn std::error::Error + Send + Sync>>;\n#[cfg(not(feature = "alt"))]\npub type Sent = Result<Same, Box<dyn std::error::Error>>;\npub fn sent() -> Sent {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Hashed = std::collections::HashSet<Same, Two>;\n#[cfg(not(feature = "alt"))]\npub type Hashed = std::collections::HashSet<Same>;\npub fn hashed() -> Hashed {\n    todo!()\n}\n#[cfg(feature = "alt")]\npub type Shared = Option<&\'static Same>;\n#[cfg(not(feature = "alt"))]\npub type Shared = Option<Same>;\npub fn shared() -> Shared {\n    todo!()\n}\npub struct One;\nimpl One {\n    pub fn value(&self) {}\n}\npub struct Two;\nimpl Two {\n    pub fn value(&self) {}\n}\n#[cfg(feature = "alt")]\npub type Handle = One;\n#[cfg(not(feature = "alt"))]\npub type Handle = Two;\n#[cfg(feature = "mock")]\npub fn choose() {}\n#[cfg(not(feature = "mock"))]\npub fn choose() {}\n#[cfg(feature = "win")]\npub fn on_windows() {}\n#[cfg(not(feature = "win"))]\npub fn on_windows() {}\npub fn held() -> Handle {\n    Handle {}\n}\npub struct Client {\n    #[cfg(feature = "alt")]\n    pub backend: Box<One>,\n    #[cfg(not(feature = "alt"))]\n    pub backend: Two,\n}\npub fn client() -> Client {\n    todo!()\n}\npub trait Width {\n    fn width(&self);\n}\nimpl Width for [u8; 2] {\n    fn width(&self) {}\n}\nimpl Width for [u8; 4] {\n    fn width(&self) {}\n}\n#[cfg(feature = "alt")]\npub const WIDTH: usize = 2;\n#[cfg(not(feature = "alt"))]\npub const WIDTH: usize = 4;\nimpl Width for u8 {\n    fn width(&self) {}\n}\nimpl Width for u16 {\n    fn width(&self) {}\n}\npub struct Frame(\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u64,\n    #[cfg(feature = "alt")] pub u32,\n    #[cfg(not(feature = "alt"))] pub u16,\n    #[cfg(feature = "alt")] pub u8,\n);\npub fn frame() -> Frame {\n    Frame(0, 0, 0)\n}\npub fn sized() -> [u8; WIDTH] {\n    [0; WIDTH]\n}\npub const WIDE: usize = 2;\npub const NARROW: usize = 4;\nimpl Width for [u32; WIDE] {\n    fn width(&self) {}\n}\nimpl Width for [u16; NARROW] {\n    fn width(&self) {}\n}\n#[derive(Default)]\npub struct Packet {\n    #[cfg(feature = "alt")]\n    pub data: [u32; WIDE],\n    #[cfg(not(feature = "alt"))]\n    pub data: [u16; NARROW],\n}\npub fn packet() -> Packet {\n    Packet::default()\n}\npub trait Takes<T> {\n    fn takes(&self, _: T) {}\n}\nimpl Takes<One> for Frame {\n    fn takes(&self, _: One) {}\n}\nimpl Takes<Two> for Frame {\n    fn takes(&self, _: Two) {}\n}\n#[cfg(feature = "alt")]\npub type Table = std::collections::HashMap<u8, u8>;\n#[cfg(not(feature = "alt"))]\npub type Table = std::collections::BTreeMap<u8, u8>;\nimpl Width for std::collections::hash_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\nimpl Width for std::collections::btree_map::Keys<\'_, u8, u8> {\n    fn width(&self) {}\n}\n',
         "app/src/steps.rs": [
           "pub struct Steps;",
           "impl Iterator for Steps {",
@@ -237,6 +237,9 @@ test(
           ["crate::word().width", undefined],
           ["crate::word", "word"],
           ["crate::word", "word"],
+          ["left.map", undefined],
+          // Two versions of a type that both hold it beside another.
+          ["one.value", "impl Left::value"],
           ["p.width", undefined],
           // Which impl it is follows from an argument.
           ["platform::Takes::takes", undefined],
@@ -244,28 +247,67 @@ test(
           // The tests are built with another feature of it than the program.
           ["platform::choose", undefined],
           // A type that another build has in a box.
+          // A parameter left out in one build is its default there.
+          ["platform::alias().0.transport.value", undefined],
+          ["platform::alias", "alias"],
+          ["platform::bare().transport.value", undefined],
+          ["platform::bare", "bare"],
           ["platform::client().backend.value", undefined],
           ["platform::client", "client"],
           // A field of a tuple, and an array, that is another by build.
           ["platform::frame().2.width", undefined],
           ["platform::frame", "frame"],
           ["platform::frame", "frame"],
+          ["platform::given().0.transport.value", undefined],
+          ["platform::given", "given"],
           ["platform::held().value", undefined],
           ["platform::held", "held"],
           ["platform::held", "held"],
+          // One of a type outside the project, whose defaults are not read.
+          ["platform::keyed().0.hasher().value", undefined],
+          ["platform::keyed().0.hasher", undefined],
+          ["platform::keyed", "keyed"],
+          // A value in one build is a reference in the other.
+          ["platform::lent().0.shown", undefined],
+          ["platform::lent", "lent"],
           // Asked for on another platform only.
           ["platform::on_windows", undefined],
           ["platform::packet().data.width", undefined],
           ["platform::packet", "packet"],
+          ["platform::plain().0.transport.value", undefined],
+          ["platform::plain", "plain"],
+          // A default that names another parameter.
+          ["platform::pooled().0.all[0].value", undefined],
+          ["platform::pooled", "pooled"],
           ["platform::sized().width", undefined],
           ["platform::sized", "sized"],
           // What a library makes of a type that is another by build.
           ["table.keys().width", undefined],
           ["table.keys", undefined],
+          // What is the same in both is an answer, whatever stands beside it.
+          ["platform::tried().ok().unwrap().value", "impl Same::value"],
+          ["platform::sent().ok().unwrap().value", "impl Same::value"],
+          [
+            "platform::hashed().into_iter().last().unwrap().value",
+            "impl Same::value",
+          ],
+          ["platform::shared().unwrap().value", "impl Same::value"],
+          ...["tried", "sent"].flatMap((name) => [
+            [`platform::${name}().ok().unwrap`, undefined],
+            [`platform::${name}().ok`, undefined],
+          ]),
+          ["platform::hashed().into_iter().last().unwrap", undefined],
+          ["platform::hashed().into_iter().last", undefined],
+          ["platform::hashed().into_iter", undefined],
+          ["platform::shared().unwrap", undefined],
+          ...["tried", "sent", "hashed", "shared"].map((name) => [
+            `platform::${name}`,
+            name,
+          ]),
           // A `let` with a literal, written once per build.
           ["v.width", undefined],
           ["x.value", undefined],
-        ],
+        ].sort(),
       );
       const calls = (of, name) =>
         of.links
@@ -704,7 +746,7 @@ test(
         ...SEL_CRATE,
         ".cargo/config.toml": source,
         "src/lib.rs": `${SEL_CRATE["src/lib.rs"]}\npub mod stored;\n`,
-        "src/stored.rs": `pub struct RealStore;\nimpl RealStore {\n    pub fn get(&self) -> u32 {\n        1\n    }\n}\npub struct MockStore;\nimpl MockStore {\n    pub fn get(&self) -> u32 {\n        2\n    }\n    pub fn put(&self) {}\n}\n#[cfg(test)]\npub type Store = MockStore;\n#[cfg(not(test))]\npub type Store = RealStore;\npub fn serve(store: &Store) -> u32 {\n    store.get()\n}\n${others}`,
+        "src/stored.rs": `pub struct RealStore;\nimpl RealStore {\n    pub fn get(&self) -> u32 {\n        1\n    }\n}\npub struct MockStore;\nimpl MockStore {\n    pub fn get(&self) -> u32 {\n        2\n    }\n    pub fn put(&self) {}\n}\n#[cfg(test)]\npub type Store = MockStore;\n#[cfg(not(test))]\npub type Store = RealStore;\npub fn serve(store: &Store) -> u32 {\n    store.get()\n}\nmacro_rules! makes { ($name:ident) => { pub fn $name() {} }; }\nmod pg {\n    pub fn connect() {}\n}\nmod my {\n    makes!(connect);\n}\n#[cfg(feature = "extra")]\nuse pg::connect;\n#[cfg(feature = "fast")]\nuse my::connect;\npub fn opens() {\n    connect();\n}\nmod a {\n    makes!(built);\n}\nmod b {\n    pub fn built() {}\n}\n#[cfg(test)]\nuse a::built;\n#[cfg(not(test))]\nuse b::built;\npub fn builds() {\n    built();\n}\n${others}`,
       });
       const options = { environment, store: "warm.sqlite" };
       const dump = await index(project, root, options);
@@ -865,6 +907,23 @@ test(
           },
         });
         assert.equal(reaches("impl RealStore::get", whole), false);
+        // One a macro makes is no declaration such a list could hold.
+        for (const [name, identity] of [
+          ["connect", "my::connect"],
+          ["built", "a::built"],
+        ]) {
+          const call = dump.links.find(
+            (l) =>
+              l.file === "src/stored.rs" &&
+              l.kind === "calls" &&
+              l.targetName === name,
+          );
+          assert.ok(
+            call.targetSymbol?.identity === identity ||
+              reaches(identity, openLink(call)),
+            JSON.stringify(call),
+          );
+        }
       });
       const partCode = () =>
         read("warm.sqlite", (store, view) => {
@@ -894,7 +953,7 @@ test(
         ...options,
         toolchains: null,
       });
-      assert.deepEqual([items(cold), items(without)], [7, 0]);
+      assert.deepEqual([items(cold), items(without)], [9, 0]);
       // So a version planned from the module does not see it come or go.
       const planned = (file) =>
         read(file, (store, view) => {

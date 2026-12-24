@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MIT
 /** Scope-read traces, lookup merging and visibility. */
+import { targetsListed } from "../../target-lists.js";
 import type { GraphSymbol } from "../../types.js";
 import { type LibraryPath, sameLibraryPath } from "./library.js";
 import { memoClear } from "./lookup-memo.js";
@@ -119,6 +120,21 @@ export const empty = (st: RustResolver, complete = true): Found => ({
   complete,
 });
 
+/** Why a lookup that gives no reason of its own is not complete. */
+export const UNKNOWN = "namespace/import/alias structure is unknown";
+
+/**
+ * Why a link stays open. That a conditional name may be absent says, alone,
+ * that every declaration is listed: then what may be missing is said too.
+ */
+export const openReason = (
+  { symbols, unlisted }: Found,
+  uncertainty: string,
+): string =>
+  unlisted && targetsListed({ targets: symbols, uncertainty }) === "all"
+    ? `${uncertainty}; ${unlisted}`
+    : uncertainty;
+
 export const opaqueLibraryBinding = (
   st: RustResolver,
   scope: string,
@@ -134,6 +150,7 @@ export const merge = (st: RustResolver, xs: Found[]): Found => {
   let importNames: Set<string> | undefined;
   let attributes: Set<string> | undefined;
   let reasons: Set<string> | undefined;
+  let unlisted: string | undefined;
   let library: LibraryPath | undefined;
   let samePath = true;
   let complete = true;
@@ -155,6 +172,8 @@ export const merge = (st: RustResolver, xs: Found[]): Found => {
       for (const attribute of found.opaqueAttributes)
         (attributes ??= new Set()).add(attribute);
     if (found.reason) (reasons ??= new Set()).add(found.reason);
+    unlisted ??=
+      found.unlisted ?? (found.complete || found.reason ? undefined : UNKNOWN);
     if (st.libraryLookup && found.library) {
       library ??= found.library;
       samePath &&= sameLibraryPath(library, found.library);
@@ -187,6 +206,7 @@ export const merge = (st: RustResolver, xs: Found[]): Found => {
         }
       : {}),
     reason: reasons ? [...reasons].join("; ") : "",
+    ...(unlisted ? { unlisted } : {}),
   };
 };
 

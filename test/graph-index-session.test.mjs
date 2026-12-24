@@ -880,6 +880,29 @@ test("an edit of a caller, in a project the called file never reads, settles the
         what,
       );
     }
+    // Edits inside functions, where only this file is analysed again.
+    const inside = (value) =>
+      calls(
+        `export function start() {\n  const made = ${value};\n  go(made);\n}\nstart();`,
+        "go",
+      );
+    for (const [what, value, now] of [
+      ["a call inside a function", "new Y()", "X,Y"],
+      ["another kind in a local", "new Z()", "X,Z"],
+      ["a value not known", "globalThis.q", "X,?"],
+      ["and back", "new Y()", "X,Y"],
+    ]) {
+      write("app/b.ts", inside(value));
+      const { sync } = await index(root, session);
+      if (what !== "a call inside a function")
+        assert.deepEqual(sync.report.analysisPaths, [
+          { module: "typescript", path: "scoped" },
+        ]);
+      assert.equal(targets("lib/run.ts", ".start"), now, what);
+      assert.deepEqual(await differencesFromCold(base, root, production), [], what);
+    }
+    write("app/b.ts", calls("go(new Y());", "go"));
+    await index(root, session);
     // An edit of a component analyses nothing.
     const kept = () => graphWork.counts["analyze.typescript.unchanged"] ?? 0;
     const unchanged = kept();

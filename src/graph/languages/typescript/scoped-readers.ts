@@ -46,7 +46,7 @@ export const PROGRAM_READERS: Record<
   },
   "object-producers": {
     where:
-      "object-producers.ts knownWrites, returned, binding; extract-checked.ts producerReaders and resolveChecked; extract-targets.ts provenLocalCall (the declaring file's writes and direct eval calls)",
+      "object-producers.ts programWrites, returned, binding; extract-checked.ts writesOf and resolveChecked; extract-targets.ts provenLocalCall (the declaring file's writes and direct eval calls)",
     reads:
       "every file's writes with their values (assignments, ++, for-of, destructuring), property writes, Object.assign/defineProperty/Reflect.set, delete, returns and whether a function's end is reachable, initialisers and binding defaults, function declarations",
     feeds:
@@ -64,7 +64,7 @@ export const PROGRAM_READERS: Record<
       "shallow",
     ],
     declines:
-      "the edited file makes a lookup the depth limit or a cycle cut (its answers depend on order)",
+      "never: each file's lookups have a memo of their own, and the files of a loading program that make some are extracted again when what they read changes (returns, initialisers and scopes inside bodies; everything else as `dependents`)",
   },
   "node-evidence": {
     where: "extract-context.ts programNodeEvidence; extract.ts extractFile",
@@ -153,6 +153,14 @@ export const PROGRAM_READERS: Record<
     feeds: "which names of another file are looked at for uses of them",
     surface: ["shallow"],
   },
+  "left-out": {
+    where:
+      "symbols-walk.ts isInLeftOut, asked by extract-checked.ts record and extract-calls.ts",
+    reads:
+      "whether a declaration of another file is in a function's body that is left out (minified.ts), which its line breaks alone can change",
+    feeds: "`minified-code` in place of a target",
+    surface: ["left-out"],
+  },
   "loaded-by": {
     where: "analysis-group.ts analyzeGroup; analysis-scoped.ts scopedAnalysis",
     reads: "which files each program loads",
@@ -182,6 +190,7 @@ export type SurfacePart =
   | "scope"
   | "shallow"
   | "all"
+  | "left-out"
   | "receiver"
   | "inferred"
   | "implicit-return";
