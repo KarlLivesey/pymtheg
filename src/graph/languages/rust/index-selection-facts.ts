@@ -39,6 +39,8 @@ export type SymbolFact = {
    * calls there is a neutral standard one. Undefined when it may leave
    * something, or decide the type of an argument. */
   leavesNothingBut?: string[] | undefined;
+  /** A type's parameters by name, and what each is if left out. */
+  defaults?: [name: string, type: string][];
   file: string;
   kind: string;
   name: string;
@@ -172,6 +174,23 @@ const leftByMacro = (profile: MacroProfile | undefined) =>
     ? profile.nested
     : undefined;
 
+/** A type's written defaults, an alias's in two lists. */
+function defaultsOf(data: Record<string, Json>): Pick<SymbolFact, "defaults"> {
+  const { typeDefaults, generics, genericDefaults } = data as {
+    typeDefaults?: [string, string][];
+    generics?: string[];
+    genericDefaults?: (string | null)[];
+  };
+  const defaults =
+    typeDefaults ??
+    (genericDefaults?.some(Boolean)
+      ? genericDefaults.flatMap((text, i): [string, string][] =>
+          generics![i]!.startsWith("'") ? [] : [[generics![i]!, text ?? ""]],
+        )
+      : undefined);
+  return defaults ? { defaults } : {};
+}
+
 function symbolFacts(
   selection: SelectionFacts,
   updated: Updated,
@@ -237,6 +256,7 @@ function symbolFacts(
         leavesNothingBut: leftByMacro(
           data.macroProfile as unknown as MacroProfile | undefined,
         ),
+        ...defaultsOf(data),
         file: f.path,
         kind: symbol.kind,
         name: symbol.name,

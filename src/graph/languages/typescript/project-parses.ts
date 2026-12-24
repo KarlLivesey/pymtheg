@@ -219,6 +219,27 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
 }
 
 /**
+ * The language version as far as a parse or a binding asks for it
+ * (TypeScript 5.9): which letters a name can have, and whether a function in
+ * a block belongs to the block. Both change with ES2015 only. What asks for
+ * a later version is the check of a regular expression's flags and groups,
+ * an error no link is read from.
+ */
+const languageOf = (target: unknown): ts.ScriptTarget | undefined =>
+  (target as ts.ScriptTarget) >= ts.ScriptTarget.ES2015 &&
+  target !== ts.ScriptTarget.JSON
+    ? ts.ScriptTarget.ES2015
+    : (target as ts.ScriptTarget | undefined);
+/**
+ * Only the automatic JSX runtimes make a file with a tag a module and add
+ * an import to it; the other values say how a tag is written out.
+ */
+const jsxOf = (jsx: unknown): unknown =>
+  jsx === ts.JsxEmit.ReactJSX || jsx === ts.JsxEmit.ReactJSXDev
+    ? jsx
+    : undefined;
+
+/**
  * The options `group`'s program parses and binds files with, each as the
  * compiler takes it (computed from the options it depends on), so configs
  * that mean the same share a key. Encoded as JSON: an option set to the
@@ -227,10 +248,12 @@ export function beginProgram(shared: SharedParses, group: ProjectGroup): void {
 export const optionsKey = (group: ProjectGroup): string =>
   JSON.stringify(
     parseOptions.map((name) => {
-      const value = computed[name]?.computeValue
+      let value = computed[name]?.computeValue
         ? computed[name].computeValue(group.options)
         : group.options[name];
       if (name === "module") return isNodeModule(value);
+      if (name === "target") value = languageOf(value);
+      if (name === "jsx") value = jsxOf(value);
       return value === undefined ? null : value;
     }),
   );
@@ -256,7 +279,7 @@ export function parseKey(
 ): string {
   const { languageVersion, impliedNodeFormat, jsDocParsingMode } =
     typeof parse === "object" ? parse : { languageVersion: parse };
-  return `${declaration ? "declaration" : options}|${languageVersion}|${impliedNodeFormat}|${jsDocParsingMode}|${scopeOf(parse)}`;
+  return `${declaration ? "declaration" : options}|${languageOf(languageVersion)}|${impliedNodeFormat}|${jsDocParsingMode}|${scopeOf(parse)}`;
 }
 
 /**
@@ -309,6 +332,7 @@ export function keepParse(
   text: string,
   file: ts.SourceFile,
 ): void {
+  statistics.parses++;
   const parsed = { key, text, file };
   const id = keptKey(key, name);
   shared.current.set(name, parsed);
