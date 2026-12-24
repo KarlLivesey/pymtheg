@@ -19,6 +19,7 @@ import {
   isScopedDeclaration,
   isStatic,
   outerExpression,
+  unwrap,
 } from "./symbols-syntax.js";
 
 /**
@@ -398,6 +399,53 @@ export function objectMember(node: ts.Node): SymbolDraft | undefined {
   const draft = memberDraft(node);
   return draft && { key: keyOf(node), ...draft };
 }
+/** What no call can go to, as the type or the value of a member. */
+const DATA = new Set<ts.SyntaxKind>([
+  ts.SyntaxKind.StringKeyword,
+  ts.SyntaxKind.NumberKeyword,
+  ts.SyntaxKind.BooleanKeyword,
+  ts.SyntaxKind.BigIntKeyword,
+  ts.SyntaxKind.UnknownKeyword,
+  ts.SyntaxKind.UndefinedKeyword,
+  ts.SyntaxKind.NeverKeyword,
+  ts.SyntaxKind.LiteralType,
+  ts.SyntaxKind.TypeLiteral,
+  ts.SyntaxKind.ArrayType,
+  ts.SyntaxKind.TupleType,
+  ts.SyntaxKind.StringLiteral,
+  ts.SyntaxKind.NoSubstitutionTemplateLiteral,
+  ts.SyntaxKind.TemplateExpression,
+  ts.SyntaxKind.NumericLiteral,
+  ts.SyntaxKind.BigIntLiteral,
+  ts.SyntaxKind.PrefixUnaryExpression,
+  ts.SyntaxKind.RegularExpressionLiteral,
+  ts.SyntaxKind.TrueKeyword,
+  ts.SyntaxKind.FalseKeyword,
+  ts.SyntaxKind.NullKeyword,
+  ts.SyntaxKind.ObjectLiteralExpression,
+  ts.SyntaxKind.ArrayLiteralExpression,
+]);
+/**
+ * Whether a member of an inline type or object, one that no declaration
+ * holds, is worth a symbol: it can be called, and one of an object is, by its
+ * name in its own file. There are many, and most are data.
+ */
+function isInlineCallable(node: ts.Node): boolean {
+  // A type in a JSDoc comment is not walked, so nothing in it has a key.
+  if (node.flags & ts.NodeFlags.JSDoc) return false;
+  if (ts.isPropertySignature(node)) return !!node.type && !DATA.has(node.type.kind);
+  if (ts.isMethodSignature(node)) return true;
+  if (ts.isPropertyAssignment(node) && DATA.has(unwrap(node.initializer).kind))
+    return false;
+  const { members, values } = walkedFile(node.getSourceFile());
+  const label = (node as ts.NamedDeclaration).name as ts.PropertyName;
+  const name = (
+    ts.isComputedPropertyName(label)
+      ? (label.expression as ts.LiteralExpression)
+      : label
+  ).text;
+  return members.has(name) || values.has(name);
+}
 function memberDraft(node: ts.Node): Draft | undefined {
   const parent = node.parent;
   if (!parent) return undefined;
@@ -479,11 +527,10 @@ function memberDraft(node: ts.Node): Draft | undefined {
     }
   } else if (literal && ts.isReturnStatement(holder)) {
     const signature = ts.findAncestor(holder, ts.isFunctionLike);
-    if (!signature || !(owner = anchorOf(signature))) return undefined;
-    slot = `${scopeOf(holder, signature)}[return].`;
+    owner = signature && anchorOf(signature);
+    if (owner) slot = `${scopeOf(holder, signature)}[return].`;
   } else if (literal && ts.isArrowFunction(holder)) {
-    if (!owner) return undefined;
-    slot = "[return].";
+    if (owner) slot = "[return].";
   } else if (
     !literal &&
     !owner &&
@@ -494,7 +541,13 @@ function memberDraft(node: ts.Node): Draft | undefined {
     owner = anchorOf(holder.parent);
     slot = `[param:${holder.name.text}].`;
   }
-  if (!owner || ts.isSourceFile(owner)) return undefined;
+  if (!owner || ts.isSourceFile(owner)) {
+    // `typeSegment` refuses a conditional type whose answer can be another.
+    if (ts.isConditionalTypeNode(holder) || !isInlineCallable(node))
+      return undefined;
+    owner = enclosingAnchor(holder);
+    slot = `${scopeOf(holder, owner)}[inline].`;
+  }
   const kind = ts.isShorthandPropertyAssignment(node)
     ? "property"
     : kindOf(node);
@@ -502,7 +555,7 @@ function memberDraft(node: ts.Node): Draft | undefined {
   return {
     kind,
     name: names.at(-1)!,
-    identity: `${identityOf(owner)}.${slot}[${literal ? "object" : "type"}].${names.join(".")}`,
+    identity: `${ts.isSourceFile(owner) ? "" : identityOf(owner) + "."}${slot}[${literal ? "object" : "type"}].${names.join(".")}`,
     range,
     // A type literal's members are listed after a file's other symbols
     // (C-41), by position: they do not displace symbols listed before.

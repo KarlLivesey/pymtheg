@@ -315,7 +315,11 @@ test("a member of a literal bound to a name, through a value that can change, is
     "src/use.ts",
   );
   assert.deepEqual(got, {
-    "state.run();": "unresolved:multiple-object-producers",
+    // Both objects it can be.
+    "state.run();": [
+      "src/use.ts#reset.[inline].[object].run",
+      "src/use.ts#state.run",
+    ],
     "(pick ? first : second).stop();": [
       "src/use.ts#first.stop",
       "src/use.ts#second.stop",
@@ -340,8 +344,19 @@ test("member symbols of literals leave every contains link resolved", async () =
         "export function render(db: { getConfig(): number }) { db.getConfig(); }",
         "export const one = { run() {}, inner: { go() {} } };",
         "export declare const both: { run(): void } & { stop(): void };",
+        // In types and objects that no declaration holds: only what a call
+        // can go to, and of an object only what its file calls.
+        "export declare const list: Array<() => { send(): void; size: number }>;",
+        "export function start(on: (o: object) => void) {",
+        "  on({ open() {}, shut() {}, title: 'x' });",
+        "  one.inner.go(); (one as any).open();",
+        "}",
         "",
       ].join("\n"),
+    );
+    await writeFile(
+      join(root, "src/doc.js"),
+      "/** @type {{ invoke(): void }} */\nconst rpc = JSON.parse('');\nrpc.invoke();\n",
     );
     const report = await indexProject(
       root,
@@ -349,6 +364,7 @@ test("member symbols of literals leave every contains link resolved", async () =
       graphStore.graphStorage(store),
     );
     assert.deepEqual(report.analysisErrors, []);
+    assert.deepEqual(report.failed, []);
     const symbols = new Map(
       graphStore.findSymbols(store).map((s) => [s.id, s]),
     );
@@ -356,6 +372,16 @@ test("member symbols of literals leave every contains link resolved", async () =
       s.identity.includes(".[type]."),
     );
     assert.ok(members.length >= 4, "type-literal member symbols");
+    assert.deepEqual(
+      [...symbols.values()]
+        .filter((s) => s.identity.includes("[inline]"))
+        .map((s) => [s.name, s.data.scoped])
+        .sort(),
+      [
+        ["open", true],
+        ["send", true],
+      ],
+    );
     const contains = graphStore
       .links(store)
       .filter((l) => l.kind === "contains");
@@ -394,7 +420,7 @@ test("a call that is not on a declared member of a literal stays unlinked", asyn
     "keyed.run();": "unresolved:index-signature",
     "mapped.a();": got["mapped.a();"],
     "cb();": "src/use.ts#f.[param].cb",
-    "factory();": "src/use.ts#f.[local].factory",
+    "factory();": "src/use.ts#f.[inline].[object].factory",
   });
   assert.ok(
     typeof got["mapped.a();"] === "string" &&
