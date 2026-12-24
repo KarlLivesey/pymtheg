@@ -544,7 +544,7 @@ export function typescriptAnalysis(
       }
     },
     async resolve(
-      { symbols, links, stored, contextFiles, resolutionFiles, projectId },
+      { symbols, links, stored, resolutionFiles, projectId },
       linkProgress,
     ) {
       const byKey = new Map<string, string>();
@@ -564,7 +564,6 @@ export function typescriptAnalysis(
       const settled = stored
         ? await joinHanded({
             stored,
-            contexts: contextFiles,
             reasons: SETTLED_REASONS,
             ...(resolutionFiles && { files: resolutionFiles }),
             linkAt: (file, place) =>

@@ -8,8 +8,6 @@ import {
   factKey,
   factsIn,
   OPEN_KEY,
-  LEADS_KEY,
-  UNREAD_KEY,
   placeOf,
   type HandedFacts,
   type KeyedFacts,
@@ -29,25 +27,15 @@ export async function reachedFiles(
   before: ReadonlyMap<string, Json>,
   after: ReadonlyMap<string, Json>,
   stored: StoredFacts,
-  mentionsChanged: boolean,
 ): Promise<string[]> {
-  // They may use, or have used, any function whose name they write.
-  if (mentionsChanged) return [...(await stored.filesWith([OPEN_KEY]))];
   /** The functions, and objects of functions, whose values may differ. */
   const touched = new Set<string>();
   for (const path of new Set([...before.keys(), ...after.keys()])) {
     const [old, now] = [sideOf(before.get(path)), sideOf(after.get(path))];
     if (JSON.stringify(old) === JSON.stringify(now)) continue;
-    // It may use, or have used, any function of so many names.
-    if (old?.keyed[UNREAD_KEY] || now?.keyed[UNREAD_KEY])
-      return [...(await stored.filesWith([OPEN_KEY]))];
-    const leads = [old, now].map((side) =>
-      JSON.stringify(side?.keyed[LEADS_KEY]),
-    );
-    if (leads[0] !== leads[1]) return [...(await stored.filesWith([OPEN_KEY]))];
     for (const side of [old, now])
       for (const key of Object.keys(side?.keyed ?? {}))
-        if (key !== OPEN_KEY && key !== LEADS_KEY) touched.add(key);
+        if (key !== OPEN_KEY) touched.add(key);
   }
   const reached = new Set<string>();
   const sides = new Map<string, Side | undefined>();

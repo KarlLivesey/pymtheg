@@ -22,11 +22,9 @@ import type { valueReferences } from "./extract-values.js";
 import type { objectImplements } from "./extract-implements.js";
 import type { FailedMerge } from "./failed-bindings.js";
 import type { OpenCall } from "./handed-extract.js";
-import { askedName } from "./handed-names.js";
-import { isPathArgument } from "./handed-imports.js";
+import { askedName, namesUnseenBy } from "./handed-names.js";
 import { isLoad } from "./handed-modules.js";
 import { indexIdentifiers } from "./identifier-index.js";
-import type { Shown } from "./package-shown.js";
 import type { NodeGlobals } from "./node-type-globals.js";
 
 /** Per-file context for module-system names (see rename.ts). */
@@ -71,8 +69,6 @@ export interface RenameContext {
   anyFailed: boolean;
   /** Those files. */
   unread: ReadonlySet<string>;
-  /** Whether the package shows the file's exports to its users. */
-  shown: () => Shown;
   /**
    * Identifier names that occur in the text of the program's failed files,
    * with those files: an unseen declaration can only introduce such a name.
@@ -231,8 +227,8 @@ export interface ExtractionState {
   askedNames: ReadonlySet<string>;
   /** Its `import("…")` and `require("…")`. */
   loads: readonly ts.CallExpression[];
-  /** Paths to modules it hands to other calls. */
-  pathArguments: readonly ts.StringLiteralLike[];
+  /** Something in it can name a function without writing its name. */
+  namesUnseen: boolean;
   propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[];
   moduleKey: string;
   range: (node: ts.Node) => { start: number; end: number };
@@ -307,7 +303,7 @@ export function extractionState(
   const scopedNames = new Set<string>();
   const askedNames = new Set<string>();
   const loads: ts.CallExpression[] = [];
-  const pathArguments: ts.StringLiteralLike[] = [];
+  let namesUnseen = false;
   const propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[] = [];
   const collectNames = (node: ts.Node): void => {
     if (isScopedDeclaration(node)) {
@@ -323,7 +319,7 @@ export function extractionState(
       if (written) propertyWrites.push(written);
     }
     if (ts.isCallExpression(node) && isLoad(node)) loads.push(node);
-    if (isPathArgument(node)) pathArguments.push(node);
+    namesUnseen ||= namesUnseenBy(node);
     const asked = askedName(node);
     if (asked !== undefined) askedNames.add(asked);
   };
@@ -355,7 +351,7 @@ export function extractionState(
     scopedNames,
     askedNames,
     loads,
-    pathArguments,
+    namesUnseen,
     propertyWrites,
     moduleKey,
     range,

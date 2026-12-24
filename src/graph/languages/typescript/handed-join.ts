@@ -5,9 +5,7 @@
 // project gives it: definite only if each use of the function is a call that
 // was read and each value has the member. Anything else is said, never taken
 // as absent, and leaves what is known as possible.
-import { wordsOf } from "../../words.js";
 import type {
-  ContextFile,
   GraphLink,
   LibraryTarget,
   LinkResolution,
@@ -16,18 +14,13 @@ import type {
 import {
   asAnalysed,
   decision,
-  nameIn,
   type Targets,
 } from "./handed-decision.js";
 import {
   factKey,
-  factsIn,
-  LEADS_KEY,
   OPEN_KEY,
-  UNREAD_KEY,
   type Place,
 } from "./handed-facts.js";
-import { checkoutOf, leadsAmong, showings, type Lead } from "./handed-leads.js";
 import {
   least,
   loadSides,
@@ -35,91 +28,15 @@ import {
   settle,
   typeName,
   type Solved,
-  type UnreadUse,
 } from "./handed-solve.js";
-import { readLeads } from "./unread-imports.js";
 
 /** Files whose open calls are settled together. */
 const PAGE = 64;
 /** The most files' facts, and settled sets, kept between pages. */
 const KEPT_FILES = 512;
 const KEPT_SETS = 50_000;
-/** The join over one store, with what it keeps between pages. */
-interface Join extends Solved {
-  unreadUse: UnreadUse | undefined;
-}
-
-/** Finds the uses that no file's facts tell of. */
-async function unreadUses(
-  stored: StoredFacts,
-  contexts: readonly ContextFile[],
-): Promise<UnreadUse> {
-  /** What a file that could not be read writes: a name, with the first such
-   * file. It can use any function of that name. */
-  const words = new Map<string, string>();
-  let any: string | undefined;
-  const failed = (names: readonly string[], path: string) => {
-    for (const name of names) if (!words.has(name)) words.set(name, path);
-  };
-  // One that could not be decoded has no text.
-  for (const { path, text } of await stored.failed())
-    if (text) failed(wordsOf(text), path);
-    else any ??= path;
-  const leads: [file: string, leads: readonly Lead[]][] = [];
-  for (const { mentionedTo, path, text } of contexts)
-    if (mentionedTo) leads.push([path, readLeads(text)]);
-  const files = await stored.filesWith([UNREAD_KEY, LEADS_KEY]);
-  for (let start = 0; start < files.length; start += PAGE)
-    for (const [path, data] of await stored.dataOf(
-      files.slice(start, start + PAGE),
-    )) {
-      const { keyed } = factsIn(data);
-      failed(keyed?.[UNREAD_KEY]?.names ?? [], path);
-      const found = keyed?.[LEADS_KEY]?.leads;
-      if (found) leads.push([path, found]);
-    }
-  const checkout = checkoutOf(await stored.paths(), contexts);
-  const leading = leadsAmong(leads, checkout);
-
-  return ([file, symbol], said, member) => {
-    if (any !== undefined) return [any, "a file that could not be read"];
-    const shown = showings(said);
-    const names = new Set([
-      nameIn(symbol),
-      ...shown.flatMap(([, all]) => all),
-      ...(member === undefined ? [] : [member]),
-    ]);
-    const writer =
-      [...names]
-        .map((name) => name !== "default" && words.get(name))
-        .find(Boolean) ||
-      // An import gives it any name, and names the file, or for `index` its
-      // folder.
-      (names.has("default") && writesPath(words, file));
-    if (writer)
-      return [writer, "a file that could not be read writes its name"];
-    const from = leading(shown, member);
-    return from === undefined
-      ? undefined
-      : [from, "an import that is not followed can lead to it"];
-  };
-}
-function writesPath(
-  words: ReadonlyMap<string, string>,
-  file: string,
-): string | undefined {
-  const [name = "", folder = ""] = file.split("/").reverse();
-  const stem = name.replace(/\..*$/, "");
-  const parts = wordsOf(stem === "index" ? folder : stem);
-  return parts.every((word) => words.has(word))
-    ? (words.get(parts[0] ?? "") ?? [...words.values()][0])
-    : undefined;
-}
-
 export interface JoinInput {
   stored: StoredFacts;
-  /** The packages' manifests, and what files that are not read import. */
-  contexts: readonly ContextFile[];
   /** The files to settle, or every one with an open call. */
   files?: ReadonlySet<string>;
   /** A link by its file and its place in the file's links. */
@@ -132,12 +49,11 @@ export async function joinHanded(
   input: JoinInput,
 ): Promise<Map<string, LinkResolution>> {
   const { stored, linkAt, reasons } = input;
-  const join: Join = {
+  const join: Solved = {
     stored,
     sides: new Map(),
     sayers: new Map(),
     done: new Map(),
-    unreadUse: undefined,
   };
   const decisions = new Map<string, LinkResolution>();
   const open = (await stored.filesWith([OPEN_KEY])).filter(
@@ -161,11 +77,9 @@ export async function joinHanded(
           : [];
       }),
     );
-    join.unreadUse ??= await unreadUses(stored, input.contexts);
     await settle(
       join,
       asked.map(({ file, index }) => ({ at: "value", file, index })),
-      join.unreadUse,
     );
     const settled = asked.flatMap((one) => {
       const targets = targetsOf(join, one);
@@ -187,7 +101,7 @@ export async function joinHanded(
 }
 
 function targetsOf(
-  join: Join,
+  join: Solved,
   {
     file,
     index,

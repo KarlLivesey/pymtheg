@@ -88,14 +88,6 @@ interface Flow {
 
 /** What files say of a declaration. */
 export type Said = [file: string, facts: KeyedFacts][];
-/** Where a file that is not read, or an import that is not followed, can use
- * a function, or an object that holds it, and why. */
-export type UnreadUse = (
-  place: Place,
-  said: Said,
-  /** What the object has the function under. */
-  member?: string,
-) => readonly [file: string, why: string] | undefined;
 /** The facts of the files read so far, and what they settled. */
 export interface Solved {
   stored: StoredFacts;
@@ -137,7 +129,6 @@ async function loadSayers(join: Solved, keys: Iterable<string>): Promise<void> {
 export async function settle(
   join: Solved,
   roots: readonly Node[],
-  unreadUse: UnreadUse,
 ): Promise<void> {
   const states = new Map<string, State>();
   /** Nodes with something to hand on. */
@@ -348,15 +339,13 @@ export async function settle(
     wanted: Wanted,
   ): boolean {
     // The function itself, and the objects it is kept in under a name.
-    const uses: { place: Place; said: Said; member?: string }[] = [
-      { place, said },
-    ];
+    const uses: { said: Said; member?: string }[] = [{ said }];
     let whole = true;
     for (const [, { uses: found }] of said)
       for (const { holder, member } of found ?? [])
         if (holder && member !== undefined) {
           const said = saidOf(holder, wanted);
-          if (said) uses.push({ place: holder, said, member });
+          if (said) uses.push({ said, member });
           else whole = false;
         }
     if (!whole) return false;
@@ -364,13 +353,17 @@ export async function settle(
       addUnknown(state, reasonAt(why, file, symbol));
 
     if (!own) unknown("a function whose file could not be read", ...place);
-    for (const { place, said, member } of uses) {
-      const [writer, why] = unreadUse(place, said, member) ?? [];
-      if (writer !== undefined) unknown(why!, writer);
-    }
+    for (const { said, member } of uses)
+      for (const [file, { shown }] of said)
+        if (shown)
+          unknown(
+            member === undefined
+              ? "other code can call it: its module exports it"
+              : "other code can call it: its module exports an object with it",
+            file,
+          );
     /** The calls that hand over each value, which counts once. */
     const values = new Map<string, { node: Node; calls: Set<string> }>();
-    let called = false;
     const fallback = own?.defaults[index] ?? undefined;
     const instead: Node | undefined =
       fallback === undefined
@@ -380,7 +373,6 @@ export async function settle(
       for (const [file, { calls, uses }] of said) {
         for (const call of calls ?? []) {
           if (call.member !== member) continue;
-          called = true;
           const given = call.args[index];
           if (given === -1)
             unknown("a value of a typed parameter", file, call.in);
@@ -403,9 +395,6 @@ export async function settle(
         calls: least(calls),
         ...(instead && { instead }),
       });
-    // One that is not exported is never called: it hands nothing on.
-    if (!called && uses.some(({ said }) => said.some(([, { shows }]) => shows)))
-      unknown("no call of it in the project", ...place);
     return true;
   }
   function saidOf(place: Place, wanted: Wanted): Said | undefined {

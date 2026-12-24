@@ -15,7 +15,6 @@ import {
   type Manifest,
   type WorkspaceCatalogs,
 } from "./workspace.js";
-import { shownFiles, type Shown } from "./package-shown.js";
 import { workspaceEntries, type UnbuiltEntry } from "./workspace-entries.js";
 import { namedSources } from "./workspace-entries-named.js";
 import {
@@ -288,8 +287,6 @@ export interface ProjectModel {
   requested: (host: ts.CompilerHost) => ReadonlySet<string>;
   /** A compiler host over the snapshot. */
   host: (group: ProjectGroup) => ts.CompilerHost;
-  /** Whether the package of a file shows it to its users. */
-  shown: (path: string) => Shown;
   unbuiltEntries: (
     host: ts.CompilerHost,
   ) => ReadonlyMap<ts.ResolvedModuleFull, UnbuiltEntry> | undefined;
@@ -870,7 +867,6 @@ export function projectModel(
       return true;
     },
     host,
-    shown: shownFiles(manifests, parsedConfigs, originals),
     unbuiltEntries: (host) => redirects.get(host),
     workspaceReason(specifier, from, lookups, includeInstalled = true) {
       const route = workspaceRoute(

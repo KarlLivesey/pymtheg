@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 import { constants, lstatSync } from "node:fs";
-import { open, readdir, readFile } from "node:fs/promises";
+import { open, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { createHash } from "node:crypto";
-import { compare, contentHash } from "./identity.js";
+import { compare } from "./identity.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import { count, stage } from "./work.js";
 import {
@@ -43,27 +43,6 @@ export interface KnownFile {
   utf16: boolean;
   /** The bytes did not decode. */
   undecodable: boolean;
-  /** Of a file no module claims: whether its text mentions files of one. */
-  mentions?: boolean;
-}
-/** Of the files no module claims, the most that is read of one: the bytes a
- * file can have, and those that show whether it is text. */
-const MENTIONS_SIZE = 4 * 1024 * 1024;
-const TEXT_SAMPLE = 8000;
-/** What a file no module claims, given its bytes, says of a module's files:
- * the first module's word, with its id. */
-export function mentionsIn(
-  modules: readonly LanguageClaims[],
-  bytes: Uint8Array,
-): { module: string; text: string } | undefined {
-  if (bytes.length > MENTIONS_SIZE) return undefined;
-  if (bytes.subarray(0, TEXT_SAMPLE).includes(0)) return undefined;
-  let whole: string | undefined;
-  for (const { id, mentions } of modules) {
-    const text = mentions?.((whole ??= new TextDecoder().decode(bytes)));
-    if (text !== undefined) return { module: id, text };
-  }
-  return undefined;
 }
 /** Known files from an earlier capture, and the ones this capture records. */
 export interface StatCache {
@@ -177,45 +156,6 @@ export async function captureTree(
   }
 }
 
-/** The hash of a file no module claims, where it mentions files of one. */
-async function mentioningHash(
-  root: string,
-  { modules }: LanguageRegistry,
-  path: string,
-  cache: StatCache | undefined,
-): Promise<string | undefined> {
-  if (!modules.some(({ mentions }) => mentions)) return undefined;
-  try {
-    const info = lstatSync(join(root, path), { bigint: true });
-    count("inventory.stats");
-    if (!info.isFile() || info.size > BigInt(MENTIONS_SIZE)) return undefined;
-    const key = statKey(info);
-    const known = cache?.known.get(path);
-    if (known?.stat === key && known.mentions !== undefined) {
-      count("inventory.mentionsTrusted");
-      cache!.next.set(path, known);
-      return known.mentions ? known.hash : undefined;
-    }
-    const bytes = await readFile(join(root, path), {
-      flag: constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK,
-    });
-    count("inventory.mentionsRead");
-    const mentions = mentionsIn(modules, bytes) !== undefined;
-    const hash = contentHash(bytes);
-    cache?.next.set(path, {
-      stat: settledKey(key, info.mtimeNs),
-      hash,
-      utf16: false,
-      undecodable: false,
-      mentions,
-    });
-    return mentions ? hash : undefined;
-  } catch {
-    // Gone or unreadable: it says nothing.
-    return undefined;
-  }
-}
-
 /** One regular file's inventory entry, or undefined when no module wants it. */
 export async function captureFile(
   root: string,
@@ -242,9 +182,6 @@ export async function captureFile(
   const context = needsContext(registry, path);
   const utf16 = utf16Source && !context;
   if (!module && !context && !reason) {
-    const hash = await mentioningHash(root, registry, path, cache);
-    if (hash !== undefined)
-      return { path, hash, module, context: true, reason };
     if (listing && (!listing.only || listing.only.has(path)))
       listing.unclaimed.push(path);
     return undefined;

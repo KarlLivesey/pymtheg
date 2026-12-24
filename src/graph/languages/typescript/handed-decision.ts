@@ -8,12 +8,12 @@ import type {
   LibraryTarget,
   LinkResolution,
 } from "../../types.js";
-import { unreadCallersAssumption, type Place } from "./handed-facts.js";
+import type { Place } from "./handed-facts.js";
 
 /** A symbol key's own name: `function:outer.inner~1` is `inner`. */
 const identityIn = (key: string) =>
   key.slice(key.indexOf(":") + 1).replace(/~\d*$/, "");
-export const nameIn = (key: string) => identityIn(key).split(".").at(-1)!;
+const nameIn = (key: string) => identityIn(key).split(".").at(-1)!;
 
 /** How a settled link says it, in its data. */
 interface Callers {
@@ -31,10 +31,6 @@ const placed = (file: string, symbol: string): { [key: string]: Json } => ({
   ...(symbol.includes(":") && { symbol: identityIn(symbol) }),
 });
 
-const assumedBefore = (assumes: readonly string[]): [string, Json][] => {
-  const before = assumes.filter((one) => one !== unreadCallersAssumption);
-  return before.length ? [["assumes", before]] : [];
-};
 /** A link's data as its file was analysed, before a join changed it. */
 export function asAnalysed(data: Json | undefined): Json | undefined {
   const { callers, ...rest } = (data ?? {}) as {
@@ -53,9 +49,7 @@ export function asAnalysed(data: Json | undefined): Json | undefined {
             ? [["reason", callers.open]]
             : name === "targets" || name === "libraryFacts"
               ? []
-              : name === "assumes"
-                ? assumedBefore(value as string[])
-                : [[name, value]],
+              : [[name, value]],
       ),
     );
   }
@@ -104,14 +98,12 @@ export function decision(
         }),
       } as unknown as Json,
     };
-  const { assumes = [] } = data as { assumes?: string[] };
   const settled = {
     ...Object.fromEntries(
       Object.entries(data as object).map(([name, value]) =>
         name === "reason" ? ["callers", callers] : [name, value],
       ),
     ),
-    assumes: [...assumes, unreadCallersAssumption].sort(),
     ...(targets.length && { targets }),
     ...(libraries.length && { libraryFacts: libraries }),
   } as unknown as Json;

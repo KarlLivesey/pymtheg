@@ -756,8 +756,11 @@ test("an edit of a caller, in a project the called file never reads, settles the
     `export function ${name}(plugin: any) { ${body} return plugin; }\n`;
   const calls = (body, names = "run") =>
     `import { ${names} } from "../lib/run.js";\nimport { X, Y, Z } from "../lib/kinds.js";\n${body}\n`;
-  const component = (name, from = "run") =>
-    `<script setup>\nimport { ${name} } from "../lib/${from}.js";\n${name}({});\n</script>\n`;
+  /** A function its module does not export, handed what another gives. */
+  const own = (text = "") =>
+    `import { made } from "./made.js";\nfunction own(item: any) { item.start(); }\nown(made(1));\nexport const more = 1;\n${text}`;
+  const made = (kind) =>
+    `import { ${kind} } from "./kinds.js";\nexport function made(on: any): any { void on; return new ${kind}(); }\n`;
   const kind = (name, member = "start") =>
     `export class ${name} { ${member}() {} }\n`;
   const { base, root, write } = tree({
@@ -800,36 +803,30 @@ test("an edit of a caller, in a project the called file never reads, settles the
   try {
     await index(root, session);
     assert.equal(targets("lib/run.ts", ".start"), "X,?");
-    for (const [what, files, now] of [
+    for (const [what, files, now, at = "lib/run.ts"] of [
       [
         "a caller hands over a Y",
         { "app/b.ts": calls("run(new Y());") },
-        "X,Y",
+        "X,Y,?",
       ],
-      ["another kind", { "app/b.ts": calls("run(new Z());") }, "X,Z"],
+      ["another kind", { "app/b.ts": calls("run(new Z());") }, "X,Z,?"],
       [
         "through a second function",
         {
           "app/b.ts": calls("pass(new Y());", "pass"),
           "lib/run.ts": `${run("run")}export function pass(item: any) { run(item); }\n`,
         },
-        "X,Y",
+        "X,Y,?",
       ],
       ["which nobody calls", { "app/b.ts": calls("") }, "X,?"],
-      ["and goes", { "lib/run.ts": run("run") }, "X"],
+      ["and goes", { "lib/run.ts": run("run") }, "X,?"],
       ["a value not known", { "app/b.ts": calls("run(globalThis.q);") }, "X,?"],
-      ["no caller there", { "app/b.ts": calls("") }, "X"],
+      ["no caller there", { "app/b.ts": calls("") }, "X,?"],
       [
         "the called function calls more",
         { "lib/run.ts": run("run", "plugin.stop?.(); plugin.start();") },
-        "X",
-      ],
-      [
-        "shown by the package",
-        { "lib/index.ts": 'export { run } from "./run.js";\n' },
         "X,?",
       ],
-      ["no longer", { "lib/index.ts": "export const version = 1;\n" }, "X"],
       [
         "a kind loses the member",
         { "lib/kinds.ts": kind("X", "stop") + kind("Y") + kind("Z") },
@@ -838,69 +835,16 @@ test("an edit of a caller, in a project the called file never reads, settles the
       [
         "and has it again",
         { "lib/kinds.ts": kind("X") + kind("Y") + kind("Z") },
-        "X",
+        "X,?",
       ],
-      ["a new file calls", { "app/new.ts": calls("run(new Z());") }, "X,Z"],
+      ["a new file calls", { "app/new.ts": calls("run(new Z());") }, "X,Z,?"],
       ["not to be read", { "app/new.ts": calls("run(new Z(;") }, "X,?"],
       [
         "in bytes that are no text",
         { "app/new.ts": Buffer.from(calls("run(new Z()); // é"), "latin1") },
         "X,?",
       ],
-      ["and goes", { "app/new.ts": null }, "X"],
-      [
-        "a component calls, which is not read",
-        { "app/page.vue": component("run") },
-        "X,?",
-      ],
-      ["and no longer", { "app/page.vue": component("other") }, "X"],
-      [
-        "by another name",
-        {
-          "lib/again.ts": 'export { run as again } from "./run.js";\n',
-          "app/page.vue": component("again", "again"),
-        },
-        "X,?",
-      ],
-      ["and goes", { "lib/again.ts": null, "app/page.vue": null }, "X"],
-      [
-        "a page has a script that calls it",
-        {
-          "app/demo.html":
-            '<script type="module">\nimport * as lib from "/lib/run.js";\nlib.run({});\n</script>\n',
-        },
-        "X,?",
-      ],
-      [
-        "one that takes something else",
-        {
-          "app/demo.html":
-            '<script type="module">\nimport { other } from "/lib/other.js";\nother("run");\n</script>\n',
-        },
-        "X",
-      ],
-      [
-        "a text only writes its name",
-        { "app/notes.md": "Call `run` to start: run(plugin).\n" },
-        "X",
-      ],
-      [
-        "and gives an example",
-        { "app/notes.md": 'import { run } from "lib/run.js";\n' },
-        "X,?",
-      ],
-      ["and goes", { "app/notes.md": null, "app/demo.html": null }, "X"],
-      [
-        "an import that is not followed",
-        { "app/c.ts": 'import { run } from "@/run.js";\nrun(1);\n' },
-        "X,?",
-      ],
-      [
-        "of something else",
-        { "app/c.ts": 'import { go } from "@/run.js";\ngo(1);\n' },
-        "X",
-      ],
-      ["and goes", { "app/c.ts": null }, "X"],
+      ["and goes", { "app/new.ts": null }, "X,?"],
       ["renamed, not by its callers", { "lib/run.ts": run("go") }, "?"],
       [
         "and by them",
@@ -909,14 +853,23 @@ test("an edit of a caller, in a project the called file never reads, settles the
           "app/b.ts": calls("go(new Y());", "go"),
           "app/result.ts": calls("go(new X()).start();", "go"),
         },
-        "X,Y",
+        "X,Y,?",
       ],
+      [
+        "one its module does not export",
+        { "lib/made.ts": made("X"), "lib/own.ts": own() },
+        "X",
+        "lib/own.ts",
+      ],
+      ["what another file gives it", { "lib/made.ts": made("Y") }, "Y", "lib/own.ts"],
+      ["exported", { "lib/own.ts": own("export { own };\n") }, "Y,?", "lib/own.ts"],
+      ["and no longer", { "lib/own.ts": own() }, "Y", "lib/own.ts"],
     ]) {
       for (const [name, text] of Object.entries(files))
         if (text === null) rmSync(join(root, name));
         else write(name, text);
       assert.equal((await index(root, session)).sync.complete, true, what);
-      assert.equal(targets("lib/run.ts", ".start"), now, what);
+      assert.equal(targets(at, ".start"), now, what);
       assert.deepEqual(
         await differencesFromCold(base, root, production),
         [],
@@ -930,10 +883,10 @@ test("an edit of a caller, in a project the called file never reads, settles the
         "go",
       );
     for (const [what, value, now] of [
-      ["a call inside a function", "new Y()", "X,Y"],
-      ["another kind in a local", "new Z()", "X,Z"],
+      ["a call inside a function", "new Y()", "X,Y,?"],
+      ["another kind in a local", "new Z()", "X,Z,?"],
       ["a value not known", "globalThis.q", "X,?"],
-      ["and back", "new Y()", "X,Y"],
+      ["and back", "new Y()", "X,Y,?"],
     ]) {
       write("app/b.ts", inside(value));
       const { sync } = await index(root, session);
@@ -950,14 +903,8 @@ test("an edit of a caller, in a project the called file never reads, settles the
     }
     write("app/b.ts", calls("go(new Y());", "go"));
     await index(root, session);
-    // An edit of a component analyses nothing.
-    const kept = () => graphWork.counts["analyze.typescript.unchanged"] ?? 0;
-    const unchanged = kept();
-    write("app/page.vue", component("other"));
-    await index(root, session);
-    assert.equal(kept(), unchanged + 1);
     // What the function returns is what it was handed, from any caller.
-    assert.equal(targets("app/result.ts", ".start"), "X,Y");
+    assert.equal(targets("app/result.ts", ".start"), "X,Y,?");
     // An edit that hands over what it did reaches no other file.
     const before = reached();
     write("app/b.ts", calls("go(new Y());\nconst more = 1;", "go"));
@@ -992,7 +939,7 @@ test("an edit of a caller, in a project the called file never reads, settles the
     "DROP TABLE fact_key; DELETE FROM graph_meta WHERE key IN ('schema-version','command-complete'); UPDATE graph_meta SET value='7' WHERE key='schema'; UPDATE file SET version='older'",
   );
   graphStore.close(older);
-  assert.equal(targets("app/result.ts", ".start"), "X,Y");
+  assert.equal(targets("app/result.ts", ".start"), "X,Y,?");
   // Brought up in place by a run that stopped there, then by a whole one.
   graphStore.close(graph());
   assert.equal((await index(root)).sync.complete, true);

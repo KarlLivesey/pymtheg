@@ -558,16 +558,12 @@ sees the installed `@types` packages and those its nearest config names in
   type packages (`console.log` in the DOM and `@types/node`) is a candidate set
   marked `mergedGlobal`.
 - **Untyped parameters:** in `function run(plugin) { plugin.start(); }` the
-  project's calls of `run` settle the call of `start`: `resolved` where every
-  use of `run` is read and every value has the member; otherwise the known
-  targets are possible, and `data.callers` names what is not known. Never
-  `resolved` is a function that a package's entry shows, or may show, or that
-  a script without imports declares; nor one that an import can lead to which
-  is not followed: by an alias that only a bundler knows, or in a file that is
-  not read as code, such as a component or an HTML page. Calls from modules
-  loaded by a computed name, or by what is built from the project and put
-  elsewhere, are not seen: `data.assumes` has `no-callers-in-unread-files`.
-  This holds for functions declared by name, not for methods.
+  project's calls of `run` say what `start` can be. It is `resolved` where all
+  callers are known: only its own file can name `run`, each use there is a
+  call that is read, and every value has the member. Otherwise, as for every
+  function its module exports, the targets of the known callers are shown as
+  possible, and `data.callers` names the callers and what is not known. This
+  holds for functions declared by name, not for methods.
 - **Unresolved:** other members of `any`, `unknown` or index-signature
   receivers; computed `require` and `import()`; calls through other parameters
   and reassigned functions; receivers the walk cannot follow

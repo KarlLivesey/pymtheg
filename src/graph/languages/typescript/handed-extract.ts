@@ -7,15 +7,12 @@
 // nothing here.
 import ts from "typescript";
 import type { Json } from "../../types.js";
-import { wordsOf } from "../../words.js";
 import type { ExtractionState, Extraction } from "./extract-context.js";
 import { isCompilerAssertion } from "./analysis-common.js";
 import { CheckerLimit, syntax } from "./extract-context.js";
 import {
   factKey,
-  LEADS_KEY,
   OPEN_KEY,
-  UNREAD_KEY,
   writtenFacts,
   type HandedFacts,
   type KeyedFacts,
@@ -30,7 +27,6 @@ import { wholeModules, type Found } from "./handed-modules.js";
 import { isAsked, isImporting, localValue } from "./handed-names.js";
 import { typesHandedOver } from "./handed-types.js";
 import { fromVirtual } from "./project.js";
-import { restoreNames } from "./rename.js";
 import { anchorOf, enclosingAnchor, keyOf } from "./symbols.js";
 import { isInLeftOut } from "./symbols-walk.js";
 
@@ -111,9 +107,8 @@ const FACTS = "facts";
 /** What a file hands over (`HandedFacts`). Where the compiler gives up over
  * these questions the file keeps its links, and says that it is not read. */
 export function handedFacts(state: ExtractionState): { [key: string]: Json } {
-  const { context, file } = state;
-  if (context.skip.has(FACTS))
-    return { keyed: { [UNREAD_KEY]: { names: wordsOf(file.text).sort() } } };
+  const { context } = state;
+  if (context.skip.has(FACTS)) return {};
   try {
     return factsOf(state);
   } catch (error) {
@@ -124,8 +119,7 @@ export function handedFacts(state: ExtractionState): { [key: string]: Json } {
 }
 function factsOf(state: ExtractionState): { [key: string]: Json } {
   const ex = state as Extraction;
-  const { askedNames, checker, context, file, loads, openCalls, program } =
-    state;
+  const { askedNames, checker, file, loads, openCalls, program } = state;
 
   const types = typesHandedOver(ex);
   const facts: HandedFacts = { values: [], types: [], units: [], open: [] };
@@ -444,9 +438,10 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     const thing = modules.thingOf(symbol);
     return thing && "place" in thing ? thing : undefined;
   }
-  const { names: imported, leads } = importedNames(ex, modules);
-  const watched: ReadonlySet<string> = new Set([...askedNames, ...imported]);
-  if (leads.length) keyed.set(LEADS_KEY, { leads });
+  const watched: ReadonlySet<string> = new Set([
+    ...askedNames,
+    ...importedNames(ex, modules),
+  ]);
   for (const load of loads)
     for (const place of modules.loadedBy(load))
       (about(place).uses ??= []).push({
@@ -577,16 +572,9 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   const module = checker.getSymbolAtLocation(file);
   const exported =
     module && modules.namesIn(module).size ? modules.exportedOf(module) : [];
-  // An import of a CommonJS module as its default gives all it exports.
-  const { commonJsModuleIndicator, externalModuleIndicator } =
-    file as unknown as Record<string, unknown>;
-  const whole = commonJsModuleIndicator && !externalModuleIndicator;
-  for (const [name, place] of exported) {
-    const shows = (about(place).shows ??= []);
-    const written = restoreNames(name, context.fresh);
-    for (const one of whole ? [written, "default"] : [written])
-      if (!shows.includes(one)) shows.push(one);
-  }
+  const here = fromVirtual(file.fileName);
+  for (const [, place] of exported)
+    if (place[0] === here) about(place).shown = true;
   const declarations = [
     ...identifiersNamed(file, askedNames)
       .filter(
@@ -602,11 +590,16 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
   for (const declaration of declarations) {
     const fn = settledOf(declaration);
     if (!fn) continue;
-    if (!module && !ts.findAncestor(declaration.parent, ts.isFunctionLike))
-      (about(fn.place).uses ??= []).push({
-        in: keyOf(file),
-        how: "a function of a script, which any script can call",
-      });
+    const unseen =
+      !module && !ts.findAncestor(declaration.parent, ts.isFunctionLike)
+        ? "other code can call it: it is a script's function"
+        : state.namesUnseen
+          ? "its file can call it without its name"
+          : isDeclaredAgain(declaration)
+            ? "it is declared more than once"
+            : undefined;
+    if (unseen !== undefined)
+      (about(fn.place).uses ??= []).push({ in: keyOf(file), how: unseen });
     const returns = returned(fn.node);
     about(fn.place).own = {
       defaults: argumentParameters(fn.node).map(({ initializer }, index) =>
@@ -614,6 +607,14 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
       ),
       ...(returns && { returns }),
     };
+  }
+  /** Whether a name has more than one function: a call can reach another. */
+  function isDeclaredAgain(declaration: ts.Node): boolean {
+    const name = ts.getNameOfDeclaration(declaration as ts.Declaration);
+    const symbol = name && checker.getSymbolAtLocation(name);
+    return !!symbol?.declarations?.some(
+      (other) => other !== declaration && functionOf(other),
+    );
   }
   /** Whether a value starts at a name of this file, or at a function: what
    * another file or the environment gives without one is not followed. */
@@ -651,17 +652,6 @@ function factsOf(state: ExtractionState): { [key: string]: Json } {
     visit(fn.body);
     return values;
   }
-  const shown = exported.length ? context.shown() : undefined;
-  if (shown)
-    for (const [, place] of exported)
-      (about(place).uses ??= []).push({
-        in: keyOf(file),
-        how:
-          shown === "entry"
-            ? "shown by the package"
-            : "exported by a package whose entry is not known",
-      });
-
   for (const { link, value, member } of openCalls) {
     if (!canFollow(value)) continue;
     const at = valueOf(value);

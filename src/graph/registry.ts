@@ -92,7 +92,6 @@ export type LanguageClaims = Pick<
   | "patterns"
   | "accepts"
   | "contextFiles"
-  | "mentions"
 >;
 /** The module that claims `path`, if any; an ambiguous claim throws. */
 export function claimLanguage<M extends LanguageClaims = LanguageModule>(

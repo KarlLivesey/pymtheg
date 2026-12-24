@@ -73,8 +73,6 @@ export interface ContextFile extends SourceInput {
   dependency?: import("./dependency-inputs.js").DependencyStamp;
   /** The module whose `followContexts` named this checkout file. */
   followedBy?: string;
-  /** The module whose files the text mentions (`LanguageModule.mentions`). */
-  mentionedTo?: string;
   /** Further paths named by this context but absent from the filtered walk. */
   missingContexts?: string[];
 }
@@ -209,10 +207,6 @@ export interface StoredFacts {
   symbolsOf(
     paths: readonly string[],
   ): Promise<ReadonlyMap<string, readonly GraphSymbol[]>>;
-  /** Every file of the module. */
-  paths(): Promise<readonly string[]>;
-  /** The module's files that could not be read, with their text. */
-  failed(): Promise<readonly SourceInput[]>;
 }
 /**
  * What an analysis decided of its own files, by reference to the results it
@@ -572,14 +566,6 @@ export interface LanguageModule {
   /** Snapshot-only project context. Same glob rules as patterns, independent of source claims. */
   contextFiles?: readonly string[];
   /**
-   * What the text of a file that no module claims, and none reads as context,
-   * says of the module's own files: undefined where nothing. Pure, by the text
-   * alone. Only the module's resolver is given it, as a context file with that
-   * for its text (`mentionedTo`): one that changes has links decided again
-   * (`reachedFiles`) and nothing analysed.
-   */
-  mentions?: (text: string) => string | undefined;
-  /**
    * Further walked checkout paths that the module's captured context files
    * name (a config's `extends`), captured as its context too. Pure: the
    * same contexts and walk give the same paths. Asked again with each new
@@ -596,14 +582,12 @@ export interface LanguageModule {
   /**
    * The files whose links a scoped analysis can decide otherwise though it
    * did not analyse them: those that rest on facts of the ones it did, whose
-   * data was `before` and is `after` (`StoredFacts`), or on `mentions`
-   * where some have changed.
+   * data was `before` and is `after` (`StoredFacts`).
    */
   reachedFiles?: (
     before: ReadonlyMap<string, Json>,
     after: ReadonlyMap<string, Json>,
     stored: StoredFacts,
-    mentionsChanged: boolean,
   ) => Promise<readonly string[]>;
   /** Accepts previousFiles and can prove that some files' decisions still hold. */
   incrementalAnalysis?: true;

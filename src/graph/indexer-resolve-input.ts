@@ -79,23 +79,6 @@ export function storedFacts(store: GraphStorage, module: string): StoredFacts {
         ),
       ),
     symbolsOf: (paths) => read(async () => store.symbolsOfFiles!(paths)),
-    paths: async () =>
-      (await read(() => summaries(store))).flatMap((file) =>
-        file.module === module ? [file.path] : [],
-      ),
-    failed: async () => {
-      const failed = (await read(() => summaries(store))).filter(
-        (file) => file.module === module && file.status === "failed",
-      );
-      return (
-        await read(() =>
-          filesAt(
-            store,
-            failed.map(({ path }) => path),
-          ),
-        )
-      ).map(({ path, text }) => ({ path, text }));
-    },
   };
 }
 

@@ -70,8 +70,8 @@ export async function resolveModule(
   module: LanguageModule,
 ): Promise<void> {
   const { store, options, report } = run;
-  const ownContexts = run.contexts.filter(
-    (file) => needsContext(module, file.path) || file.mentionedTo === module.id,
+  const ownContexts = run.contexts.filter((file) =>
+    needsContext(module, file.path),
   );
   let result: ResolutionResult = { resolutions: [], links: [] };
   // A library version must come from a context file this module read.

@@ -72,8 +72,6 @@ export interface AnalysisRun {
   contexts: readonly ContextFile[];
   changed: ReadonlySet<string>;
   changedContexts: readonly string[];
-  /** Contexts that mention a module's files (before or now), and the module. */
-  mentioningContexts: ReadonlyMap<string, string>;
   /** Followed context paths (before or now) and the module following each. */
   followedContexts: ReadonlyMap<string, string>;
   indexedBefore: boolean;
@@ -117,11 +115,6 @@ const changedOwnContexts = (run: AnalysisRun, module: LanguageModule) =>
     }),
   );
 
-const mentionsChanged = (run: AnalysisRun, module: LanguageModule) =>
-  run.changedContexts.some(
-    (path) => run.mentioningContexts.get(path) === module.id,
-  );
-
 /**
  * Whether `module` keeps its stored analysis without being run: it may
  * reuse it (the run's completion record, `reusing`), the run's settings
@@ -133,8 +126,7 @@ const mentionsChanged = (run: AnalysisRun, module: LanguageModule) =>
  * changed: its claimed files are the ones it had, none changed or is held,
  * no context it owns changed or failed, and no dependency input changed.
  * Its stored results and decisions then stand as its own reuse would give
- * them (an empty resolution scope, but for `mentions` that changed),
- * without reading its input. Another
+ * them (an empty resolution scope), without reading its input. Another
  * module's edit does not reach it: every resolver reads other modules'
  * files for their paths at most (indexer-resolve-input.ts).
  */
@@ -174,16 +166,7 @@ async function unchangedModule(
   const checked = checkDependencyInputs(run.root, recorded, { retry: true });
   if (checked.changed.length) return false;
   if (checked.restamped) run.dependencies.set(module.id, checked.current);
-  const reached =
-    mentionsChanged(run, module) && run.store.filesWithFacts
-      ? await module.reachedFiles?.(
-          new Map(),
-          new Map(),
-          storedFacts(run.store, module.id),
-          true,
-        )
-      : [];
-  run.resolutionScopes.set(module.id, new Set(reached));
+  run.resolutionScopes.set(module.id, new Set());
   run.keptAccess.kept(module)?.keepAll();
   if (module.reportsAnalysisPath && claimed.length > 0)
     (run.report.analysisPaths ??= []).push({
@@ -755,12 +738,7 @@ export async function analyzeModule(
   );
   if (stored) {
     const after = await stored.dataOf([...scope!]);
-    const reached = await reaches(
-      before!,
-      after,
-      stored,
-      mentionsChanged(run, module),
-    );
+    const reached = await reaches(before!, after, stored);
     count(`analyze.${module.id}.filesReached`, reached.length);
     run.resolutionScopes.set(module.id, new Set([...scope!, ...reached]));
   }

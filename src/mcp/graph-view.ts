@@ -12,15 +12,10 @@ import {
 } from "../graph/languages/typescript/entry-build.js";
 import { textPage } from "./text-pages.js";
 import { exploreText } from "./graph-explore.js";
-import {
-  unreadCallersAssumption,
-  unreadCallersAssumptionText,
-} from "../graph/languages/typescript/handed-facts.js";
 
 const assumptionDescriptions = new Map([
   [macroScopeAssumption, macroScopeAssumptionText],
   [unbuiltEntryAssumption, unbuiltEntryAssumptionText],
-  [unreadCallersAssumption, unreadCallersAssumptionText],
 ]);
 
 const record = (v: unknown): Record<string, unknown> =>

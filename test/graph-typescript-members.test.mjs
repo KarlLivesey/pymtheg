@@ -665,50 +665,10 @@ test("what every caller in the project hands over settles an untyped parameter",
       ["X", "Y"],
       "cjs",
     ],
-    // By an import that is not followed.
-    alias: [
-      `import { alias } from "@/alias.js";\nimport { Y } from "../lib/kinds.js";\nalias(new Y());\n`,
-      ["X"],
-    ],
-    rooted: [`import * as all from "lib/rooted";\nall.rooted(1);\n`, ["X"]],
-    fresh: [
-      `import { fresh } from "../lib/fresh.js?fresh";\nfresh(1);\n`,
-      ["X"],
-    ],
-    built: [`import { built } from "inner";\nbuilt(1);\n`, ["X"]],
-    created: [
-      `import { createRequire } from "node:module";\ncreateRequire(import.meta.url)("../lib/created.js").created(1);\n`,
-      ["X"],
-    ],
-    actual: [
-      `import { other } from "../lib/other.js";\nother.requireActual("../lib/actual.js").actual(1);\n`,
-      ["X"],
-    ],
-    beside: [
-      `import { beside } from "../lib/beside.js";\nbeside(1);\n`,
-      ["X"],
-      "ts",
-    ],
-    // One of the same name is another. (Only X, and all is known.)
+    // One of the same name is another.
     apart: [
       `import { apart } from "../lib/other.js";\nimport { Y } from "../lib/kinds.js";\napart(new Y());\n`,
       ["X"],
-    ],
-    // A default stands in for what is undefined.
-    replaced: [
-      `import { replaced } from "../lib/replaced.js";\nreplaced(undefined);\n`,
-      ["X", "Y"],
-    ],
-    perhaps: [
-      `import { perhaps } from "../lib/perhaps.js";\nimport { X } from "../lib/kinds.js";\nfunction outer(plugin?: X) { perhaps(plugin); }\nouter(new X());\nouter();\n`,
-      ["X", "Y"],
-      "ts",
-    ],
-    // What a generic function gives rests on its call.
-    generic: [
-      `import { generic } from "../lib/generic.js";\nimport { Y } from "../lib/kinds.js";\nfunction pick<T>(value: T, other: any): T { return value; }\nconst kept: any = { item: new Y() };\ngeneric(pick(kept.item, {}));\n`,
-      ["X"],
-      "ts",
     ],
     broken: ["broken(new Y());\nconst = ;\n", ["X"]],
     passed: [
@@ -722,7 +682,7 @@ test("what every caller in the project hands over settles an untyped parameter",
   };
   const files = {
     "tsconfig.json":
-      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","pkg","inner","shows"]}',
+      '{"compilerOptions":{"allowJs":true,"module":"nodenext"},"include":["lib","use","own"],"exclude":["own/plain"]}',
     "package.json": '{"type":"module"}',
     "lib/kinds.ts":
       "export class X { start() {} }\nexport class Y { start() {} }\n",
@@ -743,80 +703,68 @@ test("what every caller in the project hands over settles an untyped parameter",
     "lib/trims.js": "export function trims(text) { text.trim(); }\n",
     "use/trims.js":
       'import { trims } from "../lib/trims.js";\ntrims(" a");\ntrims(globalThis.other);\n',
-    // Shown to users: by an entry led from its output, or an entry with no
-    // source here. The other file of the package is not.
-    "pkg/package.json":
-      '{"name":"kit","type":"module","exports":{".":"./dist/index.js"}}',
-    "pkg/tsconfig.json":
-      '{"compilerOptions":{"module":"nodenext","rootDir":"src","outDir":"dist","declaration":true},"include":["src"]}',
-    "pkg/src/index.ts": 'export { shown } from "./shown.js";\n',
-    "pkg/src/shown.ts":
-      'import { X } from "../../lib/kinds.js";\nexport function shown(plugin: any) { plugin.start(); }\nexport function inner(plugin: any) { plugin.start(); }\nshown(new X()); inner(new X());\n',
   };
   for (const [name, [second, , extension = "js"]] of Object.entries(ways)) {
     files[`lib/${name}.js`] = starts(name);
     files[`use/${name}-first.js`] = call(name, "new X()");
     files[`use/${name}-second.${extension}`] = second;
   }
-  // Packages whose entry shows a function in another way, or is not all led to
-  // sources; the last shows only what it exports.
-  const starting = "function run(plugin) { plugin.start(); }\n";
-  const packages = {
-    object: [
-      { main: "index.js" },
-      { "index.js": `${starting}module.exports = { run };\n` },
+  // Functions that only their own file can name: definite where each use of
+  // them there is followed (the second value), and possible where not.
+  // Handed what another file gives, which no analysis of one file follows.
+  const run =
+    'import { given } from "./made.js";\nfunction run(plugin) { plugin.start(); }\nrun(given(1));\n';
+  const own = {
+    called: [`${run}export const go = () => run(new Y());\n`, ["X", "Y"], true],
+    given: [
+      `import { made } from "./made.js";\n${run}run(made(1));\n`,
+      ["X", "Y"],
+      true,
     ],
-    required: [
-      { main: "index.js" },
-      {
-        "index.js": 'module.exports = require("./run");\n',
-        "run.js": `${starting}module.exports = { run };\n`,
-      },
+    kept: [`${run}const kit = { run };\nkit.run(new Y());\n`, ["X", "Y"], true],
+    // A default stands in for what is undefined.
+    replaced: [
+      `${run.replace("plugin)", "plugin = /** @type {any} */ (new Y()))")}run(undefined);\n`,
+      ["X", "Y"],
+      true,
     ],
-    spread: [
-      { main: "index.js" },
-      {
-        "index.js": 'module.exports = { ...require("./run") };\n',
-        "run.js": `${starting}module.exports = { run };\n`,
-      },
+    perhaps: [
+      `import { perhaps } from "./made.js";\nfunction run(plugin = /** @type {any} */ (new Y())) { plugin.start(); }\nrun(perhaps(1));\n`,
+      ["X", "Y"],
+      true,
     ],
-    equals: [
-      { main: "index.ts" },
-      {
-        "index.ts": `${starting.replace("plugin)", "plugin: any)")}export = run;\n`,
-      },
+    // What a generic function gives rests on its call.
+    generic: [
+      `${run.replace("plugin", "plugin: any")}function pick<T>(value: T, other: any): T { return value; }\nconst kept: any = { item: new Y() };\nrun(pick(kept.item, {}));\n`,
+      ["X"],
+      false,
+      "ts",
     ],
-    declared: [
-      { main: "dist/index.js", types: "index.d.ts" },
-      {
-        "index.d.ts": "export {};\n",
-        "src.js": `${starting}module.exports = { run };\n`,
-      },
+    handed: [`${run}queueMicrotask(run);\n`, ["X"], false],
+    gone: [`${run}const kit = { run };\nObject.values(kit);\n`, ["X"], false],
+    global: [`${run}globalThis.run = run;\n`, ["X"], false],
+    renamed: [`${run}export { run as other };\n`, ["X"], false],
+    grouped: [`${run}export const kit = { run };\n`, ["X"], false],
+    evaluated: [`${run}eval("run(1)");\n`, ["X"], false],
+    running: [
+      `${run.replace("start(); ", "start(); if (globalThis.on) arguments.callee(1); ")}`,
+      ["X"],
+      false,
     ],
-    committed: [
-      { main: "dist/index.js" },
-      {
-        "dist/index.js": `${starting}module.exports = { run };\n`,
-        "src.js": `${starting}module.exports = { run };\n`,
-      },
-    ],
-    hidden: [
-      { main: "index.js" },
-      {
-        "index.js":
-          'const { run } = require("./run");\nexports.go = () => run(new (require("../../lib/kinds.js").X)());\n',
-        "run.js": `${starting}module.exports = { run };\n`,
-      },
-    ],
+    twice: [`${run}function run(plugin) { void plugin; }\n`, ["X"], false],
   };
-  for (const [name, [entry, sources]] of Object.entries(packages)) {
-    files[`shows/${name}/package.json`] = JSON.stringify({ name, ...entry });
-    for (const [path, text] of Object.entries(sources))
-      files[`shows/${name}/${path}`] = text;
-    const source = Object.keys(sources).at(-1);
-    files[`shows/${name}/test.js`] =
-      `import kit from "./${source.replace(".ts", ".js")}";\nimport { X } from "../../lib/kinds.js";\nkit${name === "equals" ? "" : ".run"}(new X());\n`;
-  }
+  for (const [name, [text, , , extension = "js"]] of Object.entries(own))
+    files[`own/${name}.${extension}`] =
+      `import { X, Y } from "../lib/kinds.js";\nvoid Y;\n${text}`;
+  files["own/made.ts"] =
+    'import { X, Y } from "../lib/kinds.js";\nexport function made(on: any): any { void on; return new Y(); }\nexport function given(on: any): any { void on; return new X(); }\nexport function perhaps(on: any): any { return on ? new X() : undefined; }\n';
+  // A script without imports: any other can call it.
+  files["own/plain/tsconfig.json"] =
+    '{"compilerOptions":{"allowJs":true,"module":"commonjs","types":[]}}';
+  files["own/plain/script.js"] =
+    "function run(plugin) { plugin.start(); }\nrun(ownMade(1));\n";
+  files["own/plain/made.ts"] =
+    'function ownMade(on: any): any { void on; return null as unknown as import("../../lib/kinds.js").X; }\n';
   const called = (
     name,
     take = `import { ${name} } from "../lib/${name}.js";`,
@@ -845,32 +793,14 @@ test("what every caller in the project hands over settles an untyped parameter",
     "lib/later.cjs": `${starts("later").slice(7)}module.exports = { go: later };\n`,
     "lib/other.js":
       "export const other = globalThis.other;\nexport function apart(plugin) { void plugin; }\n",
-    "lib/beside.js": `import { X } from "./kinds.js";\n${starts("beside")}beside(new X());\n`,
-    "lib/beside.d.ts": "export function beside(plugin: any): void;\n",
-    "lib/replaced.js":
-      'import { Y } from "./kinds.js";\nexport function replaced(plugin = /** @type {any} */ (new Y())) { plugin.start(); }\n',
-    "lib/perhaps.ts":
-      'import { Y } from "./kinds.js";\nexport function perhaps(plugin: any = new Y()) { plugin.start(); }\n',
-    // Another package of the checkout, whose entry is built.
-    "inner/package.json":
-      '{"name":"inner","private":true,"type":"module","main":"dist/index.js"}',
-    "inner/built.js": starts("built"),
-    "use/built-first.js": called(
-      "built",
-      'import { built } from "../inner/built.js";',
-    ),
   });
-  for (const name of ["inside", "later", "perhaps", "built"])
+  for (const name of ["inside", "later"])
     delete files[`lib/${name}.js`];
   await project(files, async (graph) => {
     const file = {
       inside: "lib/inside.ts",
       later: "lib/later.cjs",
-      perhaps: "lib/perhaps.ts",
-      built: "inner/built.js",
     };
-    // Only the module itself is read where a declaration file is beside it.
-    const first = { beside: "lib/beside.js" };
     const targets = (link) =>
       link.data.targets?.map(({ key }) => key.replace("method:", "")) ?? [];
     for (const [name, [, kinds]] of Object.entries(ways)) {
@@ -881,29 +811,43 @@ test("what every caller in the project hands over settles an untyped parameter",
         kinds.map((kind) => `${kind}.start`),
         `${name} ${said}`,
       );
-      const open = kinds.length === 1 && name !== "apart";
-      assert.equal(link.resolution, open ? "unresolved" : "resolved", said);
-      assert.equal(!!link.data.callers.unknown, open, said);
-      assert.equal(
-        !!link.data.assumes?.includes("no-callers-in-unread-files"),
-        !open,
+      // Its module exports it: what is known is possible, however much it is.
+      assert.equal(link.resolution, "unresolved", said);
+      assert.ok(
+        link.data.callers.unknown.some(({ why }) =>
+          why.startsWith("other code can call it: its module exports "),
+        ),
         said,
       );
       assert.ok(
         link.data.callers.from.some(
-          ({ file }) => file === (first[name] ?? `use/${name}-first.js`),
+          ({ file }) => file === `use/${name}-first.js`,
         ),
         said,
       );
     }
-    assert.deepEqual(
-      graph.link("lib/missing.js", "start", "calls").data.callers.unknown,
-      [
-        {
-          file: "use/missing-second.js",
-          why: "globalThis has no member other",
-        },
-      ],
+    for (const [name, [, kinds, all, extension = "js"]] of [
+      ...Object.entries(own),
+      ["plain/script", ["", ["X"], false]],
+    ]) {
+      const link = graph.link(`own/${name}.${extension}`, "start", "calls");
+      const said = `${name} ${JSON.stringify(link.data)}`;
+      assert.deepEqual(
+        targets(link),
+        kinds.map((kind) => `${kind}.start`),
+        said,
+      );
+      assert.equal(link.resolution, all ? "resolved" : "unresolved", said);
+      assert.equal(!!link.data.callers?.unknown, !all, said);
+    }
+    assert.ok(
+      graph
+        .link("lib/missing.js", "start", "calls")
+        .data.callers.unknown.some(
+          ({ file, why }) =>
+            file === "use/missing-second.js" &&
+            why === "globalThis has no member other",
+        ),
     );
     const written = graph.link("lib/written.js", "start", "calls");
     assert.equal(written.resolution, "unresolved");
@@ -912,24 +856,5 @@ test("what every caller in the project hands over settles an untyped parameter",
       .possibleLibraries;
     assert.equal(trimmed.symbol, "String.prototype.trim");
     assert.equal(trimmed.reason, "callers-not-all-known");
-    for (const [name, [, sources]] of Object.entries(packages)) {
-      const file = `shows/${name}/${Object.keys(sources).at(-1)}`;
-      const { data, resolution } = graph.link(file, "start", "calls");
-      assert.deepEqual(targets({ data }), ["X.start"], name);
-      const said = JSON.stringify(data);
-      assert.equal(
-        resolution,
-        name === "hidden" ? "resolved" : "unresolved",
-        said,
-      );
-    }
-    const [shown, inner] = graph
-      .links("pkg/src/shown.ts", "start", "calls")
-      .sort((a, b) => a.range.start - b.range.start);
-    assert.equal(shown.resolution, "unresolved");
-    assert.deepEqual(shown.data.callers.unknown, [
-      { file: "pkg/src/index.ts", why: "shown by the package" },
-    ]);
-    assert.equal(graph.target(inner), "lib/kinds.ts#X.start");
   });
 });

@@ -281,11 +281,6 @@ async function indexStaged(
       file.followedBy ? [[file.path, file.followedBy] as const] : [],
     ),
   );
-  const mentioningContexts = new Map(
-    [...oldContexts, ...contexts].flatMap((file) =>
-      file.mentionedTo ? [[file.path, file.mentionedTo] as const] : [],
-    ),
-  );
   // A change in ownership or membership can affect project-wide lookups. The
   // modules that own a file now which they did not have, or had one that is
   // not theirs now:
@@ -411,7 +406,6 @@ async function indexStaged(
     changed,
     changedContexts,
     followedContexts,
-    mentioningContexts,
     indexedBefore,
     staging,
     reusing,

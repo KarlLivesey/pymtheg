@@ -396,15 +396,6 @@ export function libraryReader(
         /** The manifests around the file: all that an importer's answers
          * take from the file they are for. */
         manifests: chain.map(({ path }) => path).join("\0"),
-        /** Whether an import names a package these take from outside. */
-        declares(written: string) {
-          const name = written.split("/", written.startsWith("@") ? 2 : 1);
-          const unit = name.join("/");
-          return (
-            !packageNames.has(unit) &&
-            chain.some((owner) => dependencyValues(owner, unit).length > 0)
-          );
-        },
         commonJs:
           path.endsWith(".cjs") ||
           (path.endsWith(".js") && manifest?.json.type !== "module"),

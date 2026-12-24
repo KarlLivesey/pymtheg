@@ -6,7 +6,6 @@
 // by the function it is about; the stage that decides targets joins them
 // (handed-join.ts), with no checker.
 import type { Json, LibraryTarget } from "../../types.js";
-import type { Lead } from "./handed-leads.js";
 
 /** A declaration of the checkout: its file and symbol key. */
 export type Place = readonly [file: string, key: string];
@@ -104,14 +103,11 @@ export interface KeyedFacts {
   uses?: { in: string; how: string; holder?: Place; member?: string }[];
   /** A value of the file rests on what the function returns. */
   result?: true;
-  /** The names this file's module shows it to others under (`default` too). */
-  shows?: string[];
+  /** In its own file: the module shows it to others, who can call it from
+   * where no import is followed. */
+  shown?: true;
   /** Of an object: the functions kept in it. */
   keeps?: Place[];
-  /** Under `UNREAD_KEY`. */
-  names?: string[];
-  /** Under `LEADS_KEY`. */
-  leads?: Lead[];
 }
 
 /** The key that finds what files say of a declaration. */
@@ -119,11 +115,6 @@ export const factKey = (place: Place): string => JSON.stringify(place);
 export const placeOf = (key: string): Place => JSON.parse(key) as Place;
 /** The key of files with calls that a value can settle. */
 export const OPEN_KEY = "open";
-/** The key of files whose facts the compiler could not give: any function of
- * one of the `names` may be used there. */
-export const UNREAD_KEY = "unread";
-/** The key of files with imports that lead to no module the checker reads. */
-export const LEADS_KEY = "leads";
 /**
  * What several projects' readings of one file say together: the same, or that
  * the file uses these functions in ways that are not known.
@@ -140,34 +131,11 @@ export function tiedFacts(datas: readonly { [key: string]: Json }[]): {
     return { ...(handed && { handed }), ...(keyed && { keyed }) };
   const names = new Set(datas.flatMap((data) => Object.keys(data.keyed ?? {})));
   names.delete(OPEN_KEY);
-  names.delete(UNREAD_KEY);
-  names.delete(LEADS_KEY);
-  const leads = new Map(
-    datas.flatMap(({ keyed }) =>
-      (
-        (keyed as Record<string, KeyedFacts> | undefined)?.[LEADS_KEY]?.leads ??
-        []
-      ).map((lead) => [JSON.stringify(lead), lead] as const),
-    ),
-  );
-  const unread = datas.flatMap(
-    ({ keyed }) =>
-      (keyed as Record<string, KeyedFacts> | undefined)?.[UNREAD_KEY]?.names ??
-      [],
-  );
   const how = "its file is read differently by its projects";
   return {
-    keyed: {
-      ...Object.fromEntries(
-        [...names].sort().map((name) => [name, { uses: [{ in: "", how }] }]),
-      ),
-      ...(unread.length && {
-        [UNREAD_KEY]: { names: [...new Set(unread)].sort() },
-      }),
-      ...(leads.size && {
-        [LEADS_KEY]: { leads: [...leads.values()] as unknown as Json },
-      }),
-    },
+    keyed: Object.fromEntries(
+      [...names].sort().map((name) => [name, { uses: [{ in: "", how }] }]),
+    ),
   };
 }
 
@@ -176,9 +144,3 @@ export const SETTLED_REASONS: ReadonlySet<string> = new Set([
   "any-receiver",
   "no-symbol",
 ]);
-
-/** With every call that callers settle: nothing in the graph would say that a
- * file no language module reads calls the function too. */
-export const unreadCallersAssumption = "no-callers-in-unread-files";
-export const unreadCallersAssumptionText =
-  "The targets are what every call of the enclosing function in the project hands over. A call from a module loaded by a computed name, or by what is built from this project and put elsewhere, would not be seen.";
