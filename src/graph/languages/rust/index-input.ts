@@ -136,18 +136,6 @@ export interface ToolchainDecisions {
 }
 export const beyondTest = (gates: readonly Json[] | undefined) =>
   (gates ?? []).some((gate) => gate !== "test");
-/**
- * The reasons a source-only link records, one by one: the resolver joins
- * several with "; " (`uncertainty`). Every reason test reads this list,
- * never the joined string.
- */
-export const uncertaintyReasons = (value: Json | undefined): string[] =>
-  typeof value === "string" && value
-    ? value
-        .split(";")
-        .map((reason) => reason.trim())
-        .filter(Boolean)
-    : [];
 /** Link data that explains an open link; dropped when the toolchain decides it. */
 export const OPEN_DATA = [
   "uncertainty",
@@ -177,6 +165,7 @@ export const rootsOf = (list: readonly Crate[]): Crates =>
 const EARLIER_LINK_FACTS = new Set([
   "targets",
   "targetCount",
+  "possibleLibrary",
   "uncertainty",
   "assumes",
   "cause",
