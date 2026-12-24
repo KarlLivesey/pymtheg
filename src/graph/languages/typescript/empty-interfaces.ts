@@ -47,8 +47,9 @@ export function saidByOne(
       .filter(({ node }) => !(isPlainInterface(node) && !node.members.length))
       .map(({ unit }) => unit),
   );
-  if (saying.size > 1) return false;
-  const one = [...saying][0] ?? declarations[0]!.unit;
+  // Where none says anything, no one is the one the others are held against.
+  if (saying.size !== 1) return false;
+  const [one] = saying;
   const own = declarations.filter(({ unit }) => unit === one);
   if (!own.every(({ node }) => standsBeside(node))) return false;
   const bases = own.flatMap(({ node }) =>

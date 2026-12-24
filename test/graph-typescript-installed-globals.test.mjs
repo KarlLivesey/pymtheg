@@ -300,6 +300,23 @@ test("an interface that adds nothing is no conflict and is not checked; one that
     assert.equal(link.data.mergedGlobal, merged, other);
     assert.equal(graphWork.counts["typescript.conflictNames"], names, other);
   }
+  // Empty in both: there is none to hold the other against, in any order.
+  for (const types of [
+    ["env-a", "env-b"],
+    ["env-b", "env-a"],
+  ]) {
+    const link = await globalsCase(
+      {
+        "tsconfig.json": config({ lib: ["es2022"], types }),
+        ...typesPackage("env-a", `${says}interface Thing {}\n`),
+        ...typesPackage("env-b", `${says}interface Thing extends Missing {}\n`),
+        "src/main.ts": "shared();\nexport {};\n",
+      },
+      "src/main.ts",
+      "shared",
+    );
+    assert.equal(link.data.mergedGlobal, undefined, types.join());
+  }
 });
 
 test("a merged global beside an unread file that declares no global keeps its set", async () => {
