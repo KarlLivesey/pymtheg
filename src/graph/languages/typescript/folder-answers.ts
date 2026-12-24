@@ -40,6 +40,11 @@ const typesAt = (found: TypePackage | undefined) => {
 const beside = ({ directory }: ProjectGroup) =>
   posix.join("/", directory, "__inferred type names__.ts");
 
+/** Options by which a package finds the source of its own output. */
+export const OWN_OUTPUT = [
+  ...["composite", "configFilePath", "declarationDir", "outDir", "rootDir"],
+];
+
 /** The folders a project finds packages in. */
 export const foldersOf = (model: ProjectModel, { directory }: ProjectGroup) =>
   model.packageFolders(directory).join("\n");
@@ -70,7 +75,10 @@ export function typePackages(model: ProjectModel, group: ProjectGroup): string {
  * Own answers by question, for the projects that ask the very same one. For a
  * module name that is: the same options, `paths` and where they start among
  * them, the same file, whose folder and package.json decide the rest, the same
- * name and mode. For a type package also the same folders to find it in.
+ * name and mode. An installed file never asks for a package of the checkout as
+ * its own, so there the options for that are left out (TypeScript 5.9
+ * `loadModuleFromTargetExportOrImport`, the one place that reads them for a
+ * module). For a type package also the same folders to find it in.
  */
 export type KnownAnswers = Map<string, Map<string, string>>;
 
@@ -104,6 +112,11 @@ export function verified(
   };
   const settings = JSON.stringify(options);
   const names = answersFor(settings);
+  const installed = answersFor(
+    JSON.stringify(
+      Object.entries(options).filter(([name]) => !OWN_OUTPUT.includes(name)),
+    ),
+  );
   const types = answersFor(`${settings}\n${foldersOf(model, group)}`);
   const typePackage = (
     name: ts.FileReference | string,
@@ -145,7 +158,7 @@ export function verified(
             ts.isExternalModuleNameRelative(name.text) ||
             file.ambientModuleNames?.includes(name.text) ||
             same(
-              names,
+              file.fileName.includes("/node_modules/") ? installed : names,
               `${file.fileName}\n${name.text}\n${ts.getModeForUsageLocation(file, name, options)}`,
               () =>
                 moduleAt(

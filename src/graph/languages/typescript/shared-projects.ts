@@ -32,6 +32,7 @@ import {
 import { additions } from "./shared-names.js";
 import {
   foldersOf,
+  OWN_OUTPUT,
   typePackages,
   verified,
   type KnownAnswers,
@@ -62,10 +63,6 @@ const STRICT = [
   ...["strictBindCallApply", "strictBuiltinIteratorReturn"],
   ...["strictFunctionTypes", "strictNullChecks"],
   "useUnknownInCatchVariables",
-];
-/** Options by which a package finds the source of its own output. */
-const OWN_OUTPUT = [
-  ...["composite", "configFilePath", "declarationDir", "outDir", "rootDir"],
 ];
 /** The most source text, in characters, of projects put in one program. */
 export const SHARED_SOURCE = 4 * 1024 * 1024;
