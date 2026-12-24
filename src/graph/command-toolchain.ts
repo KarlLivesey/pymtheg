@@ -514,7 +514,13 @@ export async function rustToolchainKey(
       prepared,
       signal,
     );
-    return await resolvedRustRouteKey(dir, key, signal, expectedCacheIdentity);
+    return await resolvedRustRouteKey(
+      dir,
+      key,
+      signal,
+      expectedCacheIdentity,
+      install.user,
+    );
   } catch (error) {
     signal?.throwIfAborted();
     void error;
