@@ -84,10 +84,10 @@ export const PROGRAM_READERS: Record<
   "typings-conflicts": {
     where:
       "extract-conflicts.ts declarationCheckers, unitConflictsByProgram and unitConflicts",
-    reads: "the installed declaration files' globals and compiler diagnostics",
+    reads:
+      "the program's global declarations, the checkout's too, and compiler diagnostics",
     feeds: "whether library targets from multiple typings units conflict",
     surface: ["inferred", "shallow"],
-    outside: "the scan reads installed declaration files only",
   },
   "module-resolution": {
     where:

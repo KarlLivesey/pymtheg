@@ -271,13 +271,14 @@ test("a global whose variable declarations disagree on the type is not a merged 
   // Every name the set's own packages share judges it: `helper` agrees, and
   // `shared` makes its two packages alternatives. A third package's fault
   // with one of them, in a name the other does not declare, does not.
-  const helper = async (a, b, c) => {
+  const helper = async (a, b, c, own = {}, order = "abc") => {
     const link = await globalsCase(
       {
         "tsconfig.json": config({
           lib: ["es2022"],
-          types: ["env-a", "env-b", "env-c"],
+          types: [...order].map((each) => `env-${each}`),
         }),
+        ...own,
         ...typesPackage("env-a", `declare function helper(): void;\n${a}`),
         ...typesPackage("env-b", `declare function helper(): void;\n${b}`),
         ...typesPackage("env-c", c),
@@ -297,6 +298,43 @@ test("a global whose variable declarations disagree on the type is not a merged 
     [..."abcdefgh"].map((n) => `declare ${keyword} ${n}: 1;\n`).join("");
   assert.equal(await helper(many("let"), many("const"), ""), undefined);
   assert.equal(await helper(many("let"), "", many("const")), true);
+  // The compiler compares with a name's first declaration, and reports some
+  // faults only there: whichever it is, a third package's or the checkout's,
+  // the two that disagree are found.
+  const member = (type) => `interface Base${type} { value: ${type} }
+interface Shared extends Base${type} {}
+`;
+  const heirs = [member("string"), member("number")];
+  for (const order of ["abc", "acb", "bac", "bca", "cab", "cba"])
+    assert.equal(
+      await helper(...heirs, "interface Shared {}\n", {}, order),
+      undefined,
+      order,
+    );
+  for (const file of ["src/aaa.d.ts", "src/zzz.d.ts"]) {
+    const own = (text) => ({ [file]: text });
+    assert.equal(
+      await helper(
+        shared("number"),
+        shared("string"),
+        "",
+        own(shared("number")),
+      ),
+      undefined,
+      file,
+    );
+    assert.equal(
+      await helper(...heirs, "", own("interface Shared {}\n")),
+      undefined,
+      file,
+    );
+    // What only the checkout and one of them declare says nothing of both.
+    assert.equal(
+      await helper(shared("number"), "", "", own(shared("string"))),
+      true,
+      file,
+    );
+  }
 });
 
 test("a merged global beside an unread file that declares no global keeps its set", async () => {

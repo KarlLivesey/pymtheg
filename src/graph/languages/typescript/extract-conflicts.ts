@@ -25,7 +25,7 @@ export const declarationCheckers = new WeakMap<ts.Program, NodeDiagnostics>();
 export interface UnitConflicts {
   /** The units that declare each global name two or more of them declare. */
   declaring: Map<string, Set<string>>;
-  /** The units a fault touches, by the names of the declarations it lies in. */
+  /** The units in conflict over each such name. */
   faults: Map<string, Set<string>>;
 }
 // program-reader: typings-conflicts (scoped-readers.ts PROGRAM_READERS)
@@ -75,17 +75,17 @@ export function unitConflictReaders(state: ExtractionState) {
    * `declare global`, and `global {}` inside an ambient `declare module "x"`
    * (how `@types/node` declares `URL`, `Buffer`, `console` and `process`).
    * Deny by default (review round 3): any diagnostic of that checker counts,
-   * whatever its code. No code is listed and no spelling compared. It touches
-   * each unit in whose declaration files it or its related information lies,
-   * and the names of the global declarations there (one about a whole file,
-   * every name its units share). A diagnostic with related locations,
-   * all in one unit key, is dropped; one with no related location always
-   * counts against its unit. ("All" is the diagnostic's own location and
-   * each related one; a location in no unit, such as a checkout file, is not
-   * counted.) A link's target names the key, the same for both sides of a
-   * dropped diagnostic: two installed versions of `@types/node`, `lib.dom`
-   * and `lib.webworker`. Any diagnostic that touches two units counts for
-   * both.
+   * whatever its code. No code is listed and no spelling compared. It is of
+   * the names of the global declarations that it and its related locations
+   * lie in (one about a whole file, of every name two of its sides declare).
+   * It says which units disagree only where these locations name two. The
+   * compiler compares with a name's first declaration, and reports some
+   * faults only there: that can be a third unit's, or the checkout's, whose
+   * own declarations of a shared name are checked for this reason. So with
+   * one unit or none, the diagnostic counts for every unit that declares the
+   * name. One with related locations, all on one side, is dropped: a link's
+   * target names the key, the same for both of two installed versions of
+   * `@types/node`, or `lib.dom` and `lib.webworker`.
    * A position's unit is its recorded global's, the one its library
    * candidate names (its `targetOf` unit: `node:url` for a `global` block
    * inside `declare module "url"`), else its file's; every `node:*` unit
@@ -101,9 +101,12 @@ export function unitConflictReaders(state: ExtractionState) {
     unit.ecosystem === "node"
       ? "npm\0@types/node"
       : `${unit.ecosystem}\0${unit.unit}`;
+  /** The side of the checkout's own files, which are in no unit. */
+  const CHECKOUT = "";
   interface GlobalDeclaration {
     name: string;
-    unit: string;
+    /** Its unit's key, or `CHECKOUT`. */
+    side: string;
     /** The span diagnostics are matched against. */
     node: ts.Node;
     /** The statement the second checker checks. */
@@ -112,22 +115,21 @@ export function unitConflictReaders(state: ExtractionState) {
   function unitConflicts(): UnitConflicts {
     const known = unitConflictsByProgram.get(program);
     if (known) return known;
-    const conflicts: UnitConflicts = {
-      declaring: new Map(),
-      faults: new Map(),
-    };
+    const declaring = new Map<string, Set<string>>();
+    const faults = new Map<string, Set<string>>();
+    const conflicts: UnitConflicts = { declaring, faults };
     // Every declaration file of a typings unit, by its unit key: a
     // diagnostic outside a recorded global still lies in its file's unit.
     const fileUnits = new Map<ts.SourceFile, string>();
+    const checkoutNames = new Set<string>();
     count("typescript.conflictScans");
-    const byName = new Map<string, GlobalDeclaration[]>();
     const byFile = new Map<ts.SourceFile, GlobalDeclaration[]>();
     // program-reader: typings-conflicts (scoped-readers.ts PROGRAM_READERS)
     for (const source of program.getSourceFiles()) {
       const fileUnit = importer.declarationUnit(source);
-      if (!fileUnit) continue;
-      fileUnits.set(source, unitKey(fileUnit));
-      const keyOf = (declaration: ts.Declaration) => {
+      if (fileUnit) fileUnits.set(source, unitKey(fileUnit));
+      const sideOf = (declaration: ts.Declaration) => {
+        if (!fileUnit) return CHECKOUT;
         const target = importer.targetOf(declaration, fileUnit, checker);
         return unitKey(target ?? fileUnit);
       };
@@ -137,10 +139,13 @@ export function unitConflictReaders(state: ExtractionState) {
         statement: ts.Statement,
       ) => {
         if (!name || !ts.isIdentifier(name)) return;
-        const entry = { name: name.text, unit: keyOf(node), node, statement };
-        const list = byName.get(entry.name) ?? [];
-        list.push(entry);
-        byName.set(entry.name, list);
+        const entry = { name: name.text, side: sideOf(node), node, statement };
+        if (entry.side === CHECKOUT) checkoutNames.add(entry.name);
+        else
+          declaring.set(
+            entry.name,
+            (declaring.get(entry.name) ?? new Set()).add(entry.side),
+          );
         const inFile = byFile.get(source) ?? [];
         inFile.push(entry);
         byFile.set(source, inFile);
@@ -191,12 +196,9 @@ export function unitConflictReaders(state: ExtractionState) {
           )
             ambient(statement);
     }
-    const { declaring: shared, faults } = conflicts;
-    for (const [name, list] of byName) {
-      const units = new Set(list.map(({ unit }) => unit));
-      if (units.size > 1) shared.set(name, units);
-    }
-    if (!shared.size) {
+    for (const [name, units] of declaring)
+      if (units.size < 2) declaring.delete(name);
+    if (!declaring.size) {
       unitConflictsByProgram.set(program, conflicts);
       return conflicts;
     }
@@ -207,7 +209,7 @@ export function unitConflictReaders(state: ExtractionState) {
       let found: GlobalDeclaration | undefined;
       for (const entry of byFile.get(file) ?? [])
         if (
-          shared.has(entry.name) &&
+          declaring.has(entry.name) &&
           entry.node.getStart(file) <= start &&
           start < entry.node.end &&
           (!found || entry.node.getStart(file) >= found.node.getStart(file))
@@ -215,8 +217,10 @@ export function unitConflictReaders(state: ExtractionState) {
           found = entry;
       return found;
     };
-    const declaredByTwo = (name: string, units: ReadonlySet<string>) =>
-      [...units].filter((unit) => shared.get(name)!.has(unit)).length > 1;
+    const declares = (side: string, name: string) =>
+      side === CHECKOUT
+        ? checkoutNames.has(name)
+        : declaring.get(name)!.has(side);
     // Statements submitted to the second checker (`typescript.conflictChecks`).
     let checked = 0;
     const files: ts.SourceFile[] = [];
@@ -224,7 +228,7 @@ export function unitConflictReaders(state: ExtractionState) {
       const statements = [
         ...new Set(
           entries
-            .filter(({ name }) => shared.has(name))
+            .filter(({ name }) => declaring.has(name))
             .map(({ statement }) => statement),
         ),
       ];
@@ -243,30 +247,38 @@ export function unitConflictReaders(state: ExtractionState) {
         relatedInformation = [],
       } of declarationChecker.getDiagnostics(file, undefined, [])) {
         let names = new Set<string>();
-        const units = new Set<string>();
+        const sides = new Set<string>();
         let wholeFile = false;
         for (const place of [{ file, start }, ...relatedInformation]) {
-          // A position's unit is its recorded global's (the unit its library
+          if (!place.file) continue;
+          // A position's side is its recorded global's (the unit its library
           // candidate names), else its file's.
           const declared = at(place.file, place.start);
           if (declared) names.add(declared.name);
-          wholeFile ||= !!place.file && place.start === place.file.getStart();
-          const unit =
-            declared?.unit ?? (place.file && fileUnits.get(place.file));
-          if (unit !== undefined) units.add(unit);
+          wholeFile ||= place.start === place.file.getStart();
+          sides.add(declared?.side ?? fileUnits.get(place.file) ?? CHECKOUT);
         }
-        // Between two sides of one unit key: a link's target names the key,
-        // the same for both.
-        if (relatedInformation.length && units.size === 1) continue;
+        // Between two declarations of one side.
+        if (relatedInformation.length && sides.size === 1) continue;
         // Two files that conflict in many names have one fault between them,
-        // at their start: it counts for each name both units declare.
-        // The declaration that happens to come first there has no part in it.
-        if (wholeFile && units.size > 1)
+        // at their start: it is of each name both sides declare. The
+        // declaration that happens to come first there has no part in it.
+        if (wholeFile && sides.size > 1)
           names = new Set(
-            [...shared.keys()].filter((name) => declaredByTwo(name, units)),
+            [...declaring.keys()].filter(
+              (name) =>
+                [...sides].filter((side) => declares(side, name)).length > 1,
+            ),
           );
+        sides.delete(CHECKOUT);
         for (const name of names)
-          faults.set(name, new Set([...(faults.get(name) ?? []), ...units]));
+          faults.set(
+            name,
+            new Set([
+              ...(faults.get(name) ?? []),
+              ...(sides.size > 1 ? sides : declaring.get(name)!),
+            ]),
+          );
       }
     count("typescript.conflictChecks", checked);
     // Cached only once complete: an exception leaves no partial answer.
