@@ -599,6 +599,7 @@ export function checkedResolution(state: ExtractionState) {
       const [mergedSymbol] = librarySymbols;
       const merged =
         !!libraries &&
+        !found.described &&
         libraries.length > 1 &&
         !targets.length &&
         !unmergedLibrary &&

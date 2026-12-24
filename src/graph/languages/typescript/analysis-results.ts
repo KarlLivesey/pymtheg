@@ -11,6 +11,8 @@ import { MODULE_VERSION } from "./analysis-common.js";
  * `require`/`module` in an ES module read as the loader. `no-unseen-declarations`:
  * the link's project contains a file the parser could not fully read, and
  * the facts hold provided that unread text declares nothing that changes them.
+ * `no-callers-in-unread-files` comes with the link's decision
+ * (handed-join.ts).
  */
 export function assume(data: { [key: string]: Json }, ...names: string[]) {
   const all = new Set<string>([

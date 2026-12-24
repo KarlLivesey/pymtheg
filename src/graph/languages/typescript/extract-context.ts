@@ -21,6 +21,11 @@ import type { nodeVisitor } from "./extract-visit.js";
 import type { valueReferences } from "./extract-values.js";
 import type { objectImplements } from "./extract-implements.js";
 import type { FailedMerge } from "./failed-bindings.js";
+import type { OpenCall } from "./handed-extract.js";
+import { isAsked, namesOutside, type OutsideNames } from "./handed-names.js";
+import { isLoad } from "./handed-modules.js";
+import { indexIdentifiers } from "./identifier-index.js";
+import type { Shown } from "./package-shown.js";
 import type { NodeGlobals } from "./node-type-globals.js";
 
 /** Per-file context for module-system names (see rename.ts). */
@@ -65,6 +70,8 @@ export interface RenameContext {
   anyFailed: boolean;
   /** Those files. */
   unread: ReadonlySet<string>;
+  /** Whether the package shows the file's exports to its users. */
+  shown: () => Shown;
   /**
    * Identifier names that occur in the text of the program's failed files,
    * with those files: an unseen declaration can only introduce such a name.
@@ -177,6 +184,10 @@ export interface Lookup {
   recoveredMember?: boolean;
   /** The one merged declaration of `symbol` that the call's signature selects. */
   selected?: ts.Declaration;
+  /** A member described for other files, not a link of this one: whether its
+   * units are one merged global (C-42) is not asked, as a whole declaration
+   * file is checked for it. */
+  described?: true;
   /** For a receiver the checker types `any`: the members of what flows into it. */
   flowed?: readonly ts.Symbol[];
 }
@@ -214,12 +225,22 @@ export interface ExtractionState {
   keys: Set<string>;
   lexicalReferences: Map<string, Set<ts.Node>>;
   scopedNames: Set<string>;
+  /** The file's functions whose untyped parameters callers settle. */
+  askedNames: ReadonlySet<string>;
+  /** Names under which files of the program have such functions, or objects
+   * that hold them. */
+  outsideNames: OutsideNames;
+  /** Its `import("…")` and `require("…")`. */
+  loads: readonly ts.CallExpression[];
   propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[];
   moduleKey: string;
   range: (node: ts.Node) => { start: number; end: number };
   missingNode: boolean;
   /** A declared type package other than node's is absent from the program. */
   missingTypes: boolean;
+  /** The calls written without an answer, which values handed over can
+   * settle (handed-extract.ts). */
+  openCalls: OpenCall[];
   limitHit: boolean;
   limited: boolean;
 }
@@ -283,8 +304,10 @@ export function extractionState(
   const keys = new Set<string>();
   const lexicalReferences = new Map<string, Set<ts.Node>>();
   const scopedNames = new Set<string>();
+  const askedNames = new Set<string>();
+  const loads: ts.CallExpression[] = [];
   const propertyWrites: NonNullable<ReturnType<typeof propertyWrite>>[] = [];
-  const collectScopedNames = (node: ts.Node): void => {
+  const collectNames = (node: ts.Node): void => {
     if (isScopedDeclaration(node)) {
       const name = (node as ts.NamedDeclaration).name;
       if (name && ts.isIdentifier(name)) scopedNames.add(name.text);
@@ -297,9 +320,20 @@ export function extractionState(
       const written = propertyWrite(node, syntax.getAssignmentTargetKind);
       if (written) propertyWrites.push(written);
     }
-    ts.forEachChild(node, collectScopedNames);
+    if (ts.isCallExpression(node) && isLoad(node)) loads.push(node);
+    if (isAsked(node)) {
+      const name = ts.getNameOfDeclaration(node as ts.Declaration);
+      if (name && ts.isIdentifier(name)) askedNames.add(name.text);
+    }
   };
-  collectScopedNames(file);
+  const outsideNames = namesOutside(program, file, captured);
+  // Uses of those names are looked up later: one walk serves both.
+  if (outsideNames.written.size) indexIdentifiers(file, collectNames);
+  else
+    (function walk(node: ts.Node): void {
+      collectNames(node);
+      ts.forEachChild(node, walk);
+    })(file);
   const moduleKey = keyOf(file);
   const range = (node: ts.Node) => ({
     start: node.getStart(file),
@@ -324,11 +358,15 @@ export function extractionState(
     keys,
     lexicalReferences,
     scopedNames,
+    askedNames,
+    outsideNames,
+    loads,
     propertyWrites,
     moduleKey,
     range,
     missingNode,
     missingTypes,
+    openCalls: [],
 
     // The checker recurses once per inference step and can exhaust the stack.
     // After an overflow its internal state is not trustworthy (a retried lookup

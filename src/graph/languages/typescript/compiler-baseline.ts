@@ -132,6 +132,7 @@ function sectionResult(
       moduleKind: () => "unavailable",
       anyFailed: false,
       unread: new Set(),
+      shown: () => undefined,
       failedNames: new Map(),
       failedMerges: new Map(),
     },

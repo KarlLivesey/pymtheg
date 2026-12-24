@@ -279,6 +279,7 @@ export function groupExtractor(env: GroupExtraction) {
             moduleKind: (target) => moduleKind(session, target),
             anyFailed: unseen.size > 0,
             unread: unseen,
+            shown: () => model.shown(path),
             failedNames,
             failedMerges,
           },

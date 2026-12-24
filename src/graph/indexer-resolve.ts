@@ -6,6 +6,7 @@ import type { IndexOptions, IndexReport } from "./indexer.js";
 import {
   filesAt,
   message,
+  mentions,
   needsContext,
   parsedLinks,
   read,
@@ -86,7 +87,9 @@ export async function resolveModule(
   const scope = run.resolutionScopes.get(module.id);
   try {
     if (
-      ownContexts.some((file) => file.status === "failed") ||
+      ownContexts.some(
+        (file) => file.status === "failed" && !mentions(module, file.path),
+      ) ||
       report.analysisErrors.some((error) => error.module === module.id)
     )
       throw Error("Project analysis/context is incomplete");

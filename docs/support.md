@@ -554,9 +554,20 @@ may be UTF-8 or UTF-16 with a byte-order mark.
   version, Deno import maps and npm aliases. A global declared by several
   type packages (`console.log` in the DOM and `@types/node`) is a candidate set
   marked `mergedGlobal`.
-- **Unresolved:** members of `any`, `unknown` or index-signature receivers;
-  computed `require` and `import()`; calls through parameters and reassigned
-  functions; receivers the walk cannot follow (`receiver-unverified`);
+- **Untyped parameters:** in `function run(plugin) { plugin.start(); }` the
+  project's calls of `run` settle the call of `start`: `resolved` where every
+  use of `run` is read and every value has the member; otherwise the known
+  targets are possible, and `data.callers` names what is not known. A function
+  that a package's entry shows, or may show, has other callers: never
+  `resolved`; nor is one whose name a component file writes (`.vue`,
+  `.svelte`, `.astro`, `.marko`, `.riot`), as these are not read. Calls from
+  scripts in other files, such as HTML pages, and from modules loaded by a
+  computed name are not seen: `data.assumes` has `no-callers-in-unread-files`.
+  This holds for functions declared by name, not for methods.
+- **Unresolved:** other members of `any`, `unknown` or index-signature
+  receivers; computed `require` and `import()`; calls through other parameters
+  and reassigned functions; receivers the walk cannot follow
+  (`receiver-unverified`);
   unavailable or unmapped Deno imports (`deno-import-unverified`); workspace
   packages with no usable entry.
 - **Partial and failed files:** a missing or broken `extends` base gives

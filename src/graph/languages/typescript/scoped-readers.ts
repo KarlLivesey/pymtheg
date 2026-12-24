@@ -146,6 +146,13 @@ export const PROGRAM_READERS: Record<
     feeds: "keys in the source's original spelling",
     declines: "the old and new texts lead to different fresh names",
   },
+  "untyped-names": {
+    where: "handed-names.ts programNames",
+    reads:
+      "every file's functions with an untyped parameter and the names they go on under: top-level declarations, exports and assignments to exports",
+    feeds: "which names of another file are looked at for uses of them",
+    surface: ["shallow"],
+  },
   "loaded-by": {
     where: "analysis-group.ts analyzeGroup; analysis-scoped.ts scopedAnalysis",
     reads: "which files each program loads",

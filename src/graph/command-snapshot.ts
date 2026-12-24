@@ -61,7 +61,9 @@ export const needsContext = (
   path: string,
 ) =>
   registry.modules.some((m) =>
-    m.contextFiles?.some((pattern) => matchesPattern(path, pattern)),
+    [...(m.contextFiles ?? []), ...(m.mentionFiles ?? [])].some((pattern) =>
+      matchesPattern(path, pattern),
+    ),
   );
 /** Hash original bytes. Stream files and refuse symlinks/FIFOs. With a
  * stat cache (a live inventory's warm start), a file whose stat key is the

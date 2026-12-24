@@ -11,7 +11,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { compare, contentHash } from "./identity.js";
 import type { IndexReport } from "./indexer.js";
-import { message, needsContext, ownsContext } from "./indexer-common.js";
+import {
+  mentions,
+  message,
+  needsContext,
+  ownsContext,
+} from "./indexer-common.js";
+import { wordsOf } from "./words.js";
 import { claimLanguage, type LanguageRegistry } from "./registry.js";
 import { graphSourceDecoder, sourceEncodingError } from "./source-encoding.js";
 import type { ContextFile, GraphStorage, LanguageModule } from "./types.js";
@@ -164,6 +170,15 @@ export async function captureSources(
       hash !== undefined
         ? { path, text: "", hash, status: "clean" as const, diagnostics: [] }
         : await read(path, !context && claim?.utf16Source === true);
+    // Large projects have thousands of these: only what is asked of them.
+    if (
+      context &&
+      !claim &&
+      registry.modules.every(
+        (module) => mentions(module, path) || !needsContext(module, path),
+      )
+    )
+      capture.text = wordsOf(capture.text).join(" ");
     captures.set(path, capture);
     if (context) contexts.push(capture);
   }

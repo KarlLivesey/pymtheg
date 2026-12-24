@@ -9,7 +9,7 @@ import { problemStatus } from "../store-schema.js";
 import { fileOfKey, firstKey } from "./keys.js";
 
 /** The schema version a graph stored by number records. */
-export const NUMBERED_SCHEMA = "7";
+export const NUMBERED_SCHEMA = "8";
 
 /** A link's class, as its row holds it. */
 export const linkStates = ["unresolved", "library", "resolved"] as const;
@@ -40,7 +40,9 @@ const parsedTables = `CREATE TABLE parsed_file(${resultHead},${resultBody},links
   CREATE TABLE parsed_symbol${symbolColumns};`;
 /** The graph. A parsed link's public id follows from its key, so only an
  * added link stores one. A link's `data` stays as it was analysed; where a
- * decision changed it, `link_data` holds the decided version (null: none). */
+ * decision changed it, `link_data` holds the decided version (null: none).
+ * `fact_key` finds the files whose facts say something under a key
+ * (`ParseResult.data.keyed`). */
 const graphTables = {
   result: `(${resultHead},parse_failed INTEGER NOT NULL,symbols INTEGER NOT NULL,${resultBody})`,
   symbol: symbolColumns,
@@ -49,6 +51,7 @@ const graphTables = {
   candidate: `(link INTEGER NOT NULL,symbol INTEGER NOT NULL,PRIMARY KEY(link,symbol)) WITHOUT ROWID`,
   library: `(id INTEGER PRIMARY KEY,public BLOB NOT NULL,ecosystem TEXT NOT NULL,unit TEXT NOT NULL,symbol TEXT,version TEXT,version_source TEXT,evidence TEXT NOT NULL)`,
   library_use: `(link INTEGER NOT NULL,library INTEGER NOT NULL,PRIMARY KEY(link,library)) WITHOUT ROWID`,
+  fact_key: `(key TEXT NOT NULL,file INTEGER NOT NULL,PRIMARY KEY(key,file)) WITHOUT ROWID`,
   file_pair: `(src INTEGER NOT NULL,dst INTEGER,kind INTEGER NOT NULL,state INTEGER NOT NULL,links INTEGER NOT NULL)`,
 };
 
@@ -98,6 +101,7 @@ const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX library_unit ON library(unit,symbol);
   CREATE INDEX library_use_library ON library_use(library);
   CREATE INDEX result_problem ON result(status) WHERE ${problemStatus};
+  CREATE INDEX fact_key_file ON fact_key(file);
   CREATE INDEX file_pair_dst ON file_pair(dst);`;
 
 /** The links from each file to each other, by kind and class (what

@@ -11,6 +11,7 @@ import type { TargetFact } from "./extract.js";
 import { libraryKey } from "./library.js";
 import { assume, failed } from "./analysis-results.js";
 import { unbuiltEntryAssumption } from "./entry-build.js";
+import { tiedFacts } from "./handed-facts.js";
 
 /**
  * Merges one file's results from equally ranked configs, independent of
@@ -247,7 +248,15 @@ export function mergeTied(
   // A tie has no single owner: `projects` lists them; `project` is absent.
   const data = mergeFields(
     variants.map((variant) => (variant.data ?? {}) as { [key: string]: Json }),
-    ["project"],
+    ["project", "handed", "keyed"],
+  );
+  Object.assign(
+    data,
+    tiedFacts(
+      variants.map(
+        (variant) => (variant.data ?? {}) as { [key: string]: Json },
+      ),
+    ),
   );
   data.projects = [...projects];
   return {

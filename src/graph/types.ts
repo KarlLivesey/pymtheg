@@ -192,7 +192,24 @@ export type LinkDecision =
       targetId?: never;
       library?: never;
     };
-export type LinkResolution = { linkId: string } & LinkDecision;
+export type LinkResolution = {
+  linkId: string;
+  /** The link's data as decided, where the decision changes it. */
+  data?: Json;
+} & LinkDecision;
+/** What is stored of a module's files, read as its resolver asks for it:
+ * the facts of one file can settle what another leaves open. */
+export interface StoredFacts {
+  /** The files whose `data.keyed` says something under one of these keys. */
+  filesWith(keys: readonly string[]): Promise<readonly string[]>;
+  /** Files' data (`ParseResult.data`), by path. */
+  dataOf(paths: readonly string[]): Promise<ReadonlyMap<string, Json>>;
+  symbolsOf(
+    paths: readonly string[],
+  ): Promise<ReadonlyMap<string, readonly GraphSymbol[]>>;
+  /** The module's files that could not be read, with their text. */
+  failed(): Promise<readonly SourceInput[]>;
+}
 /**
  * What an analysis decided of its own files, by reference to the results it
  * returns: `decided` is in the order of a result's links, undefined where one
@@ -277,6 +294,8 @@ export interface ResolutionContext {
   contextFiles: readonly ContextFile[];
   /** This module's symbols. */
   symbols: readonly GraphSymbol[];
+  /** Present where the store can be asked for files by their facts' keys. */
+  stored?: StoredFacts;
   /** Parsed links to decide, presented unresolved. Other files' parse facts remain available in files. */
   links: readonly GraphLink[];
   /** If present, return decisions and derived links only for these files. */
@@ -549,6 +568,12 @@ export interface LanguageModule {
   /** Snapshot-only project context. Same glob rules as patterns, independent of source claims. */
   contextFiles?: readonly string[];
   /**
+   * Files that can use what the module reads though it cannot read them, by
+   * the same rules. Only its resolver is given them, as context files with
+   * their words for text.
+   */
+  mentionFiles?: readonly string[];
+  /**
    * Further walked checkout paths that the module's captured context files
    * name (a config's `extends`), captured as its context too. Pure: the
    * same contexts and walk give the same paths. Asked again with each new
@@ -818,6 +843,12 @@ export interface GraphStorage {
   symbolsOfFiles?(
     paths: readonly string[],
   ): StorageResult<Map<string, GraphSymbol[]>>;
+  /** The module's files whose facts say something under one of these keys
+   * (the names in `ParseResult.data.keyed`), in path order. */
+  filesWithFacts?(
+    module: string,
+    keys: readonly string[],
+  ): StorageResult<string[]>;
   /**
    * Optional light listing (path, module, status) that decodes no records.
    * The indexer otherwise derives it from files().
