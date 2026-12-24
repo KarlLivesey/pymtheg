@@ -3,7 +3,6 @@ import { posix } from "node:path";
 import ts from "typescript";
 import {
   type DependencyInputs,
-  dependencyDirectories,
   readDependency,
 } from "../../dependency-inputs.js";
 import type { denoImports } from "./deno.js";
@@ -14,7 +13,6 @@ import {
   realVirtualPath,
   type SnapshotAccess,
   type VirtualFileSystem,
-  virtualEntries,
 } from "./project-files.js";
 import { grouped, LIB_ROOT, libFile } from "./project-paths.js";
 import { parseWithinLimit } from "./nesting-limit.js";
@@ -300,18 +298,7 @@ export function createHost(
     readFile: (name) =>
       name.startsWith(LIB_ROOT + "/") ? libFile(name)?.text : readFile(name),
     directoryExists: (name) => name === LIB_ROOT || directoryExists(name),
-    getDirectories: (name) => {
-      const captured = virtualEntries(
-        fs,
-        realVirtualPath(fs, name),
-      ).directories;
-      const installed = dependencies
-        ? dependencyDirectories(dependencies, dependencyPath(name))
-        : [];
-      return installed.length
-        ? [...new Set([...captured, ...installed])]
-        : captured;
-    },
+    getDirectories: state.access.getDirectories,
     readDirectory: (...args) => [...parseHost.readDirectory(...args)],
     getParsedCommandLine(name) {
       const parsed = parsedConfigs.get(realVirtualPath(fs, name));

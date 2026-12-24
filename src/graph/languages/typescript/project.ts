@@ -41,6 +41,7 @@ import {
   scanImports,
   type ImportScan,
 } from "./project-inferred.js";
+import { nearestTypes } from "./nearest-types.js";
 import { type NodeGlobals, readNodeGlobals } from "./node-type-globals.js";
 import {
   createHost,
@@ -648,6 +649,23 @@ export function projectModel(
         if (directory === ".") break;
       }
     }
+  if (dependencies && inferred.length) {
+    const typesAbove = nearestTypes(groups, {
+      fileExists: access.fileExists,
+      readFile: access.readFile,
+      directoryExists: access.directoryExists,
+      getDirectories: access.getDirectories,
+      realpath: access.real,
+    });
+    for (const group of groups) {
+      if (group.config !== null || !group.roots.length) continue;
+      const types = typesAbove(
+        group,
+        group.roots.map((root) => root.slice(1)),
+      );
+      if (types) group.options.types = types;
+    }
+  }
   const budgets = new Map<
     ProjectGroup,
     { bytes: number; names: Set<string>; limited: boolean }

@@ -404,6 +404,75 @@ test("an augmentation does not own a synthetic default export", async () => {
   });
 });
 
+test("a file that no config includes sees the type packages its nearest config names, and no choice between two", async () => {
+  const { request, read, write } = await project();
+  const packages = {
+    "@types/runner":
+      "declare namespace runner { interface Checks { equal(): void } }\ndeclare function expect(value: unknown): runner.Checks;\n",
+    // Adds to the runner's own type, as a package of matchers does.
+    matchers:
+      "declare namespace runner { interface Checks { visible(): void } }\n",
+    // Declares the runner's own global.
+    rival:
+      "interface RivalChecks { equal(): void }\ndeclare function expect(value: unknown): RivalChecks;\n",
+    first:
+      "interface First { same(): void }\ndeclare function check(): First;\n",
+    second:
+      "interface Second { same(): void }\ndeclare global { let check: () => Second }\nexport {};\n",
+    own: "export interface Own { equal(): void }\nexport declare function expect(value: unknown): Own;\n",
+  };
+  for (const [name, text] of Object.entries(packages)) {
+    await write(`node_modules/${name}/package.json`, manifest(name, "1.0.0"));
+    await write(`node_modules/${name}/index.d.ts`, text);
+  }
+  const config = (...types) =>
+    JSON.stringify({ compilerOptions: { types }, include: ["src"] });
+  const use = "expect(1).equal();\nexpect(2).visible();\n";
+  for (const [path, text] of Object.entries({
+    "one/tsconfig.json": config("runner", "matchers", "rival", "absent"),
+    "one/src/index.ts": "export {};\n",
+    "one/test/use.ts": use,
+    "one/test/own.ts": 'import { expect } from "own";\nexpect(1).equal();\n',
+    "two/tsconfig.json": config("matchers", "first", "second"),
+    "two/test/use.ts": use + "check().same();\n",
+    "differ/tsconfig.json": config("matchers"),
+    "differ/tsconfig.build.json": config("first"),
+    "differ/test/use.ts": use,
+  }))
+    await write(path, text);
+  await request("index");
+  read((store, call) => {
+    assert.equal(
+      target(call("one/test/use.ts", "(expression).visible")).unit,
+      "matchers",
+    );
+    assert.equal(
+      target(call("one/test/use.ts", "(expression).equal")).unit,
+      "runner",
+    );
+    assert.equal(
+      target(call("one/test/own.ts", "(expression).equal")).unit,
+      "own",
+    );
+    // Two frameworks declare `check`: neither is taken, the matchers are.
+    const same = call("two/test/use.ts", "(expression).same");
+    assert.equal(same.resolution, "unresolved", JSON.stringify(same));
+    assert.equal(
+      target(call("two/test/use.ts", "(expression).visible")).unit,
+      "matchers",
+    );
+    // Two configs of one folder disagree: what is installed for all stays.
+    assert.equal(
+      target(call("differ/test/use.ts", "(expression).equal")).unit,
+      "runner",
+    );
+    assert.equal(
+      call("differ/test/use.ts", "(expression).visible").resolution,
+      "unresolved",
+    );
+  });
+});
+
 test("Node expected but left out of the program: its installed declarations say which globals stay withheld", async () => {
   const { request, read, write } = await project();
   for (const [path, text] of Object.entries({
