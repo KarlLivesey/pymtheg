@@ -13,6 +13,7 @@ import {
   type Lookup,
   type Meaning,
   syntax,
+  type TargetFact,
   type Targets,
 } from "./extract-context.js";
 
@@ -253,14 +254,20 @@ export function targetResolution(state: ExtractionState) {
           : undefined;
       // One declaration, whatever order types are met in: that is the target.
       const [only] = found.symbol?.declarations ?? [];
-      if (members?.length !== 1 || members[0]!.declarations![0] !== only)
+      if (members?.length !== 1 || members[0]!.declarations![0] !== only) {
+        const place = ({ file, key }: TargetFact) => `${file}\0${key}`;
         return {
-          targets: (members ?? []).flatMap(
-            (symbol) => ex.resolveChecked({ ...found, symbol }, meaning).targets,
-          ),
+          // Each one possible, listed the same in every order too.
+          targets: (members ?? [])
+            .flatMap(
+              (symbol) =>
+                ex.resolveChecked({ ...found, symbol }, meaning).targets,
+            )
+            .sort((a, b) => (place(a) < place(b) ? -1 : 1)),
           reason: "receiver-unverified",
           receiver: found.receiver,
         };
+      }
     }
     if (!found.receiver) return result;
     if (

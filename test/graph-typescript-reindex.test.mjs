@@ -130,7 +130,7 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
   const f =
     'import { state, B } from "./h";\nexport function set(): void {\n  void state;\n  void B;\n}\nexport const own = { other: 1 };\n';
   const merged =
-    'import type { Box, Merge, X, Y } from "./merge";\ndeclare const named: Merge<X | Y>;\nnamed.open().close();\ndeclare const boxes: Merge<Box<X> | Box<Y>>;\nboxes.get().close();\ndeclare const written: X & Y;\nwritten.open().close();\ndeclare function pick<T>(a: T, b: T): T;\ndeclare const x: X, y: Y;\npick(y, x).close();\n';
+    'import type { Box, Merge, X, Y } from "./merge";\ndeclare const named: Merge<X | Y>;\nnamed.open().close();\ndeclare const boxes: Merge<Box<X> | Box<Y>>;\nboxes.get().close();\ndeclare const written: X & Y;\nwritten.open().close();\ndeclare function pick<T>(a: T, b: T): T;\ndeclare const x: X, y: Y;\npick(y, x).close();\nboxes.same().get();\n';
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
@@ -145,7 +145,7 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
       // Types the compiler lists in the order it first meets them: `one.ts`
       // asks for the second of each pair before `z.ts` asks for both.
       "src/merge.ts":
-        "export interface X {\n  open(): X;\n  close(): void;\n}\nexport interface Y {\n  open(): Y;\n  close(): void;\n}\nexport interface Box<T> {\n  get(): T;\n}\nexport type Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\n",
+        "export interface X {\n  open(): X;\n  close(): void;\n}\nexport interface Y {\n  open(): Y;\n  close(): void;\n}\nexport interface Box<T> {\n  get(): T;\n  same(): Box<T>;\n}\nexport type Merge<U> = (U extends unknown ? (arg: U) => void : never) extends (arg: infer I) => void ? I : never;\n",
       "src/one.ts":
         'import { Box, Merge, Y } from "./merge";\nexport function one(y: Y, box: Merge<Box<Y>>): void {\n  y.close();\n  box.get().close();\n}\n',
       "src/z.ts": merged,
@@ -155,12 +155,14 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
         name: "a comment where merged types choose an overload",
         edit: { "src/z.ts": merged + "// edit\n" },
         scoped: true,
-        check: (store) =>
+        check: (store) => {
+          const calls = graphStore.linksForFile(store, "src/z.ts");
+          const closed = calls.filter(({ targetName }) =>
+            targetName.endsWith(".close"),
+          );
+          const keys = ({ data }) => data.targets.map((t) => t.key);
           assert.deepEqual(
-            graphStore
-              .linksForFile(store, "src/z.ts")
-              .filter(({ targetName }) => targetName.endsWith(".close"))
-              .map(({ data }) => data.reason ?? data.targets.map((t) => t.key)),
+            closed.map((link) => link.data.reason ?? keys(link)),
             [
               // Which of two interfaces, or of two boxes, nobody wrote.
               "receiver-unverified",
@@ -169,7 +171,18 @@ test("TypeScript re-index equals cold: a receiver walk that newly finds the edit
               ["method:X.close"],
               ["method:X.close"],
             ],
-          ),
+          );
+          // Both are shown; and a box of either has the one `get`.
+          assert.deepEqual(keys(closed[0]), [
+            "method:X.close",
+            "method:Y.close",
+          ]);
+          const same = calls.findLast(({ targetName }) =>
+            targetName.endsWith(".get"),
+          );
+          assert.equal(same.data.reason, undefined);
+          assert.deepEqual(keys(same), ["method:Box.get"]);
+        },
       },
       {
         name: "a member write added with an export",

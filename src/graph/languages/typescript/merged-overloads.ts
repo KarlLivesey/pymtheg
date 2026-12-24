@@ -227,7 +227,9 @@ export function mergedOverloads(checker: ts.TypeChecker) {
       depth + 1,
     );
     return members?.length === 1 &&
-      members[0]!.declarations!.every((member) => sameMembers(writtenType(member)))
+      members[0]!.declarations!.every((member) =>
+        sameMembers(writtenType(member)),
+      )
       ? now()
       : undefined;
   }
