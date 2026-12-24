@@ -115,13 +115,15 @@ export function narrowBuilds(
   on: readonly PackageBuilds[],
 ): (file: string, conditions: readonly string[]) => Places[] | undefined {
   const folders = foldersOf(on);
-  const byName = new Map(on.map((pkg) => [pkg.name, pkg]));
+  const byFolder = new Map(on.map((pkg) => [pkg.folder, pkg]));
   // On by default is what every unit of the default run has.
   const defaults = new Map(
-    base.map(({ folder, flags, units = [], shipped = [] }) => [
+    base.map(({ folder, flags, units, shipped = [], built }) => [
       folder,
       flags.filter((flag) =>
-        [...units, ...shipped].every((unit) => unit.includes(flag)),
+        [...(built ?? units ?? []), ...shipped].every((unit) =>
+          unit.includes(flag),
+        ),
       ),
     ]),
   );
@@ -138,8 +140,13 @@ export function narrowBuilds(
       enabled.set(pkg, (enabled.get(pkg) ?? new Set<string>()).add(name));
       for (const each of pkg.features?.[name] ?? []) {
         const [dep, feature] = each.split("/");
-        const other = feature ? byName.get(dep!.replace(/\?$/, "")) : pkg;
-        if (other) left.push([other, feature ?? each]);
+        if (feature === undefined) left.push([pkg, each]);
+        // `dep?/x` holds only where something else has `dep` on, and what a
+        // procedural macro asks is asked of a build of its own.
+        const other = pkg.host
+          ? undefined
+          : byFolder.get(pkg.asks?.[dep!] ?? "?");
+        if (feature !== undefined && other) left.push([other, feature]);
       }
     }
     return enabled;
@@ -150,6 +157,8 @@ export function narrowBuilds(
   const narrow = (
     home: PackageBuilds | undefined,
     way: ReadonlyMap<string, boolean>,
+    /** Whether the code is only ever built for tests. */
+    tested: boolean,
   ): Places[] => {
     const wants: string[] = [];
     const without = new Set<string>();
@@ -179,7 +188,16 @@ export function narrowBuilds(
         ).get(home) ?? new Set(),
       );
     const more = turnedOn(
-      home ? wants.map((name) => [home, name] as const) : [],
+      [
+        ...(home ? wants.map((name) => [home, name] as const) : []),
+        // What its tests' dependencies have on, that code can rely on.
+        ...Object.entries((tested && home?.tests) || {}).flatMap(
+          ([folder, asked]) => {
+            const other = byFolder.get(folder);
+            return other ? asked.map((each) => [other, each] as const) : [];
+          },
+        ),
+      ],
       first,
     );
     if (ruledOut(more)) return [];
@@ -218,10 +236,11 @@ export function narrowBuilds(
   const made = new Map<string, Places[] | undefined>();
   return (file, conditions) => {
     const home = folders(file);
-    const key = JSON.stringify([home?.folder, conditions]);
+    const dev = !!home?.dev.some((folder) => file.startsWith(`${folder}/`));
+    const key = JSON.stringify([home?.folder, dev, conditions]);
     if (!made.has(key)) {
       const ways = alternatives(conditions)?.flatMap((way) =>
-        narrow(home, way),
+        narrow(home, way, dev || way.get("test") === true),
       );
       made.set(key, ways?.length ? ways : undefined);
     }

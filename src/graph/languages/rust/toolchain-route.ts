@@ -301,7 +301,7 @@ async function route(
     workDir,
     base,
     request.signal,
-    controls,
+    request.rustAllFeatures ? { ...controls, joined: true } : controls,
     (key) => {
       known.key = key;
     },
@@ -458,8 +458,14 @@ async function route(
     ...(degraded(run).length ? { degraded: degraded(run).slice(0, 20) } : {}),
     ...(run.scriptGaps.length ? { buildScriptWithheld: scriptWithheld } : {}),
     ...(allFeatures ? { allFeatures } : {}),
-    ...(gates.size && !allFeatures
-      ? { featureGated: { files: gates.size, setting: ALL_FEATURES_SETTING } }
+    ...((gates.size || waiting.length) && !allFeatures
+      ? {
+          featureGated: {
+            files: gates.size,
+            links: waiting.reduce((sum, { links }) => sum + links, 0),
+            setting: ALL_FEATURES_SETTING,
+          },
+        }
       : {}),
     withheld: withheld as unknown as Json,
     // Why answers under attribute macros stay withheld, when none is read.
