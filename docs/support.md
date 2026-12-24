@@ -533,7 +533,7 @@ Uses the TypeScript compiler over the captured snapshot and its own library
 declarations. Each file is analysed under its owning `tsconfig`/`jsconfig`;
 files no config includes are grouped by nearest `package.json`. Such a file
 sees the installed `@types` packages and those its nearest config names in
-`types`. Source files may be UTF-8 or UTF-16 with a byte-order mark.
+`types`, where they only add to what it has. Source files may be UTF-8 or UTF-16 with a byte-order mark.
 
 - **Definite:** imports and exports to the original declaration (barrels,
   `export *`, renames, defaults); CommonJS `require` with a literal path; calls,
