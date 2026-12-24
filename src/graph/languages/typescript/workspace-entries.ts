@@ -3,6 +3,8 @@ import { posix } from "node:path";
 import ts from "typescript";
 import { count } from "../../work.js";
 import { matchesPathAlias, relativeSpecifier } from "./project-paths.js";
+import { parseWithinLimit } from "./nesting-limit.js";
+import { moduleNames } from "./module-names.js";
 import type { Manifest } from "./workspace.js";
 import {
   below,
@@ -271,27 +273,38 @@ export function workspaceEntries(
       if (!declaration.test(file) && !below("/" + file, root)) return false;
     }
     // An imported JSON file is an input too, wherever it lies.
-    const { paths, baseUrl } = parsed.options;
+    const { paths = {}, baseUrl } = parsed.options;
+    const { files: named = [], include = [] } = (parsed.raw ?? {}) as {
+      files?: unknown[];
+      include?: unknown[];
+    };
+    const json = (path: unknown) =>
+      typeof path === "string" && path.endsWith(".json");
     return (
       !compiler.getResolveJsonModule(parsed.options) ||
-      (imports ??= jsonImports()).every(({ from, specifier }) =>
-        relativeSpecifier(specifier)
-          ? below(posix.join(posix.dirname(from), specifier), root)
-          : !baseUrl &&
-            !specifier.startsWith("#") &&
-            !matchesPathAlias(specifier, Object.keys(paths ?? {})),
-      )
+      // One that the config names, or an alias leads to, may lie anywhere.
+      (![...named, ...include, ...Object.values(paths).flat()].some(json) &&
+        (imports ??= jsonImports()).every(({ from, specifier }) =>
+          relativeSpecifier(specifier)
+            ? below(posix.join(posix.dirname(from), specifier), root)
+            : !baseUrl &&
+              !specifier.startsWith("#") &&
+              !matchesPathAlias(specifier, Object.keys(paths)),
+        ))
     );
   }
   /** Every import of a JSON file in the checkout. */
   function jsonImports() {
     const found: JsonImport[] = [];
-    for (const [path, text] of captured)
-      if (inputExtension.test(path) && text.includes(".json"))
-        for (const { fileName } of ts.preProcessFile(text, true, true)
-          .importedFiles)
-          if (fileName.endsWith(".json"))
-            found.push({ from: "/" + path, specifier: fileName });
+    for (const [path, text] of captured) {
+      if (!inputExtension.test(path) || !text.includes(".json")) continue;
+      const parsed = parseWithinLimit(path, text, ts.ScriptTarget.Latest, true);
+      // A file past the nesting limit fails, and says nothing.
+      if ("failure" in parsed) continue;
+      for (const specifier of moduleNames(parsed.source))
+        if (specifier.endsWith(".json"))
+          found.push({ from: "/" + path, specifier });
+    }
     return found;
   }
 

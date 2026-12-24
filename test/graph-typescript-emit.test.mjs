@@ -332,12 +332,23 @@ test("a JavaScript-only emit cannot lend the TypeScript source's types or values
       }
       // The names are worked out once for each input, not for each import.
       assert.deepEqual(worked, [2, 2]);
-      await graph.write(
-        "src/a.ts",
-        `import data from "../package.json"; ${plain} void data;`,
-      );
-      clean(await graph.reindex());
-      assert.equal(open().resolution, "unresolved");
+      const config = (paths) =>
+        JSON.stringify({
+          compilerOptions: { outDir: "dist", module: "NodeNext", ...paths },
+          include: ["src"],
+        });
+      for (const [source, paths] of [
+        [`import data from "../package.json"; ${plain} void data;`],
+        [
+          `/\`/; ${plain}\nexport * as data from "../package.json" with { type: "json" };`,
+        ],
+        [plain, { paths: { manifest: ["./package.json"] } }],
+      ]) {
+        await graph.write("tsconfig.json", config(paths));
+        await graph.write("src/a.ts", source);
+        clean(await graph.reindex());
+        assert.equal(open().resolution, "unresolved", source);
+      }
     },
   );
 });
