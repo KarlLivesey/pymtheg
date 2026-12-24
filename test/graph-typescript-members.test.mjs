@@ -460,6 +460,11 @@ test("object-member calls account for every explicit producer and withhold opaqu
           ],
         },
       );
+      // What the checker names is still shown, as possible.
+      assert.deepEqual(
+        callOn("legacy.old();").data.targets.map(({ key }) => key),
+        ["method:legacy.old"],
+      );
     },
   );
 });

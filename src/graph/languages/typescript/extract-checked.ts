@@ -478,8 +478,15 @@ export function checkedResolution(state: ExtractionState) {
           (ts.isObjectLiteralExpression(declaration.parent) ||
             ts.isTypeLiteralNode(declaration.parent) ||
             ts.isClassLike(declaration.parent));
-        if (!declarations.length || declarations.some(needsProducer))
-          return { targets: [], reason: "receiver-unverified", receiver };
+        if (!declarations.length || declarations.some(needsProducer)) {
+          // Possible: the compiler can have dropped another of its shape.
+          visit(found.symbol, 0);
+          return {
+            targets: [...facts.values()],
+            reason: "receiver-unverified",
+            receiver,
+          };
+        }
         receiverStatistics.keptOther++;
         visit(found.symbol, 0);
       } else if (verdict) {
