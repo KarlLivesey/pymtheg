@@ -150,6 +150,7 @@ export function createGraphView(response: GraphResponse): GraphView {
         kind: l.kind,
         certainty: l.certainty,
         ...(l.decidedBy ? { decidedBy: l.decidedBy } : {}),
+        ...(l.derivedFor ? { derivedFor: clip(l.derivedFor) } : {}),
         sourceStatus: l.sourceStatus,
         targetStatus: l.targetStatus,
         source: symbol(l.source),
