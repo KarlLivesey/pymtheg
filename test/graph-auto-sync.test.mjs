@@ -249,14 +249,14 @@ test("a live inventory fed change notices captures what a full walk does", async
       );
       const looksAfter = async (what) => {
         looks = 0;
-        const result = await what();
+        await what();
         await caughtUp(watch);
         assert.ok(looks > 0, what.name);
-        return result;
       };
+      let other;
       try {
-        const other = await looksAfter(function opened() {
-          return watchProject(beside, undefined, ignore, ignore);
+        await looksAfter(async function opened() {
+          other = await watchProject(beside, undefined, ignore, ignore);
         });
         await looksAfter(function closed() {
           closeWatch(other);
@@ -266,6 +266,7 @@ test("a live inventory fed change notices captures what a full walk does", async
         });
       } finally {
         closeWatch(watch);
+        if (other) closeWatch(other);
         for (const path of [tree, beside])
           rmSync(path, { recursive: true, force: true });
       }
