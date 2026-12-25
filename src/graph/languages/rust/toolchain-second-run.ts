@@ -73,6 +73,7 @@ export async function everyFeatureRefused(
   cargo: string,
   buildFor: string,
   options: RunOptions,
+  shorten: (text: string) => string,
 ): Promise<string | undefined> {
   const result = await runProcess(
     cargo,
@@ -85,5 +86,5 @@ export async function everyFeatureRefused(
   cancelled(result);
   return result.kind === "exited" && result.code === 0
     ? undefined
-    : firstLine(result).replace(/^error: /, "");
+    : firstLine(result, shorten).replace(/^error: /, "");
 }
