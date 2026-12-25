@@ -550,6 +550,8 @@ sees the installed `@types` packages and those its nearest config names in
   An unbuilt workspace package can be mapped through its compiler
   output settings. Every answer that can come through it, library targets
   included, has `ts-unbuilt-entry-is-compiler-emit` in `data.assumes`.
+  So can one whose build config names, in plain values, the entry's file and
+  one source file for it (`ts-unbuilt-entry-is-stated-by-build`).
   A path into an output folder that is not there leads to the source that
   the same settings name for it, when they name one only.
 - **Library targets:** web and JavaScript declarations, installed package
@@ -557,9 +559,15 @@ sees the installed `@types` packages and those its nearest config names in
   version, Deno import maps and npm aliases. A global declared by several
   type packages (`console.log` in the DOM and `@types/node`) is a candidate set
   marked `mergedGlobal`.
-- **Unresolved:** members of `any`, `unknown` or index-signature receivers;
-  computed `require` and `import()`; calls through parameters and reassigned
-  functions; receivers the walk cannot follow (`receiver-unverified`);
+- **Untyped parameters:** in `function run(plugin) { plugin.start(); }` the
+  calls of `run` that the project shows say what `start` can be. These targets
+  are possible, never `resolved`, as other code may call `run` too;
+  `data.callers` names the callers. This holds for functions declared by
+  name, not for methods.
+- **Unresolved:** other members of `any`, `unknown` or index-signature
+  receivers; computed `require` and `import()`; calls through other parameters
+  and reassigned functions; receivers the walk cannot follow
+  (`receiver-unverified`);
   unavailable or unmapped Deno imports (`deno-import-unverified`); workspace
   packages with no usable entry.
 - **Partial and failed files:** a missing or broken `extends` base gives

@@ -543,6 +543,8 @@ export function scopedAnalysis(
   );
   if (JSON.stringify(fresh) !== JSON.stringify(model.fresh))
     return declined("fresh names");
+  if (model.statedOtherwise(path, previous.text))
+    return declined("what a build config states");
   // The compiler reads another text than the file's where names are renamed:
   // the same names must be, for the surfaces of the file's own texts to say
   // what it reads.

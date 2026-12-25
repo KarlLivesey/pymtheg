@@ -38,9 +38,12 @@ const sharedTables = `CREATE TABLE word(id INTEGER PRIMARY KEY,text TEXT NOT NUL
  * reads and what answers meanwhile. */
 const parsedTables = `CREATE TABLE parsed_file(${resultHead},${resultBody},links TEXT NOT NULL);
   CREATE TABLE parsed_symbol${symbolColumns};`;
+const factKeys = `(key TEXT NOT NULL,file INTEGER NOT NULL,PRIMARY KEY(key,file)) WITHOUT ROWID`;
 /** The graph. A parsed link's public id follows from its key, so only an
  * added link stores one. A link's `data` stays as it was analysed; where a
- * decision changed it, `link_data` holds the decided version (null: none). */
+ * decision changed it, `link_data` holds the decided version (null: none).
+ * `fact_key` finds the files whose facts say something under a key
+ * (`ParseResult.data.keyed`). */
 const graphTables = {
   result: `(${resultHead},parse_failed INTEGER NOT NULL,symbols INTEGER NOT NULL,${resultBody})`,
   symbol: symbolColumns,
@@ -49,6 +52,7 @@ const graphTables = {
   candidate: `(link INTEGER NOT NULL,symbol INTEGER NOT NULL,PRIMARY KEY(link,symbol)) WITHOUT ROWID`,
   library: `(id INTEGER PRIMARY KEY,public BLOB NOT NULL,ecosystem TEXT NOT NULL,unit TEXT NOT NULL,symbol TEXT,version TEXT,version_source TEXT,evidence TEXT NOT NULL)`,
   library_use: `(link INTEGER NOT NULL,library INTEGER NOT NULL,PRIMARY KEY(link,library)) WITHOUT ROWID`,
+  fact_key: factKeys,
   file_pair: `(src INTEGER NOT NULL,dst INTEGER,kind INTEGER NOT NULL,state INTEGER NOT NULL,links INTEGER NOT NULL)`,
 };
 
@@ -62,13 +66,24 @@ const decidedLinks = `CREATE VIEW decided_link AS
 export function createTables(db: DatabaseSync): void {
   db.exec(`${sharedTables}\n${parsedTables}`);
   emptyGraph(db);
-  db.exec(decidedLinks);
+  db.exec(`${decidedLinks}\n${factKeysGone}`);
 }
 /** Starts the graph's rows again, keeping the files and their parses. */
 export function emptyGraph(db: DatabaseSync): void {
   for (const [table, columns] of Object.entries(graphTables))
     db.exec(`DROP TABLE IF EXISTS ${table}; CREATE TABLE ${table}${columns};`);
   db.exec("CREATE INDEX library_public ON library(public)");
+}
+
+/** Adds the rows of `fact_key` to a graph an older version made, which has
+ * none, or what keeps them, inside the caller's transaction. That version opens such a graph
+ * still: it analyses every file again (module-version.ts), as this one does
+ * after it, so rows that it did not keep are never read. */
+export function addFactKeys(db: DatabaseSync, finished: boolean): void {
+  db.exec(`CREATE TABLE IF NOT EXISTS fact_key${factKeys};
+    DELETE FROM fact_key WHERE file NOT IN (SELECT id FROM file);
+    ${factKeysGone}
+    ${finished ? factKeyIndex : ""}`);
 }
 
 /** Finds a symbol by its public id: the first 8 bytes tell nearly all apart. */
@@ -88,6 +103,12 @@ export function indexSymbolIds(db: DatabaseSync): void {
 /** The graph's other indexes, each built once from the finished rows. SQLite
  * counts open and library links from `link_state` only in a query that says
  * `state<2` too. */
+/** With a file go its keys, also where a version that does not know them
+ * removes it. */
+const factKeysGone = `CREATE TRIGGER IF NOT EXISTS fact_key_gone
+  AFTER DELETE ON file BEGIN DELETE FROM fact_key WHERE file=old.id; END;`;
+const factKeyIndex =
+  "CREATE INDEX IF NOT EXISTS fact_key_file ON fact_key(file);";
 const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX symbol_identity ON symbol(identity) WHERE identity IS NOT NULL;
   CREATE INDEX symbol_kind ON symbol(kind);
@@ -98,6 +119,7 @@ const finishedIndexes = `CREATE INDEX symbol_name ON symbol(name,kind);
   CREATE INDEX library_unit ON library(unit,symbol);
   CREATE INDEX library_use_library ON library_use(library);
   CREATE INDEX result_problem ON result(status) WHERE ${problemStatus};
+  ${factKeyIndex}
   CREATE INDEX file_pair_dst ON file_pair(dst);`;
 
 /** The links from each file to each other, by kind and class (what

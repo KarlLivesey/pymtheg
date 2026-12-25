@@ -36,7 +36,11 @@ import {
   builtinAttributes,
   moduleAttributeNames,
 } from "./toolchain-builtin-attributes.js";
-import { implOwner, type LibraryImpls } from "./library-impls.js";
+import {
+  implOwner,
+  type LibraryImpls,
+  libraryStruct,
+} from "./library-impls.js";
 import { parseSymbol, type ScipDocument } from "./scip.js";
 import { cargoVersion } from "./toolchain-cargo.js";
 import {
@@ -58,6 +62,7 @@ import {
   textUnit,
 } from "./toolchain-join-text.js";
 import type { KeptNames } from "./toolchain-expansions.js";
+import { namesImpl, selfTypes } from "./toolchain-self-type.js";
 import {
   createTraceRecorder,
   indexOccurrences,
@@ -128,6 +133,8 @@ export interface LinkTrace {
   dispatch?: true;
   /** Receiver-typed: the graph id of the enclosing function, when known. */
   enclosing?: string;
+  /** For `Self`: the index of the link of the type in its impl's header. */
+  header?: number;
   /** A second pass can fill one missing site in an otherwise indexed file. */
   configuration?: string;
   /**
@@ -210,6 +217,29 @@ function keptNames(
   return kept;
 }
 
+/** The link of the type an impl is written for, and where its name stands. */
+type Header = {
+  link: JoinFile["result"]["links"][number];
+  index: number;
+  s: number;
+  e: number;
+};
+
+/** What a file's sorted occurrences say of exactly these bytes. */
+function occurrencesAt(list: readonly Occurrence[], s: number, e: number) {
+  let lo = 0;
+  let hi = list.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (list[mid]!.s < s) lo = mid + 1;
+    else hi = mid;
+  }
+  const at: Occurrence[] = [];
+  for (let i = lo; i < list.length && list[i]!.s === s; i++)
+    if (list[i]!.e === e) at.push(list[i]!);
+  return at;
+}
+
 export function joinScip(
   documents: readonly ScipDocument[],
   files: readonly JoinFile[],
@@ -257,20 +287,32 @@ export function joinScip(
         : () => [];
     let ownerIndices: Map<string, number> | undefined;
     const kept = keptNames(f, t, facts.expansions?.[f.path]);
+    const selfType = selfTypes(f);
     const trace = (
       index: number,
       siteStart: number,
       end: number,
       dispatch = false,
+      /** For `Self`: the type's name in the impl's header. */
+      header?: Header,
     ) => {
-      recordTrace(tracer, f, f.result.links[index]!, index, siteStart, end);
+      const from = header ?? {
+        link: f.result.links[index]!,
+        s: siteStart,
+        e: end,
+      };
+      recordTrace(tracer, f, from.link, index, from.s, from.e);
       const recorded = tracer.traces.get(f.path)!.get(index)!;
+      const inHeader = header && kept.get(textByte(t, header.s));
       const keptBy = [
-        ...(kept.get(textByte(t, siteStart)) ?? []),
+        ...(kept.get(textByte(t, siteStart)) ?? []).filter(
+          (name) => !header || inHeader?.includes(name),
+        ),
         ...builtin(siteStart),
       ];
       if (keptBy.length) recorded.keptBy = keptBy;
       if (dispatch) recorded.dispatch = true;
+      if (header) recorded.header = header.index;
     };
     f.result.links.forEach((link, index) => {
       const why = ((): string => {
@@ -281,16 +323,7 @@ export function joinScip(
         if (!site) return "none:no-name-site";
         const s = textByte(t, site.s);
         const e = textByte(t, site.e);
-        let lo = 0;
-        let hi = list.length;
-        while (lo < hi) {
-          const mid = (lo + hi) >> 1;
-          if (list[mid]!.s < s) lo = mid + 1;
-          else hi = mid;
-        }
-        const at: Occurrence[] = [];
-        for (let i = lo; i < list.length && list[i]!.s === s; i++)
-          if (list[i]!.e === e) at.push(list[i]!);
+        const at = occurrencesAt(list, s, e);
         // A pass that has the code on knows better than one that has not.
         if (
           missingSites &&
@@ -304,8 +337,28 @@ export function joinScip(
         if (!at.length) return "none:no-occurrence-at-site";
         if (new Set(at.map((o) => o.symbol)).size > 1)
           return "none:several-symbols-at-site";
-        const best = at.find((o) => !o.def) ?? at[0]!;
-        const p = parseSymbol(best.symbol);
+        let best = at.find((o) => !o.def) ?? at[0]!;
+        let p = parseSymbol(best.symbol);
+        // `Self` in an impl: the answer at the type's name in its header.
+        let header: Header | undefined;
+        if (
+          link.kind === "types" &&
+          link.targetName === "Self" &&
+          namesImpl(p)
+        ) {
+          const named = selfType(link, p);
+          const written =
+            named && nameSite(f.text, named.link.range, named.link.targetName);
+          const type =
+            written &&
+            occurrencesAt(list, textByte(t, written.s), textByte(t, written.e));
+          if (!type?.length || new Set(type.map((o) => o.symbol)).size > 1)
+            return "none:self-type";
+          header = { ...named!, s: written!.s, e: textByte(t, written!.e) };
+          best = type[0]!;
+          p = parseSymbol(best.symbol);
+          if (p.local) return "none:self-type";
+        }
         const cat = category(p);
         if (p.local) {
           if (link.kind !== "values" && link.kind !== "types")
@@ -435,6 +488,11 @@ export function joinScip(
             (facts.libraryImpls &&
               implOwner(facts.libraryImpls, best.symbol, p));
           if (!symbol) return "unapplied:library-owner-unproven";
+          if (
+            header &&
+            !(facts.libraryImpls && libraryStruct(facts.libraryImpls, p))
+          )
+            return "none:self-type";
           let group = libraryAnswers.get(f.path);
           if (!group)
             libraryAnswers.set(f.path, (group = new Map<number, LibraryKey>()));
@@ -445,7 +503,7 @@ export function joinScip(
             scipVersion: cargoVersion(p.version),
           });
           // Design B governs library answers too.
-          trace(index, site.s, e, dispatch);
+          trace(index, site.s, e, dispatch, header);
           return "library";
         }
         const name = textSlice(texts.get(def.path)!, def.s, def.e).replace(
@@ -460,8 +518,10 @@ export function joinScip(
           GRAPH_KINDS[cat],
         );
         if (!found) return "none:no-graph-symbol";
+        if (header && !["struct", "enum", "union"].includes(found.kind))
+          return "none:self-type";
         offer(f.path, index, found.id);
-        trace(index, site.s, e, dispatch);
+        trace(index, site.s, e, dispatch, header);
         if (dispatch) return "answer:trait-method";
         // C-43 review: an associated type or const named through a trait
         // (`S::Error`, `Self::SIDES` in generic code) is answered with the

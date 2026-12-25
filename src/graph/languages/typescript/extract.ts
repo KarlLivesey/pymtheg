@@ -39,6 +39,7 @@ import { moduleLinks } from "./extract-modules.js";
 import { nameLookups } from "./extract-lookup.js";
 import { callLinks } from "./extract-calls.js";
 import { nodeVisitor } from "./extract-visit.js";
+import { handedFacts } from "./handed-extract.js";
 import { typescriptTokens } from "./token-stream.js";
 import { addTokenHashes } from "../../token-fingerprint.js";
 import { valueReferences } from "./extract-values.js";
@@ -320,6 +321,7 @@ export function extractFile(
     context.renamed ? restoreNames(note, context.fresh) : note;
   addTokenHashes(typescriptTokens(file, restore), symbols);
   addNotes(symbols, file.text, restore);
+  Object.assign(data, handedFacts(ex));
   return {
     status: diagnostics.length ? "partial" : "clean",
     diagnostics: walkedFile(file).leavesOut
