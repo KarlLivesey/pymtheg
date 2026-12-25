@@ -128,10 +128,12 @@ test(
           "}",
           // A derive's method, for a type only rust-analyzer tells; one whose
           // type is another by feature.
-          "#[derive(Clone)]",
+          "#[derive(Clone, PartialEq)]",
           "pub struct Kept<T>(T);",
           "pub fn keeps(all: &[Kept<u8>]) {",
           "    all.iter().map(|each| each.clone()).count();",
+          "    all.iter().filter(|one| one.eq(&&all[0])).count();",
+          "    all[0].eq(&all[1]);",
           "}",
           '#[cfg(feature = "other")]',
           "#[derive(Default)]",
@@ -381,7 +383,7 @@ test(
           ?.identity,
         "impl<T> Iterator for Gen<T>::next",
       );
-      const derived = ["each.clone", "<Turned>::default"].map((name) =>
+      const derived = ["each.clone", "all[0].eq", "<Turned>::default"].map((name) =>
         dump.links.find((l) => l.targetName === name),
       );
       assert.deepEqual(
@@ -391,6 +393,7 @@ test(
         ]),
         [
           ["clone::Clone::clone", "Kept"],
+          ["cmp::PartialEq::eq", "Kept"],
           [undefined, undefined],
         ],
       );

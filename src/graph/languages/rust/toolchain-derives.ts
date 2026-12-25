@@ -36,7 +36,9 @@ export function openDerives(
     symbol: string,
     { path, kinds, descriptorsComplete }: ParsedSymbol,
   ): DerivedMethod | undefined => {
-    const [impl, self = "", trait = "", method = ""] = path.slice(-4);
+    const [impl, self = "", written = "", method = ""] = path.slice(-4);
+    // `PartialEq<Self>`: a derive compares a type with itself only.
+    const trait = written.replace(/<Self>$/, "");
     const home = preludeDerives.get(trait);
     const at = symbol.lastIndexOf("impl#[");
     if (
