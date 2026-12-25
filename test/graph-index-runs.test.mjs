@@ -26,6 +26,7 @@ import { fixedSource } from "../dist/graph/live-inventory.js";
 import { graphWork } from "../dist/graph/work.js";
 import { statistics } from "../dist/graph/languages/typescript/index.js";
 import { projectModel } from "../dist/graph/languages/typescript/project.js";
+import { sharedAnswers } from "../dist/graph/languages/typescript/project-host.js";
 import { liveChildGroups } from "../dist/backends/child-groups.js";
 
 const production = await discoverLanguages();
@@ -253,6 +254,23 @@ test("a status and a no-sync query by other connections do not stop a run", asyn
       assert.equal(statistics.outlinedNames - before, scripts.length);
       assert.equal(given.renames.size, scripts.length);
       assert.deepEqual(given, model());
+    }
+    // A project starts from the files another program parsed, and lets go of
+    // them once it is analysed.
+    {
+      const model = projectModel(
+        [{ path: "a.ts", text: "export {};\n", hash: "a" }],
+        [],
+      );
+      const [group] = model.groups;
+      const parses = new Map();
+      const answers = { ...sharedAnswers(), parses };
+      model.startFrom(group, answers);
+      model.host(group);
+      assert.equal(model.parses.previous, parses);
+      model.finished(group);
+      model.host(group);
+      assert.notEqual(model.parses.previous, parses);
     }
     // Go's and TypeScript's analyses are both held.
     const analysing = gate();
