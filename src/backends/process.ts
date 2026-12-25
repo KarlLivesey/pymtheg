@@ -66,7 +66,7 @@ export async function runProcess(
       settled = false,
       // The group's slot in the server's registry (child-groups.ts).
       slot = -1,
-      unguard: (() => void) | undefined;
+      unguard: (() => Promise<void>) | undefined;
     const outDecoder = new StringDecoder("utf8"),
       errDecoder = new StringDecoder("utf8");
     const max = options.maxBytes ?? 1024 * 1024;
@@ -97,13 +97,12 @@ export async function runProcess(
       if (finishTimer) clock.cancel(finishTimer);
       options.signal?.removeEventListener("abort", abort);
       kill("SIGKILL");
-      unguard?.();
       if (child.pid) forgetChildGroup(slot, child.pid);
       child.stdout?.destroy();
       child.stderr?.destroy();
       stdout += outDecoder.end();
       stderr += errDecoder.end();
-      resolve({
+      const ended: ProcessResult = {
         kind,
         code,
         signal,
@@ -112,7 +111,9 @@ export async function runProcess(
         elapsedMs: performance.now() - start,
         cleanup:
           "Owned process group sent SIGKILL; leader reaped; orphan descendant reaping belongs to OS",
-      });
+      };
+      if (unguard) void unguard().then(() => resolve(ended));
+      else resolve(ended);
     };
     const timer =
       options.timeoutMs === undefined
