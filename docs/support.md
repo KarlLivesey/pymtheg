@@ -666,6 +666,13 @@ has every package, and `rustAllFeatures` is not set; `secondRunNote` says what
 it needs or why it does not start. An edit ends it, and that code waits again;
 the answers stay for as long as nothing they rest on has changed. `false`
 turns it off.
+A package below the root that the root's workspace does not count as its own
+(examples with a workspace, fuzz targets) needs a run of its own. Each such
+folder with 200 links or more gets one in the same way, after that run, the
+folder with most links first and one at a time; `graph index` never starts them
+and takes what they left. `status` says how many are answered, wait, are too
+small or gave no answer, and why. An edit in such a folder has that one run
+again, an edit in the root those that use the root's packages.
 `"rustAllFeatures": true` under `graph` has `graph index` run
 again with every feature on, once the default answers are stored, for that
 code and for names the default index skipped. That runs the build scripts and

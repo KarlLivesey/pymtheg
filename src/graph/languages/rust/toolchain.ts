@@ -370,7 +370,7 @@ export async function runAnalyzer(
     mark("copy");
     // The previous run's copy, in a warm folder, is never reused, but by the
     // next nested folder of the same pass.
-    const copied = nested !== undefined && nested.copy.made === copy;
+    const copied = nested?.copy.made === copy && existsSync(project);
     if (!copied) {
       if (warmLock && !(await removeRun(copy)))
         return {

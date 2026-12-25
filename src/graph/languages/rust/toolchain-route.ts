@@ -680,94 +680,98 @@ async function nestedAnswers(
     copy: {} as NestedFolder["copy"],
   };
   const others = folders.map(({ package: { dir } }) => dir);
-  for (const { package: folder, files: own } of folders) {
-    const { dir } = folder;
-    request.signal?.throwIfAborted();
-    if (!worthARun(folder)) {
-      state.small++;
-      continue;
-    }
-    if (!request.rustNested && !hasKept(request.workDir, dir)) {
-      state.waiting.push(folder);
-      continue;
-    }
-    const once = async (cacheOnly: boolean) => {
-      let part: RootPart | undefined;
-      let pending: string | undefined;
-      let failure: { reason: string; key?: string } | undefined;
-      const sub = rootRequest(request, dir, (note) => {
-        const { status, reason, key } = note as Record<string, unknown>;
-        if (status === "unavailable")
-          failure = {
-            reason: String(reason),
-            ...(typeof key === "string" ? { key } : {}),
-          };
-      });
-      const { rustRefresh: _refresh, ...plain } = sub;
-      void _refresh;
-      const paths = new Set(own.map((file) => file.path));
-      await route(
-        plain,
-        projectId,
-        underRoot(
-          files.filter((file) => paths.has(file.path)),
-          dir,
-        ),
-        underRoot(contextFiles, dir),
-        openLibrary,
-        {},
-        {
-          cacheOnly,
-          onPending: (key) => (pending = key),
-          probe: undefined,
-          onProbe: () => {},
-          collect: (collected) => (part = collected),
-          nested: {
-            ...nested,
+  try {
+    for (const { package: folder, files: own } of folders) {
+      const { dir } = folder;
+      request.signal?.throwIfAborted();
+      if (!worthARun(folder)) {
+        state.small++;
+        continue;
+      }
+      if (!request.rustNested && !hasKept(request.workDir, dir)) {
+        state.waiting.push(folder);
+        continue;
+      }
+      const once = async (cacheOnly: boolean) => {
+        let part: RootPart | undefined;
+        let pending: string | undefined;
+        let failure: { reason: string; key?: string } | undefined;
+        const sub = rootRequest(request, dir, (note) => {
+          const { status, reason, key } = note as Record<string, unknown>;
+          if (status === "unavailable")
+            failure = {
+              reason: String(reason),
+              ...(typeof key === "string" ? { key } : {}),
+            };
+        });
+        const { rustRefresh: _refresh, ...plain } = sub;
+        void _refresh;
+        const paths = new Set(own.map((file) => file.path));
+        await route(
+          plain,
+          projectId,
+          underRoot(
+            files.filter((file) => paths.has(file.path)),
             dir,
-            others: others.filter((other) => other !== dir),
+          ),
+          underRoot(contextFiles, dir),
+          openLibrary,
+          {},
+          {
+            cacheOnly,
+            onPending: (key) => (pending = key),
+            probe: undefined,
+            onProbe: () => {},
+            collect: (collected) => (part = collected),
+            nested: {
+              ...nested,
+              dir,
+              others: others.filter((other) => other !== dir),
+            },
           },
-        },
-      );
-      return { part, pending, failure } as {
-        part?: RootPart;
-        pending?: string;
-        failure?: { reason: string; key?: string };
+        );
+        return { part, pending, failure } as {
+          part?: RootPart;
+          pending?: string;
+          failure?: { reason: string; key?: string };
+        };
       };
-    };
-    let result = await once(true);
-    const before = failedRun(request.workDir, dir, result.pending);
-    if (result.pending && before === undefined && request.rustNested) {
-      const { pending } = result;
-      result = await once(false);
-      const reason = result.part?.partial[0] ?? result.failure?.reason;
-      if (reason !== undefined)
-        await noteFailedRun(request.workDir, dir, pending, reason);
+      let result = await once(true);
+      const before = failedRun(request.workDir, dir, result.pending);
+      if (result.pending && before === undefined && request.rustNested) {
+        const { pending } = result;
+        result = await once(false);
+        const reason = result.part?.partial[0] ?? result.failure?.reason;
+        if (reason !== undefined)
+          await noteFailedRun(request.workDir, dir, pending, reason);
+      }
+      const { part, pending, failure } = result;
+      if (part && !part.partial.length) {
+        const joint = joinRoots(
+          projectId,
+          [dir],
+          [{ ...part, dir, covers: [dir] }],
+          [],
+          own,
+          await openLibrary((part.probe as unknown as RustProbe).sysroot),
+          joined.declared,
+        );
+        addAnswers(joined, joint.answers);
+        for (const [path, each] of joint.items) items.set(path, each);
+        found.push(...nestedBuilds(dir, part.builds ?? []));
+        answered.push(dir);
+        state.answered++;
+      } else if (pending && before === undefined) state.waiting.push(folder);
+      else
+        state.failed.push({
+          dir,
+          reason: before ?? part?.partial[0] ?? failure?.reason ?? "no answer",
+        });
     }
-    const { part, pending, failure } = result;
-    if (part && !part.partial.length) {
-      const joint = joinRoots(
-        projectId,
-        [dir],
-        [{ ...part, dir, covers: [dir] }],
-        [],
-        own,
-        await openLibrary((part.probe as unknown as RustProbe).sysroot),
-        joined.declared,
-      );
-      addAnswers(joined, joint.answers);
-      for (const [path, each] of joint.items) items.set(path, each);
-      found.push(...nestedBuilds(dir, part.builds ?? []));
-      answered.push(dir);
-      state.answered++;
-    } else if (pending && before === undefined) state.waiting.push(folder);
-    else
-      state.failed.push({
-        dir,
-        reason: before ?? part?.partial[0] ?? failure?.reason ?? "no answer",
-      });
+  } finally {
+    // Also when an edit ends it. After a hard kill the next run removes it.
+    if (nested.copy.made) await removeRun(nested.copy.made);
   }
-  if (nested.copy.made) await removeRun(nested.copy.made);
   return {
     state,
     builds: found,

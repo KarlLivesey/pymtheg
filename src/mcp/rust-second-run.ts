@@ -71,7 +71,7 @@ async function wantedIn(root: string): Promise<Verdict> {
   try {
     const { config } = await loadConfig(root);
     const setting = config.graph?.rustAllFeatures;
-    if (setting !== undefined) return "no";
+    if (setting === false) return "no";
     if (!graphToolchains(config, await readLocalTrust(root)).rust) return "no";
     const rust = publishedRust(root);
     if (!rust)
