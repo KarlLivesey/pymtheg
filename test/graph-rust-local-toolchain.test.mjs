@@ -68,6 +68,11 @@ fn plain() { plain_helper(); }
 #[test]
 #[identity_macro::reparsed]
 fn both() { plain_helper(); }
+fn outer() {
+    use naming_macro::test;
+    #[test]
+    fn inner() { plain_helper(); }
+}
 `,
       "tests/aliased.rs": `use identity_macro::reparsed as test;
 fn aliased_helper() {}
@@ -367,7 +372,7 @@ written!(Plain);
           .map((l) => l.data.toolchainOutcome ?? l.data.toolchain?.origin),
       ),
       [
-        ["toolchain", "withheld:opaque-expansion"],
+        ["toolchain", "withheld:opaque-expansion", "withheld:opaque-expansion"],
         ["withheld:opaque-expansion"],
         ["withheld:opaque-expansion"],
       ],

@@ -46,6 +46,39 @@ function leavesItem(symbol: string, library: LibraryImpls): boolean {
 }
 
 /**
+ * Whether a `use` in a function around an attribute may bring in a macro of
+ * its name. rust-analyzer does not look there when it names the attribute.
+ */
+function broughtInByBlock(file: JoinFile): (attribute: Written) => boolean {
+  const bodies = file.result.symbols.filter(
+    ({ kind }) => kind === "function" || kind === "method",
+  );
+  const uses = file.result.links.flatMap(
+    ({ kind, targetName, range, data }) => {
+      if (kind !== "imports") return [];
+      const { alias, glob } = (data ?? {}) as {
+        alias?: string;
+        glob?: boolean;
+      };
+      const name = glob ? "*" : alias || targetName.split("::").at(-1)!;
+      return bodies
+        .filter(
+          (body) =>
+            body.range.start <= range.start && range.end <= body.range.end,
+        )
+        .map((body) => ({ name, body: body.range }));
+    },
+  );
+  return ({ name, start }) =>
+    uses.some(
+      (use) =>
+        (use.name === "*" || use.name === name) &&
+        use.body.start <= start &&
+        start < use.body.end,
+    );
+}
+
+/**
  * By place, the written attribute names over it that are the language's own.
  * A name counts only where every attribute of that name over the place has
  * such an answer.
@@ -65,6 +98,7 @@ export function builtinAttributes(
     if (at) at.push(each);
     else named.set(each.s, [each]);
   }
+  const broughtIn = broughtInByBlock(file);
   const answered = ({ name, start }: Written) => {
     const last = name.split("::").at(-1)!;
     const at = start + name.length - last.length;
@@ -94,7 +128,7 @@ export function builtinAttributes(
     const reach = {
       from: each.start,
       to: items[next]?.end ?? file.text.length,
-      builtin: answered(each),
+      builtin: answered(each) && !broughtIn(each),
     };
     const list = reaches.get(each.name);
     if (list) list.push(reach);
