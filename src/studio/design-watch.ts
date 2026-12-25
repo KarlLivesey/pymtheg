@@ -122,10 +122,15 @@ export function designWatch(
 }
 
 /** Starts `design`'s watch of the folder and of its parent; resolves once
- * they hold, or at once when it was stopped meanwhile. */
+ * they hold, or at once when it was stopped meanwhile. The parent's first: a
+ * folder replaced from then on is noticed, and the folder's own watch does
+ * not look twice because another was opened after it (`streamRebuilt`). */
 export async function armDesignWatch(design: DesignWatch): Promise<void> {
+  watchParent(design);
   await startDesignWatch(design, false);
-  if (design.closed) return;
+}
+
+function watchParent(design: DesignWatch): void {
   const top = join(design.root, designFolder);
   try {
     // Only a real folder is watched: a link could point anywhere.
@@ -143,9 +148,6 @@ export async function armDesignWatch(design: DesignWatch): Promise<void> {
       streamRebuilt();
     });
     streamRebuilt();
-    // A folder replaced after its watch was set and before the parent's
-    // was is caught here.
-    void rearm(design);
   } catch {
     // No parent yet: the first design write makes it, and starts the watch
     // from the planning change it makes.
