@@ -38,6 +38,19 @@ export interface RustUpgrade {
 
 const cliMain = () => fileURLToPath(new URL("../cli/main.js", import.meta.url));
 
+/** A `graph index` in its own process, told by a variable which part it makes. */
+export const launchIndex = (root: string, part: string): ChildProcess =>
+  spawn(
+    process.execPath,
+    [cliMain(), "graph", "index", "--root", root, "--json"],
+    {
+      cwd: root,
+      stdio: ["pipe", "ignore", "ignore"],
+      detached: true,
+      env: { ...process.env, [part]: "1" },
+    },
+  );
+
 export function createRustUpgrade(
   root: string,
   launch?: (root: string) => ChildProcess,
@@ -46,19 +59,9 @@ export function createRustUpgrade(
     root,
     launch:
       launch ??
-      ((at) =>
-        spawn(
-          process.execPath,
-          [cliMain(), "graph", "index", "--root", at, "--json"],
-          {
-            cwd: at,
-            stdio: ["pipe", "ignore", "ignore"],
-            detached: true,
-            // An edit waits for this process: the second pass, for code
-            // behind features, is left to an explicit index.
-            env: { ...process.env, [ONE_RUST_PASS]: "1" },
-          },
-        )),
+      // An edit waits for this process: the second pass, for code behind
+      // features, is left to an explicit index or a quiet time.
+      ((at) => launchIndex(at, ONE_RUST_PASS)),
     child: undefined,
     failed: false,
     closed: false,
@@ -134,6 +137,17 @@ export function endWithStarter(stop: () => void): void {
 /** Stops a running upgrade (its process group) and starts no more. */
 export async function closeRustUpgrade(upgrade: RustUpgrade): Promise<void> {
   upgrade.closed = true;
+  await stopRustUpgrade(upgrade);
+}
+
+/** Stops a running upgrade; a later one may start. With `graceMs` it is
+ * killed when it has not gone by then: a busy machine can keep it from the
+ * processor, and an edit waits. Its tools end with it (process-guard.ts), and
+ * a graph it was writing is whole again after the next sync. */
+export async function stopRustUpgrade(
+  upgrade: RustUpgrade,
+  graceMs?: number,
+): Promise<void> {
   const child = upgrade.child;
   if (!child?.pid) return;
   try {
@@ -143,5 +157,16 @@ export async function closeRustUpgrade(upgrade: RustUpgrade): Promise<void> {
   }
   // Now something waits for it: without this the process ends in that wait.
   child.ref();
+  const hard =
+    graceMs === undefined
+      ? undefined
+      : setTimeout(() => {
+          try {
+            process.kill(-child.pid!, "SIGKILL");
+          } catch {
+            child.kill("SIGKILL");
+          }
+        }, graceMs);
   await upgrade.exited;
+  clearTimeout(hard);
 }

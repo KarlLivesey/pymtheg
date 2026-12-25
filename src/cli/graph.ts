@@ -14,6 +14,8 @@ import {
   ONE_RUST_PASS,
   upgradeTurn,
 } from "../mcp/rust-upgrade.js";
+import { RUST_SECOND_RUN } from "../mcp/rust-second-run.js";
+import { secondRustRun } from "./rust-second-run.js";
 import { cancel } from "./signals.js";
 import { runGraphInWorker } from "./graph-runner.js";
 import type { Settle } from "./graph-worker.js";
@@ -400,16 +402,20 @@ export async function graphCommand(
       });
     // One a server started: it ends with it, and another server's may be
     // at it already.
+    const second =
+      request.command === "index" && !!process.env[RUST_SECOND_RUN];
     const background =
-      request.command === "index" && !!process.env[ONE_RUST_PASS];
+      second || (request.command === "index" && !!process.env[ONE_RUST_PASS]);
     if (background) endWithStarter(() => cancel.abort());
     const turn = background
       ? await upgradeTurn(request.root ?? process.cwd(), signal)
       : undefined;
     const response = await (
-      request.command === "index"
-        ? sourceFirstIndex(request, run, signal)
-        : run(request)
+      second
+        ? secondRustRun(request, signal)
+        : request.command === "index"
+          ? sourceFirstIndex(request, run, signal)
+          : run(request)
     ).finally(() => turn?.close());
     process.stdout.write(
       json

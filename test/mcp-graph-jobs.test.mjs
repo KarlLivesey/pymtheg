@@ -34,6 +34,16 @@ import { compareRows, storeRows } from "../scripts/reindex/dump.ts";
 import { module as synthetic } from "./fixtures/graph-core/synthetic.mjs";
 import * as graphStore from "../dist/graph/store.js";
 import * as graphJobs from "../dist/mcp/graph-jobs.js";
+import {
+  closeSecondRun,
+  createRustSecondRun,
+  yieldSecondRun,
+} from "../dist/mcp/rust-second-run.js";
+import {
+  beginSecondRun,
+  keepSecondRunTries,
+  secondRunEnded,
+} from "../dist/graph/rust-second-run.js";
 import { upgradeAfter, upgradeTurn } from "../dist/mcp/rust-upgrade.js";
 
 const worker = new URL(
@@ -199,6 +209,67 @@ test("a cancel inside a module call ends the worker; the next job repairs the st
   }
   const turn = await upgradeTurn(root, new AbortController().signal);
   turn.close();
+  // The second Rust run waits while an index is at work, and while memory is
+  // short. Killed from outside while it writes, the graph is mended and it is
+  // made once more, however often it had to give way meanwhile; an edit ends
+  // it, by force if it does not go.
+  let busy = 2;
+  const verdicts = ["later", "start"];
+  const launched = [];
+  let launch, code;
+  const next = () => new Promise((resolve) => (launch = resolve));
+  const gaveUp = Promise.withResolvers();
+  let whole = true;
+  let mended = 0;
+  const mend = () => {
+    mended++;
+    whole = true;
+    void yieldSecondRun(second); // As the index does that mends.
+  };
+  const wanted = async () => {
+    if (verdicts.length) return verdicts.shift();
+    if (!whole) return "mend";
+    const ended = secondRunEnded(root, "inputs");
+    if (ended === undefined) return "start";
+    gaveUp.resolve(ended);
+    return "no";
+  };
+  const second = createRustSecondRun(root, () => busy-- > 0, mend, {
+    quietMs: 1,
+    graceMs: 1,
+    wanted,
+    launch: () => {
+      beginSecondRun(root, "inputs");
+      const child = spawn(process.execPath, ["-e", code], {
+        stdio: ["ignore", "pipe", "ignore"],
+        detached: true,
+      });
+      launched.push(child);
+      child.stdout.once("data", () => launch(child));
+      return child;
+    },
+  });
+  code = `process.on("SIGTERM", () => {}); setInterval(() => {}, 1000); console.log("ready");`;
+  let starts = next();
+  await yieldSecondRun(second);
+  for (let kill = 0; kill < 2; kill++) {
+    const child = await starts;
+    starts = next();
+    whole = false;
+    child.kill("SIGKILL");
+  }
+  assert.match(await gaveUp.promise, /broken off twice/);
+  assert.deepEqual([launched.length, verdicts.length, mended], [2, 0, 2]);
+  assert.ok(busy < 0);
+  // Other inputs begin anew.
+  assert.equal(secondRunEnded(root, "others"), undefined);
+  keepSecondRunTries(root, undefined);
+  await yieldSecondRun(second);
+  const child = await starts;
+  await yieldSecondRun(second);
+  assert.equal(child.signalCode, "SIGKILL");
+  await closeSecondRun(second);
+  assert.equal(second.run.child, undefined);
   rmSync(base, { recursive: true, force: true });
 });
 

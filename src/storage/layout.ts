@@ -14,6 +14,8 @@ export const layout = {
   graphSync: ".pymtheg/rebuildable/code-graph-sync.lease",
   /** Held by the Rust toolchain upgrade that runs (rust-upgrade.ts). */
   rustUpgrade: ".pymtheg/rebuildable/rust-upgrade.lock",
+  /** Why the last Rust run with every feature on gave no answer (graph/rust-second-run.ts). */
+  rustSecondRun: ".pymtheg/rebuildable/rust-second-run.json",
   /** The files auto-sync read, by stat key, for a warm start (graph/known-files.ts). */
   knownFiles: ".pymtheg/rebuildable/known-files.json",
   /** Auto-sync's notice count, read by its sync process: one file per owner,

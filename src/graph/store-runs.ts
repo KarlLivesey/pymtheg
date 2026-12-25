@@ -31,6 +31,7 @@ import {
   decodeRecord,
   encodeRecord,
   encodeRecordFrom,
+  headerFields,
   readRecord,
   writeRows,
   type EncodedRecord,
@@ -167,6 +168,16 @@ export function graphCommandState(store: Records): unknown {
     }
   } catch {
     return null;
+  }
+}
+/** The toolchain part of the completion record, without the record's rows:
+ * what a process that keeps nothing of the graph can ask now and then. */
+export function publishedToolchain(store: Records): unknown {
+  try {
+    const row = store.db.prepare(headerQuery).get();
+    return row ? headerFields(String(row.value)).toolchain : undefined;
+  } catch {
+    return undefined;
   }
 }
 /** Last published Rust route, for recovery after a run invalidates completion. */
