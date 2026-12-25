@@ -109,6 +109,9 @@ export interface OpenedDocument {
   fragment?: string;
   /** The revision `text` was read at (an overview read later may be newer). */
   revision: string;
+  /** The first one it was read at with this text: what is shown of it stays
+   * while others write. */
+  since: string;
 }
 
 type SelectionTarget =
@@ -182,6 +185,8 @@ export function useArchitectureOverview({
   /** What the last overview that could not be read said. */
   const unread = useRef("");
   const selection = useRef<AbortController | null>(null);
+  /** What is being opened. */
+  const underWay = useRef<SelectionTarget | null>(null);
   const [opening, setOpening] = useState<{
     target: SelectionTarget;
     opener: Element | null;
@@ -190,9 +195,9 @@ export function useArchitectureOverview({
   } | null>(null);
   const comparison = useRef<AbortController | null>(null);
   // Loading an overview replaces every request and view of the previous one.
-  function startLoad() {
+  function startLoad(keepSelection = false) {
     loading.current?.abort();
-    cancelSelection();
+    if (!keepSelection) cancelSelection();
     comparison.current?.abort();
     const request = new AbortController();
     loading.current = request;
@@ -268,14 +273,17 @@ export function useArchitectureOverview({
       overviewSettled(request);
     }
   }
-  /** Reads the newest overview while the shown one stays on screen; null
-   * when a later load replaced this one. It replaces any load under way, so
-   * it settles that load's pending overview too, as the load would have. */
+  /** Reads the newest overview while the shown one stays on screen, with what
+   * was then being opened; null when a later load replaced this one. It
+   * replaces any load under way, so it settles that load's pending overview
+   * too, as the load would have. */
   async function refreshLatest() {
-    const request = startLoad();
+    const request = startLoad(true);
     try {
       const data = await fetchOverview(request);
-      return request.signal.aborted ? null : showOverview(request, data);
+      if (request.signal.aborted) return null;
+      const target = underWay.current;
+      return { ...showOverview(request, data), target };
     } finally {
       overviewSettled(request);
     }
@@ -331,6 +339,7 @@ export function useArchitectureOverview({
     const request = new AbortController();
     selection.current = request;
     const { signal } = request;
+    underWay.current = target;
     setError("");
     // Keep the message clear of the focused result on a long page.
     const above =
@@ -357,12 +366,22 @@ export function useArchitectureOverview({
           ),
         );
         if (signal.aborted) return;
-        setDocument({ ...doc, fragment, revision });
+        setDocument((old) => ({
+          ...doc,
+          fragment,
+          revision,
+          since:
+            old?.path === doc.path && old.text === doc.text
+              ? old.since
+              : revision,
+        }));
         setDetail(null);
       }
+      underWay.current = null;
       setOpening(null);
     } catch (e) {
       if (signal.aborted) return;
+      underWay.current = null;
       setOpening({
         ...pending,
         error: e instanceof Error ? e.message : String(e),
@@ -399,6 +418,7 @@ export function useArchitectureOverview({
   }
   function cancelSelection() {
     selection.current?.abort();
+    underWay.current = null;
     setOpening(null);
   }
   /** Appends the next page of older revisions to the picker. */

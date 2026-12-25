@@ -2,7 +2,7 @@
 // Where one is in the code graph: a level and what is selected on it. The
 // browser's history keeps the way there; a level come back to is read again
 // as any other, so history never owns a second copy of a result.
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffectEvent, useLayoutEffect, useState } from "react";
 import { writeAddress, type Address } from "./address";
 import type { Level } from "./code-graph-draw";
 import type { Ask } from "./useAddress";
@@ -137,7 +137,7 @@ export function useGraphPlace(
   }
   const said = writeAddress(codeAddress(current));
   const say = useEffectEvent(() => onShown(codeAddress(current)));
-  useEffect(() => say(), [said]);
+  useLayoutEffect(() => say(), [said]);
 
   function setSelected(selected: string | null) {
     // A plan edit can finish after the user has left its level.
