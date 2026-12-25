@@ -32,6 +32,8 @@ export type ScannedModule = {
   derives: { trait: string; type: string }[];
   /** The names of its attributes and derives, as written. */
   attributes: Set<string>;
+  /** Its structs, enums and unions. */
+  types: Set<string>;
   modules: {
     name: string;
     /** The `#[path]` written on it, or null when one may apply by cfg. */
@@ -326,6 +328,7 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
     calls: [],
     derives: [],
     attributes: new Set(),
+    types: new Set(),
     modules: [],
   };
   let path: string | null | undefined;
@@ -393,9 +396,11 @@ function scanItems(source: Source, from: number, to: number): ScannedModule {
       for (const name of within.attributes) module.attributes.add(name);
     }
     const next = close + 1;
-    if (["struct", "enum", "union"].includes(list[head]!))
+    if (["struct", "enum", "union"].includes(list[head]!)) {
+      module.types.add(list[head + 1]!);
       for (const trait of derived)
         module.derives.push({ trait, type: list[head + 1]! });
+    }
     derived = [];
     path = undefined;
     i = next;

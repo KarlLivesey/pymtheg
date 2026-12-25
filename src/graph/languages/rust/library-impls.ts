@@ -152,6 +152,18 @@ function placesOf(
   return places;
 }
 
+/** Whether a library's source writes a struct, enum or union of that path. */
+export function libraryStruct(from: LibraryImpls, p: ParsedSymbol): boolean {
+  if (p.kinds.at(-1) !== "type") return false;
+  const root = crateRoot(from, p);
+  const places = root && placesOf(from, root, p.path.slice(0, -1));
+  return (
+    !!places &&
+    places.length > 0 &&
+    places.every(({ module }) => module.types.has(p.path.at(-1)!))
+  );
+}
+
 const head = (path: string) =>
   path.replace(/<.*$/s, "").replace(/^.*::/s, "").replace(/^r#/, "");
 
