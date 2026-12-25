@@ -12,7 +12,14 @@ import type {
 import { dropTouching } from "./added-types.js";
 import { toVirtual, type ProjectGroup, type ProjectModel } from "./project.js";
 import { assumedReaches, reachText, sameNames } from "./assumption-reach.js";
-import { namesRecorded } from "./reaching-names.js";
+import { assumes, namesRecorded } from "./reaching-names.js";
+import {
+  analysing,
+  comparing,
+  describing,
+  loadedCharacters,
+  worthUpTo,
+} from "./scoped-cost.js";
 import { compilerLimited } from "./stored-summary.js";
 import { freshNames } from "./rename.js";
 import {
@@ -474,23 +481,13 @@ export function retriedOnly(
 }
 const CHECKER_SURFACE = "checker surface";
 const DECLARATIONS_MOVED = "declarations moved";
+const ASSUMPTION = "a loading program's assumption";
 const OTHER_NAME = "a loading program knows the file by another name";
 /** Why an attempt was declined that another with `dependents` may not be. */
 export const OTHERS_READ_IT: ReadonlySet<string | undefined> = new Set([
   CHECKER_SURFACE,
   DECLARATIONS_MOVED,
 ]);
-/** Up to so many loading programs an attempt is always worth it. */
-const FEW_PROGRAMS = 16;
-/** Building a loading program and comparing a file's surface in it costs
- * about as much as analysing so many files: 2.7 to 3.8 thousand million
- * instructions, measured where 10 and where 132 programs load the file. */
-const FILES_PER_PROGRAM = 12;
-/** A full analysis shares its work among about so many processes; an attempt
- * is made in one. */
-const PROCESSES = 4;
-/** Up to so many files, one after the other costs less than all at once. */
-const MANY_FILES = 200;
 /** Why an attempt is not made: it could cost more than analysing all files. */
 const TOO_MUCH = "more work than a full analysis";
 /** What a file's record says of the programs that load it, which an edit that
@@ -506,15 +503,6 @@ function ofItsPrograms({ data }: ParseResult): { [key: string]: Json } {
     ...(reachingLists && { reachingLists }),
     ...(failedFilesDigest && { failedFilesDigest }),
   };
-}
-/** The source text, in characters, of the files the program `name` loads. */
-function loadedCharacters(files: readonly GraphFile[], name: string): number {
-  let characters = 0;
-  for (const file of files) {
-    const data = file.result.data as { loadedBy?: string[] } | undefined;
-    if (data?.loadedBy?.includes(name)) characters += file.text.length;
-  }
-  return characters;
 }
 /**
  * Extracts only the edited file, in its own project, and keeps every
@@ -593,14 +581,30 @@ export function scopedAnalysis(
     loaders.some((group) => !group)
   )
     return declined("loading programs unknown");
+  // The file's own projects first: their programs are there, a surface that
+  // changed nearly always has there, and most files that see it are there.
+  const inOrder = [
+    ...(loaders as ProjectGroup[]).filter((group) => owners.includes(group)),
+    ...(loaders as ProjectGroup[]).filter((group) => !owners.includes(group)),
+  ];
+  const loaded = loadedCharacters(files, loadedBy);
+  const lengths = new Map(files.map((file) => [file.path, file.text.length]));
+  const everything = analysing(
+    files.reduce((characters, { text }) => characters + text.length, 0),
+  );
+  const most = worthUpTo(everything);
   // An edit that no program can read otherwise is compared in none.
-  if (
-    !hooks.trustSurface &&
-    loaders.length > FEW_PROGRAMS &&
-    PROCESSES * loaders.length * FILES_PER_PROGRAM > files.length &&
-    !contained()
-  )
-    return declined(TOO_MUCH);
+  const compared =
+    hooks.trustSurface || contained() ? 0 : comparing(loaded.values());
+  /** Whether it costs too much with these files analysed again. */
+  const tooMuch = (again: Iterable<string>) => {
+    let characters = 0;
+    for (const path of again) characters += lengths.get(path) ?? 0;
+    return compared + analysing(characters) > most;
+  };
+  // Known without a program: the dependents would be asked for in vain.
+  if (dependents && assumes(previous)) return declined(ASSUMPTION);
+  if (tooMuch(walkers)) return declined(TOO_MUCH);
   /** Whether a program knows the edited file by another name than its own:
    * what sees it by that name is not followed. */
   const namedOtherwise = (group: ProjectGroup, program: ts.Program) =>
@@ -622,7 +626,7 @@ export function scopedAnalysis(
     // the edited file by a link) hold nothing to analyse again. Who sees the
     // edited file through them is among the dependents.
     const others = new Set<string>();
-    for (const group of loaders as ProjectGroup[]) {
+    for (const group of inOrder) {
       const host = model.host(group);
       const program = ts.createProgram({
         rootNames: group.roots,
@@ -639,12 +643,13 @@ export function scopedAnalysis(
       // Without an assumption a program may resolve imports otherwise, so
       // other files could see the edited file there.
       if (assumedReaches(program, host, model).length)
-        return declined("a loading program's assumption");
+        return declined(ASSUMPTION);
       if (namedOtherwise(group, program)) return declined(OTHER_NAME);
       const seeing = dependentFiles(program, new Set([virtual]), true);
       if (!seeing) return declined("a dependent declares beyond itself");
       for (const other of seeing)
         if (other !== path) (known.has(other) ? also : others).add(other);
+      if (tooMuch(also)) return declined(TOO_MUCH);
     }
     const names = new Set(loadedBy);
     // A receiver walk in a file that cannot see the edited one still reads
@@ -662,8 +667,7 @@ export function scopedAnalysis(
       )
         also.add(file.path);
   }
-  if (also.size > MANY_FILES && PROCESSES * also.size > files.length)
-    return declined(TOO_MUCH);
+  if (tooMuch(also)) return declined(TOO_MUCH);
   const scope: Scope = {
     path,
     also,
@@ -674,6 +678,132 @@ export function scopedAnalysis(
   // exception) other than a quiet failed file: then no scoped result.
   const failuresBefore = new Set(model.parseFailures.keys());
   const budgetCutsBefore = receiverStatistics.budgetCuts;
+  const virtual = toVirtual(path);
+  /** The characters that describe the file's types, in one program. */
+  let described = 0;
+  /**
+   * Why `now`, a program over the current text, could read the edited file
+   * otherwise than the same program over its previous text: other files,
+   * another checker surface or module kind. Undefined when it cannot.
+   */
+  const surfaceChange = (
+    now: ts.Program,
+    host: ts.CompilerHost,
+    roots: readonly string[],
+    group: ProjectGroup,
+  ): string | undefined => {
+    // After an edit of the surface, the files that read it through the
+    // checker are extracted again: the program's files and the file's
+    // module kind must still be the same.
+    // The same program with the file's previous text.
+    const earlier: ts.CompilerHost = {
+      ...host,
+      getSourceFile: (name, version, onError, create) =>
+        // The host caches what it parsed, so the other files are the
+        // same objects (never a program's project-reference redirect).
+        name === virtual
+          ? parsedWithinLimit(name, renamedBefore.text, version, true)
+          : host.getSourceFile(name, version, onError, create),
+    };
+    const before = ts.createProgram({
+      rootNames: roots,
+      options: group.options,
+      host: earlier,
+      oldProgram: now,
+      ...(group.references?.length
+        ? { projectReferences: group.references }
+        : {}),
+    });
+    statistics.surfacePrograms += 2;
+    // program-reader: loaded-by (scoped-readers.ts PROGRAM_READERS)
+    const beforeFiles = before.getSourceFiles();
+    const nowFiles = now.getSourceFiles();
+    if (
+      beforeFiles.length !== nowFiles.length ||
+      beforeFiles.some(
+        (file, index) => file.fileName !== nowFiles[index]?.fileName,
+      )
+    )
+      return "a loading program changed files";
+    let old: string | undefined;
+    let next: string | undefined;
+    if (!dependents)
+      try {
+        old = checkerSurface(before, before.getTypeChecker(), virtual);
+        next = checkerSurface(now, now.getTypeChecker(), virtual);
+      } catch {
+        return "checker threw";
+      }
+    if (!dependents && (old === undefined || old !== next))
+      return CHECKER_SURFACE;
+    described = (old?.length ?? 0) + (next?.length ?? 0);
+    if (
+      moduleKindOf(before.getSourceFile(virtual)) !==
+      moduleKindOf(now.getSourceFile(virtual))
+    )
+      return "module kind";
+    // Which files the program's assumptions reach decides their links'
+    // labels (assumption-reach.ts), and the edit can add an import.
+    const reaches = assumedReaches(now, host, model);
+    if (
+      reachText(reaches) !==
+      reachText(assumedReaches(before, host, earlierModel))
+    )
+      return "what an assumption reaches";
+    return undefined;
+  };
+  // An edit no loading program can read otherwise (scoped-contained.ts), in
+  // programs that stay within their source budget: with the same imports they
+  // load the same files, and nothing is left to compare.
+  const unread =
+    contained() &&
+    [...loaded.values()].every((own) => own <= model.programCharacters);
+  if (unread) count("analyze.typescript.containedEdits");
+  /** Why a program of `group` could read the edited file otherwise. */
+  const changeIn = (group: ProjectGroup): string | undefined => {
+    const roots = group.roots;
+    // An owning project's extraction program: its files are reused.
+    const session = scope.sessions.get(group);
+    const host = session?.host ?? model.host(group);
+    const now = ts.createProgram({
+      rootNames: roots,
+      options: group.options,
+      host,
+      ...(session ? { oldProgram: session.program } : {}),
+      ...(group.references?.length
+        ? { projectReferences: group.references }
+        : {}),
+    });
+    if (group.added?.length) {
+      now.getTypeChecker();
+      if (dropTouching(group, now)) return "type packages";
+    }
+    if (namedOtherwise(group, now)) return OTHER_NAME;
+    const source = now.getSourceFile(virtual);
+    if (outside.some((other) => now.getSourceFile(toVirtual(other))))
+      return "a loading program loads a result it cannot stand on";
+    const requested = model.requested(host);
+    if (!source || [...requested].some((asked) => !quiet(asked)))
+      return "a loading program";
+    const changed = surfaceChange(now, host, roots, group);
+    if (changed) return changed;
+    // What is spent is spent: only where the rest costs more than everything.
+    const left = compared + describing(described, inOrder.length);
+    if (left > Math.max(most, everything)) return TOO_MUCH;
+    return undefined;
+  };
+  const toCompare = hooks.trustSurface || unread ? [] : inOrder;
+  // A type that changed shows in the file's own project: before others are
+  // analysed for the files that go along.
+  const ownRoots = new Set(owners.flatMap(({ roots }) => roots));
+  if (
+    !dependents &&
+    toCompare.length &&
+    [...also].some((other) => !ownRoots.has(toVirtual(other)))
+  ) {
+    const changed = changeIn(toCompare[0]!);
+    if (changed) return declined(changed);
+  }
   const analysed = run(model, scope);
   const item = analysed.find((entry) => entry.path === path);
   if (
@@ -734,118 +864,8 @@ export function scopedAnalysis(
         return declined("edited file names a failed file");
     }
   }
-  const virtual = toVirtual(path);
-  /**
-   * Why `now`, a program over the current text, could read the edited file
-   * otherwise than the same program over its previous text: other files,
-   * another checker surface or module kind. Undefined when it cannot.
-   */
-  const surfaceChange = (
-    now: ts.Program,
-    host: ts.CompilerHost,
-    roots: readonly string[],
-    group: ProjectGroup,
-  ): string | undefined => {
-    // After an edit of the surface, the files that read it through the
-    // checker are extracted again: the program's files and the file's
-    // module kind must still be the same.
-    // The same program with the file's previous text.
-    const earlier: ts.CompilerHost = {
-      ...host,
-      getSourceFile: (name, version, onError, create) =>
-        // The host caches what it parsed, so the other files are the
-        // same objects (never a program's project-reference redirect).
-        name === virtual
-          ? parsedWithinLimit(name, renamedBefore.text, version, true)
-          : host.getSourceFile(name, version, onError, create),
-    };
-    const before = ts.createProgram({
-      rootNames: roots,
-      options: group.options,
-      host: earlier,
-      oldProgram: now,
-      ...(group.references?.length
-        ? { projectReferences: group.references }
-        : {}),
-    });
-    statistics.surfacePrograms += 2;
-    // program-reader: loaded-by (scoped-readers.ts PROGRAM_READERS)
-    const beforeFiles = before.getSourceFiles();
-    const nowFiles = now.getSourceFiles();
-    if (
-      beforeFiles.length !== nowFiles.length ||
-      beforeFiles.some(
-        (file, index) => file.fileName !== nowFiles[index]?.fileName,
-      )
-    )
-      return "a loading program changed files";
-    let old: string | undefined;
-    let next: string | undefined;
-    if (!dependents)
-      try {
-        old = checkerSurface(before, before.getTypeChecker(), virtual);
-        next = checkerSurface(now, now.getTypeChecker(), virtual);
-      } catch {
-        return "checker threw";
-      }
-    if (!dependents && (old === undefined || old !== next))
-      return CHECKER_SURFACE;
-    if (
-      moduleKindOf(before.getSourceFile(virtual)) !==
-      moduleKindOf(now.getSourceFile(virtual))
-    )
-      return "module kind";
-    // Which files the program's assumptions reach decides their links'
-    // labels (assumption-reach.ts), and the edit can add an import.
-    const reaches = assumedReaches(now, host, model);
-    if (
-      reachText(reaches) !==
-      reachText(assumedReaches(before, host, earlierModel))
-    )
-      return "what an assumption reaches";
-    return undefined;
-  };
-  // An edit no loading program can read otherwise (scoped-contained.ts), in
-  // programs that stay within their source budget: with the same imports they
-  // load the same files, and nothing is left to compare.
-  const unread =
-    contained() &&
-    loadedBy.every(
-      (name) => loadedCharacters(files, name) <= model.programCharacters,
-    );
-  if (unread) count("analyze.typescript.containedEdits");
-  // The file's own projects first: their programs are there, and a surface
-  // that changed nearly always has there.
-  const inOrder = [
-    ...(loaders as ProjectGroup[]).filter((group) => owners.includes(group)),
-    ...(loaders as ProjectGroup[]).filter((group) => !owners.includes(group)),
-  ];
-  for (const group of hooks.trustSurface || unread ? [] : inOrder) {
-    const roots = group.roots;
-    // An owning project's extraction program: its files are reused.
-    const session = scope.sessions.get(group);
-    const host = session?.host ?? model.host(group);
-    const now = ts.createProgram({
-      rootNames: roots,
-      options: group.options,
-      host,
-      ...(session ? { oldProgram: session.program } : {}),
-      ...(group.references?.length
-        ? { projectReferences: group.references }
-        : {}),
-    });
-    if (group.added?.length) {
-      now.getTypeChecker();
-      if (dropTouching(group, now)) return declined("type packages");
-    }
-    if (namedOtherwise(group, now)) return declined(OTHER_NAME);
-    const source = now.getSourceFile(virtual);
-    if (outside.some((other) => now.getSourceFile(toVirtual(other))))
-      return declined("a loading program loads a result it cannot stand on");
-    const requested = model.requested(host);
-    if (!source || [...requested].some((asked) => !quiet(asked)))
-      return declined("a loading program");
-    const changed = surfaceChange(now, host, roots, group);
+  for (const group of toCompare) {
+    const changed = changeIn(group);
     if (changed) return declined(changed);
   }
   for (const failure of model.parseFailures.keys())

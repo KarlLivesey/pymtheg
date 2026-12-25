@@ -11,6 +11,12 @@ import { typescriptModule } from "../dist/graph/languages/typescript/index.js";
 import { NODE_NAMES } from "../dist/graph/languages/typescript/extract-context.js";
 import { statistics } from "../dist/graph/languages/typescript/module-claims.js";
 import {
+  analysing,
+  comparing,
+  loadedCharacters,
+  worthUpTo,
+} from "../dist/graph/languages/typescript/scoped-cost.js";
+import {
   equalAfterEdits,
   shapeTest,
   tsconfig,
@@ -506,6 +512,31 @@ test("TypeScript re-index equals cold: the body of an exported arrow function", 
         scoped: false,
       },
     ]),
+  );
+  // In many programs it is compared as long as that is half the work of
+  // analysing everything, by the source they load: so in react-hook-form's
+  // 138 and in a small project's few, and not in astro's 619.
+  const worth = (programs, each, project) =>
+    comparing(Array.from({ length: programs }, () => each)) <=
+    worthUpTo(analysing(project));
+  assert.equal(worth(138, 270_000, 2_590_000), true);
+  assert.equal(worth(619, 2_650_000, 9_110_000), false);
+  assert.equal(worth(15, 500, 2_000), true);
+  const loads = (text, ...loadedBy) => ({
+    text,
+    result: { data: { loadedBy } },
+  });
+  assert.deepEqual(
+    [
+      ...loadedCharacters(
+        [loads("four", "a", "b"), loads("no", "b")],
+        ["b", "a"],
+      ),
+    ],
+    [
+      ["b", 6],
+      ["a", 4],
+    ],
   );
   await equalAfterEdits(
     {
@@ -1247,10 +1278,29 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
     `import * as lib from "not-installed";\nvoid lib;\nexport function read(x: string) {\n  ${body}\n}\n`;
   const all = (value) =>
     `return { value: ${value}, list: [${value}], later: () => ${value} };`;
+  const made = (text, a) =>
+    `import type { Gone } from "gone";\ndeclare const gone: () => Gone;\ndeclare function store<S, G extends Record<string, (s: S) => unknown>>(o: { state: () => S; getters: G }): { got: { [K in keyof G]: ReturnType<G[K]> } };\nexport function made() {\n  const text = "${text}";\n  void text;\n  return store({ state: () => ({ a: ${a} }), getters: { one: (s) => s.a } });\n}\nexport function away() {\n  void "${text}";\n  return { gone: gone() };\n}\n`;
   const step = (name, edit) => ({ name, edit, scoped: true });
+  // Every level of these holds a larger type than the one above it.
+  const grows = {
+    list: (body) =>
+      `type Deep<T> = T extends (infer U)[] ? readonly Deep<U>[] : T extends object ? { readonly [K in keyof T]: Deep<T[K]> } : T;\nexport interface List<T> { first: T; readonly pairs: List<[T, T]> }\ndeclare function list<T>(one: T): List<T>;\ndeclare function freeze<T>(value: T): Deep<T>;\nexport function make() {\n  ${body}return freeze({ all: list("a") });\n}\n`,
+    stream: (body) =>
+      `export interface Stream<T> { on(value: T): void; pairwise(): Stream<[T, T]> }\ntype Remote<T> = { [K in keyof T]: T[K] extends (...given: infer A) => infer R ? (...given: A) => Promise<Remote<R>> : Remote<T[K]> };\ndeclare function stream<T>(one: T): Stream<T>;\ndeclare function wrap<T>(value: T): Remote<T>;\nexport function open() {\n  ${body}return wrap({ all: stream("a") });\n}\n`,
+  };
+  const { surfaceSteps, surfaceSigns } = statistics;
+  let spent;
+  const counted = () => {
+    spent = [
+      statistics.surfaceSteps - surfaceSteps,
+      statistics.surfaceSigns - surfaceSigns,
+    ];
+  };
   await equalAfterEdits(
     {
       "tsconfig.json": tsconfig(),
+      "src/list.ts": grows.list(""),
+      "src/stream.ts": grows.stream(""),
       "src/h.ts":
         "export type Api = { a: { open(): void } };\nexport type Web = { b: { open(): void } };\nexport function ref<T>(value: T) {\n  return { value };\n}\ntype Copy<T> = { [K in keyof T]: T[K] };\nexport function copy<T>(value: T): Copy<{ value: T }> {\n  return { value };\n}\n",
       "src/f.ts": api("void web;\n  return ref(api.a);"),
@@ -1260,10 +1310,24 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
       "src/pick.ts":
         'import { mode } from "./mode";\ndeclare const box: { one: { one(): void }; two: { two(): void } };\nfunction pick(x: "dark" | "light"): { go(): void };\nfunction pick(x: string): { go(y?: number): void };\nfunction pick(x: string) {\n  void x;\n  return { go() {} };\n}\nlet m = mode();\nconst o = { mode: mode() };\npick(m).go();\npick(o.mode).go();\nvoid box;\n',
       "src/read.ts": read("return lib.parse(x);"),
+      // The getters' argument is inferred from the state, when asked for;
+      // the package `gone` is not installed.
+      "src/made.ts": made("one", "1"),
+      "src/makes.ts":
+        'import { made } from "./made";\nmade().got.one.toFixed();\n',
       "src/reads.ts":
         'import { read } from "./read";\nconst got = read("");\ngot.value.go();\ngot.list[0].go();\ngot.later().go();\ngot.go();\n',
     },
     [
+      {
+        name: "beside a type that grows without an end",
+        edit: { "src/list.ts": grows.list("void 1;\n  ") },
+      },
+      {
+        name: "and beside one that grows by what its functions give",
+        edit: { "src/stream.ts": grows.stream("void 1;\n  ") },
+        check: counted,
+      },
       step("another argument of a function elsewhere", {
         "src/f.ts": api("void api;\n  return ref(web.b);"),
       }),
@@ -1288,7 +1352,18 @@ test("TypeScript re-index equals cold: types that print alike and are not", asyn
         "src/read.ts": read(all("lib.parse(x)")),
       }),
       step("and any there", { "src/read.ts": read(all("JSON.parse(x)")) }),
+      {
+        ...step("beside types inferred late and of a missing package", {
+          "src/made.ts": made("two", "1"),
+        }),
+        // With pick.ts, whose lookups go through every file; not makes.ts.
+        extracted: 2,
+      },
+      step("and in what they are inferred from", {
+        "src/made.ts": made("two", '"1"'),
+      }),
     ],
     typescriptModule(),
   );
+  assert.ok(spent[0] < 20_000 && spent[1] < 1_000_000, spent.join());
 });
