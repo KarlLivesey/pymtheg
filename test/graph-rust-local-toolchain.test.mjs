@@ -181,6 +181,18 @@ pub fn borrows(_: TokenStream, item: TokenStream) -> TokenStream {
     trees.push(proc_macro::TokenTree::Group(proc_macro::Group::new(proc_macro::Delimiter::Brace, inner)));
     trees.into_iter().collect()
 }
+// Takes the attributes below it away, and gives the item back.
+#[proc_macro_attribute]
+pub fn takes(_: TokenStream, item: TokenStream) -> TokenStream {
+    let trees: Vec<_> = item.into_iter().collect();
+    let first = trees.iter().position(|tree| tree.to_string() == "pub").unwrap();
+    trees.into_iter().skip(first).collect()
+}
+// Puts an item of its own in the body, by the name that is called there.
+#[proc_macro_attribute]
+pub fn shadows(_: TokenStream, item: TokenStream) -> TokenStream {
+    wrapped(item, "", "fn helper() {}", "")
+}
 #[proc_macro_attribute]
 pub fn either(_: TokenStream, item: TokenStream) -> TokenStream {
     let within = |all: &str| {
@@ -261,6 +273,11 @@ pub fn under_a_condition() { helper(); }
 pub fn one_of_two() { helper(); }
 #[identity_macro::borrows]
 pub fn beside_a_made_token() { helper(); }
+#[identity_macro::takes]
+#[identity_macro::emptied]
+pub fn after_one_taken() { helper(); }
+#[identity_macro::shadows]
+pub fn with_its_own() { helper(); }
 pub struct Held;
 #[identity_macro::helps]
 #[derive(identity_macro::Helped)]
@@ -437,6 +454,8 @@ written!(Plain);
         "toolchain",
         "withheld:opaque-expansion",
         "toolchain",
+        "toolchain",
+        "withheld:opaque-expansion",
       ],
     );
     const held = used.find(
