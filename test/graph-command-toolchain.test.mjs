@@ -46,7 +46,7 @@ const FIXTURES = fileURLToPath(
 // The product's own check of the go on PATH (found, and new enough): a go
 // the route cannot use skips with the product's reason, as a missing one does.
 const goCheck = await mkdtemp(join(tmpdir(), "pymtheg-go-check-"));
-const goFound = await installation(undefined, process.env, goCheck);
+const goFound = await installation(undefined, process.env, goCheck, goCheck);
 await rm(goCheck, { recursive: true, force: true });
 const needsGo =
   "unavailable" in goFound

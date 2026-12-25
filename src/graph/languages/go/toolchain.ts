@@ -94,12 +94,12 @@ async function locate(
       }
     }
   if (!candidate) return { unavailable: "go was not found on PATH" };
+  if (await toolInsideCheckout(candidate, root))
+    return { unavailable: "go resolves inside the checkout" };
   try {
     const real = await realpath(candidate);
     if (!(await stat(real)).isFile())
       return { unavailable: `${candidate} is not a file` };
-    if (await toolInsideCheckout(real, root))
-      return { unavailable: "go resolves inside the checkout" };
     return real;
   } catch {
     return { unavailable: `${candidate} does not exist` };

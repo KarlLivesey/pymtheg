@@ -81,7 +81,7 @@ test("an analyzer inside the checkout is rejected before anything is spawned", a
         mode === "explicit" ? join(bin, "rust-analyzer") : true,
         env,
         join(dir, "work"),
-        root,
+        { root, checkout: root },
       );
       assert.match(result.unavailable, /inside the checkout/);
       assert.equal(existsSync(join(bin, "spawned")), false);
@@ -101,7 +101,7 @@ test("tools outside the checkout are used with their PATH spelling", async () =>
       true,
       { ...env, PATH: alias },
       join(dir, "work"),
-      root,
+      { root, checkout: root },
     );
     assert.equal(result.analyzer, join(alias, "rust-analyzer"));
     assert.equal(result.unavailable, undefined);
