@@ -110,28 +110,44 @@ export function namedSources(
       path,
     ]),
   );
+  const ownNames = new Map(
+    workspaceManifests.map(({ path, json }) => [
+      posix.dirname(toVirtual(path)),
+      json.name,
+    ]),
+  );
   const leadingFor = leadingConfigs(parsedConfigs);
   const known = new Map<string, readonly [string, string] | null>();
   /** The one source named for `specifier`, and the file that names it. */
   function namedFor(
     specifier: string,
     root: string,
+    from: string,
     host: ts.ModuleResolutionHost,
     mode: ts.ResolutionMode,
   ) {
     const key = `${root}\0${specifier}\0${mode}`;
     const before = known.get(key);
     if (before !== undefined) return before;
+    // Conditions are read in the package's own `exports`, which its files
+    // reach by its name, whatever name it is linked under. Asked from the file
+    // that came first, that one's link would be recorded, another in each run:
+    // so is only a package without a name.
+    const own = ownNames.get(root);
+    const [inside, asked] =
+      typeof own === "string"
+        ? [
+            posix.join(root, "index.ts"),
+            specifier.replace(/^(?:@[^/]+\/)?[^/]+/, () => own),
+          ]
+        : [from, specifier];
     const named = new Map<string, string>();
     for (const { mapped, leading } of leadingFor(specifier)) {
       const { config, folder, options } = leading;
       count("typescript.namedSources");
       const file = ts.resolveModuleName(
-        specifier,
-        // Conditions are read in the package's own `exports`, which its files
-        // reach by its name. Asked from the file that came first, that one's
-        // link would be recorded, another in each run.
-        posix.join(mapped ? folder : root, "index.ts"),
+        mapped ? specifier : asked,
+        mapped ? posix.join(folder, "index.ts") : inside,
         options,
         host,
         undefined,
@@ -159,10 +175,11 @@ export function namedSources(
     specifier: string,
     root: string,
     outputs: readonly string[],
+    from: string,
     host: ts.ModuleResolutionHost,
     mode: ts.ResolutionMode,
   ): UnbuiltEntry | undefined => {
-    const [source, by] = namedFor(specifier, root, host, mode) ?? [];
+    const [source, by] = namedFor(specifier, root, from, host, mode) ?? [];
     const output =
       source && outputs.find((path) => samePath(root, path, source));
     return output
