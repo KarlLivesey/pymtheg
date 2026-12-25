@@ -10,6 +10,7 @@ export function whyShown(
   shown: ShownState | undefined,
 ): string {
   if (state === status) return "as recorded";
+  if (state === "unverified") return "its code cannot be found or read";
   if (shown?.endedIn) return `as ${shown.endedIn} finished it`;
   if (kind === "question")
     return state === "answered"

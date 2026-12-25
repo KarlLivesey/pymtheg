@@ -98,11 +98,7 @@ export function useRowsInView(
     if (!element) return;
     let frame = 0;
     const later = (event?: unknown) => {
-      if (
-        event instanceof Event &&
-        !going() &&
-        element.getClientRects().length
-      )
+      if (event instanceof Event && !going() && element.getClientRects().length)
         begins.current = element.getBoundingClientRect().top;
       frame ||= requestAnimationFrame(() => {
         frame = 0;

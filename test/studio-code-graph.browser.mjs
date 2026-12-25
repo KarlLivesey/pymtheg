@@ -882,7 +882,7 @@ try {
   const [nowRow, nowEyebrow, nowBadge] = await recordStatus(current);
   lookup.resolve();
   assert.match(nowRow, /function[^]*\bbuilt$/);
-  assert.match(nowEyebrow, /by its code/);
+  assert.match(nowEyebrow, /from its linked code/);
   assert.equal(nowBadge, "built");
   await page
     .getByRole("button", { name: "Edit planning record", exact: true })

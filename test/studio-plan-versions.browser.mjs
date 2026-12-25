@@ -745,7 +745,10 @@ try {
     const previewTotal = linked.getByRole("button", {
       name: "Preview source for linked total in app.ts",
     });
+    // Its code is there: more of it is folded away until asked for.
     const search = linked.getByRole("textbox", { name: "Find code to link" });
+    await expect(search).toBeHidden();
+    await linked.getByText("Link more code", { exact: true }).click();
     await search.fill("start");
     const matches = linked.getByRole("list", { name: "Code to link" });
     await expect(matches).toContainText("start (function)");

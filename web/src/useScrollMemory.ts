@@ -62,8 +62,7 @@ export function useScrollMemory(
         keep({
           inner: { ...spots[entryKey()]?.inner, [name]: target.scrollTop },
         });
-      else if (target === element || target === document)
-        keep({ top: top() });
+      else if (target === element || target === document) keep({ top: top() });
     };
     const focused = () => {
       const control = words(document.activeElement);

@@ -1,5 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   recordCandidatesSchema,
   recordCodeLinksSchema,
@@ -394,71 +401,95 @@ export function RecordCodeLinks({
           )}
         </>
       )}
-      {candidates?.key === key &&
-        (candidates.error ? (
-          <div role="alert">
-            <GraphReadError
-              error={`Candidate code could not be read: ${candidates.error}`}
-              label="Retry suggestions"
-              retry={() => {
-                heading.current?.focus();
-                setCandidates({ key });
-                setCandidateAttempt((n) => n + 1);
-              }}
-            />
-          </div>
-        ) : !candidates.found ? (
-          <p role="status">Reading code suggestions…</p>
-        ) : candidates.found.candidates.length ? (
-          <section aria-label="Candidate code">
-            <h4>Code that may be this record&apos;s</h4>
-            {/* Each suggestion says why it is suggested (its reason). */}
-            <p className="muted">Nothing is linked until you choose.</p>
-            <ul>
-              {candidates.found.candidates.map((c) => (
-                <li key={c.ref}>
-                  <code>{c.identity}</code> ({c.kind}) in{" "}
-                  <code>
-                    {c.path}
-                    {c.line ? ":" + c.line : ""}
-                  </code>{" "}
-                  <CodeLinkActions
-                    id={c.ref}
-                    onOpenCode={onOpenCode}
-                    label={`${c.identity} in ${c.path}`}
-                    fallback={heading}
-                    {...previewOf(`candidate ${c.ref}`)}
-                  >
-                    <button
-                      type="button"
-                      className="text-link"
-                      onClick={() => void linkSymbol(c.ref, c.name)}
+      <MoreCode
+        key={record}
+        needed={
+          !!shownLinks &&
+          (!shownLinks.links.length ||
+            shownLinks.links.some((link) => link.state === "missing"))
+        }
+      >
+        {candidates?.key === key &&
+          (candidates.error ? (
+            <div role="alert">
+              <GraphReadError
+                error={`Candidate code could not be read: ${candidates.error}`}
+                label="Retry suggestions"
+                retry={() => {
+                  heading.current?.focus();
+                  setCandidates({ key });
+                  setCandidateAttempt((n) => n + 1);
+                }}
+              />
+            </div>
+          ) : !candidates.found ? (
+            <p role="status">Reading code suggestions…</p>
+          ) : candidates.found.candidates.length ? (
+            <section aria-label="Candidate code">
+              <h4>Code that may be this record&apos;s</h4>
+              {/* Each suggestion says why it is suggested (its reason). */}
+              <p className="muted">Nothing is linked until you choose.</p>
+              <ul>
+                {candidates.found.candidates.map((c) => (
+                  <li key={c.ref}>
+                    <code>{c.identity}</code> ({c.kind}) in{" "}
+                    <code>
+                      {c.path}
+                      {c.line ? ":" + c.line : ""}
+                    </code>{" "}
+                    <CodeLinkActions
+                      id={c.ref}
+                      onOpenCode={onOpenCode}
+                      label={`${c.identity} in ${c.path}`}
+                      fallback={heading}
+                      {...previewOf(`candidate ${c.ref}`)}
                     >
-                      Link {c.name}
-                    </button>
-                    {!reading &&
-                      links?.links
-                        .filter((link) => link.state === "missing")
-                        .map((link) => (
-                          <Fragment key={link.id}>
-                            {" "}
-                            <Button
-                              bar
-                              onClick={() => void relink(link, c.ref, c.name)}
-                            >
-                              Use it for {link.name}
-                            </Button>
-                          </Fragment>
-                        ))}
-                    {/* Why it is suggested, apart from where it is. */}
-                    <br />
-                    <small className="muted">{c.reason}</small>
-                  </CodeLinkActions>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ) : null)}
+                      <button
+                        type="button"
+                        className="text-link"
+                        onClick={() => void linkSymbol(c.ref, c.name)}
+                      >
+                        Link {c.name}
+                      </button>
+                      {!reading &&
+                        links?.links
+                          .filter((link) => link.state === "missing")
+                          .map((link) => (
+                            <Fragment key={link.id}>
+                              {" "}
+                              <Button
+                                bar
+                                onClick={() => void relink(link, c.ref, c.name)}
+                              >
+                                Use it for {link.name}
+                              </Button>
+                            </Fragment>
+                          ))}
+                      {/* Why it is suggested, apart from where it is. */}
+                      <br />
+                      <small className="muted">{c.reason}</small>
+                    </CodeLinkActions>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null)}
+        {previous && (
+          <LinkCodeSearch
+            onOpenCode={onOpenCode}
+            missing={
+              reading
+                ? undefined
+                : (links?.links.filter((link) => link.state === "missing") ??
+                  [])
+            }
+            readKey={key}
+            record={record}
+            indexed={codeIndex.indexExists ?? true}
+            onLinked={reload}
+          />
+        )}
+      </MoreCode>
       {notice && <p role="status">{notice}</p>}
       <IndexStatusError index={codeIndex} />
       {codeIndex.indexExists === false && (
@@ -467,20 +498,32 @@ export function RecordCodeLinks({
         </p>
       )}
       <ReindexCode onIndexed={reload} />
-      {previous && (
-        <LinkCodeSearch
-          onOpenCode={onOpenCode}
-          missing={
-            reading
-              ? undefined
-              : (links?.links.filter((link) => link.state === "missing") ?? [])
-          }
-          readKey={key}
-          record={record}
-          indexed={codeIndex.indexExists ?? true}
-          onLinked={reload}
-        />
-      )}
     </section>
+  );
+}
+
+/** Code to link: at hand where there is none or some is gone, else folded.
+ * Once open it stays so, whatever is linked meanwhile. */
+function MoreCode({
+  needed,
+  children,
+}: {
+  needed: boolean;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(needed);
+  const [was, setWas] = useState(needed);
+  if (was !== needed) {
+    setWas(needed);
+    if (needed) setOpen(true);
+  }
+  return (
+    <details
+      open={open}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary>{needed ? "Link its code" : "Link more code"}</summary>
+      {children}
+    </details>
   );
 }

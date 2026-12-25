@@ -138,9 +138,7 @@ export function Inspector({
           <span className="record-state">
             <StateMark state={drift ? drifted(state) : state} />
           </span>
-          <small className="eyebrow">
-            {whyShown(entity, status, shown)}
-          </small>
+          <small className="eyebrow">{whyShown(entity, status, shown)}</small>
         </dd>
         {owned && (
           <>

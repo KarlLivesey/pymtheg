@@ -4009,7 +4009,9 @@ test("plan versions: a decision or risk is done when settled; a requirement when
         );
       };
       // So does a record read in it, with the status it had then.
-      const D = cases.find(({ kind, shown }) => kind === "decision" && shown.now === "superseded").item;
+      const D = cases.find(
+        ({ kind, shown }) => kind === "decision" && shown.now === "superseded",
+      ).item;
       for (const root of [stood, pulled, others.at(-1)])
         assert.equal(
           (await planItemDetail({ root, item: D, version: "v1" })).status,

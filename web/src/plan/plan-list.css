@@ -146,7 +146,7 @@
     background: var(--surface);
   }
   .plan-records > .architecture-back {
-    margin: var(--space-3) var(--space-3) 0;
+    margin: var(--space-3) var(--space-3) var(--space-1);
   }
   .plan-records > .architecture-detail {
     border: 0;
