@@ -163,7 +163,7 @@ export function resolveOne(
       ...base,
       state: "unverifiable",
       unverifiableFile: { path: ref.path, reason },
-      message: `${ref.identity} in ${ref.path} cannot be checked: ${reason}. Run \`pymtheg graph index\` with the project trusted. If this stays, no macro call there declares ${ref.name} any more.`,
+      message: `${ref.identity} in ${ref.path} cannot be checked: ${reason}. Run \`pymtheg graph index\` (over MCP, code_graph with action index) with the project trusted. If this stays, no macro call there declares ${ref.name} any more.`,
     };
   }
   // Not at its recorded path. Continuity must be established, never assumed
